@@ -63,6 +63,36 @@ export function stripMdastPositions<T>(value: T): T {
   return value;
 }
 
+function rawStandInText(node: PmStructuralNode): string {
+  return (node.content ?? []).map((child) => child.text ?? '').join('');
+}
+
+function withExactStandInsRestored(
+  fromSource: PmStructuralNode,
+  live: PmStructuralNode,
+): PmStructuralNode {
+  const sourceRaw = fromSource.attrs?.sourceRaw;
+  if (
+    live.type === 'rawMdxFallback' &&
+    fromSource.type === 'jsxComponent' &&
+    typeof sourceRaw === 'string' &&
+    rawStandInText(live) === sourceRaw
+  ) {
+    return fromSource;
+  }
+  const sourceChildren = fromSource.content;
+  const liveChildren = live.content;
+  if (!sourceChildren || !liveChildren || sourceChildren.length !== liveChildren.length) {
+    return live;
+  }
+  return {
+    ...live,
+    content: liveChildren.map((child, index) =>
+      withExactStandInsRestored(sourceChildren[index], child),
+    ),
+  };
+}
+
 function firstJsxComponent(root: PmStructuralNode): PmStructuralNode | undefined {
   if (root.type === 'jsxComponent') return root;
   if (root.content) {
@@ -111,7 +141,8 @@ export function createStructuralFreshnessChecker(
       if (typeof sourceRaw !== 'string' || sourceRaw.length === 0) return false;
       const reparsed = reparsedStripped(sourceRaw);
       if (!reparsed) return false;
-      return structuralDivergence(reparsed, stripResolverDerivedAttrs(stripMdastPositions(node)));
+      const live = stripResolverDerivedAttrs(stripMdastPositions(node));
+      return structuralDivergence(reparsed, withExactStandInsRestored(reparsed, live));
     },
   };
 }
