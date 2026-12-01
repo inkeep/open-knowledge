@@ -161,8 +161,12 @@ You'll get `external-sources/`, `research/`, `articles/`, the three matching tem
 
 The starter-pack picker is idempotent (safe to re-run on the same project).
 
-<Callout type="info" title="Seeding also installs skills">
-  `ok seed --pack knowledge-base` (or the desktop starter-pack picker) installs three project skills: `knowledge-base`, `research-with-sources`, and `consolidate-notes`. They carry the layer discipline and provisional-to-canonical promotion described below; the platform skill carries the `ingest` procedure. Each lands as a real `SKILL.md` in your agent editors' skills dirs (`.claude/skills`, `.cursor/skills`, …), versioned with your repo — one canonical copy mirrored into each editor already set up for the project. See [Skills Studio](../features/skills/index.mdx) and [what OpenKnowledge writes to disk](../reference/what-open-knowledge-writes.mdx).
+<Callout type="info" title="Installing the Knowledge base skills">
+  The pack's `knowledge-base`, `research-with-sources`, and `consolidate-notes` skills guide the workflow from provisional research to canonical articles. The `open-knowledge` platform skill provides `ingest`.
+
+  The desktop picker and `ok seed --pack knowledge-base` put each new pack skill's `SKILL.md` under `.agents/skills/` when your project has an `.agents/` folder, otherwise under one existing supported editor folder, so you can version it with your repo. Seeding makes additional copies only for editors that already have the platform skill in this project.
+
+  With neither folder, seeding creates the wiki layout and skips skill installation. To add the skills later, create the folder your agent loads skills from (for example, `.claude/` for Claude Code) at the project root and seed the pack again with the same destination. Once `.agents/` exists, it stays the home for new skills. See [Skills Studio](../features/skills/index.mdx) and [what OpenKnowledge writes to disk](../reference/what-open-knowledge-writes.mdx).
 </Callout>
 
 ### 3. Confirm your agent host is wired

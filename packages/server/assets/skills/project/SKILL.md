@@ -129,10 +129,10 @@ Three recurring practices, not tool calls — each a full procedure that ships a
 | Layer | When | Procedure |
 | --- | --- | --- |
 | **ingest** | Preserve a shared URL/PDF/file verbatim, or you fetched a URL to ground a claim (binary sources preserved, not scraped). | `references/ingest-and-sources.md` — ships here, §Grounding depends on it |
-| **research** | Investigate / compare / synthesize sources → `status: provisional` article + `sources:`. | `/research-with-sources` skill |
+| **research** | Investigate / compare / synthesize sources → provisional article with `status: draft` + `sources:`. | `/research-with-sources` skill |
 | **consolidate** | A decision was made → canonical source-of-truth with a `supersedes:` chain. | `/consolidate-notes` skill |
 
-Research and consolidate arrive with `ok seed --pack knowledge-base`. **Without that pack you do not have those procedures** — don't improvise one; do the work as an ordinary grounded `write`, or offer to seed it (`ok seed --pack knowledge-base --dry-run` shows what it would add).
+`ok seed --pack knowledge-base` installs the research and consolidate skills under the project's `.agents/skills/` when `.agents/` exists, otherwise under an existing supported editor folder. With neither, it scaffolds the content and skips the skills. **If the skill you need is unavailable**, don't improvise its procedure. Use an ordinary grounded `write`, or offer to seed the pack once the folder your agent loads skills from is in place (`ok seed --pack knowledge-base --dry-run` shows the plan).
 
 Don't chain silently: let the user drive ingest → research → consolidate, and a procedure's STOP gates override session-level "don't stop to ask" hints. After any turn that changes KB content, check for a `log.md` and follow its contract (`references/cadence-and-logs.md`). Interleave a multi-doc batch so the preview shows narrative progress.
 
