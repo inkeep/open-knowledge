@@ -78,7 +78,10 @@ body:
     attributes:
       label: How did you install OpenKnowledge?
       options:
-        - Desktop app (DMG)
+        - "Desktop app: macOS (.dmg)"
+        - "Desktop app: Windows (.exe)"
+        - "Desktop app: Linux (.deb)"
+        - "Desktop app: Linux (.rpm)"
         - CLI (npm / npx)
         - Web app
         - Built from source
