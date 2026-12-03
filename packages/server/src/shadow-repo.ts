@@ -307,6 +307,7 @@ export async function initShadowRepo(
     );
   }
 
+  const handle: ShadowHandle = { gitDir: shadowDir, workTree: projectRoot };
   const alreadyInit = existsSync(resolve(shadowDir, 'HEAD'));
   if (!alreadyInit) {
     tracedMkdirSync(shadowDir, { recursive: true });
@@ -319,9 +320,20 @@ export async function initShadowRepo(
     await sg.raw('config', 'core.worktree', projectRoot);
     await sg.raw('config', 'user.name', 'openknowledge');
     await sg.raw('config', 'user.email', 'noreply@openknowledge.local');
+  } else {
+    const sg = shadowGit(handle);
+    const recordedWorkTree = (await sg.raw('config', '--default', '', 'core.worktree')).replace(
+      /\n$/,
+      '',
+    );
+    if (recordedWorkTree !== projectRoot) {
+      await sg.raw('config', 'core.worktree', projectRoot);
+      log.info(
+        { shadowDir, from: recordedWorkTree, to: projectRoot },
+        '[shadow-repo] project folder moved since the shadow repo was created; pointed it at the new location',
+      );
+    }
   }
-
-  const handle: ShadowHandle = { gitDir: shadowDir, workTree: projectRoot };
 
   await ensureShadowExcludes(handle);
 

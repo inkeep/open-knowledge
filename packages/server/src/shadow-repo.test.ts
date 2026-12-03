@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -129,6 +137,44 @@ describe('initShadowRepo', () => {
 
     expect(shadow1.gitDir).toBe(shadow2.gitDir);
     expect(existsSync(resolve(shadow2.gitDir, 'HEAD'))).toBe(true);
+  });
+
+  test('a project folder moved out of a deleted parent still saves checkpoints and keeps its history', async () => {
+    const oldParent = resolve(tmpDir, 'old-parent');
+    const before = resolve(oldParent, 'project');
+    const contentDir = resolve(before, 'content/docs');
+    mkdirSync(contentDir, { recursive: true });
+    const git = simpleGit(before);
+    await git.init();
+    configureTestGitRepository(before);
+    await git.raw('config', 'user.name', 'Test');
+    await git.raw('config', 'user.email', 'test@test.com');
+    writeFileSync(resolve(contentDir, 'intro.md'), '# First\n');
+    await git.add('.');
+    await git.commit('Initial commit');
+    const writer: WriterIdentity = { id: 'human-ada', name: 'Ada', email: 'ada@example.com' };
+
+    const original = await initShadowRepo(before);
+    await buildWipTree(original, 'content/docs');
+    const first = await saveVersion(original, 'content/docs', [writer]);
+
+    const after = resolve(tmpDir, 'project');
+    renameSync(before, after);
+    rmSync(oldParent, { recursive: true });
+    writeFileSync(resolve(after, 'content/docs/intro.md'), '# Second\n');
+
+    const moved = await initShadowRepo(after);
+    expect(moved.workTree).toBe(after);
+    expect(isShadowExcludesDegraded(moved)).toBe(false);
+
+    const second = await saveVersion(moved, 'content/docs', [writer]);
+    const read = shadowGit(moved);
+    expect(await read.raw('show', `${second.checkpointRef}:content/docs/intro.md`)).toBe(
+      '# Second\n',
+    );
+    expect(await read.raw('show', `${first.checkpointRef}:content/docs/intro.md`)).toBe(
+      '# First\n',
+    );
   });
 
   test('sub-projects whose names differ only in non-Latin letters get separate shadow repos', async () => {
