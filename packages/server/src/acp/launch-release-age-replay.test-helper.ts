@@ -36,7 +36,7 @@ vi.mock('./package-acquisition.test-helper.ts', async (importOriginal) => {
           `
           const args = process.argv.slice(2);
           if (args[0] === 'view') {
-            process.stdout.write(JSON.stringify({ '1.0.0': '2026-01-01T00:00:00.000Z', '2.0.0': '2026-01-10T00:00:00.000Z' }));
+            process.stdout.write(JSON.stringify({ '1.0.0': '2026-01-01T00:00:00.000Z', '1.1.0': '2026-01-02T00:00:00.000Z', '2.0.0': '2026-01-10T00:00:00.000Z' }));
           } else if (${acquisitionFails}) {
             process.stderr.write('npm error E401 fixture registry refused acquisition');
             process.exitCode = 1;

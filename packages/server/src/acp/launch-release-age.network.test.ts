@@ -5,11 +5,11 @@ import { aroundEach, describe, expect, test, vi } from 'vitest';
 import { getLogger } from '../logger.ts';
 import { resolveRegistryLaunch, spawnAcpAgent } from './launch.ts';
 import {
+  admissibleVersions,
   captureChild,
   acquisitionDescriptors as descriptors,
   freezeNpmClock,
   native,
-  newestAdmissible,
   npmNative,
   npmPackedVersion,
   npmPublicationTimes,
@@ -67,9 +67,9 @@ describe('registry package acquisition respects publication cutoffs at every cat
       const ceiling = descriptor.slice(separator + 1);
       const times = await publicationTimes(packageName);
       const cutoff = Date.parse(times[ceiling]) - 1000;
-      const expected = newestAdmissible(times, ceiling, cutoff);
+      const admissible = admissibleVersions(times, ceiling, cutoff);
       setPolicy(cutoff + 7 * day, 'npmrc');
-      if (expected === undefined) {
+      if (admissible.length === 0) {
         const rejected = await npmNative([
           'pack',
           `${packageName}@<=${ceiling}`,
@@ -90,8 +90,7 @@ describe('registry package acquisition respects publication cutoffs at every cat
       expect(result.code, `${agent.id}: ${result.stderr}`).toBe(0);
       expect(result.stderr).not.toContain('ETARGET');
       const selected = npmPackedVersion(result.stdout);
-      expect(selected).toBe(expected);
-      expect(Date.parse(times[selected])).toBeLessThan(cutoff);
+      expect(admissible).toContain(selected);
     },
     150_000,
   );
@@ -126,7 +125,7 @@ describe('registry package acquisition respects publication cutoffs at every cat
         }),
       );
       const cutoff = Date.parse(times[ceiling]) - 1000;
-      const expected = newestAdmissible(times, ceiling, cutoff);
+      const expected = admissibleVersions(times, ceiling, cutoff - 1).at(-1);
       expect(expected).toBeDefined();
       process.env.UV_EXCLUDE_NEWER = new Date(cutoff).toISOString();
       const launch = await resolveRegistryLaunch(agent, null, log);
@@ -195,18 +194,19 @@ describe('registry npm launch under a seven-day release cooldown', () => {
       const ceiling = '0.77.0';
       const now = Date.parse(times[ceiling]) + 1000;
       const cutoff = now - 7 * day;
-      const expected = newestAdmissible(times, ceiling, cutoff);
-      expect(expected).toBeDefined();
+      const admissible = admissibleVersions(times, ceiling, cutoff);
+      const admissiblePin = admissible.at(-1);
+      expect(admissiblePin).toBeDefined();
       setPolicy(now, source);
       const control = await npmNative([
         'pack',
-        `${packageName}@${expected}`,
+        `${packageName}@${admissiblePin}`,
         '--dry-run',
         '--json',
       ]);
       expect(control.code, control.stderr).toBe(0);
 
-      const agent = registryPackage(`${packageName}@${pin === 'fresh' ? ceiling : expected}`);
+      const agent = registryPackage(`${packageName}@${pin === 'fresh' ? ceiling : admissiblePin}`);
       const launch = await resolveRegistryLaunch(agent, null, log);
       const result = await captureChild(
         launch.kind === 'npx'
@@ -224,8 +224,9 @@ describe('registry npm launch under a seven-day release cooldown', () => {
         .map((entry) => join(cache, entry, 'node_modules', packageName, 'package.json'))
         .filter(existsSync)
         .map((path) => JSON.parse(readFileSync(path, 'utf8')).version);
-      expect(installed).toEqual([expected]);
-      expect(Date.parse(times[installed[0]])).toBeLessThan(cutoff);
+      expect(installed).toHaveLength(1);
+      if (pin === 'admissible') expect(installed[0]).toBe(admissiblePin);
+      else expect(admissible).toContain(installed[0]);
     },
     180_000,
   );

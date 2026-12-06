@@ -307,16 +307,19 @@ export function compareVersions(left: string, right: string): number {
   return left.localeCompare(right, 'en', { numeric: true });
 }
 
-export function newestAdmissible(times: Record<string, string>, ceiling: string, cutoff: number) {
-  const versions = Object.keys(times)
+export function admissibleVersions(
+  times: Record<string, string>,
+  ceiling: string,
+  latestPublication: number,
+) {
+  return Object.keys(times)
     .filter(
       (version) =>
         /^\d+\.\d+\.\d+$/.test(version) &&
         compareVersions(version, ceiling) <= 0 &&
-        Date.parse(times[version]) < cutoff,
+        Date.parse(times[version]) <= latestPublication,
     )
     .sort(compareVersions);
-  return versions.at(-1);
 }
 
 export function acquisitionDescriptors(agents: RegistryAgent[]): {

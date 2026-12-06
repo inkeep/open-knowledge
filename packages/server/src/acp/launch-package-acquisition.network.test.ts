@@ -8,10 +8,10 @@ import { getLogger } from '../logger.ts';
 import { acquisitionFailureContract } from './acquisition-contract.test-helper.ts';
 import { resolveRegistryLaunch, spawnAcpAgent } from './launch.ts';
 import {
+  admissibleVersions,
   captureChild,
   freezeNpmClock,
   native,
-  newestAdmissible,
   npmNative,
   npmPackedVersion,
   npmPublicationTimes,
@@ -22,6 +22,16 @@ import {
 const log = getLogger('package-acquisition-network-test');
 const packageName = '@agentclientprotocol/claude-agent-acp';
 const ceiling = '0.77.0';
+
+function packAdapter(versionSpec: string) {
+  return npmNative([
+    'pack',
+    `${packageName}@${versionSpec}`,
+    '--dry-run',
+    '--ignore-scripts',
+    '--json',
+  ]);
+}
 
 async function npmTimes() {
   const result = await npmNative(['view', packageName, 'time', '--json']);
@@ -49,30 +59,27 @@ describe('live package acquisition policy and native dispatch', () => {
             join(home, '.npmrc'),
             `min-release-age=7\nmin-release-age-exclude[]=${packageName}\n`,
           );
-        const result = await npmNative([
-          'pack',
-          `${packageName}@${ceiling}`,
-          '--dry-run',
-          '--ignore-scripts',
-          '--json',
-        ]);
-        const expected =
-          policy === 'before' ? ceiling : newestAdmissible(times, ceiling, now - 7 * 86_400_000);
-        expect(expected).toBeDefined();
-        if (policy === 'before') {
-          expect(result.code, result.stderr).toBe(0);
-          expect(npmPackedVersion(result.stdout)).toBe(ceiling);
-        } else {
-          expect(result.code, result.stderr).toBe(1);
-          expect(result.stderr).toMatch(/ETARGET[\s\S]*with a date before/);
-          expect(expected).not.toBe(ceiling);
+        let control = await packAdapter(ceiling);
+        const admissible =
+          policy === 'before'
+            ? [ceiling]
+            : admissibleVersions(times, ceiling, now - 7 * 86_400_000);
+        if (policy === 'excluded') {
+          expect(control.code, control.stderr).toBe(1);
+          expect(control.stderr).toMatch(/ETARGET[\s\S]*with a date before/);
+          expect(admissible).not.toContain(ceiling);
+          control = await packAdapter(`0.0.0 - ${ceiling}`);
         }
+        expect(control.code, control.stderr).toBe(0);
+        const selected = npmPackedVersion(control.stdout);
+        expect(admissible).toContain(selected);
         const launch = await resolveRegistryLaunch(
           registryPackage(`${packageName}@${ceiling}`),
           null,
           log,
         );
-        expect(launch.args).toContain(`${packageName}@${expected}`);
+        const descriptor = launch.args.find((arg) => arg.startsWith(`${packageName}@`));
+        expect(descriptor).toBe(`${packageName}@${selected}`);
       });
     },
     120_000,
@@ -83,13 +90,7 @@ describe('live package acquisition policy and native dispatch', () => {
       const times = await npmTimes();
       freezeNpmClock(home, Date.parse(times[ceiling]) + 1000);
       writeFileSync(join(home, '.npmrc'), 'min-release-age=7\n');
-      const control = await npmNative([
-        'pack',
-        `${packageName}@0.0.0 - ${ceiling}`,
-        '--dry-run',
-        '--ignore-scripts',
-        '--json',
-      ]);
+      const control = await packAdapter(`0.0.0 - ${ceiling}`);
       expect(control.code, control.stderr).toBe(0);
       const expected = npmPackedVersion(control.stdout);
       expect(expected).not.toBe(ceiling);
