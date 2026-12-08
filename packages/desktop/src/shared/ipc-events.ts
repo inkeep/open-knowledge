@@ -42,6 +42,7 @@ export interface EventChannels {
   'ok:update:stuck-hint': { payload: { downloadUrl: string } };
   'ok:update:manual-check': { payload: { phase: 'started' | 'settled' } };
   'ok:update:v1-upgrade': { payload: OkV1UpgradeSnapshot };
+  'ok:update:v1-upgrade-dialog-requested': { payload: undefined };
   'ok:deep-link': { payload: OkDeepLinkPayload };
   'ok:share:received': { payload: OkShareReceivedPayload };
   'ok:mcp-wiring:show': {

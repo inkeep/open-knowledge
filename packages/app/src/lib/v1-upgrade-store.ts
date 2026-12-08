@@ -18,10 +18,10 @@ const INITIAL_STATE: V1UpgradeUiState = {
 };
 
 const FOCUS_FALLBACK_SELECTORS = [
-  '[data-testid="v1-upgrade-header-pill"]',
-  '[data-testid="v1-upgrade-about-review"]',
-  '[data-testid="v1-upgrade-navigator-review"]',
   '[data-testid="v1-upgrade-toast-review"]',
+  '[data-testid="v1-upgrade-ready-notice-restart"]',
+  '[data-testid="help-popover-trigger"]',
+  '[data-testid="v1-upgrade-about-review"]',
   '[data-testid="header-settings-button"]',
 ] as const;
 
@@ -48,17 +48,12 @@ export function shouldShowV1CornerToast(snapshot: OkV1UpgradeSnapshot | null): b
   );
 }
 
-export function shouldShowV1HeaderPill(snapshot: OkV1UpgradeSnapshot | null): boolean {
-  return Boolean(
-    snapshot?.availableVersion &&
-      ((snapshot.proactiveAllowed && snapshot.toastDismissed) || snapshot.phase === 'ready'),
-  );
-}
-
-export function shouldShowV1NavigatorCard(snapshot: OkV1UpgradeSnapshot | null): boolean {
-  return Boolean(
-    snapshot?.availableVersion && (snapshot.proactiveAllowed || snapshot.phase === 'ready'),
-  );
+export function shouldShowV1HelpCallout(
+  snapshot: OkV1UpgradeSnapshot | null,
+  { windowShowsCornerCard }: { readonly windowShowsCornerCard: boolean },
+): boolean {
+  if (!snapshot?.availableVersion) return false;
+  return !windowShowsCornerCard || !shouldShowV1CornerToast(snapshot);
 }
 
 export function shouldShowV1AboutCard(snapshot: OkV1UpgradeSnapshot | null): boolean {
@@ -69,7 +64,7 @@ export function getV1UpgradeState(): V1UpgradeUiState {
   return state;
 }
 
-function subscribeV1UpgradeState(listener: () => void): () => void {
+export function subscribeV1UpgradeState(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -80,12 +75,13 @@ export function useV1UpgradeState(): V1UpgradeUiState {
   return useSyncExternalStore(subscribeV1UpgradeState, getV1UpgradeState, getV1UpgradeState);
 }
 
-export function openV1UpgradeDialog(): void {
+export function openV1UpgradeDialog(returnFocusTo?: HTMLElement): void {
   if (state.dialogOpen) return;
   openerElement =
-    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+    returnFocusTo ??
+    (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement
-      : null;
+      : null);
   updateState({ ...state, dialogOpen: true, dialogEverOpened: true });
 }
 
@@ -169,6 +165,9 @@ export function installV1UpgradeBridge(bridgeOverride?: OkDesktopBridge): () => 
   const unsubManualCheck = bridge.onUpdateManualCheck?.(({ phase }) => {
     if (phase === 'settled') querySnapshot();
   });
+  const unsubDialogRequested = bridge.onV1UpgradeDialogRequested(() => {
+    if (!cancelled) openV1UpgradeDialog();
+  });
 
   querySnapshot();
 
@@ -176,6 +175,7 @@ export function installV1UpgradeBridge(bridgeOverride?: OkDesktopBridge): () => 
     cancelled = true;
     unsubChanged();
     unsubManualCheck?.();
+    unsubDialogRequested();
     if (!bridgeOverride) attached = false;
   };
 }

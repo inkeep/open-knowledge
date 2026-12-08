@@ -69,6 +69,16 @@ type AddNoticeFn = (notice: UpdateNotice) => void;
 
 type DismissNoticeFn = (id: string) => void;
 
+export interface V1CornerCardSignal {
+  readonly isUp: () => boolean;
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+const NO_V1_CORNER_CARD: V1CornerCardSignal = {
+  isUp: () => false,
+  subscribe: () => () => {},
+};
+
 export function attachUpdateSubscribers(
   bridge: OkDesktopBridge,
   addNotice: AddNoticeFn,
@@ -79,9 +89,11 @@ export function attachUpdateSubscribers(
     onShown: (version: string) => void;
   } = { isEligible: () => false, onShown: () => {} },
   manualCheckAutoDismissMs: number = MANUAL_CHECK_AUTO_DISMISS_MS,
+  v1CornerCard: V1CornerCardSignal = NO_V1_CORNER_CARD,
 ): () => void {
   const unsubscribers: Array<() => void> = [];
   const autoDismissTimers = new Set<ReturnType<typeof setTimeout>>();
+  const postUpdateWithdrawals = new Map<string, () => void>();
   let manualCheckAutoDismissTimer: ReturnType<typeof setTimeout> | null = null;
 
   const downloadedNoticeId = 'update-downloaded';
@@ -228,10 +240,15 @@ export function attachUpdateSubscribers(
 
   unsubscribers.push(
     bridge.onWhatsNew(({ version, releaseUrl }) => {
+      if (v1CornerCard.isUp()) {
+        void bridge.update.dismissWhatsNew(version);
+        return;
+      }
       if (subscribeCombined.isEligible(version)) {
+        const combinedNoticeId = `whats-new-combined-${version}`;
         subscribeCombined.onShown(version);
         addNotice({
-          id: `whats-new-combined-${version}`,
+          id: combinedNoticeId,
           body: toastBBody(version),
           variant: 'success',
           priority: PRIORITY_WHATS_NEW,
@@ -243,6 +260,9 @@ export function attachUpdateSubscribers(
               void bridge.shell.openExternal(releaseUrl);
             },
           },
+        });
+        postUpdateWithdrawals.set(combinedNoticeId, () => {
+          dismissNotice(combinedNoticeId);
         });
         void bridge.update.dismissWhatsNew(version);
         return;
@@ -261,21 +281,36 @@ export function attachUpdateSubscribers(
           },
         },
         onDismiss: () => {
+          postUpdateWithdrawals.delete(noticeId);
           void bridge.update.dismissWhatsNew(version);
         },
       });
-      const timer = setTimeout(() => {
+      const dismissAndReport = () => {
+        clearTimeout(timer);
         autoDismissTimers.delete(timer);
+        postUpdateWithdrawals.delete(noticeId);
         dismissNotice(noticeId);
         void bridge.update.dismissWhatsNew(version);
-      }, autoDismissMs);
+      };
+      const timer = setTimeout(dismissAndReport, autoDismissMs);
       autoDismissTimers.add(timer);
+      postUpdateWithdrawals.set(noticeId, dismissAndReport);
     }),
   );
 
   unsubscribers.push(
     bridge.onWhatsNewDismissed(({ version }) => {
+      postUpdateWithdrawals.delete(`whats-new-${version}`);
       dismissNotice(`whats-new-${version}`);
+    }),
+  );
+
+  unsubscribers.push(
+    v1CornerCard.subscribe(() => {
+      if (!v1CornerCard.isUp()) return;
+      const withdrawals = [...postUpdateWithdrawals.values()];
+      postUpdateWithdrawals.clear();
+      for (const withdraw of withdrawals) withdraw();
     }),
   );
 

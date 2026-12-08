@@ -34,6 +34,7 @@ import {
   scanV1UpgradeImpact,
   V1_MANUAL_DOWNLOAD_URL,
   V1_MIGRATION_GUIDE_URL,
+  V1_PROBE_TIMEOUT_MS,
   V1_RELEASE_NOTES_URL,
   type V1ImpactDeps,
   type V1ProbeFetch,
@@ -150,6 +151,9 @@ interface StartAutoUpdaterOpts {
   writeState: (next: AppState) => void;
   getPrimaryWindow: () => { webContents: SendableWebContents } | null;
   getAllWindows?: () => readonly { webContents: SendableWebContents }[];
+  withV1UpgradeDialogWindow: (
+    deliver: (target: { webContents: SendableWebContents }) => void,
+  ) => void;
   getAppVersion: () => string;
   buildChannel?: UpdateChannel;
   isPackaged: boolean;
@@ -200,7 +204,6 @@ type CheckNowResult =
     }
   | { kind: 'not-available'; currentVersion: string }
   | { kind: 'updater-inactive' }
-  | { kind: 'v1-upgrade-in-progress' }
   | { kind: 'download-failed'; latestVersion: string; message: string }
   | { kind: 'error'; message: string };
 
@@ -462,6 +465,7 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
     writeState,
     getPrimaryWindow,
     getAllWindows,
+    withV1UpgradeDialogWindow,
     getAppVersion,
     buildChannel: configuredBuildChannel,
     isPackaged,
@@ -565,11 +569,11 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
   } | null = null;
   let v1ReadyVersion: string | null = null;
   let v1AutoInstallOnAppQuit: boolean | null = null;
-  let v1ProbeInFlight: Promise<string | null> | null = null;
-  let v1ImpactCache: {
-    readonly okignoreProjects: readonly string[];
-    readonly hasGitProjects: boolean;
-  } = { okignoreProjects: [], hasGitProjects: false };
+  let v1ProbeInFlight: {
+    readonly promise: Promise<string | null>;
+    readonly startedAt: number;
+  } | null = null;
+  let v1ImpactCache: { readonly hasGitProjects: boolean } = { hasGitProjects: false };
 
   const refreshV1ImpactCache = (): void => {
     v1ImpactCache = scanV1UpgradeImpact(readState().recentProjects, v1ImpactDeps);
@@ -632,7 +636,6 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
       phase: v1Phase,
       progressPercent: v1ProgressPercent,
       errorCode: v1ErrorCode,
-      okignoreProjects: v1ImpactCache.okignoreProjects,
       hasGitProjects: v1ImpactCache.hasGitProjects,
       manualDownloadUrl: V1_MANUAL_DOWNLOAD_URL,
       migrationGuideUrl: V1_MIGRATION_GUIDE_URL,
@@ -839,10 +842,14 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
   const runV1UpgradeProbe = (): Promise<string | null> => {
     if (destroyed || !v1FeedTarget) return Promise.resolve(null);
     if (v1OptInActive !== null) return Promise.resolve(v1AvailableVersion);
-    if (v1ProbeInFlight !== null) return v1ProbeInFlight;
-    const probe = probeV1UpgradeVersion(v1FeedTarget.manifestUrl, v1ProbeFetch)
+    if (v1ProbeInFlight !== null) return v1ProbeInFlight.promise;
+    const startedAt = now().getTime();
+    const probe = probeV1UpgradeVersion(
+      { manifestUrl: v1FeedTarget.manifestUrl, fromVersion: appVersion },
+      v1ProbeFetch,
+    )
       .then((result) => {
-        if (v1ProbeInFlight === probe) v1ProbeInFlight = null;
+        if (v1ProbeInFlight?.promise === probe) v1ProbeInFlight = null;
         if (destroyed) return null;
         if (result.kind === 'available') {
           const changed = v1AvailableVersion !== result.version;
@@ -864,7 +871,7 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
             v1Phase = 'idle';
             v1ProgressPercent = null;
             v1ErrorCode = null;
-            v1ImpactCache = { okignoreProjects: [], hasGitProjects: false };
+            v1ImpactCache = { hasGitProjects: false };
             if (changed) broadcastV1UpgradeSnapshot();
           }
           onDispatch?.('v1-probe-dormant');
@@ -878,11 +885,11 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
         return v1AvailableVersion;
       })
       .catch((err: unknown) => {
-        if (v1ProbeInFlight === probe) v1ProbeInFlight = null;
+        if (v1ProbeInFlight?.promise === probe) v1ProbeInFlight = null;
         logger.warn('v1 upgrade probe threw unexpectedly', { err });
         return v1AvailableVersion;
       });
-    v1ProbeInFlight = probe;
+    v1ProbeInFlight = { promise: probe, startedAt };
     return probe;
   };
 
@@ -948,15 +955,64 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
   };
 
   let menuCheck: { watchdog: ReturnType<typeof setTimeout> } | null = null;
+  type MenuVerdictAwaitingV1Probe = {
+    readonly result: CheckNowResult;
+    readonly probeLimit: ReturnType<typeof setTimeout>;
+  };
+  let menuVerdictAwaitingV1Probe: MenuVerdictAwaitingV1Probe | null = null;
+
+  const v0VerdictYieldsToV1Dialog = (result: CheckNowResult): boolean =>
+    result.kind === 'not-available' || result.kind === 'error';
+
+  const requestV1UpgradeDialog = (): void => {
+    withV1UpgradeDialogWindow((target) =>
+      sendToRenderer(target.webContents, 'ok:update:v1-upgrade-dialog-requested', undefined),
+    );
+  };
+
+  const presentMenuCheckVerdict = (result: CheckNowResult | null): void => {
+    if (result !== null && v0VerdictYieldsToV1Dialog(result) && v1AvailableVersion !== null) {
+      requestV1UpgradeDialog();
+      broadcastToAllWindows('ok:update:manual-check', { phase: 'settled' });
+      return;
+    }
+    broadcastToAllWindows('ok:update:manual-check', { phase: 'settled' });
+    if (result === null) return;
+    if (result.kind === 'ready-to-install') reofferStagedForMenuCheck(result.stagedVersion);
+    presentCheckNowResult(result);
+  };
+
+  const presentMenuVerdictAwaitingV1Probe = (awaiting: MenuVerdictAwaitingV1Probe): void => {
+    if (menuVerdictAwaitingV1Probe !== awaiting) return;
+    clock.clearTimeout(awaiting.probeLimit);
+    menuVerdictAwaitingV1Probe = null;
+    presentMenuCheckVerdict(awaiting.result);
+  };
 
   const settleMenuCheck = (result: CheckNowResult | null): void => {
     if (menuCheck === null) return;
     clock.clearTimeout(menuCheck.watchdog);
     menuCheck = null;
-    broadcastToAllWindows('ok:update:manual-check', { phase: 'settled' });
-    if (result === null) return;
-    if (result.kind === 'ready-to-install') reofferStagedForMenuCheck(result.stagedVersion);
-    presentCheckNowResult(result);
+    const pendingV1Probe = v1ProbeInFlight;
+    const probeMsLeft =
+      pendingV1Probe === null
+        ? 0
+        : pendingV1Probe.startedAt + V1_PROBE_TIMEOUT_MS - now().getTime();
+    if (
+      result === null ||
+      !v0VerdictYieldsToV1Dialog(result) ||
+      pendingV1Probe === null ||
+      probeMsLeft <= 0
+    ) {
+      presentMenuCheckVerdict(result);
+      return;
+    }
+    const awaiting: MenuVerdictAwaitingV1Probe = {
+      result,
+      probeLimit: clock.setTimeout(() => presentMenuVerdictAwaitingV1Probe(awaiting), probeMsLeft),
+    };
+    menuVerdictAwaitingV1Probe = awaiting;
+    void pendingV1Probe.promise.then(() => presentMenuVerdictAwaitingV1Probe(awaiting));
   };
 
   const presentCheckNowResult = (result: CheckNowResult): void => {
@@ -1202,12 +1258,12 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
     clearDismissalOnManualCheck();
     void runV1UpgradeProbe();
     if (v1OptInActive !== null) {
+      requestV1UpgradeDialog();
       broadcastToAllWindows('ok:update:manual-check', { phase: 'settled' });
-      presentCheckNowResult({ kind: 'v1-upgrade-in-progress' });
       return Promise.resolve(undefined);
     }
     broadcastToAllWindows('ok:update:manual-check', { phase: 'started' });
-    if (menuCheck !== null) {
+    if (menuCheck !== null || menuVerdictAwaitingV1Probe !== null) {
       logger.info('check-now already pending, re-acknowledged');
       onDispatch?.('check-now-already-pending');
       return Promise.resolve(undefined);
@@ -2502,6 +2558,11 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
         quietWindowTimer = null;
       }
       settleMenuCheck(null);
+      if (menuVerdictAwaitingV1Probe !== null) {
+        clock.clearTimeout(menuVerdictAwaitingV1Probe.probeLimit);
+        menuVerdictAwaitingV1Probe = null;
+        broadcastToAllWindows('ok:update:manual-check', { phase: 'settled' });
+      }
       settleCheckWaiters('settled');
       stagingInFlight = null;
       menuDownloadFailureOwed = null;

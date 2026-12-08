@@ -43,9 +43,6 @@ msgstr ".myteam/skills"
 msgid ".ok folders"
 msgstr ".ok فولڈرز"
 
-msgid ".okignore is removed in 1.0"
-msgstr "1.0 میں .okignore کو ہٹا دیا گیا ہے"
-
 msgid "\"{0}\""
 msgstr "«{0}»"
 
@@ -895,15 +892,6 @@ msgstr "<0>{cliCommand}</0> بیرونی ٹرمینلز میں اس وقت تک 
 msgid "<0>{filePath}</0> can't be merged here. Pick the version to keep."
 msgstr "<0>{filePath}</0> کو یہاں مرج نہیں کیا جا سکتا۔ رکھنے کے لیے ورژن چنیں۔"
 
-msgid "<0>Built-in Git sync is replaced by Cloud brains.</0>"
-msgstr "<0>بلٹ اِن Git مطابقت پذیری کی جگہ کلاؤڈ برینز نے لے لی ہے۔</0>"
-
-msgid "<0>Built-in Git sync is replaced by Cloud brains</0> — commit or save local Git edits before switching."
-msgstr "<0>بلٹ اِن Git مطابقت پذیری کی جگہ کلاؤڈ برینز نے لے لی ہے</0> — سوئچ کرنے سے پہلے مقامی Git تبدیلیاں کمٹ یا محفوظ کریں۔"
-
-msgid "<0>CLI renamed</0> — <1>ok</1> becomes <2>open-knowledge</2>."
-msgstr "<0>CLI کا نام تبدیل</0> — <1>ok</1> اب <2>open-knowledge</2> بن گیا ہے۔"
-
 msgid "<0>Mirror — pick a source.</0> Set <1>src</1> + <2>name</2> via the property panel to point at a <3><MirrorSource></3> elsewhere."
 msgstr "<0>مرر — ایک ماخذ منتخب کریں۔</0> خصوصیات کے پینل سے <1>src</1> + <2>name</2> مقرر کریں تاکہ کہیں اور موجود <3><MirrorSource></3> کی طرف اشارہ ہو۔"
 
@@ -913,8 +901,8 @@ msgstr "<0>مرر کا نام نہیں ملا۔</0> <2>{src}</2> میں کوئی
 msgid "<0>Mirror source removed.</0> The doc <1>{src}</1> is no longer available."
 msgstr "<0>مرر کا ماخذ ہٹا دیا گیا۔</0> دستاویز <1>{src}</1> اب دستیاب نہیں۔"
 
-msgid "<0>Settings and recents start fresh</0> — your Markdown files stay untouched on disk."
-msgstr "<0>ترتیبات اور حالیہ فہرست نئے سرے سے شروع ہوگی</0> — ڈسک پر آپ کی Markdown فائلیں محفوظ رہیں گی۔"
+msgid "<0>ok</0> becomes <1>open-knowledge</1>."
+msgstr "<0>ok</0> اب <1>open-knowledge</1> ہے۔"
 
 msgid "<0>Space</0> to jump · <1>↓</1> to duck"
 msgstr "چھلانگ کے لیے <0>اسپیس</0> · جھکنے کے لیے <1>↓</1>"
@@ -939,9 +927,6 @@ msgstr "1 گھنٹہ"
 
 msgid "1 minute"
 msgstr "1 منٹ"
-
-msgid "1.0 available"
-msgstr "1.0 دستیاب ہے"
 
 msgid "15 minutes"
 msgstr "15 منٹ"
@@ -1493,6 +1478,9 @@ msgstr "اس ایجنٹ کے ساتھ پہلے ہی چیٹ شروع ہو رہی 
 msgid "Always included"
 msgstr "ہمیشہ شامل"
 
+msgid "An AI agent will help register your projects as 1.0 brains."
+msgstr "ایک AI ایجنٹ آپ کے پروجیکٹس کو 1.0 برینز کے طور پر رجسٹر کرنے میں مدد کرے گا۔"
+
 msgid "An outside change to {fileName} could not be merged, so this version stayed. The outside version is in the timeline."
 msgstr "{fileName} میں باہر سے کی گئی تبدیلی مرج نہیں ہو سکی، اس لیے یہی ورژن رہا۔ باہر والا ورژن ٹائم لائن میں ہے۔"
 
@@ -2009,6 +1997,9 @@ msgstr "<0>openknowledge.skill</0> بنایا جا رہا ہے اور Claude Des
 msgid "Builds a shareable link to a document or folder"
 msgstr "کسی دستاویز یا فولڈر کا قابلِ اشتراک لنک بناتا ہے"
 
+msgid "Built for you, ready for your team."
+msgstr "آپ کے لیے بنایا گیا، آپ کی ٹیم کے لیے تیار۔"
+
 msgid "Bullet list"
 msgstr "بلٹ فہرست"
 
@@ -2426,14 +2417,8 @@ msgctxt "GitHub pull request or issue state"
 msgid "Closed"
 msgstr "بند"
 
-msgid "Cloud brains and a rebuilt local workspace."
-msgstr "کلاؤڈ برینز اور دوبارہ تعمیر شدہ مقامی ورک اسپیس۔"
-
-msgid "Cloud brains and a rebuilt local workspace. Nothing downloads until you confirm, and your Markdown files stay untouched on disk."
-msgstr "کلاؤڈ برینز اور دوبارہ تعمیر شدہ مقامی ورک اسپیس۔ آپ کی تصدیق تک کچھ ڈاؤن لوڈ نہیں ہوگا، اور ڈسک پر آپ کی Markdown فائلیں محفوظ رہیں گی۔"
-
-msgid "Cloud brains and a rebuilt local workspace. Upgrading is optional."
-msgstr "کلاؤڈ برینز اور دوبارہ تعمیر شدہ مقامی ورک اسپیس۔ اپ گریڈ کرنا اختیاری ہے۔"
+msgid "Cloud storage"
+msgstr "کلاؤڈ اسٹوریج"
 
 msgid "Clusters"
 msgstr "کلسٹرز"
@@ -3732,9 +3717,6 @@ msgstr "تفصیلات"
 msgid "Detected in {0}"
 msgstr "{0} میں پایا گیا"
 
-msgid "Detected in {okignoreList}. Move private exclusions to .gitignore or .git/info/exclude before opening these folders in 1.0."
-msgstr "{okignoreList} میں ملا۔ 1.0 میں ان فولڈرز کو کھولنے سے پہلے نجی استثنیٰ کو .gitignore یا .git/info/exclude میں منتقل کریں۔"
-
 msgid "Detected OpenKnowledge projects"
 msgstr "پائے گئے OpenKnowledge پروجیکٹس"
 
@@ -3902,9 +3884,6 @@ msgstr "ترمیم کے لیے ڈبل کلک کریں"
 
 msgid "Download {0}"
 msgstr "{0} ڈاؤن لوڈ کریں"
-
-msgid "Download & Upgrade to 1.0"
-msgstr "ڈاؤن لوڈ کریں اور 1.0 پر اپ گریڈ کریں"
 
 msgid "Download 1.0"
 msgstr "1.0 ڈاؤن لوڈ کریں"
@@ -5042,6 +5021,9 @@ msgstr "Git کو ایک معاون ٹول (جیسے git-lfs) درکار ہے ج�
 msgid "Git sync"
 msgstr "Git مطابقت پذیری"
 
+msgid "Git sync is replaced by OpenKnowledge Cloud"
+msgstr "Git مطابقت پذیری کی جگہ OpenKnowledge Cloud نے لے لی ہے"
+
 msgid "Git syncing is paused because a Git operation or unresolved conflicts need attention. Your edits still save locally. Finish the operation or resolve the conflicts in your terminal, then retry sync."
 msgstr "Git کی کسی کارروائی یا حل طلب تضادات پر توجہ درکار ہے، اس لیے Git کی مطابقت پذیری رکی ہوئی ہے۔ آپ کی تبدیلیاں اب بھی مقامی طور پر محفوظ ہوتی ہیں۔ اپنے ٹرمینل میں کارروائی مکمل کریں یا تضادات حل کریں، پھر مطابقت پذیری دوبارہ آزمائیں۔"
 
@@ -5391,9 +5373,6 @@ msgstr "یہ میرے پاس پہلے سے مقامی طور پر موجود ہ�
 
 msgid "I'm switching to another tool"
 msgstr "میں کسی دوسرے ٹول پر جا رہا ہوں"
-
-msgid "I've reviewed my .okignore exclusions"
-msgstr "میں نے اپنے .okignore استثنیٰ کا جائزہ لے لیا ہے"
 
 msgid "Icon picker"
 msgstr "آئیکن منتخب کنندہ"
@@ -6074,6 +6053,9 @@ msgstr "فہرست"
 msgid "Lists"
 msgstr "فہرستیں"
 
+msgid "Live collaboration"
+msgstr "لائیو تعاون"
+
 msgid "Lives in this project (wherever the skill's folder is) and is shared with collaborators through git."
 msgstr "اسی پروجیکٹ میں رہتا ہے (جہاں بھی مہارت کا فولڈر ہو) اور git کے ذریعے ساتھیوں کے ساتھ مشترک ہوتا ہے۔"
 
@@ -6363,8 +6345,8 @@ msgstr "{agentName} کو پیغام بھیجیں"
 msgid "Message not sent: {0}"
 msgstr "پیغام نہیں بھیجا گیا: {0}"
 
-msgid "Migration guide"
-msgstr "منتقلی گائیڈ"
+msgid "Migration at a glance"
+msgstr "مائیگریشن ایک نظر میں"
 
 msgid "Minimize"
 msgstr "چھوٹا کریں"
@@ -6725,6 +6707,9 @@ msgstr "{agentName} کے ساتھ نئی چیٹ"
 
 msgid "New chat with a different window"
 msgstr "مختلف ونڈو کے ساتھ نئی گفتگو"
+
+msgid "New cloud brains also power real-time collaboration."
+msgstr "نئے کلاؤڈ برینز ریئل ٹائم تعاون کو بھی ممکن بناتے ہیں۔"
 
 msgid "New file"
 msgstr "نئی فائل"
@@ -7611,17 +7596,23 @@ msgstr "کھولا جا رہا ہے..."
 msgid "OpenKnowledge"
 msgstr "OpenKnowledge"
 
+msgid "OpenKnowledge 1.0"
+msgstr "OpenKnowledge 1.0"
+
 msgid "OpenKnowledge 1.0 is currently unavailable for in-app download."
 msgstr "OpenKnowledge 1.0 فی الحال ایپ کے اندر ڈاؤن لوڈ کے لیے دستیاب نہیں ہے۔"
 
 msgid "OpenKnowledge 1.0 is downloaded and ready to install."
 msgstr "OpenKnowledge 1.0 ڈاؤن لوڈ ہو چکا ہے اور انسٹال کے لیے تیار ہے۔"
 
+msgid "OpenKnowledge 1.0 is downloaded."
+msgstr "OpenKnowledge 1.0 ڈاؤن لوڈ ہو چکا ہے۔"
+
 msgid "OpenKnowledge 1.0 is downloaded. It installs when you restart now or the next time you quit."
 msgstr "OpenKnowledge 1.0 ڈاؤن لوڈ ہو چکا ہے۔ یہ ابھی دوبارہ شروع کرنے پر یا اگلی بار ایپ بند کرنے پر انسٹال ہو جائے گا۔"
 
-msgid "OpenKnowledge 1.0 is ready"
-msgstr "OpenKnowledge 1.0 تیار ہے"
+msgid "OpenKnowledge 1.0 is here!"
+msgstr "OpenKnowledge 1.0 آ گیا ہے!"
 
 msgid "OpenKnowledge can't sign in to GitHub for this project."
 msgstr "OpenKnowledge اس پروجیکٹ کے لیے GitHub میں سائن اِن نہیں کر سکتا۔"
@@ -9004,8 +8995,8 @@ msgstr "ٹرمینل دوبارہ چلائیں"
 msgid "Restart this terminal session to use the newly installed OpenKnowledge tools."
 msgstr "نئے انسٹال کردہ OpenKnowledge ٹولز استعمال کرنے کے لیے یہ ٹرمینل سیشن دوبارہ شروع کریں۔"
 
-msgid "Restart to finish 1.0"
-msgstr "1.0 مکمل کرنے کے لیے دوبارہ شروع کریں"
+msgid "Restart to get started"
+msgstr "آغاز کے لیے دوبارہ شروع کریں"
 
 msgid "Restart with this app's version"
 msgstr "اس ایپ کے ورژن کے ساتھ دوبارہ چلائیں"
@@ -9117,12 +9108,6 @@ msgstr "واپس پلٹا جا رہا ہے"
 
 msgid "Review"
 msgstr "جائزہ لیں"
-
-msgid "Review .okignore before upgrading"
-msgstr "اپ گریڈ سے پہلے .okignore کا جائزہ لیں"
-
-msgid "Review 1.0"
-msgstr "1.0 دیکھیں"
 
 msgid "Review your report"
 msgstr "اپنی رپورٹ کا جائزہ لیں"
@@ -9610,6 +9595,9 @@ msgstr "شناخت مقرر کریں"
 msgid "Set it up on its own page under Plugins."
 msgstr "اسے پلگ اِنز کے تحت اس کے اپنے صفحے پر ترتیب دیں۔"
 
+msgid "Set them again in the new app."
+msgstr "نئی ایپ میں انہیں دوبارہ سیٹ کریں۔"
+
 msgid "Set up OpenKnowledge integrations"
 msgstr "OpenKnowledge کے انضمامات ترتیب دیں"
 
@@ -9651,6 +9639,9 @@ msgstr "{fileName} کی ترتیبات OpenKnowledge کے باہر بدلی گئ
 
 msgid "Settings sections"
 msgstr "ترتیبات کے سیکشنز"
+
+msgid "Settings start fresh"
+msgstr "ترتیبات نئے سرے سے شروع ہوں گی"
 
 msgid "Settings…"
 msgstr "ترتیبات…"
@@ -10469,6 +10460,9 @@ msgstr "کاموں کی فہرست"
 msgid "Task List"
 msgstr "کاموں کی فہرست"
 
+msgid "Team management"
+msgstr "ٹیم مینجمنٹ"
+
 msgid "Team Wiki"
 msgstr "ٹیم وکی"
 
@@ -10692,6 +10686,9 @@ msgstr "چیٹ کے پیغامات، ٹول کالز اور ان کا آؤٹ پ�
 
 msgid "The Claude Desktop App didn't open the file. Is it installed? ({msg})"
 msgstr "Claude Desktop App نے فائل نہیں کھولی۔ کیا یہ نصب ہے؟ ({msg})"
+
+msgid "The CLI is renamed"
+msgstr "CLI کا نام بدل گیا ہے"
 
 msgid "The conversation couldn't be added to this report."
 msgstr "گفتگو اس رپورٹ میں شامل نہیں کی جا سکی۔"
@@ -10918,8 +10915,8 @@ msgstr ".ok/local/config.yml میں terminal.shell ایگزیکیوٹیبل نہ
 msgid "The token needs the repo and read:user scopes."
 msgstr "ٹوکن کو repo اور read:user دائرہ کار درکار ہیں۔"
 
-msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.ai/download."
-msgstr "اپ ڈیٹ فیڈ نے مطابقت رکھنے والا OpenKnowledge 1.0 بلڈ فراہم نہیں کیا، اس لیے کچھ بھی انسٹال نہیں ہوا۔ اسے openknowledge.ai/download سے دستی طور پر ڈاؤن لوڈ کریں۔"
+msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.com/download."
+msgstr "اپ ڈیٹ فیڈ نے مطابقت رکھنے والا OpenKnowledge 1.0 بلڈ فراہم نہیں کیا، اس لیے کچھ بھی انسٹال نہیں ہوا۔ اسے openknowledge.com/download سے دستی طور پر ڈاؤن لوڈ کریں۔"
 
 msgid "The username git sends with the token. Some hosts expect a fixed value: type <0>x-bitbucket-api-token-auth</0> for a Bitbucket API token, <1>x-token-auth</1> for a Bitbucket repository or workspace access token, or <2>oauth2</2> for GitLab. For Gitea, use your Gitea username. Azure DevOps accepts any value."
 msgstr "وہ صارف نام جو git ٹوکن کے ساتھ بھیجتا ہے۔ کچھ ہوسٹس ایک مقررہ قدر کی توقع کرتے ہیں: Bitbucket API ٹوکن کے لیے <0>x-bitbucket-api-token-auth</0>، Bitbucket ریپوزٹری یا ورک اسپیس رسائی ٹوکن کے لیے <1>x-token-auth</1>، یا GitLab کے لیے <2>oauth2</2> لکھیں۔ Gitea کے لیے اپنا Gitea صارف نام استعمال کریں۔ Azure DevOps کوئی بھی قدر قبول کرتا ہے۔"
@@ -11810,8 +11807,11 @@ msgstr "ماخذ کی اپ ڈیٹس خودکار طور پر لاگو ہوتی �
 msgid "Updating"
 msgstr "تازہ کیا جا رہا ہے"
 
-msgid "Upgrade to OpenKnowledge 1.0"
-msgstr "OpenKnowledge 1.0 پر اپ گریڈ کریں"
+msgid "Upgrade now"
+msgstr "ابھی اپ گریڈ کریں"
+
+msgid "Upgrade to 1.0"
+msgstr "1.0 پر اپ گریڈ کریں"
 
 msgid "Upload"
 msgstr "اپ لوڈ کریں"
@@ -12075,9 +12075,6 @@ msgstr "ہم نے اسے ٹیم کے پاس درج کر دیا ہے اور آپ 
 msgid "Welcome to OpenKnowledge"
 msgstr "OpenKnowledge میں خوش آمدید"
 
-msgid "What changes"
-msgstr "کیا تبدیل ہوتا ہے"
-
 #. Button on each setup row that opens the list of files that row writes to
 msgid "What changes?"
 msgstr "کیا تبدیل ہوگا؟"
@@ -12123,6 +12120,9 @@ msgstr "آپ کیا کر رہے تھے؟"
 
 msgid "What would you like to create?"
 msgstr "آپ کیا بنانا چاہیں گے؟"
+
+msgid "What you <0>need to know</0>"
+msgstr "آپ کو کیا <0>جاننا چاہیے</0>"
 
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "آپ جو شیئر کرتے ہیں وہ OpenKnowledge ٹیم کو بھیجا جاتا ہے۔"
@@ -12353,6 +12353,9 @@ msgstr "آپ کی ترامیم خودکار طور پر کمٹ ہو کر آپ ک
 
 msgid "Your edits stay on this computer"
 msgstr "آپ کی ترامیم اسی کمپیوٹر پر رہتی ہیں"
+
+msgid "Your files stay where they are"
+msgstr "آپ کی فائلیں اپنی جگہ پر رہتی ہیں"
 
 msgid "Your Git configuration names {declaredLogin}, but that account's credentials couldn't be used."
 msgstr "آپ کی Git کنفیگریشن میں {declaredLogin} درج ہے، لیکن اس اکاؤنٹ کی کریڈینشلز استعمال نہیں ہو سکیں۔"

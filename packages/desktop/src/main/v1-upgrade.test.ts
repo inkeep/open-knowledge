@@ -7,6 +7,7 @@ import {
   probeV1UpgradeVersion,
   resolveV1UpgradeFeed,
   scanV1UpgradeImpact,
+  type V1ProbeFetch,
 } from './v1-upgrade.ts';
 
 const PROXY_BASE = 'https://openknowledge.ai/updates';
@@ -133,6 +134,11 @@ describe('parseV1VersionFromLocation', () => {
 });
 
 describe('probeV1UpgradeVersion', () => {
+  const STABLE_MAC_PROBE = {
+    manifestUrl: `${PROXY_BASE}/v1-stable/latest-mac.yml`,
+    fromVersion: '0.89.18',
+  };
+
   test('issues a manual-redirect HEAD request and returns available on a 302 v1 Location', async () => {
     const fetchMock = vi.fn(async () => ({
       status: 302,
@@ -142,7 +148,7 @@ describe('probeV1UpgradeVersion', () => {
       }),
     }));
 
-    const result = await probeV1UpgradeVersion(`${PROXY_BASE}/v1-stable/latest-mac.yml`, fetchMock);
+    const result = await probeV1UpgradeVersion(STABLE_MAC_PROBE, fetchMock);
 
     expect(result).toEqual({ kind: 'available', version: '1.0.0' });
     expect(fetchMock).toHaveBeenCalledWith(
@@ -151,8 +157,21 @@ describe('probeV1UpgradeVersion', () => {
     );
   });
 
+  test('identifies the asking version in the x-ok-from-version header', async () => {
+    const fetchMock = vi.fn<V1ProbeFetch>(async () => ({ status: 404, headers: new Headers() }));
+
+    await probeV1UpgradeVersion(
+      { manifestUrl: `${PROXY_BASE}/v1-beta/beta-mac.yml`, fromVersion: '0.91.2-beta.3' },
+      fetchMock,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get('x-ok-from-version')).toBe('0.91.2-beta.3');
+  });
+
   test('returns dormant on HTTP 404', async () => {
-    const result = await probeV1UpgradeVersion(`${PROXY_BASE}/v1-stable/latest-mac.yml`, () =>
+    const result = await probeV1UpgradeVersion(STABLE_MAC_PROBE, () =>
       Promise.resolve({ status: 404, headers: new Headers() }),
     );
     expect(result).toEqual({ kind: 'dormant' });
@@ -160,19 +179,19 @@ describe('probeV1UpgradeVersion', () => {
 
   test('returns error on 503, 200, unparseable 302 Location, and network failures', async () => {
     await expect(
-      probeV1UpgradeVersion(`${PROXY_BASE}/v1-stable/latest-mac.yml`, () =>
+      probeV1UpgradeVersion(STABLE_MAC_PROBE, () =>
         Promise.resolve({ status: 503, headers: new Headers() }),
       ),
     ).resolves.toEqual({ kind: 'error', reason: 'http-503' });
 
     await expect(
-      probeV1UpgradeVersion(`${PROXY_BASE}/v1-stable/latest-mac.yml`, () =>
+      probeV1UpgradeVersion(STABLE_MAC_PROBE, () =>
         Promise.resolve({ status: 200, headers: new Headers() }),
       ),
     ).resolves.toEqual({ kind: 'error', reason: 'http-200' });
 
     await expect(
-      probeV1UpgradeVersion(`${PROXY_BASE}/v1-stable/latest-mac.yml`, () =>
+      probeV1UpgradeVersion(STABLE_MAC_PROBE, () =>
         Promise.resolve({
           status: 302,
           headers: new Headers({ location: 'https://example.com/no-version' }),
@@ -181,9 +200,7 @@ describe('probeV1UpgradeVersion', () => {
     ).resolves.toEqual({ kind: 'error', reason: 'unparseable-location' });
 
     await expect(
-      probeV1UpgradeVersion(`${PROXY_BASE}/v1-stable/latest-mac.yml`, () =>
-        Promise.reject(new Error('ECONNREFUSED')),
-      ),
+      probeV1UpgradeVersion(STABLE_MAC_PROBE, () => Promise.reject(new Error('ECONNREFUSED'))),
     ).resolves.toEqual({ kind: 'error', reason: 'ECONNREFUSED' });
   });
 });
@@ -197,13 +214,9 @@ describe('scanV1UpgradeImpact', () => {
     }
   });
 
-  test('detects .okignore files and autoSync via resolveRootAutoSyncMode without throwing on missing paths', () => {
+  test('detects autoSync via resolveRootAutoSyncMode without throwing on missing paths', () => {
     const root = mkdtempSync(join(tmpdir(), 'ok-v1-impact-'));
     createdDirs.push(root);
-
-    const withIgnore = join(root, 'handbook');
-    mkdirSync(withIgnore, { recursive: true });
-    writeFileSync(join(withIgnore, '.okignore'), 'secrets/\n');
 
     const withAutoSync = join(root, 'notes');
     mkdirSync(join(withAutoSync, '.ok', 'local'), { recursive: true });
@@ -213,16 +226,12 @@ describe('scanV1UpgradeImpact', () => {
     mkdirSync(clean, { recursive: true });
 
     const impact = scanV1UpgradeImpact([
-      { path: withIgnore, name: 'engineering-handbook' },
-      { path: withAutoSync, name: 'team-notes' },
       { path: join(root, 'does-not-exist'), name: 'ghost' },
       { path: clean, name: 'clean' },
+      { path: withAutoSync, name: 'team-notes' },
     ]);
 
-    expect(impact).toEqual({
-      okignoreProjects: ['engineering-handbook'],
-      hasGitProjects: true,
-    });
+    expect(impact).toEqual({ hasGitProjects: true });
   });
 
   test('respects local autoSync.mode=off overriding a committed default', () => {
@@ -235,22 +244,6 @@ describe('scanV1UpgradeImpact', () => {
     writeFileSync(join(proj, '.ok', 'local', 'config.yml'), 'autoSync:\n  mode: off\n');
 
     const impact = scanV1UpgradeImpact([{ path: proj, name: 'local-only' }]);
-    expect(impact).toEqual({ okignoreProjects: [], hasGitProjects: false });
-  });
-
-  test('caps okignoreProjects at five entries', () => {
-    const root = mkdtempSync(join(tmpdir(), 'ok-v1-cap-'));
-    createdDirs.push(root);
-
-    const projects = Array.from({ length: 7 }, (_, i) => {
-      const dir = join(root, `proj-${i}`);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, '.okignore'), 'private/\n');
-      return { path: dir, name: `proj-${i}` };
-    });
-
-    const impact = scanV1UpgradeImpact(projects);
-    expect(impact.okignoreProjects).toHaveLength(5);
-    expect(impact.okignoreProjects).toEqual(['proj-0', 'proj-1', 'proj-2', 'proj-3', 'proj-4']);
+    expect(impact).toEqual({ hasGitProjects: false });
   });
 });

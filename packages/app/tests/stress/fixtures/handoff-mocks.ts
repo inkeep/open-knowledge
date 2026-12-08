@@ -427,9 +427,8 @@ export async function installHandoffMocks(page: Page, cfg: HandoffMockConfig): P
               phase: 'idle' as const,
               progressPercent: null,
               errorCode: null,
-              okignoreProjects: [],
               hasGitProjects: false,
-              manualDownloadUrl: 'https://openknowledge.ai/download',
+              manualDownloadUrl: 'https://openknowledge.com/download',
               migrationGuideUrl: 'https://openknowledge.ai/updates/v1-guide',
               releaseNotesUrl: 'https://openknowledge.ai/updates/v1-notes',
             },
@@ -610,6 +609,7 @@ export async function installHandoffMocks(page: Page, cfg: HandoffMockConfig): P
         getPathForFile: () => null,
         setDisplayLockCrashKey: () => undefined,
         onV1UpgradeChanged: () => () => {},
+        onV1UpgradeDialogRequested: () => () => {},
       } satisfies OkDesktopBridge;
 
       // biome-ignore lint/suspicious/noExplicitAny: test-only global attachment.

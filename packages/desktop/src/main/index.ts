@@ -581,6 +581,7 @@ import {
 import { createUserConfigDispatch, createUserConfigStore } from './user-config-ipc.ts';
 import { migrateLegacyUserDataDir } from './userdata-migration.ts';
 import { buildUtilityForkEnv } from './utility-fork-env.ts';
+import { deliverToV1UpgradeDialogWindow } from './v1-upgrade-dialog-window.ts';
 import { computeFirstLaunchAfterUpgrade } from './version-drift.ts';
 import { buildViewMenuStateDeps, EditorViewMenuStateRegistry } from './view-menu-state.ts';
 import { handleViewMenuStateChange } from './view-menu-state-change.ts';
@@ -1668,7 +1669,7 @@ function ensureWindowManager() {
   });
 }
 
-function openNavigator(pendingPayload?: ShareNavigatorPayload) {
+function openNavigator(pendingPayload?: ShareNavigatorPayload): BrowserWindowLike {
   if (navigatorWindow) {
     getLogger('navigator').debug({}, 'already open, focusing');
     if (navigatorWindow.isMinimized?.()) navigatorWindow.restore?.();
@@ -1683,7 +1684,7 @@ function openNavigator(pendingPayload?: ShareNavigatorPayload) {
         sendToRenderer(wc, 'ok:share:received', pendingPayload);
       }
     }
-    return;
+    return navigatorWindow;
   }
   getLogger('navigator').info({}, 'opening window');
   const userPreferences = readStoredUserPreferences(osHomedir(), (message) =>
@@ -1723,6 +1724,7 @@ function openNavigator(pendingPayload?: ShareNavigatorPayload) {
     setInterval: (cb, ms) => setInterval(cb, ms).unref(),
     clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
   });
+  return navigatorWindow;
 }
 
 /*
@@ -6882,6 +6884,16 @@ function bootPrimaryInstance(): void {
           return all[0] ?? null;
         },
         getAllWindows: () => BrowserWindow.getAllWindows(),
+        withV1UpgradeDialogWindow: (deliver) =>
+          deliverToV1UpgradeDialogWindow(
+            {
+              kindOf: settingsWindowKind,
+              getFocusedWindow: () => BrowserWindow.getFocusedWindow(),
+              getAllWindows: () => BrowserWindow.getAllWindows(),
+              openNavigator,
+            },
+            deliver,
+          ),
         getAppVersion: () => app.getVersion(),
         buildChannel: DESKTOP_VARIANT.updateChannel,
         isPackaged: app.isPackaged,
@@ -7067,15 +7079,6 @@ function bootPrimaryInstance(): void {
               title: "Couldn't Download the Update",
               message: `OpenKnowledge ${result.latestVersion} couldn't be downloaded.`,
               detail: result.message,
-            });
-          } else if (result.kind === 'v1-upgrade-in-progress') {
-            void dialog.showMessageBox(target, {
-              type: 'info',
-              buttons: ['OK'],
-              defaultId: 0,
-              title: 'OpenKnowledge 1.0 Download in Progress',
-              message: 'OpenKnowledge 1.0 is already downloading.',
-              detail: 'Open the OpenKnowledge 1.0 upgrade dialog to check download progress.',
             });
           } else if (result.kind === 'error') {
             void dialog.showMessageBox(target, {

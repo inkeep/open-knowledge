@@ -170,9 +170,8 @@ describe('applyStateQuery update mode', () => {
       phase: 'idle' as const,
       progressPercent: null,
       errorCode: null,
-      okignoreProjects: ['handbook'],
       hasGitProjects: true,
-      manualDownloadUrl: 'https://openknowledge.ai/download',
+      manualDownloadUrl: 'https://openknowledge.com/download',
       migrationGuideUrl: 'https://openknowledge.ai/updates/v1-guide',
       releaseNotesUrl: 'https://openknowledge.ai/updates/v1-notes',
     };

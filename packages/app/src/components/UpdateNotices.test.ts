@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import {
   addSchemaIncompatibilityNotice,
@@ -1195,5 +1195,176 @@ describe('Notice A dismissal and stand-down', () => {
     bridge._downloaded?.({ version: null });
     expect(addNotice).not.toHaveBeenCalled();
     expect(dismissNotice).toHaveBeenCalledWith('update-downloaded');
+  });
+});
+
+describe('Notice B yields to the 1.0 corner card', () => {
+  function makeV1CornerCard(initiallyUp: boolean) {
+    let up = initiallyUp;
+    const listeners = new Set<() => void>();
+    return {
+      signal: {
+        isUp: () => up,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      },
+      comesUp: () => {
+        up = true;
+        for (const listener of listeners) listener();
+      },
+      goesAway: () => {
+        up = false;
+        for (const listener of listeners) listener();
+      },
+    };
+  }
+
+  function attachWithCard(card: ReturnType<typeof makeV1CornerCard>, eligible: boolean) {
+    const bridge = makeFakeBridge();
+    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
+    const dismissNotice = vi.fn<(id: string) => void>(() => {});
+    const onShown = vi.fn<(version: string) => void>(() => {});
+    const detach = attachUpdateSubscribers(
+      castBridge(bridge),
+      addNotice,
+      dismissNotice,
+      WHATS_NEW_AUTO_DISMISS_MS,
+      { isEligible: () => eligible, onShown },
+      undefined,
+      card.signal,
+    );
+    onTestFinished(detach);
+    return { bridge, addNotice, dismissNotice, onShown };
+  }
+
+  function useFakeTimeouts() {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+  }
+
+  test('an "Updated to Version" notice showing when the 1.0 card comes up is withdrawn, reported dismissed, and stays gone', () => {
+    useFakeTimeouts();
+    const card = makeV1CornerCard(false);
+    const { bridge, addNotice, dismissNotice } = attachWithCard(card, false);
+
+    bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
+    expect(addNotice).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'whats-new-0.31.0', body: 'Updated to Version 0.31.0' }),
+    );
+    expect(bridge.update.dismissWhatsNew).not.toHaveBeenCalled();
+
+    card.comesUp();
+
+    expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('whats-new-0.31.0');
+    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledExactlyOnceWith('0.31.0');
+
+    card.goesAway();
+    vi.advanceTimersByTime(WHATS_NEW_AUTO_DISMISS_MS);
+
+    expect(addNotice).toHaveBeenCalledTimes(1);
+    expect(dismissNotice).toHaveBeenCalledTimes(1);
+    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(1);
+  });
+
+  test.for([
+    { newsletter: 'offered', eligible: true },
+    { newsletter: 'not offered', eligible: false },
+  ])(
+    'a post-update event that arrives while the 1.0 card is up, newsletter $newsletter, shows nothing, records no newsletter showing, and is reported dismissed',
+    ({ eligible }) => {
+      useFakeTimeouts();
+      const card = makeV1CornerCard(true);
+      const { bridge, addNotice, dismissNotice, onShown } = attachWithCard(card, eligible);
+
+      bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
+
+      expect(addNotice).not.toHaveBeenCalled();
+      expect(onShown).not.toHaveBeenCalled();
+      expect(bridge.update.dismissWhatsNew).toHaveBeenCalledExactlyOnceWith('0.31.0');
+
+      card.goesAway();
+      vi.advanceTimersByTime(WHATS_NEW_AUTO_DISMISS_MS);
+
+      expect(addNotice).not.toHaveBeenCalled();
+      expect(dismissNotice).not.toHaveBeenCalled();
+      expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test('the combined "Stay in the loop" card showing when the 1.0 card comes up is withdrawn and stays gone, keeping its newsletter record', () => {
+    const card = makeV1CornerCard(false);
+    const { bridge, addNotice, dismissNotice, onShown } = attachWithCard(card, true);
+
+    bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
+    expect(addNotice).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'whats-new-combined-0.31.0', combinedSubscribe: true }),
+    );
+    expect(onShown).toHaveBeenCalledExactlyOnceWith('0.31.0');
+    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledExactlyOnceWith('0.31.0');
+
+    card.comesUp();
+
+    expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('whats-new-combined-0.31.0');
+
+    card.goesAway();
+
+    expect(addNotice).toHaveBeenCalledTimes(1);
+    expect(onShown).toHaveBeenCalledTimes(1);
+    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(1);
+  });
+
+  test.for([
+    {
+      closedBy: 'its × button',
+      close: (notice: UpdateNotice, _bridge: FakeBridge) => notice.onDismiss?.(),
+    },
+    {
+      closedBy: 'its timer',
+      close: (_notice: UpdateNotice, _bridge: FakeBridge) =>
+        vi.advanceTimersByTime(WHATS_NEW_AUTO_DISMISS_MS),
+    },
+    {
+      closedBy: 'another window',
+      close: (_notice: UpdateNotice, bridge: FakeBridge) =>
+        bridge._whatsNewDismissed?.({ version: '0.31.0' }),
+    },
+  ])(
+    'an "Updated to Version" notice already closed by $closedBy is not reported again when the 1.0 card comes up',
+    ({ close }) => {
+      useFakeTimeouts();
+      const card = makeV1CornerCard(false);
+      const { bridge, addNotice } = attachWithCard(card, false);
+      bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
+      const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
+      close(notice, bridge);
+      const reportsBeforeCard = bridge.update.dismissWhatsNew.mock.calls.length;
+
+      card.comesUp();
+
+      expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(reportsBeforeCard);
+    },
+  );
+
+  test('other corner notices still show while the 1.0 card is up', () => {
+    const card = makeV1CornerCard(true);
+    const { bridge, addNotice } = attachWithCard(card, false);
+
+    bridge._downloaded?.({ version: '0.31.0' });
+    bridge._manualCheck?.({ phase: 'started' });
+    bridge._stuckHint?.({ downloadUrl: 'https://example.com/download' });
+    bridge._relaunchFailed?.({ version: '0.31.0', message: 'denied' });
+
+    expect(addNotice.mock.calls.map(([notice]) => notice.id)).toEqual([
+      'update-downloaded',
+      'update-checking',
+      'update-stuck-hint',
+      'relaunch-error-0.31.0',
+    ]);
   });
 });

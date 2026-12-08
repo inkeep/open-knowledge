@@ -43,9 +43,6 @@ msgstr ".myteam/skills"
 msgid ".ok folders"
 msgstr "Carpetas .ok"
 
-msgid ".okignore is removed in 1.0"
-msgstr ".okignore se elimina en la versión 1.0"
-
 msgid "\"{0}\""
 msgstr "«{0}»"
 
@@ -895,15 +892,6 @@ msgstr "<0>{cliCommand}</0> no funcionará en terminales externas hasta que lo a
 msgid "<0>{filePath}</0> can't be merged here. Pick the version to keep."
 msgstr "<0>{filePath}</0> no se puede combinar aquí. Elige la versión que quieres conservar."
 
-msgid "<0>Built-in Git sync is replaced by Cloud brains.</0>"
-msgstr "<0>La sincronización integrada con Git se reemplaza por cerebros en la nube.</0>"
-
-msgid "<0>Built-in Git sync is replaced by Cloud brains</0> — commit or save local Git edits before switching."
-msgstr "<0>La sincronización integrada con Git se reemplaza por cerebros en la nube</0>: confirma o guarda tus cambios locales de Git antes de cambiar."
-
-msgid "<0>CLI renamed</0> — <1>ok</1> becomes <2>open-knowledge</2>."
-msgstr "<0>CLI renombrada</0>: <1>ok</1> pasa a ser <2>open-knowledge</2>."
-
 msgid "<0>Mirror — pick a source.</0> Set <1>src</1> + <2>name</2> via the property panel to point at a <3><MirrorSource></3> elsewhere."
 msgstr "<0>Espejo: elige una fuente.</0> Define <1>src</1> + <2>name</2> desde el panel de propiedades para apuntar a un <3><MirrorSource></3> de otro sitio."
 
@@ -913,8 +901,8 @@ msgstr "<0>No se encontró el nombre del espejo.</0> No existe ningún <1>{mirro
 msgid "<0>Mirror source removed.</0> The doc <1>{src}</1> is no longer available."
 msgstr "<0>Se eliminó la fuente del espejo.</0> El documento <1>{src}</1> ya no está disponible."
 
-msgid "<0>Settings and recents start fresh</0> — your Markdown files stay untouched on disk."
-msgstr "<0>La configuración y los recientes empiezan desde cero</0>: tus archivos Markdown permanecen intactos en el disco."
+msgid "<0>ok</0> becomes <1>open-knowledge</1>."
+msgstr "<0>ok</0> pasa a ser <1>open-knowledge</1>."
 
 msgid "<0>Space</0> to jump · <1>↓</1> to duck"
 msgstr "<0>Espacio</0> para saltar · <1>↓</1> para agacharse"
@@ -939,9 +927,6 @@ msgstr "1 hora"
 
 msgid "1 minute"
 msgstr "1 minuto"
-
-msgid "1.0 available"
-msgstr "1.0 disponible"
 
 msgid "15 minutes"
 msgstr "15 minutos"
@@ -1493,6 +1478,9 @@ msgstr "Ya se está iniciando un chat con este agente; inténtalo de nuevo en un
 msgid "Always included"
 msgstr "Siempre incluido"
 
+msgid "An AI agent will help register your projects as 1.0 brains."
+msgstr "Un agente de IA te ayudará a registrar tus proyectos como cerebros de 1.0."
+
 msgid "An outside change to {fileName} could not be merged, so this version stayed. The outside version is in the timeline."
 msgstr "Un cambio externo en {fileName} no se pudo combinar, así que se mantuvo esta versión. La versión externa está en la cronología."
 
@@ -2009,6 +1997,9 @@ msgstr "Compilando <0>openknowledge.skill</0> y abriendo la aplicación Claude D
 msgid "Builds a shareable link to a document or folder"
 msgstr "Crea un enlace compartible a un documento o carpeta"
 
+msgid "Built for you, ready for your team."
+msgstr "Hecho para ti, listo para tu equipo."
+
 msgid "Bullet list"
 msgstr "Lista con viñetas"
 
@@ -2426,14 +2417,8 @@ msgctxt "GitHub pull request or issue state"
 msgid "Closed"
 msgstr "Cerrada"
 
-msgid "Cloud brains and a rebuilt local workspace."
-msgstr "Cerebros en la nube y un espacio de trabajo local reconstruido."
-
-msgid "Cloud brains and a rebuilt local workspace. Nothing downloads until you confirm, and your Markdown files stay untouched on disk."
-msgstr "Cerebros en la nube y un espacio de trabajo local reconstruido. No se descarga nada hasta que confirmes, y tus archivos Markdown permanecen intactos en el disco."
-
-msgid "Cloud brains and a rebuilt local workspace. Upgrading is optional."
-msgstr "Cerebros en la nube y un espacio de trabajo local reconstruido. Actualizar es opcional."
+msgid "Cloud storage"
+msgstr "Almacenamiento en la nube"
 
 msgid "Clusters"
 msgstr "Grupos"
@@ -3732,9 +3717,6 @@ msgstr "Detalles"
 msgid "Detected in {0}"
 msgstr "Detectado en {0}"
 
-msgid "Detected in {okignoreList}. Move private exclusions to .gitignore or .git/info/exclude before opening these folders in 1.0."
-msgstr "Detectado en {okignoreList}. Mueve las exclusiones privadas a .gitignore o .git/info/exclude antes de abrir estas carpetas en 1.0."
-
 msgid "Detected OpenKnowledge projects"
 msgstr "Proyectos de OpenKnowledge detectados"
 
@@ -3902,9 +3884,6 @@ msgstr "Haz doble clic para editar"
 
 msgid "Download {0}"
 msgstr "Descargar {0}"
-
-msgid "Download & Upgrade to 1.0"
-msgstr "Descargar y actualizar a 1.0"
 
 msgid "Download 1.0"
 msgstr "Descargar 1.0"
@@ -5042,6 +5021,9 @@ msgstr "Git necesita una herramienta auxiliar (como git-lfs) que no está instal
 msgid "Git sync"
 msgstr "Sincronización con git"
 
+msgid "Git sync is replaced by OpenKnowledge Cloud"
+msgstr "La sincronización con Git se reemplaza por OpenKnowledge Cloud"
+
 msgid "Git syncing is paused because a Git operation or unresolved conflicts need attention. Your edits still save locally. Finish the operation or resolve the conflicts in your terminal, then retry sync."
 msgstr "La sincronización de Git está en pausa porque una operación de Git o conflictos sin resolver requieren atención. Tus cambios se siguen guardando localmente. Finaliza la operación o resuelve los conflictos en tu terminal y vuelve a intentar la sincronización."
 
@@ -5391,9 +5373,6 @@ msgstr "Ya lo tengo en local →"
 
 msgid "I'm switching to another tool"
 msgstr "Me paso a otra herramienta"
-
-msgid "I've reviewed my .okignore exclusions"
-msgstr "He revisado mis exclusiones de .okignore"
 
 msgid "Icon picker"
 msgstr "Selector de iconos"
@@ -6074,6 +6053,9 @@ msgstr "Lista"
 msgid "Lists"
 msgstr "Listas"
 
+msgid "Live collaboration"
+msgstr "Colaboración en vivo"
+
 msgid "Lives in this project (wherever the skill's folder is) and is shared with collaborators through git."
 msgstr "Vive en este proyecto (esté donde esté la carpeta de la habilidad) y se comparte con tus colaboradores mediante git."
 
@@ -6363,8 +6345,8 @@ msgstr "Escribir a {agentName}"
 msgid "Message not sent: {0}"
 msgstr "No se envió el mensaje: {0}"
 
-msgid "Migration guide"
-msgstr "Guía de migración"
+msgid "Migration at a glance"
+msgstr "La migración de un vistazo"
 
 msgid "Minimize"
 msgstr "Minimizar"
@@ -6725,6 +6707,9 @@ msgstr "Nuevo chat con {agentName}"
 
 msgid "New chat with a different window"
 msgstr "Nuevo chat con otra ventana"
+
+msgid "New cloud brains also power real-time collaboration."
+msgstr "Los nuevos cerebros en la nube también permiten la colaboración en tiempo real."
 
 msgid "New file"
 msgstr "Archivo nuevo"
@@ -7611,17 +7596,23 @@ msgstr "Abriendo..."
 msgid "OpenKnowledge"
 msgstr "OpenKnowledge"
 
+msgid "OpenKnowledge 1.0"
+msgstr "OpenKnowledge 1.0"
+
 msgid "OpenKnowledge 1.0 is currently unavailable for in-app download."
 msgstr "OpenKnowledge 1.0 no está disponible actualmente para descarga en la aplicación."
 
 msgid "OpenKnowledge 1.0 is downloaded and ready to install."
 msgstr "OpenKnowledge 1.0 se ha descargado y está listo para instalar."
 
+msgid "OpenKnowledge 1.0 is downloaded."
+msgstr "OpenKnowledge 1.0 se ha descargado."
+
 msgid "OpenKnowledge 1.0 is downloaded. It installs when you restart now or the next time you quit."
 msgstr "OpenKnowledge 1.0 se ha descargado. Se instalará al reiniciar ahora o la próxima vez que cierres la aplicación."
 
-msgid "OpenKnowledge 1.0 is ready"
-msgstr "OpenKnowledge 1.0 está listo"
+msgid "OpenKnowledge 1.0 is here!"
+msgstr "¡Llegó OpenKnowledge 1.0!"
 
 msgid "OpenKnowledge can't sign in to GitHub for this project."
 msgstr "OpenKnowledge no puede iniciar sesión en GitHub para este proyecto."
@@ -9004,8 +8995,8 @@ msgstr "Reiniciar la terminal"
 msgid "Restart this terminal session to use the newly installed OpenKnowledge tools."
 msgstr "Reinicia esta sesión de terminal para usar las herramientas de OpenKnowledge recién instaladas."
 
-msgid "Restart to finish 1.0"
-msgstr "Reinicia para terminar 1.0"
+msgid "Restart to get started"
+msgstr "Reinicia para empezar"
 
 msgid "Restart with this app's version"
 msgstr "Reiniciar con la versión de esta aplicación"
@@ -9117,12 +9108,6 @@ msgstr "Revirtiendo"
 
 msgid "Review"
 msgstr "Revisar"
-
-msgid "Review .okignore before upgrading"
-msgstr "Revisa .okignore antes de actualizar"
-
-msgid "Review 1.0"
-msgstr "Revisar 1.0"
 
 msgid "Review your report"
 msgstr "Revisa tu informe"
@@ -9610,6 +9595,9 @@ msgstr "Definir la identidad"
 msgid "Set it up on its own page under Plugins."
 msgstr "Configúralo en su propia página, bajo Complementos."
 
+msgid "Set them again in the new app."
+msgstr "Vuelve a configurarlos en la nueva app."
+
 msgid "Set up OpenKnowledge integrations"
 msgstr "Configurar las integraciones de OpenKnowledge"
 
@@ -9651,6 +9639,9 @@ msgstr "Los ajustes de {fileName} cambiaron fuera de OpenKnowledge y ya se aplic
 
 msgid "Settings sections"
 msgstr "Secciones de ajustes"
+
+msgid "Settings start fresh"
+msgstr "La configuración empieza desde cero"
 
 msgid "Settings…"
 msgstr "Ajustes…"
@@ -10469,6 +10460,9 @@ msgstr "Lista de tareas"
 msgid "Task List"
 msgstr "Lista de tareas"
 
+msgid "Team management"
+msgstr "Gestión de equipos"
+
 msgid "Team Wiki"
 msgstr "Wiki del equipo"
 
@@ -10692,6 +10686,9 @@ msgstr "Los mensajes del chat, las llamadas a herramientas y su resultado, para 
 
 msgid "The Claude Desktop App didn't open the file. Is it installed? ({msg})"
 msgstr "La aplicación Claude Desktop no abrió el archivo. ¿Está instalada? ({msg})"
+
+msgid "The CLI is renamed"
+msgstr "La CLI cambia de nombre"
 
 msgid "The conversation couldn't be added to this report."
 msgstr "No se pudo añadir la conversación a este informe."
@@ -10918,8 +10915,8 @@ msgstr "No se encontró el ejecutable terminal.shell de .ok/local/config.yml. Se
 msgid "The token needs the repo and read:user scopes."
 msgstr "El token necesita los ámbitos repo y read:user."
 
-msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.ai/download."
-msgstr "El canal de actualizaciones no ofreció una compilación compatible de OpenKnowledge 1.0, por lo que no se instaló nada. Descárgala manualmente desde openknowledge.ai/download."
+msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.com/download."
+msgstr "El canal de actualizaciones no ofreció una compilación compatible de OpenKnowledge 1.0, por lo que no se instaló nada. Descárgala manualmente desde openknowledge.com/download."
 
 msgid "The username git sends with the token. Some hosts expect a fixed value: type <0>x-bitbucket-api-token-auth</0> for a Bitbucket API token, <1>x-token-auth</1> for a Bitbucket repository or workspace access token, or <2>oauth2</2> for GitLab. For Gitea, use your Gitea username. Azure DevOps accepts any value."
 msgstr "El nombre de usuario que git envía con el token. Algunos hosts esperan un valor fijo: escribe <0>x-bitbucket-api-token-auth</0> para un token de API de Bitbucket, <1>x-token-auth</1> para un token de acceso de repositorio o de espacio de trabajo de Bitbucket, u <2>oauth2</2> para GitLab. En Gitea, usa tu nombre de usuario de Gitea. Azure DevOps acepta cualquier valor."
@@ -11810,8 +11807,11 @@ msgstr "Las actualizaciones del origen se aplican automáticamente (salvo que se
 msgid "Updating"
 msgstr "Actualizando"
 
-msgid "Upgrade to OpenKnowledge 1.0"
-msgstr "Actualizar a OpenKnowledge 1.0"
+msgid "Upgrade now"
+msgstr "Actualizar ahora"
+
+msgid "Upgrade to 1.0"
+msgstr "Actualizar a 1.0"
 
 msgid "Upload"
 msgstr "Subir"
@@ -12075,9 +12075,6 @@ msgstr "Lo hemos pasado al equipo y hemos adjuntado tus registros."
 msgid "Welcome to OpenKnowledge"
 msgstr "Te damos la bienvenida a OpenKnowledge"
 
-msgid "What changes"
-msgstr "Qué cambia"
-
 #. Button on each setup row that opens the list of files that row writes to
 msgid "What changes?"
 msgstr "¿Qué cambia?"
@@ -12123,6 +12120,9 @@ msgstr "¿Qué estabas haciendo?"
 
 msgid "What would you like to create?"
 msgstr "¿Qué te gustaría crear?"
+
+msgid "What you <0>need to know</0>"
+msgstr "Lo que <0>debes saber</0>"
 
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "Lo que compartes se envía al equipo de OpenKnowledge."
@@ -12353,6 +12353,9 @@ msgstr "Tus ediciones se confirman y se envían a tu remoto automáticamente."
 
 msgid "Your edits stay on this computer"
 msgstr "Tus ediciones se quedan en este equipo"
+
+msgid "Your files stay where they are"
+msgstr "Tus archivos se quedan donde están"
 
 msgid "Your Git configuration names {declaredLogin}, but that account's credentials couldn't be used."
 msgstr "Tu configuración de Git indica {declaredLogin}, pero no se pudieron usar las credenciales de esa cuenta."

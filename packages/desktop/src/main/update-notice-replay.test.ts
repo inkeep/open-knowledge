@@ -116,9 +116,8 @@ describe('replayUpdateNoticesOnEveryLoad', () => {
       phase: 'idle' as const,
       progressPercent: null,
       errorCode: null,
-      okignoreProjects: [],
       hasGitProjects: false,
-      manualDownloadUrl: 'https://openknowledge.ai/download',
+      manualDownloadUrl: 'https://openknowledge.com/download',
       migrationGuideUrl: 'https://openknowledge.ai/updates/v1-guide',
       releaseNotesUrl: 'https://openknowledge.ai/updates/v1-notes',
     };

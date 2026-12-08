@@ -43,6 +43,7 @@ import {
   replayUpdateNoticesOnEveryLoad,
   type UpdateNoticeReplayTarget,
 } from '../../src/main/update-notice-replay.ts';
+import { V1_PROBE_TIMEOUT_MS, type V1ProbeFetch } from '../../src/main/v1-upgrade.ts';
 import type { SendableWebContents } from '../../src/shared/ipc-send.ts';
 import { UPDATER_SCAN_ROOT } from './auto-updater.reads.ts';
 
@@ -213,6 +214,7 @@ function makeRig(
     v1ImpactDeps?: Parameters<typeof startAutoUpdater>[0]['v1ImpactDeps'];
     updaterSetup?: (u: FakeUpdater) => void;
     extraWindowCount?: number;
+    v1UpgradeDialogWindow?: (windows: readonly SendTarget[]) => SendTarget;
     prepareForRelaunch?: () => void;
     sweepUpdateSurvivors?: Parameters<typeof startAutoUpdater>[0]['sweepUpdateSurvivors'];
     showCheckNowResult?: Parameters<typeof startAutoUpdater>[0]['showCheckNowResult'];
@@ -238,6 +240,7 @@ function makeRig(
     v1ImpactDeps,
     updaterSetup,
     extraWindowCount = 0,
+    v1UpgradeDialogWindow = (windows) => windows[0] as SendTarget,
     prepareForRelaunch,
     sweepUpdateSurvivors,
     showCheckNowResult,
@@ -283,6 +286,7 @@ function makeRig(
     },
     getPrimaryWindow: () => primaryWindow,
     getAllWindows: extraWindowCount > 0 ? () => fanOutTargets : undefined,
+    withV1UpgradeDialogWindow: (deliver) => deliver(v1UpgradeDialogWindow(fanOutTargets)),
     getAppVersion: () => appVersion,
     buildChannel,
     isPackaged,
@@ -4054,13 +4058,7 @@ describe('check-now → showCheckNowResult feedback dispatch', () => {
         expect(rig.clock.clearTimeout).not.toHaveBeenCalledWith(deadlineHandle);
         const feedCalls = rig.updater.setFeedURL.mock.calls.length;
         rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-        expect(manualCheckPhases(rig)).toEqual([
-          'started',
-          'started',
-          'settled',
-          'started',
-          'settled',
-        ]);
+        expect(manualCheckPhases(rig)).toEqual(['started', 'started', 'settled', 'started']);
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(2);
         expect(rig.updater.setFeedURL).toHaveBeenCalledTimes(feedCalls);
@@ -7345,6 +7343,82 @@ describe('v0 -> v1 opt-in upgrade probe, strict updateMode=off, and explicit dow
     handle.destroy();
   });
 
+  describe('every 1.0 probe identifies the running app version in x-ok-from-version', () => {
+    const APP_VERSION = '0.89.18';
+
+    function dormantProbeFetch() {
+      return vi.fn<V1ProbeFetch>(async () => ({ status: 404, headers: new Headers() }));
+    }
+
+    function fromVersionHeaders(probeFetch: ReturnType<typeof dormantProbeFetch>) {
+      return probeFetch.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get('x-ok-from-version'),
+      );
+    }
+
+    test('on the launch probe', async () => {
+      const probeFetch = dormantProbeFetch();
+      const { rig, handle } = makeRig({
+        appVersion: APP_VERSION,
+        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
+        v1ProbeFetch: probeFetch,
+      });
+
+      await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-dormant' as DispatchKind));
+      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION]);
+      handle.destroy();
+    });
+
+    test('on the periodic background probe', async () => {
+      const probeFetch = dormantProbeFetch();
+      const { rig, handle } = makeRig({
+        appVersion: APP_VERSION,
+        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
+        v1ProbeFetch: probeFetch,
+      });
+      await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-dormant' as DispatchKind));
+      await vi.waitFor(() => liveTimerFor(rig.clock, UPDATE_CHECK_INTERVAL_MS));
+
+      fireTimerFor(rig.clock, UPDATE_CHECK_INTERVAL_MS);
+
+      await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(2));
+      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION, APP_VERSION]);
+      handle.destroy();
+    });
+
+    test('on a manual check with automatic updates on', async () => {
+      const probeFetch = dormantProbeFetch();
+      const { rig, handle } = makeRig({
+        appVersion: APP_VERSION,
+        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
+        v1ProbeFetch: probeFetch,
+      });
+      await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-dormant' as DispatchKind));
+
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+
+      await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(2));
+      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION, APP_VERSION]);
+      handle.destroy();
+    });
+
+    test('on a manual check with automatic updates off', async () => {
+      const probeFetch = dormantProbeFetch();
+      const { rig, handle } = makeRig({
+        appVersion: APP_VERSION,
+        updateMode: 'off',
+        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
+        v1ProbeFetch: probeFetch,
+      });
+
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+
+      await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(1));
+      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION]);
+      handle.destroy();
+    });
+  });
+
   test('preserves last known v1 offer on 503 outage, and clears + resets state only on affirmative 404', async () => {
     let nextResponse: { status: number; headers: Headers } = {
       status: 302,
@@ -7410,6 +7484,31 @@ describe('v0 -> v1 opt-in upgrade probe, strict updateMode=off, and explicit dow
       errorCode: null,
     });
     expect(v1Snapshots(rig.captured).at(-1)?.availableVersion).toBe('1.0.0');
+    handle.destroy();
+  });
+
+  test('the 1.0 snapshot sends manual downloads to openknowledge.com/download before and after 1.0 is known', async () => {
+    const probe = Promise.withResolvers<{ status: number; headers: Headers }>();
+    const probeFetch = vi.fn<V1ProbeFetch>(() => probe.promise);
+    const { rig, handle } = makeRig({
+      appVersion: '0.89.18',
+      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
+      v1ProbeFetch: probeFetch,
+    });
+
+    await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(1));
+    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
+      availableVersion: null,
+      manualDownloadUrl: 'https://openknowledge.com/download',
+    });
+
+    probe.resolve({ status: 302, headers: new Headers({ location: V1_LOCATION }) });
+    await vi.waitFor(() =>
+      expect(v1Snapshots(rig.captured).at(-1)?.availableVersion).toBe('1.0.0'),
+    );
+    expect(v1Snapshots(rig.captured).at(-1)?.manualDownloadUrl).toBe(
+      'https://openknowledge.com/download',
+    );
     handle.destroy();
   });
 
@@ -7536,7 +7635,6 @@ describe('v0 -> v1 opt-in upgrade probe, strict updateMode=off, and explicit dow
 
   test('relaunch-now for staged 1.0.0 with updateMode=auto skips v0 refresh and never leaves stale v1 state on next boot', async () => {
     const probeFetch = makeLiveV1Fetch();
-    const existsSpy = vi.fn(() => false);
     const resolveAutoSyncSpy = vi.fn(() => null);
     const { rig, handle } = makeRig({
       appVersion: '0.89.18',
@@ -7544,20 +7642,21 @@ describe('v0 -> v1 opt-in upgrade probe, strict updateMode=off, and explicit dow
       recentProjects: [{ path: '/tmp/proj', name: 'proj', lastOpenedAt: '2026-01-01T00:00:00Z' }],
       proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
       v1ProbeFetch: probeFetch,
-      v1ImpactDeps: { existsSync: existsSpy, resolveAutoSyncMode: resolveAutoSyncSpy },
+      v1ImpactDeps: { resolveAutoSyncMode: resolveAutoSyncSpy },
     });
 
     await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
     await Promise.resolve();
 
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    const scanCountAfterOptIn = existsSpy.mock.calls.length;
+    const scanCountAfterOptIn = resolveAutoSyncSpy.mock.calls.length;
+    expect(scanCountAfterOptIn).toBeGreaterThan(0);
 
     rig.updater.emit('update-available', { version: '1.0.0' });
     rig.updater.emit('download-progress', { percent: 10 });
     rig.updater.emit('download-progress', { percent: 25 });
     rig.updater.emit('download-progress', { percent: 80 });
-    expect(existsSpy.mock.calls.length).toBe(scanCountAfterOptIn);
+    expect(resolveAutoSyncSpy.mock.calls.length).toBe(scanCountAfterOptIn);
 
     rig.updater.emit('update-downloaded', { version: '1.0.0' });
     expect(rig.state.versionPendingInstall).toBeNull();
@@ -7641,26 +7740,402 @@ describe('v0 -> v1 opt-in upgrade probe, strict updateMode=off, and explicit dow
     handle.destroy();
   });
 
-  test('check-now during active v1 opt-in emits informative v1-upgrade-in-progress verdict instead of error', async () => {
-    const showCheckNowResult = vi.fn(() => undefined);
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: makeLiveV1Fetch(),
-      showCheckNowResult,
+  describe('Check for updates opens the 1.0 dialog when no v0 update needs attention', () => {
+    const APP_VERSION = '0.89.18';
+    const DIALOG_REQUEST = 'ok:update:v1-upgrade-dialog-requested';
+    type CheckNowResult = Parameters<
+      NonNullable<Parameters<typeof startAutoUpdater>[0]['showCheckNowResult']>
+    >[0];
+    type ProbeResponse = Awaited<ReturnType<V1ProbeFetch>>;
+    type ProbeAnswer = 'finds 1.0' | 'answers dormant' | 'fails' | 'times out';
+
+    function answerProbe(probe: PromiseWithResolvers<ProbeResponse>, answer: ProbeAnswer): void {
+      switch (answer) {
+        case 'finds 1.0':
+          probe.resolve({ status: 302, headers: new Headers({ location: V1_LOCATION }) });
+          return;
+        case 'answers dormant':
+          probe.resolve({ status: 404, headers: new Headers() });
+          return;
+        case 'fails':
+          probe.reject(new TypeError('fetch failed'));
+          return;
+        case 'times out':
+          probe.reject(
+            new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+          );
+          return;
+      }
+    }
+
+    function checkTimeline(captured: CapturedSend[]): string[] {
+      return captured.flatMap((entry) => {
+        if (entry.channel === 'ok:update:manual-check') {
+          return [`check ${(entry.payload as { phase: string }).phase}`];
+        }
+        if (entry.channel === DIALOG_REQUEST) return ['1.0 dialog requested'];
+        if (entry.channel === 'system box') {
+          return [`system box: ${(entry.payload as CheckNowResult).kind}`];
+        }
+        return [];
+      });
+    }
+
+    const NEXT_V0 = '0.89.19';
+    type V0Answer =
+      | 'up to date'
+      | 'error'
+      | 'update available'
+      | 'update downloaded'
+      | 'download failed'
+      | 'updater inactive';
+
+    function v0CheckAnswers(rig: TestRig, answer: V0Answer): void {
+      if (answer === 'update downloaded') stageInSession(rig, NEXT_V0);
+      if (answer === 'download failed') {
+        rig.updater.downloadUpdate = vi.fn(() => {
+          throw new Error('disk full');
+        });
+      }
+      rig.updater.checkForUpdates = vi.fn(() => {
+        switch (answer) {
+          case 'up to date':
+            rig.updater.emit('update-not-available', { version: APP_VERSION });
+            return Promise.resolve({ updateInfo: { version: APP_VERSION } });
+          case 'error':
+            return rejectAfterErrorEvent(rig.updater, new Error('net::ERR_INTERNET_DISCONNECTED'));
+          case 'update available':
+          case 'update downloaded':
+          case 'download failed':
+            rig.updater.emit('update-available', { version: NEXT_V0 });
+            return Promise.resolve({ updateInfo: { version: NEXT_V0 } });
+          case 'updater inactive':
+            return Promise.resolve(null);
+        }
+      });
+    }
+
+    async function makeCheckRig(opts: {
+      updateMode: 'auto' | 'off';
+      launchProbe?: 'finds 1.0' | 'dormant';
+      extraWindowCount?: number;
+      v1UpgradeDialogWindow?: (windows: readonly SendTarget[]) => SendTarget;
+    }) {
+      const manualProbe = Promise.withResolvers<ProbeResponse>();
+      const probeFetch = vi.fn<V1ProbeFetch>();
+      if (opts.launchProbe === 'finds 1.0') {
+        probeFetch.mockResolvedValueOnce({
+          status: 302,
+          headers: new Headers({ location: V1_LOCATION }),
+        });
+      } else if (opts.launchProbe === 'dormant') {
+        probeFetch.mockResolvedValueOnce({ status: 404, headers: new Headers() });
+      }
+      probeFetch.mockImplementationOnce(() => manualProbe.promise);
+      const timeline: { captured: CapturedSend[] | null } = { captured: null };
+      const showCheckNowResult = vi.fn((result: CheckNowResult) => {
+        timeline.captured?.push({ channel: 'system box', payload: result });
+        return undefined;
+      });
+      const made = makeRig({
+        appVersion: APP_VERSION,
+        updateMode: opts.updateMode,
+        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
+        v1ProbeFetch: probeFetch,
+        showCheckNowResult,
+        extraWindowCount: opts.extraWindowCount,
+        v1UpgradeDialogWindow: opts.v1UpgradeDialogWindow,
+      });
+      const captured = made.rig.captured;
+      timeline.captured = captured;
+      if (opts.launchProbe === 'finds 1.0') {
+        await vi.waitFor(() =>
+          expect(made.handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'),
+        );
+      } else if (opts.launchProbe === 'dormant') {
+        await vi.waitFor(() =>
+          expect(made.rig.dispatches).toContain('v1-probe-dormant' as DispatchKind),
+        );
+      }
+      captured.length = 0;
+      return { ...made, manualProbe, probeFetch, showCheckNowResult };
+    }
+
+    test('with automatic updates off, a check that finds 1.0 after the v0 check says up to date opens the 1.0 dialog', async () => {
+      const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
+        updateMode: 'off',
+      });
+      v0CheckAnswers(rig, 'up to date');
+
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+
+      expect(checkTimeline(rig.captured)).toEqual(['check started']);
+      answerProbe(manualProbe, 'finds 1.0');
+
+      await vi.waitFor(() =>
+        expect(checkTimeline(rig.captured)).toEqual([
+          'check started',
+          '1.0 dialog requested',
+          'check settled',
+        ]),
+      );
+      expect(showCheckNowResult).not.toHaveBeenCalled();
+      expect(v1Snapshots(rig.captured).at(-1)).toMatchObject({
+        availableVersion: '1.0.0',
+        proactiveAllowed: false,
+      });
+      expect(
+        rig.captured.findIndex((entry) => entry.channel === 'ok:update:v1-upgrade'),
+      ).toBeLessThan(rig.captured.findIndex((entry) => entry.channel === DIALOG_REQUEST));
+      expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0');
+      handle.destroy();
     });
 
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    await Promise.resolve();
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    rig.captured.length = 0;
+    test.for([
+      { v0: 'error', probe: 'finds 1.0' },
+      { v0: 'up to date', probe: 'fails' },
+      { v0: 'error', probe: 'times out' },
+    ] as const)(
+      'with 1.0 known from an earlier probe, a v0 result of "$v0" opens the 1.0 dialog when this check\'s probe $probe',
+      async ({ v0, probe }) => {
+        const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
+          updateMode: 'auto',
+          launchProbe: 'finds 1.0',
+        });
+        v0CheckAnswers(rig, v0);
 
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    expect(
-      rig.captured.filter((entry) => entry.channel === 'ok:update:manual-check'),
-    ).toContainEqual(expect.objectContaining({ payload: { phase: 'settled' } }));
-    expect(showCheckNowResult).toHaveBeenCalledWith({ kind: 'v1-upgrade-in-progress' });
-    handle.destroy();
+        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+        await Promise.resolve();
+
+        expect(checkTimeline(rig.captured)).toEqual(['check started']);
+        answerProbe(manualProbe, probe);
+
+        await vi.waitFor(() =>
+          expect(checkTimeline(rig.captured)).toEqual([
+            'check started',
+            '1.0 dialog requested',
+            'check settled',
+          ]),
+        );
+        expect(showCheckNowResult).not.toHaveBeenCalled();
+        expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0');
+        handle.destroy();
+      },
+    );
+
+    test.for([
+      { v0: 'up to date', probe: 'answers dormant', box: 'not-available' },
+      { v0: 'up to date', probe: 'fails', box: 'not-available' },
+      { v0: 'up to date', probe: 'times out', box: 'not-available' },
+      { v0: 'error', probe: 'answers dormant', box: 'error' },
+    ] as const)(
+      'with nothing known earlier, a v0 result of "$v0" shows today\'s $box box once this check\'s probe $probe',
+      async ({ v0, probe, box }) => {
+        const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
+          updateMode: 'auto',
+          launchProbe: 'dormant',
+        });
+        v0CheckAnswers(rig, v0);
+
+        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+        await Promise.resolve();
+
+        expect(checkTimeline(rig.captured)).toEqual(['check started']);
+        answerProbe(manualProbe, probe);
+
+        await vi.waitFor(() =>
+          expect(checkTimeline(rig.captured)).toEqual([
+            'check started',
+            'check settled',
+            `system box: ${box}`,
+          ]),
+        );
+        expect(showCheckNowResult).toHaveBeenCalledTimes(1);
+        expect(showCheckNowResult).toHaveBeenCalledWith(expect.objectContaining({ kind: box }));
+        expect(handle.getV1UpgradeSnapshot().availableVersion).toBeNull();
+        handle.destroy();
+      },
+    );
+
+    test.for([
+      { launchProbe: 'dormant', outcome: "today's not-available box" },
+      { launchProbe: 'finds 1.0', outcome: 'the 1.0 dialog' },
+    ] as const)(
+      'a probe that never answers holds the result only for what is left of its own limit, then shows $outcome',
+      async ({ launchProbe, outcome }) => {
+        const { rig, handle, showCheckNowResult } = await makeCheckRig({
+          updateMode: 'auto',
+          launchProbe,
+        });
+        v0CheckAnswers(rig, 'up to date');
+        const probeStartedAt = rig.now.getTime();
+        const elapsedBeforeV0Result = V1_PROBE_TIMEOUT_MS / 4;
+        rig.updater.checkForUpdates.mockImplementationOnce(() => {
+          rig.now = new Date(probeStartedAt + elapsedBeforeV0Result);
+          rig.updater.emit('update-not-available', { version: APP_VERSION });
+          return Promise.resolve({ updateInfo: { version: APP_VERSION } });
+        });
+
+        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+
+        expect(checkTimeline(rig.captured)).toEqual(['check started']);
+        fireTimerFor(rig.clock, V1_PROBE_TIMEOUT_MS - elapsedBeforeV0Result);
+
+        expect(checkTimeline(rig.captured)).toEqual(
+          outcome === 'the 1.0 dialog'
+            ? ['check started', '1.0 dialog requested', 'check settled']
+            : ['check started', 'check settled', 'system box: not-available'],
+        );
+        expect(showCheckNowResult).toHaveBeenCalledTimes(outcome === 'the 1.0 dialog' ? 0 : 1);
+        handle.destroy();
+      },
+    );
+
+    test.for([
+      { v0: 'update available', box: 'available' },
+      { v0: 'update downloaded', box: 'ready-to-install' },
+      { v0: 'download failed', box: 'download-failed' },
+      { v0: 'updater inactive', box: 'updater-inactive' },
+    ] as const)(
+      'with 1.0 known, a v0 result of "$v0" still shows today\'s $box box',
+      async ({ v0, box }) => {
+        const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
+          updateMode: 'auto',
+          launchProbe: 'finds 1.0',
+        });
+        v0CheckAnswers(rig, v0);
+        rig.captured.length = 0;
+
+        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+        answerProbe(manualProbe, 'finds 1.0');
+
+        await vi.waitFor(() => expect(showCheckNowResult).toHaveBeenCalledTimes(1));
+        expect(showCheckNowResult).toHaveBeenCalledWith(expect.objectContaining({ kind: box }));
+        expect(checkTimeline(rig.captured)).toEqual([
+          'check started',
+          'check settled',
+          `system box: ${box}`,
+        ]);
+        handle.destroy();
+      },
+    );
+
+    test.for(['checking', 'downloading'] as const)(
+      'while 1.0 is %s, Check for updates opens the 1.0 dialog instead of a system box',
+      async (phase) => {
+        const { rig, handle, showCheckNowResult } = await makeCheckRig({
+          updateMode: 'auto',
+          launchProbe: 'finds 1.0',
+        });
+        await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
+        if (phase === 'downloading') rig.updater.emit('update-available', { version: '1.0.0' });
+        expect(handle.getV1UpgradeSnapshot().phase).toBe(phase);
+        rig.captured.length = 0;
+
+        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+
+        expect(checkTimeline(rig.captured)).toEqual(['1.0 dialog requested', 'check settled']);
+        expect(showCheckNowResult).not.toHaveBeenCalled();
+        expect(handle.getV1UpgradeSnapshot().phase).toBe(phase);
+        handle.destroy();
+      },
+    );
+
+    test('asks only the focused window to open the 1.0 dialog when it can show it, and settles the check in every window', async () => {
+      const { rig, handle, manualProbe } = await makeCheckRig({
+        updateMode: 'off',
+        extraWindowCount: 2,
+        v1UpgradeDialogWindow: (windows) => windows[0] as SendTarget,
+      });
+      v0CheckAnswers(rig, 'up to date');
+
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+      answerProbe(manualProbe, 'finds 1.0');
+
+      await vi.waitFor(() => expect(checkTimeline(rig.captured)).toContain('check settled'));
+      expect(rig.windows.map(checkTimeline)).toEqual([
+        ['check started', '1.0 dialog requested', 'check settled'],
+        ['check started', 'check settled'],
+        ['check started', 'check settled'],
+      ]);
+      handle.destroy();
+    });
+
+    test.for([
+      {
+        route: 'the v0 check says up to date',
+        askedWindow: ['check started', '1.0 dialog requested', 'check settled'],
+        otherWindows: ['check started', 'check settled'],
+      },
+      {
+        route: '1.0 is downloading',
+        askedWindow: ['1.0 dialog requested', 'check settled'],
+        otherWindows: ['check settled'],
+      },
+    ])(
+      'when the focused window cannot show the 1.0 dialog and $route, the window the dialog-window choice picks is asked instead',
+      async ({ route, askedWindow, otherWindows }) => {
+        const { rig, handle, manualProbe } = await makeCheckRig({
+          updateMode: route === '1.0 is downloading' ? 'auto' : 'off',
+          launchProbe: route === '1.0 is downloading' ? 'finds 1.0' : undefined,
+          extraWindowCount: 2,
+          v1UpgradeDialogWindow: (windows) => windows[2] as SendTarget,
+        });
+        if (route === '1.0 is downloading') {
+          await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
+          rig.updater.emit('update-available', { version: '1.0.0' });
+          expect(handle.getV1UpgradeSnapshot().phase).toBe('downloading');
+        } else {
+          v0CheckAnswers(rig, 'up to date');
+        }
+        for (const window of rig.windows) window.length = 0;
+
+        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+        answerProbe(manualProbe, 'finds 1.0');
+
+        await vi.waitFor(() => expect(checkTimeline(rig.captured)).toContain('check settled'));
+        expect(rig.windows.map(checkTimeline)).toEqual([otherWindows, otherWindows, askedWindow]);
+        handle.destroy();
+      },
+    );
+
+    test('a second click while the check waits for its 1.0 probe is acknowledged and the result is presented once', async () => {
+      const { rig, handle, manualProbe, probeFetch } = await makeCheckRig({ updateMode: 'off' });
+      v0CheckAnswers(rig, 'up to date');
+
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+
+      expect(checkTimeline(rig.captured)).toEqual(['check started', 'check started']);
+      expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+      expect(probeFetch).toHaveBeenCalledTimes(1);
+      answerProbe(manualProbe, 'finds 1.0');
+
+      await vi.waitFor(() => expect(checkTimeline(rig.captured)).toContain('check settled'));
+      expect(checkTimeline(rig.captured)).toEqual([
+        'check started',
+        'check started',
+        '1.0 dialog requested',
+        'check settled',
+      ]);
+      handle.destroy();
+    });
+
+    test('quitting while the check waits for its 1.0 probe presents nothing afterwards', async () => {
+      const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
+        updateMode: 'off',
+      });
+      v0CheckAnswers(rig, 'up to date');
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+      expect(checkTimeline(rig.captured)).toEqual(['check started']);
+
+      handle.destroy();
+      answerProbe(manualProbe, 'finds 1.0');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(checkTimeline(rig.captured)).toEqual(['check started', 'check settled']);
+      expect(showCheckNowResult).not.toHaveBeenCalled();
+    });
   });
 
   test('v1 relaunch failure paths broadcast ok:update:relaunch-failed and v1 error snapshot without persisting versionPendingInstall', async () => {
