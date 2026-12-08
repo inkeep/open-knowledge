@@ -43,9 +43,6 @@ msgstr ".myteam/skills"
 msgid ".ok folders"
 msgstr "Folder .ok"
 
-msgid ".okignore is removed in 1.0"
-msgstr ".okignore dihapus di 1.0"
-
 msgid "\"{0}\""
 msgstr "“{0}”"
 
@@ -891,15 +888,6 @@ msgstr "<0>{cliCommand}</0> tidak akan berjalan di terminal eksternal sampai And
 msgid "<0>{filePath}</0> can't be merged here. Pick the version to keep."
 msgstr "<0>{filePath}</0> tidak bisa digabungkan di sini. Pilih versi yang ingin disimpan."
 
-msgid "<0>Built-in Git sync is replaced by Cloud brains.</0>"
-msgstr "<0>Sinkronisasi Git bawaan digantikan oleh Cloud brains.</0>"
-
-msgid "<0>Built-in Git sync is replaced by Cloud brains</0> — commit or save local Git edits before switching."
-msgstr "<0>Sinkronisasi Git bawaan digantikan oleh Cloud brains</0> — commit atau simpan perubahan Git lokal sebelum beralih."
-
-msgid "<0>CLI renamed</0> — <1>ok</1> becomes <2>open-knowledge</2>."
-msgstr "<0>CLI berganti nama</0> — <1>ok</1> menjadi <2>open-knowledge</2>."
-
 msgid "<0>Mirror — pick a source.</0> Set <1>src</1> + <2>name</2> via the property panel to point at a <3><MirrorSource></3> elsewhere."
 msgstr "<0>Cermin — pilih sebuah sumber.</0> Atur <1>src</1> + <2>name</2> lewat panel properti agar mengarah ke <3><MirrorSource></3> di tempat lain."
 
@@ -909,8 +897,8 @@ msgstr "<0>Nama cermin tidak ditemukan.</0> Tidak ada <1>{mirrorSourceTag}</1> d
 msgid "<0>Mirror source removed.</0> The doc <1>{src}</1> is no longer available."
 msgstr "<0>Sumber cermin dihapus.</0> Dokumen <1>{src}</1> sudah tidak tersedia."
 
-msgid "<0>Settings and recents start fresh</0> — your Markdown files stay untouched on disk."
-msgstr "<0>Pengaturan dan daftar terbaru dimulai ulang</0> — file Markdown Anda tetap utuh di disk."
+msgid "<0>ok</0> becomes <1>open-knowledge</1>."
+msgstr "<0>ok</0> menjadi <1>open-knowledge</1>."
 
 msgid "<0>Space</0> to jump · <1>↓</1> to duck"
 msgstr "<0>Spasi</0> untuk melompat · <1>↓</1> untuk menunduk"
@@ -935,9 +923,6 @@ msgstr "1 jam"
 
 msgid "1 minute"
 msgstr "1 menit"
-
-msgid "1.0 available"
-msgstr "1.0 tersedia"
 
 msgid "15 minutes"
 msgstr "15 menit"
@@ -1489,6 +1474,9 @@ msgstr "Obrolan dengan agen ini sudah mulai dibuka — coba lagi sebentar lagi."
 msgid "Always included"
 msgstr "Selalu disertakan"
 
+msgid "An AI agent will help register your projects as 1.0 brains."
+msgstr "Agen AI akan membantu mendaftarkan proyek Anda sebagai brains 1.0."
+
 msgid "An outside change to {fileName} could not be merged, so this version stayed. The outside version is in the timeline."
 msgstr "Perubahan dari luar pada {fileName} tidak bisa digabungkan, jadi versi ini tetap dipakai. Versi dari luar ada di lini masa."
 
@@ -2005,6 +1993,9 @@ msgstr "Membangun <0>openknowledge.skill</0> dan membuka aplikasi Claude Desktop
 msgid "Builds a shareable link to a document or folder"
 msgstr "Membuat tautan yang bisa dibagikan ke dokumen atau folder"
 
+msgid "Built for you, ready for your team."
+msgstr "Dibuat untuk Anda, siap untuk tim Anda."
+
 msgid "Bullet list"
 msgstr "Daftar berpoin"
 
@@ -2422,14 +2413,8 @@ msgctxt "GitHub pull request or issue state"
 msgid "Closed"
 msgstr "Ditutup"
 
-msgid "Cloud brains and a rebuilt local workspace."
-msgstr "Cloud brains dan ruang kerja lokal yang dibangun ulang."
-
-msgid "Cloud brains and a rebuilt local workspace. Nothing downloads until you confirm, and your Markdown files stay untouched on disk."
-msgstr "Cloud brains dan ruang kerja lokal yang dibangun ulang. Tidak ada yang diunduh sampai Anda mengonfirmasi, dan file Markdown Anda tetap utuh di disk."
-
-msgid "Cloud brains and a rebuilt local workspace. Upgrading is optional."
-msgstr "Cloud brains dan ruang kerja lokal yang dibangun ulang. Pembaruan bersifat opsional."
+msgid "Cloud storage"
+msgstr "Penyimpanan cloud"
 
 msgid "Clusters"
 msgstr "Klaster"
@@ -3728,9 +3713,6 @@ msgstr "Detail"
 msgid "Detected in {0}"
 msgstr "Terdeteksi di {0}"
 
-msgid "Detected in {okignoreList}. Move private exclusions to .gitignore or .git/info/exclude before opening these folders in 1.0."
-msgstr "Terdeteksi di {okignoreList}. Pindahkan pengecualian pribadi ke .gitignore atau .git/info/exclude sebelum membuka folder ini di 1.0."
-
 msgid "Detected OpenKnowledge projects"
 msgstr "Proyek OpenKnowledge yang terdeteksi"
 
@@ -3898,9 +3880,6 @@ msgstr "Klik dua kali untuk menyunting"
 
 msgid "Download {0}"
 msgstr "Unduh {0}"
-
-msgid "Download & Upgrade to 1.0"
-msgstr "Unduh & Tingkatkan ke 1.0"
 
 msgid "Download 1.0"
 msgstr "Unduh 1.0"
@@ -5038,6 +5017,9 @@ msgstr "Git membutuhkan alat bantu (seperti git-lfs) yang belum terpasang atau t
 msgid "Git sync"
 msgstr "Sinkronisasi git"
 
+msgid "Git sync is replaced by OpenKnowledge Cloud"
+msgstr "Sinkronisasi Git digantikan oleh OpenKnowledge Cloud"
+
 msgid "Git syncing is paused because a Git operation or unresolved conflicts need attention. Your edits still save locally. Finish the operation or resolve the conflicts in your terminal, then retry sync."
 msgstr "Sinkronisasi Git dijeda karena ada operasi Git atau konflik yang belum terselesaikan yang perlu ditangani. Perubahan Anda tetap disimpan secara lokal. Selesaikan operasi atau konflik tersebut di terminal, lalu coba sinkronkan lagi."
 
@@ -5387,9 +5369,6 @@ msgstr "Saya sudah punya secara lokal →"
 
 msgid "I'm switching to another tool"
 msgstr "Saya beralih ke alat lain"
-
-msgid "I've reviewed my .okignore exclusions"
-msgstr "Saya telah meninjau pengecualian .okignore saya"
 
 msgid "Icon picker"
 msgstr "Pemilih ikon"
@@ -6070,6 +6049,9 @@ msgstr "Daftar"
 msgid "Lists"
 msgstr "Daftar"
 
+msgid "Live collaboration"
+msgstr "Kolaborasi langsung"
+
 msgid "Lives in this project (wherever the skill's folder is) and is shared with collaborators through git."
 msgstr "Berada di proyek ini (di mana pun folder keterampilannya) dan dibagikan ke kolaborator lewat git."
 
@@ -6359,8 +6341,8 @@ msgstr "Kirim pesan ke {agentName}"
 msgid "Message not sent: {0}"
 msgstr "Pesan tidak terkirim: {0}"
 
-msgid "Migration guide"
-msgstr "Panduan migrasi"
+msgid "Migration at a glance"
+msgstr "Sekilas tentang migrasi"
 
 msgid "Minimize"
 msgstr "Perkecil"
@@ -6721,6 +6703,9 @@ msgstr "Obrolan baru dengan {agentName}"
 
 msgid "New chat with a different window"
 msgstr "Percakapan baru dengan jendela lain"
+
+msgid "New cloud brains also power real-time collaboration."
+msgstr "Cloud brains baru juga mendukung kolaborasi real-time."
 
 msgid "New file"
 msgstr "Berkas baru"
@@ -7607,17 +7592,23 @@ msgstr "Membuka..."
 msgid "OpenKnowledge"
 msgstr "OpenKnowledge"
 
+msgid "OpenKnowledge 1.0"
+msgstr "OpenKnowledge 1.0"
+
 msgid "OpenKnowledge 1.0 is currently unavailable for in-app download."
 msgstr "OpenKnowledge 1.0 saat ini tidak tersedia untuk unduhan dalam aplikasi."
 
 msgid "OpenKnowledge 1.0 is downloaded and ready to install."
 msgstr "OpenKnowledge 1.0 telah diunduh dan siap dipasang."
 
+msgid "OpenKnowledge 1.0 is downloaded."
+msgstr "OpenKnowledge 1.0 sudah diunduh."
+
 msgid "OpenKnowledge 1.0 is downloaded. It installs when you restart now or the next time you quit."
 msgstr "OpenKnowledge 1.0 sudah diunduh. Pembaruan akan dipasang saat Anda memulai ulang sekarang atau saat berikutnya Anda keluar."
 
-msgid "OpenKnowledge 1.0 is ready"
-msgstr "OpenKnowledge 1.0 siap"
+msgid "OpenKnowledge 1.0 is here!"
+msgstr "OpenKnowledge 1.0 sudah hadir!"
 
 msgid "OpenKnowledge can't sign in to GitHub for this project."
 msgstr "OpenKnowledge tidak dapat masuk ke GitHub untuk proyek ini."
@@ -9000,8 +8991,8 @@ msgstr "Mulai ulang terminal"
 msgid "Restart this terminal session to use the newly installed OpenKnowledge tools."
 msgstr "Mulai ulang sesi terminal ini untuk menggunakan alat OpenKnowledge yang baru diinstal."
 
-msgid "Restart to finish 1.0"
-msgstr "Mulai ulang untuk menyelesaikan 1.0"
+msgid "Restart to get started"
+msgstr "Mulai ulang untuk memulai"
 
 msgid "Restart with this app's version"
 msgstr "Mulai ulang dengan versi aplikasi ini"
@@ -9113,12 +9104,6 @@ msgstr "Mengembalikan"
 
 msgid "Review"
 msgstr "Tinjau"
-
-msgid "Review .okignore before upgrading"
-msgstr "Tinjau .okignore sebelum meningkatkan"
-
-msgid "Review 1.0"
-msgstr "Tinjau 1.0"
 
 msgid "Review your report"
 msgstr "Tinjau laporan Anda"
@@ -9606,6 +9591,9 @@ msgstr "Setel identitas"
 msgid "Set it up on its own page under Plugins."
 msgstr "Siapkan di halamannya sendiri di bawah Plugin."
 
+msgid "Set them again in the new app."
+msgstr "Atur lagi di aplikasi baru."
+
 msgid "Set up OpenKnowledge integrations"
 msgstr "Siapkan integrasi OpenKnowledge"
 
@@ -9647,6 +9635,9 @@ msgstr "Pengaturan di {fileName} diubah dari luar OpenKnowledge dan kini berlaku
 
 msgid "Settings sections"
 msgstr "Bagian pengaturan"
+
+msgid "Settings start fresh"
+msgstr "Pengaturan dimulai ulang"
 
 msgid "Settings…"
 msgstr "Pengaturan…"
@@ -10465,6 +10456,9 @@ msgstr "Daftar tugas"
 msgid "Task List"
 msgstr "Daftar Tugas"
 
+msgid "Team management"
+msgstr "Manajemen tim"
+
 msgid "Team Wiki"
 msgstr "Wiki Tim"
 
@@ -10688,6 +10682,9 @@ msgstr "Pesan chat, panggilan alat, dan hasilnya, agar kami bisa melihat apa yan
 
 msgid "The Claude Desktop App didn't open the file. Is it installed? ({msg})"
 msgstr "Aplikasi Claude Desktop tidak membuka berkasnya. Apakah ia terpasang? ({msg})"
+
+msgid "The CLI is renamed"
+msgstr "Nama CLI berubah"
 
 msgid "The conversation couldn't be added to this report."
 msgstr "Percakapan tidak dapat ditambahkan ke laporan ini."
@@ -10914,8 +10911,8 @@ msgstr "Executable terminal.shell di .ok/local/config.yml tidak ditemukan. Shell
 msgid "The token needs the repo and read:user scopes."
 msgstr "Token itu memerlukan cakupan repo dan read:user."
 
-msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.ai/download."
-msgstr "Umpan pembaruan tidak menawarkan versi OpenKnowledge 1.0 yang sesuai, sehingga tidak ada yang dipasang. Unduh secara manual dari openknowledge.ai/download."
+msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.com/download."
+msgstr "Umpan pembaruan tidak menawarkan versi OpenKnowledge 1.0 yang sesuai, sehingga tidak ada yang dipasang. Unduh secara manual dari openknowledge.com/download."
 
 msgid "The username git sends with the token. Some hosts expect a fixed value: type <0>x-bitbucket-api-token-auth</0> for a Bitbucket API token, <1>x-token-auth</1> for a Bitbucket repository or workspace access token, or <2>oauth2</2> for GitLab. For Gitea, use your Gitea username. Azure DevOps accepts any value."
 msgstr "Nama pengguna yang dikirim git bersama token. Beberapa host mengharapkan nilai tetap: ketik <0>x-bitbucket-api-token-auth</0> untuk token API Bitbucket, <1>x-token-auth</1> untuk token akses repositori atau workspace Bitbucket, atau <2>oauth2</2> untuk GitLab. Untuk Gitea, gunakan nama pengguna Gitea Anda. Azure DevOps menerima nilai apa pun."
@@ -11806,8 +11803,11 @@ msgstr "Pembaruan dari sumbernya berlaku otomatis (kecuali sudah disunting secar
 msgid "Updating"
 msgstr "Memperbarui"
 
-msgid "Upgrade to OpenKnowledge 1.0"
-msgstr "Tingkatkan ke OpenKnowledge 1.0"
+msgid "Upgrade now"
+msgstr "Tingkatkan sekarang"
+
+msgid "Upgrade to 1.0"
+msgstr "Tingkatkan ke 1.0"
 
 msgid "Upload"
 msgstr "Unggah"
@@ -12071,9 +12071,6 @@ msgstr "Kami sudah meneruskannya ke tim dan melampirkan log Anda."
 msgid "Welcome to OpenKnowledge"
 msgstr "Selamat datang di OpenKnowledge"
 
-msgid "What changes"
-msgstr "Yang berubah"
-
 #. Button on each setup row that opens the list of files that row writes to
 msgid "What changes?"
 msgstr "Apa yang berubah?"
@@ -12119,6 +12116,9 @@ msgstr "Apa yang sedang Anda lakukan?"
 
 msgid "What would you like to create?"
 msgstr "Apa yang ingin Anda buat?"
+
+msgid "What you <0>need to know</0>"
+msgstr "Yang <0>perlu Anda ketahui</0>"
 
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "Apa yang Anda bagikan dikirim ke tim OpenKnowledge."
@@ -12349,6 +12349,9 @@ msgstr "Suntingan Anda di-commit dan dikirim ke remote Anda secara otomatis."
 
 msgid "Your edits stay on this computer"
 msgstr "Suntingan Anda tetap di komputer ini"
+
+msgid "Your files stay where they are"
+msgstr "File Anda tetap di tempatnya"
 
 msgid "Your Git configuration names {declaredLogin}, but that account's credentials couldn't be used."
 msgstr "Konfigurasi Git Anda menyebut {declaredLogin}, tetapi kredensial akun itu tidak dapat digunakan."

@@ -16,12 +16,13 @@ import {
   Star,
 } from 'lucide-react';
 import type { ComponentProps, FC, ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ReportBugDialog } from '@/components/ReportBugDialog';
 import { SubscribeForm } from '@/components/SubscribeForm';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { V1UpgradeHelpCallout } from '@/components/V1UpgradeNotice';
 import { useBugReport } from '@/lib/bug-report-capture';
 import type { OkAboutInfo } from '@/lib/desktop-bridge-types';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
@@ -143,6 +144,7 @@ export const HelpPopover: FC = () => {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [starCount, setStarCount] = useState<number | null>(null);
   const [about, setAbout] = useState<OkAboutInfo | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const bridge = typeof window !== 'undefined' ? (window.okDesktop ?? null) : null;
   const hasDesktopBridge = bridge != null;
@@ -187,6 +189,8 @@ export const HelpPopover: FC = () => {
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
               <Button
+                ref={triggerRef}
+                data-testid="help-popover-trigger"
                 variant="ghost"
                 size="icon"
                 className="size-7 hover:bg-accent text-muted-foreground"
@@ -320,6 +324,13 @@ export const HelpPopover: FC = () => {
               </Button>
             </div>
           ) : null}
+
+          <V1UpgradeHelpCallout
+            onBeforeOpen={() => {
+              triggerRef.current?.focus();
+              setPopoverOpen(false);
+            }}
+          />
         </PopoverContent>
       </Popover>
       {hasDesktopBridge && (

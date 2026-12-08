@@ -44,6 +44,7 @@ import { AuthModal } from './AuthModal';
 import { BetaBadge } from './BetaBadge';
 import { CloneDialog } from './CloneDialog';
 import { ConsentDialog } from './ConsentDialog';
+import { CornerCardShell } from './CornerCardStack';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { FeedbackFormDialog } from './FeedbackFormDialog';
 import { GithubIcon } from './icons/github';
@@ -56,7 +57,7 @@ import { RecentItemContextMenu } from './recent-remove-controls';
 import { SettingsDialogShell } from './settings/SettingsDialogShell';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
-import { V1UpgradeNavigatorCard } from './V1UpgradeNotice';
+import { V1UpgradeCornerToast, V1UpgradeReadyNotice } from './V1UpgradeNotice';
 
 const ShareReceiveDialog = lazy(() =>
   import('./ShareReceiveDialog').then((m) => ({ default: m.ShareReceiveDialog })),
@@ -349,8 +350,6 @@ export function NavigatorApp({ bridge }: { bridge: OkDesktopBridge }) {
             </div>
           ) : null}
 
-          <V1UpgradeNavigatorCard />
-
           {loading ? (
             <section className="flex shrink-0 flex-col items-center">
               <Spinner className="size-4 text-muted-foreground/60" />
@@ -465,6 +464,10 @@ export function NavigatorApp({ bridge }: { bridge: OkDesktopBridge }) {
           })}
         />
       </Suspense>
+      <CornerCardShell side="end">
+        <V1UpgradeCornerToast />
+        <V1UpgradeReadyNotice />
+      </CornerCardShell>
     </div>
   );
 }

@@ -43,9 +43,6 @@ msgstr ".myteam/skills"
 msgid ".ok folders"
 msgstr ".ok 資料夾"
 
-msgid ".okignore is removed in 1.0"
-msgstr "1.0 已移除 .okignore"
-
 msgid "\"{0}\""
 msgstr "「{0}」"
 
@@ -895,15 +892,6 @@ msgstr "<0>{cliCommand}</0> 在你稍後從「檔案」選單新增之前，無�
 msgid "<0>{filePath}</0> can't be merged here. Pick the version to keep."
 msgstr "<0>{filePath}</0> 無法在這裡合併。請選擇要保留的版本。"
 
-msgid "<0>Built-in Git sync is replaced by Cloud brains.</0>"
-msgstr "<0>內建 Git 同步已由雲端大腦取代。</0>"
-
-msgid "<0>Built-in Git sync is replaced by Cloud brains</0> — commit or save local Git edits before switching."
-msgstr "<0>內建 Git 同步已由雲端大腦取代</0> — 切換前請先提交或儲存本機 Git 變更。"
-
-msgid "<0>CLI renamed</0> — <1>ok</1> becomes <2>open-knowledge</2>."
-msgstr "<0>CLI 已更名</0> — <1>ok</1> 改為 <2>open-knowledge</2>。"
-
 msgid "<0>Mirror — pick a source.</0> Set <1>src</1> + <2>name</2> via the property panel to point at a <3><MirrorSource></3> elsewhere."
 msgstr "<0>鏡像——請挑一個來源。</0>在屬性面板中設定 <1>src</1> + <2>name</2>，指向別處的 <3><MirrorSource></3>。"
 
@@ -913,8 +901,8 @@ msgstr "<0>找不到鏡像名稱。</0><2>{src}</2> 中不存在 <1>{mirrorSourc
 msgid "<0>Mirror source removed.</0> The doc <1>{src}</1> is no longer available."
 msgstr "<0>鏡像來源已移除。</0>文件 <1>{src}</1> 已無法使用。"
 
-msgid "<0>Settings and recents start fresh</0> — your Markdown files stay untouched on disk."
-msgstr "<0>設定與最近開啟清單將重新開始</0> — 磁碟上的 Markdown 檔案維持不變。"
+msgid "<0>ok</0> becomes <1>open-knowledge</1>."
+msgstr "<0>ok</0> 更名為 <1>open-knowledge</1>。"
 
 msgid "<0>Space</0> to jump · <1>↓</1> to duck"
 msgstr "<0>空白鍵</0>跳躍 · <1>↓</1>蹲下"
@@ -939,9 +927,6 @@ msgstr "1 小時"
 
 msgid "1 minute"
 msgstr "1 分鐘"
-
-msgid "1.0 available"
-msgstr "1.0 可用"
 
 msgid "15 minutes"
 msgstr "15 分鐘"
@@ -1493,6 +1478,9 @@ msgstr "已經在與該代理開啟對話了，請稍後再試。"
 msgid "Always included"
 msgstr "一律包含"
 
+msgid "An AI agent will help register your projects as 1.0 brains."
+msgstr "AI 智慧代理將協助你把專案註冊為 1.0 大腦。"
+
 msgid "An outside change to {fileName} could not be merged, so this version stayed. The outside version is in the timeline."
 msgstr "{fileName} 的外部變更無法合併，因此保留了目前的版本。外部版本在時間軸中。"
 
@@ -2009,6 +1997,9 @@ msgstr "正在建置 <0>openknowledge.skill</0> 並開啟 Claude Desktop App"
 msgid "Builds a shareable link to a document or folder"
 msgstr "為文件或資料夾建立可分享的連結"
 
+msgid "Built for you, ready for your team."
+msgstr "為你打造，也為你的團隊準備就緒。"
+
 msgid "Bullet list"
 msgstr "項目符號清單"
 
@@ -2426,14 +2417,8 @@ msgctxt "GitHub pull request or issue state"
 msgid "Closed"
 msgstr "已關閉"
 
-msgid "Cloud brains and a rebuilt local workspace."
-msgstr "雲端大腦與重構的本機工作區。"
-
-msgid "Cloud brains and a rebuilt local workspace. Nothing downloads until you confirm, and your Markdown files stay untouched on disk."
-msgstr "雲端大腦與重構的本機工作區。在您確認前不會下載任何內容，磁碟上的 Markdown 檔案也將維持不變。"
-
-msgid "Cloud brains and a rebuilt local workspace. Upgrading is optional."
-msgstr "雲端大腦與重構的本機工作區。升級為選用項目。"
+msgid "Cloud storage"
+msgstr "雲端儲存"
 
 msgid "Clusters"
 msgstr "叢集"
@@ -3732,9 +3717,6 @@ msgstr "詳細資料"
 msgid "Detected in {0}"
 msgstr "在 {0} 中偵測到"
 
-msgid "Detected in {okignoreList}. Move private exclusions to .gitignore or .git/info/exclude before opening these folders in 1.0."
-msgstr "於 {okignoreList} 中偵測到。在 1.0 開啟這些資料夾前，請將私密排除規則移至 .gitignore 或 .git/info/exclude。"
-
 msgid "Detected OpenKnowledge projects"
 msgstr "偵測到的 OpenKnowledge 專案"
 
@@ -3902,9 +3884,6 @@ msgstr "按兩下即可編輯"
 
 msgid "Download {0}"
 msgstr "下載 {0}"
-
-msgid "Download & Upgrade to 1.0"
-msgstr "下載並升級至 1.0"
 
 msgid "Download 1.0"
 msgstr "下載 1.0"
@@ -5042,6 +5021,9 @@ msgstr "Git 需要一個輔助工具（例如 git-lfs），但它沒有安裝或
 msgid "Git sync"
 msgstr "Git 同步"
 
+msgid "Git sync is replaced by OpenKnowledge Cloud"
+msgstr "Git 同步已由 OpenKnowledge Cloud 取代"
+
 msgid "Git syncing is paused because a Git operation or unresolved conflicts need attention. Your edits still save locally. Finish the operation or resolve the conflicts in your terminal, then retry sync."
 msgstr "Git 同步已暫停，因為有 Git 操作或尚未解決的衝突需要處理。你的編輯仍會儲存在本機。請在終端機中完成該操作或解決衝突，然後重試同步。"
 
@@ -5391,9 +5373,6 @@ msgstr "我本機已經有了 →"
 
 msgid "I'm switching to another tool"
 msgstr "我要改用別的工具"
-
-msgid "I've reviewed my .okignore exclusions"
-msgstr "我已檢查我的 .okignore 排除規則"
 
 msgid "Icon picker"
 msgstr "圖示選擇器"
@@ -6074,6 +6053,9 @@ msgstr "清單"
 msgid "Lists"
 msgstr "清單"
 
+msgid "Live collaboration"
+msgstr "即時協作"
+
 msgid "Lives in this project (wherever the skill's folder is) and is shared with collaborators through git."
 msgstr "放在這個專案裡（技能資料夾在哪都行），並透過 git 分享給協作者。"
 
@@ -6363,8 +6345,8 @@ msgstr "傳訊息給 {agentName}"
 msgid "Message not sent: {0}"
 msgstr "訊息未送出：{0}"
 
-msgid "Migration guide"
-msgstr "移轉指南"
+msgid "Migration at a glance"
+msgstr "移轉概覽"
 
 msgid "Minimize"
 msgstr "最小化"
@@ -6725,6 +6707,9 @@ msgstr "與 {agentName} 的新對話"
 
 msgid "New chat with a different window"
 msgstr "使用其他視窗新建對話"
+
+msgid "New cloud brains also power real-time collaboration."
+msgstr "新的雲端大腦還能支援即時協作。"
 
 msgid "New file"
 msgstr "新增檔案"
@@ -7611,17 +7596,23 @@ msgstr "正在開啟…"
 msgid "OpenKnowledge"
 msgstr "OpenKnowledge"
 
+msgid "OpenKnowledge 1.0"
+msgstr "OpenKnowledge 1.0"
+
 msgid "OpenKnowledge 1.0 is currently unavailable for in-app download."
 msgstr "OpenKnowledge 1.0 目前無法於應用程式內下載。"
 
 msgid "OpenKnowledge 1.0 is downloaded and ready to install."
 msgstr "OpenKnowledge 1.0 已下載完成，準備安裝。"
 
+msgid "OpenKnowledge 1.0 is downloaded."
+msgstr "OpenKnowledge 1.0 已下載。"
+
 msgid "OpenKnowledge 1.0 is downloaded. It installs when you restart now or the next time you quit."
 msgstr "OpenKnowledge 1.0 已下載。現在重新啟動或下次結束應用程式時將會安裝。"
 
-msgid "OpenKnowledge 1.0 is ready"
-msgstr "OpenKnowledge 1.0 已就緒"
+msgid "OpenKnowledge 1.0 is here!"
+msgstr "OpenKnowledge 1.0 登場！"
 
 msgid "OpenKnowledge can't sign in to GitHub for this project."
 msgstr "OpenKnowledge 無法為此專案登入 GitHub。"
@@ -9004,8 +8995,8 @@ msgstr "重新啟動終端機"
 msgid "Restart this terminal session to use the newly installed OpenKnowledge tools."
 msgstr "請重新啟動此終端工作階段，以使用新安裝的 OpenKnowledge 工具。"
 
-msgid "Restart to finish 1.0"
-msgstr "重新啟動以完成 1.0"
+msgid "Restart to get started"
+msgstr "重新啟動即可開始使用"
 
 msgid "Restart with this app's version"
 msgstr "用這個應用程式的版本重新啟動"
@@ -9117,12 +9108,6 @@ msgstr "正在回復"
 
 msgid "Review"
 msgstr "檢視"
-
-msgid "Review .okignore before upgrading"
-msgstr "升級前請檢查 .okignore"
-
-msgid "Review 1.0"
-msgstr "檢視 1.0"
 
 msgid "Review your report"
 msgstr "檢查你的回報"
@@ -9610,6 +9595,9 @@ msgstr "設定身分"
 msgid "Set it up on its own page under Plugins."
 msgstr "在「外掛」底下它自己的頁面中設定。"
 
+msgid "Set them again in the new app."
+msgstr "請在新的應用程式中重新設定。"
+
 msgid "Set up OpenKnowledge integrations"
 msgstr "設定 OpenKnowledge 整合"
 
@@ -9651,6 +9639,9 @@ msgstr "{fileName} 中的設定已在 OpenKnowledge 之外變更，現已生效�
 
 msgid "Settings sections"
 msgstr "設定分區"
+
+msgid "Settings start fresh"
+msgstr "設定將重新開始"
 
 msgid "Settings…"
 msgstr "設定…"
@@ -10469,6 +10460,9 @@ msgstr "工作清單"
 msgid "Task List"
 msgstr "工作清單"
 
+msgid "Team management"
+msgstr "團隊管理"
+
 msgid "Team Wiki"
 msgstr "團隊維基"
 
@@ -10692,6 +10686,9 @@ msgstr "對話中的訊息、工具呼叫及其輸出，方便我們了解智慧
 
 msgid "The Claude Desktop App didn't open the file. Is it installed? ({msg})"
 msgstr "Claude Desktop App 沒有開啟這個檔案。它有安裝嗎？（{msg}）"
+
+msgid "The CLI is renamed"
+msgstr "CLI 已更名"
 
 msgid "The conversation couldn't be added to this report."
 msgstr "無法將對話加入這份回報。"
@@ -10918,8 +10915,8 @@ msgstr "找不到 .ok/local/config.yml 中指定的 terminal.shell 執行檔，�
 msgid "The token needs the repo and read:user scopes."
 msgstr "這個權杖需要 repo 和 read:user 權限範圍。"
 
-msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.ai/download."
-msgstr "更新來源未提供相符的 OpenKnowledge 1.0 版本，因此未安裝任何內容。請從 openknowledge.ai/download 手動下載。"
+msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.com/download."
+msgstr "更新來源未提供相符的 OpenKnowledge 1.0 版本，因此未安裝任何內容。請從 openknowledge.com/download 手動下載。"
 
 msgid "The username git sends with the token. Some hosts expect a fixed value: type <0>x-bitbucket-api-token-auth</0> for a Bitbucket API token, <1>x-token-auth</1> for a Bitbucket repository or workspace access token, or <2>oauth2</2> for GitLab. For Gitea, use your Gitea username. Azure DevOps accepts any value."
 msgstr "git 隨權杖一起傳送的使用者名稱。有些主機要求填寫固定值：Bitbucket API 權杖填 <0>x-bitbucket-api-token-auth</0>，Bitbucket 儲存庫或工作區存取權杖填 <1>x-token-auth</1>，GitLab 填 <2>oauth2</2>。Gitea 請填你的 Gitea 使用者名稱。Azure DevOps 可填任意值。"
@@ -11810,8 +11807,11 @@ msgstr "來源的更新會自動套用（除非在本機編輯過）"
 msgid "Updating"
 msgstr "正在更新"
 
-msgid "Upgrade to OpenKnowledge 1.0"
-msgstr "升級至 OpenKnowledge 1.0"
+msgid "Upgrade now"
+msgstr "立即升級"
+
+msgid "Upgrade to 1.0"
+msgstr "升級至 1.0"
 
 msgid "Upload"
 msgstr "上傳"
@@ -12075,9 +12075,6 @@ msgstr "我們已經把它交給團隊，並附上了你的記錄。"
 msgid "Welcome to OpenKnowledge"
 msgstr "歡迎使用 OpenKnowledge"
 
-msgid "What changes"
-msgstr "變更項目"
-
 #. Button on each setup row that opens the list of files that row writes to
 msgid "What changes?"
 msgstr "會變更什麼？"
@@ -12123,6 +12120,9 @@ msgstr "你當時在做什麼？"
 
 msgid "What would you like to create?"
 msgstr "你想建立什麼？"
+
+msgid "What you <0>need to know</0>"
+msgstr "你<0>需要知道</0>的事"
 
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "你分享的內容會寄給 OpenKnowledge 團隊。"
@@ -12353,6 +12353,9 @@ msgstr "你的編輯會自動提交並推送到遠端儲存庫。"
 
 msgid "Your edits stay on this computer"
 msgstr "你的編輯會留在這台電腦上"
+
+msgid "Your files stay where they are"
+msgstr "你的檔案會留在原處"
 
 msgid "Your Git configuration names {declaredLogin}, but that account's credentials couldn't be used."
 msgstr "你的 Git 設定中指定了 {declaredLogin}，但無法使用該帳戶的憑證。"

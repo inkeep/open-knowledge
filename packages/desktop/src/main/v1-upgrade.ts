@@ -1,17 +1,14 @@
-import { existsSync } from 'node:fs';
-import { basename, join } from 'node:path';
 import type { SyncMode } from '@inkeep/open-knowledge-core';
 import type { OkV1UpgradeSnapshot } from '@inkeep/open-knowledge-core/desktop-bridge';
 import type { UpdateChannel } from './state-store.ts';
 import { resolveRootAutoSyncMode } from './worktree-autosync-inherit.ts';
 
-export const V1_MANUAL_DOWNLOAD_URL = 'https://openknowledge.ai/download';
+export const V1_MANUAL_DOWNLOAD_URL = 'https://openknowledge.com/download';
 export const V1_MIGRATION_GUIDE_URL = 'https://openknowledge.ai/updates/v1-guide';
 export const V1_RELEASE_NOTES_URL = 'https://openknowledge.ai/updates/v1-notes';
-const V1_PROBE_TIMEOUT_MS = 5_000;
+export const V1_PROBE_TIMEOUT_MS = 5_000;
 
 const MAX_RECENT_PROJECTS_TO_SCAN = 20;
-const MAX_OKIGNORE_PROJECTS = 5;
 const LOCATION_VERSION_RE = /(?:^|\/)v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)(?:\/|$)/;
 const MAJOR_VERSION_RE = /^(\d+)\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -36,12 +33,10 @@ interface V1ProbeResponseLike {
 export type V1ProbeFetch = (url: string, init?: RequestInit) => Promise<V1ProbeResponseLike>;
 
 export interface V1ImpactDeps {
-  readonly existsSync: (path: string) => boolean;
   readonly resolveAutoSyncMode: (projectPath: string) => SyncMode | null;
 }
 
 const DEFAULT_IMPACT_DEPS: V1ImpactDeps = {
-  existsSync,
   resolveAutoSyncMode: resolveRootAutoSyncMode,
 };
 
@@ -96,8 +91,13 @@ export function parseV1VersionFromLocation(location: string | null): string | nu
   return version;
 }
 
+export interface V1ProbeRequest {
+  readonly manifestUrl: string;
+  readonly fromVersion: string;
+}
+
 export async function probeV1UpgradeVersion(
-  manifestUrl: string,
+  { manifestUrl, fromVersion }: V1ProbeRequest,
   fetchImpl: V1ProbeFetch = fetch,
   timeoutMs: number = V1_PROBE_TIMEOUT_MS,
 ): Promise<V1ProbeResult> {
@@ -105,6 +105,7 @@ export async function probeV1UpgradeVersion(
     const response = await fetchImpl(manifestUrl, {
       method: 'HEAD',
       redirect: 'manual',
+      headers: { 'x-ok-from-version': fromVersion },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.status === 404) {
@@ -133,35 +134,14 @@ export function scanV1UpgradeImpact(
     readonly gitRemoteUrl?: string;
   }[],
   deps: V1ImpactDeps = DEFAULT_IMPACT_DEPS,
-): { readonly okignoreProjects: readonly string[]; readonly hasGitProjects: boolean } {
-  const okignoreProjects: string[] = [];
-  const seenNames = new Set<string>();
-  let hasGitProjects = false;
-
-  const bounded = recentProjects.slice(0, MAX_RECENT_PROJECTS_TO_SCAN);
-  for (const project of bounded) {
-    if (!project.path) continue;
-    if (typeof project.gitRemoteUrl === 'string' && project.gitRemoteUrl.length > 0) {
-      hasGitProjects = true;
-    } else if (!hasGitProjects) {
-      const mode = deps.resolveAutoSyncMode(project.path);
-      if (mode === 'follow' || mode === 'full') {
-        hasGitProjects = true;
-      }
-    }
-
-    if (okignoreProjects.length < MAX_OKIGNORE_PROJECTS) {
-      if (deps.existsSync(join(project.path, '.okignore'))) {
-        const label = project.name.trim() || basename(project.path) || project.path;
-        if (!seenNames.has(label)) {
-          seenNames.add(label);
-          okignoreProjects.push(label);
-        }
-      }
-    }
-  }
-
-  return { okignoreProjects, hasGitProjects };
+): { readonly hasGitProjects: boolean } {
+  const hasGitProjects = recentProjects.slice(0, MAX_RECENT_PROJECTS_TO_SCAN).some((project) => {
+    if (!project.path) return false;
+    if (typeof project.gitRemoteUrl === 'string' && project.gitRemoteUrl.length > 0) return true;
+    const mode = deps.resolveAutoSyncMode(project.path);
+    return mode === 'follow' || mode === 'full';
+  });
+  return { hasGitProjects };
 }
 
 export function buildDormantV1UpgradeSnapshot(opts?: {
@@ -179,7 +159,6 @@ export function buildDormantV1UpgradeSnapshot(opts?: {
     phase: 'idle',
     progressPercent: null,
     errorCode: null,
-    okignoreProjects: [],
     hasGitProjects: false,
     manualDownloadUrl: V1_MANUAL_DOWNLOAD_URL,
     migrationGuideUrl: V1_MIGRATION_GUIDE_URL,

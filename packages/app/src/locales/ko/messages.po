@@ -43,9 +43,6 @@ msgstr ".myteam/skills"
 msgid ".ok folders"
 msgstr ".ok 폴더"
 
-msgid ".okignore is removed in 1.0"
-msgstr "1.0에서는 .okignore가 제거되었습니다"
-
 msgid "\"{0}\""
 msgstr "\"{0}\""
 
@@ -895,15 +892,6 @@ msgstr "<0>{cliCommand}</0>는 나중에 파일 메뉴에서 추가할 때까지
 msgid "<0>{filePath}</0> can't be merged here. Pick the version to keep."
 msgstr "<0>{filePath}</0>은 여기에서 병합할 수 없습니다. 유지할 버전을 고르세요."
 
-msgid "<0>Built-in Git sync is replaced by Cloud brains.</0>"
-msgstr "<0>기본 제공 Git 동기화가 클라우드 브레인으로 대체됩니다.</0>"
-
-msgid "<0>Built-in Git sync is replaced by Cloud brains</0> — commit or save local Git edits before switching."
-msgstr "<0>기본 제공 Git 동기화가 클라우드 브레인으로 대체됩니다</0> — 전환하기 전에 로컬 Git 변경 사항을 커밋하거나 저장하세요."
-
-msgid "<0>CLI renamed</0> — <1>ok</1> becomes <2>open-knowledge</2>."
-msgstr "<0>CLI 이름 변경</0> — <1>ok</1>가 <2>open-knowledge</2>로 변경됩니다."
-
 msgid "<0>Mirror — pick a source.</0> Set <1>src</1> + <2>name</2> via the property panel to point at a <3><MirrorSource></3> elsewhere."
 msgstr "<0>미러, 소스를 선택하세요.</0> 속성 패널에서 <1>src</1>와 <2>name</2>을 설정해 다른 곳의 <3><MirrorSource></3>를 가리키세요."
 
@@ -913,8 +901,8 @@ msgstr "<0>미러 이름을 찾을 수 없습니다.</0> <1>{mirrorSourceTag}</1
 msgid "<0>Mirror source removed.</0> The doc <1>{src}</1> is no longer available."
 msgstr "<0>미러 소스가 삭제되었습니다.</0> 문서 <1>{src}</1>는 더 이상 사용할 수 없습니다."
 
-msgid "<0>Settings and recents start fresh</0> — your Markdown files stay untouched on disk."
-msgstr "<0>설정 및 최근 항목이 새로 시작됩니다</0> — 디스크의 Markdown 파일은 그대로 유지됩니다."
+msgid "<0>ok</0> becomes <1>open-knowledge</1>."
+msgstr "<0>ok</0>는 이제 <1>open-knowledge</1>입니다."
 
 msgid "<0>Space</0> to jump · <1>↓</1> to duck"
 msgstr "<0>스페이스</0>로 점프 · <1>↓</1>로 숙이기"
@@ -939,9 +927,6 @@ msgstr "1시간"
 
 msgid "1 minute"
 msgstr "1분"
-
-msgid "1.0 available"
-msgstr "1.0 사용 가능"
 
 msgid "15 minutes"
 msgstr "15분"
@@ -1493,6 +1478,9 @@ msgstr "이 에이전트와의 채팅을 이미 시작하는 중입니다. 잠�
 msgid "Always included"
 msgstr "항상 포함"
 
+msgid "An AI agent will help register your projects as 1.0 brains."
+msgstr "AI 에이전트가 프로젝트를 1.0 브레인으로 등록하도록 도와드립니다."
+
 msgid "An outside change to {fileName} could not be merged, so this version stayed. The outside version is in the timeline."
 msgstr "{fileName}의 외부 변경을 병합할 수 없어 이 버전이 유지되었습니다. 외부 버전은 타임라인에 있습니다."
 
@@ -2009,6 +1997,9 @@ msgstr "<0>openknowledge.skill</0> 빌드 중, Claude Desktop App 여는 중"
 msgid "Builds a shareable link to a document or folder"
 msgstr "문서나 폴더의 공유 링크를 만듭니다"
 
+msgid "Built for you, ready for your team."
+msgstr "나를 위해, 팀을 위해 준비했습니다."
+
 msgid "Bullet list"
 msgstr "글머리 기호 목록"
 
@@ -2426,14 +2417,8 @@ msgctxt "GitHub pull request or issue state"
 msgid "Closed"
 msgstr "닫힘"
 
-msgid "Cloud brains and a rebuilt local workspace."
-msgstr "클라우드 브레인과 새로 구축된 로컬 워크스페이스."
-
-msgid "Cloud brains and a rebuilt local workspace. Nothing downloads until you confirm, and your Markdown files stay untouched on disk."
-msgstr "클라우드 브레인과 새로 구축된 로컬 워크스페이스. 확인하기 전까지 아무것도 다운로드되지 않으며 디스크의 Markdown 파일은 그대로 유지됩니다."
-
-msgid "Cloud brains and a rebuilt local workspace. Upgrading is optional."
-msgstr "클라우드 브레인과 새로 구축된 로컬 워크스페이스. 업그레이드는 선택 사항입니다."
+msgid "Cloud storage"
+msgstr "클라우드 스토리지"
 
 msgid "Clusters"
 msgstr "클러스터"
@@ -3732,9 +3717,6 @@ msgstr "세부 정보"
 msgid "Detected in {0}"
 msgstr "{0}에서 감지됨"
 
-msgid "Detected in {okignoreList}. Move private exclusions to .gitignore or .git/info/exclude before opening these folders in 1.0."
-msgstr "{okignoreList}에서 감지되었습니다. 1.0에서 이 폴더를 열기 전에 비공개 제외 규칙을 .gitignore 또는 .git/info/exclude로 옮기세요."
-
 msgid "Detected OpenKnowledge projects"
 msgstr "감지된 OpenKnowledge 프로젝트"
 
@@ -3902,9 +3884,6 @@ msgstr "편집하려면 두 번 클릭"
 
 msgid "Download {0}"
 msgstr "{0} 다운로드"
-
-msgid "Download & Upgrade to 1.0"
-msgstr "다운로드 및 1.0으로 업그레이드"
 
 msgid "Download 1.0"
 msgstr "1.0 다운로드"
@@ -5042,6 +5021,9 @@ msgstr "필요한 Git 도우미 도구(예: git-lfs)를 찾을 수 없습니다.
 msgid "Git sync"
 msgstr "Git 동기화"
 
+msgid "Git sync is replaced by OpenKnowledge Cloud"
+msgstr "Git 동기화가 OpenKnowledge Cloud로 대체됩니다"
+
 msgid "Git syncing is paused because a Git operation or unresolved conflicts need attention. Your edits still save locally. Finish the operation or resolve the conflicts in your terminal, then retry sync."
 msgstr "Git 작업이나 해결되지 않은 충돌을 처리해야 하므로 Git 동기화가 일시 중지되었습니다. 편집 내용은 계속 로컬에 저장됩니다. 터미널에서 작업을 완료하거나 충돌을 해결한 후 동기화를 다시 시도하세요."
 
@@ -5391,9 +5373,6 @@ msgstr "이미 로컬에 있음 →"
 
 msgid "I'm switching to another tool"
 msgstr "다른 도구로 전환하려고 합니다"
-
-msgid "I've reviewed my .okignore exclusions"
-msgstr ".okignore 제외 규칙을 확인했습니다"
 
 msgid "Icon picker"
 msgstr "아이콘 선택기"
@@ -6074,6 +6053,9 @@ msgstr "목록"
 msgid "Lists"
 msgstr "목록"
 
+msgid "Live collaboration"
+msgstr "실시간 협업"
+
 msgid "Lives in this project (wherever the skill's folder is) and is shared with collaborators through git."
 msgstr "이 프로젝트에 있습니다(스킬 폴더 위치와 무관). git을 통해 협업자와 공유됩니다."
 
@@ -6363,8 +6345,8 @@ msgstr "{agentName} 메시지"
 msgid "Message not sent: {0}"
 msgstr "메시지 전송 실패: {0}"
 
-msgid "Migration guide"
-msgstr "마이그레이션 가이드"
+msgid "Migration at a glance"
+msgstr "마이그레이션 한눈에 보기"
 
 msgid "Minimize"
 msgstr "최소화"
@@ -6725,6 +6707,9 @@ msgstr "{agentName}와 새 채팅"
 
 msgid "New chat with a different window"
 msgstr "다른 창으로 새 대화 시작"
+
+msgid "New cloud brains also power real-time collaboration."
+msgstr "새 클라우드 브레인으로 실시간 협업도 가능합니다."
 
 msgid "New file"
 msgstr "새 파일"
@@ -7611,17 +7596,23 @@ msgstr "여는 중…"
 msgid "OpenKnowledge"
 msgstr "OpenKnowledge"
 
+msgid "OpenKnowledge 1.0"
+msgstr "OpenKnowledge 1.0"
+
 msgid "OpenKnowledge 1.0 is currently unavailable for in-app download."
 msgstr "현재 앱 내에서 OpenKnowledge 1.0을 다운로드할 수 없습니다."
 
 msgid "OpenKnowledge 1.0 is downloaded and ready to install."
 msgstr "OpenKnowledge 1.0이 다운로드되어 설치할 준비가 되었습니다."
 
+msgid "OpenKnowledge 1.0 is downloaded."
+msgstr "OpenKnowledge 1.0이 다운로드되었습니다."
+
 msgid "OpenKnowledge 1.0 is downloaded. It installs when you restart now or the next time you quit."
 msgstr "OpenKnowledge 1.0이 다운로드되었습니다. 지금 다시 시작하거나 다음에 종료할 때 설치됩니다."
 
-msgid "OpenKnowledge 1.0 is ready"
-msgstr "OpenKnowledge 1.0 준비됨"
+msgid "OpenKnowledge 1.0 is here!"
+msgstr "OpenKnowledge 1.0이 출시되었습니다!"
 
 msgid "OpenKnowledge can't sign in to GitHub for this project."
 msgstr "OpenKnowledge는 이 프로젝트에서 GitHub에 로그인할 수 없습니다."
@@ -9004,8 +8995,8 @@ msgstr "터미널 재시작"
 msgid "Restart this terminal session to use the newly installed OpenKnowledge tools."
 msgstr "새로 설치한 OpenKnowledge 도구를 사용하려면 이 터미널 세션을 다시 시작하세요."
 
-msgid "Restart to finish 1.0"
-msgstr "재시작하여 1.0 완료"
+msgid "Restart to get started"
+msgstr "재시작하여 시작하기"
 
 msgid "Restart with this app's version"
 msgstr "이 앱의 버전으로 다시 시작"
@@ -9117,12 +9108,6 @@ msgstr "되돌리는 중"
 
 msgid "Review"
 msgstr "검토"
-
-msgid "Review .okignore before upgrading"
-msgstr "업그레이드 전에 .okignore 확인"
-
-msgid "Review 1.0"
-msgstr "1.0 살펴보기"
 
 msgid "Review your report"
 msgstr "보고서 검토"
@@ -9610,6 +9595,9 @@ msgstr "사용자 정보 설정"
 msgid "Set it up on its own page under Plugins."
 msgstr "플러그인 아래의 자체 페이지에서 설정합니다."
 
+msgid "Set them again in the new app."
+msgstr "새 앱에서 다시 설정하세요."
+
 msgid "Set up OpenKnowledge integrations"
 msgstr "OpenKnowledge 통합 설정"
 
@@ -9651,6 +9639,9 @@ msgstr "{fileName}의 설정이 OpenKnowledge 밖에서 변경되어 이제 적�
 
 msgid "Settings sections"
 msgstr "설정 섹션"
+
+msgid "Settings start fresh"
+msgstr "설정이 새로 시작됩니다"
 
 msgid "Settings…"
 msgstr "설정…"
@@ -10469,6 +10460,9 @@ msgstr "작업 목록"
 msgid "Task List"
 msgstr "할 일 목록"
 
+msgid "Team management"
+msgstr "팀 관리"
+
 msgid "Team Wiki"
 msgstr "팀 위키"
 
@@ -10692,6 +10686,9 @@ msgstr "채팅 메시지, 도구 호출과 그 출력으로, 에이전트가 무
 
 msgid "The Claude Desktop App didn't open the file. Is it installed? ({msg})"
 msgstr "Claude Desktop App 파일 열기 실패. 설치 상태 확인: ({msg})"
+
+msgid "The CLI is renamed"
+msgstr "CLI 이름이 바뀝니다"
 
 msgid "The conversation couldn't be added to this report."
 msgstr "대화를 이 보고서에 추가하지 못했습니다."
@@ -10918,8 +10915,8 @@ msgstr ".ok/local/config.yml의 terminal.shell 실행 파일을 찾을 수 없�
 msgid "The token needs the repo and read:user scopes."
 msgstr "토큰에 repo 및 read:user 범위가 필요합니다."
 
-msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.ai/download."
-msgstr "업데이트 피드에서 일치하는 OpenKnowledge 1.0 빌드를 제공하지 않아 아무것도 설치되지 않았습니다. openknowledge.ai/download에서 수동으로 다운로드하세요."
+msgid "The update feed did not offer a matching OpenKnowledge 1.0 build, so nothing was installed. Download it manually from openknowledge.com/download."
+msgstr "업데이트 피드에서 일치하는 OpenKnowledge 1.0 빌드를 제공하지 않아 아무것도 설치되지 않았습니다. openknowledge.com/download에서 수동으로 다운로드하세요."
 
 msgid "The username git sends with the token. Some hosts expect a fixed value: type <0>x-bitbucket-api-token-auth</0> for a Bitbucket API token, <1>x-token-auth</1> for a Bitbucket repository or workspace access token, or <2>oauth2</2> for GitLab. For Gitea, use your Gitea username. Azure DevOps accepts any value."
 msgstr "git이 토큰과 함께 보내는 사용자 이름입니다. 일부 호스트는 고정된 값을 요구합니다. Bitbucket API 토큰이면 <0>x-bitbucket-api-token-auth</0>, Bitbucket 저장소 또는 워크스페이스 액세스 토큰이면 <1>x-token-auth</1>, GitLab이면 <2>oauth2</2>를 입력하세요. Gitea는 Gitea 사용자 이름을 사용합니다. Azure DevOps는 아무 값이나 허용합니다."
@@ -11810,8 +11807,11 @@ msgstr "소스 업데이트가 자동으로 적용됩니다(로컬에서 편집�
 msgid "Updating"
 msgstr "업데이트 중"
 
-msgid "Upgrade to OpenKnowledge 1.0"
-msgstr "OpenKnowledge 1.0으로 업그레이드"
+msgid "Upgrade now"
+msgstr "지금 업그레이드"
+
+msgid "Upgrade to 1.0"
+msgstr "1.0으로 업그레이드"
 
 msgid "Upload"
 msgstr "업로드"
@@ -12075,9 +12075,6 @@ msgstr "팀에 전달하고 로그를 첨부했습니다."
 msgid "Welcome to OpenKnowledge"
 msgstr "OpenKnowledge에 오신 것을 환영합니다"
 
-msgid "What changes"
-msgstr "변경 사항"
-
 #. Button on each setup row that opens the list of files that row writes to
 msgid "What changes?"
 msgstr "무엇이 바뀌나요?"
@@ -12123,6 +12120,9 @@ msgstr "무엇을 하고 있었나요?"
 
 msgid "What would you like to create?"
 msgstr "무엇을 만들까요?"
+
+msgid "What you <0>need to know</0>"
+msgstr "<0>알아야 할</0> 사항"
 
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "공유하신 내용은 OpenKnowledge 팀에 전송됩니다."
@@ -12353,6 +12353,9 @@ msgstr "편집 내용이 자동으로 커밋되어 원격에 푸시됩니다."
 
 msgid "Your edits stay on this computer"
 msgstr "편집 내용은 이 컴퓨터에 남습니다."
+
+msgid "Your files stay where they are"
+msgstr "파일은 그대로 유지됩니다"
 
 msgid "Your Git configuration names {declaredLogin}, but that account's credentials couldn't be used."
 msgstr "Git 설정에는 {declaredLogin}이(가) 지정되어 있지만, 해당 계정의 자격 증명을 사용할 수 없었습니다."

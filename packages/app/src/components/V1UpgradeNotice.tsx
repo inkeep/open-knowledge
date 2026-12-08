@@ -1,7 +1,19 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { TriangleAlertIcon, X } from 'lucide-react';
-import { Component, type ErrorInfo, lazy, type ReactNode, Suspense } from 'react';
+import { ArrowRight, PartyPopper, Sparkle, X } from 'lucide-react';
+import {
+  Component,
+  type ErrorInfo,
+  lazy,
+  type MouseEvent,
+  type ReactNode,
+  Suspense,
+  useState,
+} from 'react';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { V1UpgradeArt } from '@/components/V1UpgradeArt';
+import { useRelaunchInFlight } from '@/lib/relaunch-store';
+import { useSingleFileMode } from '@/lib/single-file-mode';
 import {
   closeV1UpgradeDialog,
   dismissV1UpgradeToast,
@@ -9,8 +21,7 @@ import {
   setV1UpgradeDialogOpen,
   shouldShowV1AboutCard,
   shouldShowV1CornerToast,
-  shouldShowV1HeaderPill,
-  shouldShowV1NavigatorCard,
+  shouldShowV1HelpCallout,
   useV1UpgradeState,
 } from '@/lib/v1-upgrade-store';
 
@@ -59,174 +70,236 @@ export function V1UpgradeCornerToast() {
   const { snapshot } = useV1UpgradeState();
   if (!shouldShowV1CornerToast(snapshot) || !snapshot) return null;
 
-  const hasOkignore = snapshot.okignoreProjects.length > 0;
-
   return (
     <div
       role="status"
       aria-live="polite"
       data-testid="v1-upgrade-corner-toast"
-      className="pointer-events-auto shrink-0 rounded-xl bg-gradient-to-br from-[var(--color-azure-600)]/55 to-[var(--color-agent)]/45 p-[1.5px] shadow-lg"
+      className="floating-card-surface relative w-70 max-w-full shrink-0 overflow-hidden rounded-xl text-card-foreground"
     >
-      <div className="space-y-2.5 rounded-[10.5px] bg-popover/95 p-3.5 text-popover-foreground backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold">
-            <span className="inline-flex items-center rounded-full bg-[var(--color-azure-600)] px-2 py-0.5 text-2xs font-bold text-white">
-              1.0
-            </span>
-            <span>
-              <Trans>OpenKnowledge 1.0 is ready</Trans>
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-5 shrink-0 text-muted-foreground hover:text-foreground"
-            aria-label={t`Dismiss OpenKnowledge 1.0 notice`}
-            onClick={() => dismissV1UpgradeToast()}
-            data-testid="v1-upgrade-toast-close"
-          >
-            <X aria-hidden="true" className="size-3" />
-          </Button>
-        </div>
-
-        <p className="text-xs leading-snug text-muted-foreground">
-          <Trans>Cloud brains and a rebuilt local workspace.</Trans>
-        </p>
-
-        {hasOkignore ? (
-          <div
-            className="inline-flex items-center gap-1.5 rounded-md border border-warning/35 bg-warning/10 px-2 py-1 text-2xs font-medium text-warning"
-            data-testid="v1-upgrade-toast-okignore"
-          >
-            <TriangleAlertIcon aria-hidden="true" className="size-3 shrink-0" />
-            <span>
-              <Trans>Review .okignore before upgrading</Trans>
-            </span>
-          </div>
-        ) : null}
-
-        <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            size="sm"
-            className="h-7 bg-[var(--color-azure-600)] px-2.5 text-xs text-white hover:bg-[var(--color-azure-700)]"
-            onClick={openV1UpgradeDialog}
-            data-testid="v1-upgrade-toast-review"
-          >
-            <Trans>Review 1.0</Trans>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-xs text-muted-foreground"
-            onClick={() => dismissV1UpgradeToast()}
-            data-testid="v1-upgrade-toast-not-now"
-          >
-            <Trans>Not now</Trans>
-          </Button>
-        </div>
+      <div aria-hidden="true" className="relative flex h-22 items-end bg-primary/10 px-8.5">
+        <div className="absolute inset-0 bg-[radial-gradient(color-mix(in_oklab,var(--primary)_14%,transparent)_1px,transparent_1px)] bg-size-[12px_12px]" />
+        <div className="absolute inset-x-0 bottom-0 h-13 bg-linear-to-b from-transparent to-card to-92%" />
+        <V1UpgradeArt variant="card" />
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="absolute end-1.5 top-1.5 z-10 text-muted-foreground hover:bg-card/60 hover:text-foreground dark:hover:bg-card/60"
+        aria-label={t`Dismiss OpenKnowledge 1.0 notice`}
+        onClick={() => dismissV1UpgradeToast()}
+        data-testid="v1-upgrade-toast-close"
+      >
+        <X aria-hidden="true" className="size-3.5" />
+      </Button>
+      <div className="flex flex-col items-start gap-1.5 p-4">
+        <h2 className="flex items-center gap-2 text-sm leading-snug font-medium text-foreground">
+          <PartyPopper aria-hidden="true" className="size-4 shrink-0 text-primary" />
+          <Trans>OpenKnowledge 1.0 is here!</Trans>
+        </h2>
+        <ul className="flex flex-col gap-1 text-xs leading-normal text-muted-foreground">
+          <li className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-1 shrink-0 rounded-full bg-current" />
+            <Trans>Live collaboration</Trans>
+          </li>
+          <li className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-1 shrink-0 rounded-full bg-current" />
+            <Trans>Cloud storage</Trans>
+          </li>
+          <li className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-1 shrink-0 rounded-full bg-current" />
+            <Trans>Team management</Trans>
+          </li>
+        </ul>
+        <Button
+          type="button"
+          className="mt-2 w-full"
+          onClick={() => openV1UpgradeDialog()}
+          data-testid="v1-upgrade-toast-review"
+        >
+          <Trans>Upgrade to 1.0</Trans>
+          <ArrowRight
+            aria-hidden="true"
+            data-icon="inline-end"
+            className="size-3.5 rtl:-scale-x-100"
+          />
+        </Button>
       </div>
     </div>
   );
 }
 
-export function V1UpgradeHeaderPill() {
+function useV1UpgradeRestart(
+  openDialogInstead: (trigger: HTMLElement) => void = openV1UpgradeDialog,
+) {
+  const relaunchInFlight = useRelaunchInFlight();
   const { snapshot } = useV1UpgradeState();
-  if (!shouldShowV1HeaderPill(snapshot) || !snapshot) return null;
+  const [restarting, setRestarting] = useState(false);
 
-  const isReady = snapshot.phase === 'ready';
+  const restart = async (trigger: HTMLElement) => {
+    const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
+    if (!bridge) return;
+    setRestarting(true);
+    try {
+      await bridge.update.relaunchNow();
+    } catch (err: unknown) {
+      console.warn('[v1-upgrade] relaunchNow failed', err);
+      setRestarting(false);
+      openDialogInstead(trigger);
+    }
+  };
 
+  return { busy: (restarting && snapshot?.phase === 'ready') || relaunchInFlight, restart };
+}
+
+export function V1UpgradeReadyNotice() {
+  const { t } = useLingui();
+  const { snapshot, dialogOpen } = useV1UpgradeState();
+  const { busy, restart } = useV1UpgradeRestart();
+  const [dismissed, setDismissed] = useState(false);
+  if (!snapshot?.availableVersion || snapshot.phase !== 'ready' || dialogOpen || dismissed) {
+    return null;
+  }
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid="v1-upgrade-ready-notice"
+      className="floating-card-surface relative flex w-fit max-w-full flex-col gap-2 py-2 ps-3 pe-9 text-xs text-muted-foreground"
+    >
+      <span className="min-w-0 leading-snug wrap-anywhere">
+        <Trans>OpenKnowledge 1.0 is downloaded.</Trans>
+      </span>
+      <div className="absolute end-1.5 top-1.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-5 shrink-0 text-muted-foreground hover:text-sidebar-foreground"
+          aria-label={t`Dismiss notice`}
+          onClick={() => setDismissed(true)}
+          data-testid="v1-upgrade-ready-notice-dismiss"
+        >
+          <X aria-hidden="true" className="size-3" />
+        </Button>
+      </div>
+      <div className="flex ps-1">
+        <Button
+          type="button"
+          variant="link-muted"
+          disabled={busy}
+          onClick={(event) => {
+            void restart(event.currentTarget);
+          }}
+          data-testid="v1-upgrade-ready-notice-restart"
+          className="h-auto gap-1.5 p-0 text-xs font-medium underline decoration-muted-foreground/40 underline-offset-2 hover:text-sidebar-foreground hover:decoration-sidebar-foreground"
+        >
+          {busy ? <Spinner aria-hidden="true" className="size-3" /> : null}
+          <Trans>Restart to get started</Trans>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+interface V1UpgradeCalloutProps {
+  readonly ready: boolean;
+  readonly busy: boolean;
+  readonly testId: string;
+  readonly onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
+}
+
+function V1UpgradeCallout({ ready, busy, testId, onSelect }: V1UpgradeCalloutProps) {
   return (
     <Button
       type="button"
       variant="ghost"
-      size="sm"
-      onClick={openV1UpgradeDialog}
-      data-testid="v1-upgrade-header-pill"
-      className="h-6 shrink-0 gap-1.5 rounded-full border border-[var(--color-azure-600)]/35 bg-[var(--color-azure-600)]/12 px-2.5 text-2xs font-medium text-[var(--color-azure-700)] hover:bg-[var(--color-azure-600)]/20 hover:text-[var(--color-azure-800)] dark:border-[var(--color-azure-400)]/40 dark:bg-[var(--color-azure-400)]/15 dark:text-[var(--color-azure-300)] dark:hover:bg-[var(--color-azure-400)]/25 dark:hover:text-[var(--color-azure-200)]"
+      disabled={busy}
+      onClick={onSelect}
+      data-testid={testId}
+      className="h-auto w-full justify-start gap-2.5 rounded-lg p-2.5 text-start font-normal whitespace-normal"
     >
       <span
         aria-hidden="true"
-        className="size-1.5 shrink-0 rounded-full bg-[var(--color-azure-600)] dark:bg-[var(--color-azure-300)]"
-      />
-      {isReady ? <Trans>Restart to finish 1.0</Trans> : <Trans>1.0 available</Trans>}
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+      >
+        <Sparkle className="size-4" />
+      </span>
+      {ready ? (
+        <span className="flex min-w-0 items-center gap-1.5 text-1sm leading-4 text-foreground">
+          {busy ? <Spinner aria-hidden="true" className="size-3 shrink-0" /> : null}
+          <Trans>Restart to get started</Trans>
+        </span>
+      ) : (
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="text-1sm leading-4 text-foreground">
+            <Trans>Upgrade to 1.0</Trans>
+          </span>
+          <span className="flex items-center gap-1 text-xs leading-4 text-muted-foreground">
+            <Trans>Learn more</Trans>
+            {busy ? (
+              <Spinner aria-hidden="true" className="size-3" />
+            ) : (
+              <ArrowRight aria-hidden="true" className="size-3 rtl:-scale-x-100" />
+            )}
+          </span>
+        </span>
+      )}
     </Button>
   );
 }
 
-export function V1UpgradeNavigatorCard() {
+export function V1UpgradeHelpCallout({ onBeforeOpen }: { readonly onBeforeOpen: () => void }) {
   const { snapshot } = useV1UpgradeState();
-  if (!shouldShowV1NavigatorCard(snapshot) || !snapshot) return null;
-
-  const isReady = snapshot.phase === 'ready';
+  const openDialog = () => {
+    onBeforeOpen();
+    openV1UpgradeDialog();
+  };
+  const { busy, restart } = useV1UpgradeRestart(openDialog);
+  const windowShowsCornerCard = !useSingleFileMode();
+  if (!shouldShowV1HelpCallout(snapshot, { windowShowsCornerCard }) || !snapshot) return null;
+  const ready = snapshot.phase === 'ready';
 
   return (
-    <section
-      data-testid="v1-upgrade-navigator-card"
-      className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-azure-600)]/30 bg-gradient-to-r from-[var(--color-azure-600)]/10 via-[var(--color-agent)]/10 to-transparent px-4 py-3"
-    >
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-[var(--color-azure-600)] px-2 py-0.5 text-2xs font-bold text-white">
-            1.0
-          </span>
-          <span className="text-sm font-medium text-foreground">
-            <Trans>OpenKnowledge 1.0 is ready</Trans>
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          <Trans>Cloud brains and a rebuilt local workspace.</Trans>
-        </p>
-      </div>
-      <Button
-        type="button"
-        size="sm"
-        className="shrink-0 bg-[var(--color-azure-600)] text-white hover:bg-[var(--color-azure-700)]"
-        onClick={openV1UpgradeDialog}
-        data-testid="v1-upgrade-navigator-review"
-      >
-        {isReady ? <Trans>Restart to finish 1.0</Trans> : <Trans>Review 1.0</Trans>}
-      </Button>
-    </section>
+    <div className="mt-3 border-t pt-2">
+      <V1UpgradeCallout
+        ready={ready}
+        busy={busy}
+        testId="v1-upgrade-help-callout"
+        onSelect={(event) => {
+          if (ready) {
+            void restart(event.currentTarget);
+            return;
+          }
+          openDialog();
+        }}
+      />
+    </div>
   );
 }
 
 export function V1UpgradeAboutCard() {
   const { snapshot } = useV1UpgradeState();
+  const { busy, restart } = useV1UpgradeRestart();
   if (!shouldShowV1AboutCard(snapshot) || !snapshot) return null;
-
-  const isReady = snapshot.phase === 'ready';
+  const ready = snapshot.phase === 'ready';
 
   return (
-    <div
-      data-testid="v1-upgrade-about-card"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-azure-600)]/30 bg-gradient-to-r from-[var(--color-azure-600)]/10 via-[var(--color-agent)]/10 to-transparent p-3"
-    >
-      <div className="min-w-0 space-y-0.5">
-        <div className="flex items-center gap-1.5 text-sm font-medium">
-          <span className="inline-flex items-center rounded-full bg-[var(--color-azure-600)] px-2 py-0.5 text-2xs font-bold text-white">
-            1.0
-          </span>
-          <span>
-            <Trans>Upgrade to OpenKnowledge 1.0</Trans>
-          </span>
-        </div>
-        <p className="text-1sm text-muted-foreground">
-          <Trans>Cloud brains and a rebuilt local workspace. Upgrading is optional.</Trans>
-        </p>
-      </div>
-      <Button
-        type="button"
-        size="sm"
-        className="shrink-0 bg-[var(--color-azure-600)] text-white hover:bg-[var(--color-azure-700)]"
-        onClick={openV1UpgradeDialog}
-        data-testid="v1-upgrade-about-review"
-      >
-        {isReady ? <Trans>Restart to finish 1.0</Trans> : <Trans>Review 1.0</Trans>}
-      </Button>
+    <div data-testid="v1-upgrade-about-card" className="rounded-lg border p-1">
+      <V1UpgradeCallout
+        ready={ready}
+        busy={busy}
+        testId="v1-upgrade-about-review"
+        onSelect={(event) => {
+          if (ready) {
+            void restart(event.currentTarget);
+            return;
+          }
+          openV1UpgradeDialog();
+        }}
+      />
     </div>
   );
 }

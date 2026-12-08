@@ -13,6 +13,7 @@ import {
   useOnboardingCardState,
 } from '@/lib/onboarding-card-store';
 import { cn } from '@/lib/utils';
+import { shouldShowV1CornerToast, useV1UpgradeState } from '@/lib/v1-upgrade-store';
 
 const TOTAL_STEPS = 3;
 const SUCCESS_LINGER_MS = 5200;
@@ -153,8 +154,13 @@ export function OnboardingCard({
   );
 }
 
-export function OnboardingCardMount() {
-  const visible = useOnboardingCardVisible();
-  if (!visible) return null;
-  return <OnboardingCard />;
+export function OnboardingCardMount({
+  store = onboardingCardStore,
+}: {
+  store?: OnboardingCardStore;
+}) {
+  const visible = useOnboardingCardVisible(store);
+  const { snapshot: v1Upgrade } = useV1UpgradeState();
+  if (!visible || shouldShowV1CornerToast(v1Upgrade)) return null;
+  return <OnboardingCard store={store} />;
 }

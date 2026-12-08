@@ -362,7 +362,6 @@ export interface OkV1UpgradeSnapshot {
   readonly phase: OkV1UpgradePhase;
   readonly progressPercent: number | null;
   readonly errorCode: OkV1UpgradeErrorCode | null;
-  readonly okignoreProjects: readonly string[];
   readonly hasGitProjects: boolean;
   readonly manualDownloadUrl: string;
   readonly migrationGuideUrl: string;
@@ -1206,6 +1205,7 @@ export interface OkDesktopBridge {
   onUpdateStuckHint(cb: (info: OkUpdateStuckHintInfo) => void): OkUnsubscribe;
   onUpdateManualCheck(cb: (info: OkUpdateManualCheckInfo) => void): OkUnsubscribe;
   onV1UpgradeChanged(cb: (info: OkV1UpgradeSnapshot) => void): OkUnsubscribe;
+  onV1UpgradeDialogRequested(cb: () => void): OkUnsubscribe;
   onDeepLink(cb: (evt: OkDeepLinkPayload) => void): OkUnsubscribe;
   onShareReceived(cb: (payload: OkShareReceivedPayload) => void): OkUnsubscribe;
 

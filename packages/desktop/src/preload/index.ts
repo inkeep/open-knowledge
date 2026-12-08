@@ -446,6 +446,13 @@ const bridge: OkDesktopBridge = {
     return () => ipcRenderer.removeListener('ok:update:v1-upgrade', listener);
   },
 
+  onV1UpgradeDialogRequested(cb: () => void) {
+    const listener = (_event: IpcRendererEvent) => cb();
+    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
+    ipcRenderer.on('ok:update:v1-upgrade-dialog-requested', listener);
+    return () => ipcRenderer.removeListener('ok:update:v1-upgrade-dialog-requested', listener);
+  },
+
   onDeepLink(cb: (evt: OkDeepLinkPayload) => void) {
     const listener = (_event: IpcRendererEvent, evt: OkDeepLinkPayload) => cb(evt);
     // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)

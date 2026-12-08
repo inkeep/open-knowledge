@@ -304,6 +304,44 @@
   }
 
   --animate-settings-nav-flash: settings-nav-flash 700ms ease-out;
+
+  @keyframes v1-type-line {
+    0% {
+      transform: scaleX(0.14);
+    }
+    60%,
+    100% {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes v1-cursor-drift {
+    0% {
+      transform: translate(0, 0);
+    }
+    45% {
+      transform: translate(2.6em, 0.4em);
+    }
+    100% {
+      transform: translate(0.8em, 1em);
+    }
+  }
+
+  @keyframes v1-cursor-drift-alt {
+    0% {
+      transform: translate(0, 0);
+    }
+    50% {
+      transform: translate(-2.4em, -0.6em);
+    }
+    100% {
+      transform: translate(-0.6em, 0.3em);
+    }
+  }
+
+  --animate-v1-type-line: v1-type-line 4.2s ease-in-out infinite;
+  --animate-v1-cursor-drift: v1-cursor-drift 6s ease-in-out infinite alternate;
+  --animate-v1-cursor-drift-alt: v1-cursor-drift-alt 7s ease-in-out infinite alternate;
 }
 
 /* Push-mode pulse hint — plays once when an in-sidebar action (file pick,
