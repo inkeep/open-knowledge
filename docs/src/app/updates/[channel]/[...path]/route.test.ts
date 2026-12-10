@@ -357,6 +357,24 @@ describe('GET /updates/[channel]/[...path]', () => {
     expect(_lastCapture?.properties?.from_version).toBeUndefined();
   });
 
+  test('the asking version is read from openknowledge-from-version ahead of x-ok-from-version', async () => {
+    const file = 'OpenKnowledge-0.89.18-arm64-mac.zip';
+    await call('stable', [file], { 'openknowledge-from-version': '0.89.16' });
+    expect(_lastCapture?.properties?.from_version).toBe('0.89.16');
+
+    _lastCapture = null;
+    await call('stable', [file], {
+      'openknowledge-from-version': '0.89.16',
+      'x-ok-from-version': '0.89.15',
+    });
+    expect(_lastCapture?.properties?.from_version).toBe('0.89.16');
+
+    _lastCapture = null;
+    await call('stable', [file], { 'openknowledge-from-version': '../etc; rm -rf' });
+    expect(_lastCapture?.event).toBe('app_update_downloaded');
+    expect(_lastCapture?.properties?.from_version).toBeUndefined();
+  });
+
   test('blockmap 302s but is NOT counted', async () => {
     const file = 'OpenKnowledge-0.20.0-arm64-mac.zip.blockmap';
     const res = await call('stable', [file]);
@@ -520,7 +538,7 @@ describe('GET /updates/[channel]/[...path]', () => {
     expect(_lastCapture?.properties?.arch).toBe('x64');
   });
 
-  test('server-derived versions always ignore client-supplied x-ok-to-version headers', async () => {
+  test('server-derived versions always ignore client-supplied to-version headers', async () => {
     await call('stable', ['OpenKnowledge-0.89.18-arm64-mac.zip'], {
       'x-ok-to-version': '9.9.9',
     });
@@ -533,6 +551,12 @@ describe('GET /updates/[channel]/[...path]', () => {
     _lastCapture = null;
     await call('beta', ['OpenKnowledge-arm64.deb'], { 'x-ok-to-version': '9.9.9' });
     expect(_lastCapture?.properties?.to_version).toBe('0.89.18-beta.1');
+
+    _lastCapture = null;
+    await call('stable', ['OpenKnowledge-0.89.18-arm64-mac.zip'], {
+      'openknowledge-to-version': '9.9.9',
+    });
+    expect(_lastCapture?.properties?.to_version).toBe('0.89.18');
   });
 
   test('Linux beta deb counts with to_version derived from the resolved beta tag', async () => {
