@@ -165,7 +165,7 @@ describe('direct recovery: desktop-release refuses a stable in prepare', () => {
     git('commit', '-q', '-am', 'Second (#2)');
     git('tag', 'v1.0.1');
     const guardDir = join(root, 'guard');
-    for (const file of [GUARD, 'scripts/git-clean-env.mjs']) {
+    for (const file of /git archive "\$GITHUB_SHA" ([^|]+)\|/.exec(guard.run)[1].trim().split(/\s+/)) {
       mkdirSync(dirname(join(guardDir, file)), { recursive: true });
       writeFileSync(join(guardDir, file), readFileSync(join(OK_ROOT, file)));
     }

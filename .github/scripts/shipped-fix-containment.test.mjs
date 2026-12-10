@@ -384,6 +384,7 @@ describe('the reusable check', () => {
     let listings = 0;
     const check = createShippedFixCheck({
       cwd: fixture.dir,
+      major: 1,
       listReleases: () => {
         listings += 1;
         return releases();
@@ -396,13 +397,14 @@ describe('the reusable check', () => {
   });
 
   test('refuses a listing with no stable Release while the checkout has stable tags', () => {
-    const check = createShippedFixCheck({ cwd: fixture.dir, listReleases: () => [] });
+    const check = createShippedFixCheck({ cwd: fixture.dir, major: 1, listReleases: () => [] });
     expect(() => check.publishedStableTags()).toThrow(/holds no stable Release/);
   });
 
   test('a listing with only draft stables is a real answer, not a broken listing', () => {
     const check = createShippedFixCheck({
       cwd: fixture.dir,
+      major: 1,
       listReleases: () => [{ tag_name: 'v1.0.1', draft: true, body: '' }],
     });
     expect(check.publishedStableTags()).toEqual([]);
@@ -447,7 +449,7 @@ describe('the Release listing', () => {
     writeFileSync(summary, '');
     const run = spawnSync(
       process.execPath,
-      [SCRIPT, '-C', fixture.dir, '--repo', 'inkeep/fixture', '--candidate', fixture.shas.m2],
+      [SCRIPT, '-C', fixture.dir, '--repo', 'inkeep/fixture', '--major', '1', '--candidate', fixture.shas.m2],
       {
         encoding: 'utf8',
         env: {
@@ -498,7 +500,7 @@ describe('the command line', () => {
     writeFileSync(summary, '');
     const res = spawnSync(
       process.execPath,
-      [SCRIPT, '-C', fixture.dir, '--releases', path, ...args],
+      [SCRIPT, '-C', fixture.dir, '--releases', path, '--major', '1', ...args],
       {
         encoding: 'utf8',
         env: {
@@ -542,7 +544,7 @@ describe('the command line', () => {
     );
     const untagged = cli(
       ['--candidate', fixture.shas.head],
-      releases({ extra: [{ tag_name: 'v9.9.9', draft: false }] }),
+      releases({ extra: [{ tag_name: 'v1.9.9', draft: false }] }),
     );
     expect(untagged.status).toBe(1);
   });
@@ -590,7 +592,7 @@ describe('an asset repair of a stable that is already published', () => {
     writeFileSync(summary, '');
     const res = spawnSync(
       process.execPath,
-      [SCRIPT, '-C', fixture.dir, '--releases', path, ...args],
+      [SCRIPT, '-C', fixture.dir, '--releases', path, '--major', '1', ...args],
       {
         encoding: 'utf8',
         env: { ...gitCleanEnv(), GITHUB_STEP_SUMMARY: summary },
@@ -683,5 +685,86 @@ describe('the matrix runner', () => {
     const check = { evaluate: () => ({ ok: true, checked: [], records: 0, plusRecords: 0 }) };
     const result = runMatrix({ candidates: ['a'], expectAdmit: ['a', 'b'], check });
     expect(result.mismatches).toEqual(['b: expected a verdict but it is not in --matrix']);
+  });
+});
+
+describe('a v0 maintenance line and a v1 line in one repository', () => {
+  let lines;
+  const listing = [
+    { tag_name: 'v0.89.22', draft: false, body: '' },
+    { tag_name: 'v0.89.23', draft: false, body: '' },
+    { tag_name: 'v0.89.24-beta.0', draft: false, body: '' },
+    { tag_name: 'v1.0.0', draft: false, body: '' },
+    { tag_name: 'v1.0.1-beta.0', draft: false, body: '' },
+  ];
+
+  beforeAll(() => {
+    const repo = makeRepo();
+    const { commit, git } = repo;
+    const split = commit({ files: { 'a.txt': 'a0\n', 'b.txt': 'b0\n' }, message: 'Last shared stable (#80)' });
+    git(['tag', 'v0.89.22']);
+    commit({ files: { 'a.txt': 'a1\n' }, message: 'feat: v1 work (#100)' });
+    git(['tag', 'v1.0.0']);
+    const v1Head = commit({ files: { 'a.txt': 'a2\n' }, message: 'fix: later v1 work (#101)' });
+    git(['tag', 'v1.0.1-beta.0']);
+    git(['checkout', '--quiet', '--detach', 'v0.89.22']);
+    commit({ files: { 'b.txt': 'b1\n' }, message: 'fix: a v0 maintenance fix (#90)' });
+    git(['tag', 'v0.89.23']);
+    const v0Head = commit({ files: { 'b.txt': 'b2\n' }, message: 'fix: another v0 fix (#91)' });
+    git(['tag', 'v0.89.24-beta.0']);
+    git(['checkout', '--quiet', 'main']);
+    lines = { ...repo, split, v0Head, v1Head };
+  });
+
+  const check = (options = {}) =>
+    createShippedFixCheck({ cwd: lines.dir, listReleases: () => listing, ...options });
+  const prs = (verdict) => verdict.uncovered.map((commit) => commit.pr);
+
+  test('a v1 candidate is not refused for a fix only the v0 line shipped', () => {
+    const verdict = check().evaluate('refs/tags/v1.0.1-beta.0');
+    expect(verdict.ok).toBe(true);
+    expect(verdict.published).toBe(1);
+  });
+
+  test('a v0 candidate is not refused for what the v1 line shipped', () => {
+    const verdict = check().evaluate('v0.89.24-beta.0');
+    expect(verdict.ok).toBe(true);
+    expect(verdict.published).toBe(2);
+  });
+
+  test('within the v0 line it still refuses a candidate that lacks a v0 fix', () => {
+    const verdict = check().evaluate(lines.split);
+    expect(verdict.ok).toBe(false);
+    expect(prs(verdict)).toEqual(['90']);
+    expect(verdict.uncovered[0].stables).toEqual(['v0.89.23']);
+  });
+
+  test('a candidate that names no release tag takes the major the tree declares, unless the caller names one', () => {
+    expect(check().evaluate(lines.v0Head).ok).toBe(true);
+    expect(check().publishedStableTags()).toEqual(['v0.89.22', 'v0.89.23']);
+    const asV1 = check({ major: 1 }).evaluate(lines.v0Head);
+    expect(asV1.ok).toBe(false);
+    expect(prs(asV1)).toEqual(['100']);
+    expect(check({ major: 1 }).publishedStableTags()).toEqual(['v1.0.0']);
+  });
+
+  test('a published repair of a v0 stable is recognised while v1 stables exist', () => {
+    expect(
+      publishedRepairExemption({ candidate: 'refs/tags/v0.89.23', tag: 'v0.89.23', check: check({ major: 1 }) }),
+    ).toBe(true);
+  });
+
+  test('the command line admits a v1 beta over a published v0 maintenance stable', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-shipped-fix-lines-')));
+    scratch.push(dir);
+    const path = join(dir, 'releases.json');
+    writeFileSync(path, JSON.stringify(listing));
+    const run = spawnSync(
+      process.execPath,
+      [SCRIPT, '-C', lines.dir, '--releases', path, '--candidate', 'refs/tags/v1.0.1-beta.0'],
+      { encoding: 'utf8', env: { ...gitCleanEnv(), GITHUB_STEP_SUMMARY: join(dir, 'summary') } },
+    );
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain('Checked 1 published stable Release, 0 of them not ancestors of it');
   });
 });

@@ -2566,7 +2566,7 @@ describe('the release App credential never shares a job with installed packages'
       const download = steps(publish).find((step) => step.uses?.startsWith('actions/download-artifact@'));
       expect(download.with).toEqual({ name: 'npm-package', path: '${{ runner.temp }}/npm-package' });
       expect(stepNamed(publish, PUBLISH_STEP).env.PACKAGE_DIR).toBe('${{ runner.temp }}/npm-package');
-      expect(publish.needs).toEqual(['build', 'release']);
+      expect(publish.needs).toEqual(['cut-commit', 'build', 'release']);
       expect(releaseWorkflow.jobs.release.needs).toEqual(['cut-commit', 'build']);
       for (const job of ['release', 'publish']) expect(releaseWorkflow.jobs[job].if).toBe(RUN_IF);
     });
@@ -2615,6 +2615,7 @@ describe('the release App credential never shares a job with installed packages'
         `steps > ${VALIDATE_STEP} > env > BUILD_VERSION: needs.build.outputs.version`,
         `steps > ${LEAD_STEP} > if: ${BETA_IF}`,
         `steps > ${LEAD_STEP} > env > BASE_VERSION: needs.build.outputs.base_version`,
+        `steps > ${LEAD_STEP} > env > RELEASE_MAJOR: needs.cut-commit.outputs.major`,
         `steps > ${RESOLVE} > if: ${BETA_IF}`,
         `steps > ${RESOLVE} > env > BASE_VERSION: needs.build.outputs.base_version`,
         `steps > Refuse a beta the build job resolved differently > if: ${BETA_IF}`,
@@ -2628,6 +2629,9 @@ describe('the release App credential never shares a job with installed packages'
       expect(reads('publish')).toEqual([
         `if: ${RUN_IF}`,
         `steps > ${PUBLISH_STEP} > env > BETA_VERSION: needs.release.outputs.version`,
+        `steps > ${PUBLISH_STEP} > env > STABLE_DIST_TAG: needs.cut-commit.outputs.npm_stable_tag`,
+        `steps > ${PUBLISH_STEP} > env > BETA_DIST_TAG: needs.cut-commit.outputs.npm_beta_tag`,
+        `steps > ${PUBLISH_STEP} > env > RELEASE_MAJOR: needs.cut-commit.outputs.major`,
       ]);
       const { build, release } = releaseWorkflow.jobs;
       const algorithm = (step) => commands(step).slice(commands(step).indexOf('MAX_N=-1'));
@@ -2693,9 +2697,9 @@ describe('the release App credential never shares a job with installed packages'
           });
           git('tag', tag);
         }
-        const run = (base) => {
+        const run = (base, major = '0') => {
           try {
-            return { status: 0, stdout: execFileSync('bash', ['-c', lead.run], { cwd: repo, encoding: 'utf8', env: { PATH: process.env.PATH, BASE_VERSION: base }, stdio: ['ignore', 'pipe', 'pipe'] }) };
+            return { status: 0, stdout: execFileSync('bash', ['-c', lead.run], { cwd: repo, encoding: 'utf8', env: { PATH: process.env.PATH, BASE_VERSION: base, RELEASE_MAJOR: major }, stdio: ['ignore', 'pipe', 'pipe'] }) };
           } catch (error) {
             if (typeof error.status !== 'number') throw error;
             return { status: error.status, stdout: error.stdout };
@@ -2707,6 +2711,15 @@ describe('the release App credential never shares a job with installed packages'
           expect(refused.status, base).toBe(1);
           expect(refused.stdout).toMatch(/^::error::The build job numbered this beta from base .* does not lead the newest stable tag v0\.86\.10: .*Re-run all jobs/m);
         }
+        git('tag', 'v1.0.0');
+        expect(run('0.86.11')).toMatchObject({ status: 0, stdout: expect.stringContaining('leads the newest stable tag v0.86.10') });
+        expect(run('1.0.1', '1')).toMatchObject({ status: 0, stdout: expect.stringContaining('leads the newest stable tag v1.0.0') });
+        const noLineStable = run('2.0.0', '2');
+        expect(noLineStable.status).toBe(1);
+        expect(noLineStable.stdout).toMatch(/^::error::This checkout has no v2\.Y\.Z tag/m);
+        const noMajor = run('0.86.11', '');
+        expect(noMajor.status).toBe(1);
+        expect(noMajor.stdout).toMatch(/^::error::cut-commit read no release line major/m);
         expectNoAutomaticGitMaintenance(repo, env);
       } finally {
         rmSync(repo, { recursive: true, force: true });
@@ -2826,7 +2839,8 @@ describe('the release App credential never shares a job with installed packages'
       };
       const tgz = (...blocks) => gzipSync(Buffer.concat([...blocks, ZERO_BLOCK, ZERO_BLOCK]));
       let cases = 0;
-      const publishWith = ({ tarballs, action = '', beta = '0.82.0-beta.9', stable = '', view = '', globalRoot = nodeGlobalRoot }) => {
+      const lineDistTags = JSON.parse(readFileSync(join(OK_ROOT, '.github', 'release-line.json'), 'utf8')).npmDistTags;
+      const publishWith = ({ tarballs, action = '', beta = '0.82.0-beta.9', stable = '', view = '', globalRoot = nodeGlobalRoot, distTags = lineDistTags, major = '0' }) => {
         cases += 1;
         const dir = join(root, `case-${cases}`);
         const packageDir = join(dir, 'npm-package');
@@ -2851,6 +2865,9 @@ describe('the release App credential never shares a job with installed packages'
           ACTION: action,
           BETA_VERSION: beta,
           STABLE_VERSION: stable,
+          STABLE_DIST_TAG: distTags.stable,
+          BETA_DIST_TAG: distTags.beta,
+          RELEASE_MAJOR: major,
           PACKAGE_NAME: step.env.PACKAGE_NAME,
           PACKAGE_DIR: packageDir,
           NPM_LOG: log,
@@ -2932,6 +2949,40 @@ describe('the release App credential never shares a job with installed packages'
         ]);
       });
 
+      test('the dist-tags come from the release line, so a line that names its own publishes under them', () => {
+        const distTags = { stable: 'v0-latest', beta: 'v0-beta' };
+        const stableRun = publishWith({ tarballs: [cli('0.82.0')], action: 'publish-stable', beta: '', stable: '0.82.0', distTags });
+        expect(stableRun.status, stableRun.stderr).toBe(0);
+        expect(stableRun.publishes).toEqual([
+          `publish ${join(stableRun.packageDir, 'package-0.tgz')} --access public --tag v0-latest --provenance --registry https://registry.npmjs.org/`,
+        ]);
+        const betaRun = publishWith({ tarballs: [cli('0.82.0-beta.9')], distTags });
+        expect(betaRun.status, betaRun.stderr).toBe(0);
+        expect(betaRun.publishes).toEqual([
+          `publish ${join(betaRun.packageDir, 'package-0.tgz')} --access public --tag v0-beta --provenance --registry https://registry.npmjs.org/`,
+        ]);
+        const missing = publishWith({ tarballs: [cli('0.82.0-beta.9')], distTags: { stable: 'latest', beta: '' } });
+        expect(missing.status).toBe(1);
+        expect(missing.publishes).toEqual([]);
+        expect(missing.stdout).toMatch(/^::error::cut-commit read no npm dist-tag for this publish/m);
+      });
+
+      test('a version of another line is refused, so a stable dispatched to the wrong line never takes its dist-tag', () => {
+        const otherLine = publishWith({ tarballs: [cli('1.0.0')], action: 'publish-stable', beta: '', stable: '1.0.0', major: '0' });
+        expect(otherLine.status).toBe(1);
+        expect(otherLine.publishes).toEqual([]);
+        expect(otherLine.stdout).toMatch(/^::error::1\.0\.0 is not a version of the release line this workflow runs from \(major 0\)/m);
+        const otherBeta = publishWith({ tarballs: [cli('0.82.0-beta.9')], major: '1' });
+        expect(otherBeta.status).toBe(1);
+        expect(otherBeta.publishes).toEqual([]);
+        const noMajor = publishWith({ tarballs: [cli('0.82.0-beta.9')], major: '' });
+        expect(noMajor.status).toBe(1);
+        expect(noMajor.publishes).toEqual([]);
+        const ownLine = publishWith({ tarballs: [cli('1.0.0')], action: 'publish-stable', beta: '', stable: '1.0.0', major: '1' });
+        expect(ownLine.status, ownLine.stderr).toBe(0);
+        expect(ownLine.publishes).toHaveLength(1);
+      });
+
       test.each([
         ['a v-prefixed version', cli('v0.82.0-beta.9')],
         ['build metadata on the version', cli('0.82.0-beta.9+build.1')],
@@ -3008,6 +3059,93 @@ describe('the release App credential never shares a job with installed packages'
       });
     });
 
+    describe('cut-commit reads the release line from the tree the workflow runs, and every job takes it from there', () => {
+      const LINE_STEP = 'Read the release line this tree belongs to';
+      const readLine = (content) => {
+        const dir = mkdtempSync(join(tmpdir(), 'release-line-step-'));
+        try {
+          mkdirSync(join(dir, '.github'));
+          writeFileSync(join(dir, '.github', 'release-line.json'), content);
+          const output = join(dir, 'github-output');
+          writeFileSync(output, '');
+          try {
+            execFileSync('bash', ['-c', stepNamed(releaseWorkflow.jobs['cut-commit'], LINE_STEP).run], {
+              cwd: dir,
+              encoding: 'utf8',
+              env: { PATH: process.env.PATH, GITHUB_OUTPUT: output },
+              stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            return { status: 0, output: readFileSync(output, 'utf8') };
+          } catch (error) {
+            if (typeof error.status !== 'number') throw error;
+            return { status: error.status, stdout: error.stdout, output: readFileSync(output, 'utf8') };
+          }
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      };
+
+      test('the checkout carries only the line file and no credential, and the job outputs what the step read', () => {
+        const cutCommit = releaseWorkflow.jobs['cut-commit'];
+        const checkout = stepNamed(cutCommit, 'Check out the release line file');
+        expect(checkout.with).toEqual({
+          'persist-credentials': false,
+          'sparse-checkout': '.github/release-line.json',
+          'sparse-checkout-cone-mode': false,
+        });
+        expect(steps(cutCommit).indexOf(checkout)).toBeLessThan(steps(cutCommit).indexOf(stepNamed(cutCommit, LINE_STEP)));
+        expect(stepNamed(cutCommit, LINE_STEP).id).toBe('line');
+        for (const name of ['major', 'npm_stable_tag', 'npm_beta_tag']) {
+          expect(cutCommit.outputs[name]).toBe(`\${{ steps.line.outputs.${name} }}`);
+        }
+      });
+
+      test('the committed line file reads as major 0 with the latest and beta dist-tags', () => {
+        const committed = readFileSync(join(OK_ROOT, '.github', 'release-line.json'), 'utf8');
+        expect(readLine(committed)).toEqual({ status: 0, output: 'major=0\nnpm_stable_tag=latest\nnpm_beta_tag=beta\n' });
+      });
+
+      test('a line file with no usable major or dist-tag stops the run before anything reads releases', () => {
+        const tags = { stable: 'latest', beta: 'beta' };
+        for (const line of [{ npmDistTags: tags }, { major: -1, npmDistTags: tags }, { major: 0.5, npmDistTags: tags }, { major: '0', npmDistTags: tags }]) {
+          const result = readLine(JSON.stringify(line));
+          expect(result.status, JSON.stringify(line)).toBe(1);
+          expect(result.stdout).toMatch(/^::error::\.github\/release-line\.json names no release line major/m);
+        }
+        const noBeta = readLine(JSON.stringify({ major: 1, npmDistTags: { stable: 'latest' } }));
+        expect(noBeta.status).toBe(1);
+        expect(noBeta.stdout).toMatch(/^::error::\.github\/release-line\.json names no usable npm dist-tags/m);
+        expect(readLine('not json').status).toBe(1);
+      });
+
+      test('the step and release-line.mjs accept and refuse the same dist-tag names', async () => {
+        const { lineMajor } = await import('./release-line.mjs');
+        const dir = mkdtempSync(join(tmpdir(), 'release-line-agree-'));
+        try {
+          const names = ['latest', 'beta', 'next', 'legacy', 'v0-latest', 'v0-beta', 'v1x', 'x1', 'v0', 'vv1', 'vx', 'x', '12', 'Latest', 'latest-', 'v0--beta'];
+          const verdicts = names.flatMap((name) =>
+            [{ stable: name, beta: name === 'beta' ? 'next' : 'beta' }, { stable: 'latest', beta: name }].map((npmDistTags) => {
+              const content = JSON.stringify({ major: 0, npmDistTags });
+              const file = join(dir, 'release-line.json');
+              writeFileSync(file, content);
+              let module = true;
+              try {
+                lineMajor(file);
+              } catch {
+                module = false;
+              }
+              return { npmDistTags, module, step: readLine(content).status === 0 };
+            }),
+          );
+          expect(verdicts.filter(({ module, step }) => module !== step)).toEqual([]);
+          expect(verdicts.filter(({ module }) => module).length).toBeGreaterThan(0);
+          expect(verdicts.filter(({ module }) => !module).length).toBeGreaterThan(0);
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      });
+    });
+
     describe('read-releases hands build the previous beta and the stable Releases that a contents: write read sees, drafts included', () => {
       const READ_STEP = 'Read the newest beta Release and its body, and list the stable Releases, drafts included';
       const COMPUTE_STEP = 'Compute next beta base version + render release notes';
@@ -3016,13 +3154,16 @@ describe('the release App credential never shares a job with installed packages'
       test('read-releases always runs, runs only the beta Release listing, gh release view and the stable Release listing, and build takes its outputs under their own names', () => {
         const { 'read-releases': readReleases, build } = releaseWorkflow.jobs;
         expect(readReleases.if).toBeUndefined();
-        expect(readReleases.needs).toBeUndefined();
+        expect(readReleases.needs).toEqual(['cut-commit']);
         expect(steps(readReleases).map((step) => step.name)).toEqual([READ_STEP]);
         const read = stepNamed(readReleases, READ_STEP);
         expect(read.uses).toBeUndefined();
         expect(read.if).toBe(BETA_PATH);
         expect(read.if).toBe(stepNamed(build, COMPUTE_STEP).if);
-        expect(read.env).toEqual({ GH_TOKEN: '${{ github.token }}' });
+        expect(read.env).toEqual({
+          GH_TOKEN: '${{ github.token }}',
+          RELEASE_MAJOR: '${{ needs.cut-commit.outputs.major }}',
+        });
         expect(commands(read).match(/\bgh\s+\S+\s+\S+/g)).toEqual(['gh api graphql', 'gh release view', 'gh api -X']);
         expect(build.needs).toEqual(['cut-commit', 'read-releases']);
         const names = Object.keys(readReleases.outputs);
@@ -3110,6 +3251,7 @@ describe('the release App credential never shares a job with installed packages'
           GITHUB_OUTPUT: outputFile,
           GITHUB_REPOSITORY: repo,
           GH_TOKEN: 'stub',
+          RELEASE_MAJOR: world.major ?? '0',
           STUB_LOG: log,
           STUB_WORLD: JSON.stringify({ ...world, token: 'write' }),
         });
@@ -3178,8 +3320,17 @@ describe('the release App credential never shares a job with installed packages'
         releases: draftNewest.releases,
         listErrorBody: '{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}',
       };
+      const twoLines = {
+        releases: [
+          beta('v1.0.0-beta.2', marker(['v1-only'])),
+          stable('v1.0.0'),
+          beta('v0.82.0-beta.8', marker(['a'])),
+          stable('v0.81.4'),
+        ],
+      };
       const worlds = {
         'the previous beta is still a draft': draftNewest,
+        'a newer beta of another major leads the listing': twoLines,
         'the listing fails on its first page and gh prints the error body': listFailsWithAnErrorBody,
         'the listing fails on a page after the one holding the previous beta': listFailsAfterThePreviousBeta,
         'more than a page of Cloud prereleases is newer than the previous beta': cloudFlood,
@@ -3207,6 +3358,16 @@ describe('the release App credential never shares a job with installed packages'
           ...(replayed.prevBetaTag ? [RELEASE_LIST_ARGS, releaseViewArgs(replayed.prevBetaTag)] : [RELEASE_LIST_ARGS]),
           STABLE_RELEASES_ARGS,
         ]);
+      });
+
+      test('a newer beta of another major is not this line\'s previous beta, and each line finds its own', async () => {
+        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import('../../scripts/compute-next-beta.mjs');
+        const v0 = throughTheWorkflow(releaseWorkflow, twoLines, PUBLIC_REPO);
+        expect(v0.env.RELEASE_LIST_STDOUT).toBe('v0.82.0-beta.8');
+        expect(previousBeta(recordedReleases(v0.env))).toEqual({ prevBetaTag: 'v0.82.0-beta.8', recovered: ['a'] });
+        const v1 = throughTheWorkflow(releaseWorkflow, { ...twoLines, major: '1' }, PUBLIC_REPO);
+        expect(v1.env.RELEASE_LIST_STDOUT).toBe('v1.0.0-beta.2');
+        expect(previousBeta(recordedReleases(v1.env), 1)).toEqual({ prevBetaTag: 'v1.0.0-beta.2', recovered: ['v1-only'] });
       });
 
       test('more than a page of newer Cloud prereleases does not hide the previous beta', async () => {

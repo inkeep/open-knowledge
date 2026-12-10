@@ -1,6 +1,7 @@
 /* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint outside Turbo. */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { releaseTagMajor } from './release-line.mjs';
 import { compareVersions, highestVersion } from './write-back-gate.mjs';
 
 export const STUCK_DRAFT_MAX_AGE_SECONDS = 10800;
@@ -16,23 +17,27 @@ export function cycleOf(tagName) {
   return String(tagName).replace(/^v/, '').replace(BETA_SUFFIX, '');
 }
 
-export function highestPublishedStable(releases) {
+const inMajor = (tagName, major) => major === undefined || releaseTagMajor(tagName) === major;
+
+export function highestPublishedStable(releases, major) {
   const cycles = [];
   for (const release of releases ?? []) {
     if (release.isDraft || release.isPrerelease) continue;
     if (!isPipelineTag(release.tagName)) continue;
     if (BETA_SUFFIX.test(release.tagName)) continue;
+    if (!inMajor(release.tagName, major)) continue;
     cycles.push(cycleOf(release.tagName));
   }
   return highestVersion(cycles);
 }
 
-export function highestPublishedBeta(releases) {
+export function highestPublishedBeta(releases, major) {
   const versions = [];
   for (const release of releases ?? []) {
     if (release.isDraft || !release.isPrerelease) continue;
     if (!isPipelineTag(release.tagName)) continue;
     if (!BETA_SUFFIX.test(release.tagName)) continue;
+    if (!inMajor(release.tagName, major)) continue;
     versions.push(String(release.tagName).trim().replace(/^v/, ''));
   }
   return highestVersion(versions);
@@ -70,17 +75,23 @@ export function selectStuckDrafts({ releases, nowMs, maxAgeSeconds }) {
       continue;
     }
     const entry = { tagName: release.tagName, cycle };
+    const major = releaseTagMajor(release.tagName);
     if (BETA_SUFFIX.test(release.tagName)) {
       const version = String(release.tagName).trim().replace(/^v/, '');
-      if (maxBeta !== null && compareVersions(version, maxBeta) < 0) {
-        sweep.push({ ...entry, supersededBy: `v${maxBeta}` });
+      const lineBeta = highestPublishedBeta(releases, major);
+      if (lineBeta !== null && compareVersions(version, lineBeta) < 0) {
+        sweep.push({ ...entry, supersededBy: `v${lineBeta}` });
       } else {
         keep.push({ ...entry, reason: 'no newer beta has been published' });
       }
       continue;
     }
-    if (compareVersions(cycle, maxStable) <= 0) sweep.push({ ...entry, supersededBy: `v${maxStable}` });
-    else keep.push({ ...entry, reason: 'cycle not yet covered by a published stable' });
+    const lineStable = highestPublishedStable(releases, major);
+    if (lineStable !== null && compareVersions(cycle, lineStable) <= 0) {
+      sweep.push({ ...entry, supersededBy: `v${lineStable}` });
+    } else {
+      keep.push({ ...entry, reason: 'cycle not yet covered by a published stable' });
+    }
   }
   return { maxStable, maxBeta, sweep, keep };
 }
