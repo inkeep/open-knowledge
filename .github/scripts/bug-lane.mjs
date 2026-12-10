@@ -10,6 +10,7 @@ import {
 } from '../../scripts/compute-stable-version.mjs';
 import { gitCleanEnv } from '../../scripts/git-clean-env.mjs';
 import { describeHold, evaluatePick, gitReader, SHALLOW_BOUNDARY } from './release-hold.mjs';
+import { lineMajor, lineTagsNewestFirst } from './release-line.mjs';
 import { makeResolveChangesetPrUrl, makeResolveIssuesForUrl } from './select-beta-to-promote.mjs';
 import {
   createShippedFixCheck,
@@ -17,7 +18,6 @@ import {
   unpublishedBaseReason,
 } from './shipped-fix-containment.mjs';
 
-const STABLE_TAG_RE = /^v\d+\.\d+\.\d+$/;
 const DEFAULT_LINK_REPO = 'inkeep/agents-private';
 const BUG_LABEL = 'Bug';
 
@@ -177,11 +177,7 @@ function runGit(args) {
 }
 
 function realNewestStableTag() {
-  for (const line of runGit(['tag', '--list', 'v*', '--sort=-version:refname']).split('\n')) {
-    const t = line.trim();
-    if (STABLE_TAG_RE.test(t)) return t;
-  }
-  return null;
+  return lineTagsNewestFirst({ major: lineMajor() }).stable[0] ?? null;
 }
 
 function describeSpawnFailure(result) {

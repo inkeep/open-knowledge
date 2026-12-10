@@ -320,6 +320,42 @@ describe('selectStuckDrafts', () => {
   });
 });
 
+describe('two release lines publishing into one repository', () => {
+  const v1Published = [published('v1.0.0'), publishedBeta('v1.0.1-beta.0')];
+
+  test('a stuck v0 maintenance draft is not swept because a v1 release is published', () => {
+    const releases = [
+      published('v0.89.22'),
+      publishedBeta('v0.89.23-beta.0'),
+      ...v1Published,
+      stableDraft('v0.89.23'),
+      betaDraft('v0.89.24-beta.0'),
+    ];
+    expect(swept(releases)).toEqual([]);
+    expect(kept(releases)).toEqual(['v0.89.23', 'v0.89.24-beta.0']);
+  });
+
+  test('a stuck v1 draft is not swept because a v0 release with a higher minor is published', () => {
+    const releases = [published('v0.89.24'), stableDraft('v1.0.0'), betaDraft('v1.0.0-beta.3')];
+    expect(swept(releases)).toEqual([]);
+  });
+
+  test('within one major, a superseded draft is still swept while the other line publishes', () => {
+    const releases = [
+      published('v0.89.22'),
+      published('v0.89.23'),
+      publishedBeta('v0.89.24-beta.1'),
+      ...v1Published,
+      stableDraft('v0.89.22'),
+      betaDraft('v0.89.24-beta.0'),
+    ];
+    expect(select(releases).sweep).toEqual([
+      { tagName: 'v0.89.22', cycle: '0.89.22', supersededBy: 'v0.89.23' },
+      { tagName: 'v0.89.24-beta.0', cycle: '0.89.24', supersededBy: 'v0.89.24-beta.1' },
+    ]);
+  });
+});
+
 describe('the module CLI contract the workflow depends on', () => {
   const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'select-stuck-drafts.mjs');
 

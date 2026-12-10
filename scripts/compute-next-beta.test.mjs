@@ -523,8 +523,30 @@ describe('previousBeta reads the previous beta through the gh calls it is handed
       ok(body('<!-- ok-consumed-set: ["a"] -->')),
       { prevBetaTag: TAG, recovered: ['a'] },
     ],
+    [
+      'a newer beta of another major is not the previous beta of this line',
+      ok(`v1.0.1-beta.2\nv1.0.0-beta.5\n${TAG}\nv0.82.0-beta.7\n`),
+      ok(body('<!-- ok-consumed-set: ["a"] -->')),
+      { prevBetaTag: TAG, recovered: ['a'] },
+    ],
+    [
+      'a line with only betas of another major bootstraps',
+      ok('v1.0.1-beta.2\nv1.0.0-beta.5\n'),
+      null,
+      { prevBetaTag: null, recovered: null },
+    ],
   ])('%s', (_, list, view, expected) => {
     expect(previousBeta(answering(list, view))).toEqual(expected);
+  });
+
+  test('a v1 line takes its own newest beta past newer v0 maintenance betas', () => {
+    const v1Tag = 'v1.0.0-beta.5';
+    const gh = (args) => {
+      if (args[1] === 'graphql') return ok(`v0.82.1-beta.0\n${v1Tag}\n${TAG}\n`);
+      if (args[1] === 'view' && args[2] === v1Tag) return ok(body('<!-- ok-consumed-set: ["v1"] -->'));
+      throw new Error(`unexpected gh ${args.join(' ')}`);
+    };
+    expect(previousBeta(gh, 1)).toEqual({ prevBetaTag: v1Tag, recovered: ['v1'] });
   });
 
   test('the list and view calls are the queries the read-releases job runs', () => {
@@ -1027,6 +1049,23 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
     expect(out.releaseNotes).not.toContain('Shipped in v0.86.12.');
     expect(out.releaseNotes).toContain('<!-- ok-consumed-set: ["drafted","fixture-change"] -->');
     expect(existsSync(fx.tripwire)).toBe(false);
+  });
+
+  test('a published v1 stable in the same repository neither numbers a v0 beta nor counts as releasing its changesets', () => {
+    const fx = fixture();
+    git(fx.root, ['tag', 'v1.0.0', 'v0.86.13']);
+    const res = run(fx, {
+      ...noPreviousBeta,
+      ...publishedThrough12,
+      STABLE_RELEASES_STDOUT: `{"tag_name":"v1.0.0","draft":false}\n${publishedThrough12.STABLE_RELEASES_STDOUT}`,
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(JSON.parse(res.stdout)).toMatchObject({
+      skip: false,
+      baseVersion: '0.86.14',
+      newestStableTag: 'v0.86.13',
+      pendingCount: 2,
+    });
   });
 
   test('an Inertia cut names the run and commit that proved it, and a cut without them, or with a malformed one, names none', () => {

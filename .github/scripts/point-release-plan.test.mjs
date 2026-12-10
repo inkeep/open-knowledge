@@ -2045,6 +2045,24 @@ describe('the production entry points the release workflows run', () => {
     return { ...res, output: readFileSync(output, 'utf8') };
   };
 
+  test('realIo builds a point release over the newest stable of the line major, not a newer stable of another major', () => {
+    const { root } = fixRepo('patch');
+    git(root, 'tag', 'v0.89.22', 'HEAD~1');
+    git(root, 'tag', 'v1.0.0', 'HEAD');
+    git(root, 'tag', 'v0.90.0-cloud.4', 'HEAD');
+    const res = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { realIo } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); console.log(realIo().git.newestStableTag());`,
+      ],
+      { cwd: root, encoding: 'utf8', env: cleanEnv },
+    );
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout.trim()).toBe('v0.89.22');
+  });
+
   test('realIo pushes the tag with every configured helper reset and the App helper set', () => {
     const bin = scratch('point-release-fake-git-');
     const argvFile = join(bin, 'argv');

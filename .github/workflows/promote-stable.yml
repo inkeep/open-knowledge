@@ -125,11 +125,15 @@ jobs:
             echo "auto=false" >> "$GITHUB_OUTPUT"
             echo "Using explicitly provided beta tag: $RESOLVED"
           else
-            RESOLVED=$(git tag --list 'v*-beta.*' --sort=-version:refname \
-              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$' \
+            if ! MAJOR=$(jq -er '.major | select(type == "number" and . >= 0 and . == floor)' .github/release-line.json); then
+              echo "::error::.github/release-line.json names no release line major, so this run cannot tell which beta tags belong to its line."
+              exit 1
+            fi
+            RESOLVED=$(git tag --list "v${MAJOR}.*-beta.*" --sort=-version:refname \
+              | grep -E "^v${MAJOR}\.[0-9]+\.[0-9]+-beta\.[0-9]+$" \
               | head -n 1 || true)
             if [[ -z "$RESOLVED" ]]; then
-              echo "::error::No vX.Y.Z-beta.N tags found to promote. Did the auto-cadence beta release run?"
+              echo "::error::No v${MAJOR}.Y.Z-beta.N tags found to promote. Did the auto-cadence beta release run?"
               exit 1
             fi
             echo "auto=true" >> "$GITHUB_OUTPUT"
@@ -221,11 +225,15 @@ jobs:
             echo "auto=false" >> "$GITHUB_OUTPUT"
             echo "Using explicitly provided beta tag: $RESOLVED"
           else
-            RESOLVED=$(git tag --list 'v*-beta.*' --sort=-version:refname \
-              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$' \
+            if ! MAJOR=$(jq -er '.major | select(type == "number" and . >= 0 and . == floor)' .github/release-line.json); then
+              echo "::error::.github/release-line.json names no release line major, so this run cannot tell which beta tags belong to its line."
+              exit 1
+            fi
+            RESOLVED=$(git tag --list "v${MAJOR}.*-beta.*" --sort=-version:refname \
+              | grep -E "^v${MAJOR}\.[0-9]+\.[0-9]+-beta\.[0-9]+$" \
               | head -n 1 || true)
             if [[ -z "$RESOLVED" ]]; then
-              echo "::error::No vX.Y.Z-beta.N tags found to promote. Did the auto-cadence beta release run?"
+              echo "::error::No v${MAJOR}.Y.Z-beta.N tags found to promote. Did the auto-cadence beta release run?"
               exit 1
             fi
             echo "auto=true" >> "$GITHUB_OUTPUT"

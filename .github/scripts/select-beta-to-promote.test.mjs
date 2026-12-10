@@ -13,7 +13,6 @@ import {
   makeResolveChangesetPrUrl,
   makeResolveIssuesForUrl,
   memoizeVerdicts,
-  parseBetaTags,
   readUnshippedBumps,
   resolveTier,
   screenReleaseHold,
@@ -50,16 +49,6 @@ const shippedIn = (...tags) => {
 
 const select = (over) =>
   selectPromotion({ isAlreadyShipped: shippedNone, soakSeconds: SOAK, nowMs: NOW, ...over });
-
-describe('parseBetaTags', () => {
-  test('filters to conforming beta tags, preserving order', () => {
-    const raw = 'v0.10.0-beta.6\nv0.10.0\nrandomtag\n\nv0.10.0-beta.5\nv0.9.0-beta.12\n';
-    expect(parseBetaTags(raw)).toEqual(['v0.10.0-beta.6', 'v0.10.0-beta.5', 'v0.9.0-beta.12']);
-  });
-  test('empty input yields no tags', () => {
-    expect(parseBetaTags('')).toEqual([]);
-  });
-});
 
 describe('selectPromotion', () => {
   test('a recovered old draft earns a full day from installer publication, not creation', () => {
@@ -1013,7 +1002,9 @@ describe('the selector entry points the two jobs run', () => {
   const SCRIPT = realpathSync(fileURLToPath(new URL('./select-beta-to-promote.mjs', import.meta.url)));
   const OK_ROOT = join(dirname(SCRIPT), '..', '..');
   const COPIED = [
+    '.github/release-line.json',
     '.github/scripts/release-hold.mjs',
+    '.github/scripts/release-line.mjs',
     '.github/scripts/select-beta-to-promote.mjs',
     '.github/scripts/shipped-fix-containment.mjs',
     'scripts/compute-stable-version.mjs',
@@ -1058,9 +1049,9 @@ describe('the selector entry points the two jobs run', () => {
     };
     git(root, 'init', '-q', '-b', 'main');
     configureTestGitRepository(root, (args) => git(root, ...args));
-    commit('keep', 'patch', 'chore: the shipped change (#100)', 'v1.0.0');
-    commit('fix-crash', 'patch', 'fix: stop the crash (#201)', 'v1.0.1-beta.0');
-    commit('new-thing', 'minor', 'feat: a new thing (#202)', 'v1.1.0-beta.0');
+    commit('keep', 'patch', 'chore: the shipped change (#100)', 'v0.10.0');
+    commit('fix-crash', 'patch', 'fix: stop the crash (#201)', 'v0.10.1-beta.0');
+    commit('new-thing', 'minor', 'feat: a new thing (#202)', 'v0.11.0-beta.0');
     return {
       root,
       blobs: {
@@ -1075,8 +1066,8 @@ describe('the selector entry points the two jobs run', () => {
     return bin;
   };
   const releaseGh = ({
-    listing = [{ tag_name: 'v1.0.0', draft: false, body: '' }],
-    ages = { 'v1.1.0-beta.0': 10, 'v1.0.1-beta.0': 120 },
+    listing = [{ tag_name: 'v0.10.0', draft: false, body: '' }],
+    ages = { 'v0.11.0-beta.0': 10, 'v0.10.1-beta.0': 120 },
   } = {}) => {
     const meta = (minutesAgo) =>
       JSON.stringify({
@@ -1170,10 +1161,10 @@ describe('the selector entry points the two jobs run', () => {
       [
         'target=',
         'tier=',
-        'fast_tier_candidate=v1.0.1-beta.0',
+        'fast_tier_candidate=v0.10.1-beta.0',
         'soak_tier=fast',
         'fast_armed=true',
-        'fast_candidate=v1.0.1-beta.0',
+        'fast_candidate=v0.10.1-beta.0',
         'fast_qualifies=true',
         'fast_reason=patch-only-and-bug-linked',
         'fast_bump=patch',
@@ -1198,7 +1189,7 @@ describe('the selector entry points the two jobs run', () => {
     const res = run(isolatedScript(), root, { env: { FAST_TIER_ARMED: 'true' }, bin: releaseGh() });
     expect(res.status, res.stderr).toBe(0);
     expect(res.output).toContain('fast_reason=delta-error\n');
-    expect(res.stdout).toMatch(/Soak-tier predicate degraded: delta-error v1\.0\.1-beta\.0: .*@changesets\/cli/);
+    expect(res.stdout).toMatch(/Soak-tier predicate degraded: delta-error v0\.10\.1-beta\.0: .*@changesets\/cli/);
   });
 
   test('an empty BUMP_VERDICTS stops the tick with an error naming the read-bumps output, and writes nothing', () => {
@@ -1212,16 +1203,16 @@ describe('the selector entry points the two jobs run', () => {
   test('inside the window it dispatches a soaked beta without the release hold, and says the hold is not in force', () => {
     const { root } = betaRepo();
     const verdicts = readBumps(root).output.trim().slice('bump_verdicts='.length);
-    const bin = releaseGh({ ages: { 'v1.1.0-beta.0': 10, 'v1.0.1-beta.0': 60 * 25 } });
+    const bin = releaseGh({ ages: { 'v0.11.0-beta.0': 10, 'v0.10.1-beta.0': 60 * 25 } });
     const res = run(isolatedScript(), root, {
       env: { BUMP_VERDICTS: verdicts, SOAK_SECONDS: '86400', FAST_TIER_ARMED: 'false', DISPATCH_WINDOW_OPEN: 'true' },
       bin,
     });
     expect(res.status, res.stderr).toBe(0);
-    expect(res.output).toContain('target=v1.0.1-beta.0\ntier=soak\n');
+    expect(res.output).toContain('target=v0.10.1-beta.0\ntier=soak\n');
     expect(res.stdout).toContain(`Release hold not in force: HEAD does not carry ${RELEASE_HOLD_SENTINEL}.`);
     expect(res.stdout).toContain(
-      `v1.0.1-beta.0 (${git(root, 'rev-parse', 'v1.0.1-beta.0^{commit}').slice(0, 12)}) does not carry ${RELEASE_HOLD_SENTINEL}, so the release hold does not apply.`,
+      `v0.10.1-beta.0 (${git(root, 'rev-parse', 'v0.10.1-beta.0^{commit}').slice(0, 12)}) does not carry ${RELEASE_HOLD_SENTINEL}, so the release hold does not apply.`,
     );
   });
 
@@ -1231,9 +1222,9 @@ describe('the selector entry points the two jobs run', () => {
     writeFileSync(join(root, RELEASE_HOLD_SENTINEL), 'held\n');
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'feat: boot only the converged host (#203)');
-    git(root, 'tag', 'v1.1.0-beta.1');
+    git(root, 'tag', 'v0.11.0-beta.1');
     const verdicts = readBumps(root).output.trim().slice('bump_verdicts='.length);
-    const bin = releaseGh({ ages: { 'v1.1.0-beta.1': 60 * 25, 'v1.1.0-beta.0': 60 * 26, 'v1.0.1-beta.0': 60 * 27 } });
+    const bin = releaseGh({ ages: { 'v0.11.0-beta.1': 60 * 25, 'v0.11.0-beta.0': 60 * 26, 'v0.10.1-beta.0': 60 * 27 } });
     const res = run(isolatedScript(), root, {
       env: { BUMP_VERDICTS: verdicts, SOAK_SECONDS: '86400', FAST_TIER_ARMED: 'false', DISPATCH_WINDOW_OPEN: 'true' },
       bin,
@@ -1241,7 +1232,7 @@ describe('the selector entry points the two jobs run', () => {
     expect(res.status, res.stderr).toBe(0);
     expect(res.output).toContain('target=\ntier=\n');
     expect(res.stdout).toContain(`::notice::Release hold in force: HEAD carries ${RELEASE_HOLD_SENTINEL}`);
-    expect(res.stdout).toMatch(/::warning::Not dispatching v1\.1\.0-beta\.1: v1\.1\.0-beta\.1 \([0-9a-f]{12}\) carries /);
+    expect(res.stdout).toMatch(/::warning::Not dispatching v0\.11\.0-beta\.1: v0\.11\.0-beta\.1 \([0-9a-f]{12}\) carries /);
   });
 
   test('it does not nominate a fast-tier candidate that carries the release hold for the smoke', () => {
@@ -1252,42 +1243,62 @@ describe('the selector entry points the two jobs run', () => {
     writeFileSync(join(root, '.changeset', 'keep.md'), '---\n"@inkeep/open-knowledge": patch\n---\n\nkeep\n');
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'chore: the shipped change (#100)');
-    git(root, 'tag', 'v1.0.0');
+    git(root, 'tag', 'v0.10.0');
     writeFileSync(join(root, '.changeset', 'fix-crash.md'), '---\n"@inkeep/open-knowledge": patch\n---\n\nfix-crash\n');
     mkdirSync(join(root, '.github', 'release-holds'), { recursive: true });
     writeFileSync(join(root, RELEASE_HOLD_SENTINEL), 'held\n');
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'fix: stop the crash (#201)');
-    git(root, 'tag', 'v1.0.1-beta.0');
+    git(root, 'tag', 'v0.10.1-beta.0');
     const verdicts = readBumps(root).output.trim().slice('bump_verdicts='.length);
     const linear = linearStub();
     const res = run(isolatedScript(), root, {
       env: { LINEAR_API_KEY: 'placeholder-linear-key', LINEAR_CALLS: linear.calls, BUMP_VERDICTS: verdicts, FAST_TIER_ARMED: 'true', SOAK_SECONDS: '86400' },
-      bin: releaseGh({ ages: { 'v1.0.1-beta.0': 120 } }),
+      bin: releaseGh({ ages: { 'v0.10.1-beta.0': 120 } }),
       preload: linear.preload,
     });
     expect(res.status, res.stderr).toBe(0);
     expect(res.output).toContain('fast_tier_candidate=\nsoak_tier=fast\n');
-    expect(res.output).toContain('fast_candidate=v1.0.1-beta.0\nfast_qualifies=true\n');
-    expect(res.stdout).toMatch(/::warning::Fast tier REFUSED for v1\.0\.1-beta\.0: v1\.0\.1-beta\.0 \([0-9a-f]{12}\) carries /);
+    expect(res.output).toContain('fast_candidate=v0.10.1-beta.0\nfast_qualifies=true\n');
+    expect(res.stdout).toMatch(/::warning::Fast tier REFUSED for v0\.10\.1-beta\.0: v0\.10\.1-beta\.0 \([0-9a-f]{12}\) carries /);
     expect(res.stdout).not.toContain('Fast tier: nominating');
+  });
+
+  test('a soaked beta of another major is neither selected nor counted as shipping this line', () => {
+    const { root } = betaRepo();
+    git(root, 'switch', '-q', '--detach', 'v0.10.0');
+    writeFileSync(join(root, '.changeset', 'v1-work.md'), '---\n"@inkeep/open-knowledge": minor\n---\n\nv1-work\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', 'feat: v1 work (#400)');
+    git(root, 'tag', 'v1.0.0-beta.0');
+    git(root, 'switch', '-q', 'main');
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'chore: v1 stable over the v0 betas (#401)');
+    git(root, 'tag', 'v1.0.0');
+    const verdicts = readBumps(root).output.trim().slice('bump_verdicts='.length);
+    const bin = releaseGh({ ages: { 'v1.0.0-beta.0': 60 * 30, 'v0.11.0-beta.0': 10, 'v0.10.1-beta.0': 60 * 25 } });
+    const res = run(isolatedScript(), root, {
+      env: { BUMP_VERDICTS: verdicts, SOAK_SECONDS: '86400', FAST_TIER_ARMED: 'false', DISPATCH_WINDOW_OPEN: 'true' },
+      bin,
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.output).toContain('target=v0.10.1-beta.0\ntier=soak\n');
   });
 
   test('inside the window it does not dispatch a soaked beta that lacks a fix a published stable shipped', () => {
     const { root } = betaRepo();
-    git(root, 'switch', '-q', '--detach', 'v1.0.0');
+    git(root, 'switch', '-q', '--detach', 'v0.10.0');
     writeFileSync(join(root, 'hotfix.txt'), 'shipped only on the stable line\n');
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'fix: ship the hotfix on the stable line (#300)');
-    git(root, 'tag', 'v1.0.1');
+    git(root, 'tag', 'v0.10.1');
     git(root, 'switch', '-q', 'main');
     const verdicts = readBumps(root).output.trim().slice('bump_verdicts='.length);
     const bin = releaseGh({
       listing: [
-        { tag_name: 'v1.0.0', draft: false, body: '' },
-        { tag_name: 'v1.0.1', draft: false, body: '' },
+        { tag_name: 'v0.10.0', draft: false, body: '' },
+        { tag_name: 'v0.10.1', draft: false, body: '' },
       ],
-      ages: { 'v1.1.0-beta.0': 10, 'v1.0.1-beta.0': 60 * 25 },
+      ages: { 'v0.11.0-beta.0': 10, 'v0.10.1-beta.0': 60 * 25 },
     });
     const env = { BUMP_VERDICTS: verdicts, SOAK_SECONDS: '86400', FAST_TIER_ARMED: 'false' };
 
@@ -1295,12 +1306,12 @@ describe('the selector entry points the two jobs run', () => {
     expect(open.status, open.stderr).toBe(0);
     expect(open.output).toContain('target=\ntier=\n');
     expect(open.stdout).toContain(
-      '::warning::Not dispatching v1.0.1-beta.0: v1.0.1-beta.0 lacks 1 fix that a published stable already shipped: #300 (v1.0.1).',
+      '::warning::Not dispatching v0.10.1-beta.0: v0.10.1-beta.0 lacks 1 fix that a published stable already shipped: #300 (v0.10.1).',
     );
 
     const closed = run(isolatedScript(), root, { env: { ...env, DISPATCH_WINDOW_OPEN: 'false' }, bin });
     expect(closed.status, closed.stderr).toBe(0);
-    expect(closed.output).toContain('target=v1.0.1-beta.0\ntier=soak\n');
+    expect(closed.output).toContain('target=v0.10.1-beta.0\ntier=soak\n');
     expect(closed.stdout).not.toContain('Not dispatching');
   });
 });

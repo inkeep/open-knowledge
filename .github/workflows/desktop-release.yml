@@ -314,7 +314,7 @@ jobs:
           guard="$RUNNER_TEMP/shipped-fix-containment"
           rm -rf "$guard"
           mkdir -p "$guard"
-          git archive "$GITHUB_SHA" .github/scripts/shipped-fix-containment.mjs scripts/git-clean-env.mjs | tar -x -C "$guard"
+          git archive "$GITHUB_SHA" .github/scripts/shipped-fix-containment.mjs .github/scripts/release-line.mjs scripts/git-clean-env.mjs | tar -x -C "$guard"
           args=(--candidate "refs/tags/${RELEASE_TAG}" --label "$RELEASE_TAG")
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             args+=(--allow-published-repair "$RELEASE_TAG")

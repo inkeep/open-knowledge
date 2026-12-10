@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { gitCleanEnv } from '../../scripts/git-clean-env.mjs';
+import { isStableTagOf, lineMajor, releaseTagMajor } from './release-line.mjs';
 
 export const STABLE_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const TERMINAL_PR_RE = /\(#(\d+)\)\s*$/;
@@ -375,28 +376,43 @@ export function createShippedFixCheck({
   repo = process.env.GITHUB_REPOSITORY || DEFAULT_REPO,
   listReleases = () => fetchReleaseListing(repo),
   git = gitRepo(cwd),
+  major = null,
 } = {}) {
-  let published;
-  const load = () => {
-    if (published === undefined) {
-      const listing = listReleases();
+  let listing;
+  const published = new Map();
+  const lineOf = () => major ?? lineMajor();
+  const publishedIn = (releaseMajor) => {
+    if (!published.has(releaseMajor)) {
+      listing ??= listReleases();
       const stableEntries = listing.filter((release) =>
-        STABLE_TAG_RE.test(release?.tag_name ?? ''),
+        isStableTagOf(release?.tag_name ?? '', releaseMajor),
       );
-      if (stableEntries.length === 0 && git.stableTags().size > 0) {
+      const localStable = [...git.stableTags()].filter((tag) => isStableTagOf(tag, releaseMajor));
+      if (stableEntries.length === 0 && localStable.length > 0) {
         throw new Error(
-          `the release listing for ${repo} holds no stable Release although this checkout has stable tags; ` +
+          `the release listing for ${repo} holds no stable Release although this checkout has stable tags, of major ${releaseMajor}; ` +
             'refusing to read that as nothing shipped.',
         );
       }
-      published = publishedStableReleases(listing);
+      published.set(
+        releaseMajor,
+        publishedStableReleases(listing).filter((release) =>
+          isStableTagOf(release.tag, releaseMajor),
+        ),
+      );
     }
-    return published;
+    return published.get(releaseMajor);
   };
   return {
-    publishedStableTags: () => load().map((release) => release.tag),
+    publishedStableTags: (releaseMajor = lineOf()) =>
+      publishedIn(releaseMajor).map((release) => release.tag),
     resolveCommit: (ref) => git.resolveCommit(ref),
-    evaluate: (candidate) => evaluateShippedFixContainment({ candidate, published: load(), git }),
+    evaluate: (candidate) =>
+      evaluateShippedFixContainment({
+        candidate,
+        published: publishedIn(releaseTagMajor(candidate) ?? lineOf()),
+        git,
+      }),
   };
 }
 
@@ -414,7 +430,7 @@ export function publishedRepairExemption({ candidate, tag, check }) {
         `${shortSha(candidateSha)}; the exemption covers only the tag being checked`,
     );
   }
-  return check.publishedStableTags().includes(tag);
+  return check.publishedStableTags(releaseTagMajor(tag)).includes(tag);
 }
 
 function splitList(raw) {
@@ -433,8 +449,14 @@ const VALUE_FLAGS = new Set([
   '--expect-admit',
   '--releases',
   '--repo',
+  '--major',
   '-C',
 ]);
+
+function parseMajor(raw) {
+  if (!/^(0|[1-9]\d*)$/.test(raw)) throw new Error(`--major takes a non-negative integer, not ${raw}`);
+  return Number(raw);
+}
 
 export function parseArgs(argv) {
   const options = {};
@@ -462,6 +484,7 @@ export function parseArgs(argv) {
     expectAdmit: splitList(options['--expect-admit']),
     releases: options['--releases'] ?? null,
     repo: options['--repo'] ?? null,
+    major: '--major' in options ? parseMajor(options['--major']) : null,
     cwd: options['-C'] ?? null,
   };
 }
@@ -526,7 +549,7 @@ function main() {
     console.error(
       `::error::shipped-fix-containment: ${err.message}. Usage: --candidate <ref> [--label <name>] ` +
         '[--allow-published-repair <tag>] | --matrix <refs> [--expect-refuse <refs>] [--expect-admit <refs>]; ' +
-        'with optional --releases <file>, --repo <owner/name>, -C <git dir>.',
+        'with optional --releases <file>, --repo <owner/name>, --major <n>, -C <git dir>.',
     );
     process.exit(1);
   }
@@ -539,6 +562,7 @@ function main() {
     check = createShippedFixCheck({
       cwd: options.cwd ?? process.cwd(),
       ...(options.repo ? { repo: options.repo } : {}),
+      ...(options.major === null ? {} : { major: options.major }),
       ...(options.releases
         ? { listReleases: () => parseReleaseListing(readFileSync(options.releases, 'utf8')) }
         : {}),

@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { lineMajor, lineTagsNewestFirst, releaseTagMajor } from '../.github/scripts/release-line.mjs';
 import { gitCleanEnv } from './git-clean-env.mjs';
 import { bumpSemver, loadChangesets, maxBumpType, maxReleaseType } from './changeset-versions.mjs';
 
@@ -24,7 +25,7 @@ export function computeStablePromotion(betaTag, git) {
   }
   const betaSha = git.revParse(betaTag);
 
-  const latestStableTag = git.newestStableTag();
+  const latestStableTag = git.newestStableTag(releaseTagMajor(betaTag));
   if (!latestStableTag) {
     const stableVersion = stripBetaToVersion(betaTag);
     return {
@@ -133,16 +134,13 @@ export function changesetIdsFromTreePaths(paths) {
   return ids;
 }
 
-export function gitAt(cwd) {
+export function gitAt(cwd, { major = null } = {}) {
+  const lineOf = () => major ?? lineMajor();
+  const lineTags = (releaseMajor) =>
+    lineTagsNewestFirst({ major: releaseMajor, cwd, read: (args) => runGit(args, cwd) });
   return {
     revParse: (ref) => runGit(['rev-parse', '--verify', `${ref}^{commit}`], cwd).trim(),
-    newestStableTag: () => {
-      for (const line of runGit(['tag', '--list', 'v*', '--sort=-version:refname'], cwd).split('\n')) {
-        const t = line.trim();
-        if (STABLE_TAG_RE.test(t)) return t;
-      }
-      return '';
-    },
+    newestStableTag: (releaseMajor = lineOf()) => lineTags(releaseMajor).stable[0] ?? '',
     changesetIds: (sha) =>
       changesetIdsFromTreePaths(runGit(['ls-tree', '--name-only', sha, '--', '.changeset/'], cwd).split('\n')),
     changesetBlobs: (sha) => {
@@ -161,11 +159,7 @@ export function gitAt(cwd) {
       throw new Error(`git merge-base --is-ancestor ${a} ${b} ${failureOf(res)}`);
     },
     changesetText: (sha, id) => runGit(['show', `${sha}:./.changeset/${id}.md`], cwd),
-    stableTags: () =>
-      runGit(['tag', '--list', 'v*'], cwd)
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((tag) => STABLE_TAG_RE.test(tag)),
+    stableTags: (releaseMajor = lineOf()) => lineTags(releaseMajor).stable,
     bumpTypeOf: (sha, id) =>
       maxReleaseType(loadChangesets().parse(runGit(['show', `${sha}:./.changeset/${id}.md`], cwd)).releases),
   };

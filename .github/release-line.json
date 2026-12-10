@@ -1,0 +1,7 @@
+{
+  "major": 0,
+  "npmDistTags": {
+    "stable": "latest",
+    "beta": "beta"
+  }
+}

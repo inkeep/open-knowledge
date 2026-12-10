@@ -399,8 +399,19 @@ describe('gitAt reads a commit\'s changesets the way Changesets reads the same t
     const root = committedChangesets({ 'plain.md': bump(`"${OK}": patch`) });
     for (const tag of ['v1.0.0', 'v1.0.1-beta.0', 'v1.1.0', 'docs-v2', 'v2'])
       git(root, ['tag', tag]);
-    expect(gitAt(root).stableTags().sort()).toEqual(['v1.0.0', 'v1.1.0']);
+    expect(gitAt(root, { major: 1 }).stableTags().sort()).toEqual(['v1.0.0', 'v1.1.0']);
     expect(gitAt(root).changesetIds('v1.1.0')).toEqual(['plain']);
+  });
+
+  test('stableTags and newestStableTag read only the line major, which the tree declares unless the caller names one', () => {
+    const root = committedChangesets({ 'plain.md': bump(`"${OK}": patch`) });
+    for (const tag of ['v0.89.22', 'v0.89.23', 'v0.89.24-beta.0', 'v0.90.0-cloud.3', 'v1.0.0', 'v1.0.1-beta.0'])
+      git(root, ['tag', tag]);
+    expect(gitAt(root).stableTags()).toEqual(['v0.89.23', 'v0.89.22']);
+    expect(gitAt(root).newestStableTag()).toBe('v0.89.23');
+    expect(gitAt(root, { major: 1 }).stableTags()).toEqual(['v1.0.0']);
+    expect(gitAt(root, { major: 1 }).newestStableTag()).toBe('v1.0.0');
+    expect(gitAt(root, { major: 2 }).newestStableTag()).toBe('');
   });
 
   test('newestStableTag orders by version, not by string order', () => {
@@ -485,6 +496,7 @@ describe('bump verdicts carry a read from one job to another by blob id', () => 
 describe('the promote job computes the stable version with no node_modules at all', () => {
   const SCRIPTS = dirname(fileURLToPath(import.meta.url));
   const SCRIPT_FILES = ['compute-stable-version.mjs', 'changeset-versions.mjs', 'git-clean-env.mjs'];
+  const LINE_FILES = ['.github/scripts/release-line.mjs', '.github/release-line.json'];
 
   function promotionFixture() {
     const root = mkdtempSync(join(tmpdir(), 'stable-version-promotion-'));
@@ -508,6 +520,8 @@ describe('the promote job computes the stable version with no node_modules at al
     repos.push(dir);
     mkdirSync(join(dir, 'scripts'));
     for (const file of SCRIPT_FILES) copyFileSync(join(SCRIPTS, file), join(dir, 'scripts', file));
+    mkdirSync(join(dir, '.github', 'scripts'), { recursive: true });
+    for (const file of LINE_FILES) copyFileSync(join(SCRIPTS, '..', file), join(dir, file));
     return join(dir, 'scripts', 'compute-stable-version.mjs');
   }
 
@@ -584,5 +598,51 @@ describe('a git killed by a signal', () => {
     );
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout.trim()).toBe(expected);
+  });
+});
+
+describe('a v0 maintenance line and a v1 line in one clone', () => {
+  function twoLines() {
+    const root = mkdtempSync(join(tmpdir(), 'stable-version-two-lines-'));
+    repos.push(root);
+    const commit = (name, body) => {
+      mkdirSync(join(root, '.changeset'), { recursive: true });
+      writeFileSync(join(root, '.changeset', name), body);
+      git(root, ['add', '-A']);
+      git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', name]);
+    };
+    git(root, ['init', '-q', '-b', 'main']);
+    configureTestGitRepository(root);
+    commit('shared.md', bump(`"${OK}": patch`));
+    git(root, ['tag', 'v0.89.22']);
+    commit('v1-feature.md', bump(`"${OK}": minor`));
+    git(root, ['tag', 'v1.0.0']);
+    git(root, ['checkout', '-q', '--detach', 'v0.89.22']);
+    commit('v0-fix.md', bump(`"${OK}": patch`));
+    git(root, ['tag', 'v0.89.23-beta.0']);
+    return root;
+  }
+
+  test('a v0 beta is promoted over the newest v0 stable, not over a v1 stable', () => {
+    const root = twoLines();
+    const r = computeStablePromotion('v0.89.23-beta.0', gitAt(root));
+    expect(r).toMatchObject({ skip: false, stableTag: 'v0.89.23', bump: 'patch', deltaIds: ['v0-fix'] });
+  });
+
+  test('a v1 beta is promoted over the newest v1 stable whatever line the tree declares', () => {
+    const root = twoLines();
+    git(root, ['checkout', '-q', '--detach', 'v1.0.0']);
+    writeFileSync(join(root, '.changeset', 'v1-fix.md'), bump(`"${OK}": patch`));
+    git(root, ['add', '-A']);
+    git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'v1 fix']);
+    git(root, ['tag', 'v1.0.1-beta.0']);
+    const r = computeStablePromotion('v1.0.1-beta.0', gitAt(root));
+    expect(r).toMatchObject({ skip: false, stableTag: 'v1.0.1', bump: 'patch', deltaIds: ['v1-fix'] });
+  });
+
+  test('a point release is numbered over the newest stable of the line the tree declares', () => {
+    const root = twoLines();
+    expect(gitAt(root).newestStableTag()).toBe('v0.89.22');
+    expect(gitAt(root, { major: 1 }).newestStableTag()).toBe('v1.0.0');
   });
 });

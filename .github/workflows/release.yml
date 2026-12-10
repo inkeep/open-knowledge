@@ -158,7 +158,40 @@ jobs:
     outputs:
       push_skipped: ${{ steps.cut.outputs.push_skipped }}
       ref: ${{ steps.cut.outputs.ref }}
+      major: ${{ steps.line.outputs.major }}
+      npm_stable_tag: ${{ steps.line.outputs.npm_stable_tag }}
+      npm_beta_tag: ${{ steps.line.outputs.npm_beta_tag }}
     steps:
+      - name: Check out the release line file
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/release-line.json
+          sparse-checkout-cone-mode: false
+
+      - name: Read the release line this tree belongs to
+        id: line
+        run: |
+          set -euo pipefail
+          file=.github/release-line.json
+          if ! major=$(jq -er '.major | select(type == "number" and . >= 0 and . == floor)' "$file"); then
+            echo "::error::${file} names no release line major, so this run cannot tell which release tags belong to its line."
+            exit 1
+          fi
+          dist_tag() {
+            jq -er --arg channel "$1" '.npmDistTags[$channel] | select(type == "string" and test("^[a-z][a-z0-9]*(-[a-z0-9]+)*$") and (test("^v*([0-9]+|x)$") | not))' "$file"
+          }
+          if ! stable=$(dist_tag stable) || ! beta=$(dist_tag beta) || [[ "$stable" == "$beta" ]]; then
+            echo "::error::${file} names no usable npm dist-tags: the stable and beta channels each need their own name, and npm refuses a name it reads as a version range."
+            exit 1
+          fi
+          {
+            echo "major=${major}"
+            echo "npm_stable_tag=${stable}"
+            echo "npm_beta_tag=${beta}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release line: major ${major}, npm dist-tags ${stable} and ${beta}."
+
       - name: Decide whether this run cuts a beta, and at which commit
         id: cut
         env:
@@ -206,6 +239,7 @@ jobs:
 
   read-releases:
     name: Read the previous beta Release and the stable Releases
+    needs: [cut-commit]
     runs-on: ubuntu-26.04
     cache-mode: none
     timeout-minutes: 5
@@ -227,8 +261,13 @@ jobs:
         id: read
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_MAJOR: ${{ needs.cut-commit.outputs.major }}
         run: |
           set -euo pipefail
+          if [[ ! "$RELEASE_MAJOR" =~ ^(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::cut-commit read no release line major, so this run cannot tell which beta is the previous one."
+            exit 1
+          fi
           record() {
             local delimiter
             delimiter="ghadelimiter_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
@@ -242,8 +281,7 @@ jobs:
           fi
           list_stderr=$(cat "$list_stderr_file")
           cat "$list_stderr_file" >&2
-          prev_beta=${list_stdout%%$'\n'*}
-          [[ "$prev_beta" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] || prev_beta=
+          prev_beta=$(grep -m1 -E "^v${RELEASE_MAJOR}\.[0-9]+\.[0-9]+-beta\.[0-9]+$" <<<"$list_stdout" || true)
           record release_list_status "$list_status"
           record release_list_stdout "$prev_beta"
           record release_list_stderr "$list_stderr"
@@ -678,11 +716,17 @@ jobs:
         if: needs.build.outputs.run_beta == 'true'
         env:
           BASE_VERSION: ${{ needs.build.outputs.base_version }}
+          RELEASE_MAJOR: ${{ needs.cut-commit.outputs.major }}
         run: |
           set -euo pipefail
-          NEWEST_STABLE=$(git tag --list 'v*' --sort=-version:refname | grep -E -m1 '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          if [[ ! "$RELEASE_MAJOR" =~ ^(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::cut-commit read no release line major, so this run cannot tell which stable tags belong to its line."
+            exit 1
+          fi
+          LINE_TAGS=$(git tag --list "v${RELEASE_MAJOR}.*" --sort=-version:refname)
+          NEWEST_STABLE=$(grep -E -m1 "^v${RELEASE_MAJOR}\.[0-9]+\.[0-9]+$" <<<"$LINE_TAGS" || true)
           if [[ -z "$NEWEST_STABLE" ]]; then
-            echo "::error::This checkout has no vX.Y.Z tag, so it cannot confirm that beta base ${BASE_VERSION} leads every stable."
+            echo "::error::This checkout has no v${RELEASE_MAJOR}.Y.Z tag, so it cannot confirm that beta base ${BASE_VERSION} leads every stable of its line."
             exit 1
           fi
           TOP=$(printf '%s\n%s\n' "$BASE_VERSION" "${NEWEST_STABLE#v}" | sort -V | tail -n1)
@@ -805,7 +849,7 @@ jobs:
 
   publish:
     name: Publish to npm (${{ github.event.action || github.event_name }})
-    needs: [build, release]
+    needs: [cut-commit, build, release]
     if: github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'
     runs-on: ubuntu-26.04
     cache-mode: none
@@ -836,17 +880,28 @@ jobs:
           ACTION: ${{ github.event.action }}
           BETA_VERSION: ${{ needs.release.outputs.version }}
           STABLE_VERSION: ${{ github.event.client_payload.version }}
+          STABLE_DIST_TAG: ${{ needs.cut-commit.outputs.npm_stable_tag }}
+          BETA_DIST_TAG: ${{ needs.cut-commit.outputs.npm_beta_tag }}
+          RELEASE_MAJOR: ${{ needs.cut-commit.outputs.major }}
           PACKAGE_NAME: "@inkeep/open-knowledge"
           PACKAGE_DIR: ${{ runner.temp }}/npm-package
         run: |
           set -euo pipefail
 
           if [[ "$ACTION" == "publish-stable" ]]; then
-            TAG=latest
+            TAG="$STABLE_DIST_TAG"
             VERSION="$STABLE_VERSION"
           else
-            TAG=beta
+            TAG="$BETA_DIST_TAG"
             VERSION="$BETA_VERSION"
+          fi
+          if [[ ! "$TAG" =~ ^[a-z][a-z0-9-]*$ ]]; then
+            echo "::error::cut-commit read no npm dist-tag for this publish from .github/release-line.json. Refusing to publish."
+            exit 1
+          fi
+          if [[ ! "$RELEASE_MAJOR" =~ ^(0|[1-9][0-9]*)$ || "${VERSION%%.*}" != "$RELEASE_MAJOR" ]]; then
+            echo "::error::${VERSION} is not a version of the release line this workflow runs from (major ${RELEASE_MAJOR:-unknown}), so ${TAG} is not its dist-tag. publish-stable runs the default branch's release.yml, so it publishes only the default branch's line; another line's stable has no npm route here (RELEASES.md, One release line per tree). Refusing to publish."
+            exit 1
           fi
 
           shopt -s nullglob
