@@ -19,7 +19,7 @@ const REL = 'https://github.com/inkeep/open-knowledge/releases';
 
 function makeRelease(
   tag: string,
-  opts: { prerelease: boolean; draft?: boolean; assetNames: string[] },
+  opts: { prerelease: boolean; draft?: boolean; assetNames: string[]; releasesUrl?: string },
 ) {
   return {
     tag_name: tag,
@@ -27,7 +27,7 @@ function makeRelease(
     prerelease: opts.prerelease,
     assets: opts.assetNames.map((name) => ({
       name,
-      browser_download_url: `${REL}/download/${tag}/${name}`,
+      browser_download_url: `${opts.releasesUrl ?? REL}/download/${tag}/${name}`,
     })),
   };
 }
@@ -187,6 +187,35 @@ describe('GET /updates/[channel]/[...path]', () => {
       expect(res.status).toBe(302);
       expect(res.headers.get('location')).toBe(`${REL}/download/${expectedTag}/${filename}`);
       expect(_lastSelected).toEqual({ kind, assetName: manifest, major });
+    },
+  );
+
+  test.each([
+    ['stable', 'latest-mac.yml', 'v0.89.18'],
+    ['stable', 'latest.yml', 'v0.89.18'],
+    ['stable', 'latest-linux.yml', 'v0.89.18'],
+    ['stable', 'latest-linux-arm64.yml', 'v0.89.18'],
+    ['beta', 'beta-mac.yml', 'v0.89.18-beta.1'],
+    ['beta', 'beta.yml', 'v0.89.18-beta.1'],
+    ['beta-product', 'beta-product-mac.yml', 'v0.89.18-beta.1'],
+    ['beta-product', 'beta-product-linux-arm64.yml', 'v0.89.18-beta.1'],
+    ['v1-stable', 'latest-mac.yml', 'v1.0.0'],
+    ['v1-beta', 'beta-linux.yml', 'v1.0.0-beta.2'],
+    ['v1-beta-product', 'beta-product.yml', 'v1.0.0-beta.2'],
+  ] as const)(
+    'after the repo rename to inkeep/openknowledge, %s/%s still resolves to %s',
+    async (channel, manifest, expectedTag) => {
+      const renamed = 'https://github.com/inkeep/openknowledge/releases';
+      _releasesPayload = DEFAULT_RELEASES.map((r) =>
+        makeRelease(r.tag_name, {
+          prerelease: r.prerelease,
+          assetNames: r.assets.map((a) => a.name),
+          releasesUrl: renamed,
+        }),
+      );
+      const res = await call(channel, [manifest]);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe(`${REL}/download/${expectedTag}/${manifest}`);
     },
   );
 

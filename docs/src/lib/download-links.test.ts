@@ -1152,3 +1152,75 @@ describe('GITHUB_TOKEN 401 anonymous retry and shared releases cache', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('release assets after the public repo is renamed to inkeep/openknowledge', () => {
+  const RENAMED_HOST = 'https://github.com/inkeep/openknowledge/releases/download';
+
+  test('every channel resolves assets GitHub reports under the new repository name', () => {
+    const releases = [
+      release('v1.0.0', {
+        prerelease: false,
+        assetNames: ['latest-mac.yml'],
+        assetHost: RENAMED_HOST,
+      }),
+      release('v0.89.23', {
+        prerelease: false,
+        assetNames: ['latest-mac.yml'],
+        assetHost: RENAMED_HOST,
+      }),
+      release('v0.89.23-beta.0', { assetNames: [BETA_DMG_ASSET_NAME], assetHost: RENAMED_HOST }),
+      release('v0.90.0-cloud.20001', {
+        assetNames: [CLOUD_DMG_ASSET_NAME],
+        assetHost: RENAMED_HOST,
+      }),
+    ];
+    expect(pickLatestReleaseAssetUrl(releases, stableChannel('latest-mac.yml', 0))).toBe(
+      `${RENAMED_HOST}/v0.89.23/latest-mac.yml`,
+    );
+    expect(pickLatestReleaseAssetUrl(releases, stableChannel('latest-mac.yml', 1))).toBe(
+      `${RENAMED_HOST}/v1.0.0/latest-mac.yml`,
+    );
+    expect(pickLatestBeta(releases)).toBe(`${RENAMED_HOST}/v0.89.23-beta.0/${BETA_DMG_ASSET_NAME}`);
+    expect(pickLatestReleaseAssetUrl(releases, CLOUD_CHANNEL)).toBe(
+      `${RENAMED_HOST}/v0.90.0-cloud.20001/${CLOUD_DMG_ASSET_NAME}`,
+    );
+  });
+
+  test('a newer release under the new name outranks an older one under the old name', () => {
+    expect(
+      pickLatestBeta([
+        release('v0.89.22-beta.0'),
+        release('v0.89.23-beta.0', { assetHost: RENAMED_HOST }),
+      ]),
+    ).toBe(`${RENAMED_HOST}/v0.89.23-beta.0/${BETA_DMG_ASSET_NAME}`);
+  });
+
+  test('a repository whose name only starts with openknowledge is still rejected', () => {
+    expect(
+      pickLatestBeta([
+        release('v0.89.23-beta.0', {
+          assetHost: 'https://github.com/inkeep/openknowledge-mirror/releases/download',
+        }),
+        release('v0.89.22-beta.0'),
+      ]),
+    ).toBe(dmgUrl('v0.89.22-beta.0'));
+  });
+
+  test('the Cloud installer resolver serves assets under the new name', async () => {
+    const resolve = createCloudAssetsResolver({
+      fetchImpl: pagedReleases({
+        1: [
+          release('v0.90.0-cloud.20001', {
+            assetNames: [CLOUD_DMG_ASSET_NAME],
+            assetHost: RENAMED_HOST,
+          }),
+        ],
+      }),
+      now: () => 0,
+    });
+    expect(await resolve('macos-arm64')).toEqual({
+      kind: 'fresh',
+      url: `${RENAMED_HOST}/v0.90.0-cloud.20001/${CLOUD_DMG_ASSET_NAME}`,
+    });
+  });
+});

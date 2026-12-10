@@ -100,7 +100,14 @@ export const RELEASES_PAGE_URL = 'https://github.com/inkeep/open-knowledge/relea
 export const CLOUD_RELEASES_PAGE_URL = `${RELEASES_PAGE_URL}?q=cloud&expanded=true`;
 export const CLOUD_DOWNLOAD_PAGE_PATH = '/cloud-beta/download';
 
-const ASSET_URL_PREFIX = 'https://github.com/inkeep/open-knowledge/releases/download/';
+const ASSET_URL_PREFIXES = [
+  'https://github.com/inkeep/open-knowledge/releases/download/',
+  'https://github.com/inkeep/openknowledge/releases/download/',
+] as const;
+
+function isOwnReleaseAssetUrl(url: string): boolean {
+  return ASSET_URL_PREFIXES.some((prefix) => url.startsWith(prefix));
+}
 
 type ReleaseChannel = {
   readonly name: string;
@@ -198,8 +205,7 @@ function matchingAssetUrl(
   if (!channel.tagPattern.test(release.tag_name)) return null;
   const asset = release.assets.find(
     (candidate) =>
-      candidate.name === channel.assetName &&
-      candidate.browser_download_url.startsWith(ASSET_URL_PREFIX),
+      candidate.name === channel.assetName && isOwnReleaseAssetUrl(candidate.browser_download_url),
   );
   return asset?.browser_download_url ?? null;
 }
@@ -554,7 +560,7 @@ function mergeLatestCloudAssets(
       const asset = release.assets.find(
         (candidate) =>
           candidate.name === target.assetName &&
-          candidate.browser_download_url.startsWith(ASSET_URL_PREFIX),
+          isOwnReleaseAssetUrl(candidate.browser_download_url),
       );
       if (!asset) continue;
       const existing = found.get(target.id);
