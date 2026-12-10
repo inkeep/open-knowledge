@@ -73,9 +73,12 @@ const MANIFEST = /^(?:latest|beta|beta-product)(?:-mac|-linux(?:-arm64)?)?\.yml$
 const TAG_FROM_URL = /\/releases\/download\/([^/]+)\//;
 const HEADER_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 
-function headerVersion(request: Request, name: string): string | undefined {
-  const raw = request.headers.get(name);
-  return raw && HEADER_VERSION.test(raw) ? raw : undefined;
+const FROM_VERSION_HEADERS = ['openknowledge-from-version', 'x-ok-from-version'] as const;
+
+function fromVersion(request: Request): string | undefined {
+  return FROM_VERSION_HEADERS.map((name) => request.headers.get(name)).find(
+    (raw): raw is string => raw !== null && HEADER_VERSION.test(raw),
+  );
 }
 const VERSION_FROM_TAG = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/;
 
@@ -262,7 +265,7 @@ export async function GET(
         os: OS_BY_ARTIFACT[type],
         arch: archOf(filename),
         to_version: version ?? resolvedTagVersion,
-        from_version: headerVersion(request, 'x-ok-from-version'),
+        from_version: fromVersion(request),
         ...userAgentProperties(request),
       },
     });
