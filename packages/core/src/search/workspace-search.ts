@@ -1,5 +1,7 @@
 import { type AnyOrama, count, create, insertMultiple, removeMultiple, search } from '@orama/orama';
 import { tokenizer as oramaTokenizer } from '@orama/orama/components';
+import { boundedLevenshtein } from '@orama/orama/internals';
+import { stripFrontmatter } from '../extensions/frontmatter.ts';
 import { isHiddenDocName } from '../util/doc-name.ts';
 
 export type WorkspaceSearchKind = 'page' | 'folder' | 'file';
@@ -455,6 +457,58 @@ function toleranceFor(intent: WorkspaceSearchIntent, query: string): number {
   return intent === 'full_text' ? 1 : 0;
 }
 
+type TopicMatch = 'complete-body' | 'partial-title';
+
+function topicMatch(
+  document: WorkspaceSearchDocument,
+  query: string,
+  terms: readonly string[],
+  index: WorkspaceSearchIndex,
+  tolerance: number,
+): TopicMatch | undefined {
+  if (document.kind !== 'page') return undefined;
+  const { frontmatter, body } = stripFrontmatter(document.content);
+  const prose =
+    frontmatter.replace(/^title:[^\r\n]*/m, '') +
+    body.replace(/^# (.+)$/m, (heading, title: string) =>
+      title.trim() === document.title ? '' : heading,
+    );
+  const words = new Set(index.tokenizer.tokenize(prose));
+  if (terms.every((term) => words.has(term))) return 'complete-body';
+  if (lexicalBracket(document, query) > 0) return undefined;
+
+  const matches = (term: string, word: string) =>
+    word.startsWith(term) ||
+    (tolerance > 0 &&
+      Math.abs(word.length - term.length) <= tolerance &&
+      boundedLevenshtein(term, word, tolerance).isBounded);
+  const title = index.tokenizer.tokenize(document.title);
+  const titleTerms = terms.filter((term) => title.some((word) => matches(term, word)));
+  if (titleTerms.length !== 1) return undefined;
+  const paths = index.tokenizer.tokenize(
+    document.pathSegments + ' ' + document.path + ' ' + document.name,
+  );
+  if (terms.some((term) => term !== titleTerms[0] && paths.some((word) => matches(term, word))))
+    return undefined;
+  for (const word of words) {
+    if (terms.some((term) => matches(term, word))) return undefined;
+  }
+  return 'partial-title';
+}
+
+function preferCompleteBodies<T extends { document: WorkspaceSearchDocument }>(
+  rows: T[],
+  matches: ReadonlyMap<string, TopicMatch>,
+): T[] {
+  if (matches.size === 0) return rows;
+  let end = rows.length;
+  while (end > 0 && matches.get(rows[end - 1].document.id) !== 'complete-body') end--;
+  const prefix = rows.slice(0, end);
+  const isTitle = (row: T) => matches.get(row.document.id) === 'partial-title';
+  if (!prefix.some(isTitle)) return rows;
+  return [...prefix.filter((row) => !isTitle(row)), ...prefix.filter(isTitle), ...rows.slice(end)];
+}
+
 type SearchCategory = 'lexical' | 'body' | 'pathOnly';
 
 function categorize(result: WorkspaceSearchResult): SearchCategory {
@@ -537,15 +591,19 @@ export function searchWorkspaceCorpus(
       }));
   }
 
-  const fullTextResults = search(getWorkspaceSearchIndex(corpus), {
+  const index = getWorkspaceSearchIndex(corpus);
+  const request = {
     term: normalizedQuery,
     properties: searchProperties(intent),
     boost: searchBoost(intent),
     tolerance: toleranceFor(intent, normalizedQuery),
     limit: Math.max(limit * 4, 40),
-  }) as {
+  };
+  type SearchHits = {
+    count: number;
     hits: Array<{ score: number; document: WorkspaceSearchDocument }>;
   };
+  const fullTextResults = search(index, request) as SearchHits;
   const fullTextScores = new Map(
     fullTextResults.hits
       .filter((hit) => scopeAllows(hit.document, scopes))
@@ -562,6 +620,39 @@ export function searchWorkspaceCorpus(
   for (const hit of fullTextResults.hits) {
     if (!scopeAllows(hit.document, scopes)) continue;
     candidates.set(hit.document.id, hit.document);
+  }
+
+  if (options.semantic) addVectorCandidates(scopedDocuments, candidates, options.semantic);
+
+  const matches = new Map<string, TopicMatch>();
+  if (
+    intent === 'full_text' &&
+    ranking === 'relevance' &&
+    (scopes.has('page') || scopes.has('content'))
+  ) {
+    const terms = index.tokenizer.tokenize(normalizedQuery);
+    if (terms.length > 1) {
+      const classify = (doc: WorkspaceSearchDocument) =>
+        topicMatch(doc, normalizedQuery, terms, index, request.tolerance);
+      let hasPartialTitle = false;
+      for (const doc of candidates.values()) {
+        const match = classify(doc);
+        if (match) matches.set(doc.id, match);
+        if (match === 'partial-title') hasPartialTitle = true;
+      }
+      if (hasPartialTitle && fullTextResults.count > fullTextResults.hits.length) {
+        const complete = search(index, {
+          ...request,
+          where: { and: [{ kind: { eq: 'page' } }, ...terms.map((content) => ({ content }))] },
+        }) as SearchHits;
+        for (const { document, score } of complete.hits) {
+          if (candidates.has(document.id) || classify(document) !== 'complete-body') continue;
+          matches.set(document.id, 'complete-body');
+          candidates.set(document.id, document);
+          fullTextScores.set(document.id, score);
+        }
+      }
+    }
   }
 
   if (!options.semantic) {
@@ -588,19 +679,21 @@ export function searchWorkspaceCorpus(
         if (a.score !== b.score) return b.score - a.score;
         return a.document.path.localeCompare(b.document.path);
       });
-    return finalizeResults(ranked, ranking, limit);
+    return finalizeResults(preferCompleteBodies(ranked, matches), ranking, limit);
   }
 
   return finalizeResults(
-    rankWithVector({
-      scopedDocuments,
-      candidates,
-      fullTextScores,
-      recency,
-      normalizedQuery,
-      ranking,
-      semantic: options.semantic,
-    }),
+    preferCompleteBodies(
+      rankWithVector({
+        candidates,
+        fullTextScores,
+        recency,
+        normalizedQuery,
+        ranking,
+        semantic: options.semantic,
+      }),
+      matches,
+    ),
     ranking,
     limit,
   );
@@ -624,25 +717,11 @@ function denseRank(orderedIds: readonly string[]): Map<string, number> {
   return ranks;
 }
 
-function rankWithVector(args: {
-  scopedDocuments: readonly WorkspaceSearchDocument[];
-  candidates: Map<string, WorkspaceSearchDocument>;
-  fullTextScores: ReadonlyMap<string, number>;
-  recency: ReadonlyMap<string, number>;
-  normalizedQuery: string;
-  ranking: WorkspaceSearchRanking;
-  semantic: WorkspaceSemanticInput;
-}): WorkspaceSearchResult[] {
-  const {
-    scopedDocuments,
-    candidates,
-    fullTextScores,
-    recency,
-    normalizedQuery,
-    ranking,
-    semantic,
-  } = args;
-  const rrfK = semantic.rrfK ?? DEFAULT_RRF_K;
+function addVectorCandidates(
+  scopedDocuments: readonly WorkspaceSearchDocument[],
+  candidates: Map<string, WorkspaceSearchDocument>,
+  semantic: WorkspaceSemanticInput,
+) {
   const candidateLimit = semantic.candidateLimit ?? DEFAULT_VECTOR_CANDIDATE_LIMIT;
   const floor = semantic.similarityFloor ?? DEFAULT_VECTOR_SIMILARITY_FLOOR;
   const vectorScores = semantic.scores;
@@ -658,7 +737,20 @@ function rankWithVector(args: {
       if (doc) candidates.set(id, doc);
     }
   }
+}
 
+function rankWithVector(args: {
+  candidates: Map<string, WorkspaceSearchDocument>;
+  fullTextScores: ReadonlyMap<string, number>;
+  recency: ReadonlyMap<string, number>;
+  normalizedQuery: string;
+  ranking: WorkspaceSearchRanking;
+  semantic: WorkspaceSemanticInput;
+}): WorkspaceSearchResult[] {
+  const { candidates, fullTextScores, recency, normalizedQuery, ranking, semantic } = args;
+  const rrfK = semantic.rrfK ?? DEFAULT_RRF_K;
+  const floor = semantic.similarityFloor ?? DEFAULT_VECTOR_SIMILARITY_FLOOR;
+  const vectorScores = semantic.scores;
   const maxFullText = maxFullTextScore(candidates.values(), fullTextScores);
 
   const rows: SemanticRow[] = [...candidates.values()].map((document) => {

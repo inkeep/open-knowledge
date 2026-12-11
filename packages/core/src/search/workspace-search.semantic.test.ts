@@ -19,6 +19,113 @@ function ids(results: ReturnType<typeof searchWorkspaceCorpus>): string[] {
   return results.map((r) => r.document.path);
 }
 
+describe('multi-word full-text relevance', () => {
+  test.each([
+    ['in copper enamel', 'Inkwell inventory', 'Use copper in the dark blue enamel.'],
+    ['glaze casting', 'Glare records', 'Apply glaze before casting the mold.'],
+  ])('prefers the matching body to a weak title for "%s"', (query, title, content) => {
+    const notebook = page('notes', 'Workshop notes', content);
+    const rival = page('card', title, 'A cabinet list.');
+    const corpus = createWorkspaceSearchCorpus([notebook, rival]);
+    const results = searchWorkspaceCorpus(corpus, query, { intent: 'full_text' });
+    expect(ids(results)).toEqual([notebook.path, rival.path]);
+  });
+
+  test('finds the complete body match among many one-word headings', () => {
+    const words = ['Glaze', 'Copper', 'Enamel'];
+    const cards = Array.from({ length: 60 }, (_, i) => {
+      const title = `${words[i % words.length]} register`;
+      return page(`card-${i}`, title, `# ${title}\n\nAn inventory of supplies.`);
+    });
+    const notebook = page(
+      'worksheet',
+      'Workshop notes',
+      'Copper oxides color the glaze and enamel.',
+    );
+    const corpus = createWorkspaceSearchCorpus([...cards, notebook]);
+    const results = searchWorkspaceCorpus(corpus, 'glaze copper enamel', {
+      intent: 'full_text',
+      limit: 1,
+    });
+    expect(ids(results)).toEqual([notebook.path]);
+  });
+
+  test('retains exact-title priority and vector ordering between complete body matches', () => {
+    const passage = 'The glaze is weighed in a copper pan.';
+    const first = page('a-sheet', 'First sheet', passage);
+    const second = page('z-sheet', 'Last sheet', passage);
+    const exact = page('glossary', 'Copper glaze', 'A glossary of workshop materials.');
+    const partial = page(
+      'register',
+      'Glaze register',
+      '# Glaze register\n\nInventory of supplies.',
+    );
+    const corpus = createWorkspaceSearchCorpus([first, second, exact, partial]);
+    const options = { intent: 'full_text' } as const;
+    const lexical = ids(searchWorkspaceCorpus(corpus, 'copper glaze', options));
+    expect(lexical.filter((path) => path === first.path || path === second.path)).toEqual([
+      first.path,
+      second.path,
+    ]);
+    const semantic = { scores: new Map([[second.id, 0.95]]) };
+    const fused = ids(searchWorkspaceCorpus(corpus, 'copper glaze', { ...options, semantic }));
+    expect(fused.filter((path) => path !== partial.path)).toEqual([
+      exact.path,
+      second.path,
+      first.path,
+    ]);
+  });
+
+  test('preserves a vector-only result ahead of a complete body match among partial titles', () => {
+    const book = page('book', 'Field study', 'Feldspar particles surround the nickel grains.');
+    const label = page('label', 'Nickel labels', 'An inventory of stickers.');
+    const tags = page('tags', 'Feldspar tags', 'A catalog of tags.');
+    const poster = page('poster', 'Exhibit poster', 'Illustrations of the mountain.');
+    const corpus = createWorkspaceSearchCorpus([book, label, tags, poster]);
+    const scores = new Map([
+      [label.id, 0.96],
+      [poster.id, 0.9],
+    ]);
+    const results = searchWorkspaceCorpus(corpus, 'feldspar nickel', {
+      intent: 'full_text',
+      semantic: { scores },
+    });
+    expect(ids(results).filter((path) => path === book.path || path === poster.path)).toEqual([
+      poster.path,
+      book.path,
+    ]);
+  });
+
+  test.each(['lexical', 'hybrid'])(
+    '%s search ranks a complete body match above partial titles',
+    (mode) => {
+      const rivals = [
+        page('card-a', 'Cobalt stickers', 'An inventory of blue decals.'),
+        page('card-b', 'Kiln invoices', 'Receipts for the pottery club.'),
+        page('card-c', 'Porosity badges', 'A list of souvenir pins.'),
+      ];
+      const notebook = page(
+        'notebook',
+        'Firing notebook',
+        'Cobalt coatings go into the kiln to measure porosity after firing.',
+      );
+      const corpus = createWorkspaceSearchCorpus([...rivals, notebook]);
+      const scores = new Map(rivals.map((rival) => [rival.id, 0.58]));
+      scores.set(notebook.id, 1);
+      const results = searchWorkspaceCorpus(corpus, 'cobalt kiln porosity', {
+        intent: 'full_text',
+        semantic: mode === 'hybrid' ? { scores } : undefined,
+      });
+      if (mode === 'hybrid') {
+        expect(
+          results.find((hit) => hit.document.id === notebook.id)?.signals.vector,
+        ).toBeGreaterThan(0);
+      }
+      expect(ids(results)[0]).toBe(notebook.path);
+    },
+  );
+});
+
 describe('semantic ranking — candidate source + brackets-outer/RRF-body', () => {
   test('C2a: a strong vector match never displaces an exact-title lexical match', () => {
     const docs = [
