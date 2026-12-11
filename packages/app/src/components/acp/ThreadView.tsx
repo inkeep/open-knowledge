@@ -2199,7 +2199,7 @@ function ConfigRadioItem({
       data-testid={`agent-thread-config-option-${entry.value}`}
     >
       <div className="flex min-w-0 flex-col">
-        <span className="truncate">{entry.name}</span>
+        <span className="wrap-anywhere">{entry.name}</span>
         {entry.description ? (
           <span className="line-clamp-2 text-1sm text-muted-foreground">{entry.description}</span>
         ) : null}
