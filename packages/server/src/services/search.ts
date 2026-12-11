@@ -88,14 +88,49 @@ function deriveFolderSearchDocuments(
   );
 }
 
-function buildSearchSnippet(content: string, query: string): string | undefined {
+const snippetWords = new Intl.Segmenter('en', { granularity: 'word' });
+
+const DISTRIBUTED_PASSAGE_MAX_SPAN = 200;
+
+function distributedWordMatch(content: string, query: string) {
+  const words = new Set<string>();
+  for (const { segment, isWordLike } of snippetWords.segment(query.replaceAll('_', ' '))) {
+    if (isWordLike) words.add(segment.normalize('NFC').toLowerCase());
+  }
+  if (words.size < 2) return undefined;
+  const latest = new Map<string, number>();
+  let closest: { index: number; length: number } | undefined;
+  for (const { segment, index, isWordLike } of snippetWords.segment(content.replaceAll('_', ' '))) {
+    if (!isWordLike) continue;
+    const word = segment.normalize('NFC').toLowerCase();
+    if (!words.has(word)) continue;
+    latest.set(word, index);
+    if (latest.size < words.size) continue;
+    const start = Math.min(...latest.values());
+    const length = index + segment.length - start;
+    if (!closest || length < closest.length) closest = { index: start, length };
+  }
+  return closest && { ...closest, length: Math.min(closest.length, DISTRIBUTED_PASSAGE_MAX_SPAN) };
+}
+
+function buildSearchSnippet(
+  content: string,
+  query: string,
+  intent: WorkspaceSearchIntent,
+): string | undefined {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery || !content) return undefined;
   const normalizedContent = content.toLowerCase();
   const index = normalizedContent.indexOf(normalizedQuery);
-  if (index < 0) return undefined;
-  const start = Math.max(0, index - 80);
-  const end = Math.min(content.length, index + normalizedQuery.length + 120);
+  const match =
+    index >= 0
+      ? { index, length: normalizedQuery.length }
+      : intent === 'full_text'
+        ? distributedWordMatch(content, query)
+        : undefined;
+  if (!match) return undefined;
+  const start = Math.max(0, match.index - 80);
+  const end = Math.min(content.length, match.index + match.length + 120);
   const prefix = start > 0 ? '…' : '';
   const suffix = end < content.length ? '…' : '';
   const snippet = `${prefix}${content.slice(start, end).replace(/\s+/g, ' ').trim()}${suffix}`;
@@ -108,6 +143,7 @@ function buildSearchSnippet(content: string, query: string): string | undefined 
 function toSearchResultEntry(
   result: ReturnType<typeof searchWorkspaceCorpus>[number],
   query: string,
+  intent: WorkspaceSearchIntent,
 ): {
   kind: WorkspaceSearchScope;
   path: string;
@@ -124,7 +160,7 @@ function toSearchResultEntry(
     signals: result.signals,
     snippet:
       result.document.kind === 'page'
-        ? buildSearchSnippet(result.document.content, query)
+        ? buildSearchSnippet(result.document.content, query, intent)
         : undefined,
   };
 }
@@ -550,7 +586,7 @@ export function createSearchService(deps: SearchServiceDeps): SearchService {
         limit: params.limit,
         semantic: semantic.input,
       });
-      const entries = results.map((r) => toSearchResultEntry(r, params.query));
+      const entries = results.map((r) => toSearchResultEntry(r, params.query, params.intent));
 
       let semanticStatus: SearchSemanticStatus | undefined;
       if (semantic.status) {

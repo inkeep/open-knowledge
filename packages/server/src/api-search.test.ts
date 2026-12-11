@@ -164,6 +164,66 @@ describe('GET /api/search', () => {
     }
   });
 
+  test.each([
+    { query: 'cobalt kiln porosity', passage: 'kiln to measure porosity' },
+    { query: 'firing ramp', passage: 'firing ramp' },
+  ])('shows the matching passage in the snippet for "$query"', async ({ query, passage }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-search-passage-'));
+    try {
+      const intro = 'The firing schedule is in the appendix. ';
+      writeFileSync(
+        join(dir, 'notebook.md'),
+        `# Workshop notes\n\n${intro.repeat(12)}\n\nCobalt coatings go into the kiln to measure porosity during the firing ramp.\n`,
+      );
+      const response = await callSearch(
+        dir,
+        `/api/search?intent=full_text&query=${encodeURIComponent(query)}`,
+      );
+      expect(response.status).toBe(200);
+      const body: unknown = JSON.parse(response.body);
+      expect(body).toMatchObject({ results: [{ kind: 'page', path: 'notebook' }] });
+      expect(body).toMatchObject({ results: [{ snippet: expect.stringContaining(passage) }] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('shows the matching passage for words marked up in Markdown', async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-search-markup-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const intro = 'Formica samples are kept in a private drawer. ';
+    writeFileSync(
+      join(dir, 'field-notes.md'),
+      `# Field notes\n\n${intro.repeat(12)}\n\n**Mica** flakes settle in the \`vat\`.\n`,
+    );
+    const response = await callSearch(dir, '/api/search?intent=full_text&query=mica%20vat');
+    expect(response.status).toBe(200);
+    const body: unknown = JSON.parse(response.body);
+    expect(body).toMatchObject({ results: [{ kind: 'page', path: 'field-notes' }] });
+    expect(body).toMatchObject({
+      results: [{ snippet: expect.stringContaining('flakes settle') }],
+    });
+  });
+
+  test('shows the passage where separated search words occur together', async ({
+    onTestFinished,
+  }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-search-cluster-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const filler = 'Glaze buckets are stirred before each session. '.repeat(6);
+    writeFileSync(
+      join(dir, 'kiln-log.md'),
+      `# Studio log\n\nThe kiln was relit on Monday. ${filler}\n\nPorosity readings were skipped. ${filler}\n\nBisque tiles left the kiln with low porosity after the slow cool.\n`,
+    );
+    const response = await callSearch(dir, '/api/search?intent=full_text&query=kiln%20porosity');
+    expect(response.status).toBe(200);
+    const body: unknown = JSON.parse(response.body);
+    expect(body).toMatchObject({ results: [{ kind: 'page', path: 'kiln-log' }] });
+    expect(body).toMatchObject({
+      results: [{ snippet: expect.stringContaining('kiln with low porosity') }],
+    });
+  });
+
   test('snippet truncated mid-emoji carries no lone surrogate', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ok-search-'));
     try {
