@@ -134,7 +134,7 @@ links. Preserve existing timeline entries and append a bullet in this format.
 ```
 
 4. Review the agent edits in OK. If the agent inferred something wrong, correct it in the editor.
-5. Commit the Markdown changes.
+5. If you use Git, commit the Markdown changes.
 
 The core value is the correction loop: the durable memory is not hidden in a model context window or database row. It is a file you can inspect, edit, diff, and roll back.
 
@@ -157,20 +157,6 @@ Recommended operating model:
 - Keep `gbrain` as the engine that indexes, searches, extracts graph/timeline data, and runs its own automation.
 
 No file collision is required: OK writes Markdown; `gbrain` reads/imports/syncs that Markdown into its own configured storage.
-
-## Power-user demo path
-
-For a GBrain-literate reviewer, the demo target is not "OK replaces GBrain." It is:
-
-1. Open a GBrain-style Markdown vault in OK.
-2. Let an agent write/update a dossier through OK MCP.
-3. Watch the edit land live with attribution.
-4. Correct a wrong claim by hand in OK.
-5. Commit the changes.
-6. Run `gbrain sync --repo <vault>`.
-7. Query/search in `gbrain` and see the corrected fact.
-
-Aha moment: **GBrain makes agent memory useful; OK makes the Markdown memory inspectable, correctable, and collaborative.**
 
 ## Cadence
 

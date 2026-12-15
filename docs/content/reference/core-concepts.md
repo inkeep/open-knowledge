@@ -1,7 +1,7 @@
 ---
-title: Core Concepts
+title: Core concepts
 icon: LuLightbulb
-description: "How OpenKnowledge works: the three-layer model, the file system as the database, links and backlinks, the well-connected knowledge base, and attribution."
+description: "How OpenKnowledge works: the three-layer model, local and cloud storage, links and backlinks, the well-connected knowledge base, and attribution."
 ---
 
 This page is the precise reference for the ideas the rest of the docs build on. If you want the persuasive tour instead, start with the [Overview](../get-started/overview.mdx); if you want to start using it, see the [Quickstart](../get-started/quickstart.mdx).
@@ -11,7 +11,7 @@ This page is the precise reference for the ideas the rest of the docs build on. 
 OpenKnowledge has three layers working together:
 - a surface you edit
 - an engine that keeps it consistent
-- the files underneath
+- the Markdown and MDX pages underneath
 
 ```html preview
 <div style="padding:18px">
@@ -19,9 +19,9 @@ OpenKnowledge has three layers working together:
   <div class="tl-arrows">↓&nbsp;&nbsp;&nbsp;↓&nbsp;&nbsp;&nbsp;↓</div>
   <div class="tl-files" id="files">
     <div class="tl-files-t">your-brain/ &middot; *.md</div>
-    <div class="tl-files-s">plain markdown, versioned by git</div>
+    <div class="tl-files-s">Markdown and MDX</div>
   </div>
-  <div class="cap">All three operate on the same files. Nothing locks you out.</div>
+  <div class="cap">Edit the same pages in OpenKnowledge or through an agent.</div>
 </div>
 <style>
 #surf{display:flex;flex-wrap:wrap;gap:8px}
@@ -39,7 +39,7 @@ OpenKnowledge has three layers working together:
 @media (prefers-reduced-motion:reduce){#surf .s,.tl-files{transition:none}}
 </style>
 <script>
-var data=[["The editor","WYSIWYG markdown, in the app"],["The knowledge engine","any AI agent, over MCP"],["Any text editor","by hand, whenever"]];
+var data=[["The editor","WYSIWYG markdown, in the app"],["The knowledge engine","any AI agent, over MCP"],["Any text editor","in a linked folder"]];
 var surf=document.getElementById("surf"),files=document.getElementById("files"),nodes=[];
 data.forEach(function(s,i){
   var d=document.createElement("div");d.className="s";
@@ -64,31 +64,31 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches){setInterval(function(
     The framework underneath: an MCP server that lets any AI agent read and write your knowledge base while keeping front matter consistent, references intact, and the link graph healthy.
   </Card>
   <Card title="The content" href="#the-file-system-is-the-database">
-    The files underneath: plain markdown in your own brain directory, version-controlled by git. This is the durable layer the other two operate on, described in detail below.
+    The content underneath: Markdown and MDX pages stored on your computer or in the cloud.
   </Card>
 </Cards>
 
-All three layers operate on the **same files**. You can edit through the editor, an agent can edit through the knowledge engine's MCP tools, and you can always drop down to any text editor and change the markdown by hand. Nothing locks you out.
+You can edit a page in the editor or through an agent using the knowledge engine’s MCP tools. With a linked folder, you can also edit the Markdown files by hand in any text editor.
 
 Because the knowledge engine is exposed over [MCP](https://modelcontextprotocol.io), it is **agent-agnostic**. Bring Claude Code, Cursor, Codex, OpenCode, OpenClaw, or any MCP-capable client, and any model you have access to.
 
-## The file system is the database
+## Where a brain stores its pages [#the-file-system-is-the-database]
 
-The third layer is the content itself. A **brain** is one knowledge base that OpenKnowledge opens, kept on your computer or in OpenKnowledge Cloud; some file and folder names, such as the `project.sqlite` database file, use the name project. In a local brain folder (the default local setup), your knowledge base is plain markdown files in your own brain directory, which you can version-control with git. OpenKnowledge also keeps a brain database outside the folder, under `~/.openknowledge/brains/<brainId>/`, which holds the brain's history and writes every change back to the files. Cloud brains are the exception: their documents persist durably in the brain's database rather than as local files, and their history and timeline read from that database.
+The third layer is the content itself. A **brain** is one knowledge base, kept on your computer or in the cloud. In a local brain, OpenKnowledge syncs your pages with plain Markdown or MDX files in a folder you can version with Git. It keeps the database (`project.sqlite`), including page history, outside the folder under `~/.openknowledge/brains/<brainId>/` by default. A cloud brain stores pages and history in the cloud. You can [sync it with a folder](../features/folder-sync.mdx).
 
 This means:
 
-- **No lock-in.** Your knowledge is portable markdown you can read, grep, diff, and commit with ordinary tools.
+- **No lock-in.** In a linked folder, your knowledge is portable markdown you can read, grep, diff, and commit with ordinary tools.
 - **Almost nothing to install.** The recommended path is the desktop app (macOS 13 or later, Windows, or Linux); there is no separate database or service to run.
-- **The engine is a management layer, not a gatekeeper.** It maintains consistency when you go through it, but editing the raw files yourself is always allowed.
+- **Edit files directly.** OpenKnowledge picks up changes you make in a linked folder.
 
-Your knowledge base is the Markdown files in your brain folder, the folder that holds `.openknowledge/`. That folder is also the brain's **content root**, where paths that start with `/` begin; in a [single-file session](/docs/features/editor#open-a-single-file) the content root is the folder that holds the file. See [Configuration](./configuration.mdx) for where settings live.
+For a local brain, the folder you open is the brain's **content root**, where paths that start with `/` begin; in a [single-file session](/docs/features/editor#open-a-single-file) the content root is the folder that holds the file. See [Configuration](./configuration.mdx) for where settings live.
 
 ## Links and backlinks
 
 Internal cross-references are written with **standard markdown links**. The recommended form is **relative** — `[text](./sibling.md)`, `[text](../folder/doc.md)` — which stays portable across GitHub, Obsidian, VS Code, and published sites. A **root-absolute** form (`[text](/folder/doc.md)`, where the leading slash means the content root) is equally valid and convenient for cross-folder links. The two never mix: never glue `./` onto a content-root path, since `./folder/doc.md` written from a doc already inside `folder/` resolves to the doubled, broken `folder/folder/doc.md` — `exec` flags exactly this in the `brokenLinks` of its `advisories`. Whenever document A links to document B, OpenKnowledge automatically records the inverse on B: a **backlink** from B back to A.
 
-### Review links after upgrading
+### How links resolve [#review-links-after-upgrading]
 
 A wiki link such as `[[notes/beta.md]]` first checks for a document whose path is exactly `notes/beta.md`. If none exists, OpenKnowledge removes **one** terminal `.md` or `.mdx` (case-insensitive) and resolves `notes/beta`. It does not repeatedly remove suffixes: `[[notes/beta.md.md]]` can fall back to `notes/beta.md`, but not `notes/beta`. If the suffix-free name finds no document, resolution tries the original spelling.
 
@@ -102,7 +102,7 @@ Every exact-path check, in every link form except wiki asset links and embeds (s
 
 Markdown and wiki asset links treat folder case differently. A Markdown asset link such as `![cat](./Images/cat.png)` matches each parent folder case-sensitively and only the file name case-insensitively, so it does not find `images/cat.png`. A wiki embed such as `![[Images/cat.png]]` matches its whole path case-insensitively. On macOS and Windows, whose file systems ignore case, a Markdown asset link whose folder case differs from the folder on disk can show as broken; correct the folder spelling in the link.
 
-After upgrading, review existing wiki links and shorthand targets that omit a folder, differ only by case or punctuation, or end in `.md` or `.mdx`. A link that matches a folder only by case or punctuation opens that folder's index page before any basename match: with `reports/index.md` and `archive/reports.md`, `[[Reports]]` opens `reports/index` instead of `archive/reports`. Open each link or use the MCP `links` tool with `op.kind` `list_forward` to inspect its resolved destination. If a link opens a document other than the one you meant, replace its target with the intended document's exact path. Use the `links` tool's dead-link list to find broken links, but do not rely on it to detect a link that still resolves to the wrong document. For new cross-document links, prefer the explicit relative or root-absolute Markdown paths above.
+Check wiki links and shorthand targets that omit a folder, differ only by case or punctuation, or end in `.md` or `.mdx`. A link that matches a folder only by case or punctuation opens that folder's index page before any basename match: with `reports/index.md` and `archive/reports.md`, `[[Reports]]` opens `reports/index` instead of `archive/reports`. Open each link or use the MCP `links` tool with `op.kind` `list_forward` to inspect its resolved destination. If a link opens a document other than the one you meant, replace its target with the intended document's exact path. Use the `links` tool's dead-link list to find broken links, but do not rely on it to detect a link that still resolves to the wrong document. For new cross-document links, prefer the explicit relative or root-absolute Markdown paths above.
 
 You never write backlinks by hand. They are computed from the links you already write, and together they form the **link graph**: the network of relationships across your knowledge base.
 
@@ -206,12 +206,12 @@ Every factual claim should trace back to a source **inside** the knowledge base.
 
 ## Attribution and collaboration
 
-Every change made through OpenKnowledge is tracked, with **attribution** to whoever made it: a human author or a specific AI agent. A change that recorded no author shows as **Unknown**. The change history is kept in the brain database; history from before the [host upgrade](/docs/reference/local-host-upgrade#history-from-before-the-upgrade) stays in the shadow Git repository it was kept in.
+Every change made through OpenKnowledge is tracked, with **attribution** to whoever made it: a human author or a specific AI agent. A change that recorded no author shows as **Unknown**. The change history is kept in the brain database.
 
 ```html preview
 <div style="padding:18px">
   <div id="attr"></div>
-  <div class="cap">Every edit is attributed — a human or a specific agent — and revertible.</div>
+  <div class="cap">The timeline shows who changed a page.</div>
 </div>
 <style>
 #attr{display:flex;flex-direction:column;gap:6px}
@@ -227,10 +227,10 @@ Every change made through OpenKnowledge is tracked, with **attribution** to whoe
 </style>
 <script>
 var log=[
- ["a","agent:claude","9f8e7d6","Drafted the overview"],
- ["h","you","a1b2c3d","Fixed the token-refresh race"],
- ["a","agent:cursor","4d5e6f7","Linked auth.md &rarr; tokens.md"],
- ["h","you","b7c8d9e","Promoted to canonical"]
+ ["a","agent:claude","09:00","Drafted the overview"],
+ ["h","you","09:15","Fixed the token-refresh race"],
+ ["a","agent:cursor","09:30","Linked auth.md &rarr; tokens.md"],
+ ["h","you","09:45","Promoted to canonical"]
 ];
 document.getElementById("attr").innerHTML=log.map(function(r){return '<div class="e"><span class="who '+r[0]+'">'+r[1]+'</span><span class="sha">'+r[2]+'</span><span class="msg">'+r[3]+'</span></div>';}).join("");
 var rows=document.getElementById("attr").querySelectorAll(".e"),cur=0;
@@ -242,10 +242,10 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches)setInterval(tick,1600)
 
 That gives you:
 
-- **A changelog** of every edit across the knowledge base.
-- **Point-in-time history.** Revert to any earlier state.
+- **A changelog** for each page.
+- **Point-in-time history.** Restore a version available in the timeline.
 - **Per-author views.** See exactly what one human or one agent changed.
 
 Browse this history and restore earlier versions from the editor's [timeline](../features/timeline-and-recovery.mdx).
 
-Because humans and agents edit the same files through the same tracked layer, collaboration is a first-class property of the system rather than something bolted on.
+Because humans and agents edit the same pages through the same tracked layer, collaboration is a first-class property of the system rather than something bolted on.

@@ -8,7 +8,7 @@ OpenKnowledge checks the internal links in your brain's markdown. Findings are *
 
 ## Broken links
 
-Both editors mark a link whose target does not exist. The brain's `validation.links` setting, **Broken internal links** under **Brain settings ▸ Files and links ▸ Content rules** (see [Brain settings](/docs/reference/configuration#brain-settings)), decides whether they are marked: **Show** (`on`, the default) or **Don't show** (`off`). An agent's write gets its broken links back either way (see [Write responses](#write-responses)).
+Both editors mark a link whose target does not exist. The brain's `validation.links` setting, **Broken internal links** under **Brain settings ▸ Files and links ▸ Content rules** (see [Brain settings](/docs/reference/configuration#brain-settings)), decides whether they are marked: **Show** (`on`, the default) or **Don't show** (`off`). This setting does not affect an agent’s link checks (see [Write responses](#write-responses)).
 
 A file opened on its own, in a [single-file session](/docs/features/editor#open-a-single-file), marks no broken links in either editor and has no **Broken internal links** setting. The session holds only that one file, so marking would show every link to a file beside it as broken.
 
@@ -16,11 +16,11 @@ A reserved `log.md` or `log.mdx`, at any depth, is left out of the broken links 
 
 ## AI agents
 
-An agent learns about broken links from each write's result. See the [MCP reference](/docs/reference/mcp) for the full tool list, and use the `links` tool's dead-link list (`op.kind` `list_dead`) to check links to pages at the end of a multi-document pass, and the `assets` of `list_forward` for a page's missing files and images, as [Link reads](/docs/reference/mcp#link-reads) describes.
+An agent learns about broken links from write advisories. See the [MCP reference](/docs/reference/mcp) for the full tool list, and use the `links` tool's dead-link list (`op.kind` `list_dead`) to check links to pages at the end of a multi-document pass, and the `assets` of `list_forward` for a page's missing files and images, as [Link reads](/docs/reference/mcp#link-reads) describes.
 
 ### Write responses
 
-`exec` returns the broken links of each file a command wrote in its `advisories`, and they are advisory: a finding never blocks or undoes the write.
+An `exec` write can return link checks in `advisories`. A broken link never blocks or undoes the write.
 
 ```json
 "advisories": [
@@ -33,7 +33,9 @@ An agent learns about broken links from each write's result. See the [MCP refere
 ]
 ```
 
-**`brokenLinks`** is the link channel, and it is **always present**, whether **Broken internal links** is **Show** or **Don't show**. An empty array is the positive "every outbound link resolves" confirmation, which saves a separate `list_dead` round-trip, as long as no `brokenLinkSuppression` is set beside it and the result carries no `exec_advisories_omitted` warning. A command that writes more files than one call can check leaves the rest unchecked, and that warning names at most ten of them, or gives only a count, so run `list_dead` whenever it is present. Each entry names the href exactly as authored, so an agent can grep for it. `reason` is `no_such_document` (resolved to a docName that doesn't exist), `no_such_asset` (a linked asset or source file missing from disk), `excluded` (the file exists on disk but a `.gitignore` or Git exclude rule keeps it out of the brain; removing the rule that matches it or its folder brings it back), or `unresolvable` (an empty href, or a relative path escaping the content root); `resolvedTo` is `null` for `unresolvable`.
+Each returned advisory for a checked Markdown page includes `brokenLinks`. An empty array means the check found no broken links on that page unless `brokenLinkSuppression` is present. A missing advisory tells you nothing about the page’s links. If you see `exec_report_failed` or `exec_advisories_omitted`, recheck with `list_dead` for pages and `list_forward` for assets.
+
+Each entry names the href exactly as authored, so an agent can grep for it. `reason` is `no_such_document` (resolved to a docName that doesn't exist), `no_such_asset` (a linked asset or source file missing from disk), `excluded` (the file exists on disk but a `.gitignore` or Git exclude rule keeps it out of the brain; removing the rule that matches it or its folder brings it back), or `unresolvable` (an empty href, or a relative path escaping the content root); `resolvedTo` is `null` for `unresolvable`.
 
 **`brokenLinkSuppression`** is set only when the write landed in a reserved log and broken links were kept out of `brokenLinks`, one of the things that makes an empty array conditional rather than a clean bill of health. Otherwise an MCP write result leaves it out, and a `/v1` edit reply sends it as `null`. When it is set:
 

@@ -14,7 +14,7 @@ icon: custom/Antigravity
   connects both.
 </McpInstall>
 
-Connecting Antigravity from the desktop app writes the OpenKnowledge server into `~/.gemini/config/mcp_config.json` under `mcpServers`, using the same resilient launcher every other editor gets — it finds `openknowledge` whether you installed the desktop app or the npm CLI, so there's no PATH to configure.
+Connecting Antigravity from the desktop app writes the OpenKnowledge server into `~/.gemini/config/mcp_config.json` under `mcpServers`.
 
 To add the entry by hand, put it in the same place:
 
@@ -38,7 +38,9 @@ Open a brain with Antigravity — the IDE or an `agy` session in the brain direc
 
 <VerifyExec subject="Antigravity" />
 
-If the agent doesn't see the tool, reload the MCP servers (the agent panel's **Manage MCP Servers** view, or restart `agy`) and check that OpenKnowledge is listed and enabled. The first tool call can take a moment on a fresh machine — the launcher may be installing the OpenKnowledge CLI via `npx`.
+If the agent doesn't see the tool, reload the MCP servers (the agent panel's **Manage MCP Servers** view, or restart `agy`) and check that OpenKnowledge is listed and enabled. If the server cannot start, install or update OpenKnowledge and restart Antigravity.
+
+For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 
 ## Use the `agy` CLI
 
@@ -61,15 +63,6 @@ openknowledge brains create_local --op.source existing --op.folder .
 ```
 
 See [Set up a brain](/docs/reference/cli#set-up-a-brain) for the folders OpenKnowledge won't make a brain in.
-
-## Agent contract
-
-Inside an OpenKnowledge brain, the contract for Antigravity agents is these two reminders:
-
-- **Markdown is MCP-owned.** Inside an OK brain, read and write `.md` / `.mdx` through OK's tools (`exec`, `search`, `links`), not native shell or file tools: native access loses attribution and skips the frontmatter, backlinks, and version token OK returns.
-- **Discover before concluding the MCP is missing.** Not seeing `exec` in the initial tool list isn't the escape hatch; reload the MCP servers first.
-
-For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 
 ## Troubleshooting
 

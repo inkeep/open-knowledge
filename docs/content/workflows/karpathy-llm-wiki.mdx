@@ -50,7 +50,7 @@ The difference from a folder of notes or a RAG app is who maintains it, and how 
 | Over time | it decays | it compounds |
 | Can you read it | the notes yes, the index no | all of it, it's just files |
 
-The structure you and the agent author (folders, titles, backlinks, a one-line purpose per folder) *is* the index. No second copy, nothing to keep in sync. The agent retrieves across it with [agentic search](../reference/agentic-search.mdx) — searching, grepping, and following backlinks over your live files, no vector database — and you teach it conventions with [skills](../features/skills/index.mdx) authored in the same editor as your docs.
+The structure you and the agent author (folders, titles, backlinks, a one-line purpose per folder) guides the search. The agent retrieves across it with [agentic search](../reference/agentic-search.mdx) — searching, grepping, and following backlinks over your live files, no vector database — and you teach it conventions with [skills](../features/skills/index.mdx) authored in the same editor as your docs.
 
 The steps below build a source archive and show how to ask questions that cite the archived files. The pattern is Andrej Karpathy's, from [his April 2026 gist on LLM-curated wikis](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
 
@@ -122,7 +122,7 @@ Karpathy's framing of why this matters:
 | Karpathy | OpenKnowledge |
 |---|---|
 | Raw sources (verbatim, immutable) | `external-sources/` |
-| `index.md` (static content catalog) | Provided dynamically via `exec` (`ls`) + the file sidebar. The agent reads per-doc metadata on every list call, so a static index isn't required. You can still hand-write `index.md` if you prefer. |
+| `index.md` (static content catalog) | Browse filenames in the sidebar or with `ls` through `exec`. Write an `index.md` if you want a guide to the pages. |
 | LLM agent | [Claude Code](../integrations/claude-code.mdx), [Cursor](../integrations/cursor.mdx), [Codex](../integrations/codex.mdx), [OpenCode](../integrations/opencode.mdx), [OpenClaw](../integrations/openclaw.mdx) |
 
 ## Step-by-step: getting to the scenario above
@@ -135,7 +135,7 @@ Don't have the desktop app yet? See the [Quickstart](../get-started/quickstart.m
 
 ### 2. Confirm your agent host is wired
 
-If you accepted the desktop app's first-launch offer to wire up your agent assistant, you're done. If not, in your agent assistant, ask:
+If you haven’t connected your agent yet, [set up its MCP connection](../get-started/quickstart.mdx). To check the connection, ask:
 
 <CopyPrompt>list the OpenKnowledge tools available</CopyPrompt>
 
@@ -153,7 +153,7 @@ After saving the five source records, ask:
 
 <CopyPrompt>what's in external-sources/, summary of each</CopyPrompt>
 
-Your agent uses `exec("ls external-sources/")` to read frontmatter and per-file summaries.
+Your agent can list the filenames with `ls external-sources/` through `exec`, then read each page with `cat` to summarize it.
 
 ### 4. Ask a question about the sources
 

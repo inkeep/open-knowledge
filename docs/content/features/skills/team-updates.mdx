@@ -1,23 +1,21 @@
 ---
 title: Keep team skills current
-description: How a change to a team skill reaches everyone, and what happens to one somebody adapted.
+description: How to apply changes from a team repository and review local edits.
 ---
 
-Every skill installed from a repository remembers where it came from. Opening the skill checks that source, and nothing changes until the person presses **Update**: a skill runs instructions inside their agent.
+When you open a **Brain** skill with a recorded import source, OpenKnowledge checks for updates. You choose when to apply them.
 
 <Snippet file="skill-update-states.mdx" />
 
-A source group's menu also offers **Update all from this source**, with a result per skill.
+To reimport a group of **Global** or **Brain** skills, open the source group’s menu. Choose **Update all from this source** if it’s available. It replaces local edits in each skill whose source changed, without asking.
 
 ## Rolling out a change
 
 1. Edit the skill in the repository, review it, push.
-2. Everyone who installed the skill sees **Update** the next time they open it, and applies it when ready.
-
-No version to bump, no release to cut. The repository's history is the skill's history.
+2. Ask teammates to update. Anyone who edited a brain skill should use **Update** on that skill, which asks before replacing their edits.
 
 ## When someone adapts a skill
 
-An edited skill shows as **Modified**. Updating it asks first: **Keep mine** leaves their version as it is, and **Take upstream** replaces their edits with yours. **Revert** puts them back on the version last installed from the source whenever they want.
+If you edit an imported brain skill, its status changes to **Modified**. When you select **Update**, choose **Keep mine** to preserve your edits or **Take upstream** to replace them. **Revert** is available when the brain has a saved copy of the last import.
 
 If several people make the same edit, fold it into the repository so nobody has to make it again.

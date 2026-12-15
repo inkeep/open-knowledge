@@ -17,7 +17,7 @@ A Git repository is the simplest way to get skills to a team. Packaging them as 
 claude plugin marketplace add https://github.com/your-org/team-skills.git --sparse .claude-plugin plugins
 ```
 
-`--sparse` downloads only the folders it names, here the marketplace file and the plugins. Without it, every install downloads the whole repository, which gets slow once the repository holds more than its plugins. Name the folders your plugins read.
+Use `--sparse` to name the folders your plugins need, including `.claude-plugin` and `plugins` in this example.
 
 ## What a plugin costs
 

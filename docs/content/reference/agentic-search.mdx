@@ -1,10 +1,10 @@
 ---
 title: Agentic search
 icon: LuSearch
-description: "How an agent finds things with no vector database: it searches, greps, and follows backlinks in a loop over live files that come back with their graph context attached, not a vector copy."
+description: How an agent searches, reads pages and follows backlinks without a vector database.
 ---
 
-OpenKnowledge answers questions across thousands of files with no vector database. Two techniques do the work: retrieval runs as a **loop**, over **virtualized files** that hand the agent a briefing on every read.
+OpenKnowledge lets agents search a brain without a vector database. An agent can use the results of each search or file read to decide what to look up next.
 
 ## Retrieval is a loop
 
@@ -45,9 +45,9 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches){setInterval(function(
 
 Classic RAG embeds your question once and pastes in the nearest chunks; if they are wrong, so is the answer. Here each step is an MCP tool call and the model picks the next one: search, read, follow a backlink, reformulate. A wrong first hit costs one more step, not the whole answer.
 
-## Every read is a briefing
+## What a file read can tell you
 
-A `cat` through OpenKnowledge returns more than the bytes on disk: the file, frontmatter and all, plus its place in the graph: its current `version`, how many documents link to it with up to five of them, and how many open comment threads it has. History, comments and outbound links come from the `versions`, `comments` and `links` tools.
+Use `cat` through `exec` to read a page and its frontmatter. The result can also include a version, a backlink count with up to five linking documents, and a count of open comment threads you can read. Use `versions`, `comments` and `links` for history, messages and outbound links.
 
 ```html preview
 <div style="padding:18px">
@@ -80,7 +80,6 @@ A `cat` through OpenKnowledge returns more than the bytes on disk: the file, fro
 var code=document.getElementById("code"),rich=document.getElementById("rich"),btns=document.querySelectorAll(".seg button");
 var file='<span class="fm">---\ntitle: Authentication\nstatus: canonical\n---</span>\n# Authentication\n...the file...';
 rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">attached by exec &middot; graph</div>'
-+'<div class="rowk"><span class="k">graph</span><span class="chip">hub</span> <span class="dim">many docs link here</span></div>'
 +'<div class="rowk"><span class="k">backlinks</span><span class="chip">login.md</span><span class="chip">sessions.md</span><span class="chip">sso.md</span><span class="dim">who points here</span></div>'
 +'</div>';
 function set(v){
@@ -93,52 +92,7 @@ set("ok");
 </script>
 ```
 
-The same holds for a whole folder. A raw `ls` is a list of filenames; through OpenKnowledge it comes back as a map, so the agent knows where to look next without opening anything.
-
-```html preview
-<div style="padding:18px">
-  <div class="seg">
-    <button data-v="raw">raw disk &middot; ls</button>
-    <button data-v="ok" class="on">OpenKnowledge &middot; exec</button>
-  </div>
-  <pre id="code"></pre>
-  <div id="rich"><div class="inner"></div></div>
-</div>
-<style>
-.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;padding:2px;background:var(--muted);margin-bottom:12px}
-.seg button{border:0;background:transparent;color:var(--muted-foreground);font:inherit;font-size:12.5px;padding:6px 12px;border-radius:7px;cursor:pointer}
-.seg button.on{background:var(--card);color:var(--foreground);box-shadow:0 1px 2px rgba(0,0,0,.1)}
-#code{margin:0;background:var(--muted);border-radius:10px;padding:12px 14px;font:12.5px ui-monospace,Menlo,monospace;color:var(--foreground);white-space:pre-wrap}
-.dim{color:var(--muted-foreground)}
-#rich{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .45s ease,opacity .45s ease}
-#rich.show{grid-template-rows:1fr;opacity:1;margin-top:12px}
-#rich .inner{overflow:hidden}
-.card{border:1px dashed var(--primary);border-radius:10px;padding:13px}
-.hd{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--accent-ink);margin-bottom:10px}
-.rowk{display:flex;gap:9px;flex-wrap:wrap;align-items:baseline;margin-bottom:9px;font-size:12.5px}
-.k{width:94px;flex:none;color:var(--foreground);font-family:ui-monospace,monospace}
-.chip{border:1px solid var(--border);background:var(--card);border-radius:7px;padding:1px 7px;font-size:11.5px}
-</style>
-<script>
-var code=document.getElementById("code"),rich=document.getElementById("rich"),btns=document.querySelectorAll(".seg button");
-rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">added by OpenKnowledge &middot; beyond the filenames</div>'
-+'<div class="rowk"><span class="k">contains</span><span class="dim">8 md files &middot; 1 subdir (providers/)</span></div>'
-+'<div class="rowk"><span class="k">auth.md</span><span class="chip">Authentication</span><span class="dim">status: canonical &middot; 4 backlinks</span></div>'
-+'<div class="rowk"><span class="k">sessions.md</span><span class="chip">Session lifecycle</span><span class="dim">2 backlinks</span></div>'
-+'<div class="rowk"><span class="k">most recent</span><span class="chip">auth.md</span></div>'
-+'</div>';
-var files="auth.md    login.md    oauth.md    sessions.md    sso.md    tokens.md    providers/";
-function set(v){
-  code.innerHTML=(v==="ok"?'<span class="dim">exec("ls architecture/")</span>':'<span class="dim">$ ls architecture/</span>')+"\n"+files;
-  rich.classList.toggle("show",v==="ok");
-  btns.forEach(function(b){b.classList.toggle("on",b.dataset.v===v);});
-}
-btns.forEach(function(b){b.onclick=function(){set(b.dataset.v);};});
-set("ok");
-</script>
-```
-
-And a `grep` returns more than matching lines: each hit carries its file's title, status, and backlink count, so the agent can tell a well-connected hub from a stray mention before opening either.
+Use `ls` to list names in a folder, then `cat` to read selected pages. `grep` returns matching lines. The `exec` result can also include metadata for files the command read, even those with no matches.
 
 ```html preview
 <div style="padding:18px">
@@ -169,7 +123,7 @@ And a `grep` returns more than matching lines: each hit carries its file's title
 var code=document.getElementById("code"),rich=document.getElementById("rich"),btns=document.querySelectorAll(".seg button");
 var hl=function(s){return s.replace(/token refresh/g,'<span class="m">token refresh</span>');};
 var lines=hl('architecture/auth.md:42:  the token refresh flow re-issues a short-lived token\narchitecture/sessions.md:88:  a token refresh extends the session silently');
-rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">added by OpenKnowledge &middot; context on each hit</div>'
+rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">added by OpenKnowledge &middot; metadata for files read</div>'
 +'<div class="rowk"><span class="k">auth.md</span><span class="chip">Authentication</span><span class="dim">4 backlinks</span></div>'
 +'<div class="rowk"><span class="k">sessions.md</span><span class="chip">Session lifecycle</span><span class="dim">2 backlinks</span></div>'
 +'</div>';
@@ -184,13 +138,11 @@ set("ok");
 </script>
 ```
 
-That folder briefing is why the loop stays short: the backlinks are what it follows, and the purpose plus recency tell it where to look next.
-
-Three read tools ride this layer: ranked **search** across a brain's pages, folders and other files, **`exec`** (sandboxed `grep`/`ls`/`cat`/`find` and friends, pipeable), and **`links`** (the link graph: `list_backlinks`, `list_forward`, `list_dead`, `list_orphans` and `list_hubs`, as [Link reads](./mcp.mdx#link-reads) describes).
+Three tools do the reading: ranked **search** across a brain's pages, folders and other files, **`exec`** (sandboxed `grep`/`ls`/`cat`/`find` and friends, pipeable), and **`links`** (the link graph: `list_backlinks`, `list_forward`, `list_dead`, `list_orphans` and `list_hubs`, as [Link reads](./mcp.mdx#link-reads) describes).
 
 ## Writing talks back too
 
-A `cat >>` or a vim save drops bytes on disk and goes quiet. A write through OpenKnowledge's `exec` checks what you wrote and hands back what it found, so mistakes surface at write time instead of rotting in the graph.
+When an agent writes a Markdown page with `exec`, the result can include warnings and broken links.
 
 ```html preview
 <div style="padding:18px">
@@ -219,11 +171,8 @@ A `cat >>` or a vim save drops bytes on disk and goes quiet. A write through Ope
 </style>
 <script>
 var code=document.getElementById("code"),rich=document.getElementById("rich"),btns=document.querySelectorAll(".seg button");
-rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">what the write checked &middot; a raw cat &gt;&gt; cannot</div>'
-+'<div class="rowk"><span class="k">links</span><span><span class="good">3 resolve</span> &middot; <span class="warn">1 broken</span>: oauth-v2.md &rarr; not found</span></div>'
-+'<div class="rowk"><span class="k">orphan</span><span>nothing links here yet &rarr; link from architecture/INDEX</span></div>'
-+'<div class="rowk"><span class="k">renders</span><span>mermaid <span class="good">OK</span></span></div>'
-+'<div class="rowk"><span class="k">saved</span><span>versioned &middot; attributed to you &middot; live in the editor</span></div>'
+rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">example write advisory</div>'
++'<div class="rowk"><span class="k">links</span><span><span class="warn">1 broken</span>: oauth-v2.md &rarr; not found</span></div>'
 +'</div>';
 function set(v){
   code.innerHTML=(v==="ok"?'<span class="dim">exec("cat &gt;&gt; architecture/auth.md")</span>\nwritten.':'<span class="dim">$ cat &gt;&gt; architecture/auth.md</span>\nbytes appended. silence.');
@@ -235,8 +184,8 @@ set("ok");
 </script>
 ```
 
-`exec` returns `advisories` for every path a command wrote, each with its `brokenLinks`: empty when every link resolves, unless a `brokenLinkSuppression` beside it reports that some were withheld. An `exec_advisories_omitted` warning means some written files were not checked; it names at most ten of them, or gives only a count, so run `list_dead` when it is present. Advisories only report: they never block or undo a write. Append to a file by hand and the edit still lands: the file watcher folds it into the live doc and versions it, but anonymously, as `file-system`, and nothing talks back. [Skills](../features/skills/index.mdx) teach the conventions, and the write path enforces the connective tissue.
+A returned advisory for a checked Markdown page includes `brokenLinks`. An empty list means the check found no broken links unless `brokenLinkSuppression` is present. The write can succeed without a report. If the advisory is missing or you see `exec_report_failed` or `exec_advisories_omitted`, [check the links](../features/broken-links.mdx#write-responses) before assuming they resolve.
 
-## The index is authored, not extracted
+## How links guide search
 
-No vector store means no second copy to rebuild, mis-chunk, or drift. Your links, folders, titles, and properties *are* the index. Other tools extract structure with an embedding model or an entity-extracting LLM; OpenKnowledge reads the structure you already wrote, so the agent traverses the source of truth. A well-linked base retrieves better because good links shorten the loop.
+Your links, folders, titles and properties help the agent choose what to read next. For example, it can follow a backlink from a meeting note to the decision that came out of it.

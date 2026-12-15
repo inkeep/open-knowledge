@@ -7,14 +7,14 @@ description: How to open an existing Obsidian vault in OpenKnowledge, which mark
 OpenKnowledge and Obsidian are both editors over a [folder of plain markdown](/docs/reference/core-concepts#the-file-system-is-the-database). This means that you can point OpenKnowledge at your existing vault and your notes, links, tags, and frontmatter work out of the box.
 
 <Callout type="info">
-  OpenKnowledge works **directly on your markdown files** — it never moves, renames, or rewrites them just for opening a vault. It keeps its own state in a `.openknowledge/` directory and ignores Obsidian's `.obsidian/` folder, so your Obsidian setup stays exactly where it is. To back out, `openknowledge deinit` removes everything OpenKnowledge added to the vault and leaves your markdown untouched.
+  OpenKnowledge opens the vault in place and ignores `.obsidian/`. To stop using the folder as a brain, preview the cleanup with `openknowledge deinit --dry-run`. See [Remove OpenKnowledge](/docs/reference/cli#remove-openknowledge) for what it keeps.
 </Callout>
 
 ## Open your vault
 
 ### Desktop app (macOS 13+, Windows, Linux)
 
-On this computer's **Home** page, choose **Open folder**, browse to your existing vault folder, and confirm the name you want for the brain. OpenKnowledge uses the folder in place — it doesn't copy or move your notes.
+On this computer's **Home** page, choose **Open folder**, browse to your existing vault folder, and confirm the name you want for the brain. OpenKnowledge uses the folder in place.
 
 ### Web app (any platform, including Intel Macs)
 
@@ -31,7 +31,7 @@ openknowledge start
 
 ## What carries over
 
-Most of what you write in Obsidian renders and round-trips in OpenKnowledge unchanged. Existing syntax is **preserved byte-for-byte** when a file is saved, so opening a vault is non-destructive.
+Opening the vault leaves your Markdown in place. Saving an edited page can tidy some syntax, such as the spacing inside a multi-line `%%` comment; [Markdown comments](/docs/features/editor#markdown-comments) and [Tables](/docs/features/editor#tables) list where.
 
 | Obsidian syntax | Example | In OpenKnowledge |
 | --- | --- | --- |
@@ -41,21 +41,21 @@ Most of what you write in Obsidian renders and round-trips in OpenKnowledge unch
 | Tags | `#tag`, or `tags:` in frontmatter | Both forms are indexed and searchable. |
 | Callouts | `> [!note]`, `> [!warning]`, foldable `> [!tip]-` | Rendered with icons. 15 types including Obsidian's set (`success`, `question`, `failure`, `bug`, `example`, `quote`, …); aliases like `summary` / `tldr` fold to `abstract`. |
 | Highlights | `==highlighted==` | Rendered as a highlight mark. |
-| Comments | `%%hidden note%%` | Shown dimmed in the editor (Obsidian live-preview style), hidden in published output and cross-app paste, kept byte-for-byte in the file. (`<!-- -->` works too.) |
+| Comments | `%%hidden note%%` | Shown dimmed in the editor (Obsidian live-preview style), hidden in published output and cross-app paste, kept in the file. (`<!-- -->` works too.) |
 | Math | `$inline$`, `$$block$$` | Rendered as LaTeX math. |
 | Mermaid | ` ```mermaid ` fenced blocks | Rendered as diagrams. |
 | Footnotes | `[^1]` with `[^1]: …` | Supported, including named footnotes. |
-| Asset embeds | `![[image.png]]`, `![[file.pdf#page=3]]` | Images and PDFs render inline. See [Assets and embeds](/docs/features/assets-and-embeds). |
+| Asset embeds | `![[image.png]]`, `![[file.pdf]]` | In a paragraph of their own, images render inline and PDFs appear as file attachments. Use the [**PDF** block](/docs/features/assets-and-embeds#how-assets-render) to display PDF pages. |
 
 Inside a table cell, an aliased wiki link or embed has to escape its separator as `\|`, because a bare `|` ends the cell: the cell form is `[[Page\|alias]]`, or `![[image.png\|alt]]` for embeds. Each literal `|` inside the alias carries its own backslash too, so an alias like `Some | Alias` is written `[[Page\|Some \| Alias]]` in a cell, or `![[image.png\|Some \| Alias]]` as an embed. The escaped form resolves identically to the unescaped one, and the escape you author stays in the file. A target that is only whitespace or only the escape (`[[ ]]`, `[[\|alias]]`) is not a link. Byte-for-byte preservation has narrow exceptions, none of them reached by authoring the escape — see [Tables](/docs/features/editor#tables) for what they are.
 
 ## Where the two differ
 
-A handful of Obsidian features are not supported, or behave differently. None of them corrupt your files — the syntax is preserved on disk; it just isn't interpreted the same way.
+These Obsidian features work differently in OpenKnowledge.
 
 | Feature | What happens in OpenKnowledge |
 | --- | --- |
-| **Note transclusion** — `![[Some Note]]` to embed another note's *content* | Renders as a working link to the note rather than inlining its content — the target is one click away, just not pulled in. Only file assets (images, PDFs) embed inline; documents do not transclude. |
+| **Note transclusion** — `![[Some Note]]` to embed another note's *content* | Renders as a working link to the note rather than inlining its content — the target is one click away, just not pulled in.
 | **Block references** — `^block-id` and `[[Page#^block-id]]` | Not recognized. Heading links (`[[Page#Heading]]`) resolve, but a `#^block-id` fragment won't point at a block. |
 | **The `.obsidian/` folder** | Ignored. OpenKnowledge does not read Obsidian's theme, hotkeys, plugin config, or vault preferences. Configure OpenKnowledge in [`.openknowledge/config.yml`](/docs/reference/configuration) instead. |
 | **Community plugins** | Don't run. OpenKnowledge is a separate app, not an Obsidian plugin host. Many features people reach for plugins for in Obsidian — callouts, tags, math, Mermaid, embeds — are built in here, but plugin-specific syntax (for example Dataview queries) is left as plain text. |

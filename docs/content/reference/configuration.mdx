@@ -162,7 +162,6 @@ Most users never set these — the schema settings above cover the common cases.
 
 | Variable | Sets |
 | --- | --- |
-| `OPENKNOWLEDGE_MCP_AUTOSTART` | Set to `0` to stop MCP tool calls from auto-starting the brain's OpenKnowledge server; tools error until you run `openknowledge start` |
 | `OK_FORCE_BROWSER` | Set to `1` so bare `openknowledge` runs the browser server instead of opening the installed desktop app. `openknowledge start` without `--mode app` runs the browser server either way, and `openknowledge start --mode app` refuses to run while it is set. |
 | `OK_FORCE_DESKTOP` | Set to `1` so bare `openknowledge` and `openknowledge start --mode app` open the installed desktop app even when output is not an interactive terminal, over SSH, or on Linux without a display. `OK_FORCE_BROWSER=1` takes precedence. |
 | `OPENKNOWLEDGE_LOG_LEVEL` | Log verbosity (`info`, `debug`, `trace`). Falls back to `LOG_LEVEL` if unset. |
