@@ -168,8 +168,12 @@ function call(
   );
 }
 
-beforeEach(() => {
+function resetCapture() {
   _lastCapture = null;
+}
+
+beforeEach(() => {
+  resetCapture();
   _overrideRedirect = null;
   _lastSelected = undefined;
   _releasesPayload = DEFAULT_RELEASES;
@@ -337,7 +341,7 @@ describe('GET /updates/[channel]/[...path]', () => {
     expect(_lastCapture?.properties?.channel).toBe('v1-stable');
     expect(_lastCapture?.properties?.to_version).toBe('1.0.0');
 
-    _lastCapture = null;
+    resetCapture();
     const betaFile = 'OpenKnowledge-Beta-1.0.0-beta.2-arm64-mac.zip';
     const betaRes = await call('v1-beta-product', [betaFile]);
     expect(betaRes.status).toBe(302);
@@ -383,14 +387,14 @@ describe('GET /updates/[channel]/[...path]', () => {
     await call('stable', [file], { 'openknowledge-from-version': '0.89.16' });
     expect(_lastCapture?.properties?.from_version).toBe('0.89.16');
 
-    _lastCapture = null;
+    resetCapture();
     await call('stable', [file], {
       'openknowledge-from-version': '0.89.16',
       'x-ok-from-version': '0.89.15',
     });
     expect(_lastCapture?.properties?.from_version).toBe('0.89.16');
 
-    _lastCapture = null;
+    resetCapture();
     await call('stable', [file], { 'openknowledge-from-version': '../etc; rm -rf' });
     expect(_lastCapture?.event).toBe('app_update_downloaded');
     expect(_lastCapture?.properties?.from_version).toBeUndefined();
@@ -565,15 +569,15 @@ describe('GET /updates/[channel]/[...path]', () => {
     });
     expect(_lastCapture?.properties?.to_version).toBe('0.89.18');
 
-    _lastCapture = null;
+    resetCapture();
     await call('stable', ['OpenKnowledge-Setup-x64.exe'], { 'x-ok-to-version': '9.9.9' });
     expect(_lastCapture?.properties?.to_version).toBe('0.89.18');
 
-    _lastCapture = null;
+    resetCapture();
     await call('beta', ['OpenKnowledge-arm64.deb'], { 'x-ok-to-version': '9.9.9' });
     expect(_lastCapture?.properties?.to_version).toBe('0.89.18-beta.1');
 
-    _lastCapture = null;
+    resetCapture();
     await call('stable', ['OpenKnowledge-0.89.18-arm64-mac.zip'], {
       'openknowledge-to-version': '9.9.9',
     });
@@ -611,7 +615,7 @@ describe('GET /updates/[channel]/[...path]', () => {
       ['OpenKnowledge-0.20.0-universal-mac.zip', 'macos', 'universal'],
     ];
     for (const [file, os, arch] of cases) {
-      _lastCapture = null;
+      resetCapture();
       const res = await call('stable', [file]);
       expect(res.status).toBe(302);
       expect(_lastCapture?.properties?.os, file).toBe(os);
@@ -747,6 +751,47 @@ function answerOf(res: Response): Answer {
     location: res.headers.get('location'),
   };
 }
+
+describe('warm v1 Stable manifests', () => {
+  test('switches to the previous Stable release when the newest is demoted', async () => {
+    const file = 'latest-mac.yml';
+    const previous = makeRelease('v1.0.0', { prerelease: false, assetNames: [file] });
+    const newest = makeRelease('v1.0.1', { prerelease: false, assetNames: [file] });
+    _releasesPayload = [newest, previous];
+    expect(answerOf(await call('v1-stable', [file]))).toEqual(offered('v1.0.1', file));
+
+    _clock = 300_000;
+    _releasesPayload = [{ ...newest, prerelease: true }, previous];
+    expect(answerOf(await call('v1-stable', [file]))).toEqual(offered('v1.0.0', file));
+  });
+
+  test.each(STABLE_MANIFESTS)(
+    '%s goes dormant on demotion until the next release',
+    async (file) => {
+      const headers = { 'x-ok-from-version': OFFER.minimum };
+      async function expectManifest(expected: Answer) {
+        const getAnswer = answerOf(await call('v1-stable', [file]));
+        const headAnswer = answerOf(await head('v1-stable', [file], headers));
+        expect({ getAnswer, headAnswer }).toEqual({ getAnswer: expected, headAnswer: expected });
+      }
+
+      await expectManifest(offered('v1.0.0', file));
+      _releasesPayload = [
+        makeRelease('v1.0.0', { prerelease: true, assetNames: STABLE_MANIFESTS }),
+      ];
+      _clock = 300_000;
+      await expectManifest(DORMANT);
+
+      _releasesPayload = [
+        makeRelease('v1.0.1', { prerelease: false, assetNames: STABLE_MANIFESTS }),
+      ];
+      _clock = 599_999;
+      await expectManifest(DORMANT);
+      _clock = 600_000;
+      await expectManifest(offered('v1.0.1', file));
+    },
+  );
+});
 
 const WITHHELD_VERSION_HEADERS = [
   { label: 'no version header', headers: {} },
@@ -959,7 +1004,7 @@ describe('HEAD probe of a v1 manifest: the 1.0 offer gate', () => {
       .mockRejectedValue(new Error('the offer gate must not fetch outside its resolvers'));
     onTestFinished(() => globalFetch.mockRestore());
     _releasesPayload = releasesServing(FEEDS_AT_MINIMUM, { v1Published: true });
-    const probes = [
+    const probes: Record<string, string>[] = [
       {},
       { 'x-ok-from-version': OFFER.earlierRelease },
       { 'x-ok-from-version': OFFER.minimum },

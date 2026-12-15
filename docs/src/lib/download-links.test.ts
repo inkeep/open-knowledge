@@ -388,6 +388,24 @@ describe('beta resolution behind a flood of Cloud prereleases', () => {
     expect(requestedPages).toEqual(Array.from({ length: MAX_RELEASE_PAGES }, (_, i) => i + 1));
   });
 
+  test('keeps the last Beta download when the page limit leaves older releases unchecked', async () => {
+    let clock = 0;
+    const resolve = createBetaResolver({
+      now: () => clock,
+      fetchImpl: async (input) => {
+        const page = Number(new URL(String(input)).searchParams.get('page'));
+        return jsonResponse(
+          clock === 0 ? [release('v1.0.0-beta.1')] : fullPageOfCloudReleases(page),
+        );
+      },
+    });
+
+    const url = dmgUrl('v1.0.0-beta.1');
+    expect(await resolve()).toEqual({ kind: 'fresh', url });
+    clock = 300_000;
+    expect(await resolve()).toMatchObject({ kind: 'stale-lkg', url });
+  });
+
   test('a failed later page falls back with its status rather than reporting no beta', async () => {
     const resolve = createBetaResolver({
       fetchImpl: pagedReleases({
@@ -1113,6 +1131,109 @@ describe('major-scoped release resolution', () => {
       warn.mockRestore();
     }
   });
+});
+
+describe('warm v1 Stable releases', () => {
+  const assetName = 'latest-mac.yml';
+  const published = release('v1.0.0', { prerelease: false, assetNames: [assetName] });
+  const url = dmgUrl('v1.0.0', assetName);
+
+  test.each([
+    { failure: '503', response: () => jsonResponse({}, 503) },
+    { failure: '429', response: () => jsonResponse({}, 429) },
+    { failure: 'non-JSON body', response: () => new Response('unavailable') },
+    { failure: 'invalid schema', response: () => jsonResponse([{ ...published, assets: null }]) },
+    { failure: 'network error', response: () => Promise.reject(new TypeError('fetch failed')) },
+    {
+      failure: 'timeout',
+      response: () => Promise.reject(new DOMException('timeout', 'TimeoutError')),
+    },
+  ])('keeps the last Stable manifest on $failure', async ({ response }) => {
+    let clock = 0;
+    const resolve = createStableResolver({
+      assetName,
+      major: 1,
+      now: () => clock,
+      fetchImpl: async () => (clock === 0 ? jsonResponse([published]) : response()),
+    });
+
+    expect(await resolve()).toEqual({ kind: 'fresh', url });
+    clock = 300_000;
+    expect(await resolve()).toMatchObject({ kind: 'stale-lkg', url });
+    clock = 599_999;
+    expect(await resolve()).toMatchObject({ kind: 'stale-lkg', url });
+  });
+
+  test('a later outage cannot revive a withdrawn release', async () => {
+    let clock = 0;
+    const now = () => clock;
+    const pageCache = createReleasesPageCache({
+      now,
+      fetchImpl: async () => {
+        if (clock === 0) return jsonResponse([published]);
+        if (clock === 300_000) return jsonResponse([]);
+        return new Response(null, { status: 503 });
+      },
+    });
+    const resolve = createStableResolver({ assetName, major: 1, now, pageCache });
+    expect(await resolve()).toEqual({ kind: 'fresh', url });
+    clock = 300_000;
+    expect(await resolve()).toMatchObject({ kind: 'fallback', notPublished: true });
+    clock = 600_000;
+    expect(await resolve()).toEqual({
+      kind: 'fallback',
+      url: RELEASES_PAGE_URL,
+      cause: expect.stringContaining('503'),
+    });
+  });
+});
+
+describe('warm v1 Stable tag lookups after five full release pages', () => {
+  test.each([
+    { scenario: 'five missing releases', tags: 5, status: 404, checked: 5, dormant: true },
+    { scenario: 'a sixth unchecked tag', tags: 6, status: 404, checked: 5, dormant: false },
+    { scenario: 'a malformed release', tags: 2, status: 200, checked: 2, dormant: false },
+    { scenario: 'a failed tag request', tags: 2, status: 503, checked: 1, dormant: false },
+  ])(
+    'distinguishes withdrawal from an incomplete search with $scenario',
+    async ({ tags, status, checked, dormant }) => {
+      const assetName = 'latest-mac.yml';
+      const url = dmgUrl('v1.0.0', assetName);
+      const refs = Array.from({ length: tags }, (_, i) => ({ ref: `refs/tags/v1.0.${i}` }));
+      let tagRequests = 0;
+      let clock = 0;
+      const resolve = createStableResolver({
+        assetName,
+        major: 1,
+        now: () => clock,
+        fetchImpl: async (input) => {
+          const request = new URL(String(input));
+          if (clock === 0) {
+            return jsonResponse([
+              release('v1.0.0', { prerelease: false, assetNames: [assetName] }),
+            ]);
+          }
+          if (request.searchParams.has('page')) {
+            return jsonResponse(fullPageOfCloudReleases(Number(request.searchParams.get('page'))));
+          }
+          if (request.pathname.endsWith('/git/matching-refs/tags/v1.')) return jsonResponse(refs);
+          tagRequests++;
+          return jsonResponse({ tag_name: 42 }, tagRequests === 1 ? status : 404);
+        },
+      });
+
+      expect(await resolve()).toEqual({ kind: 'fresh', url });
+      clock = 300_000;
+      const result = await resolve();
+      expect(tagRequests).toBe(checked);
+      const expected = dormant
+        ? { kind: 'fallback', url: RELEASES_PAGE_URL, notPublished: true }
+        : { kind: 'stale-lkg', url };
+      expect(result).toMatchObject(expected);
+      clock = 599_999;
+      expect(await resolve()).toMatchObject(expected);
+    },
+  );
 });
 
 describe('GITHUB_TOKEN 401 anonymous retry and shared releases cache', () => {
