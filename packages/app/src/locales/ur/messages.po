@@ -14842,9 +14842,6 @@ msgstr "سرور یہ صفحہ نہیں کھول سکا، اس لیے یہ مط�
 msgid "The server couldn't open this page."
 msgstr "سرور یہ صفحہ نہیں کھول سکا۔"
 
-msgid "The server didn't respond in time."
-msgstr "سرور نے وقت پر جواب نہیں دیا۔"
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "سرور ابھی بند ہو رہا ہے اور اس دماغ کو محفوظ کر رہا ہے۔ اس کے مکمل ہونے کا انتظار کریں، پھر اسے دوبارہ چلائیں۔"
 

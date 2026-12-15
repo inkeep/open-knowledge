@@ -14842,9 +14842,6 @@ msgstr "সার্ভার এই পৃষ্ঠাটি খুলতে �
 msgid "The server couldn't open this page."
 msgstr "সার্ভার এই পৃষ্ঠাটি খুলতে পারেনি।"
 
-msgid "The server didn't respond in time."
-msgstr "সার্ভার সময়মতো সাড়া দেয়নি।"
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "সার্ভারটি এখনও বন্ধ হচ্ছে এবং এই ব্রেইনটি সংরক্ষণ করছে। এটি শেষ হওয়া পর্যন্ত অপেক্ষা করুন, তারপর আবার পুনরায় চালু করুন।"
 

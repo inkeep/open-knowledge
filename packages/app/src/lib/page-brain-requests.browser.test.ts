@@ -249,9 +249,9 @@ test('a shell names its bound local brain, also after another library rewraps fe
   expect(threadUrlFromCollabUrl('wss://other.example/collab', localServer)).toBe(
     'wss://other.example/collab/thread',
   );
-  await fetch('http://127.0.0.1:4200/api/acp/catalog');
+  await fetch('http://127.0.0.1:4200/v1/local/agents/catalog');
   expect(sent.at(-1)).toEqual({
-    path: '/api/acp/catalog',
+    path: '/v1/local/agents/catalog',
     origin: 'http://127.0.0.1:4200',
     name: null,
   });

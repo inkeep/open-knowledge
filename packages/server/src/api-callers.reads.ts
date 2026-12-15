@@ -19,11 +19,6 @@ export const FOREIGN_API_ORIGINS = {
       '/api/feedback/attachment',
     ],
   },
-  'desktop agent host': {
-    reason:
-      'the agent catalog and models of a Cloud project are answered by the desktop agent host',
-    paths: ['/api/acp/catalog', '/api/acp/models'],
-  },
   'retired agent write routes': {
     reason:
       'two docs pages name the agent write routes every host now answers as retired; a literal naming one in any other file is a caller of a retired route',

@@ -122,9 +122,9 @@ test('the Cloud desktop app reads the catalog from its agent host', async () => 
   answer(() => Response.json(CATALOG));
 
   await expect(loadResource(agentCatalog, {})).resolves.toEqual(CATALOG);
-  expect(requestedUrls()).toEqual(['http://127.0.0.1:4000/api/acp/catalog?token=t']);
+  expect(requestedUrls()).toEqual(['http://127.0.0.1:4000/v1/local/agents/catalog']);
 
   queryClient.clear();
-  answer(() => new Response('{}', { status: 404 }));
+  answer(() => refusal(404, 'NOT_FOUND', true));
   await expect(loadResource(agentCatalog, {})).resolves.toEqual(NO_IN_APP_AGENTS);
 });

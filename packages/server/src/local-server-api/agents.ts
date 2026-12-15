@@ -1,11 +1,14 @@
 import { homedir } from 'node:os';
 import type { ApplyReport, EnvTier, HostSnapshot } from '@inkeep/openknowledge-core';
 import {
+  AGENT_READ_BUDGETS_MS,
   type LocalApiHandlerOutputs,
   localApiContract,
 } from '@inkeep/openknowledge-core/local-api';
-import { implement } from '@orpc/server';
+import { getOpenAPIMeta } from '@orpc/openapi';
+import { type AnyProcedure, implement } from '@orpc/server';
 import {
+  type AcpModelsBody,
   acpCatalogBody,
   acpModelPage,
   acpModelPageStart,
@@ -77,6 +80,56 @@ function appliedIntegrationsBody(
   };
 }
 
+export interface LocalAgentReadsDeps {
+  readonly log: PinoLogger;
+  readonly catalog: (() => Promise<LocalApiHandlerOutputs['agents']['catalog']['get']>) | undefined;
+  readonly models: (agentId: string) => Promise<AcpModelsBody>;
+}
+
+const READ_BUDGETS_MS: Readonly<Record<string, number>> = AGENT_READ_BUDGETS_MS;
+
+export function agentReadBudgetMs({ procedure }: { readonly procedure: AnyProcedure }) {
+  const operationId = getOpenAPIMeta(procedure)?.operationId;
+  return operationId === undefined ? undefined : READ_BUDGETS_MS[operationId];
+}
+
+export function createLocalAgentReads(deps: LocalAgentReadsDeps, semantics: LocalCallSemantics) {
+  const { catalog, models } = localApiContract.agents;
+  const api = implement({ catalog, models })
+    .$context<LocalServerContext>()
+    .use(localAdmission)
+    .use(semantics);
+  return {
+    catalog: {
+      get: api.catalog.get.handler(async ({ errors }) => {
+        if (deps.catalog === undefined)
+          throw errors.NOT_FOUND({ message: 'This server runs no agents.' });
+        try {
+          return await deps.catalog();
+        } catch (err) {
+          deps.log.warn({ err }, '[acp-catalog] agent registry unreachable');
+          throw errors.SERVICE_UNAVAILABLE({
+            message: 'Agent registry unreachable.',
+            cause: err,
+          });
+        }
+      }),
+    },
+    models: {
+      list: api.models.list.handler(async ({ input, errors }) => {
+        const start = acpModelPageStart(input.agent, input.cursor);
+        if (start === null)
+          throw errors.BAD_REQUEST({
+            message: `This cursor is not a nextCursor from the model list of agent ${input.agent}.`,
+          });
+        const body = await deps.models(input.agent);
+        const page = acpModelPage(body, start, input.limit);
+        return input.includeTotalCount ? { ...page, totalCount: body.candidates.length } : page;
+      }),
+    },
+  };
+}
+
 export function createLocalAgentsApi(deps: LocalAgentsApiDeps, semantics: LocalCallSemantics) {
   const {
     log,
@@ -97,37 +150,16 @@ export function createLocalAgentsApi(deps: LocalAgentsApiDeps, semantics: LocalC
 
   return {
     agents: {
-      catalog: {
-        get: api.agents.catalog.get.handler(async ({ errors }) => {
-          if (acpRegistry === undefined)
-            throw errors.NOT_FOUND({ message: 'This server runs no agents.' });
-          try {
-            return await acpCatalogBody({
-              acpRegistry,
-              testAgentsFile,
-              acpHarnessAvailability,
-            });
-          } catch (err) {
-            log.warn({ err }, '[acp-catalog] agent registry unreachable');
-            throw errors.SERVICE_UNAVAILABLE({
-              message: 'Agent registry unreachable.',
-              cause: err,
-            });
-          }
-        }),
-      },
-      models: {
-        list: api.agents.models.list.handler(async ({ input, errors }) => {
-          const start = acpModelPageStart(input.agent, input.cursor);
-          if (start === null)
-            throw errors.BAD_REQUEST({
-              message: `This cursor is not a nextCursor from the model list of agent ${input.agent}.`,
-            });
-          const body = await acpModelsBody(input.agent, { acpHarnessAvailability, log });
-          const page = acpModelPage(body, start, input.limit);
-          return input.includeTotalCount ? { ...page, totalCount: body.candidates.length } : page;
-        }),
-      },
+      ...createLocalAgentReads(
+        {
+          log,
+          catalog:
+            acpRegistry &&
+            (() => acpCatalogBody({ acpRegistry, testAgentsFile, acpHarnessAvailability })),
+          models: (agentId) => acpModelsBody(agentId, { acpHarnessAvailability, log }),
+        },
+        semantics,
+      ),
       installed: {
         get: api.agents.installed.get.handler(() => installedAgentsCache.probeAll()),
       },

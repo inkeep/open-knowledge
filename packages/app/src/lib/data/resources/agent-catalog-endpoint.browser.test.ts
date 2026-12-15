@@ -35,7 +35,6 @@ test('gives up on an agent host address the desktop never hands over, as a trans
 
   expect(error).toBeInstanceOf(ResourceError);
   expect(error).toMatchObject({
-    message: "The server didn't respond in time.",
     source: 'transport',
     transient: true,
   });

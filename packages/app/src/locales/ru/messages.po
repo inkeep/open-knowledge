@@ -14844,9 +14844,6 @@ msgstr "Сервер не смог открыть эту страницу, по�
 msgid "The server couldn't open this page."
 msgstr "Сервер не смог открыть эту страницу."
 
-msgid "The server didn't respond in time."
-msgstr "Сервер не ответил вовремя."
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "Сервер ещё завершает работу и сохраняет этот мозг. Дождитесь окончания и запустите сервер снова."
 

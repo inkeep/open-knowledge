@@ -4,7 +4,6 @@ import {
   type MetricsAgentEffectsSuccess,
 } from '@inkeep/openknowledge-core';
 import {
-  AGENT_READ_BUDGETS_MS,
   type LocalApiHandlerOutputs,
   localServerContract,
 } from '@inkeep/openknowledge-core/local-api';
@@ -16,7 +15,11 @@ import { type EffectValue, effectChars } from './activity-log.ts';
 import { type AgentPresenceBroadcaster, BROADCASTER_EVICTION_MS } from './agent-presence.ts';
 import { isSystemDoc } from './cc1-broadcast.ts';
 import { getIngressContext } from './ingress-policy.ts';
-import { createLocalAgentsApi, type LocalAgentsApiDeps } from './local-server-api/agents.ts';
+import {
+  agentReadBudgetMs,
+  createLocalAgentsApi,
+  type LocalAgentsApiDeps,
+} from './local-server-api/agents.ts';
 import {
   createLocalBrainOpenApi,
   type LocalBrainOpenApiDeps,
@@ -88,8 +91,6 @@ export const STORE_BACKED_OPERATIONS: ReadonlySet<string> = new Set([
   'local_agents_applyIntegrations',
   'local_agents_handOff',
 ]);
-
-const READ_BUDGETS_MS: Readonly<Record<string, number>> = AGENT_READ_BUDGETS_MS;
 
 const EDITED_AT = AgentEffectEntrySchema.shape.editedAt;
 
@@ -293,10 +294,7 @@ export function createLocalServerApi(
   });
   const handler = createPublicApiPolicyHandler(router, {
     authorization: localAdmission,
-    timeoutMs: ({ procedure }) => {
-      const operationId = getOpenAPIMeta(procedure)?.operationId;
-      return operationId === undefined ? undefined : READ_BUDGETS_MS[operationId];
-    },
+    timeoutMs: agentReadBudgetMs,
   });
   const docs = createLocalApiDocs();
   const app = new Hono();

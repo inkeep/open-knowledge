@@ -5,12 +5,13 @@ import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import { useModelCandidates } from './model-candidates';
 
-const MODELS_URL = 'http://127.0.0.1:4000/api/acp/models?agent=claude-acp&token=t';
+const MODELS_URL = 'http://127.0.0.1:4000/v1/local/agents/models?agent=claude-acp&limit=100';
 
 const LISTED = {
   agentId: 'claude-acp',
   reason: null,
-  candidates: [
+  nextCursor: null,
+  items: [
     {
       value: 'opus',
       label: 'Opus',
@@ -74,7 +75,10 @@ afterEach(() => {
 });
 
 test('an empty model list with a reason this app does not know is asked for again on the next use', async () => {
-  replyWith({ agentId: 'claude-acp', reason: 'listing-timed-out', candidates: [] }, LISTED);
+  replyWith(
+    { agentId: 'claude-acp', reason: 'listing-timed-out', items: [], nextCursor: null },
+    LISTED,
+  );
 
   const first = renderHook(() => useModelCandidates('claude-acp'));
   const beforeAnswer = first.result.current;
@@ -84,6 +88,32 @@ test('an empty model list with a reason this app does not know is asked for agai
   first.unmount();
 
   const second = renderHook(() => useModelCandidates('claude-acp'));
-  await waitFor(() => expect(second.result.current).toEqual(LISTED.candidates));
+  await waitFor(() => expect(second.result.current).toEqual(LISTED.items));
   expect(sent).toEqual([MODELS_URL, MODELS_URL]);
+});
+
+test('a model list the agent host refuses is logged with the agent and the status', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: URL | string) => {
+      sent.push(String(url));
+      return Response.json(
+        { defined: false, code: 'GATEWAY_TIMEOUT', message: 'Gateway timeout' },
+        { status: 504 },
+      );
+    }),
+  );
+
+  const view = renderHook(() => useModelCandidates('codex-acp'));
+
+  await waitFor(() =>
+    expect(warn).toHaveBeenCalledWith('[agent-models] the host did not list models', {
+      agentId: 'codex-acp',
+      status: 504,
+      code: 'GATEWAY_TIMEOUT',
+    }),
+  );
+  expect(view.result.current).toEqual([]);
+  warn.mockRestore();
 });

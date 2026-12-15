@@ -4,14 +4,11 @@ import {
   PAGE_LIMIT_MAX,
   paginate,
 } from '@inkeep/openknowledge-core/public-api';
-import {
-  type AcpModelsSuccess,
-  AcpModelsSuccessSchema,
-} from '@inkeep/openknowledge-core/schemas/api';
+import type { AcpModelPage } from '@inkeep/openknowledge-core/schemas/api';
 import { useEffect, useState } from 'react';
 import { serverServesAgentThreads } from '@/lib/brain-capabilities';
 import { connectLocalApi } from '@/lib/local-api-client';
-import { agentApiUrl, desktopHostsAgents } from './agent-host';
+import { connectAgentHostApi, desktopHostsAgents } from './agent-host';
 
 export interface RemoteModelCandidate {
   readonly value: string;
@@ -23,7 +20,10 @@ export interface RemoteModelCandidate {
 // precedent #project-scope-as-one-unit app-wide: the models an agent offers come from the agent installed on this computer, not from the open project
 const cache = new Map<string, ModelsRead>();
 
-type ModelsAnswer = Pick<AcpModelsSuccess, 'reason' | 'candidates'>;
+interface ModelsAnswer {
+  readonly reason: AcpModelPage['reason'];
+  readonly candidates: AcpModelPage['items'];
+}
 
 function authoritativeCandidates(
   agentId: string,
@@ -39,38 +39,18 @@ function authoritativeCandidates(
   return null;
 }
 
-async function agentHostModelCandidates(
-  agentId: string,
-): Promise<readonly RemoteModelCandidate[] | null> {
-  const res = await fetch(
-    await agentApiUrl(`/api/acp/models?agent=${encodeURIComponent(agentId)}`),
-  );
-  if (!res.ok) {
-    console.warn('[agent-models] the agent host did not list models', {
-      agentId,
-      status: res.status,
-    });
-    return null;
-  }
-  const body = AcpModelsSuccessSchema.safeParse(await res.json());
-  if (!body.success) {
-    console.warn('[agent-models] the agent host listed models in an unknown shape', {
-      agentId,
-      issues: body.error.issues,
-    });
-    return null;
-  }
-  return authoritativeCandidates(agentId, body.data);
-}
-
 interface ModelsRead {
   readonly rows: readonly RemoteModelCandidate[];
   readonly pages: 'one' | 'every' | 'some';
 }
 
-async function localModelCandidates(agentId: string): Promise<ModelsRead | null> {
-  if (!serverServesAgentThreads()) return null;
-  const api = await connectLocalApi({
+async function loadModelCandidates(agentId: string): Promise<ModelsRead | null> {
+  const connect = desktopHostsAgents()
+    ? connectAgentHostApi
+    : serverServesAgentThreads()
+      ? connectLocalApi
+      : null;
+  const api = await connect?.({
     validation: 'except-outputs',
     timeoutMs: AGENT_READ_BUDGETS_MS.local_agents_models_list + 5_000,
   });
@@ -93,8 +73,10 @@ async function localModelCandidates(agentId: string): Promise<ModelsRead | null>
     for await (const candidate of pages) candidates.push(candidate);
   } catch (error) {
     if (first === undefined) {
-      if (classifyPublicApiError(error).source === 'api') return null;
-      throw error;
+      const { source, status, code } = classifyPublicApiError(error);
+      if (source !== 'api') throw error;
+      console.warn('[agent-models] the host did not list models', { agentId, status, code });
+      return null;
     }
     console.warn('[agent-models] a later page of models was not read', { agentId, error });
     interrupted = true;
@@ -103,12 +85,6 @@ async function localModelCandidates(agentId: string): Promise<ModelsRead | null>
   if (rows === null) return null;
   if (interrupted) return { rows, pages: 'some' };
   return { rows, pages: pagesRead === 1 ? 'one' : 'every' };
-}
-
-async function loadModelCandidates(agentId: string): Promise<ModelsRead | null> {
-  if (!desktopHostsAgents()) return localModelCandidates(agentId);
-  const rows = await agentHostModelCandidates(agentId);
-  return rows === null ? null : { rows, pages: 'one' };
 }
 
 function remember(agentId: string, read: ModelsRead | null): ModelsRead | undefined {

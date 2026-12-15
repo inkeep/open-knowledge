@@ -54,7 +54,7 @@ export function v1LoadFailure(
   return cancelled(context, error) ?? v1Failure(procedure, error, retryAfter);
 }
 
-export const DIAGNOSTICS_AREA = 'resources';
+const DIAGNOSTICS_AREA = 'resources';
 
 export function v1Failure(
   procedure: string,

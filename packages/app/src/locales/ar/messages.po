@@ -14842,9 +14842,6 @@ msgstr "تعذّر على الخادم فتح هذه الصفحة، لذا لم 
 msgid "The server couldn't open this page."
 msgstr "تعذّر على الخادم فتح هذه الصفحة."
 
-msgid "The server didn't respond in time."
-msgstr "لم يستجب الخادم في الوقت المحدد."
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "لا يزال الخادم يتوقف ويحفظ هذا الدماغ. انتظر حتى ينتهي، ثم أعد تشغيله مرة أخرى."
 

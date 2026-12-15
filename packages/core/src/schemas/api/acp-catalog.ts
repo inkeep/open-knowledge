@@ -60,13 +60,6 @@ const AcpModelCandidateSchema = z.object({
 
 const AcpModelsReasonSchema = responseEnum(['unsupported', 'unavailable']).nullable();
 
-export const AcpModelsSuccessSchema = z.object({
-  agentId: z.string(),
-  reason: AcpModelsReasonSchema,
-  candidates: z.array(AcpModelCandidateSchema),
-});
-export type AcpModelsSuccess = z.infer<typeof AcpModelsSuccessSchema>;
-
 export const AcpModelPageSchema = z.object({
   agentId: z.string(),
   reason: AcpModelsReasonSchema,
