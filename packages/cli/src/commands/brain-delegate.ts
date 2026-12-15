@@ -2,11 +2,7 @@ import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs';
 import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import {
-  currentDesktopProduct,
-  type DesktopProductName,
-  resolveDesktopProductName,
-} from '@inkeep/openknowledge-core/constants/product';
+import { currentDesktopProduct } from '@inkeep/openknowledge-core/constants/product';
 import { EXIT } from '../brain/generator/exit-codes.ts';
 import { uploadHandoff } from '../brain/interrupts.ts';
 import { MAIN_ROOT_FLAGS, MAIN_ROOT_VALUE_OPTIONS, optionLength } from '../main-root-options.ts';
@@ -26,7 +22,6 @@ const BRAIN_CLI_COMMANDS = [
   'upload',
   'version',
 ];
-const CLOUD_MAIN_CLI_COMMANDS: readonly string[] = ['mcp', 'host', 'migrate', 'uninstall'];
 const LEADING_VALUE_OPTIONS = [...MAIN_ROOT_VALUE_OPTIONS, '--brain'];
 const VERSION_REQUESTS = ['--version', '-V'];
 const RELAYED_SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
@@ -37,10 +32,6 @@ export async function brainCliCommands(): Promise<ReadonlySet<string>> {
     ...brainToolCommands().definitions.map((tool) => tool.name),
     ...BRAIN_CLI_COMMANDS,
   ]);
-}
-
-export async function cloudCliCommands(): Promise<ReadonlySet<string>> {
-  return new Set([...(await brainCliCommands()), ...CLOUD_MAIN_CLI_COMMANDS]);
 }
 
 function bundledMainCli(brainCli: string | URL = import.meta.url): string | null {
@@ -151,10 +142,7 @@ export function isRootHelpRequest(argv: readonly string[]): boolean {
   return topic === undefined || topic.startsWith('-');
 }
 
-async function owner(
-  argv: readonly string[],
-  mainCommands?: readonly string[],
-): Promise<'main' | 'project' | 'root-help' | null> {
+async function owner(argv: readonly string[]): Promise<'main' | 'project' | 'root-help' | null> {
   const index = commandIndex(argv);
   if (index === -1) return null;
   if (isRootHelpRequest(argv)) return 'root-help';
@@ -163,18 +151,16 @@ async function owner(
   const command = token === 'help' ? (helpTopic(argv, index) as string) : token;
   if (brainCommands.has(command)) return 'project';
   if (VERSION_REQUESTS.includes(token)) return 'main';
-  if (command.startsWith('-')) return null;
-  return mainCommands === undefined || mainCommands.includes(command) ? 'main' : null;
+  return command.startsWith('-') ? null : 'main';
 }
 
 export async function delegateToMainCli(
   argv: readonly string[],
   mainCli: string | null = bundledMainCli(),
   handOff: HandOff = { spawn, parent: process },
-  product: DesktopProductName = resolveDesktopProductName(),
 ): Promise<number | null> {
   if (mainCli === null) return null;
-  const target = await owner(argv, product === 'cloud' ? CLOUD_MAIN_CLI_COMMANDS : undefined);
+  const target = await owner(argv);
   return target === 'main' ? run(mainCli, argv, handOff) : null;
 }
 

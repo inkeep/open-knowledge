@@ -51,12 +51,6 @@ const MAIN_CLI_COMMANDS = `Also available:
   uninstall      Remove OpenKnowledge from your machine
 Add --help to any of these for its options and what it changes or keeps.`;
 
-const CLOUD_MAIN_CLI_COMMANDS = `Also available:
-  mcp            Start the MCP stdio server for your OpenKnowledge brains
-  migrate        Migrate content from other tools into OpenKnowledge
-  uninstall      Remove OpenKnowledge from your machine
-Add --help to any of these for its options and what it changes or keeps.`;
-
 const LOG_LEVELS: readonly string[] = ['silent', 'error', 'warn', 'info', 'debug', 'trace'];
 
 interface BrainCliOptions {
@@ -341,10 +335,7 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
   cli.command.addHelpText('after', ({ error }) =>
     installKind === 'cli' && !error ? formatLaunchExamples(product.cliCommandName) : '',
   );
-  cli.command.addHelpText(
-    'after',
-    productName === 'cloud' ? CLOUD_MAIN_CLI_COMMANDS : MAIN_CLI_COMMANDS,
-  );
+  cli.command.addHelpText('after', MAIN_CLI_COMMANDS);
   cli.command.addHelpText('beforeAll', ({ command }) => {
     const npmLogin = command.name() === 'login' && installKind === 'cli';
     return cloudCompatibilityHelpWarning(

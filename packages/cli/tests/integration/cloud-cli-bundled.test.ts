@@ -191,7 +191,7 @@ describe('packaged Cloud layout', () => {
     (_name, entry) => {
       const deadline = deadlineWithin(TEST_TIMEOUT_MS);
       const descriptions = new Map<string, string | undefined>();
-      for (const name of ['mcp']) {
+      for (const name of ['mcp', 'start', 'diagnose', 'bug-report', 'preview']) {
         const own = run(deadline, entry, [name, '--help']);
         expect(own.status, failure(own)).toBe(0);
         expect(own.stdout).toContain(`Usage: openknowledge-cloud ${name}`);
@@ -202,7 +202,7 @@ describe('packaged Cloud layout', () => {
         expect(help.status, failure(help)).toBe(0);
         for (const name of ['brains', 'exec', 'search', 'comments', 'versions', 'upload', 'login'])
           expect(help.stdout).toMatch(new RegExp(`^  ${name} `, 'm'));
-        expect(help.stdout).not.toMatch(/^ {2}cloud /m);
+        expect(help.stdout).not.toMatch(/^ {2}(cloud|host) /m);
         for (const [name, description] of descriptions) {
           const line = help.stdout.split('\n').find((text) => text.startsWith(`  ${name} `));
           expect(line?.slice(name.length + 2).trim()).toBe(description);
@@ -215,6 +215,7 @@ describe('packaged Cloud layout', () => {
   test.each([
     ['OpenKnowledge Helper', 'openknowledge'],
     ['OpenKnowledge Beta Helper', 'openknowledge-beta'],
+    ['OpenKnowledge Cloud Helper', 'openknowledge-cloud'],
   ] as const)(
     'run by %s, both entries reach the brain commands under that product name, and uninstall stays with the main CLI',
     (helper, command) => {
@@ -229,7 +230,8 @@ describe('packaged Cloud layout', () => {
         const listing = help.stdout.split('\nCommands:\n')[1]?.split('\n\n')[0] ?? '';
         expect(listing).toContain('  exec ');
         expect(listing).not.toMatch(/^ {2}uninstall /m);
-        expect(help.stdout).not.toContain('openknowledge-cloud');
+        if (command !== 'openknowledge-cloud')
+          expect(help.stdout).not.toContain('openknowledge-cloud');
         const exec = runAs(['exec', '--help']);
         expect(exec.status, failure(exec)).toBe(0);
         expect(exec.stdout).toContain(`Usage: ${command} exec`);
@@ -242,8 +244,28 @@ describe('packaged Cloud layout', () => {
     TEST_TIMEOUT_MS,
   );
 
+  test.each(['start', 'diagnose', 'bug-report', 'preview'])(
+    'both packaged entries show the same help for %s in either argument order',
+    (name) => {
+      const runAs = runAsHelper(deadlineWithin(TEST_TIMEOUT_MS), 'OpenKnowledge Cloud Helper');
+      const expected = runAs(entries.main, [name, '--help']);
+      expect(expected.status, failure(expected)).toBe(0);
+      expect(expected.stdout).toContain(`Usage: openknowledge-cloud ${name}`);
+      for (const [entry, args] of [
+        [entries.main, ['help', name]],
+        [entries.command, ['help', name]],
+        [entries.command, [name, '--help']],
+      ] as const) {
+        const result = runAs(entry, [...args]);
+        expect(result.status, failure(result)).toBe(0);
+        expect(result.stdout).toBe(expected.stdout);
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   test(
-    'run by the Cloud app, the command entry refuses the folder product commands, and both entries run uninstall',
+    'the command entry forwards internal commands, removal notices and unknown commands',
     () => {
       const runAs = runAsHelper(deadlineWithin(TEST_TIMEOUT_MS), 'OpenKnowledge Cloud Helper');
       for (const name of ['mcp', 'host', 'migrate', 'uninstall']) {
@@ -251,20 +273,14 @@ describe('packaged Cloud layout', () => {
         expect(listed.status, failure(listed)).toBe(0);
         expect(listed.stdout).toContain(`Usage: openknowledge-cloud ${name}`);
       }
-      for (const name of ['diagnose', 'deinit', 'nonsense']) {
-        const unknown = runAs(entries.command, [name]);
-        expect(unknown.status, failure(unknown)).toBe(64);
-        expect(unknown.stderr).toContain(`error: unknown command '${name}'`);
-        expect(unknown.stdout).toBe('');
+      for (const name of ['deinit', 'nonsense']) {
+        const main = runAs(entries.main, [name]);
+        const forwarded = runAs(entries.command, [name]);
+        expect(main.status, failure(main)).toBe(1);
+        expect(forwarded.status, failure(forwarded)).toBe(main.status);
+        expect(forwarded.stderr).toBe(main.stderr);
+        expect(forwarded.stdout).toBe('');
       }
-      const startHelp = runAs(entries.command, ['start', '--help']);
-      expect(startHelp.status, failure(startHelp)).toBe(0);
-      expect(startHelp.stdout).toContain('Usage: openknowledge-cloud [options] [command]');
-      expect(startHelp.stdout).not.toContain('Usage: openknowledge-cloud start');
-      const uninstall = runAs(entries.main, ['uninstall', '--help']);
-      expect(uninstall.status, failure(uninstall)).toBe(0);
-      expect(uninstall.stdout).toContain('Usage: openknowledge-cloud uninstall');
-      expect(uninstall.stdout).toContain('--purge-content');
     },
     TEST_TIMEOUT_MS,
   );

@@ -2201,9 +2201,7 @@ test.each([
     onTestFinished(() => {
       vi.unstubAllEnvs();
     });
-    const folder = join(hostHome.home, 'notes');
-    mkdirSync(folder);
-    writeFileSync(join(folder, 'welcome.md'), '# Welcome');
+    const folder = initializedFolder('notes', 1);
     mkdirSync(hostHome.paths.stateRoot, { recursive: true });
     const settingsFile = join(hostHome.paths.stateRoot, 'settings.yml');
     writeFileSync(settingsFile, yaml);
@@ -2556,7 +2554,7 @@ test('adoption leaves a terminal brain recording its startup choice', async () =
     vi.unstubAllEnvs();
   });
   const env = diagnosticsEnv();
-  const terminalFolder = folderWithNote('terminal-recording');
+  const terminalFolder = initializedFolder('terminal-recording', 1);
   const terminal = spawn(
     process.execPath,
     [CLI_ENTRY, 'start', '--no-open-browser', '--only', 'server', '--port', '0'],
