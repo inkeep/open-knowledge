@@ -8277,6 +8277,54 @@
         "description": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
         "additionalProperties": false
       },
+      "BrainAudienceAccess": {
+        "type": "object",
+        "properties": {
+          "brainId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
+          },
+          "audience": {
+            "type": "string",
+            "description": "Team gives active workspace members Editor access. Restricted uses assigned roles.",
+            "x-extensible-enum": ["team", "restricted"],
+            "examples": ["team", "restricted"]
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The workspace this preview applies to. Check it before changing who can open the brain."
+          },
+          "preview": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Pass the `preview` from `brains_audience_get`, or from the last `brains_audience_update` reply, to change the audience. If access changed, review the new preview before trying again."
+          },
+          "inheritedMembers": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "User identifier."
+                }
+              },
+              "required": ["userId"]
+            },
+            "description": "Active workspace members who inherit access without an assigned brain role. Reflects the saved audience, even while access changes take effect. Empty for Restricted."
+          }
+        },
+        "required": ["brainId", "audience", "workspaceId", "preview", "inheritedMembers"],
+        "description": "The saved audience of a brain and the workspace members who inherit access under it."
+      },
       "RenameIncomplete": {
         "title": "RenameIncomplete",
         "type": "object",
@@ -15360,7 +15408,7 @@
         "properties": {
           "skill": {
             "description": "The skill after the change, as `brains_skills_get` returns it.",
-            "$ref": "#/components/schemas/BrainSkillSummary"
+            "$ref": "#/components/schemas/BrainSkill"
           },
           "warnings": {
             "$ref": "#/components/schemas/Warnings"
@@ -15549,7 +15597,7 @@
         "properties": {
           "skill": {
             "description": "The imported skill, as `brains_skills_get` returns it.",
-            "$ref": "#/components/schemas/BrainSkillSummary"
+            "$ref": "#/components/schemas/BrainSkill"
           },
           "outcome": {
             "type": "string",
@@ -33661,6 +33709,26 @@
           }
         }
       },
+      "Status200_1c9633": {
+        "description": "OK",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "skill": {
+                  "description": "The skill after the change, as `brains_skills_get` returns it.",
+                  "$ref": "#/components/schemas/BrainSkill"
+                },
+                "warnings": {
+                  "$ref": "#/components/schemas/Warnings"
+                }
+              },
+              "required": ["skill"]
+            }
+          }
+        }
+      },
       "Status200_65f3f5": {
         "description": "OK",
         "content": {
@@ -33687,26 +33755,6 @@
                 }
               },
               "required": ["items", "nextCursor"]
-            }
-          }
-        }
-      },
-      "Status200_bb6300": {
-        "description": "OK",
-        "content": {
-          "application/json": {
-            "schema": {
-              "type": "object",
-              "properties": {
-                "skill": {
-                  "description": "The skill after the change, as `brains_skills_get` returns it.",
-                  "$ref": "#/components/schemas/BrainSkillSummary"
-                },
-                "warnings": {
-                  "$ref": "#/components/schemas/Warnings"
-                }
-              },
-              "required": ["skill"]
             }
           }
         }
@@ -46064,51 +46112,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "brainId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200,
-                      "description": "Brain ID. Opaque; new IDs start with `brn_`."
-                    },
-                    "audience": {
-                      "type": "string",
-                      "description": "Team gives active workspace members Editor access. Restricted uses assigned roles.",
-                      "x-extensible-enum": ["team", "restricted"],
-                      "examples": ["team", "restricted"]
-                    },
-                    "workspaceId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200,
-                      "description": "The workspace this preview applies to. Check it before changing who can open the brain."
-                    },
-                    "preview": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200,
-                      "description": "Pass the `preview` from `brains_audience_get` to change the audience. If access changed, review the new preview before trying again."
-                    },
-                    "inheritedMembers": {
-                      "maxItems": 1000,
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "userId": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 200,
-                            "description": "User identifier."
-                          }
-                        },
-                        "required": ["userId"]
-                      },
-                      "description": "Active workspace members who inherit access without an assigned brain role. Reflects the saved audience, even while access changes take effect. Empty for Restricted."
-                    }
-                  },
-                  "required": ["brainId", "audience", "workspaceId", "preview", "inheritedMembers"]
+                  "$ref": "#/components/schemas/BrainAudienceAccess"
                 }
               }
             }
@@ -46177,7 +46181,7 @@
       "put": {
         "operationId": "brains_audience_update",
         "summary": "Change brain audience",
-        "description": "Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `preview` from `brains_audience_get` (stale: `412`). A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.\n\n### Required permissions\n\nRequires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.",
+        "description": "Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `preview` from `brains_audience_get` or a previous update reply (stale: `412`). Returns the audience in the same format as `brains_audience_get`, with the `preview` for the next change. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.\n\n### Required permissions\n\nRequires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -46208,22 +46212,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "brainId": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200,
-                      "description": "Brain ID. Opaque; new IDs start with `brn_`."
-                    },
-                    "audience": {
-                      "type": "string",
-                      "description": "Saved audience after the update. Team gives active workspace members Editor access. Restricted uses assigned roles.",
-                      "x-extensible-enum": ["team", "restricted"],
-                      "examples": ["team", "restricted"]
-                    }
-                  },
-                  "required": ["brainId", "audience"]
+                  "$ref": "#/components/schemas/BrainAudienceAccess"
                 }
               }
             }
@@ -46348,7 +46337,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200,
-                    "description": "Pass the `preview` from `brains_audience_get` to change the audience. If access changed, review the new preview before trying again."
+                    "description": "Pass the `preview` from `brains_audience_get`, or from the last `brains_audience_update` reply, to change the audience. If access changed, review the new preview before trying again."
                   },
                   "keep": {
                     "maxItems": 1000,
@@ -56238,7 +56227,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Status200_bb6300"
+            "$ref": "#/components/responses/Status200_1c9633"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestInvalidRequestDetailsOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalidOrUnlistedError_a12c51"
@@ -56707,7 +56696,7 @@
         ],
         "responses": {
           "201": {
-            "$ref": "#/components/responses/Status200_bb6300"
+            "$ref": "#/components/responses/Status200_1c9633"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestInvalidRequestDetailsOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrAgentHeaderInvalidOrUnlistedError_a12c51"
@@ -56998,7 +56987,7 @@
                   "properties": {
                     "skill": {
                       "description": "The skill afterward, as `brains_skills_get` returns it.",
-                      "$ref": "#/components/schemas/BrainSkillSummary"
+                      "$ref": "#/components/schemas/BrainSkill"
                     },
                     "trashEntries": {
                       "type": "array",

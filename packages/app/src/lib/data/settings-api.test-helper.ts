@@ -1663,6 +1663,18 @@ function audiencePreview(state: SettingsApiBrainState): string {
   ]);
 }
 
+function savedAudience(state: SettingsApiBrainState) {
+  const audience = state.brain.audience ?? 'team';
+  return {
+    brainId: state.brain.id,
+    workspaceId: state.brain.workspaceId,
+    audience,
+    preview: audiencePreview(state),
+    inheritedMembers:
+      audience === 'team' ? inheritedMemberIds(state).map((userId) => ({ userId })) : [],
+  };
+}
+
 function previewToken(parts: readonly unknown[]): string {
   let hash = 5381;
   for (const char of JSON.stringify(parts)) hash = ((hash * 33) ^ char.charCodeAt(0)) >>> 0;
@@ -3610,15 +3622,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       case 'brains.audience.get': {
         const state = fake.brains.get(params.brainId ?? '');
         if (state === undefined) return refusal(operation, 'NOT_FOUND', 'Project not found');
-        const audience = state.brain.audience ?? 'team';
-        return ok({
-          brainId: state.brain.id,
-          workspaceId: state.brain.workspaceId,
-          audience,
-          preview: audiencePreview(state),
-          inheritedMembers:
-            audience === 'team' ? inheritedMemberIds(state).map((userId) => ({ userId })) : [],
-        });
+        return ok(savedAudience(state));
       }
       case 'brains.audience.update': {
         const state = fake.brains.get(params.brainId ?? '');
@@ -3651,7 +3655,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           setPersonRole(state, userId, role);
         }
         state.brain = { ...state.brain, audience: input.audience };
-        return ok({ brainId: state.brain.id, audience: input.audience });
+        return ok(savedAudience(state));
       }
       case 'brains.transfers.preview': {
         const state = fake.brains.get(params.brainId ?? '');

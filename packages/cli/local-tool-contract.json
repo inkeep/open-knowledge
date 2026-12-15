@@ -51164,6 +51164,32 @@
                         },
                         "type": "array"
                       },
+                      "files": {
+                        "items": {
+                          "properties": {
+                            "path": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "text": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "text"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "forks": {
                         "items": {
                           "properties": {
@@ -51596,6 +51622,32 @@
                       "filePaths": {
                         "items": {
                           "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "files": {
+                        "items": {
+                          "properties": {
+                            "path": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "text": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "text"
+                          ],
+                          "type": "object"
                         },
                         "type": "array"
                       },
@@ -52041,6 +52093,32 @@
                   "filePaths": {
                     "items": {
                       "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "files": {
+                    "items": {
+                      "properties": {
+                        "path": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "text": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "text"
+                      ],
+                      "type": "object"
                     },
                     "type": "array"
                   },
@@ -73987,7 +74065,7 @@
     "mcp shared_with_me": "41a5785b60c1e7c2",
     "mcp single-brain brains": "133039aa10cd54a1",
     "mcp skill_registry": "5a69df41da91c14f",
-    "mcp skills": "a4639f2342631ad3",
+    "mcp skills": "80cc2b141772d768",
     "mcp trash": "aee5040e0349710d",
     "mcp upload": "4380abc98e695819",
     "mcp versions": "2117cc5e8e3cfafa",
@@ -74388,31 +74466,31 @@
     },
     "cli skills": {
       "input": "2c660f783e435012",
-      "output": "6be4cda2e6a6cba7"
+      "output": "d1811d5633d9d22c"
     },
     "cli skills get_upstream": {
       "input": "4b1c5b082323ab48",
-      "output": "6be4cda2e6a6cba7"
+      "output": "d1811d5633d9d22c"
     },
     "cli skills import": {
       "input": "e3b2d9bdc7265d00",
-      "output": "6be4cda2e6a6cba7"
+      "output": "d1811d5633d9d22c"
     },
     "cli skills list": {
       "input": "9d5f311af85ad7ca",
-      "output": "6be4cda2e6a6cba7"
+      "output": "d1811d5633d9d22c"
     },
     "cli skills reimport": {
       "input": "0b9cf2a4add2d2a3",
-      "output": "6be4cda2e6a6cba7"
+      "output": "d1811d5633d9d22c"
     },
     "cli skills revert": {
       "input": "e917ce2f9338d2a9",
-      "output": "6be4cda2e6a6cba7"
+      "output": "d1811d5633d9d22c"
     },
     "cli skills update": {
       "input": "97270ed0c2f16bf0",
-      "output": "6be4cda2e6a6cba7"
+      "output": "d1811d5633d9d22c"
     },
     "cli trash": {
       "input": "d6695ff1853510a4",

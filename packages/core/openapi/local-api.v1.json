@@ -9978,7 +9978,7 @@
         "properties": {
           "skill": {
             "description": "The skill after the change, as `brains_skills_get` returns it.",
-            "$ref": "#/components/schemas/BrainSkillSummary"
+            "$ref": "#/components/schemas/BrainSkill"
           },
           "warnings": {
             "$ref": "#/components/schemas/Warnings"
@@ -9990,6 +9990,27 @@
         },
         "required": ["skill", "created"],
         "description": "The skill written by the request."
+      },
+      "FrontmatterListChange": {
+        "type": "object",
+        "properties": {
+          "add": {
+            "description": "Text values to append, in this order, that the list does not already hold. A property that does not exist yet, or has no value, becomes a list of them.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove": {
+            "description": "Text values to take out of the list: every item equal to one of them. A value the list does not hold changes nothing.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "description": "Values to add to and remove from one list of text values. Numbers and booleans in the list count as their text."
       },
       "BrainSkillSummary": {
         "type": "object",
@@ -10138,27 +10159,6 @@
         ],
         "description": "Skill details without file contents."
       },
-      "FrontmatterListChange": {
-        "type": "object",
-        "properties": {
-          "add": {
-            "description": "Text values to append, in this order, that the list does not already hold. A property that does not exist yet, or has no value, becomes a list of them.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "remove": {
-            "description": "Text values to take out of the list: every item equal to one of them. A value the list does not hold changes nothing.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "additionalProperties": false,
-        "description": "Values to add to and remove from one list of text values. Numbers and booleans in the list count as their text."
-      },
       "NotForked": {
         "title": "NotForked",
         "type": "object",
@@ -10188,7 +10188,7 @@
         "properties": {
           "skill": {
             "description": "The imported skill, as `brains_skills_get` returns it.",
-            "$ref": "#/components/schemas/BrainSkillSummary"
+            "$ref": "#/components/schemas/BrainSkill"
           },
           "outcome": {
             "type": "string",
@@ -13613,7 +13613,7 @@
           }
         }
       },
-      "Status200_bb6300": {
+      "Status200_1c9633": {
         "description": "OK",
         "content": {
           "application/json": {
@@ -13622,7 +13622,7 @@
               "properties": {
                 "skill": {
                   "description": "The skill after the change, as `brains_skills_get` returns it.",
-                  "$ref": "#/components/schemas/BrainSkillSummary"
+                  "$ref": "#/components/schemas/BrainSkill"
                 },
                 "warnings": {
                   "$ref": "#/components/schemas/Warnings"
@@ -19927,7 +19927,7 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/Status200_bb6300"
+            "$ref": "#/components/responses/Status200_1c9633"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestInvalidRequestDetailsOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrUnlistedError_8742e5"
@@ -20217,7 +20217,7 @@
         ],
         "responses": {
           "201": {
-            "$ref": "#/components/responses/Status200_bb6300"
+            "$ref": "#/components/responses/Status200_1c9633"
           },
           "400": {
             "$ref": "#/components/responses/BadRequestInvalidRequestDetailsOrReservedDocNameOrFrontmatterMalformedOrUrlNotAllowedOrUnlistedError_8742e5"
@@ -20404,7 +20404,7 @@
                   "properties": {
                     "skill": {
                       "description": "The skill afterward, as `brains_skills_get` returns it.",
-                      "$ref": "#/components/schemas/BrainSkillSummary"
+                      "$ref": "#/components/schemas/BrainSkill"
                     },
                     "warnings": {
                       "$ref": "#/components/schemas/Warnings"
@@ -21058,29 +21058,21 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "The replaced file.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "path": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 4096,
-                      "description": "Path of the file inside the skill folder, such as `references/guide.md`."
-                    },
-                    "etag": {
-                      "type": "string",
-                      "minLength": 1,
-                      "description": "Quoted tag of the bytes of the file, such as `\"sha256-<hex>\"`: it changes whenever the file does. Compare it only for equality."
-                    },
-                    "created": {
-                      "type": "boolean",
-                      "description": "True when this call created the file; false when it replaced it."
-                    }
-                  },
-                  "required": ["path", "etag", "created"]
+                  "$ref": "#/components/schemas/LocalDeviceSkillFile"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDeviceSkillFile"
                 }
               }
             }
@@ -21271,7 +21263,7 @@
       "post": {
         "operationId": "local_device_skills_files_move",
         "summary": "Move (rename) a file of a Global skill",
-        "description": "Renames or moves one file inside the skill folder. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Renames or moves one file inside the skill folder and answers the file at its new path. `SKILL.md` cannot be moved, and neither path may leave the skill folder. A skill or a file that does not exist answers `404`, and a destination that already exists answers `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -21284,22 +21276,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "from": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 4096,
-                      "description": "Path of the file before the move."
-                    },
-                    "to": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 4096,
-                      "description": "Path of the file after the move."
-                    }
-                  },
-                  "required": ["from", "to"]
+                  "$ref": "#/components/schemas/LocalDeviceSkillFile"
                 }
               }
             }

@@ -71,6 +71,26 @@
     "rules": ["reply-field-required"],
     "reason": "The local document's `local_agents_applyIntegrations`'s reply publishes `errorId` at `responses/200/content/application~1json/schema/properties/actions/items/properties/errorId` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
   },
+  "local field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"local_device_skills_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`local_device_skills_duplicate`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "local field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"local_device_skills_import\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`local_device_skills_import`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "local field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"local_device_skills_patch\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`local_device_skills_patch`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "local field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"local_device_skills_resolveFork\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`local_device_skills_resolveFork`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "local field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"local_device_skills_update\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`local_device_skills_update`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
   "local field[\"files.nameOrder\"][\"LocalDeviceBrainSettings\"][\"properties/settings/properties/files.nameOrder\"]": {
     "rules": ["reply-field-required"],
     "reason": "The local document's `LocalDeviceBrainSettings` publishes `files.nameOrder` at `properties/settings/properties/files.nameOrder` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
@@ -522,6 +542,26 @@
   "public field[\"fallbackTarget\"][\"brains_documents_create\"][\"responses/201/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/fallbackTarget\"]": {
     "rules": ["reply-field-required"],
     "reason": "`brains_documents_create` publishes the `fallbackTarget` of a broken link's local target as optional because the legacy filesystem MCP tools parse it with that schema. Keep this exception until those tools can accept the revised schema."
+  },
+  "public field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"brains_skills_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_skills_duplicate`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "public field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"brains_skills_import\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_skills_import`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "public field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"brains_skills_patch\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_skills_patch`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "public field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"brains_skills_resolveFork\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_skills_resolveFork`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
+  },
+  "public field[\"files\"][\"BrainSkill\"][\"properties/files\"][\"brains_skills_update\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_skills_update`: Writes return the same BrainSkill a GET without includeContent returns; file text is only sent when a GET asks for it."
   },
   "public field[\"item\"][\"FolderSyncUnavailableSnapshotEntry\"][\"properties/item\"]": {
     "rules": ["reply-field-required"],

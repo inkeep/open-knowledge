@@ -20,7 +20,7 @@ import {
   skillFilesAction,
   writeErrors,
 } from '../shared.ts';
-import { BrainSkillSummarySchema } from './brain-skills.ts';
+import { BrainSkillSchema } from './brain-skills.ts';
 import { SkillSourceSchema } from './registry.ts';
 
 const importPath = `${brainBase}/skills/import`;
@@ -81,7 +81,7 @@ export function refuseBadSkillBundle(
 
 export const SkillImportSuccessSchema = z
   .strictObject({
-    skill: BrainSkillSummarySchema.meta({
+    skill: BrainSkillSchema.meta({
       description: 'The imported skill, as `brains_skills_get` returns it.',
     }),
     outcome: closedResponseEnum(['created', 'replaced', 'linked', 'unchanged'], {

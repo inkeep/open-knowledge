@@ -141,9 +141,9 @@ describe('E1: cross-scope move / global re-create', () => {
     expect(
       (await putSkillFile('global', N, 'references/notes.md', '# Notes\n\nSee [[xs-target]].\n'))
         .status,
-    ).toBe(200);
+    ).toBe(201);
     const script = '#!/usr/bin/env bash\necho hi\n';
-    expect((await putSkillFile('global', N, 'scripts/run.sh', script)).status).toBe(200);
+    expect((await putSkillFile('global', N, 'scripts/run.sh', script)).status).toBe(201);
 
     await moveFullBundle('global', 'project', N);
 
