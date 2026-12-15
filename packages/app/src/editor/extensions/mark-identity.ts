@@ -4,6 +4,7 @@
 
 import type { Mark, Node as PmNode } from '@tiptap/pm/model';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
+import { plainTextInsertion } from './plain-text-insertion';
 
 interface PositionMapper {
   map(pos: number, assoc?: number): number;
@@ -178,7 +179,7 @@ export function markIdentityPlugin(params: MarkIdentityPluginParams): Plugin<Mar
         );
       },
       apply(tr, prev, _oldState, newState) {
-        if (!tr.docChanged) return prev;
+        if (!tr.docChanged || (prev.byId.size === 0 && plainTextInsertion(tr))) return prev;
         return computeMarkIdentity(newState.doc, prev, markTypeSet, predicate, tr.mapping);
       },
     },
@@ -187,7 +188,7 @@ export function markIdentityPlugin(params: MarkIdentityPluginParams): Plugin<Mar
       return {
         update(view) {
           const next = markIdentityKey.getState(view.state);
-          if (!next) return;
+          if (!next || (next.byId.size === 0 && lastFired.size === 0)) return;
           lastFired = diffMarkIdentity(lastFired, next, onRegister, onDeregister);
         },
         destroy() {

@@ -110,6 +110,18 @@ describe('BridgeIdPlugin.apply (no-doc-change branch)', () => {
 });
 
 describe('BridgeIdPlugin.apply (doc-change branch)', () => {
+  test('typing above an existing component moves its ID with the block', () => {
+    const intro = p('Intro');
+    const before = makeState(schema.node('doc', null, [intro, jsx('Card')]));
+    const id = getBridgeId(before, intro.nodeSize);
+    expect(id).toBeDefined();
+
+    const prefix = 'New ';
+    const after = before.apply(before.tr.insertText(prefix, 1));
+    expect(getBridgeId(after, intro.nodeSize)).toBeUndefined();
+    expect(getBridgeId(after, intro.nodeSize + prefix.length)).toBe(id);
+  });
+
   test('inserting a jsxComponent assigns a fresh b{N} ID', () => {
     const doc = schema.node('doc', null, [p('hi')]);
     const initial = makeState(doc);

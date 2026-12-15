@@ -5,7 +5,13 @@
  */
 
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
+import {
+  type EditorState,
+  Plugin,
+  PluginKey,
+  type Selection,
+  type Transaction,
+} from '@tiptap/pm/state';
 import { ReplaceStep } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { mark } from '@/lib/perf';
@@ -37,10 +43,6 @@ function supportsContentVisibilityAuto(): boolean {
 }
 
 const cvAutoSupported = supportsContentVisibilityAuto();
-
-interface BlockFootprint {
-  node: ProseMirrorNode;
-}
 
 interface BlockReservation {
   node: ProseMirrorNode;
@@ -178,10 +180,30 @@ function createChunkDecorations(
         ? FRESH_BLOCK_ATTRS
         : CHUNK_WRAPPER_ATTRS;
     const to = pos + node.nodeSize;
-    const footprint: BlockFootprint = { node };
-    decos.push(Decoration.node(pos, to, attrs, footprint));
+    decos.push(Decoration.node(pos, to, attrs));
   });
   return DecorationSet.create(state.doc, decos);
+}
+
+function editsSelectedTextblock(tr: Transaction, before: Selection, after: Selection): boolean {
+  const step = tr.steps[0];
+  if (tr.steps.length !== 1 || !(step instanceof ReplaceStep)) return false;
+  const { openStart, openEnd, content } = step.slice;
+  if (openStart !== 0 || openEnd !== 0 || !content.content.every((node) => node.isText))
+    return false;
+
+  const start = before.$from;
+  if (start.depth !== 1 || !start.sameParent(before.$to)) return false;
+  if (!start.parent.isTextblock || !isChunkedBlock(start.parent)) return false;
+  if (step.from < start.start() || step.to > start.end()) return false;
+
+  const next = after.$from;
+  return (
+    next.depth === 1 &&
+    next.sameParent(after.$to) &&
+    next.before() === start.before() &&
+    !next.parent.eq(start.parent)
+  );
 }
 
 export function chunkWrapperDecorationPlugin(): Plugin {
@@ -203,35 +225,12 @@ export function chunkWrapperDecorationPlugin(): Plugin {
       apply(tr, previous, oldState, newState) {
         const meta = tr.getMeta(chunkWrapperDecorationKey) as ChunkWrapperMeta | undefined;
         const reservations = new Map<number, BlockReservation>();
-        const step = tr.steps[0];
-        const oldSelection = oldState.selection;
-        const selection = newState.selection;
         if (
-          tr.steps.length === 1 &&
-          step instanceof ReplaceStep &&
-          step.slice.openStart === 0 &&
-          step.slice.openEnd === 0 &&
-          step.slice.content.content.every((child) => child.isText) &&
-          oldSelection.$from.depth === 1 &&
-          oldSelection.$from.sameParent(oldSelection.$to) &&
-          oldSelection.$from.parent.isTextblock &&
-          isChunkedBlock(oldSelection.$from.parent) &&
-          step.from >= oldSelection.$from.start() &&
-          step.to <= oldSelection.$from.end() &&
-          selection.$from.depth === 1 &&
-          selection.$from.sameParent(selection.$to) &&
-          selection.$from.before() === oldSelection.$from.before() &&
-          !oldSelection.$from.parent.eq(selection.$from.parent) &&
-          previous.freshBlocks.size === 0
+          previous.freshBlocks.size === 0 &&
+          editsSelectedTextblock(tr, oldState.selection, newState.selection)
         ) {
-          const from = selection.$from.before();
-          const node = selection.$from.parent;
-          const mapped = previous.decorations.map(tr.mapping, tr.doc);
-          const decorations = mapped
-            .remove(mapped.find(from + 1, from + 1))
-            .add(tr.doc, [
-              Decoration.node(from, from + node.nodeSize, SELECTION_BLOCK_ATTRS, { node }),
-            ]);
+          const from = newState.selection.$from.before();
+          const decorations = previous.decorations.map(tr.mapping, tr.doc);
           for (const [pos, reservation] of previous.reservations) {
             if (pos === from) continue;
             reservations.set(tr.mapping.map(pos), reservation);
@@ -275,8 +274,9 @@ export function chunkWrapperDecorationPlugin(): Plugin {
               .find(position, position)
               .find((candidate) => view.nodeDOM(candidate.from) === block);
             if (decoration === undefined) continue;
-            const footprint = decoration.spec as BlockFootprint;
-            const survivor = survivingBlock(footprint.node, decoration.from);
+            const node = oldState.doc.nodeAt(decoration.from);
+            if (!node) continue;
+            const survivor = survivingBlock(node, decoration.from);
             if (survivor === undefined) continue;
             if (!block.checkVisibility({ contentVisibilityAuto: true })) continue;
             const style = getComputedStyle(block);
