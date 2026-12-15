@@ -84,7 +84,8 @@ export function linkedSourcePath(
   registry: Pick<DocRegistry, 'resolveLinkedPath' | 'symlinkAt'>,
   path: string,
 ): string {
-  return registry.symlinkAt?.(path) === undefined ? linkedPath(registry, path) : path;
+  const source = linkedParentPath(registry, path);
+  return registry.symlinkAt?.(source) === undefined ? linkedPath(registry, path) : source;
 }
 
 export function linkedParentPath(

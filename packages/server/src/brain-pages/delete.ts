@@ -3,7 +3,7 @@ import {
   admittedAssetPath,
   admittedFolderName,
   admittedName,
-  linkedPath,
+  linkedSourcePath,
   refuseBuiltinSkillMember,
 } from '../brain-document-name.ts';
 import { operationProblem } from '../brain-operation-error.ts';
@@ -25,16 +25,17 @@ export async function deleteBrainPath(
   const authority = await actionAccess?.require();
   const registry = application.docRegistry;
   refuseBuiltinSkillMember(application.readOnlySkillNames, requested.path);
+  const path = linkedSourcePath(registry, requested.path);
+  refuseBuiltinSkillMember(application.readOnlySkillNames, path);
   if (
     requested.expectedId === undefined &&
     registry.removeSymlink !== undefined &&
-    registry.symlinkAt?.(requested.path) !== undefined
+    registry.symlinkAt?.(path) !== undefined
   ) {
-    await removeSymlinkAt({ application, attribution }, authority, requested.path);
+    await removeSymlinkAt({ application, attribution }, authority, path);
     return { deletedDocNames: [], trashEntryId: null };
   }
-  const input = { ...requested, path: linkedPath(registry, requested.path) };
-  refuseBuiltinSkillMember(application.readOnlySkillNames, input.path);
+  const input = { ...requested, path };
   if (input.kind === 'asset' && !assetKindNamesDocument(application.docRegistry, input.path)) {
     const deleteAsset = application.docRegistry.deleteAssetRecord;
     if (!deleteAsset)

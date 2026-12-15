@@ -1,5 +1,6 @@
 import {
   lstatSync,
+  mkdirSync,
   readFileSync,
   readlinkSync,
   renameSync,
@@ -8,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { SYMLINK_ESCAPE_REFUSAL } from '../../server/src/content-scope-refusal.ts';
 import {
   call,
@@ -344,5 +345,72 @@ describe('a move onto a path where one of its folders is a file', () => {
       sub: 'A plain file.\n',
       pages: ['page'],
     });
+  });
+});
+
+describe('a link reached through a folder link, named by path to the rename and delete routes', () => {
+  const pathAction = (host: LocalFolderHost, route: string, body: unknown) =>
+    fetch(`${host.url}${route}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
+      body: JSON.stringify(body),
+    });
+
+  async function linkInsideLinkedFolder() {
+    const sandbox = await makeFolderHostSandbox({ 'other/kept.md': PAGE }, 'ok-linked-page-');
+    onTestFinished(() => sandbox.close());
+    mkdirSync(join(sandbox.folder, 'real'));
+    symlinkSync('../other', join(sandbox.folder, 'real', 'M'));
+    symlinkSync('real', join(sandbox.folder, 'L'));
+    const host = await sandbox.start();
+    await host.opening;
+    await host.localBrain.files.reconcile();
+    await fileIdAt(host, 'symlink', 'L');
+    await fileIdAt(host, 'symlink', 'real/M');
+    return { host, folder: sandbox.folder };
+  }
+
+  test('renaming L/M is refused as renaming the link real/M is, and the folder the link points to stays where it is', async () => {
+    const { host, folder } = await linkInsideLinkedFolder();
+
+    const throughLink = await pathAction(host, '/api/rename-path', {
+      kind: 'folder',
+      fromPath: 'L/M',
+      toPath: 'L/M2',
+    });
+    const direct = await pathAction(host, '/api/rename-path', {
+      kind: 'folder',
+      fromPath: 'real/M',
+      toPath: 'real/M2',
+    });
+    await host.localBrain.files.reconcile();
+
+    expect({
+      throughLink: throughLink.status,
+      direct: direct.status,
+      link: readlinkSync(join(folder, 'real', 'M')),
+      kept: regularFileText(join(folder, 'other', 'kept.md')),
+      renamed: lstatSync(join(folder, 'real', 'M2'), { throwIfNoEntry: false }) !== undefined,
+    }).toEqual({ throughLink: 404, direct: 404, link: '../other', kept: PAGE, renamed: false });
+  });
+
+  test('deleting L/M deletes the link real/M, and the folder the link points to keeps its page', async () => {
+    const { host, folder } = await linkInsideLinkedFolder();
+
+    const answer = await pathAction(host, '/api/delete-path', { kind: 'folder', path: 'L/M' });
+
+    expect({
+      status: answer.status,
+      deleted: ((await answer.json()) as { deletedDocNames?: unknown }).deletedDocNames,
+    }).toEqual({ status: 200, deleted: [] });
+    await vi.waitFor(
+      () => expect(lstatSync(join(folder, 'real', 'M'), { throwIfNoEntry: false })).toBeUndefined(),
+      { timeout: 10_000 },
+    );
+    await host.localBrain.files.reconcile();
+    expect({
+      kept: regularFileText(join(folder, 'other', 'kept.md')),
+      outerLink: readlinkSync(join(folder, 'L')),
+    }).toEqual({ kept: PAGE, outerLink: 'real' });
   });
 });

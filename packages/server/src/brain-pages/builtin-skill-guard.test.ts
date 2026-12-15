@@ -13,6 +13,8 @@ function write(symlinked: boolean) {
     folderGraph: () => [],
     symlinkAt: (path: string) =>
       symlinked && path === LINKED ? { target: 'elsewhere.md' } : undefined,
+    resolveLinkedPath: (path: string) =>
+      path === 'S' ? '.claude/skills/openknowledge/references' : undefined,
     removeSymlink: vi.fn(async () => ({ ok: true }) as const),
     deleteAssetRecord: vi.fn(async () => ({ ok: true }) as const),
     duplicateAssetRecord: vi.fn(async () => ({ ok: true, path: LOGO }) as const),
@@ -36,6 +38,14 @@ const refused = { problem: { status: 400, type: 'urn:openknowledge:error:reserve
 test('deleting a registered link inside the built-in skill is refused and removes nothing', async () => {
   const { page, docRegistry } = write(true);
   await expect(deleteBrainPath(page, { kind: 'file', path: LINKED })).rejects.toMatchObject(
+    refused,
+  );
+  expect(docRegistry.removeSymlink).not.toHaveBeenCalled();
+});
+
+test('deleting that link through a folder link that points into the built-in skill is refused and removes nothing', async () => {
+  const { page, docRegistry } = write(true);
+  await expect(deleteBrainPath(page, { kind: 'file', path: 'S/linked.md' })).rejects.toMatchObject(
     refused,
   );
   expect(docRegistry.removeSymlink).not.toHaveBeenCalled();
