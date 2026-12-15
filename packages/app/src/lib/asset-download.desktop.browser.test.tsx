@@ -151,4 +151,15 @@ describe('Download file in a desktop window showing a brain on this computer', (
 
     expect(local).toEqual({ saves: [], opened: ['https://files.example.com/brochure.zip'] });
   });
+
+  test('a file whose address the system browser may not open says it could not download', async () => {
+    const local = showLocalBrain({ status: 'saved' });
+
+    triggerDownload(fileDownloadHref('javascript:void(0)'), 'report.zip', null);
+
+    expect(
+      await screen.findByRole('heading', { name: "Couldn't download report.zip" }),
+    ).toBeTruthy();
+    expect(local).toEqual({ saves: [], opened: [] });
+  });
 });

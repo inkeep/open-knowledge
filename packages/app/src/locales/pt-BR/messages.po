@@ -15548,6 +15548,9 @@ msgstr "Este arquivo ultrapassaria o limite de armazenamento de {limit} do cére
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "Este arquivo ultrapassaria o limite de armazenamento do cérebro, então não foi enviado."
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "O link deste arquivo não é um endereço da web, então não é possível baixá-lo."
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "O nome deste arquivo difere do de outro apenas por maiúsculas ou acentos"
 

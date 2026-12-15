@@ -15548,6 +15548,9 @@ msgstr "এই ফাইলটি ব্রেইনকে তার {limit} স
 msgid "This file would take the brain past its storage limit, so it was not uploaded."
 msgstr "এই ফাইলটি ব্রেইনকে তার সংরক্ষণ সীমার বাইরে নিয়ে যেত, তাই এটি আপলোড করা হয়নি।"
 
+msgid "This file's link isn't a web address, so it can't be downloaded."
+msgstr "এই ফাইলের লিংকটি কোনো ওয়েব ঠিকানা নয়, তাই এটি ডাউনলোড করা যায় না।"
+
 msgid "This file's name differs from another file's only by letter case or accents"
 msgstr "এই ফাইলের নাম অন্য একটি ফাইলের নাম থেকে কেবল বড়-ছোট হাতের অক্ষর বা অ্যাকসেন্টে আলাদা"
 
