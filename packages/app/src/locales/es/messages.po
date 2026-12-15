@@ -14842,9 +14842,6 @@ msgstr "El servidor no pudo abrir esta página, así que no se sincronizó. Elig
 msgid "The server couldn't open this page."
 msgstr "El servidor no pudo abrir esta página."
 
-msgid "The server didn't respond in time."
-msgstr "El servidor no respondió a tiempo."
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "El servidor todavía se está cerrando y guardando este cerebro. Espera a que termine y vuelve a reiniciarlo."
 

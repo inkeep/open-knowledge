@@ -1,4 +1,5 @@
 import type { OkAgentHostEndpoint } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { LocalApiClient, LocalApiClientOptions } from '@inkeep/openknowledge-core/local-api';
 import { homeKey, type PlaceRef, placeKey } from '@inkeep/openknowledge-core/names';
 import type { WindowView } from '@inkeep/openknowledge-core/shell-bridge';
 import { useSyncExternalStore } from 'react';
@@ -164,18 +165,23 @@ export async function agentHostEndpoint(
   return (await agentThreadEndpoint(brain)) ?? null;
 }
 
-function urlOnAgentHost(endpoint: OkAgentHostEndpoint, path: string): string {
-  const url = new URL(path, endpoint.apiBase);
-  url.searchParams.set('token', endpoint.token);
-  return url.toString();
-}
-
-export async function agentHostUrl(path: string): Promise<string | null> {
+export async function connectAgentHostApi({
+  observe,
+  ...options
+}: Pick<LocalApiClientOptions, 'validation' | 'timeoutMs'> & {
+  readonly observe?: (response: Response) => void;
+}): Promise<LocalApiClient | undefined> {
   const endpoint = await requestAgentHostEndpoint(getShownBrain());
-  return endpoint == null ? null : urlOnAgentHost(endpoint, path);
-}
-
-export async function agentApiUrl(path: string): Promise<string> {
-  const endpoint = await agentHostEndpoint(getShownBrain());
-  return endpoint === null ? path : urlOnAgentHost(endpoint, path);
+  if (endpoint == null) return undefined;
+  const { createLocalApiClient } = await import('@inkeep/openknowledge-core/local-api');
+  return createLocalApiClient({
+    ...options,
+    origin: endpoint.apiBase,
+    headers: { authorization: `Bearer ${endpoint.token}` },
+    fetch: async (url, init) => {
+      const response = await fetch(url, init);
+      observe?.(response);
+      return response;
+    },
+  });
 }

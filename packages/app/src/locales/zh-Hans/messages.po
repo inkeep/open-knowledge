@@ -14842,9 +14842,6 @@ msgstr "服务器未能打开此页面，因此未同步。请选择重试以再
 msgid "The server couldn't open this page."
 msgstr "服务器未能打开此页面。"
 
-msgid "The server didn't respond in time."
-msgstr "服务器未在规定时间内响应。"
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "服务器仍在关闭并保存这个大脑。请等它完成后再重新启动。"
 

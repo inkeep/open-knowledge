@@ -285,7 +285,7 @@ describe('createAgentHost', () => {
 describe('the agent catalog read in the main process', () => {
   test('answers the catalog with no brain registered, and the answer carries no host address or token', async () => {
     const fake = fakeChild();
-    const asked: URL[] = [];
+    const asked: { url: string; authorization: string | null }[] = [];
     const catalog = {
       agents: [
         {
@@ -307,8 +307,11 @@ describe('the agent catalog read in the main process', () => {
     };
     const host = createAgentHost({
       fork: () => fake.child,
-      fetchFrom: async (input) => {
-        asked.push(new URL(String(input)));
+      fetchFrom: async (input, init) => {
+        asked.push({
+          url: String(input),
+          authorization: new Headers(init?.headers).get('authorization'),
+        });
         return Response.json(catalog);
       },
       log: recordingLog().log,
@@ -318,8 +321,10 @@ describe('the agent catalog read in the main process', () => {
     fake.ready();
 
     expect(await answer).toEqual(catalog);
-    expect(asked.map((url) => url.pathname)).toEqual(['/api/acp/catalog']);
-    expect(asked[0]?.searchParams.get('token')).toBe('t');
+    expect(asked.map(({ url }) => url)).toEqual([
+      expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/v1\/local\/agents\/catalog$/),
+    ]);
+    expect(asked[0]?.authorization).toBe('Bearer t');
     expect(fake.sent).toEqual([]);
     expect(JSON.stringify(await answer)).not.toMatch(/127\.0\.0\.1|token/);
   });
@@ -329,14 +334,17 @@ describe('the agent catalog read in the main process', () => {
     const host = createAgentHost({
       fork: () => fake.child,
       fetchFrom: async () =>
-        Response.json({ title: 'Agent registry unreachable.' }, { status: 502 }),
+        Response.json(
+          { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Agent registry unreachable.' },
+          { status: 503 },
+        ),
       log: recordingLog().log,
     });
 
     const answer = host.catalog();
     fake.ready();
 
-    await expect(answer).rejects.toThrow('502');
+    await expect(answer).rejects.toThrow('Agent registry unreachable.');
   });
 
   test('a host that never becomes ready, or never answers, fails the catalog read at the bound', async () => {

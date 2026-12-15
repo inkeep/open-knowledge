@@ -7,7 +7,7 @@ import { loadResource } from '../resource';
 import { ResourceError } from '../resource-error';
 import { agentCatalog } from './agent-catalog';
 
-const AGENT_HOST_CATALOG = 'http://127.0.0.1:4000/api/acp/catalog?token=t';
+const AGENT_HOST_CATALOG = 'http://127.0.0.1:4000/v1/local/agents/catalog';
 
 const CATALOG = {
   agents: [
@@ -110,11 +110,11 @@ describe("the Cloud desktop app's agent host catalog", () => {
     expect(sent).toEqual([AGENT_HOST_CATALOG]);
   });
 
-  test('fails a refusal with its status, problem title and Retry-After', async () => {
+  test('fails a refusal with its status and message', async () => {
     replyWith(() =>
       Response.json(
-        { type: 'urn:openknowledge:error:forbidden', title: 'Origin not allowed.', status: 403 },
-        { status: 403, headers: { 'Retry-After': '7' } },
+        { defined: false, code: 'FORBIDDEN', message: 'Origin not allowed.' },
+        { status: 403 },
       ),
     );
 
@@ -124,25 +124,55 @@ describe("the Cloud desktop app's agent host catalog", () => {
       message: 'Origin not allowed.',
       status: 403,
       source: 'api',
-      retryAfterMs: 7_000,
       transient: false,
     });
     expect(sent).toHaveLength(1);
   });
 
-  test('fails a body that is not JSON at once, as a client failure', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  test("waits as long as an unavailable agent host's Retry-After asks before its one retry", async () => {
+    const unavailable = () =>
+      Response.json(
+        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Agent registry unreachable.' },
+        { status: 503, headers: { 'retry-after': '0' } },
+      );
+    replyWith(unavailable, unavailable);
+
+    const error = await failureOf(loadResource(agentCatalog, {}));
+
+    expect(error).toMatchObject({ status: 503, source: 'api', transient: true, retryAfterMs: 0 });
+    expect(sent).toHaveLength(2);
+  });
+
+  test('gives up on a catalog request the agent host holds open past the one catalog deadline', async () => {
+    const deadline = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (url: URL | string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            sent.push(String(url));
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+              once: true,
+            });
+          }),
+      ),
+    );
+
+    const pending = failureOf(loadResource(agentCatalog, {}));
+    await vi.waitFor(() => expect(sent).toEqual([AGENT_HOST_CATALOG]));
+    deadline.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+
+    expect(await pending).toMatchObject({ status: null, source: 'transport', transient: true });
+  });
+
+  test('fails a body that is not JSON at once, as an answer that is not the API', async () => {
     replyWith(() => new Response('<html>proxy error</html>', { status: 200 }));
 
     const error = await failureOf(loadResource(agentCatalog, {}));
 
-    expect(error).toMatchObject({ status: null, source: 'client', transient: false });
+    expect(error).toMatchObject({ status: 200, source: 'gateway', transient: false });
     expect(sent).toHaveLength(1);
-    expect(warn).toHaveBeenCalledWith('[resources] public API response this build cannot read', {
-      procedure: 'GET /api/acp/catalog',
-      status: 200,
-      fields: [],
-    });
   });
 
   test('retries one answer whose body was cut off, as a transport failure', async () => {
@@ -158,7 +188,6 @@ describe("the Cloud desktop app's agent host catalog", () => {
     const error = await failureOf(loadResource(agentCatalog, {}));
 
     expect(error).toMatchObject({
-      message: 'Connection dropped',
       status: null,
       source: 'transport',
       transient: true,
@@ -166,32 +195,21 @@ describe("the Cloud desktop app's agent host catalog", () => {
     expect(sent).toHaveLength(2);
   });
 
-  test('gives up on a request the agent host never answers, as a transport failure', async () => {
+  test('gives up on a desktop app that never names its agent host, as a transport failure', async () => {
     const deadline = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (url: URL | string, init: RequestInit = {}) =>
-          new Promise<Response>((_, reject) => {
-            sent.push(String(url));
-            init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
-          }),
-      ),
-    );
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    const endpoint = vi.fn(() => new Promise<never>(() => undefined));
+    window.okDesktop = {
+      config: { mcpLauncher: 'cloud' },
+      agents: { endpoint },
+    } as unknown as OkDesktopBridge;
 
     const pending = failureOf(loadResource(agentCatalog, {}));
-    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await vi.waitFor(() => expect(endpoint).toHaveBeenCalled());
     deadline.abort(new DOMException('The operation timed out.', 'TimeoutError'));
-    const error = await pending;
 
-    expect(timeout).toHaveBeenCalledWith(30_000);
-    expect(error).toMatchObject({
-      message: "The server didn't respond in time.",
-      status: null,
-      source: 'transport',
-      transient: true,
-    });
+    expect(await pending).toMatchObject({ status: null, source: 'transport', transient: true });
+    expect(sent).toEqual([]);
   });
 
   test('retries one request that never reached the agent host, as a transport failure', async () => {

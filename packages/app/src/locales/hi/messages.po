@@ -14842,9 +14842,6 @@ msgstr "सर्वर यह पेज नहीं खोल सका, इ�
 msgid "The server couldn't open this page."
 msgstr "सर्वर यह पेज नहीं खोल सका।"
 
-msgid "The server didn't respond in time."
-msgstr "सर्वर ने समय पर उत्तर नहीं दिया।"
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "सर्वर अभी भी बंद हो रहा है और इस ब्रेन को सहेज रहा है। इसके पूरा होने तक प्रतीक्षा करें, फिर इसे दोबारा पुनः आरंभ करें।"
 

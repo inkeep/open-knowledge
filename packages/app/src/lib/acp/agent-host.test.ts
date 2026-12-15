@@ -84,10 +84,16 @@ describe('agent host routing', () => {
     const { setBrainRuntime: setFreshBrainRuntime } = await import('@/lib/runtime-profile');
     setFreshBrainRuntime(true);
     expect(mod.desktopHostsAgents()).toBe(true);
-    expect(await mod.agentApiUrl('/api/acp/catalog')).toBe(
-      'http://127.0.0.1:4000/api/acp/catalog?token=t',
+    const fetched = vi.fn(async (_url: URL | string, _init?: RequestInit) =>
+      Response.json({ agents: [], stale: false, maxThreads: 8 }),
     );
-    await mod.agentApiUrl('/api/acp/models?agent=x');
+    vi.stubGlobal('fetch', fetched);
+    const api = await mod.connectAgentHostApi({ validation: 'except-outputs' });
+    await api?.agents.catalog.get();
+    const [url, init] = fetched.mock.calls[0] ?? [];
+    expect(String(url)).toBe('http://127.0.0.1:4000/v1/local/agents/catalog');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer t');
+    await mod.connectAgentHostApi({ validation: 'except-outputs' });
     expect(endpoint).toHaveBeenCalledTimes(1);
   });
 
@@ -101,8 +107,8 @@ describe('agent host routing', () => {
       const mod = await import('./agent-host');
       await showLocalBrain();
       expect(mod.desktopHostsAgents()).toBe(true);
-      expect(await mod.agentApiUrl('/api/acp/catalog')).toBe(
-        'http://127.0.0.1:4000/api/acp/catalog?token=t',
+      expect((await mod.agentHostEndpoint(await shownBrain()))?.apiBase).toBe(
+        'http://127.0.0.1:4000',
       );
     },
   );
@@ -251,22 +257,20 @@ describe('agent host routing', () => {
     const { setBrainRuntime: setFreshBrainRuntime } = await import('@/lib/runtime-profile');
     setFreshBrainRuntime(true);
     expect(mod.desktopHostsAgents()).toBe(false);
-    expect(await mod.agentApiUrl('/api/acp/catalog')).toBe('/api/acp/catalog');
+    expect(await mod.connectAgentHostApi({ validation: 'except-outputs' })).toBeUndefined();
   });
 });
 
 describe('an endpoint read that fails', () => {
-  test('a request that is not chat logs the failure and leaves the agent host marked up', async () => {
+  test('a request that is not chat fails with the cause and leaves the agent host marked up', async () => {
     const endpoint = stubDesktop('cloud', 'main');
     const failure = new Error('ipc closed');
     endpoint.mockRejectedValueOnce(failure);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await showLocalBrain();
     const mod = await import('./agent-host');
     const { setBrainRuntime: setFreshBrainRuntime } = await import('@/lib/runtime-profile');
     setFreshBrainRuntime(true);
-    expect(await mod.agentApiUrl('/api/acp/catalog')).toBe('/api/acp/catalog');
+    await expect(mod.connectAgentHostApi({ validation: 'except-outputs' })).rejects.toBe(failure);
     expect(mod.agentHostUnavailable()).toBe(false);
-    expect(warn.mock.calls.flat()).toContain(failure);
   });
 });

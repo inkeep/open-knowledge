@@ -14842,9 +14842,6 @@ msgstr "서버에서 이 페이지를 열 수 없어 동기화되지 않았습�
 msgid "The server couldn't open this page."
 msgstr "서버에서 이 페이지를 열 수 없었습니다."
 
-msgid "The server didn't respond in time."
-msgstr "서버가 제때 응답하지 않았습니다."
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "서버가 아직 종료되면서 이 브레인을 저장하는 중입니다. 끝날 때까지 기다린 다음 다시 시작하세요."
 

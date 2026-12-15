@@ -6,10 +6,8 @@ import {
   type TerminalCli,
   truncateLogMessage,
 } from '@inkeep/openknowledge-core';
-import {
-  type AcpCatalogSuccess,
-  AcpCatalogSuccessSchema,
-} from '@inkeep/openknowledge-core/schemas/api';
+import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
+import type { AcpCatalogSuccess } from '@inkeep/openknowledge-core/schemas/api';
 import type { AppChat } from '@inkeep/openknowledge-core/server';
 import type {
   AgentBrain,
@@ -205,14 +203,16 @@ export function createAgentHost({
       });
       try {
         const { url, token } = await Promise.race([ensure().ready, deadline]);
-        const target = new URL('/api/acp/catalog', url);
-        target.searchParams.set('token', token);
-        const response = await Promise.race([
-          fetchFrom(target, { signal: abort.signal }),
+        const api = createLocalApiClient({
+          origin: url,
+          headers: { authorization: `Bearer ${token}` },
+          fetch: fetchFrom,
+          validation: 'full',
+        });
+        return await Promise.race([
+          api.agents.catalog.get(undefined, { signal: abort.signal }),
           deadline,
         ]);
-        if (!response.ok) throw new Error(`The agent host answered ${response.status}.`);
-        return AcpCatalogSuccessSchema.parse(await Promise.race([response.json(), deadline]));
       } finally {
         clearTimeout(timer);
       }

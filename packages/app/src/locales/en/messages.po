@@ -14842,9 +14842,6 @@ msgstr "The server couldn't open this page, so it wasn't synced. Choose Retry to
 msgid "The server couldn't open this page."
 msgstr "The server couldn't open this page."
 
-msgid "The server didn't respond in time."
-msgstr "The server didn't respond in time."
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 

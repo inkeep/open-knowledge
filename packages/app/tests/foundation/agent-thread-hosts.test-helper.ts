@@ -169,7 +169,7 @@ async function openHosts(report: (line: string) => void, testPath: string | unde
     token,
     log,
     catalog: async () => ({ agents: [], stale: false, maxThreads: 8 }),
-    models: async () => [],
+    models: async (agentId) => ({ agentId, candidates: [], reason: 'unsupported' }),
     manager: async (brain) => {
       connections.set(brain, (connections.get(brain) ?? 0) + 1);
       return hosts.get(brain);

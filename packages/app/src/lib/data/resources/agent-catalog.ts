@@ -1,27 +1,16 @@
 import { AGENT_READ_BUDGETS_MS } from '@inkeep/openknowledge-core/local-api';
-import {
-  classifyPublicApiError,
-  PUBLIC_API_CLIENT_TIMEOUT_MS,
-} from '@inkeep/openknowledge-core/public-api';
-import {
-  type AcpCatalogSuccess,
-  ProblemDetailsSchema,
-} from '@inkeep/openknowledge-core/schemas/api';
-import { t } from '@lingui/core/macro';
-import { agentHostUrl, desktopHostsAgents } from '@/lib/acp/agent-host';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
+import { connectAgentHostApi, desktopHostsAgents } from '@/lib/acp/agent-host';
 import { withKnownSourceAgents } from '@/lib/acp/agent-source';
 import type { AgentCatalog } from '@/lib/acp/catalog';
 import { serverServesAgentThreads } from '@/lib/brain-capabilities';
 import { connectLocalApi } from '@/lib/local-api-client';
-import { warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
 import { isPublicApiResourceMissing } from '../public-api-resource';
 import { defineResource, type ResourceFetchContext, seconds } from '../resource';
 import { ResourceError } from '../resource-error';
-import { DIAGNOSTICS_AREA, retryAfterOf } from '../sources';
+import { retryAfterOf } from '../sources';
 
-const AGENT_HOST_CATALOG_PATH = '/api/acp/catalog';
-
-const HOST_WITHOUT_IN_APP_AGENTS: ReadonlySet<number> = new Set([404, 501]);
+const CATALOG_TIMEOUT_MS = AGENT_READ_BUDGETS_MS.local_agents_catalog_get + 5_000;
 
 const NO_IN_APP_AGENTS: AgentCatalog = {
   agents: [],
@@ -29,18 +18,6 @@ const NO_IN_APP_AGENTS: AgentCatalog = {
   maxThreads: 8,
   unavailable: true,
 };
-
-type AgentHostPhase = 'request' | 'body';
-
-type AgentHostAnswer = { readonly read: true; readonly value: unknown } | { readonly read: false };
-
-function readAnswer(body: string): AgentHostAnswer {
-  try {
-    return { read: true, value: JSON.parse(body) };
-  } catch {
-    return { read: false };
-  }
-}
 
 function settledBefore<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -51,75 +28,38 @@ function settledBefore<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function agentHostTransportFailure(
+async function loadCatalog(
   context: ResourceFetchContext,
-  error: unknown,
-  phase: AgentHostPhase,
-): unknown {
-  if (context.signal.aborted) return error;
-  const message =
-    error instanceof DOMException && error.name === 'TimeoutError'
-      ? t`The server didn't respond in time.`
-      : phase === 'body'
-        ? t`Connection dropped`
-        : error instanceof Error
-          ? error.message
-          : String(error);
-  return new ResourceError(message, { status: null, source: 'transport' }, { cause: error });
-}
-
-async function loadAgentHostCatalog(context: ResourceFetchContext): Promise<AgentCatalog> {
-  const signal = AbortSignal.any([
-    context.signal,
-    AbortSignal.timeout(PUBLIC_API_CLIENT_TIMEOUT_MS),
-  ]);
-  let response: Response;
-  let body: string;
-  let phase: AgentHostPhase = 'request';
+  connect: typeof connectAgentHostApi,
+): Promise<AgentCatalog> {
+  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(CATALOG_TIMEOUT_MS)]);
+  let connected = false;
+  let retryAfter: number | undefined;
   try {
-    const url = await settledBefore(agentHostUrl(AGENT_HOST_CATALOG_PATH), signal);
-    if (url === null) return NO_IN_APP_AGENTS;
-    response = await fetch(url, { method: 'GET', signal });
-    phase = 'body';
-    body = await response.text();
-  } catch (error) {
-    throw agentHostTransportFailure(context, error, phase);
-  }
-  const { status } = response;
-  if (HOST_WITHOUT_IN_APP_AGENTS.has(status)) return NO_IN_APP_AGENTS;
-  const answer = readAnswer(body);
-  if (!response.ok) {
-    const problem = answer.read ? ProblemDetailsSchema.safeParse(answer.value).data : undefined;
-    throw new ResourceError(problem?.title ?? t`Server error (HTTP ${status})`, {
-      status,
-      source: 'api',
-      retryAfterMs: retryAfterOf(response),
-    });
-  }
-  if (!answer.read) {
-    warnUnreadablePublicApiResponse(DIAGNOSTICS_AREA, `GET ${AGENT_HOST_CATALOG_PATH}`, status, []);
-    throw new ResourceError(t`An unexpected error occurred.`, { status: null, source: 'client' });
-  }
-  return withKnownSourceAgents(answer.value as AcpCatalogSuccess);
-}
-
-async function loadLocalCatalog(context: ResourceFetchContext): Promise<AgentCatalog> {
-  try {
-    const api = await connectLocalApi({
-      validation: 'except-outputs',
-      timeoutMs: AGENT_READ_BUDGETS_MS.local_agents_catalog_get + 5_000,
-    });
-    if (api === undefined) return NO_IN_APP_AGENTS;
-    return withKnownSourceAgents(
-      await api.agents.catalog.get(undefined, { signal: context.signal }),
+    const api = await settledBefore(
+      connect({
+        validation: 'except-outputs',
+        timeoutMs: CATALOG_TIMEOUT_MS,
+        observe: (response) => {
+          retryAfter = retryAfterOf(response);
+        },
+      }),
+      signal,
     );
+    if (api === undefined) return NO_IN_APP_AGENTS;
+    connected = true;
+    return withKnownSourceAgents(await api.agents.catalog.get(undefined, { signal }));
   } catch (error) {
     if (context.signal.aborted) throw error;
     const { source, status } = classifyPublicApiError(error);
     if (isPublicApiResourceMissing(error)) return NO_IN_APP_AGENTS;
     throw new ResourceError(
       error instanceof Error ? error.message : String(error),
-      { status: status ?? null, source },
+      {
+        status: status ?? null,
+        source: connected ? source : 'transport',
+        retryAfterMs: retryAfter,
+      },
       { cause: error },
     );
   }
@@ -131,8 +71,8 @@ export const agentCatalog = defineResource({
   scope: 'project',
   fresh: seconds(300),
   fetch: (context) => {
-    if (desktopHostsAgents()) return loadAgentHostCatalog(context);
+    if (desktopHostsAgents()) return loadCatalog(context, connectAgentHostApi);
     if (!serverServesAgentThreads()) return Promise.resolve(NO_IN_APP_AGENTS);
-    return loadLocalCatalog(context);
+    return loadCatalog(context, connectLocalApi);
   },
 });

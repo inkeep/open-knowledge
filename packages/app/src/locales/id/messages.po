@@ -14842,9 +14842,6 @@ msgstr "Server tidak dapat membuka halaman ini, jadi halaman ini tidak disinkron
 msgid "The server couldn't open this page."
 msgstr "Server tidak dapat membuka halaman ini."
 
-msgid "The server didn't respond in time."
-msgstr "Server tidak merespons tepat waktu."
-
 msgid "The server is still shutting down and saving this brain. Wait for it to finish, then restart it again."
 msgstr "Server masih dimatikan dan sedang menyimpan otak ini. Tunggu hingga selesai, lalu mulai ulang lagi."
 

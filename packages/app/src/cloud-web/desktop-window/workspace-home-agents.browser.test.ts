@@ -100,7 +100,8 @@ async function openAcmeHome({
   });
   serveBrainToThePage({
     ThreadWebSocket: threads.WebSocket,
-    answer: (url) => (url.pathname === '/api/acp/catalog' ? Response.json(CATALOG) : undefined),
+    answer: (url) =>
+      url.pathname === '/v1/local/agents/catalog' ? Response.json(CATALOG) : undefined,
   });
   setDetectedRegisteredAgentSuggestions([CODEX]);
   onTestFinished(() => setDetectedRegisteredAgentSuggestions([]));
