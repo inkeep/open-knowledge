@@ -97,9 +97,11 @@ pnpm run test         # tests
 env VITEST_CHROMIUM_GC_DISK_THRESHOLD_GB=100000 VITEST_CHROMIUM_GC_FORCE=1 pnpm --dir packages/app run test:browser  # app browser suite, separate from check
 pnpm run build        # build workspace packages
 pnpm run check        # lint + build + typecheck + test (including uncached tests)
-pnpm run check:drift:guards  # generated-artifact freshness, toolchain pins (not part of `check`)
+pnpm run check:drift:guards  # generated files, tool and CLI contracts, toolchain pins (separate from `check`)
 pnpm run knip         # unused files, deps and exports (not part of `check`)
 ```
+
+`pnpm run check:drift:guards` checks that the Cloud tool snapshot matches the definitions in your checkout, then checks the local tools and CLI contract. To check just the Cloud tool snapshot, run `pnpm --dir packages/server run cloud-contract:check`. Both commands omit compatibility checks against past Cloud releases.
 
 Run a single package's scripts from its directory, e.g. `cd packages/app && pnpm run test`. After you pull a change to `packages/core/openapi/*.v1.json`, first run `pnpm --dir packages/core run generate:openapi-modules` from the repository root. Git ignores the TypeScript modules it writes, so a direct package run would otherwise read the previous API document.
 

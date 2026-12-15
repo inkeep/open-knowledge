@@ -714,25 +714,114 @@ async function runCloudChecker(
   }
 }
 
-function writeToolSnapshotPreload(directory: string, snapshot: string): string {
+function writeToolSnapshotPreload(
+  directory: string,
+  snapshot: string | undefined,
+  ledger: 'empty' | 'missing' = 'empty',
+): string {
   const checkoutSnapshot = fileURLToPath(new URL('../cloud-tool-contract.json', import.meta.url));
+  const checkoutLedger = fileURLToPath(
+    new URL('../cloud-api-accepted-breaks.json', import.meta.url),
+  );
+  const checkoutApproval = fileURLToPath(
+    new URL('../cloud-greenfield-approval.json', import.meta.url),
+  );
   const fixtureSnapshot = join(directory, 'cloud-tool-contract.json');
+  const fixtureLedger = join(directory, 'cloud-api-accepted-breaks.json');
+  const fixtureApproval = join(directory, 'cloud-greenfield-approval.json');
   const preload = join(directory, 'tool-snapshot.mjs');
-  writeFileSync(fixtureSnapshot, snapshot);
+  if (snapshot !== undefined) writeFileSync(fixtureSnapshot, snapshot);
+  if (ledger === 'empty') writeFileSync(fixtureLedger, '{}');
   writeFileSync(
     preload,
     `import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 
-const { existsSync, readFileSync } = fs;
-const snapshotPath = (path) => path === ${JSON.stringify(checkoutSnapshot)} ? ${JSON.stringify(fixtureSnapshot)} : path;
-fs.existsSync = (path) => existsSync(snapshotPath(path));
-fs.readFileSync = (path, options) => readFileSync(snapshotPath(path), options);
+const { existsSync, readFileSync, writeFileSync } = fs;
+const paths = new Map([
+  [${JSON.stringify(checkoutSnapshot)}, ${JSON.stringify(fixtureSnapshot)}],
+  [${JSON.stringify(checkoutLedger)}, ${JSON.stringify(fixtureLedger)}],
+  [${JSON.stringify(checkoutApproval)}, ${JSON.stringify(fixtureApproval)}],
+]);
+const fixturePath = (path) => paths.get(path) ?? path;
+fs.existsSync = (path) => existsSync(fixturePath(path));
+fs.readFileSync = (path, options) => readFileSync(fixturePath(path), options);
+fs.writeFileSync = (path, ...args) => writeFileSync(fixturePath(path), ...args);
 syncBuiltinESMExports();
 `,
   );
   return preload;
 }
+
+describe('the Cloud tool snapshot without a waiver ledger', () => {
+  const run = async (context: TestContext, args: string[], snapshot: string | undefined) => {
+    const directory = mkdtempSync(join(tmpdir(), 'ok-contract-freshness-'));
+    context.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+    const preload = writeToolSnapshotPreload(directory, snapshot, 'missing');
+    const result = await runCloudChecker(
+      args,
+      {
+        PATH: directory,
+        OK_CLOUD_LANDING_BRANCH: 'main',
+        OK_CLOUD_RELEASE_REMOTE: join(directory, 'absent'),
+      },
+      context,
+      CHECK_SCRIPT,
+      preload,
+    );
+    const path = join(directory, 'cloud-tool-contract.json');
+    if (snapshot === undefined) expect(existsSync(path)).toBe(false);
+    else expect(readFileSync(path, 'utf8')).toBe(snapshot);
+    return result;
+  };
+
+  const fresh = () => serializeContract(buildCloudToolContract());
+
+  test('--check --freshness-only reports the omitted release check on a fresh snapshot', async (context) => {
+    const result = await run(context, ['--check', '--freshness-only'], fresh());
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe(
+      'Cloud tool snapshot freshness checked; Cloud release compatibility omitted (--freshness-only).\n',
+    );
+  });
+
+  test.for(['stale', 'missing'])(
+    '--check --freshness-only refuses a %s snapshot',
+    async (state, context) => {
+      const snapshot = state === 'stale' ? fresh().trimEnd() : undefined;
+      const result = await run(context, ['--check', '--freshness-only'], snapshot);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `cloud-tool-contract.json is ${state}. Run: pnpm --dir packages/server run cloud-contract:write`,
+      );
+    },
+  );
+
+  test('--check --freshness-only names the snapshot it could not parse instead of advising cloud-contract:write', async (context) => {
+    const result = await run(context, ['--check', '--freshness-only'], '{');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(
+      /^::error::cloud-tool-contract\.json is not valid JSON \(.+\)\.\n$/,
+    );
+    expect(result.stderr).not.toContain('cloud-contract:write');
+  });
+
+  test.for([
+    '--freshness-only',
+    '--check --freshness-only --base HEAD',
+    '--check --freshness-only --base=HEAD',
+    '--check --freshness-only --print',
+    '--check --freshness-only --print-floor',
+    '--check --freshness-only --print-fragment-format',
+    '--check --freshness-only --print-release-baseline',
+    '--check --freshness-only --print-served-release-baseline',
+  ])('rejects incompatible flags %s without writing', async (flags, context) => {
+    const result = await run(context, flags.split(' '), undefined);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('Usage: --check --freshness-only');
+  });
+});
 
 describe('the snapshot read at --base', () => {
   const check = (
@@ -791,7 +880,12 @@ describe('the snapshot read at --base', () => {
         }).stdout.trim();
       const blob = git(['hash-object', '-w', '--stdin'], 'not json\n');
       const tree = git(['mktree'], `100644 blob ${blob}\tcloud-tool-contract.json\n`);
-      return check(context, tree, { ...gitEnv, GIT_DIR: gitDir, OK_CLOUD_RELEASE_REMOTE: gitDir });
+      return check(
+        context,
+        tree,
+        { ...gitEnv, GIT_DIR: gitDir, OK_CLOUD_RELEASE_REMOTE: gitDir },
+        writeToolSnapshotPreload(join(gitDir, '..'), serializeContract(buildCloudToolContract())),
+      );
     });
     const [annotation, ...rest] = run.stderr.split('\n');
     expect(annotation).toMatch(/^::error::.*not valid JSON$/);
@@ -3660,6 +3754,7 @@ interface ScratchRepo {
 async function withScratchRepo<T>(
   releasedApi: string,
   use: (repo: ScratchRepo) => T | Promise<T>,
+  ledger: 'empty' | 'missing' = 'empty',
 ): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'ok-contract-landing-'));
   try {
@@ -3691,7 +3786,7 @@ async function withScratchRepo<T>(
     const tree = (...entries: string[]) => git(['mktree'], `${entries.join('\n')}\n`);
     const openapi = tree(`100644 blob ${blob(releasedApi)}\tpublic-api.v1.json`);
     const snapshot = serializeContract(buildCloudToolContract());
-    const snapshotPreload = writeToolSnapshotPreload(dir, snapshot);
+    const snapshotPreload = writeToolSnapshotPreload(dir, snapshot, ledger);
     const server = tree(`100644 blob ${blob(snapshot)}\tcloud-tool-contract.json`);
     const packages = tree(
       `040000 tree ${tree(`040000 tree ${openapi}\topenapi`)}\tcore`,
@@ -4385,6 +4480,37 @@ describe('the check where a change lands', () => {
         expect(run.stderr).toContain('Could not list the OpenKnowledge Cloud release tags');
         expect(run.stderr).not.toContain('OK_CLOUD_RELEASE_BASELINE_TAG');
       });
+    },
+  );
+
+  test.for(['empty', 'missing'] as const)(
+    'default --check on main with a readable baseline and %s waiver ledger',
+    async (ledger, context) => {
+      const api = readFileSync(
+        new URL('../../core/openapi/public-api.v1.json', import.meta.url),
+        'utf8',
+      );
+      const result = await withScratchRepo(
+        api,
+        (repo) => {
+          expect(
+            repo.git(['rev-parse', `${RELEASE_TAG}:packages/core/openapi/public-api.v1.json`]),
+          ).toBe(repo.git(['hash-object', '--stdin'], api));
+          return check(context, repo, {
+            ...pullRequestInto('main'),
+            OK_CLOUD_RELEASE_BASELINE_TAG: RELEASE_TAG,
+            OK_CLOUD_RELEASE_REMOTE: UNREACHABLE_REMOTE,
+          });
+        },
+        ledger,
+      );
+      if (ledger === 'empty') {
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toContain(`Breaks against ${RELEASE_TAG} are checked`);
+      } else {
+        expect(result.status).toBe(1);
+        expect(result.stderr).toMatch(/ENOENT: .*cloud-api-accepted-breaks\.json/);
+      }
     },
   );
 
