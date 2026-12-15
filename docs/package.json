@@ -6,18 +6,19 @@
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "scripts": {
-    "dev": "next dev --port 3010",
+    "dev": "pnpm run generate:code-pages && next dev --port 3010",
     "build": "next build",
     "prebuild": "pnpm run validate-link",
     "start": "next start --port 3010",
     "test": "vitest run src && pnpm run test:real-source",
     "test:real-source": "vitest run --config vitest.real-source.config.mts",
-    "typecheck": "next typegen && fumadocs-mdx && tsrs --noEmit -p tsconfig.typecheck.json",
-    "validate-link": "node --import tsx scripts/validate-link.ts",
+    "typecheck": "pnpm run generate:code-pages && next typegen && fumadocs-mdx && tsrs --noEmit -p tsconfig.typecheck.json",
+    "validate-link": "pnpm run generate:code-pages && node --import tsx scripts/validate-link.ts",
+    "generate:code-pages": "node --conditions=@inkeep/source --import tsx scripts/generate-code-pages.ts",
     "generate:og-wordmark": "node --import tsx scripts/generate-og-wordmark.ts",
     "generate:brand-assets": "node --import tsx scripts/generate-brand-assets.ts",
     "generate:component-docs": "node --import tsx scripts/generate-component-docs.ts",
-    "postinstall": "fumadocs-mdx"
+    "postinstall": "node --conditions=@inkeep/source --import tsx scripts/generate-code-pages.ts && fumadocs-mdx"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",

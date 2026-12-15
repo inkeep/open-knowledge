@@ -1,3 +1,4 @@
+import { flattenTree } from 'fumadocs-core/page-tree';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
@@ -50,6 +51,17 @@ describe('every page the real loader hands to the Markdown pipeline', () => {
     }
     expect(failures).toEqual([]);
   });
+});
+
+test.each([
+  ['errors', 'plan-limit'],
+  ['warnings', 'skill_copy_kept'],
+])('loads %s from the docs collection and lists it in the sidebar', async (slug, example) => {
+  const page = source.getPage([slug]);
+  assert(page);
+  expect(page.url).toBe(`/docs/${slug}`);
+  await expect(page.data.getText('raw')).resolves.toContain(`## ${example}`);
+  expect(flattenTree(source.pageTree.children).map((item) => item.url)).toContain(page.url);
 });
 
 test('temporary Cloud docs redirects never shadow a page the real loader serves', async () => {

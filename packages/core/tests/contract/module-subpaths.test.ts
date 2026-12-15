@@ -135,6 +135,7 @@ import * as publicApiImportRecordsSubpath from '@inkeep/openknowledge-core/publi
 import * as publicApiSchemasSubpath from '@inkeep/openknowledge-core/public-api/schemas';
 import * as publicApiSearchRefusedSubpath from '@inkeep/openknowledge-core/public-api/search-refused';
 import * as publicApiSessionHeadersSubpath from '@inkeep/openknowledge-core/public-api/session-headers';
+import * as publicApiWarningCodesSubpath from '@inkeep/openknowledge-core/public-api/warning-codes';
 import * as publicApiWorkspaceEntitlementStateSubpath from '@inkeep/openknowledge-core/public-api/workspace-entitlement-state';
 import * as publishCardSubpath from '@inkeep/openknowledge-core/publish-card';
 import * as recordingInputLogSubpath from '@inkeep/openknowledge-core/recording-input-log';
@@ -303,6 +304,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './public-api/import-records': publicApiImportRecordsSubpath,
   './public-api/errors/causes': publicApiErrorCausesSubpath,
   './public-api/errors/names': publicApiErrorNamesSubpath,
+  './public-api/warning-codes': publicApiWarningCodesSubpath,
   './public-api/document-access': publicApiDocumentAccessSubpath,
   './public-api/document-permissions': publicApiDocumentPermissionsSubpath,
   './public-api/brain-permissions': publicApiPermissionsSubpath,
@@ -505,6 +507,7 @@ describe('per-module core subpaths', () => {
         './public-api/import-records',
         './public-api/errors/causes',
         './public-api/errors/names',
+        './public-api/warning-codes',
         './public-api/document-permissions',
         './public-api/search-refused',
         './public-api/workspace-entitlement-state',

@@ -536,6 +536,12 @@ export type {
   SearchRefusedError,
 } from '@inkeep/openknowledge-core/public-api/search-refused';
 export type {
+  WARNING_CODE_MEANINGS,
+  WARNING_CODES,
+  WARNING_PAGES_URL,
+  WarningCode,
+} from '@inkeep/openknowledge-core/public-api/warning-codes';
+export type {
   RecordingInputLog,
   startRecordingInputLog,
 } from '@inkeep/openknowledge-core/recording-input-log';

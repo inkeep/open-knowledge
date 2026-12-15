@@ -40,6 +40,10 @@ export default defineConfig(async () => ({
   ],
   test: {
     ...okVitestBase.test,
+    globalSetup: [
+      ...okVitestBase.test.globalSetup,
+      fileURLToPath(new URL('./scripts/generate-code-pages.ts', import.meta.url)),
+    ],
     include: ['src/**/*.real-source.test.ts'],
     css: false,
     server: { deps: { inline: [/fumadocs-ui/] } },
