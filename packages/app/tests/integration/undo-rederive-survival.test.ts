@@ -1,3 +1,4 @@
+
 import { prependFrontmatter } from '@inkeep/openknowledge-core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';

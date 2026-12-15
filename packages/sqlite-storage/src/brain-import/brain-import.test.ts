@@ -418,6 +418,7 @@ test('a comment message whose thread the import never supplied is refused at its
     importInto(await freshDb(), randomUUID(), withoutSharedThread),
   ).rejects.toMatchObject({
     code: 'batch-rejected',
+    details: { recordIndex: 1 },
     message: 'This record names a record the import has not supplied',
   });
 });
@@ -448,6 +449,7 @@ test('an agent comment message whose thread the import never supplied is refused
 
   await expect(importInto(await freshDb(), randomUUID(), withoutThread)).rejects.toMatchObject({
     code: 'batch-rejected',
+    details: { recordIndex: 4 },
     message: 'This record names a record the import has not supplied',
   });
 });

@@ -126,6 +126,31 @@ describe('detected', () => {
 });
 
 describe('moveScope', () => {
+  test('a session name alone credits the move without starting an agent run', async () => {
+    const received: SkillScopeMove[] = [];
+    const api = buildApi({
+      moveScope: async (input) => {
+        received.push(input);
+        return { droppedLocations: [] };
+      },
+    });
+    const result = await post(
+      api,
+      '/v1/local/skills/move-scope',
+      { name: 'demo', fromScope: 'brain', toScope: 'global' },
+      { 'openknowledge-session-name': 'Move <bot>', 'openknowledge-connection-type': 'cli' },
+    );
+    expect(result.status).toBe(200);
+    expect(received).toEqual([
+      {
+        name: 'demo',
+        fromScope: 'project',
+        toScope: 'global',
+        requestWriter: { connectionType: 'cli', sessionId: null, sessionName: 'Move bot' },
+      },
+    ]);
+  });
+
   test('passes the agent named by the request headers and the request id to the move', async () => {
     const received: { input: SkillScopeMove; requestId: string | undefined }[] = [];
     const api = buildApi({

@@ -192,7 +192,7 @@ export async function documentHistoryById(
   return settledHistoryById(host, documentId);
 }
 
-async function settledHistoryById(
+export async function settledHistoryById(
   host: LocalFolderHost,
   documentId: string,
 ): Promise<DocumentHistory> {

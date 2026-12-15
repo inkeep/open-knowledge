@@ -1863,7 +1863,10 @@ describe('upload client', () => {
     expect(!refused.ok && isRetryableUploadFailure(refused)).toBe(false);
   });
 
-  test('reads a /v1 refusal while the brain is still opening as a brain-busy problem retried after the server delay', async () => {
+  test.each([
+    { delay: 'the response body', data: { retryAfterSeconds: 2 }, retryAfterMs: 2000 },
+    { delay: 'Retry-After alone', data: {}, retryAfterMs: 9000 },
+  ])('retries a brain-busy refusal after the delay from $delay', async ({ data, retryAfterMs }) => {
     const opening = seenBy(() =>
       Response.json(
         {
@@ -1874,7 +1877,7 @@ describe('upload client', () => {
             reason: 'unavailable',
             type: 'urn:openknowledge:error:brain-busy',
             committed: false,
-            retryAfterSeconds: 2,
+            ...data,
           },
         },
         { status: 503, headers: { 'retry-after': '9' } },
@@ -1889,7 +1892,7 @@ describe('upload client', () => {
         type: 'urn:openknowledge:error:brain-busy',
         title: 'The brain is still opening.',
       },
-      retryAfterMs: 2000,
+      retryAfterMs,
     });
     expect(!refused.ok && isRetryableUploadFailure(refused)).toBe(true);
   });

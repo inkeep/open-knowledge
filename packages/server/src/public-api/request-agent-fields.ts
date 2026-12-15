@@ -45,18 +45,17 @@ function requestAgentFields(
   };
 }
 
-export function withRequestAgent<Input extends object>(call: {
-  readonly input: Input;
-  readonly context: {
-    readonly request: Request;
-    readonly agentIdentity?: AgentIdentityHeaderValues;
-  };
-}): Input & RequestAgentFields {
-  if (refusesConnectionType((name) => call.context.request.headers.get(name)))
+interface RequestAgentContext {
+  readonly request: Request;
+  readonly agentIdentity?: AgentIdentityHeaderValues;
+}
+
+export function requestAgentForWrite(context: RequestAgentContext) {
+  if (refusesConnectionType((name) => context.request.headers.get(name)))
     throw new BrainOperationRefusal(400, 'urn:openknowledge:error:invalid-request', UNKNOWN_TYPE, {
       details: { detail: UNKNOWN_TYPE_DETAIL },
     });
-  const identity = call.context.agentIdentity ?? requestAgentIdentity(call.context.request);
+  const identity = context.agentIdentity ?? requestAgentIdentity(context.request);
   if (identity.kind === 'invalid') {
     const invalid = invalidAgentIdentity(identity.field);
     throw new BrainOperationRefusal(
@@ -68,7 +67,14 @@ export function withRequestAgent<Input extends object>(call: {
       },
     );
   }
-  return { ...call.input, ...requestAgentFields(identity) };
+  return { identity, fields: requestAgentFields(identity) };
+}
+
+export function withRequestAgent<Input extends object>(call: {
+  readonly input: Input;
+  readonly context: RequestAgentContext;
+}): Input & RequestAgentFields {
+  return { ...call.input, ...requestAgentForWrite(call.context).fields };
 }
 
 export function attributionHeaderRefusal(
