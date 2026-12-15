@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import { isUserIntentOrigin } from './autonomous-fragment-edit.ts';
+import { editsParagraphText } from './edits-paragraph-text';
 
 export const sourceDirtyPluginKey = new PluginKey('sourceDirty');
 
@@ -14,6 +15,7 @@ export const SourceDirtyObserver = Extension.create({
         key: sourceDirtyPluginKey,
         appendTransaction(transactions, oldState, newState) {
           if (!transactions.some((tr) => tr.docChanged && isUserIntentOrigin(tr))) return null;
+          if (transactions.length === 1 && editsParagraphText(transactions[0])) return null;
 
           const combinedMapping = new Mapping();
           for (const tr of transactions) {

@@ -266,11 +266,13 @@ interface MeasuredHeader {
 }
 
 function computeAndApplyFrozenHeaders(scrollEl: HTMLElement, editorDom: HTMLElement): boolean {
+  const tables = freezableTables(editorDom);
+  if (tables.length === 0) return false;
   const containerTop = scrollEl.getBoundingClientRect().top;
   const scrollportHeight = scrollEl.clientHeight;
   const measured: MeasuredHeader[] = [];
   let followsScrollEvents = false;
-  for (const { table, wrapper, headerRow: firstRow } of freezableTables(editorDom)) {
+  for (const { table, wrapper, headerRow: firstRow } of tables) {
     measured.push({
       firstRow,
       wrapper,

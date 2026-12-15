@@ -62,6 +62,13 @@ function editorFor(source: string): Editor {
   return editor;
 }
 
+test('an empty thread list needs no search through the document', () => {
+  const { doc } = editorFor('Text without open discussions').state;
+  const scans = vi.spyOn(doc, 'descendants');
+  expect(locateCommentThreadRanges(doc, [])).toEqual([]);
+  expect(scans).not.toHaveBeenCalled();
+});
+
 function countDocumentChanges(editor: Editor): () => number {
   let changes = 0;
   editor.on('transaction', ({ transaction }) => {
