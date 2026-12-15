@@ -71,8 +71,6 @@ test.each([
   'teams/plans-and-billing',
   'teams/share-a-page',
   'teams/workspaces-and-members',
-  'errors',
-  'warnings',
 ])('temporarily forwards the HTML and Markdown versions of %s', (slug) => {
   const htmlPath = slug === 'index' ? '' : slug;
   for (const suffix of pageSuffixes) {
@@ -84,6 +82,16 @@ test.each([
     });
   }
 });
+
+test.each(['errors', 'warnings'])(
+  'serves %s and its Markdown versions without redirects',
+  (slug) => {
+    for (const suffix of pageSuffixes) {
+      const source = `/docs/${slug}${suffix}`;
+      expect(bySource.has(source), source).toBe(false);
+    }
+  },
+);
 
 test.each([
   ['self-hosting/methods/npm', 'reference/cli'],

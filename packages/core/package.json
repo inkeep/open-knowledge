@@ -311,6 +311,12 @@
       "types": "./dist/public-api-errors-names.d.mts",
       "default": "./dist/public-api-errors-names.mjs"
     },
+    "./public-api/warning-codes": {
+      "@inkeep/source": "./src/public-api/warning-codes.ts",
+      "development": "./src/public-api/warning-codes.ts",
+      "types": "./dist/public-api-warning-codes.d.mts",
+      "default": "./dist/public-api-warning-codes.mjs"
+    },
     "./public-api/document-permissions": {
       "@inkeep/source": "./src/public-api/document-permissions.ts",
       "development": "./src/public-api/document-permissions.ts",

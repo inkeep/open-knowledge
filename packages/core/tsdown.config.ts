@@ -59,6 +59,7 @@ const entry = {
   'public-api-import-records': 'src/public-api/import-records.ts',
   'public-api-errors-causes': 'src/public-api/errors/causes/index.ts',
   'public-api-errors-names': 'src/public-api/errors/names.ts',
+  'public-api-warning-codes': 'src/public-api/warning-codes.ts',
   'public-api-document-permissions': 'src/public-api/document-permissions.ts',
   'public-api-brain-permissions': 'src/public-api/brain-permissions.ts',
   'public-api-authz-permissions': 'src/public-api/authz-permissions.ts',

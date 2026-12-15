@@ -31,8 +31,6 @@ const CLOUD_DOCS_BRIDGE_PAGES = [
   'teams/plans-and-billing',
   'teams/share-a-page',
   'teams/workspaces-and-members',
-  'errors',
-  'warnings',
 ] as const;
 
 function temporaryPageRedirects(source: string, destination: string, markdownBase = destination) {

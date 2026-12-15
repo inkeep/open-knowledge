@@ -8,6 +8,8 @@
     "cloud-cli",
     "configuration",
     "mcp",
+    "../errors",
+    "../warnings",
     "components",
     "what-openknowledge-writes",
     "local-host-upgrade",

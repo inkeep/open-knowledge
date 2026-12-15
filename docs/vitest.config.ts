@@ -8,6 +8,10 @@ export default defineConfig({
   ...okVitestBase,
   test: {
     ...okVitestBase.test,
+    globalSetup: [
+      ...okVitestBase.test.globalSetup,
+      fileURLToPath(new URL('./scripts/generate-code-pages.ts', import.meta.url)),
+    ],
     css: false,
     server: { deps: { inline: [/fumadocs-ui/] } },
     exclude: [...okVitestBase.test.exclude, '**/*.real-source.test.ts'],

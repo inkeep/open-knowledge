@@ -12,3 +12,7 @@
 .env.production
 .env.staging
 next-env.d.ts
+/content/errors.mdx
+/content/warnings.mdx
+/content/errors.mdx.*.tmp
+/content/warnings.mdx.*.tmp
