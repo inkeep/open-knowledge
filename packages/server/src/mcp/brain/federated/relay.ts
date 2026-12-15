@@ -332,17 +332,20 @@ function relayedFailure(
   voice: RelayVoice = CLOUD_VOICE,
 ): ToolError {
   const at = step === 'call' && failure.unsent === true ? 'unsent' : step;
+  const retry = retryAfterAdvice(failure.retryAfterSeconds);
   const error =
     failure.host !== undefined
       ? relayedOutcome(failure.host, at, read, HOST_MAY_HAVE_APPLIED.has(failure.host), {
           voice,
-          retry: retryAfterAdvice(failure.retryAfterSeconds),
+          retry,
         })
-      : relayedFacts(failure.api, at, read, {
-          voice,
-          retry: retryAfterAdvice(failure.retryAfterSeconds),
-        });
-  return at === 'unsent' ? notSent(error) : error;
+      : relayedFacts(failure.api, at, read, { voice, retry });
+  return withRateLimitDelay(at === 'unsent' ? notSent(error) : error, retry);
+}
+
+function withRateLimitDelay(error: ToolError, retry: RetryAdvice | undefined): ToolError {
+  if (error.code !== 'rate-limited' || retry?.kind !== 'after') return error;
+  return { ...error, data: { ...error.data, retryAfterSeconds: retry.seconds } };
 }
 
 function withMessage(
@@ -594,16 +597,17 @@ export function apiCallFailed(
           retry: declared === true && advice?.kind === 'lasting' ? undefined : advice,
         });
   const data = relayedData(failure);
+  const result = withReference(
+    {
+      ...relayed,
+      ...(declared === true ? { retryable: true } : {}),
+      ...(data === undefined ? {} : { data }),
+    },
+    publicApiErrorReference(error),
+  );
   return toolResult({
     error: keyedRetry(
-      withReference(
-        {
-          ...relayed,
-          ...(declared === true ? { retryable: true } : {}),
-          ...(data === undefined ? {} : { data }),
-        },
-        publicApiErrorReference(error),
-      ),
+      withRateLimitDelay(result, advice),
       read,
       publicApiCallMayHaveApplied(failure),
     ),

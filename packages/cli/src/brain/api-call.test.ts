@@ -166,11 +166,30 @@ test('direct registry search reports the remaining rate limit window', async ({ 
     body: {
       error: {
         code: 'rate-limited',
+        data: { type: 'urn:openknowledge:error:rate-limited', retryAfterSeconds: 37 },
         retryable: true,
         message: expect.stringMatching(/\b37 seconds\b/),
       },
     },
   });
+});
+
+test.for([
+  { header: '60', seconds: 60 },
+  { header: 'later', seconds: undefined },
+])('direct brain rate limit with Retry-After $header', async ({ header, seconds }, { signal }) => {
+  const response = Response.json(
+    { defined: false, code: 'TOO_MANY_REQUESTS', message: 'Too Many Requests' },
+    { status: 429, headers: { 'retry-after': header } },
+  );
+  const result = await directFailure(
+    'skills',
+    { kind: 'get_upstream', name: 'sample' },
+    response,
+    signal,
+  );
+  expect(result.body.error).toMatchObject({ code: 'rate-limited', retryable: true });
+  expect(result.body.error.data?.retryAfterSeconds).toBe(seconds);
 });
 
 test('direct skill reimport reports the wait while the brain is moving', async ({ signal }) => {
@@ -198,6 +217,7 @@ test('direct skill reimport reports the wait while the brain is moving', async (
       },
     },
   });
+  expect(result.body.error).not.toHaveProperty('data.retryAfterSeconds');
 });
 
 test.for([429, 502, 503])(

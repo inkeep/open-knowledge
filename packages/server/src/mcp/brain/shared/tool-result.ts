@@ -49,10 +49,12 @@ export function toolResult<T extends object & ToolResultPayload>(result: T) {
 
 export function forwardedToolFailure(
   tool: string,
-  error: Pick<ToolError, 'code' | 'message' | 'retryable'>,
+  error: Pick<ToolError, 'code' | 'message' | 'retryable' | 'data'>,
   appliedNothing: boolean,
 ) {
-  return toolResult({ error: tool === 'exec' ? { ...error, data: { appliedNothing } } : error });
+  return toolResult({
+    error: tool === 'exec' ? { ...error, data: { ...error.data, appliedNothing } } : error,
+  });
 }
 
 export function asSentence(text: string): string {

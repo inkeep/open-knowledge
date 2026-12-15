@@ -49,6 +49,16 @@ const GUARDED_PROCEDURES: ReadonlySet<string> = new Set(
   BRAIN_PUBLIC_API_ROUTES.map((route) => route.operationId),
 );
 
+const RATE_LIMITED_BRAIN_OPERATIONS: ReadonlySet<string> = new Set(
+  BRAIN_PUBLIC_API_ROUTES.filter((route) => route.family !== 'uploads').map(
+    (route) => route.operationId,
+  ),
+);
+
+export function usesBrainRequestLimit(operationId: string | undefined): boolean {
+  return operationId !== undefined && RATE_LIMITED_BRAIN_OPERATIONS.has(operationId);
+}
+
 const FOLDER_SYNC_PROCEDURES: ReadonlySet<string> = new Set(
   BRAIN_PUBLIC_API_ROUTES.filter((route) => route.family === 'folderSync').map(
     (route) => route.operationId,
@@ -220,6 +230,12 @@ export const GUARD_REFUSALS = {
     appliesTo: isBrainOperation,
     retryAfterSeconds: 1,
     marked: true,
+  },
+  'account-request-limit': {
+    code: 'TOO_MANY_REQUESTS',
+    hosts: CLOUD,
+    headers: RETRY_AFTER_HEADERS,
+    appliesTo: ({ operationId }) => usesBrainRequestLimit(operationId),
   },
   internal: {
     code: 'INTERNAL_SERVER_ERROR',

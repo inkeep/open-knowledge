@@ -85,12 +85,17 @@ export interface FederatedServeOptions {
   readonly deviceSettings?: FederatedDeviceSettings;
 }
 
+type BrainLookupResult = BrainResolution<FederatedBrain> | 'list' | undefined;
+
 export interface FederatedBrains {
-  list(options: { readonly fresh: boolean }): Promise<readonly FederatedBrain[]>;
+  list(options: {
+    readonly fresh: boolean;
+    readonly fallback?: 'after-lookup';
+  }): Promise<readonly FederatedBrain[]>;
   call(project: FederatedBrain, call: ForwardedToolCall): Promise<CallToolResult>;
   selectorError?(selector: string): ToolError | undefined;
-  findById?(id: string): Promise<BrainResolution<FederatedBrain> | undefined>;
-  qualified?(selector: string): Promise<BrainResolution<FederatedBrain> | undefined>;
+  findById?(id: string): Promise<BrainLookupResult>;
+  qualified?(selector: string): Promise<BrainLookupResult>;
   defaultProject?(): Promise<BrainResolution<FederatedBrain>>;
   current?(): Promise<FederatedBrain | undefined>;
   folderBound?(project: FederatedBrain): Promise<boolean>;

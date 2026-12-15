@@ -404,6 +404,11 @@ Guest Viewers use `read_asset` on the Cloud MCP endpoint with the Cloud brain ID
 
 ## Request limits
 
+Cloud can limit requests from the same account across sessions and brains, even if you send them one at a time.
+
+- If a POST to a brain's MCP endpoint returns HTTP `429` with `error.data.code` set to `rate-limited`, no tool ran. Wait for the delay in the `Retry-After` header before sending the request again.
+- If a tool returns `rate-limited`, wait for `error.data.retryAfterSeconds` seconds when present. If `exec` reaches its own limit before the command starts, it reports `appliedNothing: true` for that call. Other calls in the same request may have run.
+
 An MCP request may be at most 8 MiB. A request over the limit is refused whole before any tool runs, so nothing is written. A brain's MCP address answers it with HTTP 413 and a JSON-RPC error whose `error.data.code` is `request-too-large`. `openknowledge mcp` over stdio answers it with a JSON-RPC error whose `error.data.code` is `request-too-large` and keeps the session open.
 
 ## Control characters and requested repairs

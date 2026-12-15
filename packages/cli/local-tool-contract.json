@@ -25869,6 +25869,11 @@
                     "properties": {
                       "appliedNothing": {
                         "type": "boolean"
+                      },
+                      "retryAfterSeconds": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "propertyNames": {
@@ -26323,6 +26328,11 @@
                 "properties": {
                   "appliedNothing": {
                     "type": "boolean"
+                  },
+                  "retryAfterSeconds": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
                   }
                 },
                 "propertyNames": {
@@ -74052,7 +74062,7 @@
     "mcp brains": "0f03b5a64ab75637",
     "mcp bug_report": "232cc2782ca24523",
     "mcp comments": "9cd4fde53f631e95",
-    "mcp exec": "efbb8d5583db1700",
+    "mcp exec": "c5aa6ba87f006bd9",
     "mcp invitations": "8ee74e026e29780c",
     "mcp links": "4fe0befd8a93cb0e",
     "mcp members": "2b17f3f1f3c4589a",
@@ -74210,7 +74220,7 @@
     },
     "cli exec": {
       "input": "7b535f11133b0aa9",
-      "output": "efa71d07d5184b29"
+      "output": "e12129e173896fab"
     },
     "cli invitations": {
       "input": "56f630838df25180",

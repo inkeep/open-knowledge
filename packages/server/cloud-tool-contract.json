@@ -16387,6 +16387,11 @@
                     "properties": {
                       "appliedNothing": {
                         "type": "boolean"
+                      },
+                      "retryAfterSeconds": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
                       }
                     },
                     "propertyNames": {
@@ -16841,6 +16846,11 @@
                 "properties": {
                   "appliedNothing": {
                     "type": "boolean"
+                  },
+                  "retryAfterSeconds": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
                   }
                 },
                 "propertyNames": {

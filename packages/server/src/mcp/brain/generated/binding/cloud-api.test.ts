@@ -1101,7 +1101,10 @@ describe('federated API tools', () => {
     });
     const client = await connect({
       ...hosted.projects,
-      list: async () => [{ id: wine.name, scope: 'acme', name: 'stale' }, wine],
+      list: async ({ fallback }) => {
+        expect(fallback).toBe('after-lookup');
+        return [{ id: wine.name, scope: 'acme', name: 'stale' }, wine];
+      },
     });
     const result = await client.callTool({
       name: 'brains',

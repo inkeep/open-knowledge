@@ -16,8 +16,10 @@ import {
 } from './presence.ts';
 import type { ToolRequestExtra } from './result.ts';
 import { requestClientInfo } from './run.ts';
+import type { ToolError } from './schemas.ts';
 
 export interface BrainExecDeps {
+  readonly execRequestRefusal?: () => Promise<ToolError | undefined>;
   readonly exec: ExecCallDeps;
   readonly caller: (extra: ToolRequestExtra | undefined) => BrainCaller;
   readonly clientName?: (extra: ToolRequestExtra | undefined) => string | undefined;

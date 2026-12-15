@@ -797,6 +797,50 @@ test('a client-outdated refusal names the update advice of the app that forwarde
   }
 });
 
+test('a brain rate limit relays the wait for both exec and read-only tools', async () => {
+  const refusal = () =>
+    mcpTransportError(429, 'rate-limited', 'Request rate limit reached', {
+      retryable: true,
+      retryAfterSeconds: 60,
+    });
+  const expected = { code: 'rate-limited', retryable: true };
+  expect(errorOf(await project(refusal()))).toMatchObject({
+    ...expected,
+    data: { appliedNothing: true, retryAfterSeconds: 60 },
+  });
+  expect(errorOf(await project(refusal(), search))).toMatchObject({
+    ...expected,
+    data: { retryAfterSeconds: 60 },
+  });
+});
+
+test('a busy brain keeps its own refusal when it also returns HTTP 429', async () => {
+  const refusal = mcpTransportError(429, 'brain-busy', 'The brain is busy. Retry shortly.', {
+    retryable: true,
+    retryAfterSeconds: 2,
+  });
+  const error = errorOf(await project(refusal));
+  expect(error).toMatchObject({
+    code: 'brain-busy',
+    retryable: true,
+    data: { appliedNothing: true },
+  });
+  expect(error).not.toHaveProperty('data.retryAfterSeconds');
+});
+
+test('a malformed Retry-After does not invent a wait or lose proof that exec did not run', async () => {
+  const refusal = mcpTransportError(429, 'rate-limited', 'Request rate limit reached', {
+    retryable: true,
+    headers: { 'retry-after': 'later' },
+  });
+  expect(errorOf(await project(refusal))).toEqual({
+    code: 'rate-limited',
+    message: 'Request rate limit reached',
+    retryable: true,
+    data: { appliedNothing: true },
+  });
+});
+
 test('with bounded errors, a gateway refusal keeps its own message and a brain failure stays bounded', async () => {
   const bounded = (response: Response) =>
     forwardToolCall(

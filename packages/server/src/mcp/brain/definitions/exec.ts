@@ -3,7 +3,7 @@ import {
   BrokenLinkSuppressionSchema,
 } from '@inkeep/openknowledge-core/brain-tool-schemas';
 import { OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
-import { warningsField } from '@inkeep/openknowledge-core/public-api';
+import { BrainRequestRefusalSchema, warningsField } from '@inkeep/openknowledge-core/public-api';
 import { DOCUMENT_VERSION_RE } from '@inkeep/openknowledge-core/schemas/api';
 import { z } from 'zod';
 import { execReceiptOutput, portableInput } from '../shared/open-output.ts';
@@ -249,6 +249,7 @@ const outputShape = {
     .extend({
       data: z
         .looseObject({
+          retryAfterSeconds: BrainRequestRefusalSchema.shape.retryAfterSeconds,
           appliedNothing: z
             .boolean()
             .optional()

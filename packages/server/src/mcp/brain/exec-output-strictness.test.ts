@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { refusingExecCommit } from '../../bash/commit-staged.test-helper.ts';
 import { memoryStore } from '../../bash/crdt-fs.test-helper.ts';
-import { clientValidator } from '../strict-client.test-helper.ts';
+import { clientValidator, jsonSchemaValidator } from '../strict-client.test-helper.ts';
+import { execToolConfig } from './definitions/exec.ts';
 import { registeredExec } from './exec-tool.test-helper.ts';
+import { advertisedOutputJsonSchema } from './shared/open-output.ts';
 
 describe('a strict MCP client and exec reports about assets', () => {
   test('accepts a report whose entries are marked as assets', async () => {
@@ -175,6 +177,19 @@ describe('exec names the files a command could not read', () => {
     });
     expect(clientValidator(exec.outputSchema)(result.structuredContent).valid).toBe(true);
   });
+});
+
+test('exec advertises an optional retry delay in whole seconds', () => {
+  const validate = jsonSchemaValidator(advertisedOutputJsonSchema(execToolConfig.outputSchema));
+  const error = { code: 'rate-limited', message: 'Request rate limit reached', retryable: true };
+  expect(validate({ error }).valid).toBe(true);
+  const refusal = (retryAfterSeconds: unknown) => ({
+    error: { ...error, data: { appliedNothing: true, retryAfterSeconds } },
+  });
+  expect(validate(refusal(60)).valid).toBe(true);
+  expect(validate(refusal('60')).valid).toBe(false);
+  expect(validate(refusal(-1)).valid).toBe(false);
+  expect(validate(refusal(1.5)).valid).toBe(false);
 });
 
 describe('a strict MCP client and refusals from the store at commit', () => {

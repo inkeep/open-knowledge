@@ -209,6 +209,7 @@ export type BrainMcpIdentity = (
     }
 ) &
   AgentRunIdentity & {
+    readonly execRequestRefusal?: import('./server.ts').BrainMcpServeOptions['execRequestRefusal'];
     readonly project?: BrainNameSource;
     readonly brainUrl?: () => Promise<string | undefined>;
     readonly onTool?: (tool: string) => void;
@@ -544,6 +545,7 @@ export function createBrainMcpServicesHandler(
     return withBrainActionScope(permissions, () =>
       serveMcp(request, body, {
         exec,
+        execRequestRefusal: identity.execRequestRefusal,
         caller,
         writerClient: {
           trustsRun: !sharedSignIn,
