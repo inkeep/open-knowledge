@@ -1,6 +1,13 @@
-import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
-import { describeNativeFailure, requireNativeConfigModule } from './load-native-config.ts';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { assert, describe, expect, onTestFinished, test } from 'vitest';
+import {
+  describeNativeFailure,
+  MissingNativeBindingError,
+  requireNativeConfigModule,
+} from './load-native-config.ts';
 
 function withCapturedStderr(fn: () => void): string {
   const original = process.stderr.write.bind(process.stderr);
@@ -157,4 +164,105 @@ describe('describeNativeFailure', () => {
       'load failed: object keys=[code]',
     );
   });
+});
+
+function loadBundle(files: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), 'ok-native-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const native = join(root, 'dist', 'native');
+  mkdirSync(native, { recursive: true });
+  writeFileSync(join(native, 'package.json'), '{"type":"commonjs"}');
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(native, name), content);
+  const moduleUrl = pathToFileURL(join(root, 'dist', 'cli.mjs')).href;
+  const failures: unknown[] = [];
+  const workspace = join(root, 'node_modules', '@inkeep', 'openknowledge-native-config');
+  mkdirSync(workspace, { recursive: true });
+  writeFileSync(join(workspace, 'index.js'), 'module.exports = { source: "workspace" }');
+  expect(requireNativeConfigModule({ moduleUrl }, (_, error) => failures.push(error))).toEqual(
+    SENTINEL_WORKSPACE,
+  );
+  return failures;
+}
+
+const GNU_ONLY_LOADER = `const loadErrors = []
+  try { require('./native-config.linux-x64-musl.node') } catch (e) { loadErrors.push(e) }
+  try { require('@inkeep/openknowledge-native-config-linux-x64-musl') } catch (e) { loadErrors.push(e) }
+  const error = new Error('Cannot find native binding.')
+  error.cause = loadErrors.reduce((err, cur) => { cur.cause = err; return cur })
+  throw error`;
+
+test('a GNU-only bundle identifies the missing musl binding and how to recover', () => {
+  const failures = loadBundle({
+    'native-config.linux-x64-gnu.node': '',
+    'index.js': GNU_ONLY_LOADER,
+  });
+  expect(failures).toHaveLength(1);
+  const [failure] = failures;
+  assert.instanceOf(failure, Error);
+  expect(failure.message).toContain('native-config.linux-x64-musl.node');
+  expect(failure.message).toContain('native-config.linux-x64-gnu.node');
+  expect(failure.message).toMatch(/local.*build/i);
+  expect(failure.message).toContain('@inkeep/openknowledge');
+  expect(failure.message).toMatch(/reinstall/i);
+  expect(failure.message).not.toMatch(/Require stack|\n/);
+});
+
+test('a corrupt binding retains the native load error even after a missing universal probe', () => {
+  const failures = loadBundle({
+    'native-config.darwin-arm64.node': 'corrupt',
+    'index.js': `try { require('./native-config.darwin-universal.node') }
+      catch (universal) {
+        try { require('./native-config.darwin-arm64.node') }
+        catch (error) { error.cause = universal; throw error }
+      }`,
+  });
+  expect(failures).toMatchObject([{ code: 'ERR_DLOPEN_FAILED' }]);
+});
+
+test('a missing loader stays silent even with a bundled binary', () => {
+  expect(loadBundle({ 'native-config.linux-x64-gnu.node': '' })).toEqual([]);
+});
+
+function failedLoads(folders: {
+  bundle?: Record<string, string>;
+  workspace: Record<string, string>;
+}): unknown[] {
+  const root = mkdtempSync(join(tmpdir(), 'ok-native-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const seeded: [string, Record<string, string> | undefined][] = [
+    [join(root, 'dist', 'native'), folders.bundle],
+    [join(root, 'node_modules', '@inkeep', 'openknowledge-native-config'), folders.workspace],
+  ];
+  for (const [dir, files] of seeded) {
+    if (files === undefined) continue;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), '{"type":"commonjs"}');
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
+  }
+  const moduleUrl = pathToFileURL(join(root, 'dist', 'cli.mjs')).href;
+  const failures: unknown[] = [];
+  expect(requireNativeConfigModule({ moduleUrl }, (_, error) => failures.push(error))).toBeNull();
+  return failures;
+}
+
+const GNU_ONLY_FOLDER = {
+  'native-config.linux-x64-gnu.node': '',
+  'index.js': GNU_ONLY_LOADER,
+};
+
+function expectMissingMuslBinding(failures: unknown[], count: number): void {
+  expect(failures).toHaveLength(count);
+  for (const failure of failures) {
+    assert.instanceOf(failure, MissingNativeBindingError);
+    expect(failure.message).toContain('native-config.linux-x64-musl.node');
+    expect(failure.message).toContain('native-config.linux-x64-gnu.node');
+  }
+}
+
+test('a checkout whose workspace loader also lacks the musl binding still names it', () => {
+  expectMissingMuslBinding(failedLoads({ bundle: GNU_ONLY_FOLDER, workspace: GNU_ONLY_FOLDER }), 2);
+});
+
+test('without a bundled loader, a workspace loader missing the musl binding names it', () => {
+  expectMissingMuslBinding(failedLoads({ workspace: GNU_ONLY_FOLDER }), 1);
 });

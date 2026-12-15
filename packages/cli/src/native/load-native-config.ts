@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,15 +18,20 @@ export function describeValue(value: unknown): string {
   return `${typeof value} keys=[${Object.keys(value).join(',')}]`;
 }
 
-export function describeNativeFailure(context: string, err: unknown): string {
-  const messages: string[] = [];
+function nativeErrorChain(err: unknown): Error[] {
+  const causes: Error[] = [];
   const seen = new WeakSet<object>();
   let current: unknown = err;
   while (current instanceof Error && !seen.has(current)) {
     seen.add(current);
-    messages.push(current.message);
+    causes.push(current);
     current = current.cause;
   }
+  return causes;
+}
+
+export function describeNativeFailure(context: string, err: unknown): string {
+  const messages = nativeErrorChain(err).map((error) => error.message);
   if (messages.length === 0) return `${context}: ${describeValue(err)}`;
   return `${context}: ${messages.reverse().slice(0, MAX_CAUSE_DEPTH).join(' -> ')}`;
 }
@@ -36,6 +42,38 @@ export function debugNativeLoadFailure(context: string, err: unknown): void {
 }
 
 const BUNDLED_LOADER_SUBPATH = ['..', 'dist', 'native', 'index.js'];
+
+export class MissingNativeBindingError extends Error {
+  constructor(binding: string, bundled: string[], cause: Error) {
+    super(
+      `Missing ${binding}. Bundled bindings: ${bundled.join(', ') || 'none'}. ` +
+        'For a single-target local build, rebuild for this target or install @inkeep/openknowledge from npm with prebuilt bindings. ' +
+        'If your npm installation is incomplete, reinstall it.',
+      { cause },
+    );
+  }
+}
+
+function classifyLoadFailure(err: unknown, loader: () => string): unknown {
+  if (!(err instanceof Error)) return err;
+  for (const cause of nativeErrorChain(err)) {
+    if (!isModuleNotFound(cause)) continue;
+    const binding = /^Cannot find module '\.\/(native-config\.[a-z0-9-]+\.node)'(?:\n|$)/.exec(
+      cause.message,
+    )?.[1];
+    if (!binding || binding === 'native-config.darwin-universal.node') continue;
+    let bundled: string[];
+    try {
+      bundled = readdirSync(dirname(loader()))
+        .filter((name) => /^native-config\.[a-z0-9-]+\.node$/.test(name))
+        .sort();
+    } catch {
+      return err;
+    }
+    return bundled.includes(binding) ? err : new MissingNativeBindingError(binding, bundled, err);
+  }
+  return err;
+}
 
 export interface NativeConfigResolver {
   requireModule: (id: string) => unknown;
@@ -49,17 +87,21 @@ export function requireNativeConfigModule(
   const moduleUrl = resolver.moduleUrl ?? import.meta.url;
   const requireModule = resolver.requireModule ?? createRequire(moduleUrl);
 
+  const loader = join(dirname(fileURLToPath(moduleUrl)), ...BUNDLED_LOADER_SUBPATH);
   try {
-    const here = dirname(fileURLToPath(moduleUrl));
-    return requireModule(join(here, ...BUNDLED_LOADER_SUBPATH));
+    return requireModule(loader);
   } catch (err) {
-    if (!isModuleNotFound(err)) onLoadFailure('bundled loader failed to load', err);
+    const failure = classifyLoadFailure(err, () => loader);
+    if (!isModuleNotFound(failure)) onLoadFailure('bundled loader failed to load', failure);
   }
 
   try {
     return requireModule(NATIVE_CONFIG_PACKAGE);
   } catch (err) {
-    if (!isModuleNotFound(err)) onLoadFailure('workspace addon failed to load', err);
+    const failure = classifyLoadFailure(err, () =>
+      createRequire(moduleUrl).resolve(NATIVE_CONFIG_PACKAGE),
+    );
+    if (!isModuleNotFound(failure)) onLoadFailure('workspace addon failed to load', failure);
     return null;
   }
 }
