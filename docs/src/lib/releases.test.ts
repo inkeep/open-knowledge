@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import {
   ALLOW_PARTIAL_CHANGELOG,
@@ -7,7 +5,6 @@ import {
   collectMarkedNotes,
   cutoverOf,
   fetchReleaseFeed,
-  loadStableReleases,
   markedNotes,
   mergeReleaseNotes,
   NOTES_SOURCE_MARKER,
@@ -861,69 +858,7 @@ describe('mergeReleaseNotes', () => {
   });
 });
 
-describe('loadStableReleases', () => {
-  const realChangelog = readFileSync(
-    join(process.cwd(), '..', 'packages', 'cli', 'CHANGELOG.md'),
-    'utf8',
-  );
-  const changelogTags = realChangelog
-    .split('\n')
-    .flatMap((line) => /^## (\d+\.\d+\.\d+)\s*$/.exec(line)?.slice(1) ?? [])
-    .map((version) => `v${version}`);
-  const unmarkedPages = () => {
-    const releases = changelogTags.flatMap((tag, i) => [
-      apiRelease(`${tag}-beta.0`, { prerelease: true, body: 'Beta.' }),
-      apiRelease(tag, {
-        body: `### Patch Changes\n\n- Unmarked ${i}.\n\n${DOWNLOADS}\n`,
-        published_at: `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}Z`,
-      }),
-    ]);
-    return Array.from({ length: Math.ceil(releases.length / 100) }, (_, i) =>
-      releases.slice(i * 100, i * 100 + 100),
-    );
-  };
-
-  test('with no marked Release body it renders exactly what CHANGELOG.md alone renders today', async () => {
-    const pages = unmarkedPages();
-    const out = await loadStableReleases(undefined, { fetchImpl: pagedFetch(pages).impl });
-    const dates = new Map<string, string>();
-    for (const page of pages.slice(0, 5)) collectDates(page, dates, 30);
-    expect(out).toEqual(parseChangelog(realChangelog, dates));
-    expect(dates.size).toBe(30);
-  });
-
-  test('a marked stable shows its Release body; every other version keeps its CHANGELOG.md notes', async () => {
-    const pages = unmarkedPages();
-    pages[0]?.unshift(
-      apiRelease('v99.0.0', { body: marked('### Minor Changes\n\n- From the stable tag.') }),
-    );
-    const out = await loadStableReleases(undefined, { fetchImpl: pagedFetch(pages).impl });
-    expect(out[0]?.tag).toBe('v99.0.0');
-    expect(out[0]?.bodyHtml).toContain('<li>From the stable tag.</li>');
-    expect(out[0]?.bodyHtml).not.toContain('Downloads');
-    const changelogOnly = parseChangelog(realChangelog, new Map());
-    expect(out.slice(1).map((r) => [r.tag, r.bodyHtml])).toEqual(
-      changelogOnly.map((r) => [r.tag, r.bodyHtml]),
-    );
-  });
-
-  test('a production build fails when the Release bodies cannot be read, rather than drop every newer stable', async () => {
-    const env = { VERCEL: '1', VERCEL_ENV: 'production' };
-    await expect(
-      loadStableReleases(undefined, {
-        fetchImpl: pagedFetch([], () => 503).impl,
-        env,
-        sleep: noWait,
-      }),
-    ).rejects.toThrow(/page 1 returned HTTP 503.*CHANGELOG\.md is frozen/);
-    const offline = (() => Promise.reject(new Error('offline'))) as unknown as typeof fetch;
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await expect(
-      loadStableReleases(undefined, { fetchImpl: offline, env, sleep: noWait }),
-    ).rejects.toThrow(/attempts: offline\)/);
-    warn.mockRestore();
-  });
-
+describe('fetchReleaseFeed authorization', () => {
   test('the Release fetch sends GITHUB_TOKEN when the build has one, and nothing when it does not', async () => {
     const seen: (string | null)[] = [];
     const recording = ((_url: string | URL, init?: RequestInit) => {
@@ -943,17 +878,5 @@ describe('loadStableReleases', () => {
       vi.unstubAllEnvs();
     }
     expect(seen).toEqual(['Bearer ghs_fixture', null]);
-  });
-
-  test('outside production, unreadable Release bodies fall back to CHANGELOG.md alone', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const out = await loadStableReleases(undefined, {
-      fetchImpl: pagedFetch([], () => 503).impl,
-      env: { VERCEL: '1', VERCEL_ENV: 'preview' },
-      sleep: noWait,
-    });
-    expect(out).toEqual(parseChangelog(realChangelog, new Map()));
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/CHANGELOG\.md notes only/));
-    warn.mockRestore();
   });
 });

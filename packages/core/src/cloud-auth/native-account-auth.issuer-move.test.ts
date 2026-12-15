@@ -6,7 +6,7 @@ import { createNativeAccountAuth } from './native-account-auth.ts';
 import { acceptEveryOrigin } from './trusted-origin.ts';
 
 const ORIGIN = 'https://app.openknowledge.com';
-const OLD_ISSUER = 'https://ok-cloud-control-plane.preview.inkeep.com/auth';
+const OLD_ISSUER = 'https://control.inkeep.com/auth';
 const NEW_ISSUER = `${ORIGIN}/auth`;
 const UNTRUSTED_ISSUER = 'https://issuer.example.net/auth';
 const ISSUERS = [OLD_ISSUER, NEW_ISSUER, UNTRUSTED_ISSUER];
@@ -126,7 +126,7 @@ function movingIssuer() {
 }
 
 const INVALID_GRANT = { status: 400, error: 'invalid_grant' };
-const OLD_RESOURCE = 'https://ok-cloud-control-plane.preview.inkeep.com/v1';
+const OLD_RESOURCE = 'https://control.inkeep.com/v1';
 
 async function signedInAtOldIssuer() {
   const h = movingIssuer();

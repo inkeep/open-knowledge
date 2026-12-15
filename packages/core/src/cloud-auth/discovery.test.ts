@@ -258,7 +258,7 @@ describe('isTrustedIssuer', () => {
     expect(isTrustedIssuer('https://app.openknowledge.com/auth', env)).toBe(true);
   });
   it('trusts the Inkeep host family', () => {
-    expect(isTrustedIssuer('https://cp.preview.inkeep.com/auth')).toBe(true);
+    expect(isTrustedIssuer('https://auth.region.inkeep.com/auth')).toBe(true);
     expect(isTrustedIssuer('https://control.inkeep.com/auth')).toBe(true);
     expect(isTrustedIssuer('https://inkeep.com/auth')).toBe(true);
   });
@@ -278,7 +278,7 @@ describe('isTrustedIssuer', () => {
 });
 
 describe('fetchIssuerMetadata', () => {
-  const issuer = 'https://cp.preview.inkeep.com/auth';
+  const issuer = 'https://control.inkeep.com/auth';
 
   it('reads the endpoints it needs', async () => {
     const metadata = await fetchIssuerMetadata(issuer, {
@@ -391,7 +391,7 @@ describe('fetchIssuerMetadata', () => {
           Promise.resolve(
             jsonResponse(
               openidDocument(issuer, {
-                token_endpoint: 'http://cp.preview.inkeep.com/oauth2/token',
+                token_endpoint: 'http://control.inkeep.com/oauth2/token',
               }),
             ),
           ),

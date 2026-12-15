@@ -213,8 +213,7 @@ describe('the settings kit in the default theme', () => {
   test('light: the text field and select trigger border, the unchecked switch track and the unchecked card option border stand 3:1 apart from the page', {
     tags: ['known-bug'],
     meta: {
-      issue:
-        'https://linear.app/inkeep/issue/PRD-10320/focus-ring-and-control-boundaries-below-31-in-oks-default-themes',
+      issue: 'https://linear.app/inkeep/issue/PRD-10320',
       owner: 'get-main-green',
       until: '2027-01-26',
     },
@@ -228,8 +227,7 @@ describe('the settings kit in the default theme', () => {
   test('dark: the text field and select trigger border, the unchecked switch track and the unchecked card option border stand 3:1 apart from the page', {
     tags: ['known-bug'],
     meta: {
-      issue:
-        'https://linear.app/inkeep/issue/PRD-10320/focus-ring-and-control-boundaries-below-31-in-oks-default-themes',
+      issue: 'https://linear.app/inkeep/issue/PRD-10320',
       owner: 'get-main-green',
       until: '2027-01-26',
     },

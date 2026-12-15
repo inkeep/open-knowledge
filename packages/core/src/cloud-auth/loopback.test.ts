@@ -14,7 +14,7 @@ function issuerOptions(issParameterSupported = false) {
   return { issuer: ISSUER, issParameterSupported };
 }
 
-const ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://cp.example.com/auth';
 const OTHER_ISSUER = 'https://attacker.example.com/auth';
 
 describe('startLoopbackListener issuer validation', () => {
@@ -32,7 +32,7 @@ describe('startLoopbackListener issuer validation', () => {
   });
 
   it('completes when a slash-terminated issuer discovered from metadata returns its own iss', async () => {
-    const declared = 'https://cp.preview.inkeep.com/auth/';
+    const declared = 'https://cp.example.com/auth/';
     const discovery = await discoverIssuer('https://worker.example.com/projects/p1', {
       env: { OK_CLOUD_ISSUER: declared },
       fetchImpl: () =>

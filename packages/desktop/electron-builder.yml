@@ -265,8 +265,6 @@ mac:
   #     that's the same in both x64 and arm64 builds and not covered by the
   #     x64ArchFiles rule: "undefined"
   #
-  # Failed run: 25479422451 on inkeep/open-knowledge-legacy.
-  #
   # Restore Universal once the arch-filter rule is in place — the proper
   # fix is either (a) an `x64ArchFiles` glob that names the keyring module
   # path so Universal's merger picks one slice deterministically, or (b)

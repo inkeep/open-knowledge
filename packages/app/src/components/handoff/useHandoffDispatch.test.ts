@@ -16,8 +16,8 @@ import type {
 function sampleInput(overrides: Partial<HandoffDispatchInput> = {}): HandoffDispatchInput {
   return {
     docContext: { relativePath: 'specs/foo/SPEC.md' },
-    projectDir: '/Users/andrew/Documents/code/open-knowledge',
-    docPath: '/Users/andrew/Documents/code/open-knowledge/specs/foo/SPEC.md',
+    projectDir: '/Users/tester/Documents/code/open-knowledge',
+    docPath: '/Users/tester/Documents/code/open-knowledge/specs/foo/SPEC.md',
     ...overrides,
   };
 }
@@ -481,12 +481,12 @@ describe('buildHandoffInput — shared surface helper (US-011)', () => {
     const { buildHandoffInput } = await import('./useHandoffDispatch');
     const input = buildHandoffInput({
       docName: 'specs/foo/SPEC',
-      workspace: { contentDir: '/Users/andrew/repo', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/tester/repo', pathSeparator: '/' },
     });
     expect(input).toEqual({
       docContext: { relativePath: 'specs/foo/SPEC.md' },
-      projectDir: '/Users/andrew/repo',
-      docPath: '/Users/andrew/repo/specs/foo/SPEC.md',
+      projectDir: '/Users/tester/repo',
+      docPath: '/Users/tester/repo/specs/foo/SPEC.md',
     });
   });
 
@@ -494,12 +494,12 @@ describe('buildHandoffInput — shared surface helper (US-011)', () => {
     const { buildHandoffInput } = await import('./useHandoffDispatch');
     const input = buildHandoffInput({
       docName: 'specs/foo/SPEC.mdx',
-      workspace: { contentDir: '/Users/andrew/repo', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/tester/repo', pathSeparator: '/' },
     });
     expect(input).toEqual({
       docContext: { relativePath: 'specs/foo/SPEC.mdx' },
-      projectDir: '/Users/andrew/repo',
-      docPath: '/Users/andrew/repo/specs/foo/SPEC.mdx',
+      projectDir: '/Users/tester/repo',
+      docPath: '/Users/tester/repo/specs/foo/SPEC.mdx',
     });
   });
 
@@ -1101,7 +1101,7 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
     const { buildSelectionHandoffInput } = await import('./useHandoffDispatch');
     const input = buildSelectionHandoffInput({
       docName: 'specs/foo/SPEC',
-      workspace: { contentDir: '/Users/andrew/repo', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/tester/repo', pathSeparator: '/' },
       instruction: 'rewrite this passage',
       selectionMarkdown: 'The selected passage.',
     });
@@ -1112,8 +1112,8 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
         instruction: 'rewrite this passage',
         selectionMarkdown: 'The selected passage.',
       },
-      projectDir: '/Users/andrew/repo',
-      docPath: '/Users/andrew/repo/specs/foo/SPEC.md',
+      projectDir: '/Users/tester/repo',
+      docPath: '/Users/tester/repo/specs/foo/SPEC.md',
     });
   });
 
@@ -1508,7 +1508,7 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
     const { buildAskHandoffInput } = await import('./useHandoffDispatch');
     const input = buildAskHandoffInput({
       docName: 'specs/foo/SPEC',
-      workspace: { contentDir: '/Users/andrew/repo', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/tester/repo', pathSeparator: '/' },
       instruction: 'condense this doc',
     });
     expect(input).toEqual({
@@ -1517,8 +1517,8 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
         relativePath: 'specs/foo/SPEC.md',
         instruction: 'condense this doc',
       },
-      projectDir: '/Users/andrew/repo',
-      docPath: '/Users/andrew/repo/specs/foo/SPEC.md',
+      projectDir: '/Users/tester/repo',
+      docPath: '/Users/tester/repo/specs/foo/SPEC.md',
     });
   });
 

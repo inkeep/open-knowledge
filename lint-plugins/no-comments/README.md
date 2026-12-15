@@ -6,7 +6,10 @@ the commit message, the PR body, `AGENTS.md`, a spec, or a `README`.
 
 This directory is the single source of truth for that rule. Its plain-ESM matcher and comment
 predicate require no installed packages, so every consumer runs the *same* predicate. Whole-tree
-discovery additionally requires the `git` executable on `PATH` to apply ignore rules:
+discovery additionally requires the `git` executable on `PATH` to apply ignore rules.
+
+In a standalone checkout, run `pnpm run lint` for the oxlint rule. The sweep, codemod and
+write-time hook are available only in workspaces that include those tools.
 
 | Consumer | Lane | Why it exists |
 |---|---|---|
@@ -52,7 +55,10 @@ quietly drops JS plugins cannot leave the repo unguarded.
 
 ## Running the sweep
 
-`pnpm lint` runs the sweep as its `lint:no-comments` step, and `pnpm check` runs it again as
+These commands require `scripts/no-comments-sweep.mjs`. In a standalone checkout, use
+`pnpm run lint` to run the oxlint rule.
+
+Where the sweep is installed, `pnpm lint` runs it as `lint:no-comments` and `pnpm check` runs it again as
 `scripts/no-comments-sweep.test.mjs`, which the Vitest script project picks up by glob.
 `node scripts/no-comments-sweep.mjs` runs the same pass by hand and prints a per-unit report —
 files, comment lines, violations — which is where the cleanup's before-and-after numbers come
@@ -88,9 +94,6 @@ caller can branch on both:
 | 0 | the sweep ran and found no violation. In `--file` mode a path no unit claims lands here too, named on an `out-of-scope:` line; an in-scope path the invocation names that the tree lacks lands here on a `not-on-disk:` line |
 | 1 | the corpus is dirty: a violation was reported, or a declared unit that the config requires to be non-empty discovered no file. `--all` lists every violation rather than the first 25 |
 | 2 | the invocation was refused before any work, or the run could not complete: an unrecognized or repeated argument, a value-taking flag with no path, a `--file` outside `--root`, a scope config that does not load, or a precedent registry that does not load, printed as `precedent-registry: UNREADABLE` with what is wrong with PRECEDENTS.md behind it. A failure while reading the corpus lands here too, printed as `::error::no-comments-sweep aborted<at>: <detail>` with the stack after it — nothing was judged, so the run is not evidence of a clean corpus. A failure that carries a path names it, repo-relative like every other path this tool prints (`aborted at <path>: <errno message>`) — that is every stat or read the scan loop propagates, `ENOENT` included, since the only `ENOENT` tolerance is the `--file` stat, whose misses leave by the `not-on-disk:` line under 0. Same meaning as the codemod's 2 |
-
-Use the oxlint rule in a standalone checkout. Run the additional sweep where
-the workspace includes `scripts/no-comments-sweep.mjs`.
 
 Both lanes enforce at `error` severity over a corpus at zero violations.
 

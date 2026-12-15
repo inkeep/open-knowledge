@@ -3163,8 +3163,7 @@ test.describe('brain Comments property anchor reveals its other document', () =>
     annotation: [
       {
         type: 'issue',
-        description:
-          'https://linear.app/inkeep/issue/PRD-9523/comment-jumps-and-editing-from-the-phone-width-doc-panel-cover',
+        description: 'https://linear.app/inkeep/issue/PRD-9523',
       },
       { type: 'owner', description: 'known-reds' },
       { type: 'until', description: '2026-12-31' },

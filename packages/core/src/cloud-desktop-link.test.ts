@@ -20,7 +20,7 @@ describe('Cloud Desktop destination transport', () => {
     ).toBeNull();
   });
   test.each([
-    { path: at('projects/ok-cloud/launch-tracker.md'), anchor: 'launch-gates' },
+    { path: at('projects/atlas/launch-tracker.md'), anchor: 'launch-gates' },
     { path: at('spaces/日本語 #?.md'), anchor: 'heading #?%/中文' },
     { path: at('literal%2Fname.mdx') },
     { path: at('__notes.md'), anchor: 'heading' },

@@ -17,7 +17,7 @@ import { createTerminalQuitDrain } from '../terminal-quit-drain.ts';
 
 const ORIGIN = 'https://worker.example.com';
 const RESOURCE = `${ORIGIN}/v1/mcp`;
-const ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://control.inkeep.com/auth';
 const NOW = 1_700_000_000_000;
 const ACCOUNT_ID = 'usr_desktoptest01';
 
@@ -255,9 +255,9 @@ describe('front-door sign-in', () => {
     expect(await h.auth.ensure(ORIGIN, { interactive: true })).toBe(true);
     expect(h.openExternal).toHaveBeenCalledTimes(1);
     const authorize = new URL(h.openExternal.mock.calls[0]?.[0] ?? '');
-    expect(authorize.searchParams.get('resource')).toBe('https://cp.preview.inkeep.com/v1');
+    expect(authorize.searchParams.get('resource')).toBe('https://control.inkeep.com/v1');
     expect(h.tokenForms[0]?.get('grant_type')).toBe('authorization_code');
-    expect(h.tokenForms[0]?.get('resource')).toBe('https://cp.preview.inkeep.com/v1');
+    expect(h.tokenForms[0]?.get('resource')).toBe('https://control.inkeep.com/v1');
     expect(h.store.entries.get(`${ISSUER}|${RESOURCE}`)).toMatchObject({
       clientId: 'ok-desktop',
       refreshToken: 'rt-1',
@@ -579,7 +579,7 @@ describe('API scopes and the /v1 token', () => {
     await h.auth.ensure(ORIGIN, { interactive: true });
     const api = await h.auth.apiToken(ORIGIN, { interactive: false }).then(accountTokenOrThrow);
     expect(api).toMatchObject({ accessToken: 'at-1', clientId: 'ok-desktop', issuer: ISSUER });
-    expect(h.tokenForms[0]?.get('resource')).toBe('https://cp.preview.inkeep.com/v1');
+    expect(h.tokenForms[0]?.get('resource')).toBe('https://control.inkeep.com/v1');
     expect(await h.auth.apiToken(ORIGIN, { interactive: false }).then(accountTokenOrThrow)).toBe(
       api,
     );

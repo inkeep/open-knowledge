@@ -93,7 +93,7 @@ const LONG_COMMAND =
 const OPEN_KNOWLEDGE_ROWS: readonly Row[] = [
   {
     call: ok('write', {
-      cwd: '/Users/dima/src/openknowledge',
+      cwd: '/Users/tester/src/openknowledge',
       summary: 'Map every OK data store',
       document: { path: 'reports/data-architecture/REPORT.md', content: '# Data' },
     }),
@@ -102,7 +102,7 @@ const OPEN_KNOWLEDGE_ROWS: readonly Row[] = [
   },
   {
     call: ok('write', {
-      cwd: '/Users/dima/Documents/OpenKnowledge/wine',
+      cwd: '/Users/tester/Documents/OpenKnowledge/wine',
       documents: [{ path: 'articles/malbec' }, { path: 'articles/sauvignon-blanc' }],
     }),
     label: 'OpenKnowledge wrote to 2 documents',
@@ -135,7 +135,7 @@ const OPEN_KNOWLEDGE_ROWS: readonly Row[] = [
         server: 'openknowledge',
         tool: 'edit',
         arguments: {
-          cwd: '/Users/dima/Documents/OpenKnowledge/wine',
+          cwd: '/Users/tester/Documents/OpenKnowledge/wine',
           summary: 'Added Sauvignon Blanc stub metadata',
           document: { path: 'articles/sauvignon-blanc.md', frontmatter: { title: 'SB' } },
         },
@@ -232,7 +232,7 @@ const OTHER_SOURCE_ROWS: readonly Row[] = [
     { title: 'git status --short', kind: 'execute', rawInput: { command: 'git status --short' } },
     'execute',
   ),
-  untouched({ title: "Read file '/Users/dima/notes/SKILL.md'", kind: 'read' }, 'read'),
+  untouched({ title: "Read file '/Users/tester/notes/SKILL.md'", kind: 'read' }, 'read'),
   untouched({ title: 'MCP: tool', kind: 'other', rawInput: {} }, 'other'),
   {
     call: mcp('linear-server', 'list_issues', { teamId: 'abc' }),

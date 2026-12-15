@@ -9,7 +9,7 @@ import { enterListedBrain } from '@/lib/shown-brain-listing.test-helper';
 import { enterBrain, enterLoneFile, switchBrainScope } from './brain-scope';
 import { resolveSyncBrain } from './use-brain';
 
-const LONE_FILE_DIGEST = await loneFileDigest('/Users/andrew/notes.md');
+const LONE_FILE_DIGEST = await loneFileDigest('/Users/tester/notes.md');
 
 const BRAIN_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
@@ -37,20 +37,20 @@ afterEach(() => {
 
 describe('resolveSyncBrain', () => {
   test('no window (SSR): returns null', () => {
-    enterLocalBrain('/Users/andrew/repo');
+    enterLocalBrain('/Users/tester/repo');
     expect(resolveSyncBrain(undefined)).toBeNull();
   });
 
   test('no okDesktop bridge: returns null', () => {
-    enterLocalBrain('/Users/andrew/repo');
+    enterLocalBrain('/Users/tester/repo');
     const windowLike = {} as Window;
     expect(resolveSyncBrain(windowLike)).toBeNull();
   });
 
   test('Electron macOS: forward-slash separator + brainPath pass-through', () => {
-    enterLocalBrain('/Users/andrew/repo');
+    enterLocalBrain('/Users/tester/repo');
     expect(resolveSyncBrain(desktopPage('darwin'))).toEqual({
-      contentDir: '/Users/andrew/repo',
+      contentDir: '/Users/tester/repo',
       pathSeparator: '/',
     });
   });
@@ -99,12 +99,12 @@ describe('resolveSyncBrain', () => {
         origin: 'http://127.0.0.1:52012',
         documentName: 'notes',
         fileName: 'notes.md',
-        path: '/Users/andrew/notes.md',
+        path: '/Users/tester/notes.md',
       },
       LONE_FILE_DIGEST,
     );
     expect(resolveSyncBrain(desktopPage('darwin'))).toEqual({
-      contentDir: '/Users/andrew',
+      contentDir: '/Users/tester',
       pathSeparator: '/',
     });
   });

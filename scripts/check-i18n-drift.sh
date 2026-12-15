@@ -100,8 +100,8 @@ if [ -n "$DIFFERING" ] || [ -n "$CREATED" ]; then
   echo "  for the <Trans> and t\`...\` macros under packages/app/src: running it on a" >&2
   echo "  copy of $LOCALES_DIR changed them." >&2
   echo "" >&2
-  echo "  Fix:" >&2
-  echo "    cd public/openknowledge/packages/app && pnpm run i18n" >&2
+  echo "  Fix from the OpenKnowledge workspace root:" >&2
+  echo "    pnpm --dir packages/app run i18n" >&2
   echo "  then commit the updated .po catalogs." >&2
   if [ -n "$DIFFERING" ]; then
     echo "" >&2

@@ -11,7 +11,7 @@ import { acceptEveryOrigin } from './trusted-origin.ts';
 
 const ORIGIN = 'https://worker.example.com';
 const RESOURCE = `${ORIGIN}/v1/mcp`;
-const ISSUER = 'https://cp.preview.inkeep.com/auth';
+const ISSUER = 'https://control.inkeep.com/auth';
 const ACCOUNT_ID = 'usr_harnessacct1';
 const idToken = (claims: Record<string, unknown>) =>
   `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
@@ -125,7 +125,7 @@ function harness(
         return new Response(null, { status: revokeStatus });
       }
       if (url === `${ISSUER}/token`) {
-        expect(form.get('resource')).toBe('https://cp.preview.inkeep.com/v1');
+        expect(form.get('resource')).toBe('https://control.inkeep.com/v1');
         grants.push(form.get('grant_type') ?? '');
         if (form.get('grant_type') === 'refresh_token')
           refreshesSent.push(form.get('refresh_token') ?? '');

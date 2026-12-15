@@ -105,7 +105,7 @@ describe('the page branch store', () => {
         brain: { host: 'device', brainId },
         server: 'http://localhost:5200',
         name: 'repo',
-        folder: '/Users/andrew/repo',
+        folder: '/Users/tester/repo',
       });
     }
     const { presentPendingBrain } = await import('./pending-brain-presentation');

@@ -3415,7 +3415,7 @@ async function collectDesktopUninstallFeedbackPreview(): Promise<void> {
   await showDesktopUninstallFeedbackWindow();
   getLogger('lifecycle').warn(
     { submitted: false },
-    'uninstall UI preview: feedback survey shown but not submitted — set OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN to a local ok-marketing origin to exercise delivery',
+    'uninstall UI preview: feedback survey shown but not submitted — set OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN to the origin of a local feedback server to exercise delivery',
   );
 }
 

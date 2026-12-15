@@ -3,14 +3,14 @@ import { docNameToRelativePath, joinBrainPath } from './brain-paths';
 
 describe('joinBrainPath', () => {
   test('POSIX: joins with forward slash', () => {
-    expect(joinBrainPath('/Users/andrew/repo', 'specs/foo/SPEC.md', '/')).toBe(
-      '/Users/andrew/repo/specs/foo/SPEC.md',
+    expect(joinBrainPath('/Users/tester/repo', 'specs/foo/SPEC.md', '/')).toBe(
+      '/Users/tester/repo/specs/foo/SPEC.md',
     );
   });
 
   test('POSIX: trims trailing slash on contentDir', () => {
-    expect(joinBrainPath('/Users/andrew/repo/', 'specs/foo.md', '/')).toBe(
-      '/Users/andrew/repo/specs/foo.md',
+    expect(joinBrainPath('/Users/tester/repo/', 'specs/foo.md', '/')).toBe(
+      '/Users/tester/repo/specs/foo.md',
     );
   });
 

@@ -296,7 +296,7 @@ describe('preload argv config', () => {
     const bridge = await loadBridge();
     const payload: OkDeepLinkPayload = {
       kind: 'doc',
-      doc: 'projects/ok-cloud/launch-tracker',
+      doc: 'projects/atlas/launch-tracker',
       anchor: 'launch-gates',
       cloudProjectUrl:
         'https://app.openknowledge.com/projects/11111111-2222-3333-4444-555555555555',

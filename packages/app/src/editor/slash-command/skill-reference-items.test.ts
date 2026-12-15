@@ -13,7 +13,7 @@ const ABBREVIATED =
   'Use the CLI (e.g. open-knowledge start) before anything else. Then open the editor and begin.';
 
 const STRADDLING =
-  'Use when triaging a ticket in Linear that arrives as a linear.app/inkeep/issue/PRD-8017 URL. ' +
+  'Use when triaging a ticket submitted with a link like issues.example.com/team/TASK-123 URL. ' +
   'More follows.';
 
 const TRAILING_COMMA =
@@ -99,7 +99,7 @@ describe('getSkillReferenceItems', () => {
 
   test('a token straddling the cap is kept whole rather than dropped', () => {
     expect(blurbOf('straddling')).toBe(
-      'Use when triaging a ticket in Linear that arrives as a linear.app/inkeep/issue/PRD-8017…',
+      'Use when triaging a ticket submitted with a link like issues.example.com/team/TASK-123…',
     );
   });
 

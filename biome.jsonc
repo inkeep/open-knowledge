@@ -171,7 +171,6 @@
       // binary; not source.
       "!packages/sqlite-storage/native",
       "!packages/desktop/build/sqlite-staging",
-      "!packages/core/src/cloud-default.d.ts",
       "!packages/desktop/build/sqlite-driver-staging",
       "!**/.ok-skill-publish-*",
       "!**/.local",

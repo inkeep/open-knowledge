@@ -590,7 +590,7 @@ const LOGOUT_UNFINISHED =
   'CLI sign-out is not finished, because the system credential store could not be read. Start or unlock the credential store. An agent should ask the user to do this instead of running it. Then run `openknowledge logout` again.';
 
 const serverSignInsLogout = async (refusedRefreshTokens: ReadonlySet<string>) => {
-  const issuer = 'https://cp.preview.inkeep.com/auth';
+  const issuer = 'https://control.inkeep.com/auth';
   const keyring = new Map<string, string>();
   const unreadable = new Set<string>();
   let unlistable: Error | undefined;
