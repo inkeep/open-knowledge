@@ -64,7 +64,7 @@ function documentNode(key: string, title: string, id: string) {
   return {
     key,
     kind: 'document',
-    target: key,
+    target: `${key}.md`,
     id,
     path: `${key}.md`,
     title,

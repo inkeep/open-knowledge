@@ -76,7 +76,7 @@ describe('stale external write discovered by the final HTTP disk flush', () => {
         origin: race.target.baseUrl,
       });
       const { items: notices } = await api.docNotices.list({});
-      expect(notices.filter((notice) => notice.docName === race.docName)).toEqual([]);
+      expect(notices.filter((notice) => notice.path === race.file)).toEqual([]);
     },
   );
 });

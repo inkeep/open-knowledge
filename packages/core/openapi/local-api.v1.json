@@ -389,9 +389,10 @@
             "type": "string",
             "minLength": 1
           },
-          "docName": {
+          "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
           },
           "file": {
             "type": "string",
@@ -438,7 +439,7 @@
             "required": ["duplicated", "restoredDeletedHere", "restoredDeletedOutside"]
           }
         },
-        "required": ["id", "docName", "file", "createdAt", "lastAt", "events", "kind", "kept"],
+        "required": ["id", "path", "file", "createdAt", "lastAt", "events", "kind", "kept"],
         "additionalProperties": {},
         "description": "A notice that conflicting versions of the document were both kept in it."
       },
@@ -449,9 +450,10 @@
             "type": "string",
             "minLength": 1
           },
-          "docName": {
+          "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
           },
           "file": {
             "type": "string",
@@ -509,7 +511,7 @@
         },
         "required": [
           "id",
-          "docName",
+          "path",
           "file",
           "createdAt",
           "lastAt",
@@ -529,9 +531,10 @@
             "type": "string",
             "minLength": 1
           },
-          "docName": {
+          "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
           },
           "file": {
             "type": "string",
@@ -567,7 +570,7 @@
             "examples": ["no_history_or_backup", "keeps_changing", "not_utf8", "unreadable"]
           }
         },
-        "required": ["id", "docName", "file", "createdAt", "lastAt", "events", "kind", "cause"],
+        "required": ["id", "path", "file", "createdAt", "lastAt", "events", "kind", "cause"],
         "additionalProperties": {},
         "description": "A notice that the document's save to its file is held."
       },
@@ -14788,7 +14791,7 @@
       "post": {
         "operationId": "local_docNotices_dismiss",
         "summary": "Dismiss a document notice",
-        "description": "Dismisses the notice on `docName`. Repeating the request is safe. If the notice is already gone, `dismissed` is false.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
+        "description": "Dismisses the notice on the document at `path`. Repeating the request is safe. If the notice is gone or its path has changed, `dismissed` is false.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
         "tags": ["Doc notices"],
         "responses": {
           "200": {
@@ -14845,16 +14848,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "docName": {
+                  "path": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Full document path, such as `notes/plan.md` or `config.yaml`. For a managed skill or template, this is its editor key, such as `__extskill__/demo`. Pass the value unchanged when dismissing the notice."
                   },
                   "id": {
                     "type": "string",
                     "minLength": 1
                   }
                 },
-                "required": ["docName", "id"],
+                "required": ["path", "id"],
                 "additionalProperties": false
               }
             }
@@ -14937,18 +14941,19 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "docNames": {
+                  "paths": {
                     "minItems": 1,
                     "maxItems": 64,
                     "type": "array",
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 1024
-                    }
+                      "maxLength": 4096
+                    },
+                    "description": "Full paths of the documents to check, such as `notes/plan.md` or `config.yaml`. Paths that name no document are skipped."
                   }
                 },
-                "required": ["docNames"],
+                "required": ["paths"],
                 "additionalProperties": false
               }
             }

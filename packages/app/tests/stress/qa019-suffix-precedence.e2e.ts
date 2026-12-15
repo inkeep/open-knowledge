@@ -194,8 +194,8 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
   expect(await docContent(baseURL, DOTTED)).toContain(`MKPLAIN${K}`);
   expect((await readDoc(baseURL, FUZZ)).status).toBe(404);
 
-  const expectedTargets = [PLAIN, DOTTED, BETA, FUZZ, MDX, INDEX].sort();
   const pathOf = (docName: string) => `${docName}${docName === MDX ? '.mdx' : '.md'}`;
+  const expectedTargets = [PLAIN, DOTTED, BETA, FUZZ, MDX, INDEX].map(pathOf).sort();
   await expect
     .poll(() => forwardTargets(baseURL, pathOf(SRC)), { timeout: 30_000 })
     .toEqual(expect.arrayContaining(expectedTargets));
@@ -203,12 +203,10 @@ test('QA-019: exact / one-suffix-stripped / original-fuzzy precedence agrees acr
   expect(actualTargets.filter((t) => !expectedTargets.includes(t)).sort()).toEqual(
     [MISS].filter((m) => actualTargets.includes(m)),
   );
-  expect(actualTargets).not.toContain(DECOY);
+  expect(actualTargets).not.toContain(pathOf(DECOY));
   expect(await backlinkSources(baseURL, pathOf(DECOY))).toEqual([]);
   for (const target of expectedTargets) {
-    expect(await backlinkSources(baseURL, pathOf(target)), `backlinks of ${target}`).toEqual([
-      pathOf(SRC),
-    ]);
+    expect(await backlinkSources(baseURL, target), `backlinks of ${target}`).toEqual([pathOf(SRC)]);
   }
 
   const deadLinks = await json<{ items: Array<{ target: string }> }>(

@@ -64,16 +64,6 @@ export function takesDocumentImport(name: string, size: number): boolean {
   );
 }
 
-const IMPORTED_DOCUMENT_EXTENSIONS = ['.md', '.mdx', ''] as const;
-
-export const ImportedDocumentExtensionSchema = z.enum(IMPORTED_DOCUMENT_EXTENSIONS);
-
-export function knownImportedDocumentExtension(
-  extension: string | undefined,
-): (typeof IMPORTED_DOCUMENT_EXTENSIONS)[number] | undefined {
-  return IMPORTED_DOCUMENT_EXTENSIONS.find((known) => known === extension);
-}
-
 const StoredAssetSchema = AssetSchema.omit({ link: true, expiresAt: true })
   .extend({ warnings: warningsField })
   .meta({

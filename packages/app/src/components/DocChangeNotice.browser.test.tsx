@@ -1,4 +1,4 @@
-import type { DocNoticeListed, DocNoticeWire } from '@inkeep/openknowledge-core/schemas/api';
+import type { DocNoticeListed } from '@inkeep/openknowledge-core/schemas/api';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DocNoticesProvider } from '@/hooks/use-doc-notices';
@@ -14,20 +14,20 @@ const NO_BLOCKS = { duplicated: 0, restoredDeletedHere: 0, restoredDeletedOutsid
 function bothKept(id: string, docName: string, kept = { ...NO_BLOCKS, duplicated: 1 }) {
   return {
     id,
-    docName,
+    path: `${docName}.md`,
     file: `${docName}.md`,
     kind: 'both_kept',
     kept,
     createdAt: AT,
     lastAt: AT,
     events: 1,
-  } satisfies DocNoticeWire;
+  } satisfies DocNoticeListed;
 }
 
 function backedUp(id: string, docName: string, backup: string) {
   return {
     id,
-    docName,
+    path: `${docName}.md`,
     file: `${docName}.md`,
     kind: 'moved_to_backup',
     side: 'theirs',
@@ -36,7 +36,7 @@ function backedUp(id: string, docName: string, backup: string) {
     createdAt: AT,
     lastAt: AT,
     events: 1,
-  } satisfies DocNoticeWire;
+  } satisfies DocNoticeListed;
 }
 
 beforeAll(async () => {
@@ -54,8 +54,10 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { pathname } = new URL(String(input), window.location.href);
       if (pathname === '/v1/local/doc-notices/dismiss') {
-        const body = JSON.parse(String(init?.body)) as { id: string };
+        const body = JSON.parse(String(init?.body)) as { id: string; path: string };
         dismissBodies.push(body);
+        if (!serverNotices.some((notice) => notice.id === body.id && notice.path === body.path))
+          return Response.json({ dismissed: false });
         serverNotices = serverNotices.filter((notice) => notice.id !== body.id);
         return Response.json({ dismissed: true });
       }
@@ -105,7 +107,7 @@ describe('DocChangeNotice', () => {
 
   test('each case says what happened in its own words', async () => {
     const settingsBackup = '~/.openknowledge/edit-backups/discarded/config.yml/2026-10-21.yml';
-    const cases: Array<{ notice: DocNoticeWire; says: string }> = [
+    const cases: Array<{ notice: DocNoticeListed; says: string }> = [
       {
         notice: bothKept('n-restored', 'folder/plan', { ...NO_BLOCKS, restoredDeletedHere: 1 }),
         says: 'A deletion in plan.md was undone because the same text was changed on the other side.',
@@ -140,13 +142,13 @@ describe('DocChangeNotice', () => {
     const backup =
       '~/.openknowledge/edit-backups/discarded/folder__flow.mmd/2026-10-21T10-00-00-000Z.mmd';
     const common = {
-      docName: 'folder/flow.mmd',
+      path: 'folder/flow.mmd',
       file: 'folder/flow.mmd',
       createdAt: AT,
       lastAt: AT,
       events: 1,
     };
-    const cases: Array<{ notice: DocNoticeWire; says: string }> = [
+    const cases: Array<{ notice: DocNoticeListed; says: string }> = [
       {
         notice: {
           ...common,
@@ -227,7 +229,37 @@ describe('DocChangeNotice', () => {
 
     expect(screen.queryByRole('region', { name: 'File change notice' })).toBeNull();
     expect(screen.getByRole('status').textContent).toBe('');
-    await waitFor(() => expect(dismissBodies).toEqual([{ docName: 'notes', id: 'n-dismiss' }]));
+    await waitFor(() => expect(dismissBodies).toEqual([{ path: 'notes.md', id: 'n-dismiss' }]));
+  });
+
+  test('dismissal follows the same notice across a Markdown extension change', async () => {
+    const notice = bothKept('renamed', 'notes');
+    serverNotices = [notice];
+    renderNotice('notes');
+    const button = within(await findNotice()).getByRole('button', { name: 'Dismiss notice' });
+    serverNotices = [{ ...notice, path: 'notes.mdx', file: 'notes.mdx' }];
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(dismissBodies).toEqual([
+        { id: notice.id, path: 'notes.md' },
+        { id: notice.id, path: 'notes.mdx' },
+      ]),
+    );
+    expect(serverNotices).toEqual([]);
+  });
+
+  test('a managed reference keeps the trailing .md in its editor key on display and dismissal', async () => {
+    const path = '__extskill__/demo/references/check.md';
+    serverNotices = [
+      {
+        ...bothKept('reference', path),
+        path,
+        file: '~/.claude/skills/demo/references/check.md.md',
+      },
+    ];
+    renderNotice(path);
+    fireEvent.click(within(await findNotice()).getByRole('button', { name: 'Dismiss notice' }));
+    await waitFor(() => expect(dismissBodies).toEqual([{ id: 'reference', path }]));
   });
 
   test('Escape inside the notice dismisses it and puts focus back on the editor, not the page', async () => {
@@ -243,7 +275,9 @@ describe('DocChangeNotice', () => {
   });
 
   test('a notice for an .mdx document names the .mdx file', async () => {
-    serverNotices = [{ ...bothKept('n-mdx', 'guides/intro'), file: 'guides/intro.mdx' }];
+    serverNotices = [
+      { ...bothKept('n-mdx', 'guides/intro'), path: 'guides/intro.mdx', file: 'guides/intro.mdx' },
+    ];
     renderNotice('guides/intro');
 
     expect((await findNotice()).textContent).toContain('Both versions were kept in intro.mdx.');
@@ -303,7 +337,7 @@ describe('DocChangeNotice', () => {
     serverNotices = [
       {
         id: 'n-kept',
-        docName: 'notes',
+        path: 'notes.md',
         file: 'notes.md',
         kind: 'both_kept',
         kept: { duplicated: 1, restoredDeletedHere: 0, restoredDeletedOutside: 0 },
@@ -313,7 +347,7 @@ describe('DocChangeNotice', () => {
       },
       {
         id: 'n-held',
-        docName: 'notes',
+        path: 'notes.md',
         file: 'notes.md',
         kind: 'save_held',
         cause: 'unreadable',
@@ -348,7 +382,7 @@ describe('DocChangeNotice', () => {
 
     fireEvent.click(within(held as HTMLElement).getByRole('button', { name: 'Dismiss notice' }));
 
-    await waitFor(() => expect(dismissBodies).toEqual([{ docName: 'notes', id: 'n-held' }]));
+    await waitFor(() => expect(dismissBodies).toEqual([{ path: 'notes.md', id: 'n-held' }]));
     expect(screen.getAllByRole('region', { name: 'File change notice' })).toHaveLength(1);
     expect(screen.getByRole('region', { name: 'File change notice' }).textContent).toContain(
       'Both versions were kept in notes.md.',
@@ -359,8 +393,8 @@ describe('DocChangeNotice', () => {
     const skill = '__extskill__/demo';
     const file = '~/.claude/skills/demo/SKILL.md';
     const skillBackup = '~/.openknowledge/edit-backups/discarded/demo__SKILL.md/2026-10-21.md';
-    const common = { docName: skill, file, createdAt: AT, lastAt: AT, events: 1 };
-    const cases: Array<{ notice: DocNoticeWire; says: string }> = [
+    const common = { path: skill, file, createdAt: AT, lastAt: AT, events: 1 };
+    const cases: Array<{ notice: DocNoticeListed; says: string }> = [
       {
         notice: {
           ...common,

@@ -652,7 +652,6 @@ async function importedDocument(
   return {
     kind: 'page',
     document: { ...item, size },
-    ...(imported.docExt === undefined ? {} : { docExt: imported.docExt }),
     deduped: imported.deduped,
   };
 }

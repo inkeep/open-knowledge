@@ -385,7 +385,12 @@ export const LinkedDocumentPathSchema = z.string().min(1).meta({
 
 export const LinkTargetSchema = z.string().min(1).meta({
   description:
-    "Document the link points to: Markdown documents without `.md` or `.mdx` (`guides/setup`), text documents with their full path (`config.yaml`). For a missing document, wiki links keep the target as written, and other links resolve from the linking document's folder.",
+    "Target as the link names it, since no document is there: wiki links keep it as written, and other links resolve from the linking document's folder without `.md` or `.mdx`.",
+});
+
+const DocumentLinkTargetSchema = z.string().min(1).meta({
+  description:
+    'Full path of the linked document, such as `guides/setup.md`, `config.yaml` or `Makefile`.',
 });
 
 const LinkAnchorSchema = z.string().nullable().meta({
@@ -449,7 +454,7 @@ export type BacklinkCountsSuccess = z.infer<typeof BacklinkCountsSuccessSchema>;
 
 export const ResolvedDocumentLinkFields = {
   kind: z.literal('document').meta({ description: 'The target document exists in the brain.' }),
-  target: LinkTargetSchema,
+  target: DocumentLinkTargetSchema,
   ...LinkedDocumentFields,
 } as const;
 
@@ -462,7 +467,7 @@ export const MissingDocumentLinkFields = {
 
 export const FolderLinkFields = {
   kind: z.literal('folder').meta({ description: 'The target is a folder in the brain.' }),
-  target: LinkTargetSchema,
+  target: z.string().min(1).meta({ description: 'The link target that resolved to the folder.' }),
   path: LinkedFolderPathSchema,
 } as const;
 
@@ -632,7 +637,7 @@ export type ForwardLinkAsset = z.infer<typeof ForwardLinkAssetSchema>;
 export const ForwardLinksSuccessSchema = z
   .object({
     items: z.array(ForwardLinkEntrySchema).meta({
-      description: `Documents and folders sorted by target, followed by external links sorted by URL. Each target or URL appears once. ${LINK_ROW_KINDS_DESCRIPTION}`,
+      description: `One row per target or URL. Documents and folders by indexed name, then URLs. ${LINK_ROW_KINDS_DESCRIPTION}`,
     }),
     nextCursor: NextCursorSchema,
     totalCount: ListTotalCountSchema,
@@ -747,7 +752,10 @@ export const DOCUMENT_REFRESH_MAX_DOCS = 64;
 
 export const DocumentRefreshRequestSchema = z
   .object({
-    docNames: z.array(z.string().min(1).max(1024)).min(1).max(DOCUMENT_REFRESH_MAX_DOCS),
+    paths: z.array(z.string().min(1).max(4096)).min(1).max(DOCUMENT_REFRESH_MAX_DOCS).meta({
+      description:
+        'Full paths of the documents to check, such as `notes/plan.md` or `config.yaml`. Paths that name no document are skipped.',
+    }),
   })
   .loose();
 export type DocumentRefreshRequest = z.infer<typeof DocumentRefreshRequestSchema>;

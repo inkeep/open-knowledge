@@ -373,7 +373,7 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
         if (s === undefined) throw new Error('the server is gone');
         const api = createLocalApiClient({ validation: 'except-outputs', origin: s.baseUrl });
         const { items: notices } = await api.docNotices.list({});
-        expect(notices.filter((notice) => notice.docName === docName)).toEqual([]);
+        expect(notices.filter((notice) => notice.path === `${docName}.md`)).toEqual([]);
       },
     );
   });

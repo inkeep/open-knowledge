@@ -57,7 +57,7 @@ const dismissDocNotice = procedure(
     operationId: 'local_docNotices_dismiss',
     summary: 'Dismiss a document notice',
     description:
-      'Dismisses the notice on `docName`. Repeating the request is safe. If the notice is already gone, `dismissed` is false.',
+      'Dismisses the notice on the document at `path`. Repeating the request is safe. If the notice is gone or its path has changed, `dismissed` is false.',
     tags: ['Doc notices'],
   },
   { permission: localServer('ingress'), stability: 'beta', effect: 'action' },

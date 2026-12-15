@@ -77,17 +77,17 @@ describe('the server hands its notice recorder to the stores that merge outside 
     const notices = async () =>
       (
         (await (await fetch(`${s.baseUrl}/v1/local/doc-notices`)).json()) as {
-          items: Array<{ docName: string; file: string; kind: string }>;
+          items: Array<{ path: string; file: string; kind: string }>;
         }
       ).items
-        .filter(({ docName }) => docName === skillDoc)
-        .map(({ docName, file, kind }) => ({ docName, file, kind }));
+        .filter(({ path }) => path === skillDoc)
+        .map(({ path, file, kind }) => ({ path, file, kind }));
     await pollUntil(
       async () => (await notices()).length >= 1,
       10_000,
       50,
       'the external skill notice',
     );
-    expect(await notices()).toEqual([{ docName: skillDoc, file: skillPath, kind: 'both_kept' }]);
+    expect(await notices()).toEqual([{ path: skillDoc, file: skillPath, kind: 'both_kept' }]);
   });
 });

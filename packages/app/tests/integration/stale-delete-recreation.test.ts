@@ -106,7 +106,7 @@ test('a recreation after deletion completes admits and saves new content', async
     clientClosed: false,
     listed: true,
 
-    forwardLinks: ['target'],
+    forwardLinks: ['target.md'],
   });
   expect((await scenario.readDocument()).content).toBe(RECREATED);
 });

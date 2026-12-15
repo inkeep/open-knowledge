@@ -1,6 +1,7 @@
 import {
   type DocNoticeWire,
   docNoticeFromRecord,
+  docNoticePath,
   storedDocNoticeHoldCause,
   storedDocNoticeKind,
   stripMdExt,
@@ -273,7 +274,7 @@ export class StoreDocumentNotices {
     return undefined;
   }
 
-  async dismiss(docName: string, id: string): Promise<boolean> {
+  async dismiss(path: string, id: string): Promise<boolean> {
     const numericId = Number(id);
     if (!Number.isSafeInteger(numericId) || numericId <= 0 || String(numericId) !== id)
       return false;
@@ -293,7 +294,9 @@ export class StoreDocumentNotices {
       const resolved = this.#resolved(tx, row);
       if (resolved !== undefined) {
         const notice =
-          'notice' in resolved && resolved.notice.docName === docName ? resolved.notice : undefined;
+          'notice' in resolved && docNoticePath(resolved.notice) === path
+            ? resolved.notice
+            : undefined;
         if (notice !== undefined || resolved.state === 'withdrawn')
           tx.query('DELETE FROM notice WHERE id = ? AND workspace_id = ?', [
             numericId,
@@ -302,7 +305,7 @@ export class StoreDocumentNotices {
         return notice === undefined ? undefined : storedDocNoticeKind(notice.kind);
       }
       const detail = detailOf(row);
-      if (detail.docName !== docName || detail.dismissed) return undefined;
+      if (docNoticePath(detail) !== path || detail.dismissed) return undefined;
       tx.query('UPDATE notice SET detail = ? WHERE id = ? AND workspace_id = ?', [
         JSON.stringify({ ...detail, dismissed: true }),
         numericId,

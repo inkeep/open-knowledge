@@ -369,7 +369,7 @@ test('a truncated neighborhood retains a nearer page named like a URL node', asy
   expect(graph.nodes).toHaveLength(LINK_GRAPH_MAX_NODES);
   expect(graph.nodes.find(({ key }) => key === page)).toMatchObject({
     kind: 'document',
-    target: page,
+    target: `${page}.md`,
     path: `${page}.md`,
   });
   expect(graph.links).toContainEqual({ from: center, to: page });

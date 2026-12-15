@@ -61,7 +61,7 @@ const { GraphView } = await import('./GraphView');
 const documentNode = (key: string, title: string, id: string) => ({
   key,
   kind: 'document',
-  target: key,
+  target: `${key}.md`,
   id,
   path: `${key}.md`,
   title,

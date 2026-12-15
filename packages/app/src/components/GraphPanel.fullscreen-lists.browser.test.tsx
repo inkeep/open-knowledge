@@ -42,7 +42,7 @@ const documentIdOf = (docName: string): string =>
 
 const hubRow = (entry: Entry) => ({
   kind: 'document',
-  target: entry.docName,
+  target: `${entry.docName}.md`,
   id: documentIdOf(entry.docName),
   path: `${entry.docName}.md`,
   title: entry.title,
@@ -58,7 +58,7 @@ const orphanRow = (entry: Entry) => ({
 const graphNode = (docName: string, title: string, managed: boolean) => ({
   key: `node:${docName}`,
   kind: 'document',
-  target: docName,
+  target: `${docName}.md`,
   id: documentIdOf(docName),
   path: `${docName}.md`,
   title,

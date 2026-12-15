@@ -62,7 +62,7 @@ function graphReady(): Response {
       {
         key: 'skill',
         kind: 'document',
-        target: SKILL_DOC,
+        target: `${SKILL_DOC}.md`,
         id: SKILL_ID,
         path: `${SKILL_DOC}.md`,
         title: 'Team guide',

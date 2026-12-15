@@ -1603,6 +1603,7 @@ export {
   docNoticeFromRecord,
   docNoticeFromStoredSpelling,
   docNoticeInCurrentSpelling,
+  docNoticePath,
   type EmptyRequest,
   EmptyRequestSchema,
   FILE_OP_CAPABILITY_KEYS,

@@ -41,7 +41,6 @@ const PLAN = uploadedDocument({ id: generateResourceId('document'), path: 'notes
 const IMPORTED_PAGE: BrainImportedDocument = {
   kind: 'page',
   document: PLAN,
-  docExt: '.md',
   deduped: false,
 };
 
@@ -488,7 +487,6 @@ describe('the upload tool checks the inline carrier before the lifecycle runs', 
         type: 'string',
         examples: ['pending', 'uploading', 'complete', 'incomplete'],
       },
-      docExt: { type: 'string', examples: ['.md', '.mdx', ''] },
       storedAssetReason: {
         type: 'string',
         examples: [
@@ -635,7 +633,7 @@ describe('a Markdown upload goes through the page import, and every other file i
         uploads,
         mdArgs(name, { parentDocumentPath: 'notes/index.md', placement: 'parent_dir' }),
       );
-      expect(result).toEqual({ kind: 'document', document: PLAN, docExt: '.md', deduped: false });
+      expect(result).toEqual({ kind: 'document', document: PLAN, deduped: false });
       expect(calls).toEqual([]);
       expect(imports.map((input) => ({ ...input, bytes: [...input.bytes] }))).toEqual([
         { name, parentDocName: 'notes/index.md', placement: 'parent_dir', bytes: [...markdown] },

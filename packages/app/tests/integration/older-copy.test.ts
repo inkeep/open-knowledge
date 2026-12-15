@@ -74,7 +74,7 @@ async function writtenTwice(
 async function noticesFor(s: TestServer, docName: string) {
   const api = createLocalApiClient({ validation: 'except-outputs', origin: s.baseUrl });
   const { items: notices } = await api.docNotices.list({});
-  return notices.filter((notice) => notice.docName === docName);
+  return notices.filter((notice) => notice.path === `${docName}.md`);
 }
 
 describe('an exact older copy of text OpenKnowledge replaced on disk in the last 30 minutes', () => {

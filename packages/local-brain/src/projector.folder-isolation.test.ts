@@ -2221,10 +2221,8 @@ test('a targeted refresh of a document under a replaced folder refuses to publis
   await f.sync.reconcile();
   f.swapWithOriginalInside('a', 'replacement bytes');
   writeFileSync(join(f.folder, 'a/doc.md'), 'a outside edit\n');
-  const name = f.storage.docRegistry.nameForId(parseDocId(f.docId('a')));
-  if (name === undefined) throw new Error('Missing fixture document name');
 
-  await expect(f.sync.recheckDocuments([name])).rejects.toThrow(/replaced folder a\b/);
+  await expect(f.sync.recheckDocuments(['a/doc.md'])).rejects.toThrow(/replaced folder a\b/);
   expect(await f.publication('a')).toBeNull();
   expect(f.disk('a/doc.md')).toBe('a outside edit\n');
   expect(f.disk('a/planted.txt')).toBe('replacement bytes');
@@ -2490,11 +2488,11 @@ test('a targeted refresh after file sync stops is refused instead of reported as
   const f = await folderSyncFixture();
   await f.sync.reconcile();
   writeFileSync(join(f.folder, 'a/doc.md'), 'a outside edit\n');
-  const name = f.storage.docRegistry.nameForId(parseDocId(f.docId('a')));
-  if (name === undefined) throw new Error('Missing fixture document name');
   f.sync.stopProjection();
 
-  await expect(f.sync.recheckDocuments([name])).rejects.toThrow(/projection stopped for shutdown/);
+  await expect(f.sync.recheckDocuments(['a/doc.md'])).rejects.toThrow(
+    /projection stopped for shutdown/,
+  );
   expect(f.disk('a/doc.md')).toBe('a outside edit\n');
 });
 

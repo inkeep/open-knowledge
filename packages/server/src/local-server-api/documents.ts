@@ -1,4 +1,4 @@
-import type { DocNoticeWire } from '@inkeep/openknowledge-core';
+import { type DocNoticeWire, docNoticePath } from '@inkeep/openknowledge-core';
 import {
   encodeLocalListCursor,
   localApiContract,
@@ -17,7 +17,7 @@ interface DocumentRefreshResult {
 }
 
 export type RefreshDocumentsFromDisk = (
-  docNames: readonly string[],
+  paths: readonly string[],
   trigger: DocumentRefreshTrigger,
 ) => Promise<DocumentRefreshResult>;
 
@@ -45,9 +45,13 @@ export interface DocNoticePage {
 export interface LocalDocumentsApiDeps {
   readonly docNotices: {
     list(page: DocNoticePageRequest): Promise<DocNoticePage>;
-    dismiss(docName: string, id: string): boolean | Promise<boolean>;
+    dismiss(path: string, id: string): boolean | Promise<boolean>;
   } | null;
   readonly refreshDocumentsFromDisk: RefreshDocumentsFromDisk;
+}
+
+function publishedNotice({ docName, ...notice }: DocNoticeWire) {
+  return { ...notice, path: docNoticePath({ docName, file: notice.file }) };
 }
 
 const NoticePositionSchema = z.tuple([
@@ -90,7 +94,7 @@ export function createLocalDocumentsApi(
         const page = listed.slice(0, input.limit);
         const last = page.at(-1);
         return {
-          items: page.map(({ notice }) => notice),
+          items: page.map(({ notice }) => publishedNotice(notice)),
           nextCursor:
             listed.length > page.length && last !== undefined
               ? encodeLocalListCursor([last.position.at, last.position.id])
@@ -99,12 +103,12 @@ export function createLocalDocumentsApi(
         };
       }),
       dismiss: api.docNotices.dismiss.handler(async ({ input }) => ({
-        dismissed: (await docNotices?.dismiss(input.docName, input.id)) ?? false,
+        dismissed: (await docNotices?.dismiss(input.path, input.id)) ?? false,
       })),
     },
     documents: {
       refresh: api.documents.refresh.handler(async ({ input }) => ({
-        found: (await refreshDocumentsFromDisk(input.docNames, 'focus')).found,
+        found: (await refreshDocumentsFromDisk(input.paths, 'focus')).found,
       })),
     },
   };

@@ -116,7 +116,6 @@ export type BrainImportedDocument =
   | {
       readonly kind: 'page';
       readonly document: KnownUploadedDocument;
-      readonly docExt?: '.md' | '.mdx' | '';
       readonly deduped: boolean;
     }
   | Exclude<BrainDocumentImportResult, { readonly kind: 'page' }>;
@@ -239,7 +238,6 @@ function importAnswer(
       return {
         kind: 'document',
         document: result.document,
-        ...(result.docExt === undefined ? {} : { docExt: result.docExt }),
         deduped: result.deduped,
         ...storageWarningAnswer(undefined),
         error: undefined,

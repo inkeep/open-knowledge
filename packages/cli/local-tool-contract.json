@@ -26277,16 +26277,6 @@
                   "minimum": -9007199254740991,
                   "type": "integer"
                 },
-                "docName": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
                 "frontmatter": {
                   "additionalProperties": true,
                   "propertyNames": {
@@ -26306,8 +26296,7 @@
                 }
               },
               "required": [
-                "path",
-                "docName"
+                "path"
               ],
               "type": "object"
             },
@@ -58862,14 +58851,6 @@
               "deduped": {
                 "type": "boolean"
               },
-              "docExt": {
-                "examples": [
-                  ".md",
-                  ".mdx",
-                  ""
-                ],
-                "type": "string"
-              },
               "document": {
                 "properties": {
                   "brainId": {
@@ -59462,14 +59443,6 @@
           },
           "deduped": {
             "type": "boolean"
-          },
-          "docExt": {
-            "examples": [
-              ".md",
-              ".mdx",
-              ""
-            ],
-            "type": "string"
           },
           "document": {
             "properties": {
@@ -73730,9 +73703,9 @@
     "mcp brains": "b0922ec5a79538bb",
     "mcp bug_report": "232cc2782ca24523",
     "mcp comments": "97b5fe91792dbee4",
-    "mcp exec": "efbb8d5583db1700",
+    "mcp exec": "44561c1b0e7ce9c9",
     "mcp invitations": "ee10a0294514ff1f",
-    "mcp links": "36265289296e9918",
+    "mcp links": "61ed5375008c43f8",
     "mcp members": "2b17f3f1f3c4589a",
     "mcp properties": "151642a18edee9c1",
     "mcp publish": "cffa156dfa499415",
@@ -73745,7 +73718,7 @@
     "mcp skill_registry": "5a69df41da91c14f",
     "mcp skills": "a4639f2342631ad3",
     "mcp trash": "aee5040e0349710d",
-    "mcp upload": "6631b603d467012e",
+    "mcp upload": "1482cfeda4db561d",
     "mcp versions": "081f30b8d9a3dfe9",
     "mcp workspaces": "c3dbcf82d1171a4f"
   },
@@ -73888,7 +73861,7 @@
     },
     "cli exec": {
       "input": "7b535f11133b0aa9",
-      "output": "efa71d07d5184b29"
+      "output": "5f84e74c37f552e0"
     },
     "cli invitations": {
       "input": "56f630838df25180",

@@ -26,7 +26,7 @@ describe('document notices without a local server', () => {
   test('a dismissal removes nothing, and no failure is reported', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await expect(dismissDocNotice('notes', 'n-1')).resolves.toBe(false);
+    await expect(dismissDocNotice('notes.md', 'n-1')).resolves.toBe(false);
 
     expect(connectLocalApi).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
@@ -44,7 +44,7 @@ function localServerAnswering(answer: object) {
 
 describe('document notices from a local server', () => {
   const common = {
-    docName: 'notes',
+    path: 'notes.md',
     file: 'notes.md',
     createdAt: '2026-12-01T08:00:00.000Z',
     lastAt: '2026-12-01T08:00:00.000Z',

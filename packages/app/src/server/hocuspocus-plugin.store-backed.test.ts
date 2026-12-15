@@ -216,7 +216,7 @@ test('the store-backed Vite host lists notices from its existing folder document
   expect(body.items).toEqual([
     expect.objectContaining({
       id: expect.any(String),
-      docName: 'held',
+      path: 'held.md',
       file: 'held.md',
       kind: 'save_held',
       cause: 'not_utf8',

@@ -1070,7 +1070,6 @@ test('the MCP upload tool refuses a non-asset type with folder guidance, not clo
       version: expect.any(String),
       updatedAt: expect.any(String),
     },
-    docExt: '',
     deduped: false,
   });
   expect(await readFile(join(folder, 'data.csv'), 'utf8')).toBe('id,value\n1,2\n');

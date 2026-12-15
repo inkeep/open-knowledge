@@ -294,8 +294,8 @@ export function folderDocuments(
     : {
         documents: {
           docNotices: brain.documentNotices,
-          refreshDocumentsFromDisk: (names: readonly string[]) =>
-            brain.localBrain.files.recheckDocuments(names),
+          refreshDocumentsFromDisk: (paths: readonly string[]) =>
+            brain.localBrain.files.recheckDocuments(paths),
         },
       };
 }

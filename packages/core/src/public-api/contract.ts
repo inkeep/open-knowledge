@@ -1707,10 +1707,10 @@ const listForwardLinks = allHostsLinkIndexList({
   defaultOrder: {
     kind: 'natural',
     name: 'link_target',
-    reason: 'documents and folders by `target` ascending, then URLs by `url` ascending',
+    reason: 'documents and folders by indexed name ascending, then URLs by `url` ascending',
   },
   summary: 'List links in a document',
-  description: `Lists each linked document, folder and URL once (\`missing_document\` if missing); once indexed, page one adds files in \`assets\`. ${excalidrawEmbedsLeftOut}`,
+  description: `Lists distinct documents, folders and URLs (\`missing_document\` for missing targets). Only page one may include \`assets\`. ${excalidrawEmbedsLeftOut}`,
 })
   .input(
     z.strictObject({
@@ -1798,11 +1798,9 @@ const listHubDocuments = allHostsLinkIndexList({
   path: `${linkBase}/hubs`,
   operationId: 'brains_links_hubs_list',
   defaultOrder: {
-    kind: 'fields',
-    keys: [
-      { field: 'count', direction: 'desc' },
-      { field: 'target', direction: 'asc', comparison: 'code_point' },
-    ],
+    kind: 'natural',
+    name: 'most_linked',
+    reason: 'highest `count` first, then by indexed name ascending',
   },
   summary: 'List the most-linked targets',
   description: `Counts documents linking to each target, folders and missing documents included. ${excalidrawEmbedsLeftOut} ${rankedLinkListShift}`,

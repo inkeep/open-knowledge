@@ -23,7 +23,7 @@ function dismiss(body: unknown, method = 'POST'): Promise<Response> {
 
 describe('doc-notice-dismiss /v1 envelope', () => {
   test('dismissing a notice that does not exist is a flat success that dismissed nothing', async () => {
-    const res = await dismiss({ docName: 'notes', id: 'no-such-notice' });
+    const res = await dismiss({ path: 'notes.md', id: 'no-such-notice' });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
 
@@ -37,7 +37,7 @@ describe('doc-notice-dismiss /v1 envelope', () => {
   });
 
   test('a body without an id is rejected with a 400 BAD_REQUEST', async () => {
-    const res = await dismiss({ docName: 'notes' });
+    const res = await dismiss({ path: 'notes.md' });
     expect(res.status).toBe(400);
     expect(res.headers.get('content-type')).toBe('application/json');
     const body = (await res.json()) as PublicApiErrorBody;
