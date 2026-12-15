@@ -684,7 +684,7 @@ fileAssociations:
 publish:
   - provider: github
     owner: inkeep
-    repo: open-knowledge
+    repo: openknowledge
     # Stable defaults live here. `scripts/run-electron-builder.mjs` derives the
     # Beta product identity, protocol, icon, CLI integration, and
     # channel from `OK_DESKTOP_VARIANT` before invoking electron-builder.

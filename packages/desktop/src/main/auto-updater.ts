@@ -42,7 +42,7 @@ import {
 import type { WindowsUpdateSurvivorSweepResult } from './windows-update-survivor-sweep.ts';
 
 const GITHUB_OWNER = 'inkeep';
-const GITHUB_REPO = 'open-knowledge';
+const GITHUB_REPO = 'openknowledge';
 
 export interface UpdaterLike {
   autoDownload: boolean;
