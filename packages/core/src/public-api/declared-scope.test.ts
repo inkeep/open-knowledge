@@ -50,7 +50,14 @@ const SCOPED_OPERATIONS = {
     'workspaces_trial_update',
     'workspaces_update',
   ],
-  invitation: ['invitations_resend', 'invitations_revoke', 'invitations_update'],
+  invitation: [
+    'invitations_resend',
+    'invitations_revoke',
+    'invitations_update',
+    'workspaces_invitations_delete',
+    'workspaces_invitations_get',
+    'workspaces_invitations_resend',
+  ],
   'transfer-target': ['brains_transfer', 'brains_transfers_preview'],
 } as const;
 

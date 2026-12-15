@@ -16,7 +16,11 @@ import {
 } from '../comments/v1-contract.ts';
 import { CLOUD_ACCOUNT_IMAGE_SOURCES } from '../constants/cloud.ts';
 import { LINK_READ_PATHS_MAX } from '../constants/graph.ts';
-import { BRAIN_SEARCH_QUERY_MAX_LENGTH, LOCAL_BRAIN_ALIAS } from '../public-api-values.ts';
+import {
+  BRAIN_SEARCH_QUERY_MAX_LENGTH,
+  INVITATION_LIFETIME_DAYS,
+  LOCAL_BRAIN_ALIAS,
+} from '../public-api-values.ts';
 import { IdempotencyKeySchema } from '../resource-ids.ts';
 import {
   RemoveAssetLinksRequestSchema,
@@ -262,6 +266,7 @@ import {
   InvitationPageSchema,
   InvitationPreviewSchema,
   InvitationRecipientInputSchema,
+  InvitationResendSchema,
   InvitationSchema,
   JoinableWorkspacePageSchema,
   LimitSchema,
@@ -280,6 +285,7 @@ import {
   PublicBrainMembershipChangeSchema,
   PAGE_PAGINATION as page,
   ReceivedInvitationPageSchema,
+  SentInvitationSchema,
   UserIdSchema,
   WorkspaceCompanyDomainPageSchema,
   WorkspaceCreatedSchema,
@@ -311,6 +317,10 @@ import {
   deleteWorkspace,
   getWorkspaceCompanyDomain,
   getWorkspaceTrial,
+  INVITATION_RESEND_ERRORS,
+  INVITATION_REVOCATION_ERRORS,
+  invitationResendPermission,
+  invitationRevocationPermission,
   leaveWorkspace,
   previewBrainAlias,
   previewBrainTransfer,
@@ -2436,6 +2446,96 @@ const updateInvitation = procedure(
   .input(InvitationUpdateInputSchema)
   .output(InvitationSchema);
 
+const INVITATION_IN_WORKSPACE =
+  'An invitation that belongs to another workspace returns `404`, as an unknown one does.';
+
+const sentInvitationInput = z.strictObject({
+  workspaceId: WorkspaceRefSchema,
+  invitationId: InvitationIdSchema,
+});
+
+const getSentInvitation = procedure(
+  {
+    method: 'GET',
+    path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
+    operationId: 'workspaces_invitations_get',
+    summary: 'Get an invitation the workspace sent',
+    description: `Returns a workspace or document invitation as the workspace that sent it sees it. Pending invitations past their expiration date appear as expired. The invitation link is never returned here. ${INVITATION_IN_WORKSPACE}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: invitationKinds(
+      workspaceAction(manageMembers, 'Owners and Admins can read any workspace invitation.', {
+        workspaceFrom: 'invitation.workspaceId',
+        senderAdmittedBecause:
+          'whoever sent an invitation, or last resent or changed it, can read it, as `workspaces_invitations_list` with `sender=me` lists it.',
+      }),
+      {
+        requires: fileInvitationMutation,
+        text: 'Requires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, the API returns `403` (`INSUFFICIENT_ROLE`). Once its document is deleted, the invitation returns `404` to those who can share.',
+      },
+      'Unknown invitations return `404`.',
+    ),
+    stability: 'beta',
+    effect: 'read',
+  },
+)
+  .errors({
+    FORBIDDEN: {},
+    ...BRAIN_ACCESS_CAUSES,
+    SERVICE_UNAVAILABLE: {},
+    ...causes('PERSONAL_WORKSPACE'),
+  })
+  .input(sentInvitationInput)
+  .output(SentInvitationSchema);
+
+const deleteSentInvitation = procedure(
+  {
+    method: 'DELETE',
+    path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
+    operationId: 'workspaces_invitations_delete',
+    summary: 'Cancel an invitation the workspace sent',
+    description: `Cancels a pending invitation, invalidates its link and returns it with status \`canceled\`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns \`PERSONAL_WORKSPACE\`. Omit the request body. ${INVITATION_IN_WORKSPACE}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: invitationRevocationPermission,
+    stability: 'beta',
+    effect: 'delete',
+    idempotent: true,
+  },
+)
+  .errors({
+    ...INVITATION_REVOCATION_ERRORS,
+    SERVICE_UNAVAILABLE: {},
+  })
+  .input(sentInvitationInput)
+  .output(SentInvitationSchema);
+
+const resendSentInvitation = procedure(
+  {
+    method: 'POST',
+    path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend',
+    operationId: 'workspaces_invitations_resend',
+    summary: 'Resend a pending invitation the workspace sent',
+    description: `Emails a pending invitation again and makes you its sender. Expired invitations qualify if no newer invitation replaced them. Renews expiry to ${INVITATION_LIFETIME_DAYS} days. A workspace invitation keeps its link; a document invitation gets a new one, invalidating the old. Returns the invitation, its link and the email outcome. ${INVITATION_IN_WORKSPACE}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: invitationResendPermission(
+      'Unknown invitations return `404`. `INVITATION_UNUSABLE` means the invitation is no longer pending or a selected brain is unavailable.',
+    ),
+    stability: 'beta',
+    effect: 'action',
+  },
+)
+  .errors({
+    ...INVITATION_RESEND_ERRORS,
+    SERVICE_UNAVAILABLE: {},
+  })
+  .input(sentInvitationInput)
+  .output(InvitationResendSchema);
+
 const listBrainInvitations = procedure(
   {
     method: 'GET',
@@ -2865,6 +2965,9 @@ const workspacesContract = {
   invitations: {
     create: createInvitation,
     list: listInvitations,
+    get: getSentInvitation,
+    delete: deleteSentInvitation,
+    resend: resendSentInvitation,
   },
   brains: { get: getBrainByAlias },
   brainAliases: { preview: previewBrainAlias },

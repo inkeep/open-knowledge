@@ -419,6 +419,31 @@ export const updateWorkspaceMemberRole = procedure(
   )
   .output(WorkspaceMemberSchema);
 
+export const invitationRevocationPermission = invitationKinds(
+  workspaceAction(manageMembers, 'Owners and Admins can cancel any workspace invitation.', {
+    workspaceFrom: 'invitation.workspaceId',
+    senderAdmittedBecause:
+      'whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation.',
+  }),
+  {
+    requires: fileInvitationMutation,
+    text: 'Requires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, or the workspace is read-only until an Owner subscribes, the API returns `INSUFFICIENT_ROLE` or `WORKSPACE_READ_ONLY`. Check `data.reasons`. An accepted document invitation returns `INVITATION_UNUSABLE`. Remove the access through document sharing instead.',
+  },
+  'Unknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`.',
+);
+
+export const INVITATION_REVOCATION_ERRORS = {
+  FORBIDDEN: {},
+  ...BRAIN_ACCESS_CAUSES,
+  ...causes(
+    'PERSONAL_WORKSPACE',
+    'INVITATION_ANSWERED',
+    'INVITATION_UNUSABLE',
+    'MEMBER_LIMIT',
+    'CONCURRENT_OPERATION',
+  ),
+};
+
 export const revokeInvitation = procedure(
   {
     method: 'DELETE',
@@ -430,18 +455,7 @@ export const revokeInvitation = procedure(
   },
   {
     credentials: 'api-client',
-    permission: invitationKinds(
-      workspaceAction(manageMembers, 'Owners and Admins can cancel any workspace invitation.', {
-        workspaceFrom: 'invitation.workspaceId',
-        senderAdmittedBecause:
-          'whoever sent an invitation, or last resent it, can cancel it, which the workspace capability does not report because it depends on the invitation.',
-      }),
-      {
-        requires: fileInvitationMutation,
-        text: 'Requires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, the API returns `403` (`INSUFFICIENT_ROLE`). Check `data.reasons` for details.',
-      },
-      'Unknown invitations return `404`. Accepted or declined invitations return `INVITATION_ANSWERED`.',
-    ),
+    permission: invitationRevocationPermission,
     stability: 'beta',
     effect: 'delete',
     idempotent: true,
@@ -451,17 +465,7 @@ export const revokeInvitation = procedure(
     },
   },
 )
-  .errors({
-    FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
-    ...causes(
-      'PERSONAL_WORKSPACE',
-      'INVITATION_ANSWERED',
-      'INVITATION_UNUSABLE',
-      'MEMBER_LIMIT',
-      'CONCURRENT_OPERATION',
-    ),
-  })
+  .errors(INVITATION_REVOCATION_ERRORS)
   .input(z.strictObject({ invitationId: InvitationIdSchema }))
   .output(InvitationRevocationSchema);
 
@@ -529,6 +533,34 @@ export const createInvitation = procedure(
   .input(UnifiedInvitationCreationInputSchema)
   .output(InvitationCreationSchema);
 
+const INVITATION_RESEND_LIMITS = `Each workspace can resend up to ${INVITATION_RESENDS_PER_EMAIL_PER_HOUR} invitations per hour to one address. You can resend up to ${INVITATION_RESENDS_PER_INVITER_PER_HOUR} per hour across workspaces. Exceeding either limit returns \`INVITATION_LIMIT\` with \`retryAt\`.`;
+
+export function invitationResendPermission(unknownInvitation: string) {
+  return invitationKinds(
+    workspaceAction(manageMembers, 'You must be able to view and share each selected brain.', {
+      workspaceFrom: 'invitation.workspaceId',
+      eachSelectedBrain: true,
+    }),
+    {
+      requires: fileInvitationMutation,
+      text: 'Requires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.',
+    },
+    `${unknownInvitation} ${INVITATION_RESEND_LIMITS}`,
+  );
+}
+
+export const INVITATION_RESEND_ERRORS = {
+  FORBIDDEN: {},
+  ...BRAIN_ACCESS_CAUSES,
+  ...causes(
+    'PERSONAL_WORKSPACE',
+    'INVITATION_LIMIT',
+    'INVITATION_UNUSABLE',
+    'MEMBER_LIMIT',
+    'CONCURRENT_OPERATION',
+  ),
+};
+
 export const resendInvitation = procedure(
   {
     method: 'POST',
@@ -539,16 +571,8 @@ export const resendInvitation = procedure(
   },
   {
     credentials: 'api-client',
-    permission: invitationKinds(
-      workspaceAction(manageMembers, 'You must be able to view and share each selected brain.', {
-        workspaceFrom: 'invitation.workspaceId',
-        eachSelectedBrain: true,
-      }),
-      {
-        requires: fileInvitationMutation,
-        text: 'Requires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.',
-      },
-      `An unknown invitation or mismatched \`kind\` returns \`404\`. Each workspace can resend up to ${INVITATION_RESENDS_PER_EMAIL_PER_HOUR} invitations per hour to one address. You can resend up to ${INVITATION_RESENDS_PER_INVITER_PER_HOUR} per hour across workspaces. Exceeding either limit returns \`INVITATION_LIMIT\` with \`retryAt\`.`,
+    permission: invitationResendPermission(
+      'An unknown invitation or mismatched `kind` returns `404`.',
     ),
     stability: 'beta',
     effect: 'action',
@@ -559,17 +583,7 @@ export const resendInvitation = procedure(
     },
   },
 )
-  .errors({
-    FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
-    ...causes(
-      'PERSONAL_WORKSPACE',
-      'INVITATION_LIMIT',
-      'INVITATION_UNUSABLE',
-      'MEMBER_LIMIT',
-      'CONCURRENT_OPERATION',
-    ),
-  })
+  .errors(INVITATION_RESEND_ERRORS)
   .input(
     z.strictObject({
       invitationId: InvitationIdSchema,
