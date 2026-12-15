@@ -912,7 +912,7 @@ export const fileTransferGuides = [
       [
         '- Convert valid `principal-<UUID>` IDs to `local-<UUID>` with a lowercase UUID. Existing `local-<UUID>` IDs must already be lowercase. Normalize `ownerLocalIds` the same way and skip invalid entries.',
         '- Keep the destination owner ID. Map each normalized ID in `ownerLocalIds` to it.',
-        '- Keep `file-system`, `principal-unattributed`, `principal-anonymous`, `openknowledge-service`, `ok-generator` and IDs starting with `git-author-` or `agent-`.',
+        '- Keep `file-system`, `openknowledge-service`, `ok-generator` and IDs starting with `git-author-` or `agent-`.',
         '- For each remaining ID, hash the UTF-8 string `ok-import-contributor` followed by a NUL byte and the original ID. Use the first 32 lowercase hexadecimal digits of the SHA-256 hash.',
         '- Map `createdBy` in `comment_thread` and `comment_message`, and `principalId` in `catalog_event`, `document_update`, `comment_thread` and `comment_message`.',
         '- Leave out each `comment_thread` whose `createdBy` starts with `agent-`, with every `comment_message` in it, and each other `comment_message` whose `createdBy` starts with `agent-`. A `comment_message` whose thread the import never supplies is still refused.',

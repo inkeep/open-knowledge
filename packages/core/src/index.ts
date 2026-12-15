@@ -2452,7 +2452,6 @@ export {
   getIdentity,
   HUMAN_COLORS,
   iconFromClientName,
-  PRINCIPAL_ANONYMOUS_WRITER_ID,
   presenceMarkOf,
   SYSTEM_WRITER_DISPLAY_NAMES,
 } from './utils/identity.ts';

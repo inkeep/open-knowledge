@@ -43,11 +43,11 @@ describe('principal ids', () => {
 });
 
 describe('principal writer ids', () => {
-  test('history keeps classifying the retired principal- shape and its sentinels', () => {
+  test('history keeps classifying legacy principal- IDs', () => {
     expect(isPrincipalWriterId('usr_7km2xp9qa4ls')).toBe(true);
     expect(isPrincipalWriterId('local-3f2504e0-4f89-41d3-9a0c-0305e82c3301')).toBe(true);
     expect(isPrincipalWriterId('principal-3f2504e0-4f89-41d3-9a0c-0305e82c3301')).toBe(true);
-    expect(isPrincipalWriterId('principal-anonymous')).toBe(true);
+    expect(isPrincipalWriterId('principal-tim')).toBe(true);
     expect(isPrincipalWriterId('principal-a/b')).toBe(false);
     expect(isPrincipalWriterId('agent-claude-code')).toBe(false);
   });
@@ -55,7 +55,7 @@ describe('principal writer ids', () => {
   test('only the current shapes are principal ids', () => {
     expect(isPrincipalId('usr_7km2xp9qa4ls')).toBe(true);
     expect(isPrincipalId('local-3f2504e0-4f89-41d3-9a0c-0305e82c3301')).toBe(true);
-    expect(isPrincipalId('principal-anonymous')).toBe(false);
+    expect(isPrincipalId('principal-tim')).toBe(false);
   });
 });
 

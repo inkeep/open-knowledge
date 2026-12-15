@@ -21,10 +21,6 @@ export const OK_GENERATOR_WRITER_ID = 'ok-generator';
 
 export const SERVICE_WRITER_ID = 'openknowledge-service';
 
-export const PRINCIPAL_UNATTRIBUTED_WRITER_ID = 'principal-unattributed';
-
-export const PRINCIPAL_ANONYMOUS_WRITER_ID = 'principal-anonymous';
-
 export const GIT_AUTHOR_WRITER_PREFIX = 'git-author-';
 
 export function isAgentWriterId(id: string): boolean {
@@ -38,8 +34,6 @@ export const SYSTEM_WRITER_DISPLAY_NAMES = {
 
 const SYSTEM_WRITER_IDS: ReadonlySet<string> = new Set([
   FILE_SYSTEM_WRITER_ID,
-  PRINCIPAL_UNATTRIBUTED_WRITER_ID,
-  PRINCIPAL_ANONYMOUS_WRITER_ID,
   SERVICE_WRITER_ID,
   OK_GENERATOR_WRITER_ID,
 ]);
