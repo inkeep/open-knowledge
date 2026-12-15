@@ -1,3 +1,4 @@
+import { Banner } from 'fumadocs-ui/components/banner';
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
 import { DocsSidebarCta } from '@/components/docs-sidebar-cta';
 import { DocsSidebarItem } from '@/components/docs-sidebar-item';
@@ -10,6 +11,7 @@ export default async function Layout({ children }: LayoutProps<'/docs'>) {
   const { stars } = await getDocsBuildGitHubStars();
   return (
     <DocsLayout
+      containerProps={{ className: 'mt-(--fd-banner-height)' }}
       tree={source.pageTree}
       sidebar={{
         banner: <DocsSidebarCta stars={stars} />,
@@ -17,6 +19,22 @@ export default async function Layout({ children }: LayoutProps<'/docs'>) {
       }}
       {...baseOptions({ wordmarkClassName: 'h-7 w-auto text-(--slide-text)' })}
     >
+      <Banner
+        changeLayout={false}
+        height="var(--fd-banner-height)"
+        className="fixed left-0 right-(--removed-body-scroll-bar-size,0) z-30 border-b text-fd-foreground on-root:scroll-pt-(--fd-banner-height) on-root:[--fd-banner-height:5.75rem] min-[23rem]:on-root:[--fd-banner-height:4.5rem] min-[35rem]:on-root:[--fd-banner-height:3.5rem] lg:on-root:[--fd-banner-height:2.5rem]"
+      >
+        <p className="text-balance">
+          These docs cover the upcoming OpenKnowledge v1 release. Current desktop downloads are v0
+          {' — '}
+          <a
+            href="https://github.com/inkeep/openknowledge/tree/v0/docs/content"
+            className="underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            view v0 docs &amp; source on GitHub
+          </a>
+        </p>
+      </Banner>
       {children}
     </DocsLayout>
   );

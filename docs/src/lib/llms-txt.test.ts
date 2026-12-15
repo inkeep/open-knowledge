@@ -28,6 +28,14 @@ describe('llms.txt index', () => {
     expect(summary.length).toBeGreaterThan('> '.length);
   });
 
+  test('points v0 users to the GitHub docs and raw Markdown before the page list', () => {
+    const [preamble] = build().split('## Docs');
+    expect(preamble).toContain('https://github.com/inkeep/openknowledge/tree/v0/docs/content');
+    expect(preamble).toContain(
+      'https://raw.githubusercontent.com/inkeep/openknowledge/v0/docs/content/',
+    );
+  });
+
   test('groups entries under Docs, Blog and Product in that order', () => {
     const headings = [...build().matchAll(/^## (.+)$/gm)].map((match) => match[1]);
     expect(headings).toEqual(['Docs', 'Blog', 'Product']);
