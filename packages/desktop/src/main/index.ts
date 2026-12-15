@@ -29,6 +29,7 @@ import {
   isOwnManagedEntry,
   type McpInstallOptions,
   okBugReportsDir,
+  type PathInstallConsent,
   readExistingMcpEntry,
   registerWindowsProcessStartReader,
   removeOwnMcpEntry,
@@ -576,11 +577,8 @@ import { logOpenExternalFailure } from './open-external-log.ts';
 import {
   computePathInstallDescriptor,
   computePathInstallStatus,
-  computePathLeg,
-  type EnsureCliOnPathResult,
   ensureCliOnPath,
   pathInstallOutcome,
-  pathReportOnDelivery,
   removePathShimFromRcFiles,
 } from './path-install.ts';
 import { realProbeSpawn, realProbeTimers } from './probe-spawn.ts';
@@ -3668,8 +3666,8 @@ function pathInstallProbeOpts() {
   };
 }
 
-function buildEnsureCliOnPathOpts() {
-  return {
+async function applyPathInstallConsent(status: PathInstallConsent['status']) {
+  const result = await ensureCliOnPath({
     executablePath: app.getPath('exe'),
     isPackaged: app.isPackaged,
     platform: process.platform,
@@ -3678,7 +3676,10 @@ function buildEnsureCliOnPathOpts() {
     home: osHomedir(),
     bundleVersion: app.getVersion(),
     logger: pathInstallLogger,
-  };
+    consentDecision: { status, at: new Date().toISOString() },
+  });
+  terminalCommandReachability.invalidate();
+  return result;
 }
 
 function buildUserGlobalSkillInstallOpts(): Parameters<typeof reconcileUserGlobalSkillBundles>[0] {
@@ -3737,11 +3738,7 @@ function createMcpWiringOpts(opts: ArmMcpWiringOpts = {}) {
     pathInstall: {
       computeDescriptor: () => computePathInstallDescriptor(pathInstallProbeOpts()),
       applyConsent: async (status: 'granted' | 'declined') => {
-        const result = await ensureCliOnPath({
-          ...buildEnsureCliOnPathOpts(),
-          consentDecision: { status, at: new Date().toISOString() },
-        });
-        terminalCommandReachability.invalidate();
+        const result = await applyPathInstallConsent(status);
         if (result.status === 'skipped') return { ok: true as const };
         return pathInstallOutcome(result);
       },
@@ -3908,42 +3905,18 @@ function pickLoadedRendererForMcpDialog(): McpWiringDispatchTarget | undefined {
   return BrowserWindow.getAllWindows().find(isUsable)?.webContents;
 }
 
-function dispatchStartupReclaimToastWhenReady(path: EnsureCliOnPathResult): void {
-  const pathLeg = computePathLeg(path);
-  if (pathLeg.status === 'none') return;
-  const onDelivered = pathReportOnDelivery({
-    home: osHomedir(),
-    result: path,
-    logger: pathInstallLogger,
+function dispatchToastWhenReady(payload: EventChannels['ok:onboarding:toast']['payload']): void {
+  dispatchStartupToastAcrossLoads(payload, {
+    getAllWindows: () => BrowserWindow.getAllWindows(),
+    onWindowCreated: (listener) => {
+      const onCreated = (_event: Electron.Event, win: Electron.BrowserWindow) => listener(win);
+      app.on('browser-window-created', onCreated);
+      return () => app.off('browser-window-created', onCreated);
+    },
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    now: () => Date.now(),
+    warn: (message, context) => console.warn(message, context),
   });
-  dispatchToastWhenReady(
-    {
-      kind: 'startup-reclaim',
-      path: pathLeg,
-    },
-    onDelivered,
-  );
-}
-
-function dispatchToastWhenReady(
-  payload: EventChannels['ok:onboarding:toast']['payload'],
-  onDelivered?: () => void,
-): void {
-  dispatchStartupToastAcrossLoads(
-    payload,
-    {
-      getAllWindows: () => BrowserWindow.getAllWindows(),
-      onWindowCreated: (listener) => {
-        const onCreated = (_event: Electron.Event, win: Electron.BrowserWindow) => listener(win);
-        app.on('browser-window-created', onCreated);
-        return () => app.off('browser-window-created', onCreated);
-      },
-      setTimeout: (fn, ms) => setTimeout(fn, ms),
-      now: () => Date.now(),
-      warn: (message, context) => console.warn(message, context),
-    },
-    onDelivered,
-  );
 }
 
 function createCloudFrontDoorAuth(closeGuard: () => CloudCloseGuard): FrontDoorAuth | undefined {
@@ -5859,11 +5832,7 @@ function registerIntegrationsSettingsIpc(): void {
     path: {
       computeStatus: () => computePathInstallStatus(pathInstallProbeOpts()),
       install: async () => {
-        const result = await ensureCliOnPath({
-          ...buildEnsureCliOnPathOpts(),
-          consentDecision: { status: 'granted', at: new Date().toISOString() },
-        });
-        terminalCommandReachability.invalidate();
+        const result = await applyPathInstallConsent('granted');
         if (result.status === 'skipped') {
           return {
             ok: false as const,
@@ -6587,21 +6556,6 @@ function bootPrimaryInstance(): void {
       }
 
       mcpWiringHandle = armMcpWiring();
-      void ensureCliOnPath(buildEnsureCliOnPathOpts())
-        .catch(
-          (err: unknown): EnsureCliOnPathResult => ({
-            status: 'failed-all',
-            error: formatUnknownError(err),
-          }),
-        )
-        .then((path) => {
-          dispatchStartupReclaimToastWhenReady(path);
-        })
-        .catch((err) => {
-          console.warn('[main] startup reclaim dispatch threw', {
-            error: formatUnknownError(err),
-          });
-        });
 
       applyHarvestedAuthSock(process.env, await authSockHarvest, shellEnvLogger);
 

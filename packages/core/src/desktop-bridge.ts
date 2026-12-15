@@ -2960,14 +2960,6 @@ export type OkDeepLinkPayload =
 
 export type OkOnboardingToastPayload =
   | { readonly kind: 'ancestor-promote'; readonly ancestorPath: string }
-  | {
-      readonly kind: 'startup-reclaim';
-      readonly path:
-        | { readonly status: 'none' }
-        | { readonly status: 'installed'; readonly summary: string }
-        | { readonly status: 'partial'; readonly summary: string }
-        | { readonly status: 'failed'; readonly summary: string };
-    }
   | { readonly kind: 'retired-env-vars'; readonly renames: readonly RetiredEnvVarRename[] };
 
 export interface OkFindEnclosingBrainRootResult {

@@ -226,15 +226,3 @@ export function removePathShimFromRcFiles(
 ) {
   return installer.removePathShimFromRcFiles(fixtureOptions(options));
 }
-
-export function markPathFailuresReported(
-  options: Parameters<typeof installer.markPathFailuresReported>[0],
-) {
-  return installer.markPathFailuresReported(fixtureOptions(options));
-}
-
-export function pathReportOnDelivery(
-  options: Parameters<typeof installer.pathReportOnDelivery>[0],
-) {
-  return installer.pathReportOnDelivery(fixtureOptions(options));
-}

@@ -64,7 +64,7 @@ describe('Stable Linux PATH markers', () => {
       expect((await ensureCliOnPath(options)).status).toBe('installed');
       expect(readJson(expected).version).toBe(1);
       expect(fs.existsSync(join(home, 'Library'))).toBe(false);
-      expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
+      expect((await ensureCliOnPath(options)).status).toBe('installed');
     },
   );
 
@@ -78,7 +78,7 @@ describe('Stable Linux PATH markers', () => {
     expect(fs.existsSync(current)).toBe(false);
     expect(isTerminalCommandOn(launch)).toBe(false);
 
-    expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
+    expect((await ensureCliOnPath(options)).status).toBe('installed');
     expect(fs.existsSync(legacy)).toBe(false);
     expect(fs.existsSync(join(home, 'Library'))).toBe(false);
     expect(readJson(current).consent).toEqual(GRANTED);
@@ -89,7 +89,7 @@ describe('Stable Linux PATH markers', () => {
     const { options, current, legacy } = await seedLegacy(home);
     const unrelated = join(dirname(legacy), 'keep.txt');
     fs.writeFileSync(unrelated, 'not managed by OpenKnowledge');
-    expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
+    expect((await ensureCliOnPath(options)).status).toBe('installed');
     expect(readJson(current).version).toBe(1);
     expect(fs.existsSync(legacy)).toBe(false);
     expect(fs.readFileSync(unrelated, 'utf8')).toBe('not managed by OpenKnowledge');
@@ -100,7 +100,7 @@ describe('Stable Linux PATH markers', () => {
     const { options, current, legacy, marker, bytes } = await seedLegacy(home);
     const currentOnly = join(home, '.current-only-rc');
     fs.writeFileSync(current, JSON.stringify({ ...marker, rcFiles: [currentOnly] }));
-    expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
+    expect((await ensureCliOnPath(options)).status).toBe('installed');
     expect(readJson(current).rcFiles).toContain(currentOnly);
     expect(fs.readFileSync(legacy, 'utf8')).toBe(bytes);
   });
@@ -119,7 +119,7 @@ describe('Stable Linux PATH markers', () => {
         },
       },
     });
-    expect(result.status).toBe('installed-silent');
+    expect(result.status).toBe('installed');
     expect(readJson(current).rcFiles).toContain(otherWriter);
     expect(fs.readFileSync(legacy, 'utf8')).toBe(bytes);
   });
@@ -143,13 +143,13 @@ describe('Stable Linux PATH markers', () => {
       },
       logger: { event: (event: unknown) => events.push(event) },
     };
-    expect((await ensureCliOnPath(opts)).status).toBe('installed-silent');
+    expect((await ensureCliOnPath(opts)).status).toBe('installed');
     expect(readJson(current).consent).toEqual(GRANTED);
     expect(fs.readFileSync(legacy, 'utf8')).toBe(bytes);
     expect(events).toContainEqual(
       expect.objectContaining({ event: 'path-install-legacy-marker-retained', path: legacy }),
     );
-    expect((await ensureCliOnPath(opts)).status).toBe('installed-silent');
+    expect((await ensureCliOnPath(opts)).status).toBe('installed');
     expect(unlinkAttempts).toBe(1);
   });
 

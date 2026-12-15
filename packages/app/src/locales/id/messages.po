@@ -10595,9 +10595,6 @@ msgstr "OpenKnowledge memasang {subject}"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge memasang sebuah keterampilan"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "Integrasi OpenKnowledge telah diperiksa."
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "OpenKnowledge sedang memulai ulang untuk memasangnya."
 
@@ -11007,9 +11004,6 @@ msgstr "Jalur tidak boleh memuat bita null"
 
 msgid "Path cannot start with \"/\""
 msgstr "Jalur tidak boleh diawali \"/\""
-
-msgid "PATH install failed: {summary}"
-msgstr "Pemasangan PATH gagal: {summary}"
 
 msgid "Path suggestions"
 msgstr "Saran jalur"

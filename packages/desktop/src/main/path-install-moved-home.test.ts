@@ -97,12 +97,7 @@ describe('a Cloud home moved to ~/.openknowledge-cloud', () => {
       consentDecision: { status: 'granted', at: '2026-12-10T00:00:00.000Z' },
     });
 
-    expect(result).toMatchObject({
-      status: 'installed',
-      summary: expect.stringContaining(
-        'Removed the ok-cloud and open-knowledge-cloud commands. Use openknowledge-cloud instead.',
-      ),
-    });
+    expect(result.status).toBe('installed');
     expect(readlinkSync(join(bin, 'openknowledge-cloud'))).toBe(wrapper);
     expect(() => lstatSync(join(bin, 'open-knowledge-cloud'))).toThrow();
     expect(() => lstatSync(join(oldBin, 'open-knowledge-cloud'))).toThrow();

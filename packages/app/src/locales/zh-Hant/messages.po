@@ -10595,9 +10595,6 @@ msgstr "OpenKnowledge 安裝了 {subject}"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge 安裝了一個技能"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "已檢查 OpenKnowledge 整合。"
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "OpenKnowledge 已在重新啟動以進行安裝。"
 
@@ -11007,9 +11004,6 @@ msgstr "路徑不能包含空位元組"
 
 msgid "Path cannot start with \"/\""
 msgstr "路徑不能以「/」開頭"
-
-msgid "PATH install failed: {summary}"
-msgstr "PATH 安裝失敗：{summary}"
 
 msgid "Path suggestions"
 msgstr "路徑建議"

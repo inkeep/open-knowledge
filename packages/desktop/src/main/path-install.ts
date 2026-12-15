@@ -133,54 +133,15 @@ const DEFAULT_LOGGER: PathInstallLogger = {
 
 export type EnsureCliOnPathResult =
   | { status: 'skipped'; reason: string }
-  | { status: 'healthy-current'; marker: PathInstallMarker }
-  | { status: 'installed'; marker: PathInstallMarker; summary: string }
-  | { status: 'installed-silent'; marker: PathInstallMarker }
-  | {
-      status: 'installed-partial';
-      marker: PathInstallMarker;
-      summary: string;
-      error: string;
-      failedRcFiles: string[];
-      alreadyReported: boolean;
-    }
+  | { status: 'installed'; marker: PathInstallMarker }
+  | { status: 'installed-partial'; error: string }
   | { status: 'failed-all'; error: string };
-
-export type StartupToastPathLeg =
-  | { status: 'none' }
-  | { status: 'installed'; summary: string }
-  | { status: 'partial'; summary: string }
-  | { status: 'failed'; summary: string };
-
-export function computePathLeg(result: EnsureCliOnPathResult): StartupToastPathLeg {
-  switch (result.status) {
-    case 'installed':
-      return { status: 'installed', summary: result.summary };
-    case 'failed-all':
-      return { status: 'failed', summary: result.error };
-    case 'installed-partial':
-      if (!result.alreadyReported) return { status: 'partial', summary: result.error };
-      return result.summary ? { status: 'installed', summary: result.summary } : { status: 'none' };
-    case 'installed-silent':
-    case 'healthy-current':
-    case 'skipped':
-      return { status: 'none' };
-    default: {
-      const _exhaustive: never = result;
-      throw new Error(
-        `unhandled ensureCliOnPath status: ${(_exhaustive as { status: string }).status}`,
-      );
-    }
-  }
-}
 
 export function pathInstallOutcome(
   result: Exclude<EnsureCliOnPathResult, { status: 'skipped' }>,
 ): { ok: true } | { ok: false; error: string; partial?: true } {
   switch (result.status) {
     case 'installed':
-    case 'installed-silent':
-    case 'healthy-current':
       return { ok: true };
     case 'installed-partial':
       return { ok: false, error: result.error, partial: true };
@@ -911,12 +872,6 @@ export async function ensureCliOnPath(opts: EnsureCliOnPathOpts): Promise<Ensure
       fs,
       logger,
     );
-    const retiredLinkPaths = new Set(retiredCommandLinkPaths(home));
-    const removedRetiredNames = new Set(
-      cleanup.removedPaths.filter((path) => retiredLinkPaths.has(path)).map((p) => basename(p)),
-    );
-    const removedRetiredCommands = RETIRED_COMMANDS.filter((name) => removedRetiredNames.has(name));
-    const removedLeftovers = cleanup.removedPaths.filter((path) => !retiredLinkPaths.has(path));
     phase = 'writeMarker';
     const marker: PathInstallMarker = {
       version: 1,
@@ -944,29 +899,28 @@ export async function ensureCliOnPath(opts: EnsureCliOnPathOpts): Promise<Ensure
     logger.event({ event: 'path-install-symlink-success', binDir: marker.binDir });
     if (changedRcFiles.length > 0)
       logger.event({ event: 'path-install-rc-append-success', rcFiles: changedRcFiles });
-    const retiredNotice = `Removed the ${listNames(removedRetiredCommands)} command${
-      removedRetiredCommands.length > 1 ? 's' : ''
-    }.`;
-    const retiredCommandRemoved = removedRetiredCommands.length > 0;
-    const useCommandNotice = `Use ${COMMAND} instead.`;
-    const leftoverNotices =
-      removedLeftovers.length > 0
-        ? [`Removed ${removedLeftovers.length} leftover symlink(s) created by an older version.`]
-        : [];
-    const parts = [
-      ...(changedRcFiles.length > 0
-        ? [`Added ${COMMAND} to your PATH — managed block in ${tildifyList(changedRcFiles, home)}.`]
-        : []),
-      ...(retiredCommandRemoved ? [retiredNotice, useCommandNotice] : []),
-      ...leftoverNotices,
-    ];
     if (rcFailures.length > 0) {
       logger.event({ event: 'path-install-installed-partial', failedRcFiles: rcFailures });
+      const retiredLinkPaths = new Set(retiredCommandLinkPaths(home));
+      const removedRetiredNames = new Set(
+        cleanup.removedPaths.filter((path) => retiredLinkPaths.has(path)).map((p) => basename(p)),
+      );
+      const removedRetiredCommands = RETIRED_COMMANDS.filter((name) =>
+        removedRetiredNames.has(name),
+      );
+      const removedLeftovers = cleanup.removedPaths.filter((path) => !retiredLinkPaths.has(path));
+      const retiredNotice = `Removed the ${listNames(removedRetiredCommands)} command${
+        removedRetiredCommands.length > 1 ? 's' : ''
+      }.`;
+      const retiredCommandRemoved = removedRetiredCommands.length > 0;
+      const useCommandNotice = `Use ${COMMAND} instead.`;
+      const leftoverNotices =
+        removedLeftovers.length > 0
+          ? [`Removed ${removedLeftovers.length} leftover symlink(s) created by an older version.`]
+          : [];
       const heldRcFiles = rcFiles.filter((file) => !rcFailures.includes(file));
       return {
         status: 'installed-partial',
-        marker,
-        summary: parts.join(' '),
         error: [
           `Couldn't update ${tildifyList(rcFailures, home)}. ${checkPermissions(rcFailures)}.`,
           ...(outdatedRcFailures.length > 0
@@ -981,12 +935,9 @@ export async function ensureCliOnPath(opts: EnsureCliOnPathOpts): Promise<Ensure
           ...leftoverNotices,
           "Fix the file's permissions, then try again.",
         ].join(' '),
-        failedRcFiles: rcFailures,
-        alreadyReported: false,
       };
     }
-    if (parts.length === 0) return { status: 'installed-silent', marker };
-    return { status: 'installed', marker, summary: parts.join(' ') };
+    return { status: 'installed', marker };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     const stack = err instanceof Error ? err.stack : undefined;
@@ -1094,50 +1045,6 @@ export function computePathInstallDescriptor(opts: {
     rcFilesToTouch,
     alreadyInstalled: installerOwnsPath || (state === 'installed' && needsFix !== true),
   };
-}
-
-export function markPathFailuresReported(opts: {
-  home: string;
-  platform?: string;
-  env?: Record<string, string | undefined>;
-  pass: PathInstallMarker;
-  failedRcFiles: readonly string[];
-  fs?: PathInstallFsOps;
-  logger?: PathInstallLogger;
-}): void {
-  const { fs = defaultFsOps, logger = DEFAULT_LOGGER } = opts;
-  const marker = readMarker(opts, fs, logger);
-  if (!marker || JSON.stringify(marker) !== JSON.stringify(opts.pass)) return;
-  try {
-    writeMarker(opts, { ...marker, rcFailuresReported: [...opts.failedRcFiles] }, fs);
-  } catch (err) {
-    logger.event({
-      event: 'path-install-report-record-failed',
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-}
-
-export function pathReportOnDelivery(opts: {
-  home: string;
-  platform?: string;
-  env?: Record<string, string | undefined>;
-  result: EnsureCliOnPathResult;
-  fs?: PathInstallFsOps;
-  logger?: PathInstallLogger;
-}): (() => void) | undefined {
-  const { result } = opts;
-  if (result.status !== 'installed-partial' || result.alreadyReported) return undefined;
-  return () =>
-    markPathFailuresReported({
-      home: opts.home,
-      platform: opts.platform,
-      env: opts.env,
-      pass: result.marker,
-      failedRcFiles: result.failedRcFiles,
-      fs: opts.fs,
-      logger: opts.logger,
-    });
 }
 
 export type RemovePathShimResult =

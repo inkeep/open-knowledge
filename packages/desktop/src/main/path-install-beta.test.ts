@@ -58,11 +58,6 @@ describe('Beta CLI path install', () => {
     });
 
     expect(result.status).toBe('installed');
-    if (result.status === 'installed') {
-      expect(result.summary).toBe(
-        'Added openknowledge-beta to your PATH — managed block in ~/.zshrc, ~/.zprofile.',
-      );
-    }
     const betaRoot = join(userHome, '.openknowledge-beta');
     expect(pathInstallMarkerPath(userHome)).toBe(join(betaRoot, 'path-install.json'));
     expect(readlinkSync(join(betaRoot, 'bin', 'openknowledge-beta'))).toBe(BETA_WRAPPER);
@@ -120,7 +115,7 @@ describe('Beta CLI path install', () => {
       '[ -f "$HOME/.openknowledge-beta/env.sh" ] && . "$HOME/.openknowledge-beta/env.sh"',
     );
     expect(rc).not.toContain('.ok-beta/');
-    expect((await launch(granted)).status).toBe('installed-silent');
+    expect((await launch(granted)).status).toBe('installed');
   });
 });
 
@@ -198,8 +193,8 @@ describe('Beta installer and runtime agree on the bin dir', () => {
   });
 });
 
-describe('Beta PATH install summary', () => {
-  test('reports removed leftover symlinks without naming the Stable command', async () => {
+describe('Beta PATH cleanup', () => {
+  test('removes a recorded leftover Beta symlink', async () => {
     const userHome = home();
     const bin = join(userHome, 'bin');
     mkdirSync(bin);
@@ -233,7 +228,7 @@ describe('Beta PATH install summary', () => {
       consentDecision: { status: 'granted', at: '2026-09-23T00:00:00.000Z' },
     });
 
-    if (result.status !== 'installed') throw new Error(`unexpected ${result.status}`);
-    expect(result.summary).toBe('Removed 1 leftover symlink(s) created by an older version.');
+    expect(result.status).toBe('installed');
+    expect(nodeFs.readdirSync(bin)).not.toContain('ok-beta');
   });
 });

@@ -10595,9 +10595,6 @@ msgstr "OpenKnowledge installed {subject}"
 msgid "OpenKnowledge installed a skill"
 msgstr "OpenKnowledge installed a skill"
 
-msgid "OpenKnowledge integrations checked."
-msgstr "OpenKnowledge integrations checked."
-
 msgid "OpenKnowledge is already restarting to install it."
 msgstr "OpenKnowledge is already restarting to install it."
 
@@ -11007,9 +11004,6 @@ msgstr "Path cannot contain null bytes"
 
 msgid "Path cannot start with \"/\""
 msgstr "Path cannot start with \"/\""
-
-msgid "PATH install failed: {summary}"
-msgstr "PATH install failed: {summary}"
 
 msgid "Path suggestions"
 msgstr "Path suggestions"

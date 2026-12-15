@@ -27,26 +27,6 @@ export function installOnboardingToastListener(opts: {
       });
       return;
     }
-    if (payload.kind === 'startup-reclaim') {
-      const summary = payload.path.status === 'none' ? '' : payload.path.summary;
-      const message =
-        payload.path.status === 'failed'
-          ? t`PATH install failed: ${summary}`
-          : payload.path.status === 'none'
-            ? t`OpenKnowledge integrations checked.`
-            : summary;
-      const hasFailure = payload.path.status === 'failed' || payload.path.status === 'partial';
-      const pathTouched = payload.path.status !== 'none';
-      toast.show({
-        title: message,
-        tone: hasFailure ? 'error' : 'success',
-        lifetime: {
-          kind: 'timed',
-          ms: hasFailure || pathTouched ? STICKY_TOAST_DURATION_MS : TOAST_DURATION_MS,
-        },
-      });
-      return;
-    }
     if (payload.kind === 'retired-env-vars') {
       toast.show({
         id: toastId('retired-env-vars'),

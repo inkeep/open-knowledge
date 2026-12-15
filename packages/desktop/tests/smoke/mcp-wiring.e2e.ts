@@ -9,10 +9,14 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { classifyMcpLauncherEntry } from '@inkeep/openknowledge-core/constants/mcp-launcher';
-import type { ElectronApplication, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { smokeDesktopProduct } from './_helpers/app-product.ts';
 import { openFolderInWindow } from './_helpers/brain-window';
-import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import {
+  desktopLaunchOptions,
+  resolveDesktopTarget,
+  type SmokeLaunchEnv,
+} from './_helpers/launch-desktop';
 import { launchDesktopInHome } from './_helpers/launch-in-home';
 import { waitForWindowByMode } from './_helpers/launch-readiness';
 import { pickedFoldersEnv } from './_helpers/local-brains';
@@ -54,16 +58,12 @@ function readMarker(tmpHome: string): Record<string, unknown> | null {
   return JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>;
 }
 
-interface FirstRun {
-  readonly app: ElectronApplication;
-  readonly window: Page;
-}
-
 async function firstRunInWindow(
   captureStderrFor: SmokeFixtures['captureStderrFor'],
   tmpHome: string,
+  env: SmokeLaunchEnv = {},
   brainDir?: string,
-): Promise<FirstRun> {
+): Promise<Page> {
   const app = await launchDesktopInHome(
     tmpHome,
     desktopLaunchOptions({
@@ -73,6 +73,7 @@ async function firstRunInWindow(
       mcpConsentMarker: 'spec-owned',
       env: {
         ...homeEnv(tmpHome),
+        ...env,
         OK_M6B_FORCE: '1',
         ...(brainDir === undefined ? {} : pickedFoldersEnv(brainDir)),
       },
@@ -82,20 +83,19 @@ async function firstRunInWindow(
     home: tmpHome,
     cleanupDirs: brainDir === undefined ? [tmpHome] : [brainDir, tmpHome],
   });
-  const window = await waitForWindowByMode(app, 'main');
-  return { app, window };
+  return waitForWindowByMode(app, 'main');
 }
 
 async function firstRunInBrainWindow(
   captureStderrFor: SmokeFixtures['captureStderrFor'],
   tmpHome: string,
-): Promise<FirstRun> {
+): Promise<Page> {
   const brainDir = mkdtempSync(join(tmpdir(), 'ok-m6b-brain-'));
   writeFileSync(join(brainDir, 'doc.md'), '# First run\n');
-  const { app, window } = await firstRunInWindow(captureStderrFor, tmpHome, brainDir);
+  const window = await firstRunInWindow(captureStderrFor, tmpHome, {}, brainDir);
   await openFolderInWindow(window, brainDir);
   await expect(window.getByTestId('mcp-consent-add')).toBeVisible({ timeout: 30_000 });
-  return { app, window };
+  return window;
 }
 
 async function leaveTheTerminalCommandOut(window: Page): Promise<void> {
@@ -122,7 +122,7 @@ test.describe('M6b first-launch MCP-wiring smoke (US-010)', () => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const tmpHome = createTmpHome('happy');
     seedEditorDetectionDirs(tmpHome, ['.claude']);
-    const { window } = await firstRunInBrainWindow(captureStderrFor, tmpHome);
+    const window = await firstRunInBrainWindow(captureStderrFor, tmpHome);
 
     await leaveTheTerminalCommandOut(window);
     await tickConnectRow(window);
@@ -155,31 +155,20 @@ test.describe('M6b first-launch MCP-wiring smoke (US-010)', () => {
     });
   });
 
-  test('a startup PATH toast in the notification tray leaves Finish on the first-run dialog clickable', async ({
+  test('a startup environment warning in the notification tray leaves Finish on the first-run dialog clickable', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const tmpHome = createTmpHome('toast-position');
     seedEditorDetectionDirs(tmpHome, ['.claude']);
-    const { app, window } = await firstRunInBrainWindow(captureStderrFor, tmpHome);
+    const window = await firstRunInWindow(captureStderrFor, tmpHome, { OK_LOG_LEVEL: 'info' });
+    await expect(window.getByTestId('mcp-consent-add')).toBeVisible({ timeout: 30_000 });
     await leaveTheTerminalCommandOut(window);
 
-    await app.evaluate(
-      ({ BrowserWindow }, payload) => {
-        for (const w of BrowserWindow.getAllWindows()) {
-          w.webContents.send('ok:onboarding:toast', payload);
-        }
-      },
-      {
-        kind: 'startup-reclaim',
-        path: { status: 'installed', summary: 'Added openknowledge to your PATH' },
-      },
-    );
-
     await expect(
-      window
-        .getByRole('region', { name: 'Notifications', exact: true })
-        .getByRole('dialog', { name: 'Added openknowledge to your PATH' }),
+      window.getByRole('region', { name: 'Notifications', exact: true }).getByRole('dialog', {
+        name: 'OpenKnowledge no longer reads these environment variables. Set the new names instead.',
+      }),
     ).toBeVisible();
 
     await window.getByTestId('mcp-consent-add').click();
@@ -197,7 +186,7 @@ test.describe('M6b first-launch MCP-wiring smoke (US-010)', () => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const tmpHome = createTmpHome('skip');
     seedEditorDetectionDirs(tmpHome, ['.claude']);
-    const { window } = await firstRunInWindow(captureStderrFor, tmpHome);
+    const window = await firstRunInWindow(captureStderrFor, tmpHome);
     await expect
       .poll(() => new URL(window.url()).pathname, { timeout: 30_000 })
       .toMatch(/^\/this-device\/?$/);
@@ -230,7 +219,7 @@ test.describe('M6b first-launch MCP-wiring smoke (US-010)', () => {
     const cursorDir = join(tmpHome, '.cursor');
     chmodSync(cursorDir, 0o444);
     try {
-      const { window } = await firstRunInBrainWindow(captureStderrFor, tmpHome);
+      const window = await firstRunInBrainWindow(captureStderrFor, tmpHome);
       await leaveTheTerminalCommandOut(window);
       await tickConnectRow(window);
       await window.getByTestId('mcp-consent-add').click();
