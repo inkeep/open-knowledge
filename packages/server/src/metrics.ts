@@ -1,4 +1,20 @@
-import type { BridgeToleranceSignal, CC1Channel } from '@inkeep/open-knowledge-core';
+import type {
+  BridgeToleranceSignal,
+  CC1Channel,
+  SerializeBlockMemoOutcome,
+  SerializeBlockMemoReport,
+} from '@inkeep/openknowledge-core';
+import type { Counter, Histogram } from '@opentelemetry/api';
+import { getMeter, onTelemetryShutdown } from './telemetry-api.ts';
+
+export type AssetNameRefusalMetricReason =
+  | 'reserved-name'
+  | 'trailing-space'
+  | 'collision-exhausted'
+  | 'reserved-path'
+  | 'name-taken';
+
+export type AssetRenameHalfAppliedOutcome = 'reverted' | 'stuck' | 'revert-threw';
 
 export type MapDrivenSpliceFallbackReason =
   | 'text-mismatch'
@@ -10,6 +26,7 @@ export type ResidualMergeSpliceUnavailableReason =
   | MapDrivenSpliceFallbackReason
   | 'composition-adjusted'
   | 'doc-edge-runs'
+  | 'derive-defer-pending'
   | 'not-settled';
 
 export type MapDrivenSpliceMemoSkipReason =
@@ -38,8 +55,6 @@ export type StorePendingReason =
 
 export type ReceiptIntakeSkip = 'echo' | 'superseded';
 
-export type ReceiptAtLoad = 'unchanged' | 'changed' | 'missing';
-
 export type EnginelessStoreOutcome =
   | 'match'
   | 'kept-live'
@@ -61,45 +76,25 @@ export type ManagedArtifactMergeOutcome =
   | 'unchanged'
   | 'merged'
   | 'both-kept'
-  | 'kept-live'
   | 'stash-fallback'
   | 'held';
 
 type ManagedArtifactMergeKey = `${'store' | 'intake'}:${ManagedArtifactMergeOutcome}`;
 
-export type ConfigOutsideChangeOutcome =
-  | 'applied'
-  | 'applied-displaced'
-  | 'rejected'
-  | 'invalid-kept-live'
-  | 'held-no-history-or-backup'
-  | 'held-not-utf8'
-  | 'held-exhausted'
-  | 'deferred';
-
-type ConfigOutsideChangeKey = `${'store' | 'intake'}:${ConfigOutsideChangeOutcome}`;
-
 export interface ReconciliationMetrics {
   reconcileCount: number;
   conflictCount: number;
-  reconcileInsertDedupSkipped: number;
   reconcileCheckFailed: number;
   reconcileConstructCheckSkipped: number;
   reconcileBothKept: number;
   reconcileBothKeptBlocks: number;
   reconcileKeptLive: number;
-  mergeHistoryCheckpointCreated: number;
-  mergeHistoryCheckpointFailures: number;
-  mergeHistoryUnavailable: number;
   staleExternalWriteRefused: number;
   concurrentOverwriteRefused: number;
   batchCount: number;
   upstreamImportCount: number;
   persistenceStoreRemovedDocCount: number;
   persistenceStoreSupersededCount: number;
-  rescueBufferCount: number;
-  rescueCheckpointWriteFailures: number;
-  rescueBufferWriteFailures: number;
   branchSwitchCount: number;
   parkCount: number;
   gitAutoSaveFailureCount: number;
@@ -115,10 +110,8 @@ export interface ReconciliationMetrics {
   persistenceDiskWrites: number;
   bridgeMergeContentLoss: number;
   bridgeMergeContentGrowth: number;
-  bridgeMergeCheckpointCreated: number;
   producerGuardFires: number;
   producerGuardFiresSuppressed: number;
-  producerGuardCheckpointCreated: number;
   bridgeInvariantViolations: number;
   bridgeInvariantViolationsSuppressed: number;
   persistenceSkipNonQuiescent: number;
@@ -130,6 +123,7 @@ export interface ReconciliationMetrics {
   collabSocketEpipeCount: number;
   collabSocketEconnresetCount: number;
   collabMessageTooLargeCount: number;
+  threadMessageTooLargeCount: number;
   shadowMigrationLegacyRefsDeleted: number;
   shadowExcludeIndexEntriesDropped: number;
   shadowExcludeIndexSweepFailures: number;
@@ -147,6 +141,9 @@ export interface ReconciliationMetrics {
   mapDrivenSpliceFallback: Partial<Record<MapDrivenSpliceFallbackReason, number>>;
   mapDrivenSpliceMemoHits: number;
   mapDrivenSpliceMemoSkips: Partial<Record<MapDrivenSpliceMemoSkipReason, number>>;
+  serializeBlockMemoOutcomes: Partial<Record<SerializeBlockMemoOutcome, number>>;
+  serializeBlockMemoBlocksReused: number;
+  serializeBlockMemoBlocksConverted: number;
   observerAResidualMergeRuns: number;
   observerAResidualMergeSpliceLanded: number;
   observerAResidualMergeSpliceBlockedLossy: number;
@@ -156,19 +153,15 @@ export interface ReconciliationMetrics {
   /**
    * Count of Observer A duplication-gate recoveries: a substantive body line materialized more times
    * in the fragment than clean Y.Text justified, provenance-confirmed as a server-versus-client
-   * double-materialization and re-derived from Y.Text before it could persist (precedent #38).
+   * double-materialization and re-derived from Y.Text before it could persist (precedent #ytext-is-truth).
    */
   observerADuplicationRederives: number;
-  observerADuplicationCheckpointCreated: number;
   observerAApplyLoss: number;
-  observerAApplyLossCheckpointCreated: number;
   deriveTimingDeferForceResolved: number;
   persistenceDeferHold: number;
   persistenceReconcileLoss: number;
-  persistenceReconcileLossCheckpointCreated: number;
   persistenceReconcileLossDeduped: number;
   persistenceDuplicationReset: number;
-  persistenceDuplicationResetCheckpointCreated: number;
   persistenceDuplicationResetDeduped: number;
   persistenceDuplicationSpared: number;
   persistenceDuplicationBaselineMissing: number;
@@ -177,20 +170,11 @@ export interface ReconciliationMetrics {
   storeDiskCompareReadRetries: number;
   storeRestatRefused: number;
   receiptIntakeSkip: Partial<Record<ReceiptIntakeSkip, number>>;
-  receiptAtLoad: Partial<Record<ReceiptAtLoad, number>>;
-  receiptPersistFailures: number;
-  receiptRecordsUnreadable: number;
-  receiptRecordsOtherVersion: number;
-  receiptLogRefused: number;
   managedArtifactReconcile: number;
-  managedArtifactReconcileCheckpointCreated: number;
   managedArtifactReconcileDeduped: number;
   managedArtifactMerge: Partial<Record<ManagedArtifactMergeKey, number>>;
   enginelessStore: Partial<Record<EnginelessStoreOutcome, number>>;
   enginelessIntake: Partial<Record<EnginelessIntakeOutcome, number>>;
-  configOutsideChange: Partial<Record<ConfigOutsideChangeKey, number>>;
-  noEngineHistoryCheckpointCreated: number;
-  noEngineHistoryCheckpointFailures: number;
   heldSaves: number;
   heldSaveRetries: number;
   heldSaveRetryFailures: number;
@@ -199,29 +183,68 @@ export interface ReconciliationMetrics {
   reDeriveBackstopTripped: number;
   /**
    * Count of Observer A settlement checks that detected a drain settling split-brain beyond
-   * `normalizeBridge` tolerance (precedent #38) and enqueued a same-drain Observer B re-derive.
+   * `normalizeBridge` tolerance (precedent #ytext-is-truth) and enqueued a same-drain Observer B re-derive.
    * No organic input produces that divergence at HEAD, so a firing is itself the drift alert.
    */
   bridgeSplitBrainRederives: number;
   bridgeSplitBrainRederivesSuppressed: number;
   persistenceReconciliationFailures: number;
-  externalChangeHandlerErrors: number;
-  reconcileOwnFlushSkips: number;
-  reconcileInFlightFallthroughs: number;
   diskAuthoritativeIngestCount: number;
   diskAuthoritativeIngestApplyFailures: number;
   diskAuthoritativeIngestUnrescuedCount: number;
-  inFlightFlushExpired: number;
   persistenceSanityCheckSerializeFailures: number;
   deferredStoreFailures: number;
   authRenameRedirectCount: number;
+  authLinkRedirectCount: number;
   authDocDeletedCount: number;
+  linkedLoadRefusedCount: number;
   recentlyRemovedDocsEvictions: number;
   recentlyRemovedDocsSize: number;
   authRemovalGuardErrors: number;
   removalRedirectChainCycles: number;
   authDocLineageMismatchCount: number;
   authDocLineageGuardErrors: number;
+  docLineageForeignFrameCount: number;
+  staleResidentFrameCount: number;
+  serverInstanceMismatchCount: number;
+  ledgerAppendErrorsSocket: number;
+  ledgerAppendErrorsAgent: number;
+  ledgerAppendErrorsResidual: number;
+  ledgerAppendRetries: number;
+  ledgerAppendRefusals: number;
+  ledgerAppendDiscardedUpdates: number;
+  ledgerAppendDiscardedBytes: number;
+  ledgerAppendRedundantSkips: number;
+  ledgerRedundancyCheckErrors: number;
+  replayGapDetected: number;
+  replayGapPhantoms: number;
+  keyframeWriteErrors: number;
+  keyframePruneErrors: number;
+  headMirrorProjectionErrors: number;
+  headMirrorGuardRejections: number;
+  linkTablesOversizedPages: number;
+  linkResolveQuarantinedSources: number;
+  linkResolveStuckChunks: number;
+  rebuildQuarantines: number;
+  rebuildRefusals: number;
+  linkTablesBackfillPageFailures: number;
+  headMirrorSweepErrors: number;
+  headMirrorReclaimErrors: number;
+  writerLeaseLost: number;
+  catalogMutationsFenceRejected: number;
+  assetRecordInsertFailed: number;
+  assetNamesRefused: Partial<Record<AssetNameRefusalMetricReason, number>>;
+  assetRenamesHalfApplied: Partial<Record<AssetRenameHalfAppliedOutcome, number>>;
+  ledgerAppendLagCount: number;
+  ledgerAppendLagTotalMs: number;
+  ledgerAppendLagMaxMs: number;
+  historyReadCount: number;
+  historyReadTotalMs: number;
+  historyReadMaxMs: number;
+  dbBusyRetries: number;
+  headMirrorSweepDurationCount: number;
+  headMirrorSweepDurationTotalMs: number;
+  headMirrorSweepDurationMaxMs: number;
   freshnessPasses: number;
   freshnessPassesIncomplete: number;
   freshnessFinds: number;
@@ -248,24 +271,17 @@ export interface ReconciliationMetrics {
 const counters: ReconciliationMetrics = {
   reconcileCount: 0,
   conflictCount: 0,
-  reconcileInsertDedupSkipped: 0,
   reconcileCheckFailed: 0,
   reconcileConstructCheckSkipped: 0,
   reconcileBothKept: 0,
   reconcileBothKeptBlocks: 0,
   reconcileKeptLive: 0,
-  mergeHistoryCheckpointCreated: 0,
-  mergeHistoryCheckpointFailures: 0,
-  mergeHistoryUnavailable: 0,
   staleExternalWriteRefused: 0,
   concurrentOverwriteRefused: 0,
   batchCount: 0,
   upstreamImportCount: 0,
   persistenceStoreRemovedDocCount: 0,
   persistenceStoreSupersededCount: 0,
-  rescueBufferCount: 0,
-  rescueCheckpointWriteFailures: 0,
-  rescueBufferWriteFailures: 0,
   branchSwitchCount: 0,
   parkCount: 0,
   gitAutoSaveFailureCount: 0,
@@ -281,10 +297,8 @@ const counters: ReconciliationMetrics = {
   persistenceDiskWrites: 0,
   bridgeMergeContentLoss: 0,
   bridgeMergeContentGrowth: 0,
-  bridgeMergeCheckpointCreated: 0,
   producerGuardFires: 0,
   producerGuardFiresSuppressed: 0,
-  producerGuardCheckpointCreated: 0,
   bridgeInvariantViolations: 0,
   bridgeInvariantViolationsSuppressed: 0,
   persistenceSkipNonQuiescent: 0,
@@ -296,6 +310,7 @@ const counters: ReconciliationMetrics = {
   collabSocketEpipeCount: 0,
   collabSocketEconnresetCount: 0,
   collabMessageTooLargeCount: 0,
+  threadMessageTooLargeCount: 0,
   shadowMigrationLegacyRefsDeleted: 0,
   shadowExcludeIndexEntriesDropped: 0,
   shadowExcludeIndexSweepFailures: 0,
@@ -312,22 +327,21 @@ const counters: ReconciliationMetrics = {
   mapDrivenSpliceApplied: 0,
   mapDrivenSpliceMemoHits: 0,
   mapDrivenSpliceMemoSkips: {},
+  serializeBlockMemoOutcomes: {},
+  serializeBlockMemoBlocksReused: 0,
+  serializeBlockMemoBlocksConverted: 0,
   mapDrivenSpliceFallback: {},
   observerAResidualMergeRuns: 0,
   observerAResidualMergeSpliceLanded: 0,
   observerAResidualMergeSpliceBlockedLossy: 0,
   observerAResidualMergeSpliceUnavailable: {},
   observerADuplicationRederives: 0,
-  observerADuplicationCheckpointCreated: 0,
   observerAApplyLoss: 0,
-  observerAApplyLossCheckpointCreated: 0,
   deriveTimingDeferForceResolved: 0,
   persistenceDeferHold: 0,
   persistenceReconcileLoss: 0,
-  persistenceReconcileLossCheckpointCreated: 0,
   persistenceReconcileLossDeduped: 0,
   persistenceDuplicationReset: 0,
-  persistenceDuplicationResetCheckpointCreated: 0,
   persistenceDuplicationResetDeduped: 0,
   persistenceDuplicationSpared: 0,
   persistenceDuplicationBaselineMissing: 0,
@@ -336,20 +350,11 @@ const counters: ReconciliationMetrics = {
   storeDiskCompareReadRetries: 0,
   storeRestatRefused: 0,
   receiptIntakeSkip: {},
-  receiptAtLoad: {},
-  receiptPersistFailures: 0,
-  receiptRecordsUnreadable: 0,
-  receiptRecordsOtherVersion: 0,
-  receiptLogRefused: 0,
   managedArtifactReconcile: 0,
-  managedArtifactReconcileCheckpointCreated: 0,
   managedArtifactReconcileDeduped: 0,
   managedArtifactMerge: {},
   enginelessStore: {},
   enginelessIntake: {},
-  configOutsideChange: {},
-  noEngineHistoryCheckpointCreated: 0,
-  noEngineHistoryCheckpointFailures: 0,
   heldSaves: 0,
   heldSaveRetries: 0,
   heldSaveRetryFailures: 0,
@@ -359,23 +364,62 @@ const counters: ReconciliationMetrics = {
   bridgeSplitBrainRederives: 0,
   bridgeSplitBrainRederivesSuppressed: 0,
   persistenceReconciliationFailures: 0,
-  externalChangeHandlerErrors: 0,
-  reconcileOwnFlushSkips: 0,
-  reconcileInFlightFallthroughs: 0,
   diskAuthoritativeIngestCount: 0,
   diskAuthoritativeIngestApplyFailures: 0,
   diskAuthoritativeIngestUnrescuedCount: 0,
-  inFlightFlushExpired: 0,
   persistenceSanityCheckSerializeFailures: 0,
   deferredStoreFailures: 0,
   authRenameRedirectCount: 0,
+  authLinkRedirectCount: 0,
   authDocDeletedCount: 0,
+  linkedLoadRefusedCount: 0,
   recentlyRemovedDocsEvictions: 0,
   recentlyRemovedDocsSize: 0,
   authRemovalGuardErrors: 0,
   removalRedirectChainCycles: 0,
   authDocLineageMismatchCount: 0,
   authDocLineageGuardErrors: 0,
+  docLineageForeignFrameCount: 0,
+  staleResidentFrameCount: 0,
+  serverInstanceMismatchCount: 0,
+  ledgerAppendErrorsSocket: 0,
+  ledgerAppendErrorsAgent: 0,
+  ledgerAppendErrorsResidual: 0,
+  ledgerAppendRetries: 0,
+  ledgerAppendRefusals: 0,
+  ledgerAppendDiscardedUpdates: 0,
+  ledgerAppendDiscardedBytes: 0,
+  ledgerAppendRedundantSkips: 0,
+  ledgerRedundancyCheckErrors: 0,
+  replayGapDetected: 0,
+  replayGapPhantoms: 0,
+  keyframeWriteErrors: 0,
+  keyframePruneErrors: 0,
+  headMirrorProjectionErrors: 0,
+  headMirrorGuardRejections: 0,
+  linkTablesOversizedPages: 0,
+  linkResolveQuarantinedSources: 0,
+  linkResolveStuckChunks: 0,
+  rebuildQuarantines: 0,
+  rebuildRefusals: 0,
+  linkTablesBackfillPageFailures: 0,
+  headMirrorSweepErrors: 0,
+  headMirrorReclaimErrors: 0,
+  writerLeaseLost: 0,
+  catalogMutationsFenceRejected: 0,
+  assetRecordInsertFailed: 0,
+  assetNamesRefused: {},
+  assetRenamesHalfApplied: {},
+  ledgerAppendLagCount: 0,
+  ledgerAppendLagTotalMs: 0,
+  ledgerAppendLagMaxMs: 0,
+  historyReadCount: 0,
+  historyReadTotalMs: 0,
+  historyReadMaxMs: 0,
+  dbBusyRetries: 0,
+  headMirrorSweepDurationCount: 0,
+  headMirrorSweepDurationTotalMs: 0,
+  headMirrorSweepDurationMaxMs: 0,
   freshnessPasses: 0,
   freshnessPassesIncomplete: 0,
   freshnessFinds: 0,
@@ -407,10 +451,6 @@ export function incrementConflict(): void {
   counters.conflictCount++;
 }
 
-export function incrementReconcileInsertDedupSkipped(): void {
-  counters.reconcileInsertDedupSkipped++;
-}
-
 export function incrementReconcileCheckFailed(): void {
   counters.reconcileCheckFailed++;
 }
@@ -426,18 +466,6 @@ export function incrementReconcileBothKept(keptBlocks: number): void {
 
 export function incrementReconcileKeptLive(): void {
   counters.reconcileKeptLive++;
-}
-
-export function incrementMergeHistoryCheckpointCreated(): void {
-  counters.mergeHistoryCheckpointCreated++;
-}
-
-export function incrementMergeHistoryCheckpointFailures(): void {
-  counters.mergeHistoryCheckpointFailures++;
-}
-
-export function incrementMergeHistoryUnavailable(): void {
-  counters.mergeHistoryUnavailable++;
 }
 
 export function incrementStaleExternalWriteRefused(): void {
@@ -462,18 +490,6 @@ export function incrementPersistenceStoreRemovedDoc(): void {
 
 export function incrementPersistenceStoreSuperseded(): void {
   counters.persistenceStoreSupersededCount++;
-}
-
-export function incrementRescueBuffer(): void {
-  counters.rescueBufferCount++;
-}
-
-export function incrementRescueCheckpointWriteFailures(): void {
-  counters.rescueCheckpointWriteFailures++;
-}
-
-export function incrementRescueBufferWriteFailures(): void {
-  counters.rescueBufferWriteFailures++;
 }
 
 export function incrementBranchSwitch(): void {
@@ -540,14 +556,6 @@ export function incrementSummariesProvided(): void {
 
 export function incrementSummariesTruncated(): void {
   counters.summariesTruncated++;
-}
-
-export function incrementBridgeMergeCheckpointCreated(): void {
-  counters.bridgeMergeCheckpointCreated++;
-}
-
-export function incrementProducerGuardCheckpointCreated(): void {
-  counters.producerGuardCheckpointCreated++;
 }
 
 export function incrementProducerGuardFires(): void {
@@ -619,6 +627,13 @@ export function incrementMapDrivenSpliceMemoSkip(reason: MapDrivenSpliceMemoSkip
   counters.mapDrivenSpliceMemoSkips[reason] = (counters.mapDrivenSpliceMemoSkips[reason] ?? 0) + 1;
 }
 
+export function recordSerializeBlockMemoReport(report: SerializeBlockMemoReport): void {
+  counters.serializeBlockMemoOutcomes[report.outcome] =
+    (counters.serializeBlockMemoOutcomes[report.outcome] ?? 0) + 1;
+  counters.serializeBlockMemoBlocksReused += report.reusedBlocks;
+  counters.serializeBlockMemoBlocksConverted += report.convertedBlocks;
+}
+
 export function incrementObserverAResidualMergeRuns(): void {
   counters.observerAResidualMergeRuns++;
 }
@@ -642,16 +657,8 @@ export function incrementObserverADuplicationRederives(): void {
   counters.observerADuplicationRederives++;
 }
 
-export function incrementObserverADuplicationCheckpointCreated(): void {
-  counters.observerADuplicationCheckpointCreated++;
-}
-
 export function incrementObserverAApplyLoss(): void {
   counters.observerAApplyLoss++;
-}
-
-export function incrementObserverAApplyLossCheckpointCreated(): void {
-  counters.observerAApplyLossCheckpointCreated++;
 }
 
 export function incrementDeriveTimingDeferForceResolved(): void {
@@ -666,20 +673,12 @@ export function incrementPersistenceReconcileLoss(): void {
   counters.persistenceReconcileLoss++;
 }
 
-export function incrementPersistenceReconcileLossCheckpointCreated(): void {
-  counters.persistenceReconcileLossCheckpointCreated++;
-}
-
 export function incrementPersistenceReconcileLossDeduped(): void {
   counters.persistenceReconcileLossDeduped++;
 }
 
 export function incrementPersistenceDuplicationReset(): void {
   counters.persistenceDuplicationReset++;
-}
-
-export function incrementPersistenceDuplicationResetCheckpointCreated(): void {
-  counters.persistenceDuplicationResetCheckpointCreated++;
 }
 
 export function incrementPersistenceDuplicationResetDeduped(): void {
@@ -714,32 +713,8 @@ export function incrementReceiptIntakeSkip(kind: ReceiptIntakeSkip): void {
   counters.receiptIntakeSkip[kind] = (counters.receiptIntakeSkip[kind] ?? 0) + 1;
 }
 
-export function incrementReceiptAtLoad(outcome: ReceiptAtLoad): void {
-  counters.receiptAtLoad[outcome] = (counters.receiptAtLoad[outcome] ?? 0) + 1;
-}
-
-export function incrementReceiptPersistFailures(): void {
-  counters.receiptPersistFailures++;
-}
-
-export function incrementReceiptRecordsUnreadable(count = 1): void {
-  counters.receiptRecordsUnreadable += count;
-}
-
-export function incrementReceiptRecordsOtherVersion(count: number): void {
-  counters.receiptRecordsOtherVersion += count;
-}
-
-export function incrementReceiptLogRefused(): void {
-  counters.receiptLogRefused++;
-}
-
 export function incrementManagedArtifactReconcile(): void {
   counters.managedArtifactReconcile++;
-}
-
-export function incrementManagedArtifactReconcileCheckpointCreated(): void {
-  counters.managedArtifactReconcileCheckpointCreated++;
 }
 
 export function incrementManagedArtifactReconcileDeduped(): void {
@@ -762,14 +737,6 @@ export function incrementEnginelessIntake(outcome: EnginelessIntakeOutcome): voi
   counters.enginelessIntake[outcome] = (counters.enginelessIntake[outcome] ?? 0) + 1;
 }
 
-export function incrementConfigOutsideChange(
-  site: 'store' | 'intake',
-  outcome: ConfigOutsideChangeOutcome,
-): void {
-  const key: ConfigOutsideChangeKey = `${site}:${outcome}`;
-  counters.configOutsideChange[key] = (counters.configOutsideChange[key] ?? 0) + 1;
-}
-
 export function incrementHeldSave(): void {
   counters.heldSaves++;
 }
@@ -790,14 +757,6 @@ export function incrementDisplacedVersionBackupFailures(): void {
   counters.displacedVersionBackupFailures++;
 }
 
-export function incrementNoEngineHistoryCheckpointCreated(): void {
-  counters.noEngineHistoryCheckpointCreated++;
-}
-
-export function incrementNoEngineHistoryCheckpointFailures(): void {
-  counters.noEngineHistoryCheckpointFailures++;
-}
-
 export function incrementReDeriveBackstopTripped(): void {
   counters.reDeriveBackstopTripped++;
 }
@@ -814,18 +773,6 @@ export function incrementPersistenceReconciliationFailures(): void {
   counters.persistenceReconciliationFailures++;
 }
 
-export function incrementExternalChangeHandlerErrors(): void {
-  counters.externalChangeHandlerErrors++;
-}
-
-export function incrementReconcileOwnFlushSkips(): void {
-  counters.reconcileOwnFlushSkips++;
-}
-
-export function incrementReconcileInFlightFallthroughs(): void {
-  counters.reconcileInFlightFallthroughs++;
-}
-
 export function incrementDiskAuthoritativeIngest(): void {
   counters.diskAuthoritativeIngestCount++;
 }
@@ -836,10 +783,6 @@ export function incrementDiskAuthoritativeIngestApplyFailures(): void {
 
 export function incrementDiskAuthoritativeIngestUnrescued(): void {
   counters.diskAuthoritativeIngestUnrescuedCount++;
-}
-
-export function incrementInFlightFlushExpired(count: number): void {
-  counters.inFlightFlushExpired += count;
 }
 
 export function incrementPersistenceStalenessForceStoreTimeouts(): void {
@@ -858,8 +801,16 @@ export function incrementAuthRenameRedirect(): void {
   counters.authRenameRedirectCount++;
 }
 
+export function incrementAuthLinkRedirect(): void {
+  counters.authLinkRedirectCount++;
+}
+
 export function incrementAuthDocDeleted(): void {
   counters.authDocDeletedCount++;
+}
+
+export function incrementLinkedLoadRefused(): void {
+  counters.linkedLoadRefusedCount++;
 }
 
 export function incrementRecentlyRemovedDocsEviction(): void {
@@ -884,6 +835,179 @@ export function incrementAuthDocLineageMismatch(): void {
 
 export function incrementAuthDocLineageGuardError(): void {
   counters.authDocLineageGuardErrors++;
+}
+
+export function incrementDocLineageForeignFrame(): void {
+  counters.docLineageForeignFrameCount++;
+}
+
+export function incrementStaleResidentFrame(): void {
+  counters.staleResidentFrameCount++;
+}
+
+export function incrementServerInstanceMismatch(): void {
+  counters.serverInstanceMismatchCount++;
+}
+
+export function incrementLedgerAppendError(path: 'socket' | 'agent' | 'residual'): void {
+  if (path === 'socket') counters.ledgerAppendErrorsSocket++;
+  else if (path === 'agent') counters.ledgerAppendErrorsAgent++;
+  else counters.ledgerAppendErrorsResidual++;
+}
+
+export function incrementLedgerAppendRetry(): void {
+  counters.ledgerAppendRetries++;
+}
+
+export function incrementLedgerAppendRefusal(): void {
+  counters.ledgerAppendRefusals++;
+}
+
+export function incrementLedgerAppendDiscarded(updates: number, bytes: number): void {
+  counters.ledgerAppendDiscardedUpdates += updates;
+  counters.ledgerAppendDiscardedBytes += bytes;
+}
+
+export function incrementLedgerAppendRedundantSkip(): void {
+  counters.ledgerAppendRedundantSkips++;
+}
+
+export function incrementLedgerRedundancyCheckError(): void {
+  counters.ledgerRedundancyCheckErrors++;
+}
+
+export function incrementReplayGapDetected(): void {
+  counters.replayGapDetected++;
+}
+
+export function incrementReplayGapPhantoms(): void {
+  counters.replayGapPhantoms++;
+}
+
+export function incrementKeyframeWriteError(): void {
+  counters.keyframeWriteErrors++;
+}
+
+export function incrementKeyframePruneError(): void {
+  counters.keyframePruneErrors++;
+}
+
+export function incrementHeadMirrorProjectionError(): void {
+  counters.headMirrorProjectionErrors++;
+}
+
+export function incrementHeadMirrorGuardRejection(): void {
+  counters.headMirrorGuardRejections++;
+}
+
+export function incrementLinkTablesOversizedPage(): void {
+  counters.linkTablesOversizedPages++;
+}
+
+export function incrementLinkResolveQuarantinedSource(): void {
+  counters.linkResolveQuarantinedSources++;
+}
+
+export function incrementRebuildQuarantine(): void {
+  counters.rebuildQuarantines++;
+}
+
+export function incrementRebuildRefusal(): void {
+  counters.rebuildRefusals++;
+}
+
+export function incrementLinkResolveStuckChunk(): void {
+  counters.linkResolveStuckChunks++;
+}
+
+export function incrementLinkTablesBackfillPageFailure(): void {
+  counters.linkTablesBackfillPageFailures++;
+}
+
+export function incrementHeadMirrorSweepError(): void {
+  counters.headMirrorSweepErrors++;
+}
+
+export function incrementHeadMirrorReclaimError(): void {
+  counters.headMirrorReclaimErrors++;
+}
+
+export function incrementWriterLeaseLost(): void {
+  counters.writerLeaseLost++;
+}
+
+export function incrementCatalogMutationFenceRejected(): void {
+  counters.catalogMutationsFenceRejected++;
+}
+
+export function incrementAssetRecordInsertFailed(): void {
+  counters.assetRecordInsertFailed++;
+}
+
+export function incrementAssetNameRefused(reason: AssetNameRefusalMetricReason): void {
+  counters.assetNamesRefused[reason] = (counters.assetNamesRefused[reason] ?? 0) + 1;
+}
+
+export function incrementAssetRenameHalfApplied(outcome: AssetRenameHalfAppliedOutcome): void {
+  counters.assetRenamesHalfApplied[outcome] = (counters.assetRenamesHalfApplied[outcome] ?? 0) + 1;
+}
+
+export function recordLedgerAppendLagMs(ms: number): void {
+  const clamped = ms > 0 ? ms : 0;
+  counters.ledgerAppendLagCount++;
+  counters.ledgerAppendLagTotalMs += clamped;
+  if (clamped > counters.ledgerAppendLagMaxMs) counters.ledgerAppendLagMaxMs = clamped;
+}
+
+export function recordHistoryReadMs(ms: number): void {
+  const clamped = ms > 0 ? ms : 0;
+  counters.historyReadCount++;
+  counters.historyReadTotalMs += clamped;
+  if (clamped > counters.historyReadMaxMs) counters.historyReadMaxMs = clamped;
+}
+
+let _dbBusyRetryCounter: Counter | null = null;
+let _headMirrorSweepDuration: Histogram | null = null;
+
+onTelemetryShutdown(() => {
+  _dbBusyRetryCounter = null;
+  _headMirrorSweepDuration = null;
+});
+
+function dbBusyRetryCounter(): Counter {
+  _dbBusyRetryCounter ||= getMeter().createCounter('ok.cloud.db_busy_retries', {
+    description:
+      'Statements that hit SQLITE_BUSY and were retried by the cloud store rather than failed. No labels. A sustained rate means cross-handle write contention on the store file; a step change alongside rising ok.cloud.db_lane_depth is the saturation signal.',
+    unit: '{retry}',
+  });
+  return _dbBusyRetryCounter;
+}
+
+function headMirrorSweepDurationHistogram(): Histogram {
+  _headMirrorSweepDuration ||= getMeter().createHistogram(
+    'ok.cloud.head_mirror_sweep_duration_ms',
+    {
+      description:
+        'Wall-clock duration of one completed head-mirror repair sweep, from the reclaim leg through the last projection. No labels. Read alongside the per-sweep progress log to tell a slow sweep from a stuck one; sweeps that abandoned their stale set are counted by headMirrorSweepErrors instead and record no duration.',
+      unit: 'ms',
+    },
+  );
+  return _headMirrorSweepDuration;
+}
+
+export function incrementDbBusyRetry(): void {
+  counters.dbBusyRetries++;
+  dbBusyRetryCounter().add(1);
+}
+
+export function recordHeadMirrorSweepDurationMs(ms: number): void {
+  const clamped = ms > 0 ? ms : 0;
+  counters.headMirrorSweepDurationCount++;
+  counters.headMirrorSweepDurationTotalMs += clamped;
+  if (clamped > counters.headMirrorSweepDurationMaxMs) {
+    counters.headMirrorSweepDurationMaxMs = clamped;
+  }
+  headMirrorSweepDurationHistogram().record(clamped);
 }
 
 export function incrementFreshnessPasses(): void {
@@ -986,6 +1110,10 @@ export function incrementCollabSocketFilteredError(code: 'EPIPE' | 'ECONNRESET')
   else counters.collabSocketEconnresetCount++;
 }
 
+export function incrementThreadMessageTooLarge(): void {
+  counters.threadMessageTooLargeCount++;
+}
+
 export function incrementCollabMessageTooLarge(): void {
   counters.collabMessageTooLargeCount++;
 }
@@ -1012,7 +1140,7 @@ export function incrementAgentPresenceMutationError(): void {
 
 /**
  * Returns `true` if the error is a known-safe kernel TCP-teardown signal (EPIPE or ECONNRESET) that
- * should be filtered out of logs per precedent #23.
+ * should be filtered out of logs per precedent #socket-errors-caught-at-boundary.
  */
 export function handleCollabSocketError(err: NodeJS.ErrnoException): boolean {
   if (err.code === 'EPIPE' || err.code === 'ECONNRESET') {
@@ -1033,13 +1161,14 @@ export function getMetrics(): ReconciliationMetrics {
     bridgeToleranceApplied: { ...counters.bridgeToleranceApplied },
     storeDiskCompare: { ...counters.storeDiskCompare },
     receiptIntakeSkip: { ...counters.receiptIntakeSkip },
-    receiptAtLoad: { ...counters.receiptAtLoad },
     managedArtifactMerge: { ...counters.managedArtifactMerge },
     enginelessStore: { ...counters.enginelessStore },
     enginelessIntake: { ...counters.enginelessIntake },
-    configOutsideChange: { ...counters.configOutsideChange },
     mapDrivenSpliceFallback: { ...counters.mapDrivenSpliceFallback },
     mapDrivenSpliceMemoSkips: { ...counters.mapDrivenSpliceMemoSkips },
+    serializeBlockMemoOutcomes: { ...counters.serializeBlockMemoOutcomes },
+    assetNamesRefused: { ...counters.assetNamesRefused },
+    assetRenamesHalfApplied: { ...counters.assetRenamesHalfApplied },
     observerAResidualMergeSpliceUnavailable: {
       ...counters.observerAResidualMergeSpliceUnavailable,
     },
@@ -1049,24 +1178,17 @@ export function getMetrics(): ReconciliationMetrics {
 export function resetMetrics(): void {
   counters.reconcileCount = 0;
   counters.conflictCount = 0;
-  counters.reconcileInsertDedupSkipped = 0;
   counters.reconcileCheckFailed = 0;
   counters.reconcileConstructCheckSkipped = 0;
   counters.reconcileBothKept = 0;
   counters.reconcileBothKeptBlocks = 0;
   counters.reconcileKeptLive = 0;
-  counters.mergeHistoryCheckpointCreated = 0;
-  counters.mergeHistoryCheckpointFailures = 0;
-  counters.mergeHistoryUnavailable = 0;
   counters.staleExternalWriteRefused = 0;
   counters.concurrentOverwriteRefused = 0;
   counters.batchCount = 0;
   counters.upstreamImportCount = 0;
   counters.persistenceStoreRemovedDocCount = 0;
   counters.persistenceStoreSupersededCount = 0;
-  counters.rescueBufferCount = 0;
-  counters.rescueCheckpointWriteFailures = 0;
-  counters.rescueBufferWriteFailures = 0;
   counters.branchSwitchCount = 0;
   counters.parkCount = 0;
   counters.gitAutoSaveFailureCount = 0;
@@ -1082,10 +1204,8 @@ export function resetMetrics(): void {
   counters.persistenceDiskWrites = 0;
   counters.bridgeMergeContentLoss = 0;
   counters.bridgeMergeContentGrowth = 0;
-  counters.bridgeMergeCheckpointCreated = 0;
   counters.producerGuardFires = 0;
   counters.producerGuardFiresSuppressed = 0;
-  counters.producerGuardCheckpointCreated = 0;
   counters.bridgeInvariantViolations = 0;
   counters.bridgeInvariantViolationsSuppressed = 0;
   counters.persistenceSkipNonQuiescent = 0;
@@ -1097,6 +1217,7 @@ export function resetMetrics(): void {
   counters.collabSocketEpipeCount = 0;
   counters.collabSocketEconnresetCount = 0;
   counters.collabMessageTooLargeCount = 0;
+  counters.threadMessageTooLargeCount = 0;
   counters.shadowMigrationLegacyRefsDeleted = 0;
   counters.shadowExcludeIndexEntriesDropped = 0;
   counters.shadowExcludeIndexSweepFailures = 0;
@@ -1114,21 +1235,20 @@ export function resetMetrics(): void {
   counters.mapDrivenSpliceFallback = {};
   counters.mapDrivenSpliceMemoHits = 0;
   counters.mapDrivenSpliceMemoSkips = {};
+  counters.serializeBlockMemoOutcomes = {};
+  counters.serializeBlockMemoBlocksReused = 0;
+  counters.serializeBlockMemoBlocksConverted = 0;
   counters.observerAResidualMergeRuns = 0;
   counters.observerAResidualMergeSpliceLanded = 0;
   counters.observerAResidualMergeSpliceBlockedLossy = 0;
   counters.observerAResidualMergeSpliceUnavailable = {};
   counters.observerADuplicationRederives = 0;
-  counters.observerADuplicationCheckpointCreated = 0;
   counters.observerAApplyLoss = 0;
-  counters.observerAApplyLossCheckpointCreated = 0;
   counters.deriveTimingDeferForceResolved = 0;
   counters.persistenceDeferHold = 0;
   counters.persistenceReconcileLoss = 0;
-  counters.persistenceReconcileLossCheckpointCreated = 0;
   counters.persistenceReconcileLossDeduped = 0;
   counters.persistenceDuplicationReset = 0;
-  counters.persistenceDuplicationResetCheckpointCreated = 0;
   counters.persistenceDuplicationResetDeduped = 0;
   counters.persistenceDuplicationSpared = 0;
   counters.persistenceDuplicationBaselineMissing = 0;
@@ -1137,20 +1257,11 @@ export function resetMetrics(): void {
   counters.storeDiskCompareReadRetries = 0;
   counters.storeRestatRefused = 0;
   counters.receiptIntakeSkip = {};
-  counters.receiptAtLoad = {};
-  counters.receiptPersistFailures = 0;
-  counters.receiptRecordsUnreadable = 0;
-  counters.receiptRecordsOtherVersion = 0;
-  counters.receiptLogRefused = 0;
   counters.managedArtifactReconcile = 0;
-  counters.managedArtifactReconcileCheckpointCreated = 0;
   counters.managedArtifactReconcileDeduped = 0;
   counters.managedArtifactMerge = {};
   counters.enginelessStore = {};
   counters.enginelessIntake = {};
-  counters.configOutsideChange = {};
-  counters.noEngineHistoryCheckpointCreated = 0;
-  counters.noEngineHistoryCheckpointFailures = 0;
   counters.heldSaves = 0;
   counters.heldSaveRetries = 0;
   counters.heldSaveRetryFailures = 0;
@@ -1160,23 +1271,62 @@ export function resetMetrics(): void {
   counters.bridgeSplitBrainRederives = 0;
   counters.bridgeSplitBrainRederivesSuppressed = 0;
   counters.persistenceReconciliationFailures = 0;
-  counters.externalChangeHandlerErrors = 0;
-  counters.reconcileOwnFlushSkips = 0;
-  counters.reconcileInFlightFallthroughs = 0;
   counters.diskAuthoritativeIngestCount = 0;
   counters.diskAuthoritativeIngestApplyFailures = 0;
   counters.diskAuthoritativeIngestUnrescuedCount = 0;
-  counters.inFlightFlushExpired = 0;
   counters.persistenceSanityCheckSerializeFailures = 0;
   counters.deferredStoreFailures = 0;
   counters.authRenameRedirectCount = 0;
+  counters.authLinkRedirectCount = 0;
   counters.authDocDeletedCount = 0;
+  counters.linkedLoadRefusedCount = 0;
   counters.recentlyRemovedDocsEvictions = 0;
   counters.recentlyRemovedDocsSize = 0;
   counters.authRemovalGuardErrors = 0;
   counters.removalRedirectChainCycles = 0;
   counters.authDocLineageMismatchCount = 0;
   counters.authDocLineageGuardErrors = 0;
+  counters.docLineageForeignFrameCount = 0;
+  counters.staleResidentFrameCount = 0;
+  counters.serverInstanceMismatchCount = 0;
+  counters.ledgerAppendErrorsSocket = 0;
+  counters.ledgerAppendErrorsAgent = 0;
+  counters.ledgerAppendErrorsResidual = 0;
+  counters.ledgerAppendRetries = 0;
+  counters.ledgerAppendRefusals = 0;
+  counters.ledgerAppendDiscardedUpdates = 0;
+  counters.ledgerAppendDiscardedBytes = 0;
+  counters.ledgerAppendRedundantSkips = 0;
+  counters.ledgerRedundancyCheckErrors = 0;
+  counters.replayGapDetected = 0;
+  counters.replayGapPhantoms = 0;
+  counters.keyframeWriteErrors = 0;
+  counters.keyframePruneErrors = 0;
+  counters.headMirrorProjectionErrors = 0;
+  counters.headMirrorGuardRejections = 0;
+  counters.linkTablesOversizedPages = 0;
+  counters.linkResolveQuarantinedSources = 0;
+  counters.linkResolveStuckChunks = 0;
+  counters.rebuildQuarantines = 0;
+  counters.rebuildRefusals = 0;
+  counters.linkTablesBackfillPageFailures = 0;
+  counters.headMirrorSweepErrors = 0;
+  counters.headMirrorReclaimErrors = 0;
+  counters.writerLeaseLost = 0;
+  counters.catalogMutationsFenceRejected = 0;
+  counters.assetRecordInsertFailed = 0;
+  counters.assetNamesRefused = {};
+  counters.assetRenamesHalfApplied = {};
+  counters.ledgerAppendLagCount = 0;
+  counters.ledgerAppendLagTotalMs = 0;
+  counters.ledgerAppendLagMaxMs = 0;
+  counters.historyReadCount = 0;
+  counters.historyReadTotalMs = 0;
+  counters.historyReadMaxMs = 0;
+  counters.dbBusyRetries = 0;
+  counters.headMirrorSweepDurationCount = 0;
+  counters.headMirrorSweepDurationTotalMs = 0;
+  counters.headMirrorSweepDurationMaxMs = 0;
   counters.freshnessPasses = 0;
   counters.freshnessPassesIncomplete = 0;
   counters.freshnessFinds = 0;

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { AssetVersion } from '@/editor/components/asset-upload-view';
 import { LoadingImage } from './loading-image';
 
 describe('LoadingImage — truthful placeholders', () => {
@@ -124,5 +125,110 @@ describe('LoadingImage — truthful placeholders', () => {
     expect(
       screen.getByTestId('image-slot').querySelector('[role="img"]')?.getAttribute('aria-label'),
     ).toBe('Image not found: team photo');
+  });
+});
+
+describe('LoadingImage — a content version reaches the request only', () => {
+  const SHA = 'ab'.repeat(32);
+  const known = (version: string): AssetVersion => ({ kind: 'known', version });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  test('the image requests its src carrying the content version, on a path and on the local query route', () => {
+    const { container, rerender } = render(
+      <LoadingImage src="/assets/pic.png" version={known(SHA)} alt="" targetExistence="exists" />,
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(`/assets/pic.png?v=${SHA}`);
+
+    rerender(
+      <LoadingImage
+        src="/v1/brains/local/assets/download?path=assets%2Fpic.png"
+        version={known(SHA)}
+        alt=""
+        targetExistence="exists"
+      />,
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      `/v1/brains/local/assets/download?path=assets%2Fpic.png&etag=${SHA}`,
+    );
+  });
+
+  test.each([
+    { existence: 'missing', message: 'Image not found' },
+    { existence: 'exists', message: "Image couldn't be displayed" },
+  ] as const)(
+    'the $existence placeholder names the plain src in its text, title and label, never the versioned request',
+    ({ existence, message }) => {
+      const { container } = render(
+        <LoadingImage
+          src="/assets/ghost.png"
+          version={known(SHA)}
+          alt=""
+          targetExistence={existence}
+        />,
+      );
+      if (existence === 'exists')
+        fireEvent.error(container.querySelector('img') as HTMLImageElement);
+
+      const overlay = screen.getByTestId('image-slot').querySelector('[role="img"]');
+      expect(overlay, 'the error placeholder rendered').not.toBeNull();
+      const target = overlay?.querySelector('.ok-image-error-target');
+      expect({
+        label: overlay?.getAttribute('aria-label'),
+        text: target?.textContent,
+        title: target?.getAttribute('title'),
+      }).toEqual({
+        label: `${message}: /assets/ghost.png`,
+        text: '/assets/ghost.png',
+        title: '/assets/ghost.png',
+      });
+      expect(overlay?.textContent).not.toContain('v=');
+    },
+  );
+
+  test('while the first listing is awaited the slot shows its loading skeleton and issues no request, then requests the listed version', () => {
+    const { container, rerender } = render(
+      <LoadingImage
+        src="/assets/pic.png"
+        version={{ kind: 'awaiting-listing' }}
+        alt=""
+        targetExistence="exists"
+      />,
+    );
+    expect({
+      img: container.querySelector('img'),
+      skeleton: screen.queryByTestId('image-loading-skeleton') !== null,
+      error: screen.getByTestId('image-slot').getAttribute('data-image-error'),
+    }).toEqual({ img: null, skeleton: true, error: null });
+
+    rerender(
+      <LoadingImage src="/assets/pic.png" version={known(SHA)} alt="" targetExistence="exists" />,
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(`/assets/pic.png?v=${SHA}`);
+    expect(screen.queryByTestId('image-loading-skeleton')).not.toBeNull();
+  });
+
+  test('a version-only change after load swaps the request while the loaded image stays shown, with no loading skeleton', () => {
+    const { container, rerender } = render(
+      <LoadingImage src="/assets/pic.png" version={known('1')} alt="" targetExistence="exists" />,
+    );
+    fireEvent.load(container.querySelector('img') as HTMLImageElement);
+    expect(screen.queryByTestId('image-loading-skeleton')).toBeNull();
+
+    rerender(
+      <LoadingImage src="/assets/pic.png" version={known('2')} alt="" targetExistence="exists" />,
+    );
+
+    const img = container.querySelector('img');
+    expect(img?.getAttribute('src'), 'the request after the version changed').toBe(
+      '/assets/pic.png?v=2',
+    );
+    expect({
+      skeleton: screen.queryByTestId('image-loading-skeleton'),
+      shown: img?.classList.contains('opacity-100'),
+      hidden: img?.hasAttribute('hidden'),
+    }).toEqual({ skeleton: null, shown: true, hidden: false });
   });
 });

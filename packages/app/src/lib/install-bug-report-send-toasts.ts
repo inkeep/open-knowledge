@@ -1,9 +1,6 @@
-// oxlint-disable ok/no-custom-toast -- pre-rule backlog: this toast.custom awaits a typed toast; delete this line once it is replaced. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-custom-toast
-import { createElement } from 'react';
-import { toast } from 'sonner';
 import {
-  BugReportSendToast,
-  type BugReportSendToastActions,
+  type BugReportSendToastContext,
+  showBugReportSendToast,
 } from '@/components/BugReportSendToast';
 import {
   type BugReportSendManager,
@@ -11,21 +8,6 @@ import {
   bugReportSendManager,
 } from '@/lib/bug-report-send-manager';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
-
-const RESOLVED_AUTO_DISMISS_MS = 8_000;
-
-function durationFor(status: BugReportSendOperation['status']): number {
-  switch (status) {
-    case 'sent':
-    case 'already-sending':
-      return RESOLVED_AUTO_DISMISS_MS;
-    case 'sending':
-    case 'email-draft':
-    case 'failed':
-      return Number.POSITIVE_INFINITY;
-  }
-}
 
 interface RenderedLayout {
   readonly status: BugReportSendOperation['status'];
@@ -49,13 +31,11 @@ export function installBugReportSendToasts(
   }
   const bridge = options.bridge;
   const rendered = new Map<string, RenderedLayout>();
-
-  function actionsFor(operationId: string): BugReportSendToastActions {
-    return {
-      dismiss: () => {
-        toast.dismiss(operationId);
-      },
-      retry: () => {
+  const context: BugReportSendToastContext = {
+    manager,
+    platform: bridge?.platform,
+    actions: {
+      retry: (operationId) => {
         manager.retryBugReportSend(operationId);
       },
       openExternal: (url) => {
@@ -64,24 +44,8 @@ export function installBugReportSendToasts(
       revealInFileManager: (zipPath) => {
         void bridge?.shell.showItemInFolder(zipPath);
       },
-      writeToClipboard: scheduleClipboardWrite,
-    };
-  }
-
-  function mint(operation: BugReportSendOperation): void {
-    const { operationId, status, requestSeq } = operation;
-    toast.custom(
-      () =>
-        createElement(BugReportSendToast, {
-          operationId,
-          manager,
-          actions: actionsFor(operationId),
-          platform: bridge?.platform,
-        }),
-      { id: operationId, duration: durationFor(status) },
-    );
-    rendered.set(operationId, { status, requestSeq });
-  }
+    },
+  };
 
   const unsubscribe = manager.subscribe(() => {
     for (const operation of manager.getSnapshot()) {
@@ -93,7 +57,11 @@ export function installBugReportSendToasts(
       ) {
         continue;
       }
-      mint(operation);
+      showBugReportSendToast(operation, context);
+      rendered.set(operation.operationId, {
+        status: operation.status,
+        requestSeq: operation.requestSeq,
+      });
     }
   });
 

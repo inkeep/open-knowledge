@@ -1,43 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  BASE16_SLOTS,
-  ConfigSchema,
-  resolveLeafSchema,
-  SIDEBAR_BG_DARK,
-  SIDEBAR_BG_LIGHT,
-} from '@inkeep/open-knowledge-core';
+import { BASE16_SLOTS, SIDEBAR_BG_DARK, SIDEBAR_BG_LIGHT } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   base16ToTokens,
-  buildCustomThemeCss,
   COLOR_THEMES,
-  colorThemeWritePatch,
-  customThemeKind,
-  customThemeWritePatch,
-  DEFAULT_CUSTOM_SCHEME,
   defaultThemeTokens,
   generateColorThemesCss,
-  hasLegacyCustomSeed,
   isDarkColorTheme,
   isHexColor,
   relativeLuminance,
   resolveColorTheme,
-  resolveColorThemeSelection,
-  resolveCustomScheme,
+  savedThemeScheme,
+  savedThemesForAppearance,
+  storedSlotIds,
 } from './color-themes';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const HEX = /^#[0-9a-f]{6}$/;
-const NON_STATIC = new Set(['default', 'custom']);
+const NON_STATIC = new Set(['default']);
 
 describe('color-themes registry', () => {
-  test('default is first; default + custom are the system-kind (non-static) themes', () => {
+  test('default is first and the only system-kind (non-static) theme', () => {
     expect(COLOR_THEMES[0]?.id).toBe('default');
     expect(COLOR_THEMES[0]?.scheme).toBeUndefined();
     const systemThemes = COLOR_THEMES.filter((t) => t.kind === 'system');
-    expect(systemThemes.map((t) => t.id).sort()).toEqual(['custom', 'default']);
+    expect(systemThemes.map((t) => t.id)).toEqual(['default']);
   });
 
   test('every static theme carries all sixteen base16 slots as 6-digit hex', () => {
@@ -173,58 +162,12 @@ describe('generated stylesheet', () => {
     expect(onDisk).toBe(generateColorThemesCss());
   });
 
-  test('emits one attribute-scoped rule per static IDE theme and none for default/custom', () => {
+  test('emits one attribute-scoped rule per static IDE theme and none for default', () => {
     const css = generateColorThemesCss();
     expect(css).not.toContain('data-color-theme="default"');
-    expect(css).not.toContain('data-color-theme="custom"');
     for (const theme of COLOR_THEMES) {
       if (NON_STATIC.has(theme.id)) continue;
       expect(css).toContain(`html[data-color-theme="${theme.id}"] {`);
-    }
-  });
-});
-
-describe('registry stays in sync with its consumers', () => {
-  test('every appearance palette field admits any grammar-valid id, not a closed set', () => {
-    for (const field of ['colorTheme', 'colorThemeLight', 'colorThemeDark']) {
-      for (const id of COLOR_THEMES.map((t) => t.id)) {
-        expect(
-          ConfigSchema.safeParse({ appearance: { [field]: id } }).success,
-          `${field}=${id}`,
-        ).toBe(true);
-      }
-      expect(
-        ConfigSchema.safeParse({ appearance: { [field]: 'saved-my-personal-theme' } }).success,
-        `${field}=saved id`,
-      ).toBe(true);
-      for (const bad of ['Not A Theme', 'UPPER', 'has_underscore', 'a'.repeat(33)]) {
-        expect(
-          ConfigSchema.safeParse({ appearance: { [field]: bad } }).success,
-          `${field}=${bad}`,
-        ).toBe(false);
-      }
-    }
-  });
-
-  test('the pre-paint FOUC script carries no palette-id knowledge', () => {
-    const html = readFileSync(resolve(here, '../../index.html'), 'utf8');
-    for (const theme of COLOR_THEMES) {
-      if (NON_STATIC.has(theme.id)) continue;
-      expect(html, theme.id).not.toContain(theme.id);
-    }
-  });
-
-  test('custom is registered as a tile and accepted by the palette fields', () => {
-    expect(COLOR_THEMES.some((t) => t.id === 'custom')).toBe(true);
-    expect(ConfigSchema.safeParse({ appearance: { colorTheme: 'custom' } }).success).toBe(true);
-  });
-
-  test('every base16 slot is settable under appearance.customTheme', () => {
-    for (const slot of BASE16_SLOTS) {
-      expect(
-        resolveLeafSchema(ConfigSchema, ['appearance', 'customTheme', slot]),
-        slot,
-      ).toBeDefined();
     }
   });
 });
@@ -245,165 +188,47 @@ describe('custom theme scheme', () => {
     expect(relativeLuminance('#0f172a')).toBeLessThan(0.5);
     expect(relativeLuminance('#f1f5f9')).toBeGreaterThan(0.5);
   });
+});
 
-  test('customThemeKind reports the scheme variant', () => {
-    expect(customThemeKind(DEFAULT_CUSTOM_SCHEME)).toBe('dark');
-    expect(customThemeKind({ ...DEFAULT_CUSTOM_SCHEME, variant: 'light' })).toBe('light');
+describe('saved theme variant', () => {
+  const palette = (background: string, text: string) => ({
+    ...Object.fromEntries(BASE16_SLOTS.map((slot) => [slot, '#808080'])),
+    base00: background,
+    base05: text,
+  });
+  const record = (variant: string, background: string, text: string) => ({
+    schemaVersion: 1 as const,
+    id: 'saved-dusk',
+    etag: '"dusk"',
+    scheme: { name: 'Dusk', variant, palette: palette(background, text) },
   });
 
-  test('resolveCustomScheme returns the full default for an absent value', () => {
-    expect(resolveCustomScheme(undefined)).toEqual(DEFAULT_CUSTOM_SCHEME);
+  test('a variant this build does not know is read from the palette', () => {
+    expect(savedThemeScheme(record('dim', '#101010', '#f0f0f0').scheme).variant).toBe('dark');
+    expect(savedThemeScheme(record('dim', '#f0f0f0', '#101010').scheme).variant).toBe('light');
+    expect(savedThemesForAppearance([record('dim', '#101010', '#f0f0f0')])).toEqual([
+      expect.objectContaining({
+        id: 'saved-dusk',
+        kind: 'dark',
+        scheme: expect.objectContaining({ variant: 'dark' }),
+      }),
+    ]);
   });
 
-  test('resolveCustomScheme merges valid slots over the default and drops bad hex', () => {
-    const scheme = resolveCustomScheme({
-      base00: '#123456',
-      base0D: 'not-a-hex',
-      base0B: undefined,
-    });
-    expect(scheme.palette.base00).toBe('#123456');
-    expect(scheme.palette.base0D).toBe(DEFAULT_CUSTOM_SCHEME.palette.base0D);
-    expect(scheme.palette.base0B).toBe(DEFAULT_CUSTOM_SCHEME.palette.base0B);
-  });
-
-  test('resolveCustomScheme infers variant from the ramp when absent', () => {
-    expect(resolveCustomScheme({ base00: '#0a0a0a', base05: '#fafafa' }).variant).toBe('dark');
-    expect(resolveCustomScheme({ base00: '#fafafa', base05: '#0a0a0a' }).variant).toBe('light');
-  });
-
-  test('resolveCustomScheme honors an explicit variant over the inferred one', () => {
-    expect(resolveCustomScheme({ base00: '#0a0a0a', variant: 'light' }).variant).toBe('light');
-  });
-
-  test('upgrades a pre-base16 six-color seed instead of discarding it', () => {
-    const scheme = resolveCustomScheme({
-      background: '#101010',
-      surface: '#202020',
-      foreground: '#fafafa',
-      primary: '#3366ff',
-      accent: '#33ddcc',
-      border: '#303030',
-    });
-    expect(scheme.palette.base00).toBe('#101010');
-    expect(scheme.palette.base01).toBe('#202020');
-    expect(scheme.palette.base02).toBe('#303030');
-    expect(scheme.palette.base05).toBe('#fafafa');
-    expect(scheme.palette.base0D).toBe('#3366ff');
-    expect(scheme.variant).toBe('dark');
-    for (const slot of BASE16_SLOTS) {
-      expect(scheme.palette[slot], slot).toMatch(HEX);
-    }
-  });
-
-  test('a partial legacy seed merges over the default instead of resetting it', () => {
-    const scheme = resolveCustomScheme({ background: '#101010' });
-    expect(scheme.palette.base00).toBe('#101010');
-    expect(scheme.palette.base0D).toBe(DEFAULT_CUSTOM_SCHEME.palette.base0D);
-  });
-
-  test('an object carrying neither slots nor legacy fields yields the default', () => {
-    expect(resolveCustomScheme({ unrelated: 'value' })).toEqual(DEFAULT_CUSTOM_SCHEME);
-  });
-
-  test('a half-migrated config keeps the legacy palette under the edited slot', () => {
-    const legacy = {
-      background: '#101010',
-      surface: '#202020',
-      foreground: '#fafafa',
-      primary: '#3366ff',
-      accent: '#33ddcc',
-      border: '#303030',
-    };
-    const scheme = resolveCustomScheme({ ...legacy, base0D: '#ff0000' });
-    expect(scheme.palette.base0D).toBe('#ff0000');
-    expect(scheme.palette.base00).toBe('#101010');
-    expect(scheme.palette.base01).toBe('#202020');
-    expect(scheme.palette.base02).toBe('#303030');
-    expect(scheme.palette.base05).toBe('#fafafa');
+  test('a known variant is kept even when the palette suggests the other one', () => {
+    expect(savedThemeScheme(record('light', '#101010', '#f0f0f0').scheme).variant).toBe('light');
   });
 });
 
-describe('customThemeWritePatch', () => {
-  test('writes every slot plus the metadata', () => {
-    const patch = customThemeWritePatch(DEFAULT_CUSTOM_SCHEME);
-    expect(patch.name).toBe(DEFAULT_CUSTOM_SCHEME.name);
-    expect(patch.variant).toBe(DEFAULT_CUSTOM_SCHEME.variant);
-    for (const slot of BASE16_SLOTS) {
-      expect(patch[slot], slot).toBe(DEFAULT_CUSTOM_SCHEME.palette[slot]);
-    }
+describe('storedSlotIds', () => {
+  test('an unset appearance stores Default in both slots', () => {
+    expect(storedSlotIds(undefined)).toEqual({ light: 'default', dark: 'default' });
   });
 
-  test('nulls the pre-base16 seed keys so a patch deletes them', () => {
-    const patch = customThemeWritePatch(DEFAULT_CUSTOM_SCHEME);
-    for (const key of ['background', 'surface', 'foreground', 'primary', 'accent', 'border']) {
-      expect(patch[key], key).toBeNull();
-    }
-  });
-
-  test('the written patch resolves back to the same scheme', () => {
-    const patch = customThemeWritePatch(DEFAULT_CUSTOM_SCHEME);
-    const persisted = Object.fromEntries(
-      Object.entries(patch).filter(([, v]) => v !== null),
-    ) as Record<string, unknown>;
-    expect(resolveCustomScheme(persisted)).toEqual(DEFAULT_CUSTOM_SCHEME);
-  });
-
-  test("carries an imported scheme's author credit through the round-trip", () => {
-    const credited = { ...DEFAULT_CUSTOM_SCHEME, author: 'Zeno Rocha' };
-    const patch = customThemeWritePatch(credited);
-    expect(patch.author).toBe('Zeno Rocha');
-
-    const persisted = Object.fromEntries(
-      Object.entries(patch).filter(([, v]) => v !== null),
-    ) as Record<string, unknown>;
-    expect(resolveCustomScheme(persisted)).toEqual(credited);
-  });
-
-  test('nulls author when the scheme has none, so a previous credit is cleared', () => {
-    const patch = customThemeWritePatch(DEFAULT_CUSTOM_SCHEME);
-    expect(patch.author).toBeNull();
-  });
-});
-
-describe('hasLegacyCustomSeed', () => {
-  test('detects a pre-base16 config and ignores a pure base16 one', () => {
-    expect(hasLegacyCustomSeed({ background: '#101010' })).toBe(true);
-    expect(hasLegacyCustomSeed({ base00: '#101010' })).toBe(false);
-    expect(hasLegacyCustomSeed(undefined)).toBe(false);
-    expect(hasLegacyCustomSeed({ background: 'nope' })).toBe(false);
-  });
-
-  test('buildCustomThemeCss emits a custom-scoped rule with a matching color-scheme', () => {
-    const css = buildCustomThemeCss({
-      ...DEFAULT_CUSTOM_SCHEME,
-      palette: { ...DEFAULT_CUSTOM_SCHEME.palette, base00: '#0a0a0a' },
+  test('each slot keeps its own leaf, even an id no palette matches', () => {
+    expect(storedSlotIds({ colorThemeLight: 'saved-gone', colorThemeDark: 'dracula' })).toEqual({
+      light: 'saved-gone',
+      dark: 'dracula',
     });
-    expect(css).toContain('html[data-color-theme="custom"] {');
-    expect(css).toContain('color-scheme: dark;');
-    expect(css).toContain('--background: #0a0a0a;');
-
-    const lightCss = buildCustomThemeCss({ ...DEFAULT_CUSTOM_SCHEME, variant: 'light' });
-    expect(lightCss).toContain('color-scheme: light;');
-  });
-});
-
-describe('colorThemeWritePatch', () => {
-  test('writes both slots and retires the pre-pair key', () => {
-    const selection = resolveColorThemeSelection({ colorTheme: 'dracula' });
-    expect(colorThemeWritePatch({ ...selection, light: 'catppuccin-latte' })).toEqual({
-      colorThemeLight: 'catppuccin-latte',
-      colorThemeDark: 'dracula',
-      colorTheme: null,
-    });
-  });
-
-  test('assigning the same palette to both modes is a supported end state', () => {
-    const selection = resolveColorThemeSelection({
-      colorThemeLight: 'catppuccin-latte',
-      colorThemeDark: 'dracula',
-    });
-    const patch = colorThemeWritePatch({ ...selection, dark: 'catppuccin-latte' });
-    expect(patch.colorThemeLight).toBe('catppuccin-latte');
-    expect(patch.colorThemeDark).toBe('catppuccin-latte');
   });
 });

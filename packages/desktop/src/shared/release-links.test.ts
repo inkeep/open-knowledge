@@ -1,31 +1,53 @@
 import { describe, expect, test } from 'vitest';
 import { DESKTOP_VARIANTS } from './desktop-variant.ts';
-import { PUBLIC_RELEASES_URL, releasesPageUrl, releaseUrlFor } from './release-links.ts';
+import { manualDownloadUrl, releaseUrlFor } from './release-links.ts';
 
 describe('release links', () => {
-  test('stable and beta builds publish their release pages on the public repository', () => {
-    expect(releasesPageUrl(DESKTOP_VARIANTS.stable)).toBe(
-      'https://github.com/inkeep/open-knowledge/releases',
+  test('a Cloud build downloads manually from the Cloud download, which picks the file for the browser', () => {
+    expect(manualDownloadUrl(DESKTOP_VARIANTS.cloud, 'darwin')).toBe(
+      'https://openknowledge.ai/download/cloud',
     );
-    expect(releasesPageUrl(DESKTOP_VARIANTS.beta)).toBe(PUBLIC_RELEASES_URL);
-    expect(releasesPageUrl(DESKTOP_VARIANTS['legacy-beta'])).toBe(PUBLIC_RELEASES_URL);
   });
 
-  test('a release tag URL defaults to the public releases page', () => {
+  test('a stable build downloads manually from the OpenKnowledge download page', () => {
+    expect(manualDownloadUrl(DESKTOP_VARIANTS.stable, 'win32')).toBe(
+      'https://openknowledge.ai/download',
+    );
+  });
+
+  test.each(['darwin', 'win32', 'linux'] as const)(
+    'a legacy-beta build on %s downloads manually from the Beta releases list, whose OpenKnowledge installers keep it on the Beta track',
+    (platform) => {
+      expect(manualDownloadUrl(DESKTOP_VARIANTS['legacy-beta'], platform)).toBe(
+        'https://github.com/inkeep/openknowledge/releases?q=beta&expanded=true',
+      );
+    },
+  );
+
+  test('a Beta build on macOS downloads manually from the Beta download page', () => {
+    expect(manualDownloadUrl(DESKTOP_VARIANTS.beta, 'darwin')).toBe(
+      'https://openknowledge.ai/download/beta',
+    );
+  });
+
+  test.each(['win32', 'linux'] as const)(
+    'a Beta build on %s downloads manually from the Beta releases list, since the Beta download page serves the macOS app',
+    (platform) => {
+      expect(manualDownloadUrl(DESKTOP_VARIANTS.beta, platform)).toBe(
+        'https://github.com/inkeep/openknowledge/releases?q=beta&expanded=true',
+      );
+    },
+  );
+
+  test('a release tag URL is on the public releases page', () => {
     expect(releaseUrlFor('0.83.0-beta.8')).toBe(
-      'https://github.com/inkeep/open-knowledge/releases/tag/v0.83.0-beta.8',
+      'https://github.com/inkeep/openknowledge/releases/tag/v0.83.0-beta.8',
     );
-  });
-
-  test('a release tag URL is built under the releases page it is given', () => {
-    expect(
-      releaseUrlFor('0.81.5-cloud.1343', 'https://github.com/inkeep/agents-private/releases'),
-    ).toBe('https://github.com/inkeep/agents-private/releases/tag/v0.81.5-cloud.1343');
   });
 
   test('a release tag URL percent-encodes the version', () => {
     expect(releaseUrlFor('1.2.3/../x')).toBe(
-      'https://github.com/inkeep/open-knowledge/releases/tag/v1.2.3%2F..%2Fx',
+      'https://github.com/inkeep/openknowledge/releases/tag/v1.2.3%2F..%2Fx',
     );
   });
 });

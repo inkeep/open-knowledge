@@ -128,7 +128,6 @@ ${trackerParagraphs(8, 3)}
 `;
 
 const SCROLL_SELECTOR = '[data-testid="editor-scroll-container"]';
-const TOOLBAR_HEIGHT = 56;
 
 async function hoverHeaderBorder(
   page: Parameters<typeof test>[1]['page'],
@@ -146,50 +145,6 @@ async function hoverHeaderBorder(
   await page.mouse.move(border.x, border.y);
   await page.locator('.column-resize-handle').first().waitFor({ state: 'attached' });
   return border;
-}
-
-async function scanSlotPixels(page: Parameters<typeof test>[1]['page']): Promise<number> {
-  const band = await page.evaluate(() => {
-    const table = document.querySelector('.ProseMirror .tableWrapper > table') as HTMLElement;
-    const cell = (table.querySelector('tbody tr') as HTMLTableRowElement).cells[0];
-    const r = table.getBoundingClientRect();
-    return {
-      headerTop: cell.getBoundingClientRect().top,
-      left: r.left + 4,
-      width: Math.min(r.width - 8, 800),
-      viewportWidth: window.innerWidth,
-    };
-  });
-  const png = (await page.screenshot()).toString('base64');
-  return page.evaluate(
-    async ({ png, band }) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${png}`;
-      await img.decode();
-      const scale = img.naturalWidth / band.viewportWidth;
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-      ctx.drawImage(img, 0, 0);
-      let maxStd = 0;
-      for (let y = band.headerTop - 12; y <= band.headerTop - 2; y++) {
-        const d = ctx.getImageData(
-          Math.round(band.left * scale),
-          Math.round(y * scale),
-          Math.round(band.width * scale),
-          1,
-        ).data;
-        const lums: number[] = [];
-        for (let i = 0; i < d.length; i += 4) lums.push(d[i] + d[i + 1] + d[i + 2]);
-        const mean = lums.reduce((a, b) => a + b, 0) / lums.length;
-        const std = Math.sqrt(lums.reduce((a, b) => a + (b - mean) ** 2, 0) / lums.length);
-        maxStd = Math.max(maxStd, std);
-      }
-      return maxStd;
-    },
-    { png, band },
-  );
 }
 
 test.setTimeout(60_000);
@@ -237,7 +192,7 @@ async function scrollAndReadFreeze(
   syncShiftErrorPx: number | null;
 }> {
   const settled = await page.evaluate(
-    ({ sel, top, toolbarHeight }) =>
+    ({ sel, top }) =>
       new Promise<{ shiftPx: number; pinErrorPx: number }>((resolve) => {
         const scrollEl = document.querySelector(sel) as HTMLElement | null;
         scrollEl?.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
@@ -253,7 +208,7 @@ async function scrollAndReadFreeze(
           }
           const t = getComputedStyle(cell).transform;
           const shiftPx = t === 'none' ? 0 : new DOMMatrixReadOnly(t).m42;
-          const expectedTop = scrollEl.getBoundingClientRect().top + toolbarHeight;
+          const expectedTop = scrollEl.getBoundingClientRect().top;
           const pinErrorPx = Math.abs(cell.getBoundingClientRect().top - expectedTop);
           if (pinErrorPx < 2 || performance.now() - started > 5_000) {
             resolve({ shiftPx, pinErrorPx });
@@ -263,7 +218,7 @@ async function scrollAndReadFreeze(
         };
         requestAnimationFrame(tick);
       }),
-    { sel: SCROLL_SELECTOR, top, toolbarHeight: TOOLBAR_HEIGHT },
+    { sel: SCROLL_SELECTOR, top },
   );
 
   let syncShiftErrorPx = Number.POSITIVE_INFINITY;
@@ -298,7 +253,7 @@ async function scrollAndReadFreeze(
   }
 
   const final = await page.evaluate(
-    ({ sel, toolbarHeight }) =>
+    ({ sel }) =>
       new Promise<{ shiftPx: number; pinErrorPx: number }>((resolve) => {
         const scrollEl = document.querySelector(sel) as HTMLElement | null;
         const started = performance.now();
@@ -313,7 +268,7 @@ async function scrollAndReadFreeze(
           }
           const t = getComputedStyle(cell).transform;
           const shiftPx = t === 'none' ? 0 : new DOMMatrixReadOnly(t).m42;
-          const expectedTop = scrollEl.getBoundingClientRect().top + toolbarHeight;
+          const expectedTop = scrollEl.getBoundingClientRect().top;
           const pinErrorPx = Math.abs(cell.getBoundingClientRect().top - expectedTop);
           if (pinErrorPx < 2 || performance.now() - started > 5_000) {
             resolve({ shiftPx, pinErrorPx });
@@ -323,7 +278,7 @@ async function scrollAndReadFreeze(
         };
         requestAnimationFrame(tick);
       }),
-    { sel: SCROLL_SELECTOR, toolbarHeight: TOOLBAR_HEIGHT },
+    { sel: SCROLL_SELECTOR },
   );
 
   return {
@@ -334,7 +289,7 @@ async function scrollAndReadFreeze(
   };
 }
 
-test('no freeze before the table reaches the toolbar', async ({
+test('no freeze before the table reaches the tab row', async ({
   page,
   api,
   workerServer,
@@ -343,7 +298,7 @@ test('no freeze before the table reaches the toolbar', async ({
     localStorage.setItem('ok-acp-follow-file-v1', '0');
   });
   await api.seedDocs([{ name: 'frozen-hdr-long-1', markdown: LONG_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-1`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-1.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'visible' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -422,13 +377,13 @@ test('no freeze before the table reaches the toolbar', async ({
   await page.screenshot({ path: testInfo.outputPath('unscrolled.png') });
 });
 
-test('header row pins below the toolbar on mid-table scroll', async ({
+test('header row pins below the tab row on mid-table scroll', async ({
   page,
   api,
   workerServer,
 }, testInfo) => {
   await api.seedDocs([{ name: 'frozen-hdr-long-2', markdown: LONG_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-2`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-2.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'visible' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -441,11 +396,9 @@ test('header row pins below the toolbar on mid-table scroll', async ({
       document.querySelector('.ProseMirror .tableWrapper > table > tbody tr') as HTMLTableRowElement
     ).cells[0];
     const s = getComputedStyle(cell, '::before');
-    return { opacity: s.opacity, reachAbovePx: -Number.parseFloat(s.top) };
+    return s.opacity;
   });
-  expect(occluder.opacity).toBe('1');
-  expect(occluder.reachAbovePx).toBeGreaterThanOrEqual(TOOLBAR_HEIGHT);
-  expect(await scanSlotPixels(page)).toBeLessThan(10);
+  expect(occluder).toBe('1');
   await page.emulateMedia({ media: 'print' });
   const printed = await page.evaluate(() => {
     const cell = (
@@ -461,13 +414,386 @@ test('header row pins below the toolbar on mid-table scroll', async ({
   await page.screenshot({ path: testInfo.outputPath('frozen-mid.png') });
 });
 
+async function pixelAt(
+  page: Parameters<typeof test>[1]['page'],
+  point: { x: number; y: number },
+): Promise<[number, number, number]> {
+  const png = (await page.screenshot({ clip: { ...point, width: 1, height: 1 } })).toString(
+    'base64',
+  );
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    ctx.drawImage(img, 0, 0);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return [r, g, b] as [number, number, number];
+  }, png);
+}
+
+async function cellInnerCornerPixel(
+  page: Parameters<typeof test>[1]['page'],
+  rowIndex: number,
+  cellIndex: number,
+): Promise<[number, number, number]> {
+  const point = await page.evaluate(
+    ({ rowIndex, cellIndex }) => {
+      const row = document.querySelectorAll('.ProseMirror .tableWrapper > table > tbody tr')[
+        rowIndex
+      ] as HTMLTableRowElement;
+      const r = row.cells[cellIndex].getBoundingClientRect();
+      return { x: Math.round(r.right - 6), y: Math.round(r.bottom - 4) };
+    },
+    { rowIndex, cellIndex },
+  );
+  return pixelAt(page, point);
+}
+
+function expectSameColor(actual: [number, number, number], expected: [number, number, number]) {
+  for (let channel = 0; channel < 3; channel++) {
+    expect(Math.abs(actual[channel] - expected[channel])).toBeLessThan(3);
+  }
+}
+
+async function dragSelectCells(
+  page: Parameters<typeof test>[1]['page'],
+  rowIndex: number,
+  fromCell: number,
+  toCell: number,
+): Promise<void> {
+  const cells = page
+    .locator('.ProseMirror .tableWrapper > table > tbody tr')
+    .nth(rowIndex)
+    .locator('td');
+  await cells.nth(fromCell).dragTo(cells.nth(toCell));
+}
+
+async function scrollTopPlacingRow(
+  page: Parameters<typeof test>[1]['page'],
+  rowIndex: number,
+  rowTopBelowToolbarPx: number,
+): Promise<number> {
+  return page.evaluate(
+    ({ sel, rowIndex, offset }) => {
+      const scrollEl = document.querySelector(sel) as HTMLElement;
+      const row = document.querySelectorAll('.ProseMirror .tableWrapper > table > tbody tr')[
+        rowIndex
+      ] as HTMLTableRowElement;
+      const bandTop = scrollEl.getBoundingClientRect().top;
+      return scrollEl.scrollTop + row.getBoundingClientRect().top - bandTop - offset;
+    },
+    { sel: SCROLL_SELECTOR, rowIndex, offset: rowTopBelowToolbarPx },
+  );
+}
+
+async function scrollToFrozen(
+  page: Parameters<typeof test>[1]['page'],
+  top: number,
+): Promise<void> {
+  await page.evaluate(
+    ({ sel, top }) => {
+      const scrollEl = document.querySelector(sel) as HTMLElement;
+      scrollEl.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
+    },
+    { sel: SCROLL_SELECTOR, top },
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ sel }) => {
+          const scrollEl = document.querySelector(sel) as HTMLElement;
+          const cell = (
+            document.querySelector(
+              '.ProseMirror .tableWrapper > table > tbody tr',
+            ) as HTMLTableRowElement
+          ).cells[0];
+          const bandTop = scrollEl.getBoundingClientRect().top;
+          return Math.abs(cell.getBoundingClientRect().top - bandTop) < 2;
+        },
+        { sel: SCROLL_SELECTOR },
+      ),
+    )
+    .toBe(true);
+  await twoFrames(page);
+}
+
+async function readHeaderAndBubbleMenu(page: Parameters<typeof test>[1]['page']): Promise<{
+  header: { top: number; bottom: number };
+  menu: { top: number; bottom: number } | null;
+}> {
+  return page.evaluate(() => {
+    const row = document.querySelector(
+      '.ProseMirror .tableWrapper > table > tbody tr',
+    ) as HTMLTableRowElement;
+    const h = row.cells[0].getBoundingClientRect();
+    const menu = document.querySelector<HTMLElement>('[data-testid="bubble-menu-bar"]');
+    const m = menu?.getBoundingClientRect();
+    const shown = menu && m && m.height > 0 && getComputedStyle(menu).visibility === 'visible';
+    return {
+      header: { top: h.top, bottom: h.bottom },
+      menu: shown ? { top: m.top, bottom: m.bottom } : null,
+    };
+  });
+}
+
+test('a table drag keeps the pressed cell as its anchor after a wheel scroll', async ({
+  page,
+  api,
+  workerServer,
+}, testInfo) => {
+  await api.seedDocs([{ name: 'table-drag-wheel-anchor', markdown: LONG_TABLE_MARKDOWN }]);
+  await page.goto(`${workerServer.baseURL}/#/table-drag-wheel-anchor.md`);
+  await waitForActiveProviderSynced(page);
+  await page.locator('table').first().waitFor({ state: 'visible' });
+  await waitForQuiescence(page, SCROLL_SELECTOR);
+  await scrollToFrozen(page, await scrollTopPlacingRow(page, 8, 200));
+
+  const cells = page.locator('.ProseMirror .tableWrapper > table > tbody tr').nth(8).locator('td');
+  const expectedSelection = await cells.evaluateAll((elements) => {
+    const editor = window.__activeEditor;
+    if (!editor) throw new Error('window.__activeEditor not set');
+    const from = elements[0];
+    const to = elements[3];
+    if (!from || !to) throw new Error('table drag cells not found');
+    return {
+      type: 'cell',
+      anchor: editor.state.doc.resolve(editor.view.posAtDOM(from, 0)).before(),
+      head: editor.state.doc.resolve(editor.view.posAtDOM(to, 0)).before(),
+    };
+  });
+  const source = await cells.nth(0).boundingBox();
+  if (!source) throw new Error('table drag source not visible');
+  const scroll = page.locator(SCROLL_SELECTOR);
+  const scrollTop = await scroll.evaluate((element) => element.scrollTop);
+  expect(scrollTop).toBeGreaterThan(0);
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  try {
+    await page.mouse.wheel(0, -scrollTop);
+    await expect(scroll).toHaveJSProperty('scrollTop', 0);
+    const target = await cells.nth(3).boundingBox();
+    if (!target) throw new Error('table drag target not visible');
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+  } finally {
+    await page.mouse.up();
+  }
+  const actualSelection = await page.evaluate(() => {
+    const editor = window.__activeEditor;
+    if (!editor) throw new Error('window.__activeEditor not set');
+    return editor.state.selection.toJSON();
+  });
+  await testInfo.attach('drag-selection.json', {
+    body: JSON.stringify({ expectedSelection, actualSelection }),
+    contentType: 'application/json',
+  });
+  await expect(page.locator('.ProseMirror .selectedCell')).toHaveCount(4);
+  await expect(page.locator('.ProseMirror .selectedCell')).toHaveText([
+    'Theta',
+    '149',
+    '1551',
+    '56.0%',
+  ]);
+  expect(actualSelection).toEqual(expectedSelection);
+});
+
+test('a table drag stops when the pressed cell disappears', async ({ page, api, workerServer }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await api.seedDocs([{ name: 'table-drag-removed-anchor', markdown: LONG_TABLE_MARKDOWN }]);
+  await page.goto(`${workerServer.baseURL}/#/table-drag-removed-anchor.md`);
+  await waitForActiveProviderSynced(page);
+  await page.locator('table').first().waitFor({ state: 'visible' });
+  await waitForQuiescence(page, SCROLL_SELECTOR);
+  await scrollToFrozen(page, await scrollTopPlacingRow(page, 8, 200));
+
+  const rows = page.locator('.ProseMirror .tableWrapper > table > tbody tr');
+  const cells = rows.nth(8).locator('td');
+  await expect(cells.nth(0)).toHaveText('Theta');
+  await cells.nth(0).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const editor = window.__activeEditor;
+        if (!editor) throw new Error('window.__activeEditor not set');
+        return editor.isActive('table');
+      }),
+    )
+    .toBe(true);
+  const pressed = await cells.nth(0).elementHandle();
+  if (!pressed) throw new Error('table drag source missing');
+  const source = await cells.nth(0).boundingBox();
+  if (!source) throw new Error('table drag source not visible');
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  try {
+    const deleted = await page.evaluate(() => {
+      const editor = window.__activeEditor;
+      if (!editor) throw new Error('window.__activeEditor not set');
+      return editor.commands.deleteRow();
+    });
+    expect(deleted).toBe(true);
+    await expect.poll(() => pressed.evaluate((cell) => cell.isConnected)).toBe(false);
+    await expect(rows).toHaveCount(25);
+    await expect(cells.nth(0)).toHaveText('Iota');
+    const target = await cells.nth(3).boundingBox();
+    if (!target) throw new Error('table drag target not visible');
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+  } finally {
+    await page.mouse.up();
+  }
+  await twoFrames(page);
+  await expect(page.locator('.ProseMirror .selectedCell')).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});
+
+test('a selected row scrolled beneath the frozen header does not tint it', async ({
+  page,
+  api,
+  workerServer,
+}, testInfo) => {
+  await api.seedDocs([{ name: 'frozen-hdr-cell-selection', markdown: LONG_TABLE_MARKDOWN }]);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-cell-selection.md`);
+  await waitForActiveProviderSynced(page);
+  await page.locator('table').first().waitFor({ state: 'visible' });
+  await waitForQuiescence(page, SCROLL_SELECTOR);
+
+  const headerHeight = await page.evaluate(
+    () =>
+      (
+        document.querySelector('.ProseMirror .tableWrapper > table > tbody tr') as HTMLElement
+      ).getBoundingClientRect().height,
+  );
+  await scrollToFrozen(page, await scrollTopPlacingRow(page, 8, 200));
+  await dragSelectCells(page, 8, 0, 3);
+  await expect(page.locator('.ProseMirror .selectedCell')).toHaveCount(4);
+  const clearHeader = await cellInnerCornerPixel(page, 0, 2);
+
+  await scrollToFrozen(page, await scrollTopPlacingRow(page, 8, 0));
+  const rowTop = await page.evaluate(
+    () =>
+      (
+        document.querySelectorAll('.ProseMirror .tableWrapper > table > tbody tr')[8] as HTMLElement
+      ).getBoundingClientRect().top,
+  );
+  const { header } = await readHeaderAndBubbleMenu(page);
+  expect(rowTop).toBeLessThan(header.bottom - headerHeight / 2);
+  const overSelectedRow = await cellInnerCornerPixel(page, 0, 2);
+  await page.screenshot({ path: testInfo.outputPath('selected-row-under-frozen-header.png') });
+  expectSameColor(overSelectedRow, clearHeader);
+});
+
+test('a selected cell scrolled beneath the sticky first column does not tint it', async ({
+  page,
+  api,
+  workerServer,
+}, testInfo) => {
+  await api.seedDocs([{ name: 'frozen-col-cell-selection', markdown: WIDE_TABLE_MARKDOWN }]);
+  await page.goto(`${workerServer.baseURL}/#/frozen-col-cell-selection.md`);
+  await waitForActiveProviderSynced(page);
+  await page.locator('table').first().waitFor({ state: 'visible' });
+  await waitForQuiescence(page, SCROLL_SELECTOR);
+  for (const colIndex of [5, 4, 3, 2, 1, 0]) {
+    const border = await hoverHeaderBorder(page, colIndex);
+    await page.mouse.down();
+    await page.mouse.move(border.x + 70, border.y, { steps: 6 });
+    await page.mouse.up();
+    await twoFrames(page);
+  }
+  await waitForQuiescence(page, SCROLL_SELECTOR);
+
+  await dragSelectCells(page, 2, 1, 2);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Array.from(
+          (
+            document.querySelectorAll(
+              '.ProseMirror .tableWrapper > table > tbody tr',
+            )[2] as HTMLTableRowElement
+          ).cells,
+        ).map((cell) => cell.classList.contains('selectedCell')),
+      ),
+    )
+    .toEqual([false, true, true, false, false, false, false]);
+  await page.mouse.move(5, 5);
+  const clearStickyCell = await cellInnerCornerPixel(page, 2, 0);
+  const tintedCell = await cellInnerCornerPixel(page, 2, 1);
+  const untintedCell = await cellInnerCornerPixel(page, 3, 1);
+  expect(
+    Math.max(...tintedCell.map((value, channel) => Math.abs(value - untintedCell[channel]))),
+  ).toBeGreaterThanOrEqual(6);
+
+  const scrolled = await page.evaluate(() => {
+    const wrapper = document.querySelector('.ProseMirror .tableWrapper') as HTMLElement;
+    wrapper.scrollLeft = 80;
+    return wrapper.scrollLeft;
+  });
+  expect(scrolled).toBeGreaterThan(20);
+  await twoFrames(page);
+  const covered = await page.evaluate(() => {
+    const row = document.querySelectorAll(
+      '.ProseMirror .tableWrapper > table > tbody tr',
+    )[2] as HTMLTableRowElement;
+    const sticky = row.cells[0].getBoundingClientRect();
+    const selected = row.cells[1].getBoundingClientRect();
+    const probeX = Math.round(sticky.right - 6);
+    return selected.left < probeX && probeX < selected.right;
+  });
+  expect(covered).toBe(true);
+  const overSelectedCell = await cellInnerCornerPixel(page, 2, 0);
+  await page.screenshot({ path: testInfo.outputPath('selected-cell-under-sticky-column.png') });
+  expectSameColor(overSelectedCell, clearStickyCell);
+});
+
+test('the bubble menu stays off the frozen header and hides under it', async ({
+  page,
+  api,
+  workerServer,
+}, testInfo) => {
+  await api.seedDocs([{ name: 'frozen-hdr-bubble-menu', markdown: LONG_TABLE_MARKDOWN }]);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-bubble-menu.md`);
+  await waitForActiveProviderSynced(page);
+  await page.locator('table').first().waitFor({ state: 'visible' });
+  await waitForQuiescence(page, SCROLL_SELECTOR);
+
+  const word = page
+    .locator('.ProseMirror .tableWrapper > table > tbody tr')
+    .nth(12)
+    .locator('td p');
+  await word.first().dblclick({ position: { x: 6, y: 6 } });
+  const menu = page.getByTestId('bubble-menu-bar');
+  await expect(menu).toBeVisible();
+
+  const headerHeight = await page.evaluate(
+    () =>
+      (
+        document.querySelector('.ProseMirror .tableWrapper > table > tbody tr') as HTMLElement
+      ).getBoundingClientRect().height,
+  );
+  await scrollToFrozen(page, await scrollTopPlacingRow(page, 12, headerHeight + 12));
+  await expect
+    .poll(async () => {
+      const { header, menu } = await readHeaderAndBubbleMenu(page);
+      return menu !== null && (menu.top >= header.bottom - 0.5 || menu.bottom <= header.top + 0.5);
+    })
+    .toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('bubble-menu-below-frozen-header.png') });
+
+  await scrollToFrozen(page, await scrollTopPlacingRow(page, 12, 0));
+  await expect.poll(async () => (await readHeaderAndBubbleMenu(page)).menu).toBeNull();
+});
+
 test('a document height change keeps the frozen header on its existing animations', async ({
   page,
   api,
   workerServer,
 }) => {
   await api.seedDocs([{ name: 'frozen-hdr-long-grow', markdown: LONG_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-grow`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-grow.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'visible' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -521,20 +847,20 @@ test('a document height change keeps the frozen header on its existing animation
   expect(sameAnimations).toBe(true);
 });
 
-test('a window resize round trip leaves an on-screen frozen header pinned under the toolbar', async ({
+test('a window resize round trip leaves an on-screen frozen header pinned under the tab row', async ({
   page,
   api,
   workerServer,
 }, testInfo) => {
   await page.setViewportSize({ width: 1512, height: 656 });
   await api.seedDocs([{ name: 'frozen-hdr-resize', markdown: TWO_TABLE_TRACKER_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-resize`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-resize.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'visible' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
   const readSecondTable = (scroll: boolean) =>
     page.evaluate(
-      ({ sel, toolbarHeight, scroll }) =>
+      ({ sel, scroll }) =>
         new Promise<{ shiftPx: number; pinErrorPx: number }>((resolve) => {
           const scrollEl = document.querySelector(sel) as HTMLElement;
           const table = document.querySelectorAll<HTMLTableElement>(
@@ -545,8 +871,7 @@ test('a window resize round trip leaves an on-screen frozen header pinned under 
               top:
                 scrollEl.scrollTop +
                 table.getBoundingClientRect().top -
-                scrollEl.getBoundingClientRect().top -
-                toolbarHeight +
+                scrollEl.getBoundingClientRect().top +
                 300,
               behavior: 'instant' as ScrollBehavior,
             });
@@ -555,7 +880,7 @@ test('a window resize round trip leaves an on-screen frozen header pinned under 
             const cell = table.tBodies[0].rows[0].cells[0];
             const transform = getComputedStyle(cell).transform;
             const shiftPx = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
-            const expectedTop = scrollEl.getBoundingClientRect().top + toolbarHeight;
+            const expectedTop = scrollEl.getBoundingClientRect().top;
             const pinErrorPx = Math.abs(cell.getBoundingClientRect().top - expectedTop);
             if (pinErrorPx < 2 || performance.now() - started > 3_000) {
               resolve({ shiftPx, pinErrorPx });
@@ -565,7 +890,7 @@ test('a window resize round trip leaves an on-screen frozen header pinned under 
           };
           requestAnimationFrame(tick);
         }),
-      { sel: SCROLL_SELECTOR, toolbarHeight: TOOLBAR_HEIGHT, scroll },
+      { sel: SCROLL_SELECTOR, scroll },
     );
   const before = await readSecondTable(true);
   expect(before.shiftPx).toBeGreaterThan(0.5);
@@ -598,7 +923,7 @@ test('a browser that rejects ViewTimeline construction still pins the header', a
     };
   });
   await api.seedDocs([{ name: 'frozen-hdr-long-vt-reject', markdown: LONG_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-vt-reject`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-vt-reject.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'visible' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -618,7 +943,7 @@ test('header row stays pinned on deep scroll and releases past the table', async
   workerServer,
 }, testInfo) => {
   await api.seedDocs([{ name: 'frozen-hdr-long-3', markdown: LONG_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-3`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-long-3.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'visible' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -655,7 +980,7 @@ test('first column stays pinned during horizontal scroll after column resize', a
   workerServer,
 }, testInfo) => {
   await api.seedDocs([{ name: 'frozen-hdr-wide', markdown: WIDE_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-wide`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-wide.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'visible' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -707,7 +1032,7 @@ test('virtualized long doc: both freezes hold on a 200-row table', async ({
   workerServer,
 }, testInfo) => {
   await api.seedDocs([{ name: 'frozen-hdr-virtual', markdown: VIRTUALIZED_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-virtual`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-virtual.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'attached' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -784,13 +1109,13 @@ test('virtualized long doc: both freezes hold on a 200-row table', async ({
   await page.screenshot({ path: testInfo.outputPath('virtualized-combined.png') });
 });
 
-test('slot above pinned header stays clean in a prose-heavy doc (pixel-verified)', async ({
+test('the header stays pinned in a prose-heavy document', async ({
   page,
   api,
   workerServer,
 }, testInfo) => {
   await api.seedDocs([{ name: 'frozen-hdr-prose', markdown: PROSE_ABOVE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-prose`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-prose.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'attached' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -807,8 +1132,6 @@ test('slot above pinned header stays clean in a prose-heavy doc (pixel-verified)
     const state = await scrollAndReadFreeze(page, tableDocTop + delta);
     expect(state.frozen).toBe(true);
     expect(state.pinErrorPx).toBeLessThan(2);
-    const maxStd = await scanSlotPixels(page);
-    expect(maxStd, `slot band not flat at delta ${delta}`).toBeLessThan(10);
   }
   await page.screenshot({ path: testInfo.outputPath('prose-above-frozen.png') });
 });
@@ -897,7 +1220,7 @@ for (const deviceScaleFactor of [1, 2]) {
       }) => {
         const doc = `frozen-hdr-edges-${deviceScaleFactor}x-${colorScheme}`;
         await api.seedDocs([{ name: doc, markdown: PROSE_ABOVE_MARKDOWN }]);
-        await page.goto(`${workerServer.baseURL}/#/${doc}`);
+        await page.goto(`${workerServer.baseURL}/#/${doc}.md`);
         await waitForActiveProviderSynced(page);
         await page.locator('table').first().waitFor({ state: 'attached' });
         await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -928,16 +1251,16 @@ for (const deviceScaleFactor of [1, 2]) {
             { sel: SCROLL_SELECTOR, top },
           );
           await page.waitForFunction(
-            ({ sel, toolbarHeight }) => {
+            ({ sel }) => {
               const scrollEl = document.querySelector<HTMLElement>(sel);
               const cell = document.querySelector<HTMLTableRowElement>(
                 '.ProseMirror .tableWrapper > table > tbody tr',
               )?.cells[0];
               if (!scrollEl || !cell) return false;
-              const pinnedTop = scrollEl.getBoundingClientRect().top + toolbarHeight;
+              const pinnedTop = scrollEl.getBoundingClientRect().top;
               return Math.abs(cell.getBoundingClientRect().top - pinnedTop) < 2;
             },
-            { sel: SCROLL_SELECTOR, toolbarHeight: TOOLBAR_HEIGHT },
+            { sel: SCROLL_SELECTOR },
             { timeout: 5_000, polling: 'raf' },
           );
           await twoFrames(page);
@@ -977,7 +1300,7 @@ test('an editor width change lays out once, not once per table in a skipped chun
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await api.seedDocs([{ name: 'frozen-hdr-many', markdown: MANY_TABLES_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-many`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-many.md`);
   await waitForActiveProviderSynced(page);
   await page.locator('table').first().waitFor({ state: 'attached' });
   await waitForQuiescence(page, SCROLL_SELECTOR);
@@ -1084,7 +1407,7 @@ test('a table inside an accordion freezes on the compositor like any other', asy
   workerServer,
 }) => {
   await api.seedDocs([{ name: 'frozen-hdr-accordion', markdown: ACCORDION_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-accordion`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-accordion.md`);
   await waitForActiveProviderSynced(page);
   const state = await scrollIntoAccordionTable(page);
   expect(state.frozen).toBe(true);
@@ -1106,7 +1429,7 @@ test('a table inside another scroll container still pins its header', async ({
     });
   });
   await api.seedDocs([{ name: 'frozen-hdr-nested-scroller', markdown: ACCORDION_TABLE_MARKDOWN }]);
-  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-nested-scroller`);
+  await page.goto(`${workerServer.baseURL}/#/frozen-hdr-nested-scroller.md`);
   await waitForActiveProviderSynced(page);
   const state = await scrollIntoAccordionTable(page);
   expect(state.frozen).toBe(true);

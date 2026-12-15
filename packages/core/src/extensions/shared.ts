@@ -2,10 +2,11 @@ import Highlight from '@tiptap/extension-highlight';
 import { TableRow } from '@tiptap/extension-table';
 import StarterKit from '@tiptap/starter-kit';
 import { BlockquoteFidelity } from './blockquote-fidelity.ts';
-import { CodeBlockFidelity } from './code-block-fidelity.ts';
+import { DocumentCodeBlockFidelity } from './code-block-fidelity.ts';
 import { CodeMarkFidelity } from './code-mark-fidelity.ts';
 import { CommentBlock } from './comment-block.ts';
 import { CommentMark } from './comment-mark.ts';
+import { CommentThreadMark } from './comment-thread-mark.ts';
 import { DocFidelity } from './doc-fidelity.ts';
 import { EmphasisFidelity, StrongFidelity } from './emphasis-fidelity.ts';
 import { EscapeMark } from './escape-mark.ts';
@@ -31,8 +32,16 @@ import { TableCellFidelity, TableFidelity, TableHeaderFidelity } from './table-f
 import { Tag } from './tag.ts';
 import { ThematicBreakFidelity } from './thematic-break-fidelity.ts';
 import { UnderlineFidelity } from './underline-fidelity.ts';
+import { UserMention } from './user-mention.ts';
 import { WikiLink } from './wiki-link.ts';
 import { WikiLinkEmbed } from './wiki-link-embed.ts';
+
+export type { ListItemOptions } from './list.ts';
+
+export const DROP_CURSOR_OPTIONS = {
+  color: 'color-mix(in oklch, var(--primary) 50%, transparent)',
+  width: 2,
+} as const;
 
 export const sharedExtensions = [
   JsxComponent,
@@ -40,6 +49,7 @@ export const sharedExtensions = [
   JsxInline,
   MathInline,
   WikiLink,
+  UserMention,
   WikiLinkEmbed,
   Tag,
   List,
@@ -49,7 +59,7 @@ export const sharedExtensions = [
   StrikeFidelity,
   UnderlineFidelity,
   CodeMarkFidelity,
-  CodeBlockFidelity,
+  DocumentCodeBlockFidelity,
   BlockquoteFidelity,
   HeadingFidelity,
   ThematicBreakFidelity,
@@ -81,10 +91,7 @@ export const sharedExtensions = [
     hardBreak: false,
     link: false,
     blockquote: false,
-    dropcursor: {
-      color: 'color-mix(in oklch, var(--primary) 50%, transparent)',
-      width: 2,
-    },
+    dropcursor: DROP_CURSOR_OPTIONS,
   }),
   ListBoundaryMerge,
   TableFidelity.configure({
@@ -100,4 +107,5 @@ export const sharedExtensions = [
   CommentBlock,
   FootnoteReference,
   FootnoteDefinition,
+  CommentThreadMark,
 ];

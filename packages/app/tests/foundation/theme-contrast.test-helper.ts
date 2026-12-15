@@ -17,7 +17,9 @@ export function rgba(value: string): Rgba {
   const color = new AxeColor();
   const normalized = value.trimStart().startsWith('#')
     ? value
-    : value.replace(/[-+]?\d*\.?\d+e[-+]?\d+/gi, (part) => Number(part).toFixed(20));
+    : value
+        .replace(/[-+]?\d*\.?\d+e[-+]?\d+/gi, (part) => Number(part).toFixed(20))
+        .replace(/\bnone\b/g, '0');
   color.parseString(normalized);
   const channels: Rgba = [Number(color.r), Number(color.g), Number(color.b), Number(color.alpha)];
   if (channels.some((channel) => !Number.isFinite(channel))) {
@@ -41,6 +43,11 @@ function luminance(color: Rgba): number {
     .slice(0, 3)
     .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
   return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+
+export function fillContrast(a: readonly number[], b: readonly number[]): number {
+  const [first, second] = [a, b].map((fill) => luminance([fill[0], fill[1], fill[2], 1]));
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
 function parentElement(element: Element): Element | null {
@@ -89,6 +96,27 @@ export function textMeasurement(element: Element, overlay?: Element) {
     layers,
     ratio: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
   };
+}
+
+export async function settleAnimations(): Promise<void> {
+  const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  for (let quiet = 0; quiet < 2; ) {
+    await nextFrame();
+    const running = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.timeline === document.timeline &&
+          animation.playState === 'running' &&
+          animation.effect?.getComputedTiming().endTime !== Infinity,
+      );
+    if (running.length === 0) {
+      quiet++;
+      continue;
+    }
+    quiet = 0;
+    await Promise.allSettled(running.map((animation) => animation.finished));
+  }
 }
 
 export function textLeaves(root: Element | ShadowRoot): Element[] {

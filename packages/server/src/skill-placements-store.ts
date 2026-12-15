@@ -1,12 +1,19 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
-import { LOCAL_DIR, OK_DIR, SKILL_PLACEMENTS_FILENAME } from '@inkeep/open-knowledge-core';
-import { atomicWriteFile } from '@inkeep/open-knowledge-core/server';
+import {
+  LOCAL_DIR,
+  OPENKNOWLEDGE_DIR,
+  SKILL_PLACEMENTS_FILENAME,
+} from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
+import { knownFilesystemErrorCode } from './fs-errno.ts';
 import { tracedAtomicFs, tracedMkdir } from './fs-traced.ts';
 import { createKeyedSerializer } from './keyed-serializer.ts';
 import { getLogger } from './logger.ts';
 
-const PLACEMENTS_REL = [OK_DIR, LOCAL_DIR, SKILL_PLACEMENTS_FILENAME] as const;
+const PLACEMENTS_REL = [OPENKNOWLEDGE_DIR, LOCAL_DIR, SKILL_PLACEMENTS_FILENAME] as const;
 const SCHEMA_VERSION = 1;
 
 export interface SkillPlacement {
@@ -15,19 +22,16 @@ export interface SkillPlacement {
   hash?: string;
 }
 
-export type FolderExpectation = { expect: 'link'; target: string } | { expect: 'own' };
-
 export interface SkillPlacementsStore {
   schema: number;
   skills: Record<string, SkillPlacement[]>;
   preferences?: Record<string, 'copy' | 'link'>;
   sources?: Record<string, string>;
   roots?: string[];
-  folders?: Record<string, FolderExpectation>;
 }
 
 function skillPlacementsPath(base: string): string {
-  return join(base, ...PLACEMENTS_REL);
+  return join(brainStateRoot(base), ...PLACEMENTS_REL);
 }
 
 function findExistingAncestor(candidate: string): string | null {
@@ -130,31 +134,6 @@ function parseSources(value: unknown): Record<string, string> | undefined {
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
-function parseFolders(
-  base: string,
-  value: unknown,
-  resolvePath: PlacementResolver,
-): Record<string, FolderExpectation> | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const entries: Array<[string, FolderExpectation]> = [];
-  for (const [root, expectation] of Object.entries(value)) {
-    if (resolvePath(base, root) === null || !expectation || typeof expectation !== 'object') {
-      continue;
-    }
-    const candidate = expectation as Partial<FolderExpectation> & { target?: unknown };
-    if (candidate.expect === 'own') {
-      entries.push([root, { expect: 'own' }]);
-    } else if (
-      candidate.expect === 'link' &&
-      typeof candidate.target === 'string' &&
-      resolvePath(base, candidate.target) !== null
-    ) {
-      entries.push([root, { expect: 'link', target: candidate.target }]);
-    }
-  }
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
-}
-
 function normalizePlacements(
   base: string,
   parsed: Record<string, unknown>,
@@ -175,14 +154,12 @@ function normalizePlacements(
     : [];
   const preferences = parsePreferences(parsed.preferences);
   const sources = parseSources(parsed.sources);
-  const folders = parseFolders(base, parsed.folders, resolvePath);
   return {
     schema: SCHEMA_VERSION,
     skills,
     ...(preferences ? { preferences } : {}),
     ...(sources ? { sources } : {}),
     ...(roots.length > 0 ? { roots } : {}),
-    ...(folders ? { folders } : {}),
   };
 }
 
@@ -195,7 +172,11 @@ export function readSkillPlacementsStore(base: string): SkillPlacementsStore {
     return normalizePlacements(base, parsed);
   } catch (err) {
     getLogger('skill-placements').warn(
-      { err, path },
+      {
+        source: 'skill-placement-ledger',
+        reason: err instanceof SyntaxError ? 'invalid-json' : 'unreadable',
+        ...(err instanceof SyntaxError ? {} : { code: knownFilesystemErrorCode(err) }),
+      },
       'skill-placements.json is unreadable; continuing with an empty ledger (recorded placements for this project are lost)',
     );
     return emptyStore();
@@ -224,7 +205,7 @@ function readSkillPlacementsForScan(
     parsed = JSON.parse(raw) as Record<string, unknown> | null;
   } catch (error) {
     getLogger('skill-placements').warn(
-      { err: error, path },
+      { source: 'skill-placement-ledger', reason: 'invalid-json' },
       'skill-placements.json is not valid JSON; skill scans read no recorded roots or sources from it, and in-place skill refreshes keep the prior admission of the skills it decides',
     );
     return { kind: 'unparsable', error };
@@ -235,7 +216,13 @@ function readSkillPlacementsForScan(
 
 type PlacementsRead =
   | { ok: true; store: SkillPlacementsStore }
-  | { ok: false; reason: string; cause?: unknown };
+  | {
+      ok: false;
+      reason: string;
+      diagnostic: 'unreadable' | 'invalid-json' | 'invalid-ledger' | 'unsupported-schema';
+      code?: string;
+      cause?: unknown;
+    };
 
 function readSkillPlacementsForMutation(base: string): PlacementsRead {
   const path = skillPlacementsPath(base);
@@ -249,6 +236,8 @@ function readSkillPlacementsForMutation(base: string): PlacementsRead {
     return {
       ok: false,
       reason: code ? `it could not be read (${code})` : 'it could not be read',
+      diagnostic: 'unreadable',
+      code: knownFilesystemErrorCode(err),
       cause: err,
     };
   }
@@ -256,15 +245,20 @@ function readSkillPlacementsForMutation(base: string): PlacementsRead {
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    return { ok: false, reason: 'it is not valid JSON', cause: err };
+    return { ok: false, reason: 'it is not valid JSON', diagnostic: 'invalid-json', cause: err };
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, reason: 'its contents are not a placements ledger' };
+    return {
+      ok: false,
+      reason: 'its contents are not a placements ledger',
+      diagnostic: 'invalid-ledger',
+    };
   }
   const schema = (parsed as { schema?: unknown }).schema;
   if (schema !== undefined && schema !== SCHEMA_VERSION) {
     return {
       ok: false,
+      diagnostic: 'unsupported-schema',
       reason:
         typeof schema === 'number'
           ? `it declares schema ${schema}, which this server does not understand (it writes schema ${SCHEMA_VERSION})`
@@ -285,20 +279,29 @@ export function mutateSkillPlacementsStore(
     if (!read.ok) {
       const path = skillPlacementsPath(base);
       getLogger('skill-placements').error(
-        { path, reason: read.reason, err: read.cause },
+        {
+          source: 'skill-placement-ledger',
+          reason: read.diagnostic,
+          ...(read.code === undefined ? {} : { code: read.code }),
+        },
         'refusing to rewrite skill-placements.json because it could not be read — rewriting it would replace every placement it records with this one',
       );
       throw new Error(`Refusing to rewrite ${path}: ${read.reason}`);
     }
     const store = read.store;
+    const before = JSON.stringify(store);
     mutate(store);
+    if (JSON.stringify(store) === before) return;
     await writeSkillPlacementsStore(base, store);
   });
 }
 
 async function writeSkillPlacementsStore(base: string, store: SkillPlacementsStore): Promise<void> {
   const path = skillPlacementsPath(base);
-  await tracedMkdir(dirname(path), { recursive: true });
+  await tracedMkdir(dirname(path), {
+    recursive: true,
+    mode: cloudStateDirectoryMode(dirname(path)),
+  });
   await atomicWriteFile(path, `${JSON.stringify(store, null, 2)}\n`, {
     fs: tracedAtomicFs,
   });
@@ -343,7 +346,11 @@ export function observeSkillPlacementInputsForScan(base: string): SkillPlacement
     read = readSkillPlacementsForScan(base, resolvePath);
   } catch (error) {
     getLogger('skill-placements').warn(
-      { err: error, path: skillPlacementsPath(base) },
+      {
+        source: 'skill-placement-ledger',
+        reason: 'unreadable',
+        code: knownFilesystemErrorCode(error),
+      },
       'skill-placements.json could not be read; skill scans read no recorded roots or sources from it, and in-place skill refreshes keep their prior admission',
     );
     return { kind: 'incomplete', roots: [], sources: {}, error };

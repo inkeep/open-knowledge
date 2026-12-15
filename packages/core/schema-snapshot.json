@@ -61,7 +61,7 @@
         }
       },
       "content": "text*",
-      "marks": "",
+      "marks": "commentThread",
       "group": "block",
       "inline": false,
       "atom": false,
@@ -644,6 +644,21 @@
       "defining": false,
       "isolating": false
     },
+    "userMention": {
+      "attrs": {
+        "userId": {
+          "hasDefault": true,
+          "default": ""
+        }
+      },
+      "content": "",
+      "marks": "_",
+      "group": "inline",
+      "inline": true,
+      "atom": true,
+      "defining": false,
+      "isolating": false
+    },
     "wikiLink": {
       "attrs": {
         "alias": {
@@ -737,6 +752,18 @@
         "sourceForm": {
           "hasDefault": true,
           "default": "percent"
+        }
+      },
+      "excludes": "",
+      "group": "",
+      "inclusive": false,
+      "spanning": true
+    },
+    "commentThread": {
+      "attrs": {
+        "threadId": {
+          "hasDefault": true,
+          "default": null
         }
       },
       "excludes": "",
@@ -916,6 +943,11 @@
     },
     {
       "name": "remark-wiki-link",
+      "version": null,
+      "hasOptions": false
+    },
+    {
+      "name": "remark-user-mention",
       "version": null,
       "hasOptions": false
     },

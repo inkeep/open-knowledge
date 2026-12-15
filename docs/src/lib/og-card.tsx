@@ -98,27 +98,6 @@ function Wordmark() {
   );
 }
 
-function GitBranchIcon() {
-  return (
-    // biome-ignore lint/a11y/noSvgWithoutTitle: rasterized to PNG by satori; ARIA never reaches an a11y tree.
-    <svg
-      width={26}
-      height={26}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={MUTED}
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M6 3v12" />
-      <circle cx="18" cy="6" r="3" />
-      <circle cx="6" cy="18" r="3" />
-      <path d="M18 9a9 9 0 0 1-9 9" />
-    </svg>
-  );
-}
-
 function Eyebrow({ label }: { label: string }) {
   return (
     <span
@@ -251,49 +230,6 @@ function titleFontSize(title: string): number {
   if (title.length > 36) return 64;
   if (title.length > 24) return 76;
   return 88;
-}
-
-export function ShareCard({
-  filename,
-  repoPath,
-  branch,
-  isDefaultBranch,
-  target = 'doc',
-}: {
-  filename: string;
-  repoPath: string;
-  branch: string;
-  isDefaultBranch: boolean;
-  target?: 'doc' | 'folder';
-}) {
-  return (
-    <CardFrame masks={[LOGO_MASK, BODY_MASK]}>
-      <Wordmark />
-      <div style={{ display: 'flex', flexDirection: 'column', maxWidth: 1056 }}>
-        <Eyebrow label={target === 'folder' ? 'Shared folder' : 'Shared'} />
-        <Filename filename={filename} />
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            fontSize: 28,
-            fontWeight: 500,
-            color: MUTED,
-            marginTop: 28,
-          }}
-        >
-          <span>{repoPath}</span>
-          {isDefaultBranch ? null : (
-            <span style={{ display: 'flex', alignItems: 'center', marginLeft: 18, color: MUTED }}>
-              <span style={{ opacity: 0.5, marginRight: 18 }}>•</span>
-              <GitBranchIcon />
-              <span style={{ fontWeight: 500, marginLeft: 10 }}>{branch}</span>
-            </span>
-          )}
-        </div>
-      </div>
-    </CardFrame>
-  );
 }
 
 export interface FontPair {

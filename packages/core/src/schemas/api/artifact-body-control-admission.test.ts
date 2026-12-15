@@ -1,25 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import {
-  SkillMoveRequestSchema,
-  SkillPutRequestSchema,
-  TemplateMoveRequestSchema,
-  TemplatePutRequestSchema,
-} from './tags-search.ts';
+import { SkillMoveRequestSchema, SkillPutRequestSchema } from './tags-search.ts';
 
 const excludedCodePoints = Array.from({ length: 32 }, (_, code) => code).filter(
   (code) => ![9, 10, 13].includes(code),
 );
 const fields = [
-  {
-    label: 'TemplatePutRequestSchema',
-    schema: TemplatePutRequestSchema,
-    request: { folder: '', name: 'meeting' },
-  },
-  {
-    label: 'TemplateMoveRequestSchema',
-    schema: TemplateMoveRequestSchema,
-    request: { fromFolder: '', fromName: 'meeting', toFolder: '', toName: 'renamed' },
-  },
   {
     label: 'SkillPutRequestSchema',
     schema: SkillPutRequestSchema,

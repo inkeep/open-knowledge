@@ -4,9 +4,68 @@ import { incrementEffectDiffCaptureFailures } from './metrics.ts';
 
 const RING_BUFFER_LIMIT = 50;
 
+export const MAX_EFFECT_DELTA_CHARS = 2048;
+
+let _processInstanceNonce: string | undefined;
+
+function processInstanceNonce(): string {
+  _processInstanceNonce ??= globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12);
+  return _processInstanceNonce;
+}
+
 let _effectCounter = 0;
 
-/** Typed origin for effect-capture writes to Y.Map('agent-effects') (precedent #1). */
+type EffectDelta = Y.YTextEvent['delta'];
+
+function sumEffectDelta(delta: EffectDelta): { insertedChars: number; deletedChars: number } {
+  let insertedChars = 0;
+  let deletedChars = 0;
+  for (const op of delta) {
+    if (typeof op.insert === 'string') insertedChars += op.insert.length;
+    else if (op.insert !== undefined) insertedChars += 1;
+    if (typeof op.delete === 'number') deletedChars += op.delete;
+  }
+  return { insertedChars, deletedChars };
+}
+
+interface CappedEffectDelta {
+  delta: EffectDelta;
+  insertedChars: number;
+  deletedChars: number;
+  truncated: boolean;
+}
+
+function capEffectDelta(delta: EffectDelta): CappedEffectDelta {
+  const totals = sumEffectDelta(delta);
+  if (totals.insertedChars <= MAX_EFFECT_DELTA_CHARS) return { delta, ...totals, truncated: false };
+  let left = MAX_EFFECT_DELTA_CHARS;
+  const capped: EffectDelta = [];
+  for (const op of delta) {
+    if (typeof op.insert !== 'string') {
+      capped.push(op);
+      continue;
+    }
+    if (left === 0) continue;
+    if (op.insert.length <= left) {
+      capped.push(op);
+      left -= op.insert.length;
+    } else {
+      capped.push({ insert: op.insert.slice(0, left) });
+      left = 0;
+    }
+  }
+  return { delta: capped, ...totals, truncated: true };
+}
+
+export function effectChars(
+  effect: Pick<EffectValue, 'delta' | 'insertedChars' | 'deletedChars'>,
+): { insertedChars: number; deletedChars: number } {
+  if (effect.insertedChars !== undefined && effect.deletedChars !== undefined)
+    return { insertedChars: effect.insertedChars, deletedChars: effect.deletedChars };
+  return sumEffectDelta(effect.delta);
+}
+
+/** Typed origin for effect-capture writes to Y.Map('agent-effects') (precedent #typed-transaction-origins). */
 const EFFECT_CAPTURE_ORIGIN: LocalTransactionOrigin = Object.freeze({
   source: 'local',
   skipStoreHooks: true,
@@ -19,12 +78,15 @@ export interface EffectValue {
   delta: Y.YTextEvent['delta'];
   agent_type: string;
   color_seed: string;
+  insertedChars?: number;
+  deletedChars?: number;
+  truncated?: boolean;
 }
 
 /**
  * The observer is ORIGIN-KEYED, not merely one-shot: it consumes only an event whose
  * `transaction.origin` is `writeOrigin` by identity (the same frozen per-session object
- * `Y.UndoManager` matches on, precedent #24).
+ * `Y.UndoManager` matches on, precedent #per-session-actor-identity).
  */
 export function captureEffect(
   ytext: Y.Text,
@@ -39,17 +101,21 @@ export function captureEffect(
   const transactIdx = ++_effectCounter;
   const effectsMap = doc.getMap<EffectValue>('agent-effects');
 
+  let armed = true;
   const observer = (event: Y.YTextEvent) => {
     if (event.transaction.origin !== writeOrigin) return;
-    ytext.unobserve(observer);
-    doc.off('destroy', onDocDestroy);
-    const key = `${sessionId}:${transactIdx}`;
+    disarm();
+    const key = `${sessionId}:${processInstanceNonce()}:${transactIdx}`;
+    const capped = capEffectDelta(event.delta);
     const value: EffectValue = {
       sessionId,
       timestamp: Date.now(),
-      delta: event.delta,
+      delta: capped.delta,
       agent_type: agentType ?? 'agent',
       color_seed: colorSeed ?? sessionId,
+      insertedChars: capped.insertedChars,
+      deletedChars: capped.deletedChars,
+      truncated: capped.truncated,
     };
     try {
       doc.transact(() => {
@@ -71,15 +137,16 @@ export function captureEffect(
     }
   };
 
-  const onDocDestroy = () => {
+  const disarm = () => {
+    if (!armed) return;
+    armed = false;
     ytext.unobserve(observer);
+    doc.off('destroy', onDocDestroy);
   };
+  const onDocDestroy = disarm;
 
   ytext.observe(observer);
   doc.once('destroy', onDocDestroy);
 
-  return () => {
-    ytext.unobserve(observer);
-    doc.off('destroy', onDocDestroy);
-  };
+  return disarm;
 }

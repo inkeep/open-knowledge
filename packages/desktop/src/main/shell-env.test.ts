@@ -102,6 +102,17 @@ describe('harvestShellAuthSock', () => {
     expect(events).toContain('shell-authsock-harvest-failed');
   });
 
+  it('returns the sock when the shell timed out after printing both markers', async () => {
+    const { spawn } = fakeSpawn({
+      code: null,
+      stdout: `${MARK}/tmp/agent.sock${MARK}`,
+      timedOut: true,
+    });
+    expect(
+      await harvestShellAuthSock({ env: { SHELL: '/bin/zsh' }, platform: 'darwin', spawn }),
+    ).toBe('/tmp/agent.sock');
+  });
+
   it('returns null and logs bounded stdout when the markers are missing', async () => {
     const { spawn } = fakeSpawn({ code: 0, stdout: `rc noise only, no marker${'y'.repeat(400)}` });
     const { logger, events, payloads } = collectingLogger();

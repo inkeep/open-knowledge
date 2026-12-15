@@ -1,24 +1,20 @@
 import { useLingui } from '@lingui/react/macro';
-import { AtSign, MessageSquare, Paperclip, Plus, SquareSlash } from 'lucide-react';
-import {
-  type ComponentProps,
-  createContext,
-  type ReactNode,
-  type RefObject,
-  use,
-  useRef,
-  useState,
-} from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { AtSign, Paperclip, Plus, SquareSlash } from 'lucide-react';
+import { createContext, type ReactNode, type RefObject, use, useRef, useState } from 'react';
+import { Button } from '@/components/ui/base-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+} from '@/components/ui/base-dropdown-menu';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/base-tooltip';
 import { openFilePicker } from '@/lib/file-picker';
 
 const ComposerFocusActionContext = createContext<((action: () => void) => void) | null>(null);
@@ -33,17 +29,16 @@ function useComposerFocusAction(): (action: () => void) => void {
 
 export function ComposerTooltipProvider({ children }: { children: ReactNode }): ReactNode {
   return (
-    <TooltipProvider delayDuration={400} disableHoverableContent>
+    <TooltipProvider delay={400} timeout={300} disableHoverablePopup>
       {children}
     </TooltipProvider>
   );
 }
 
-type ComposerAddMenuProps = {
+export type ComposerAddMenuProps = {
   children: ReactNode;
   composerRef: RefObject<{ focus: () => void } | null>;
   testId: string;
-  size?: Extract<ComponentProps<typeof Button>['size'], 'icon-sm' | 'icon'>;
 } & (
   | {
       disabled?: never;
@@ -61,7 +56,6 @@ export function ComposerAddMenu({
   disabled = false,
   disabledFocusTargetRef,
   testId,
-  size = 'icon-sm',
 }: ComposerAddMenuProps): ReactNode {
   const { t } = useLingui();
   const label = t`Add to prompt`;
@@ -82,43 +76,45 @@ export function ComposerAddMenu({
         }}
       >
         <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                size={size}
-                variant="ghost"
-                className="rounded-lg"
-                disabled={disabled}
-                aria-label={label}
-                data-testid={testId}
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    className="rounded-lg"
+                    disabled={disabled}
+                    aria-label={label}
+                    data-testid={testId}
+                  />
+                }
+              />
+            }
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
           </TooltipTrigger>
           <TooltipContent side="top">{label}</TooltipContent>
         </Tooltip>
         <DropdownMenuContent
           side="top"
           align="start"
-          className="min-w-52"
+          className="w-(--anchor-width) min-w-52"
           data-composer-portal=""
-          onCloseAutoFocus={(event) => {
+          finalFocus={() => {
             if (disabled) {
-              event.preventDefault();
               composerFocusActionRef.current = null;
               setOpen(false);
               disabledFocusTargetRef?.current?.focus();
-              return;
+              return false;
             }
             const action = composerFocusActionRef.current;
-            if (action !== null) {
-              event.preventDefault();
-              composerFocusActionRef.current = null;
-              composerRef.current?.focus();
-              action();
-            }
+            if (action === null) return true;
+            composerFocusActionRef.current = null;
+            composerRef.current?.focus();
+            action();
+            return false;
           }}
         >
           {children}
@@ -139,42 +135,17 @@ export function ComposerFilesMenuItem({
   const scheduleComposerFocusAction = useComposerFocusAction();
   return (
     <DropdownMenuItem
-      onSelect={() =>
-        scheduleComposerFocusAction(() => openFilePicker({ multiple: true, onFiles }))
-      }
+      onClick={() => scheduleComposerFocusAction(() => openFilePicker({ multiple: true, onFiles }))}
     >
       <Paperclip className="size-3.5 text-muted-foreground" aria-hidden="true" />
-      <span>
-        {t`Attach files`}
-        {attachmentMode === 'reference' ? t` · project files as references` : null}
-      </span>
-    </DropdownMenuItem>
-  );
-}
-
-export function ComposerCommentsMenuItem({
-  count,
-  onSelect,
-}: {
-  count: number;
-  onSelect: () => void;
-}): ReactNode {
-  const { t } = useLingui();
-  const scheduleComposerFocusAction = useComposerFocusAction();
-  return (
-    <DropdownMenuItem
-      aria-label={t`Attach comments: ${count}`}
-      onSelect={() => scheduleComposerFocusAction(onSelect)}
-    >
-      <MessageSquare className="size-3.5 text-muted-foreground" aria-hidden="true" />
-      <span>{t`Attach comments`}</span>
-      <Badge
-        variant="gray"
-        aria-hidden="true"
-        className="ms-auto h-4 min-w-4 rounded-xs px-1 text-2xs leading-none tabular-nums"
-      >
-        {count}
-      </Badge>
+      {attachmentMode === 'reference' ? (
+        <span key="reference">
+          {t`Attach files`}
+          {t` · brain files as references`}
+        </span>
+      ) : (
+        <span key="upload">{t`Attach files`}</span>
+      )}
     </DropdownMenuItem>
   );
 }
@@ -183,7 +154,7 @@ export function ComposerMentionMenuItem({ onSelect }: { onSelect: () => void }):
   const { t } = useLingui();
   const scheduleComposerFocusAction = useComposerFocusAction();
   return (
-    <DropdownMenuItem onSelect={() => scheduleComposerFocusAction(onSelect)}>
+    <DropdownMenuItem onClick={() => scheduleComposerFocusAction(onSelect)}>
       <AtSign className="size-3.5 text-muted-foreground" aria-hidden="true" />
       <span>{t`Mention a page`}</span>
       <DropdownMenuShortcut aria-hidden="true">@</DropdownMenuShortcut>
@@ -195,7 +166,7 @@ export function ComposerCommandsMenuItem({ onSelect }: { onSelect: () => void })
   const { t } = useLingui();
   const scheduleComposerFocusAction = useComposerFocusAction();
   return (
-    <DropdownMenuItem onSelect={() => scheduleComposerFocusAction(onSelect)}>
+    <DropdownMenuItem onClick={() => scheduleComposerFocusAction(onSelect)}>
       <SquareSlash className="size-3.5 text-muted-foreground" aria-hidden="true" />
       <span>{t`Commands`}</span>
       <DropdownMenuShortcut aria-hidden="true">/</DropdownMenuShortcut>

@@ -1,7 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { applyExternalChange } from '@inkeep/open-knowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
@@ -10,6 +9,7 @@ import {
   createTestClients,
   createTestServer,
   pollUntil,
+  readTestDoc,
   type TestServer,
 } from './test-harness';
 
@@ -53,13 +53,9 @@ async function runInterleave(clientId: number): Promise<string> {
     );
     await pollUntil(() => live.ytext.toString().includes('M5-'), 5000);
 
-    writeFileSync(join(server.contentDir, `${docName}.md`), REPLACED_CONTENT, 'utf-8');
-    applyExternalChange(
-      server.instance.durabilityState,
-      server.instance.hocuspocus,
-      docName,
-      REPLACED_CONTENT,
-    );
+    const file = join(server.contentDir, `${docName}.md`);
+    await pollUntil(() => readTestDoc(server.contentDir, docName).includes('M5-'), 5000);
+    writeFileSync(file, REPLACED_CONTENT, 'utf-8');
     await pollUntil(() => live.ytext.toString().includes('M6-'), 5000);
 
     paused.doc.transact(() => {

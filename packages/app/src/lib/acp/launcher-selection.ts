@@ -1,7 +1,13 @@
-import type { HandoffTarget, InstallState, TerminalCli } from '@inkeep/open-knowledge-core/handoff';
-import { TERMINAL_CLI_IDS } from '@inkeep/open-knowledge-core/handoff';
+import type { HandoffTarget, InstallState, TerminalCli } from '@inkeep/openknowledge-core/handoff';
+import { TERMINAL_CLI_IDS, TERMINAL_CLIS } from '@inkeep/openknowledge-core/handoff';
+import { t } from '@lingui/core/macro';
 import { VISIBLE_TARGETS } from '@/lib/handoff/targets';
-import { parseStickyCliId, parseStickyThreadAgent } from '../unified-agent-store';
+import {
+  parseStickyCliId,
+  parseStickyThreadAgent,
+  terminalCliId,
+  threadAgentId,
+} from '../unified-agent-store';
 import {
   isDesktopTargetEnabled,
   isInAppAgentEnabled,
@@ -10,10 +16,13 @@ import {
 import { desktopEnabledKey, type EnabledOverrides } from './enabled-agents';
 import type { RegisteredAgent } from './registered-agents';
 
-export type LauncherSelection =
+export type LauncherRecipient =
   | { readonly kind: 'thread'; readonly agent: RegisteredAgent }
   | { readonly kind: 'cli'; readonly cli: TerminalCli }
-  | { readonly kind: 'desktop'; readonly target: HandoffTarget }
+  | { readonly kind: 'desktop'; readonly target: HandoffTarget };
+
+export type LauncherSelection =
+  | LauncherRecipient
   | { readonly kind: 'terminal' }
   | { readonly kind: 'none' };
 
@@ -123,4 +132,44 @@ export function resolveLauncherSelection(inputs: LauncherSelectionInputs): Launc
   }
   if (bareTerminalFallback && terminalAvailable) return { kind: 'terminal' };
   return { kind: 'none' };
+}
+
+export function launcherSelectionKey(selection: LauncherRecipient): string {
+  switch (selection.kind) {
+    case 'thread':
+      return threadAgentId(selection.agent);
+    case 'cli':
+      return terminalCliId(selection.cli);
+    case 'desktop':
+      return selection.target;
+    default: {
+      const _exhaustive: never = selection;
+      throw new Error(`Unhandled launcher selection: ${String(_exhaustive)}`);
+    }
+  }
+}
+
+export function launcherSelectionName(selection: LauncherSelection): string | null {
+  switch (selection.kind) {
+    case 'thread':
+      return selection.agent.name;
+    case 'cli': {
+      const { displayName } = TERMINAL_CLIS[selection.cli];
+      return t`${displayName} CLI`;
+    }
+    case 'desktop': {
+      const displayName =
+        VISIBLE_TARGETS.find((target) => target.id === selection.target)?.displayName ??
+        selection.target;
+      return t`${displayName} Desktop`;
+    }
+    case 'terminal':
+      return t`Terminal`;
+    case 'none':
+      return null;
+    default: {
+      const _exhaustive: never = selection;
+      throw new Error(`Unhandled launcher selection: ${String(_exhaustive)}`);
+    }
+  }
 }

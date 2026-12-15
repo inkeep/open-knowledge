@@ -1,6 +1,6 @@
 /**
  * Detected-skill scope resolution — the project-locality boundary for the cross-harness catalog
- * (precedent #50).
+ * (precedent #project-local-llm-resources).
  */
 
 import type { SkillScope } from '../schemas/api/tags-search.ts';

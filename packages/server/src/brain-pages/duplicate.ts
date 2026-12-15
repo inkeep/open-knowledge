@@ -1,0 +1,99 @@
+import type { DuplicatePathSuccess } from '@inkeep/openknowledge-core';
+import type { RawWriterId } from '../agent-id.ts';
+import {
+  admittedAssetPath,
+  admittedFolderName,
+  admittedName,
+  linkedSourcePath,
+  refuseBuiltinSkillMember,
+} from '../brain-document-name.ts';
+import {
+  type BrainOperationError,
+  operationProblem,
+  payloadTooLarge,
+} from '../brain-operation-error.ts';
+import { caseClashProblem } from '../case-clash-refusal.ts';
+import { directoryScopeOf } from '../cc1-broadcast.ts';
+import { assetKindNamesDocument, type PageWrite } from './context.ts';
+import { assetMissing, assetUploading, unavailable } from './problems.ts';
+
+interface DuplicatePathInput {
+  readonly kind: 'file' | 'folder' | 'asset';
+  readonly path: string;
+  readonly suppliedWriterId: RawWriterId | undefined;
+  readonly expectedAssetId?: string;
+  readonly expectedDocId?: string;
+}
+
+function duplicateRefusal(reason: string): BrainOperationError {
+  switch (reason) {
+    case 'not-found':
+      return operationProblem(404, 'doc-not-found', reason);
+    case 'already-exists':
+      return operationProblem(409, 'doc-already-exists', reason);
+    case 'reserved-name':
+      return operationProblem(400, 'reserved-doc-name', reason);
+    default:
+      return operationProblem(400, 'invalid-request', reason);
+  }
+}
+
+export async function duplicateBrainPath(
+  { application, attribution, actionAccess }: PageWrite,
+  requested: DuplicatePathInput,
+): Promise<DuplicatePathSuccess> {
+  const authority = await actionAccess?.require();
+  const input = { ...requested, path: linkedSourcePath(application.docRegistry, requested.path) };
+  refuseBuiltinSkillMember(application.readOnlySkillNames, input.path);
+  if (
+    input.kind === 'asset' &&
+    (input.expectedAssetId !== undefined ||
+      !assetKindNamesDocument(application.docRegistry, input.path))
+  ) {
+    const duplicateAsset = application.docRegistry.duplicateAssetRecord;
+    if (!duplicateAsset)
+      throw operationProblem(
+        501,
+        'asset-duplicate-unsupported',
+        'Asset duplicate is not supported.',
+      );
+    const { findSymlink } = application;
+    const outcome = await duplicateAsset.call(application.docRegistry, {
+      path: admittedAssetPath(input.path),
+      attribution,
+      authority,
+      ...(findSymlink === undefined
+        ? {}
+        : { isTakenOnDisk: (path: string) => findSymlink(path) !== undefined }),
+      ...(input.expectedAssetId === undefined ? {} : { expectedAssetId: input.expectedAssetId }),
+    });
+    if (!outcome.ok) throw outcome.reason === 'uploading' ? assetUploading() : assetMissing();
+    application.signal('files', directoryScopeOf([outcome.path]));
+    return { kind: 'asset', path: outcome.path, duplicatedDocNames: [] };
+  }
+  const kind = input.kind === 'folder' ? 'folder' : 'file';
+  const name =
+    kind === 'folder'
+      ? admittedFolderName(input.path)
+      : admittedName(application.docExtensions, input.path);
+  const result = await application.duplicatePath?.(
+    kind,
+    name,
+    attribution,
+    authority,
+    requested.suppliedWriterId,
+    requested.expectedDocId,
+  );
+  if (!result) throw unavailable('Duplicate');
+  if (!result.ok && result.reason === 'too-large')
+    throw payloadTooLarge('The copy exceeds the duplication limit.', result.size);
+  if (!result.ok)
+    throw result.reason === 'case-clash'
+      ? caseClashProblem(result.path, result.clashesWith)
+      : duplicateRefusal(result.reason);
+  return {
+    kind: result.kind,
+    path: result.path,
+    duplicatedDocNames: [...result.duplicatedDocNames],
+  };
+}

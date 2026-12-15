@@ -1,21 +1,18 @@
-import type {
-  AgentWriteOutcomeFields,
-  ProblemType,
-  ReconcileMergeOutcome,
-} from '@inkeep/open-knowledge-core';
 import {
-  type HeldSaveReason,
-  OK_DOC_MOVED,
-  OK_DOC_REMOVED,
-  OK_PATH_UNRESOLVABLE,
-  OK_SERVER_STOPPED,
-  OK_STORE_DISCARDED,
-  OK_STORE_HELD,
-  OK_STORE_REFUSED,
-  OK_WRITE_DROPPED,
-  OK_WRITE_REPLACED,
-  type StoreFailure,
-} from './document-durability-state.ts';
+  type AgentWriteOutcomeFields,
+  type DocNoticeHoldCause,
+  folderSyncPauseAdvice,
+  type ProblemType,
+  type ReconcileMergeOutcome,
+} from '@inkeep/openknowledge-core';
+import type { FolderSyncPause } from '@inkeep/openknowledge-core/schemas/cc1';
+import type {
+  AgentWriteIntake,
+  AgentWriteSettle,
+  FailedWriteKind,
+  HeldPathKind,
+} from './agent-write-disk.ts';
+import type { HeldSaveReason } from './held-save-reason.ts';
 
 const APPLIED: AgentWriteOutcomeFields = {
   outcome: 'applied',
@@ -47,6 +44,12 @@ const PROJECTION_HELD: AgentWriteOutcomeFields = {
   nextStep: 're-read',
 };
 
+const PROJECTION_HELD_NONE: AgentWriteOutcomeFields = {
+  outcome: 'projection-held',
+  saved: false,
+  nextStep: 'none',
+};
+
 const REFUSED_RETRY: AgentWriteOutcomeFields = {
   outcome: 'refused',
   saved: false,
@@ -65,90 +68,121 @@ const REFUSED_NONE: AgentWriteOutcomeFields = {
   nextStep: 'none',
 };
 
-const HELD_SAVE_OUTCOMES: Readonly<Record<HeldSaveReason, AgentWriteOutcomeFields>> = {
-  'pending-unreadable': PROJECTION_HELD,
-  'pending-exhausted': PROJECTION_HELD,
-  'pending-base-moved': PROJECTION_HELD,
-  'pending-no-intake': PROJECTION_HELD,
-  'pending-intake-failed': PROJECTION_HELD,
-  'pending-intake-failed-no-base': PROJECTION_HELD,
-  'pending-conflict': REFUSED_NONE,
-  'pending-unsettled': PROJECTION_HELD,
-  'pending-rename': PROJECTION_HELD,
-  'pending-no-history-or-backup': PROJECTION_HELD,
-  'pending-not-utf8': REFUSED_NONE,
-};
-
-export function heldSaveEndsOnlyByAPerson(reason: HeldSaveReason): boolean {
-  return HELD_SAVE_OUTCOMES[reason].nextStep === 'none';
-}
+export const SKILL_FILE_HOLD_OUTCOMES = {
+  unreadable: REFUSED_NONE,
+  not_utf8: REFUSED_NONE,
+  no_history_or_backup: REFUSED_NONE,
+  keeps_changing: REFUSED_RE_READ,
+} as const satisfies Record<DocNoticeHoldCause, AgentWriteOutcomeFields>;
 
 export const REFUSAL_OUTCOMES = {
-  'urn:ok:error:concurrent-overwrite-refused': REFUSED_RETRY,
-  'urn:ok:error:too-many-agent-sessions': REFUSED_RETRY,
-  'urn:ok:error:doc-not-found': REFUSED_RETRY,
-  'urn:ok:error:reserved-doc-name': REFUSED_RETRY,
-  'urn:ok:error:frontmatter-malformed': REFUSED_RETRY,
-  'urn:ok:error:frontmatter-edit-not-supported': REFUSED_RETRY,
-  'urn:ok:error:invalid-frontmatter-patch': REFUSED_RETRY,
-  'urn:ok:error:target-not-found': REFUSED_RE_READ,
-  'urn:ok:error:stale-target': REFUSED_RE_READ,
-  'urn:ok:error:doc-in-conflict': REFUSED_NONE,
-  'urn:ok:error:stale-external-write': REFUSED_NONE,
+  'urn:openknowledge:error:concurrent-overwrite-refused': REFUSED_RETRY,
+  'urn:openknowledge:error:too-many-agent-sessions': REFUSED_RETRY,
+  'urn:openknowledge:error:brain-busy': REFUSED_RETRY,
+  'urn:openknowledge:error:brain-open-failed': REFUSED_NONE,
+  'urn:openknowledge:error:doc-not-found': REFUSED_RETRY,
+  'urn:openknowledge:error:reserved-doc-name': REFUSED_RETRY,
+  'urn:openknowledge:error:frontmatter-malformed': REFUSED_RETRY,
+  'urn:openknowledge:error:frontmatter-edit-not-supported': REFUSED_RETRY,
+  'urn:openknowledge:error:invalid-frontmatter-patch': REFUSED_RETRY,
+  'urn:openknowledge:error:target-not-found': REFUSED_RE_READ,
+  'urn:openknowledge:error:stale-target': REFUSED_RE_READ,
+  'urn:openknowledge:error:doc-removed': REFUSED_RE_READ,
+  'urn:openknowledge:error:doc-in-conflict': REFUSED_NONE,
 } as const satisfies Partial<Record<ProblemType, AgentWriteOutcomeFields>>;
 
-export function outcomeOfStoreFailure(failure: StoreFailure): AgentWriteOutcomeFields {
-  switch (failure.code) {
-    case OK_STORE_HELD:
-      return failure.held?.noBase === true
-        ? REFUSED_NONE
-        : HELD_SAVE_OUTCOMES[failure.held?.reason ?? 'pending-unreadable'];
-    case OK_DOC_MOVED:
-    case OK_STORE_DISCARDED:
-      return PROJECTION_HELD;
-    case OK_DOC_REMOVED:
-    case OK_SERVER_STOPPED:
-      return failure.removal?.kind === 'renamed' ? REFUSED_RE_READ : REFUSED_NONE;
-    case OK_PATH_UNRESOLVABLE:
-      return REFUSED_NONE;
-    case OK_STORE_REFUSED:
-    case OK_WRITE_REPLACED:
-      return REFUSED_RE_READ;
-    case OK_WRITE_DROPPED:
-      if (failure.dropped === 'legacy-name') return REFUSED_RETRY;
-      return failure.dropped === 'intake-landed' ? REFUSED_RE_READ : REFUSED_NONE;
-    default:
-      return REFUSED_RE_READ;
-  }
-}
+const REFUSAL_OUTCOMES_BY_TYPE: ReadonlyMap<string, AgentWriteOutcomeFields> = new Map(
+  Object.entries(REFUSAL_OUTCOMES),
+);
 
-export function answeredWithSuccessOnAppRoutes(failure: StoreFailure): boolean {
-  return (
-    failure.code === OK_WRITE_REPLACED ||
-    (failure.code === OK_STORE_HELD &&
-      (failure.held?.reason === 'pending-unsettled' || failure.held?.reason === 'pending-rename'))
-  );
+export function outcomeOfRefusalType(type: unknown): AgentWriteOutcomeFields | undefined {
+  return typeof type === 'string' ? REFUSAL_OUTCOMES_BY_TYPE.get(type) : undefined;
 }
-
-export type AgentWriteFlushOutcome =
-  | { kind: 'failure'; failure: StoreFailure }
-  | { kind: 'stale-external-write' }
-  | { kind: 'taken-in'; merge: ReconcileMergeOutcome }
-  | null;
 
 export function outcomeOfSavedWrite(
   beforeWrite:
     | { readonly reconciled: boolean; readonly mergeOutcome?: ReconcileMergeOutcome }
     | undefined,
-  flush: AgentWriteFlushOutcome,
+  atSave: ReconcileMergeOutcome | null,
   landedWithDivergence = false,
 ): AgentWriteOutcomeFields {
-  if (flush?.kind === 'failure') return outcomeOfStoreFailure(flush.failure);
-  if (flush?.kind === 'stale-external-write') {
-    return REFUSAL_OUTCOMES['urn:ok:error:stale-external-write'];
-  }
-  const atSave = flush?.kind === 'taken-in' ? flush.merge : undefined;
   if (beforeWrite?.mergeOutcome === 'both-kept' || atSave === 'both-kept') return BOTH_KEPT;
-  if (beforeWrite?.reconciled === true || atSave !== undefined) return MERGED_FIRST;
+  if (beforeWrite?.reconciled === true || atSave !== null) return MERGED_FIRST;
   return landedWithDivergence ? APPLIED_WITH_DIVERGENCE : APPLIED;
+}
+
+const NOT_UTF8_CAUSE = 'The file on disk is not valid UTF-8 text';
+
+export type HeldSave =
+  | { readonly reason: 'pending-held-path'; readonly heldKind: HeldPathKind }
+  | { readonly reason: 'pending-write-error'; readonly heldKind: FailedWriteKind }
+  | {
+      readonly reason: 'pending-branch-pause';
+      readonly pause: FolderSyncPause;
+      readonly heldKind?: never;
+    }
+  | {
+      readonly reason: Exclude<
+        HeldSaveReason,
+        'pending-held-path' | 'pending-write-error' | 'pending-branch-pause'
+      >;
+      readonly heldKind?: never;
+    };
+
+const HELD_SAVE_OUTCOMES: Readonly<Record<HeldSaveReason, AgentWriteOutcomeFields>> = {
+  'pending-conflict': REFUSED_NONE,
+  'pending-not-utf8': REFUSED_NONE,
+  'pending-held-path': REFUSED_NONE,
+  'pending-write-error': PROJECTION_HELD,
+  'pending-branch-pause': PROJECTION_HELD_NONE,
+};
+
+type HostWriteHold = HeldSave & { readonly cause: string | undefined };
+
+export function holdOfHostWrite(settle: AgentWriteSettle): HostWriteHold | undefined {
+  if (settle.saved) return undefined;
+  switch (settle.reason) {
+    case 'held':
+    case 'fenced':
+    case 'late':
+      return undefined;
+    case 'conflict':
+      return settle.intakeRefusal === 'invalid-utf8'
+        ? { reason: 'pending-not-utf8', cause: NOT_UTF8_CAUSE }
+        : { reason: 'pending-conflict', cause: undefined };
+    case 'path-held':
+      return { reason: 'pending-held-path', cause: settle.cause, heldKind: settle.heldKind };
+    case 'write-error':
+      return { reason: 'pending-write-error', cause: settle.cause, heldKind: settle.heldKind };
+    case 'branch-paused':
+      return {
+        reason: 'pending-branch-pause',
+        cause: folderSyncPauseAdvice(settle.pause).cause,
+        pause: settle.pause,
+      };
+    default:
+      return assertNeverUnsavedHostWrite(settle);
+  }
+}
+
+function assertNeverUnsavedHostWrite(settle: never): never {
+  throw new Error(`Unknown unsaved host write: ${JSON.stringify(settle)}`);
+}
+
+export function outcomeOfHostWrite(
+  before: AgentWriteIntake | undefined,
+  settle: AgentWriteSettle,
+  landedWithDivergence: boolean,
+): AgentWriteOutcomeFields {
+  if (!settle.saved) {
+    const hold = holdOfHostWrite(settle);
+    return hold === undefined ? PROJECTION_HELD : HELD_SAVE_OUTCOMES[hold.reason];
+  }
+  return outcomeOfSavedWrite(
+    before?.kind === 'taken-in'
+      ? { reconciled: true, mergeOutcome: before.mergeOutcome }
+      : undefined,
+    settle.atSave?.mergeOutcome ?? null,
+    landedWithDivergence,
+  );
 }

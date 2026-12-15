@@ -90,6 +90,16 @@ describe('globals.css content-visibility paint-lock deferral contract', () => {
     expect(offenders.map((b) => b.selector)).toEqual([]);
   });
 
+  test('collaboration carets render in the overlay layer outside .ok-chunk-wrapper paint containment', () => {
+    const caretRule = blocks.find((b) => b.selector === '.collaboration-cursor__caret');
+    expect(caretRule, 'collaboration cursor caret rule must exist').toBeDefined();
+    expect(caretRule?.declarations).toMatch(/position\s*:\s*absolute/);
+    const freshBlockRule = blocks.find((b) => b.selector.includes('[data-ok-fresh-block]'));
+    expect(freshBlockRule, 'fresh block visibility rule must exist').toBeDefined();
+    expect(freshBlockRule?.declarations).toMatch(/content-visibility\s*:\s*visible/);
+    expect(freshBlockRule?.declarations).toMatch(/transition\s*:\s*none/);
+  });
+
   test('no cv:hidden outside globals.css (other stylesheets, Tailwind arbitrary properties, or JS style writes would bypass the paired-declaration guard)', () => {
     const TAILWIND_CV_HIDDEN = /\[\s*content-visibility\s*:\s*hidden\s*\]/;
     const STYLE_PROP_CV_HIDDEN = /contentVisibility\s*[:=]\s*['"`]\s*hidden\s*['"`]/;

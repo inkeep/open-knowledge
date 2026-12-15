@@ -47,7 +47,7 @@ function savedThemeParseCounter(): Counter {
 function savedThemeUsableCountHistogram(): Histogram {
   usableCountHistogram ||= getMeter().createHistogram('ok.saved_themes.usable_count', {
     description:
-      'Usable saved themes returned by a completed bounded scan. Attribute-free to keep cardinality bounded.',
+      'Usable saved themes returned by one page of a saved-theme scan. Attribute-free to keep cardinality bounded.',
   });
   return usableCountHistogram;
 }

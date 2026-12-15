@@ -1,16 +1,18 @@
-import type { Nodes as MdastNodes } from 'mdast';
+import type { Code, Nodes as MdastNodes } from 'mdast';
 import {
   ALLOWED_AUDIO_MIME_TYPES,
   ALLOWED_IMAGE_MIME_TYPES,
   ALLOWED_PDF_MIME_TYPES,
   ALLOWED_VIDEO_MIME_TYPES,
 } from '../constants/upload.ts';
+import { selectFenceChar } from '../markdown/code-fence.ts';
+import { setHtmlAttribute } from '../markdown/html-attribute.ts';
 import { authoredImageUrl } from '../markdown/resolve-image-url.ts';
 import { emitMdxJsx } from '../markdown/serialize-helpers.ts';
 import { isLoomUrl } from '../utils/loom-embed.ts';
 import { isVimeoUrl } from '../utils/vimeo-embed.ts';
 import { parseYouTubeUrl } from '../utils/youtube-embed.ts';
-import type { JsxComponentMeta, PropDef } from './types.ts';
+import type { JsxComponentMeta, PropDef, PropDefString } from './types.ts';
 
 const calloutProps: PropDef[] = [
   {
@@ -42,6 +44,7 @@ const calloutProps: PropDef[] = [
     type: 'string',
     required: false,
     description: 'Optional heading shown above the body',
+    shownAsText: true,
   },
   {
     name: 'icon',
@@ -172,6 +175,7 @@ const htmlImgProps: PropDef[] = [
     enumValues: ['anonymous', 'use-credentials'],
     required: false,
     advanced: true,
+    unsetChoice: true,
     description: 'CORS mode for the image fetch',
   },
   {
@@ -269,7 +273,8 @@ const htmlVideoProps: PropDef[] = [
     type: 'string',
     required: false,
     advanced: true,
-    description: 'Poster image URL shown before playback',
+    description:
+      'Poster image URL shown before playback. A relative path starts from the page folder, and a path that starts with / starts from the brain root.',
     accept: ALLOWED_IMAGE_MIME_TYPES,
     hideWhen: (values) =>
       typeof values.src === 'string' && (isVimeoUrl(values.src) || isLoomUrl(values.src)),
@@ -325,6 +330,8 @@ const htmlVideoProps: PropDef[] = [
     enumValues: ['none', 'metadata', 'auto'],
     required: false,
     advanced: true,
+    unsetChoice: true,
+    unsetChoiceLabel: 'default',
     description: 'Hint for how much of the video to preload',
     hideWhen: (values) =>
       typeof values.src === 'string' &&
@@ -395,6 +402,8 @@ const htmlAudioProps: PropDef[] = [
     enumValues: ['none', 'metadata', 'auto'],
     required: false,
     advanced: true,
+    unsetChoice: true,
+    unsetChoiceLabel: 'default',
     description: 'Hint for how much of the audio to preload',
   },
 ];
@@ -405,6 +414,7 @@ const accordionProps: PropDef[] = [
     type: 'string',
     required: true,
     description: 'Heading shown inside the <summary>',
+    shownAsText: true,
   },
   {
     name: 'defaultOpen',
@@ -427,6 +437,7 @@ const accordionProps: PropDef[] = [
     required: false,
     advanced: true,
     description: 'Optional subtitle rendered below the title inside <summary>',
+    shownAsText: true,
   },
   {
     name: 'id',
@@ -468,6 +479,7 @@ const htmlAlignBlockProps: PropDef[] = [
     enumValues: ['center', 'left', 'right', 'justify'],
     required: false,
     defaultValue: 'center',
+    unsetChoice: true,
     description: 'Block alignment from the `<div align>` attribute.',
   },
   {
@@ -488,35 +500,42 @@ const htmlAlignBlockProps: PropDef[] = [
   },
 ];
 
-const wikiEmbedImageProps: PropDef[] = [
-  {
-    name: 'alias',
-    type: 'string',
-    required: false,
-    defaultValue: '',
-    description: 'Alt text (alias syntax: `![[file.png|alt text]]`)',
-  },
-];
+function wikiEmbedProps(
+  wikiEmbedPicker: NonNullable<PropDefString['wikiEmbedPicker']>,
+  aliasDescription: string,
+): PropDef[] {
+  return [
+    {
+      name: 'target',
+      type: 'string',
+      required: true,
+      description: 'File that the embed shows',
+      wikiEmbedPicker,
+    },
+    {
+      name: 'alias',
+      type: 'string',
+      required: false,
+      defaultValue: '',
+      description: aliasDescription,
+    },
+  ];
+}
 
-const wikiEmbedVideoProps: PropDef[] = [
-  {
-    name: 'alias',
-    type: 'string',
-    required: false,
-    defaultValue: '',
-    description: 'Title text (alias syntax: `![[clip.mp4|title]]`)',
-  },
-];
+const wikiEmbedImageProps = wikiEmbedProps(
+  'image',
+  'Alt text (alias syntax: `![[file.png|alt text]]`)',
+);
 
-const wikiEmbedAudioProps: PropDef[] = [
-  {
-    name: 'alias',
-    type: 'string',
-    required: false,
-    defaultValue: '',
-    description: 'Title text (alias syntax: `![[song.mp3|title]]`)',
-  },
-];
+const wikiEmbedVideoProps = wikiEmbedProps(
+  'video',
+  'Title text (alias syntax: `![[clip.mp4|title]]`)',
+);
+
+const wikiEmbedAudioProps = wikiEmbedProps(
+  'audio',
+  'Title text (alias syntax: `![[song.mp3|title]]`)',
+);
 
 const tabsProps: PropDef[] = [
   {
@@ -584,15 +603,10 @@ const mermaidProps: PropDef[] = [
   },
 ];
 
-const wikiEmbedFileProps: PropDef[] = [
-  {
-    name: 'alias',
-    type: 'string',
-    required: false,
-    defaultValue: '',
-    description: 'Display name override (alias syntax: `![[file.zip|label]]`)',
-  },
-];
+const wikiEmbedFileProps = wikiEmbedProps(
+  'file',
+  'Display name override (alias syntax: `![[file.zip|label]]`)',
+);
 
 const fileProps: PropDef[] = [
   {
@@ -639,6 +653,7 @@ const excalidrawProps: PropDef[] = [
     required: true,
     description: 'Path to the `.excalidraw` board this embed renders',
     autoFocus: true,
+    boardPicker: true,
   },
   {
     name: 'title',
@@ -696,6 +711,17 @@ function escapeHtmlAttr(value: string): string {
 
 function escapeHtmlText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function infoFence(lang: 'mermaid' | 'math', meta: unknown, value: string): Code {
+  const info = typeof meta === 'string' ? meta.replace(/\r\n?|\n/g, ' ') : '';
+  return {
+    type: 'code',
+    lang,
+    meta: info === '' ? null : info,
+    value,
+    ...(selectFenceChar(info) === '~' ? { data: { sourceFenceChar: '~' } } : {}),
+  };
 }
 
 function serializeWikiEmbed(node: { attrs: { props?: unknown } }): MdastNodes {
@@ -809,7 +835,8 @@ export const builtInComponents: JsxComponentMeta[] = [
     icon: 'FileText',
     category: 'media',
     displayName: 'PDF',
-    description: 'Embedded PDF viewer (`#page=N` to open at page N, `#height=N` for viewer height)',
+    description:
+      'Embedded PDF viewer (`anchor` takes `page=N` to open at page N and `height=N` for viewer height, with no leading `#`)',
     searchTerms: ['pdf', 'document', 'embed', 'pdfjs'],
     placeholder: { label: 'Add a PDF' },
     serialize: (node, ctx) => emitMdxJsx('Pdf', node, ctx, pdfProps),
@@ -880,7 +907,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'content',
     displayName: 'Toggle',
     description:
-      'Standalone expand/collapse block. Same render + props as `<Accordion>` under a different tag name; pick whichever name the vault already uses.',
+      'Standalone expand/collapse block. Same render + props as `<Accordion>` under a different tag name; pick whichever name the brain already uses.',
     searchTerms: ['toggle', 'collapsible', 'expand', 'details', 'disclosure', 'fold'],
     exampleBody: 'Body content revealed when the toggle is expanded.',
     serialize: (node, ctx) => emitMdxJsx('Toggle', node, ctx, accordionProps),
@@ -956,13 +983,8 @@ export const builtInComponents: JsxComponentMeta[] = [
       'chart',
     ],
     serialize: (node) => {
-      const p = node.attrs.props as { chart?: string } | undefined;
-      return {
-        type: 'code' as const,
-        lang: 'mermaid',
-        meta: null,
-        value: p?.chart ?? '',
-      };
+      const p = node.attrs.props as { chart?: string; meta?: unknown } | undefined;
+      return infoFence('mermaid', p?.meta, p?.chart ?? '');
     },
   },
   {
@@ -1004,7 +1026,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'content',
     displayName: 'GFM Callout',
     description:
-      'GFM blockquote alert (`> [!NOTE]`) — read-only compat. Preserves `> [!NOTE]` syntax on round-trip; insert a fresh Callout block for the full prop surface.',
+      'GFM blockquote alert (`> [!NOTE]`), a compat form. Keeps the `> [!NOTE]` syntax on round-trip, and Properties edits its type, title and folding in that syntax; insert a fresh Callout block for an icon or color.',
     rendersAs: 'Callout',
     translateProps: (props) => props,
     serialize: (node, ctx) => {
@@ -1063,7 +1085,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'media',
     displayName: 'CommonMark Image',
     description:
-      'CommonMark image (`![alt](src "title")`) — read-only compat. Preserves `![alt](src)` syntax on round-trip; insert a fresh Image block for the full HTML-native attribute surface (srcset, sizes, decoding, etc.).',
+      'CommonMark image (`![alt](src "title")`), a compat form. Keeps the `![alt](src)` syntax on round-trip, and Properties edits its source, alt text and title; insert a fresh Image block for the full HTML-native attribute surface (srcset, sizes, decoding, etc.).',
     rendersAs: 'img',
     translateProps: (props) => props,
     serialize: (node) => {
@@ -1093,7 +1115,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'media',
     displayName: 'Wiki Embed Image',
     description:
-      '`![[file.png]]` wiki-embed — read-only compat. Edit the alt-text via the alias slot; the embed target / anchor stay on the prop bag and round-trip byte-identical.',
+      '`![[file.png]]` wiki-embed, a compat form. Keeps the `![[…]]` syntax on round-trip, and Properties edits its file and its alt text (the alias slot).',
     rendersAs: 'img',
     translateProps: (props) => {
       const alias = typeof props.alias === 'string' && props.alias.length > 0 ? props.alias : null;
@@ -1116,7 +1138,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'media',
     displayName: 'Wiki Embed Video',
     description:
-      '`![[clip.mp4]]` wiki-embed — read-only compat. Edit the title via the alias slot; the embed target / anchor stay on the prop bag and round-trip byte-identical.',
+      '`![[clip.mp4]]` wiki-embed, a compat form. Keeps the `![[…]]` syntax on round-trip, and Properties edits its file and its title (the alias slot).',
     rendersAs: 'video',
     translateProps: (props) => {
       const alias = typeof props.alias === 'string' && props.alias.length > 0 ? props.alias : null;
@@ -1139,7 +1161,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'media',
     displayName: 'Wiki Embed Audio',
     description:
-      '`![[song.mp3]]` wiki-embed — read-only compat. Edit the title via the alias slot; the embed target / anchor stay on the prop bag and round-trip byte-identical.',
+      '`![[song.mp3]]` wiki-embed, a compat form. Keeps the `![[…]]` syntax on round-trip, and Properties edits its file and its title (the alias slot).',
     rendersAs: 'audio',
     translateProps: (props) => {
       const alias = typeof props.alias === 'string' && props.alias.length > 0 ? props.alias : null;
@@ -1162,7 +1184,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'media',
     displayName: 'Wiki Embed File',
     description:
-      '`![[file.zip]]` wiki-embed — read-only compat for arbitrary downloadable attachments. Renders through the `File` canonical (inline row with file-up icon + bold name + optional dim size). Edit the display name via the alias slot.',
+      '`![[file.zip]]` wiki-embed, a compat form for arbitrary downloadable attachments. Renders through the `File` canonical (inline row with file-up icon + bold name + optional dim size). Keeps the `![[…]]` syntax on round-trip, and Properties edits its file and its display name (the alias slot).',
     rendersAs: 'File',
     translateProps: (props) => {
       const alias = typeof props.alias === 'string' && props.alias.length > 0 ? props.alias : null;
@@ -1185,7 +1207,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'content',
     displayName: 'HTML5 Details',
     description:
-      'HTML5 `<details><summary>` collapsible — read-only compat. Preserves `<details>` syntax on round-trip; insert a fresh Accordion block for icon / description / group-name props.',
+      'HTML5 `<details><summary>` collapsible, a compat form. Keeps the `<details>` syntax on round-trip, and Properties edits its title, initial open state, group name and ID; insert a fresh Accordion block for an icon or description.',
     rendersAs: 'Accordion',
     translateProps: (props) => props,
     serialize: (node, ctx) => {
@@ -1226,17 +1248,15 @@ export const builtInComponents: JsxComponentMeta[] = [
       const p = node.attrs.props as
         | { align?: string; tag?: string; sourceAttrs?: string }
         | undefined;
-      const tag = p?.tag === 'center' ? 'center' : 'div';
       const align = typeof p?.align === 'string' && p.align ? p.align : null;
-      let attrs = typeof p?.sourceAttrs === 'string' ? p.sourceAttrs : '';
-      const alignAttrRe = /(\balign\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'<>]+)/i;
-      if (align !== null && (tag === 'div' || align !== 'center')) {
-        attrs = alignAttrRe.test(attrs)
-          ? attrs.replace(alignAttrRe, `$1"${escapeHtmlAttr(align)}"`)
-          : `${attrs} align="${escapeHtmlAttr(align)}"`;
-      } else if (align === null || (tag === 'center' && align === 'center')) {
-        attrs = attrs.replace(new RegExp(`\\s*${alignAttrRe.source}`, 'i'), '');
-      }
+      const tag = p?.tag === 'center' && align !== null ? 'center' : 'div';
+      const sourceAttrs = typeof p?.sourceAttrs === 'string' ? p.sourceAttrs : '';
+      const writesAlign = align !== null && (tag === 'div' || align !== 'center');
+      const attrs = setHtmlAttribute(
+        sourceAttrs,
+        'align',
+        writesAlign ? escapeHtmlAttr(align) : null,
+      );
       return {
         type: 'mdxJsxFlowElement' as const,
         name: 'HtmlAlignBlock',
@@ -1261,7 +1281,7 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'content',
     displayName: 'Dollar Math',
     description:
-      'Block math via `$$…$$` syntax — read-only compat. Preserves `$$…$$` form on round-trip; insert a fresh Math block for the full prop surface (id, language).',
+      'Block math via `$$…$$` syntax, a compat form. Keeps the `$$…$$` form on round-trip, and its formula is editable in Properties and the source dialog; insert a fresh Math block for an ID or language.',
     rendersAs: 'Math',
     translateProps: (props) => props,
     serialize: (node) => {
@@ -1282,17 +1302,12 @@ export const builtInComponents: JsxComponentMeta[] = [
     category: 'content',
     displayName: 'Math Fence',
     description:
-      'Block math via ` ```math ` fenced code syntax — read-only compat. Preserves the fence form on round-trip; insert a fresh Math block for the full prop surface (id, language).',
+      'Block math via ` ```math ` fenced code syntax, a compat form. Keeps the fence form on round-trip, and its formula is editable in Properties and the source dialog; insert a fresh Math block for an ID or language.',
     rendersAs: 'Math',
     translateProps: (props) => props,
     serialize: (node) => {
-      const p = node.attrs.props as { formula?: string } | undefined;
-      return {
-        type: 'code' as const,
-        lang: 'math',
-        meta: null,
-        value: p?.formula ?? '',
-      };
+      const p = node.attrs.props as { formula?: string; meta?: unknown } | undefined;
+      return infoFence('math', p?.meta, p?.formula ?? '');
     },
   },
 ];

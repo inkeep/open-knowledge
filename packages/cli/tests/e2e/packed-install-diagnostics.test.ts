@@ -45,9 +45,9 @@ function writeLocalPackage(packageDir: string, failingInstall = false) {
   writeFileSync(
     join(packageDir, 'package.json'),
     JSON.stringify({
-      name: '@inkeep/open-knowledge',
+      name: '@inkeep/openknowledge',
       version: '1.0.0',
-      bin: { ok: 'dist/cli.mjs' },
+      bin: { openknowledge: 'dist/cli.mjs' },
       ...(failingInstall ? { scripts: { postinstall: 'node install-failure.cjs' } } : {}),
     }),
   );

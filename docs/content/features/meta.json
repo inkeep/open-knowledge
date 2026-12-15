@@ -3,13 +3,15 @@
   "icon": "LuSparkles",
   "pages": [
     "editor",
+    "broken-links",
     "comments",
     "assets-and-embeds",
-    "ignore-patterns",
     "timeline-and-recovery",
-    "git",
-    "share",
+    "github",
     "agent-activity",
-    "skills"
+    "skills",
+    "cloud-brains",
+    "account-deletion",
+    "folder-sync"
   ]
 }

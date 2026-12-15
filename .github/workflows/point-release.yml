@@ -1,6 +1,6 @@
 name: Point release
 
-# On-demand point release on inkeep/open-knowledge: ship the current stable plus
+# On-demand point release on inkeep/openknowledge: ship the current stable plus
 # ONE self-contained fix to the npm `latest` channel, leaving everything still
 # soaking behind it exactly where it is.
 #
@@ -191,13 +191,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Attest production reader before point release
-        if: inputs.dry_run == false
-        uses: ./.github/composite-actions/share-contract-reader-gate
-        with:
-          origin: https://openknowledge.ai
-          evidence-name: share-contract-point-release-${{ github.run_id }}-${{ github.run_attempt }}
-
       - name: Run the point release
         id: plan
         env:
@@ -247,7 +240,7 @@ jobs:
             echo "- Tag: \`${POINT_RELEASE_TAG}\` at \`${SYNTHETIC_SHA}\`"
             echo "- Over stable: \`${LATEST_STABLE_TAG}\`"
             echo "- Mode: \`${MODE}\` of \`${FIX_REFS}\`"
-            echo "- Desktop product: \`stable\` (Beta has an independent release lane)"
+            echo "- Desktop product: \`stable\` (Beta and Cloud have independent release lanes)"
             echo "- Changesets added over the stable: \`${ADDED_IDS}\`"
             if [[ -n "${RESOLVED_PATHS:-}" && "$RESOLVED_PATHS" != "[]" ]]; then
               echo "- **Re-derived config paths: \`${RESOLVED_PATHS}\`** — the pick conflicted there and the file"

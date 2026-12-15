@@ -27,7 +27,7 @@ function currentDockHeightWait(label: string): string {
       ts.isIdentifier(node.expression) &&
       node.expression.text === 'test' &&
       ts.isStringLiteral(node.arguments[0]) &&
-      node.arguments[0].text === 'QA-023 panel height persists across reopen and reload'
+      node.arguments[0].text === 'panel height persists across reopen and reload'
     ) {
       dockTest = node;
     }

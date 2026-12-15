@@ -2,12 +2,14 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
-import { describe, expect, test } from 'vitest';
+import { assert, describe, expect, test } from 'vitest';
 import { getLLMText } from '@/lib/get-llm-text';
 import type { FidelityViolation } from '@/lib/markdown-fidelity.test-helper';
 import { markdownFidelityViolations } from '@/lib/markdown-fidelity.test-helper';
+import { MARKDOWN_TWIN_SUFFIXES } from '@/lib/markdown-routes';
 import { absoluteSiteUrl, SITE_URL } from '@/lib/site';
 import { source } from '@/lib/source';
+import nextConfig from '../../next.config.ts';
 
 const pages = source.getPages();
 
@@ -48,6 +50,32 @@ describe('every page the real loader hands to the Markdown pipeline', () => {
     }
     expect(failures).toEqual([]);
   });
+});
+
+test('temporary Cloud docs redirects never shadow a page the real loader serves', async () => {
+  assert(nextConfig.redirects);
+  const sources = new Set(
+    (await nextConfig.redirects())
+      .filter(({ destination }) => destination.startsWith('https://docs.openknowledge.com/'))
+      .map(({ source }) => source),
+  );
+  expect(sources.has('/docs/migrate/notion')).toBe(true);
+  expect(pages.map((page) => page.url).filter((url) => sources.has(url))).toEqual([]);
+});
+
+test('docs redirects resolve to pages the real loader serves', async () => {
+  assert(nextConfig.redirects, 'The docs redirect table must exist');
+  const redirects = (await nextConfig.redirects()).filter(({ destination }) =>
+    destination.startsWith('/docs/'),
+  );
+  expect(redirects.length).toBeGreaterThan(0);
+  const pageUrls = new Set(pages.map((page) => page.url));
+  const missing = redirects.filter(({ destination }) => {
+    const pathname = new URL(destination, SITE_URL).pathname.replace(/\/$/, '');
+    const twin = MARKDOWN_TWIN_SUFFIXES.find((suffix) => pathname.endsWith(suffix));
+    return !pageUrls.has(twin === undefined ? pathname : pathname.slice(0, -twin.length));
+  });
+  expect(missing.map(({ source, destination }) => `${source} → ${destination}`)).toEqual([]);
 });
 
 describe('the real loader derives a page from its file', () => {

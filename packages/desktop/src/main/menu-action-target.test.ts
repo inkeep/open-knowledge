@@ -6,6 +6,7 @@ import {
   MENU_DISPATCH_KINDS,
   originForMenuDispatch,
   resolveMenuActionTarget,
+  routeEditHistory,
 } from './menu-action-target';
 
 describe('resolveMenuActionTarget', () => {
@@ -65,5 +66,55 @@ describe('originForMenuDispatch', () => {
     for (const kind of MENU_DISPATCH_KINDS.filter((k) => k !== 'menu-action')) {
       expect(originForMenuDispatch(kind)).toBe(LAUNCHER_FREE_ORIGIN);
     }
+  });
+});
+
+describe('routeEditHistory', () => {
+  function contents(id: number) {
+    return { id, undo: vi.fn(), redo: vi.fn() };
+  }
+
+  test.each(['undo', 'redo'] as const)(
+    'an app renderer with focus gets the %s menu action, not the built-in edit command',
+    (direction) => {
+      const app = contents(7);
+      const sent: [string, unknown][] = [];
+
+      routeEditHistory(direction, app, {
+        runsAppRenderer: (focused) => focused.id === 7,
+        sendToAppRenderer: (action, focused) => sent.push([action, focused]),
+      });
+
+      expect(sent).toEqual([[direction, app]]);
+      expect(app.undo).not.toHaveBeenCalled();
+      expect(app.redo).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(['undo', 'redo'] as const)(
+    'other focused web contents, such as DevTools or a slides window, run their own %s',
+    (direction) => {
+      const other = contents(9);
+      const sent: [string, unknown][] = [];
+
+      routeEditHistory(direction, other, {
+        runsAppRenderer: (focused) => focused.id === 7,
+        sendToAppRenderer: (action, focused) => sent.push([action, focused]),
+      });
+
+      expect(sent).toEqual([]);
+      expect(other[direction]).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test('with nothing focused the action goes to the app renderer window fallback', () => {
+    const sent: [string, unknown][] = [];
+
+    routeEditHistory('undo', null, {
+      runsAppRenderer: () => true,
+      sendToAppRenderer: (action, focused) => sent.push([action, focused]),
+    });
+
+    expect(sent).toEqual([['undo', null]]);
   });
 });

@@ -1,4 +1,4 @@
-import type { UninstallIntent, UninstallScreenSpec } from '@inkeep/open-knowledge-core';
+import type { UninstallIntent, UninstallScreenSpec } from '@inkeep/openknowledge-core';
 import { describe, expect, it } from 'vitest';
 import {
   createUninstallScreenRegistry,

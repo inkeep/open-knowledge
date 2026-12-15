@@ -1,0 +1,591 @@
+import * as z from 'zod';
+import { FrontmatterListChangeSchema } from '../../../frontmatter/schema.ts';
+import { SkillHostIdArgSchema, SkillPutRequestSchema } from '../../../schemas/api/tags-search.ts';
+import {
+  AGENT_SKILL_NAME_RE,
+  SKILL_SERVE_MAX_BYTES,
+  type SkillUnservableReason,
+} from '../../../skills-catalog/served-skill.ts';
+import { SkillCostTiersSchema } from '../../../skills-catalog/skill-cost.ts';
+import { AGENT_IDENTITY_HEADERS } from '../../agent-headers.ts';
+import { procedure } from '../../define.ts';
+import { causes } from '../../errors/causes/index.ts';
+import { IncludeTotalCountSchema, ListTotalCountSchema } from '../../list-count.ts';
+import { responseEnum } from '../../response-enum.ts';
+import {
+  booleanQuery,
+  CursorSchema,
+  LimitSchema,
+  NextCursorSchema,
+  PAGE_PAGINATION,
+} from '../../schemas.ts';
+import { warningsField } from '../../warnings.ts';
+import {
+  BrainPathSchema,
+  brainBase,
+  brainEditAction,
+  brainReadPermission,
+  brainRef,
+  changeSummary,
+  operationTooLarge,
+  readErrors,
+  skillFilesAction,
+  writeErrors,
+} from '../shared.ts';
+
+const skillsBase = `${brainBase}/skills`;
+const skillBase = `${skillsBase}/{name}`;
+
+export const SkillNameSchema = z.string().min(1).max(64);
+export const WritableSkillNameSchema = SkillNameSchema.regex(AGENT_SKILL_NAME_RE);
+export const WRITABLE_NAME_RULE = 'lowercase letters and digits, with single hyphens between them';
+
+const skillRef = {
+  ...brainRef,
+  name: SkillNameSchema.meta({ description: 'Name of the folder that contains `SKILL.md`.' }),
+};
+const writableSkillRef = {
+  ...brainRef,
+  name: WritableSkillNameSchema.meta({
+    description: `Name of the folder that contains \`SKILL.md\`. Use ${WRITABLE_NAME_RULE}.`,
+  }),
+};
+const _filePath = BrainPathSchema.meta({
+  description: 'Path of the file inside the skill folder.',
+});
+
+const WRITE_RULE =
+  'If several copies exist, OpenKnowledge updates only the one shown by `brains_skills_get`. It prefers the copy in `.agents/skills`.';
+
+export const BrainSkillFrontmatterInputSchema = z
+  .looseObject({
+    name: WritableSkillNameSchema.optional().meta({
+      description: 'If provided, the name must match `name` in the path.',
+    }),
+    description: z
+      .string()
+      .max(1024)
+      .meta({ description: 'What the skill does and when an agent should use it.' }),
+  })
+  .meta({
+    description: 'Frontmatter fields to update in `SKILL.md`. Omitted fields stay unchanged.',
+  });
+
+const BrainSkillFileSchema = z.strictObject({
+  path: z.string().min(1).meta({
+    description: 'Path of the file, relative to the skill folder. `SKILL.md` is the skill itself.',
+  }),
+  text: z.string().nullable().meta({
+    description:
+      'File contents, or `null` for an asset. To get a download link, call `brains_assets_lookup` with the path relative to the brain and `includeDownloadLink: true`.',
+  }),
+});
+
+const BrainSkillForkSchema = z.strictObject({
+  host: z.string().min(1).meta({
+    description: 'Host ID of the AI tool with a different copy, such as `claude`.',
+  }),
+  path: z.string().min(1).meta({ description: "Brain-relative path of that copy's SKILL.md." }),
+  description: z.string().nullable().meta({
+    description: 'The copy’s `description` from frontmatter, or `null` if absent.',
+  }),
+});
+
+type SnakeCase<S extends string> = S extends `${infer Head}-${infer Tail}`
+  ? `${Head}_${SnakeCase<Tail>}`
+  : S;
+export type BrainSkillUnservableReason = SnakeCase<SkillUnservableReason>;
+
+export const BRAIN_SKILL_UNSERVABLE_REASONS = [
+  'reserved_name',
+  'name_missing',
+  'description_missing',
+  'name_invalid',
+  'name_mismatch',
+  'description_too_long',
+  'license_invalid',
+  'compatibility_invalid',
+  'metadata_invalid',
+  'allowed_tools_invalid',
+  'binary_asset',
+  'too_many_files',
+  'too_large',
+] as const satisfies readonly BrainSkillUnservableReason[];
+
+const BrainSkillOriginSchema = z
+  .strictObject({
+    source: z.string().min(1).meta({ description: 'The source the skill was imported from.' }),
+    publisher: z
+      .string()
+      .nullable()
+      .meta({ description: 'Who publishes the source, or null when not recorded.' }),
+    skill: z
+      .string()
+      .nullable()
+      .meta({ description: "The skill's name in its source, or null when not recorded." }),
+    marketplaceUrl: z.string().nullable().meta({
+      description: 'Plugin marketplace repository URL, or `null` for other sources.',
+    }),
+    importedAt: z.iso.datetime().meta({ description: 'When the skill was imported.' }),
+    autoUpdate: z.boolean().nullable().meta({
+      description: 'Whether the skill updates from its source, or null when not recorded.',
+    }),
+  })
+  .meta({
+    id: 'BrainSkillOrigin',
+    description:
+      'Import source, date and update preference. Local brains also report the source for built-in skills and copies of plugin skills. Returns `null` for original skills and skills inside installed plugins.',
+  });
+
+export const BrainSkillPluginSchema = z
+  .strictObject({
+    name: z.string().min(1).meta({ description: 'Plugin name.' }),
+    marketplace: z.string().min(1).meta({ description: 'The marketplace the plugin comes from.' }),
+    provider: z
+      .string()
+      .min(1)
+      .meta({ description: 'Agent that provides the plugin, such as `claude`.' }),
+    url: z
+      .string()
+      .nullable()
+      .meta({ description: "Web address of the plugin's repository, or null when not known." }),
+  })
+  .meta({
+    id: 'BrainSkillPlugin',
+    description:
+      'Plugin, marketplace and provider for a skill in an installed plugin or an enabled repository marketplace. Otherwise `null`.',
+  });
+
+const BrainSkillMetadataSchema = z.strictObject({
+  name: z.string().min(1).meta({ description: 'Skill name, unique in the brain.' }),
+  description: z
+    .string()
+    .nullable()
+    .meta({ description: 'The skill’s `description` from frontmatter, or `null` if absent.' }),
+  path: z.string().min(1).meta({
+    description: 'Path to `SKILL.md` relative to the brain. Edits apply to this copy.',
+  }),
+  hosts: z
+    .array(z.string())
+    .meta({ description: 'Host IDs of the AI tools that have this skill.' }),
+  symlinkedHosts: z.array(z.string()).meta({
+    description: 'Host IDs of the AI tools that link to the skill.',
+  }),
+  forks: z.array(BrainSkillForkSchema).meta({
+    id: 'BrainSkillForks',
+    description:
+      'Copies with the same name but different content in other tool folders. Choose which copy to keep with `brains_skills_resolveFork`.',
+  }),
+  filePaths: z
+    .array(z.string())
+    .meta({ description: 'Paths relative to the skill folder, excluding `SKILL.md`.' }),
+  size: SkillCostTiersSchema.meta({
+    id: 'BrainSkillSize',
+    description:
+      'Estimated cost of loading the skill, or null when the server does not measure it.',
+  })
+    .nullable()
+    .meta({ description: 'Loading cost, or `null` if unmeasured.' }),
+  unservableReason: responseEnum(BRAIN_SKILL_UNSERVABLE_REASONS, {
+    description: 'Why agents cannot load the skill over MCP.',
+  })
+    .nullable()
+    .meta({ description: 'Why agents cannot load the skill over MCP, or null when they can.' }),
+  managed: z.boolean().meta({ description: "True for OpenKnowledge's own behavior skill." }),
+  origin: BrainSkillOriginSchema.nullable().meta({ description: 'Its recorded origin, or null.' }),
+  modified: z.boolean().meta({
+    description:
+      'Whether the skill differs from its original import or plugin copy. Always false for built-in skills.',
+  }),
+  revertable: z.boolean().meta({
+    description:
+      'Whether `brains_skills_revert` can restore the imported version from the brain’s history.',
+  }),
+  plugin: BrainSkillPluginSchema.nullable().meta({ description: 'Its installed plugin, or null.' }),
+});
+
+export const BrainSkillSchema = BrainSkillMetadataSchema.extend({
+  files: z.array(BrainSkillFileSchema).optional().meta({
+    description:
+      'Files returned with `includeContent`. The first entry is `SKILL.md`, including its frontmatter.',
+  }),
+}).meta({
+  id: 'BrainSkill',
+  description: 'A skill in this brain. Set `includeContent` to retrieve its files.',
+});
+
+export type BrainSkill = z.infer<typeof BrainSkillSchema>;
+
+export const BrainSkillSummarySchema = BrainSkillMetadataSchema.meta({
+  id: 'BrainSkillSummary',
+  description: 'Skill details without file contents.',
+});
+
+export const SKILL_CONTENT_LIST_MAX_BYTES = SKILL_SERVE_MAX_BYTES;
+const SKILL_CONTENT_LIST_MAX_MIB = SKILL_CONTENT_LIST_MAX_BYTES / (1024 * 1024);
+
+const SKILL_CONTENT = 'the text of every skill file, including `SKILL.md`';
+
+const listedSkills = {
+  etag: z.string().min(1).nullable().meta({
+    description:
+      'Version of the skill folders, files and assets. If this changes between pages, refresh the list. Import preferences such as automatic updates do not affect it. Returns `null` if the server cannot verify a consistent version.',
+  }),
+  hostAliases: z.record(z.string(), z.string()).meta({
+    description: 'Maps each linked tool folder’s host ID to the skills folder it uses.',
+  }),
+};
+
+const LISTED_ON_PAGE = 'The skills on this page, one entry per skill name, in skill name order.';
+
+export const BrainSkillsListSuccessSchema = z.strictObject({
+  items: z.array(BrainSkillSchema).meta({ description: LISTED_ON_PAGE }),
+  nextCursor: NextCursorSchema,
+  totalCount: ListTotalCountSchema,
+  ...listedSkills,
+});
+
+export const BrainSkillsWithoutContentListSchema = z.strictObject({
+  items: z.array(BrainSkillSummarySchema).meta({ description: LISTED_ON_PAGE }),
+  nextCursor: NextCursorSchema,
+  totalCount: ListTotalCountSchema,
+  ...listedSkills,
+});
+
+export type BrainSkillsListSuccess = z.infer<typeof BrainSkillsListSuccessSchema>;
+
+export const SkillWriteSuccessSchema = z.strictObject({
+  skill: BrainSkillSummarySchema.meta({
+    description: 'The skill after the change, as `brains_skills_get` returns it.',
+  }),
+  warnings: warningsField,
+});
+
+export const listSkills = procedure(
+  {
+    method: 'GET',
+    path: skillsBase,
+    operationId: 'brains_skills_list',
+    summary: 'List brain skills',
+    description:
+      'Lists each skill once by name across tool folders. `forks` lists copies with different content. Pass `nextCursor` as `cursor` for the next page.',
+  },
+  {
+    credentials: 'api-client',
+    defaultOrder: {
+      kind: 'fields',
+      keys: [{ field: 'name', direction: 'asc', comparison: 'utf16_code_unit' }],
+    },
+    permission: brainReadPermission,
+    stability: 'beta',
+    effect: 'read',
+    pagination: PAGE_PAGINATION,
+    mcp: { omit: ['includeContent'] },
+  },
+)
+  .errors(readErrors)
+  .input(
+    z.strictObject({
+      ...brainRef,
+      cursor: CursorSchema,
+      limit: LimitSchema,
+      includeTotalCount: IncludeTotalCountSchema,
+      includeContent: booleanQuery.optional().meta({
+        description: `Includes ${SKILL_CONTENT}. If a page exceeds ${SKILL_CONTENT_LIST_MAX_MIB} MiB, the API returns \`400\`. Reduce \`limit\` or fetch content one skill at a time with \`brains_skills_get\`.`,
+      }),
+    }),
+  )
+  .output(BrainSkillsListSuccessSchema);
+
+export const getSkill = procedure(
+  {
+    method: 'GET',
+    path: skillBase,
+    operationId: 'brains_skills_get',
+    summary: 'Get a skill',
+    description:
+      'Returns one skill. Set `includeContent` to retrieve its files. If a file disappears during the read, the API returns `409` (`CONCURRENT_OPERATION`). Retry the request.',
+  },
+  { credentials: 'api-client', permission: brainReadPermission, stability: 'beta', effect: 'read' },
+)
+  .errors({ ...readErrors, ...causes('CONCURRENT_OPERATION') })
+  .input(
+    z.strictObject({
+      ...skillRef,
+      includeContent: booleanQuery.optional().meta({
+        description: `Includes ${SKILL_CONTENT}.`,
+      }),
+    }),
+  )
+  .output(BrainSkillSchema);
+
+export const SkillPutSuccessSchema = SkillWriteSuccessSchema.extend({
+  created: z.boolean().meta({
+    description: 'Whether the request created a new skill.',
+  }),
+}).meta({ id: 'SkillPutSuccess', description: 'The skill written by the request.' });
+
+export const putSkill = procedure(
+  {
+    method: 'PUT',
+    path: skillBase,
+    operationId: 'brains_skills_update',
+    summary: 'Create or replace a skill',
+    description: `Updates \`SKILL.md\` frontmatter and the optional \`body\` together. Omitting \`body\` preserves the existing text. New skills go in \`.agents/skills\`. Use \`brains_skills_patch\` to add or remove list items such as tags. ${WRITE_RULE}`,
+    successResponses: {
+      200: { description: 'The replacement skill.' },
+      201: { description: 'The new skill.' },
+    },
+  },
+  {
+    credentials: 'api-client',
+    permission: skillFilesAction,
+    stability: 'beta',
+    effect: 'update',
+    headers: AGENT_IDENTITY_HEADERS,
+    idempotent: true,
+    mcp: { omit: ['body'] },
+  },
+)
+  .errors({ ...writeErrors, ...operationTooLarge })
+  .input(
+    z.strictObject({
+      ...writableSkillRef,
+      frontmatter: BrainSkillFrontmatterInputSchema,
+      body: SkillPutRequestSchema.shape.body,
+      summary: changeSummary,
+    }),
+  )
+  .output(SkillPutSuccessSchema);
+
+export const skillListChangesField = z.record(z.string(), FrontmatterListChangeSchema).meta({
+  description:
+    'Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `brains_skills_update` for text fields such as `name` or `description`.',
+});
+
+export function refuseTextListChanges(update: string) {
+  return (
+    input: { readonly listChanges: Readonly<Record<string, unknown>> },
+    context: z.RefinementCtx,
+  ): void => {
+    for (const key of ['name', 'description'])
+      if (Object.hasOwn(input.listChanges, key))
+        context.addIssue({
+          code: 'custom',
+          path: ['listChanges', key],
+          message: `${key} is text, not a list; set it with ${update}`,
+        });
+  };
+}
+
+export const patchSkill = procedure(
+  {
+    method: 'PATCH',
+    path: skillBase,
+    operationId: 'brains_skills_patch',
+    summary: 'Update skill list properties',
+    description: `Adds or removes entries in frontmatter lists such as \`tags\`. A missing skill returns \`404\`. Create it with \`brains_skills_update\`. ${WRITE_RULE}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: skillFilesAction,
+    stability: 'beta',
+    effect: 'update',
+    headers: AGENT_IDENTITY_HEADERS,
+    idempotent: true,
+    mcp: { op: 'update' },
+  },
+)
+  .errors({ ...writeErrors, ...operationTooLarge })
+  .input(
+    z
+      .strictObject({
+        ...writableSkillRef,
+        listChanges: skillListChangesField,
+        summary: changeSummary,
+      })
+      .superRefine(refuseTextListChanges('brains_skills_update')),
+  )
+  .output(SkillWriteSuccessSchema);
+
+export const SkillDeleteSuccessSchema = z.strictObject({
+  existed: z.boolean().meta({
+    description: 'Whether the skill existed before this request.',
+  }),
+  skill: BrainSkillSummarySchema.nullable().meta({
+    description:
+      'The removed skill, as `brains_skills_get` returned it before the delete, or null when nothing existed.',
+  }),
+  trashEntryId: z.string().nullable().meta({
+    description:
+      'Pass this ID to `brains_trash_restore`. Returns `null` if there is no trash entry.',
+  }),
+  trashEntryExpiresAt: z.iso.datetime().nullable().meta({
+    description: 'When that trash entry is emptied, or null when there is none.',
+  }),
+  warnings: warningsField,
+});
+
+export const deleteSkill = procedure(
+  {
+    method: 'DELETE',
+    path: skillBase,
+    operationId: 'brains_skills_delete',
+    summary: 'Delete a skill',
+    description:
+      'Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false`.',
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'delete',
+    headers: AGENT_IDENTITY_HEADERS,
+    idempotent: false,
+  },
+)
+  .errors(writeErrors)
+  .input(z.strictObject({ ...skillRef }))
+  .output(SkillDeleteSuccessSchema);
+
+export const SkillMoveSuccessSchema = z.strictObject({
+  from: z.string().min(1).meta({ description: 'Path of the skill folder before the rename.' }),
+  to: z.string().min(1).meta({ description: 'Path of the skill folder after the rename.' }),
+  warnings: warningsField,
+});
+
+export const moveSkill = procedure(
+  {
+    method: 'POST',
+    path: `${skillBase}/move`,
+    operationId: 'brains_skills_move',
+    summary: 'Rename a skill',
+    description: `Renames the folder and updates \`name\` in the frontmatter. Links follow the new path. Returns \`404\` for a missing skill or \`409\` (\`DOC_ALREADY_EXISTS\`) if the name is taken. ${WRITE_RULE} Check \`warnings\` for unchanged copies.`,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    headers: AGENT_IDENTITY_HEADERS,
+    idempotent: false,
+  },
+)
+  .errors(writeErrors)
+  .input(
+    z.strictObject({
+      ...skillRef,
+      toName: WritableSkillNameSchema.meta({
+        description: `New skill name: ${WRITABLE_NAME_RULE}.`,
+      }),
+    }),
+  )
+  .output(SkillMoveSuccessSchema);
+
+export const duplicateSkill = procedure(
+  {
+    method: 'POST',
+    path: `${skillBase}/duplicate`,
+    operationId: 'brains_skills_duplicate',
+    summary: 'Duplicate a skill',
+    description: 'Copies the skill to a new name in `.agents/skills`.',
+    successStatus: 201,
+  },
+  {
+    credentials: 'api-client',
+    permission: skillFilesAction,
+    stability: 'beta',
+    effect: 'create',
+    headers: AGENT_IDENTITY_HEADERS,
+  },
+)
+  .errors(writeErrors)
+  .input(
+    z.strictObject({
+      ...skillRef,
+      toName: WritableSkillNameSchema.meta({
+        description: `Name of the copy: ${WRITABLE_NAME_RULE}.`,
+      }),
+    }),
+  )
+  .output(SkillWriteSuccessSchema);
+
+export const skillPlacementErrors = { ...writeErrors, ...causes('NOT_FORKED') } as const;
+
+export const SkillMoveToAgentsSuccessSchema = z.strictObject({
+  path: z.string().min(1).meta({
+    description: 'Brain-relative path of the SKILL.md in `.agents/skills` after the call.',
+  }),
+  moved: z.boolean().meta({
+    description: 'Whether this request moved the folder.',
+  }),
+  symlinkedHosts: z.array(z.string()).meta({
+    description: 'Host IDs of the AI tools that link to the skill after this operation.',
+  }),
+  warnings: warningsField,
+});
+
+export const moveSkillToAgents = procedure(
+  {
+    method: 'POST',
+    path: `${skillBase}/move-to-agents`,
+    operationId: 'brains_skills_moveToAgents',
+    summary: 'Move a skill into .agents/skills',
+    description:
+      'Moves the skill to `.agents/skills` and links the original path to it. Documents and history are preserved. If the skill is already there, `moved` is false and identical copies become links.\n\nFor conflicting copies (`409` `DOC_ALREADY_EXISTS` with `linkRefusal: forked_copy`), use `brains_skills_resolveFork`. A brain without link support returns `400`.',
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    headers: AGENT_IDENTITY_HEADERS,
+    idempotent: false,
+  },
+)
+  .errors({ ...skillPlacementErrors, ...operationTooLarge })
+  .input(z.strictObject({ ...writableSkillRef }))
+  .output(SkillMoveToAgentsSuccessSchema);
+
+export const skillForkKeepField = SkillHostIdArgSchema.meta({
+  description:
+    'Host ID of the copy to keep. Use `agents` for `.agents/skills` or an ID from `forks`, such as `claude`.',
+});
+
+export const SkillResolveForkSuccessSchema = z.strictObject({
+  skill: BrainSkillSummarySchema.meta({
+    description: 'The skill afterward, as `brains_skills_get` returns it.',
+  }),
+  trashEntries: z.array(z.object({ trashEntryId: z.string() })).meta({
+    description:
+      'Trash entries for the discarded copies. To restore a copy, use its `trashEntryId` as `entryId` in `brains_trash_restore`.',
+  }),
+  warnings: warningsField,
+});
+
+export const resolveSkillFork = procedure(
+  {
+    method: 'POST',
+    path: `${skillBase}/resolve-fork`,
+    operationId: 'brains_skills_resolveFork',
+    summary: 'Resolve a skill fork',
+    description:
+      'Chooses which copy of a skill to keep. Set `keep` to `agents` for `.agents/skills` or to the host ID of another copy. OpenKnowledge moves the other copies to the trash and puts the chosen copy in `.agents/skills`. It links the other tool folders to that copy. Check `warnings` for links it couldn’t create.\n\nA `503` with `committed: true` means the copies moved to the trash before a later step failed. Use `trashEntryIds` to restore them.',
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    headers: AGENT_IDENTITY_HEADERS,
+    idempotent: false,
+  },
+)
+  .errors(skillPlacementErrors)
+  .input(
+    z.strictObject({
+      ...writableSkillRef,
+      keep: skillForkKeepField,
+    }),
+  )
+  .output(SkillResolveForkSuccessSchema);

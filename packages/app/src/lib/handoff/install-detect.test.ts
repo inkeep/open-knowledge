@@ -1,16 +1,40 @@
-import { describe, expect, test } from 'vitest';
+import {
+  createLocalApiClient,
+  type LocalApiClientOptions,
+} from '@inkeep/openknowledge-core/local-api';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   createProbeCoordinator,
   DEFAULT_THROTTLE_MS,
   initialTargetStates,
   probeViaElectron,
-  probeViaFetch,
+  probeViaLocalApi,
   type SchemeStates,
   schemeStatesToTargetStates,
   UNIQUE_SCHEMES,
 } from './install-detect.ts';
 
 const FIXED_NOW = 1_000;
+
+const LOCAL_ORIGIN = 'http://127.0.0.1:4100';
+
+type StubFetch = (url: URL | string, init: RequestInit) => Promise<Response>;
+
+let serverFetch: StubFetch | undefined;
+
+const connectLocalApi = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/local-api-client', () => ({ connectLocalApi }));
+
+beforeEach(() => {
+  serverFetch = undefined;
+  connectLocalApi.mockReset();
+  connectLocalApi.mockImplementation(
+    async (options: Pick<LocalApiClientOptions, 'validation' | 'timeoutMs'>) =>
+      serverFetch === undefined
+        ? undefined
+        : createLocalApiClient({ ...options, origin: LOCAL_ORIGIN, fetch: serverFetch }),
+  );
+});
 
 describe('UNIQUE_SCHEMES', () => {
   test('covers exactly claude: codex: cursor: with no duplicates', () => {
@@ -22,13 +46,12 @@ describe('UNIQUE_SCHEMES', () => {
 describe('schemeStatesToTargetStates', () => {
   test('empty scheme state → every target is installed:null (loading)', () => {
     const out = schemeStatesToTargetStates({}, { isElectronHost: true, now: () => FIXED_NOW });
-    expect(out['claude-cowork'].installed).toBe(null);
     expect(out['claude-code'].installed).toBe(null);
     expect(out.codex.installed).toBe(null);
     expect(out.cursor.installed).toBe(null);
   });
 
-  test('claude-cowork and claude-code both reflect the claude: probe result', () => {
+  test('claude-code reflects the claude: probe result', () => {
     const states: SchemeStates = {
       'claude:': { installed: true, displayName: 'Claude' },
     };
@@ -36,8 +59,6 @@ describe('schemeStatesToTargetStates', () => {
       isElectronHost: true,
       now: () => FIXED_NOW,
     });
-    expect(out['claude-cowork'].installed).toBe(true);
-    expect(out['claude-cowork'].displayName).toBe('Claude');
     expect(out['claude-code'].installed).toBe(true);
     expect(out['claude-code'].displayName).toBe('Claude');
   });
@@ -49,7 +70,7 @@ describe('schemeStatesToTargetStates', () => {
       now: () => FIXED_NOW,
     });
     expect(out.codex.lastChecked).toBe(FIXED_NOW);
-    expect(out['claude-cowork'].lastChecked).toBeUndefined();
+    expect(out['claude-code'].lastChecked).toBeUndefined();
   });
 
   test('web-host Cursor reflects the probe result (no force-disabled override)', () => {
@@ -80,7 +101,6 @@ describe('schemeStatesToTargetStates', () => {
 describe('initialTargetStates', () => {
   test('electron-host: every target is loading (installed:null)', () => {
     const out = initialTargetStates({ isElectronHost: true, now: () => 0 });
-    expect(out['claude-cowork'].installed).toBe(null);
     expect(out['claude-code'].installed).toBe(null);
     expect(out.codex.installed).toBe(null);
     expect(out.cursor.installed).toBe(null);
@@ -88,7 +108,6 @@ describe('initialTargetStates', () => {
 
   test('web-host: every target is loading (Cursor no longer pre-disabled)', () => {
     const out = initialTargetStates({ isElectronHost: false, now: () => 0 });
-    expect(out['claude-cowork'].installed).toBe(null);
     expect(out['claude-code'].installed).toBe(null);
     expect(out.codex.installed).toBe(null);
     expect(out.cursor.installed).toBe(null);
@@ -141,80 +160,90 @@ describe('probeViaElectron', () => {
   });
 });
 
-describe('probeViaFetch', () => {
-  function makeFetchReturning(body: unknown, status = 200): typeof globalThis.fetch {
-    return (async (_input: RequestInfo | URL, _init?: RequestInit) => {
-      return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
-        status,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }) as typeof globalThis.fetch;
+describe('probeViaLocalApi', () => {
+  function answer(response: () => Response): ReturnType<typeof vi.fn<StubFetch>> {
+    const fetchMock = vi.fn<StubFetch>(async () => response());
+    serverFetch = fetchMock;
+    return fetchMock;
   }
 
-  test('issues exactly one GET /api/installed-agents with Accept json', async () => {
-    const seenInputs: Array<RequestInfo | URL> = [];
-    const seenInits: Array<RequestInit | undefined> = [];
-    const fetchMock = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      seenInputs.push(input);
-      seenInits.push(init);
-      return new Response(JSON.stringify({ claude: true, codex: false, cursor: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }) as typeof globalThis.fetch;
-    const out = await probeViaFetch({ fetch: fetchMock });
-    expect(seenInputs.length).toBe(1);
-    expect(seenInputs[0]).toBe('/api/installed-agents');
-    const headers = (seenInits[0]?.headers as Record<string, string> | undefined) ?? {};
-    expect(headers.Accept).toBe('application/json');
+  test('reads the installed agents procedure once', async () => {
+    const fetchMock = answer(() => Response.json({ claude: true, codex: false, cursor: true }));
+    const out = await probeViaLocalApi();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(new URL(String(url)).pathname).toBe('/v1/local/agents/installed');
+    expect(init?.method).toBe('GET');
     expect(out['claude:']?.installed).toBe(true);
     expect(out['codex:']?.installed).toBe(false);
     expect(out['cursor:']?.installed).toBe(true);
   });
 
-  test('non-200 response → all schemes installed:false', async () => {
-    const out = await probeViaFetch({ fetch: makeFetchReturning('oops', 500) });
+  test('a refusal → all schemes installed:false', async () => {
+    answer(() =>
+      Response.json(
+        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'unavailable' },
+        { status: 503 },
+      ),
+    );
+    const out = await probeViaLocalApi();
     expect(out['claude:']?.installed).toBe(false);
     expect(out['codex:']?.installed).toBe(false);
     expect(out['cursor:']?.installed).toBe(false);
   });
 
   test('network error → all schemes installed:false', async () => {
-    const fetchMock = (async () => {
+    serverFetch = async () => {
       throw new Error('econnrefused');
-    }) as typeof globalThis.fetch;
-    const out = await probeViaFetch({ fetch: fetchMock });
+    };
+    const out = await probeViaLocalApi();
+    expect(out['claude:']?.installed).toBe(false);
+    expect(out['codex:']?.installed).toBe(false);
+    expect(out['cursor:']?.installed).toBe(false);
+  });
+
+  test('no local server → all schemes installed:false', async () => {
+    const out = await probeViaLocalApi();
     expect(out['claude:']?.installed).toBe(false);
     expect(out['codex:']?.installed).toBe(false);
     expect(out['cursor:']?.installed).toBe(false);
   });
 
   test('malformed JSON body → all schemes installed:false', async () => {
-    const out = await probeViaFetch({ fetch: makeFetchReturning('not-json{{', 200) });
+    answer(
+      () =>
+        new Response('not-json{{', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const out = await probeViaLocalApi();
     expect(out['claude:']?.installed).toBe(false);
   });
 
   test('array body (invalid shape) → all schemes installed:false', async () => {
-    const out = await probeViaFetch({ fetch: makeFetchReturning([], 200) });
+    answer(() => Response.json([]));
+    const out = await probeViaLocalApi();
     expect(out['claude:']?.installed).toBe(false);
   });
 
   test('missing keys default to installed:false', async () => {
-    const out = await probeViaFetch({
-      fetch: makeFetchReturning({ claude: true }, 200),
-    });
+    answer(() => Response.json({ claude: true }));
+    const out = await probeViaLocalApi();
     expect(out['claude:']?.installed).toBe(true);
     expect(out['codex:']?.installed).toBe(false);
     expect(out['cursor:']?.installed).toBe(false);
   });
 
-  test('AbortError propagates to caller', async () => {
-    const fetchMock = (async () => {
-      const err = new Error('aborted') as Error & { name: string };
-      err.name = 'AbortError';
-      throw err;
-    }) as typeof globalThis.fetch;
-    await expect(probeViaFetch({ fetch: fetchMock })).rejects.toThrow('aborted');
+  test('an aborted probe propagates to the caller', async () => {
+    const controller = new AbortController();
+    serverFetch = async () => {
+      controller.abort();
+      return new Promise<Response>(() => {});
+    };
+    await expect(probeViaLocalApi({ signal: controller.signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
   });
 });
 
@@ -241,7 +270,7 @@ describe('createProbeCoordinator — throttle, dedup, subscribe, cancel', () => 
     expect(callCount).toBe(1);
     expect(received.length).toBe(1);
     const last = received[received.length - 1];
-    expect(last?.['claude-cowork']).toMatchObject({ installed: true });
+    expect(last?.['claude-code']).toMatchObject({ installed: true });
     unsub();
     handle.cancel();
   });
@@ -413,7 +442,7 @@ describe('createProbeCoordinator — throttle, dedup, subscribe, cancel', () => 
     await handle.probe();
     const last = received[received.length - 1];
     expect(last?.cursor).toMatchObject({ installed: true });
-    expect(last?.['claude-cowork']).toMatchObject({ installed: true });
+    expect(last?.['claude-code']).toMatchObject({ installed: true });
     expect(last?.codex).toMatchObject({ installed: true });
     handle.cancel();
   });
@@ -447,10 +476,10 @@ describe('createProbeCoordinator — throttle, dedup, subscribe, cancel', () => 
       now: () => 0,
     });
     const initial = handle.getTargetStates();
-    expect(initial['claude-cowork'].installed).toBe(null);
+    expect(initial['claude-code'].installed).toBe(null);
     await handle.probe();
     const afterProbe = handle.getTargetStates();
-    expect(afterProbe['claude-cowork'].installed).toBe(true);
+    expect(afterProbe['claude-code'].installed).toBe(true);
     handle.cancel();
   });
 });

@@ -8,7 +8,7 @@ import {
   DESKTOP_UPDATER_CACHE_DIR_NAME,
   desktopUpdaterCacheDir,
   desktopUserDataDir,
-  readDesktopRecentProjects,
+  readDesktopRecentBrains,
   stateDirIsOurs,
 } from './desktop-state.ts';
 
@@ -103,8 +103,8 @@ function writeState(dir: string, value: unknown): void {
   writeFileSync(join(dir, 'state.json'), JSON.stringify(value));
 }
 
-describe('readDesktopRecentProjects', () => {
-  test('reads the recent-projects list, keeping only string path+name entries', () => {
+describe('readDesktopRecentBrains', () => {
+  test('reads the earlier recentProjects list, keeping only string path+name entries', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ok-state-'));
     try {
       writeState(dir, {
@@ -116,7 +116,7 @@ describe('readDesktopRecentProjects', () => {
         ],
         lastOpenedProject: '/a',
       });
-      expect(readDesktopRecentProjects(dir)).toEqual([
+      expect(readDesktopRecentBrains(dir)).toEqual([
         { path: '/a', name: 'A' },
         { path: '/b', name: 'B' },
       ]);
@@ -125,14 +125,30 @@ describe('readDesktopRecentProjects', () => {
     }
   });
 
+  test('reads the recent brains a newer desktop saves, preferring them to the earlier recentProjects list', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-state-'));
+    try {
+      writeState(dir, {
+        recentBrains: [{ path: '/brain', name: 'Brain', lastOpenedAt: 't' }],
+        recentProjects: [{ path: '/older', name: 'Older', lastOpenedAt: 't' }],
+      });
+      expect(readDesktopRecentBrains(dir)).toEqual([{ path: '/brain', name: 'Brain' }]);
+      writeState(dir, { recentBrains: [{ path: '/brain', name: 'Brain', lastOpenedAt: 't' }] });
+      expect(readDesktopRecentBrains(dir)).toEqual([{ path: '/brain', name: 'Brain' }]);
+      expect(stateDirIsOurs(dir)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('returns [] for an absent, malformed, or foreign-shaped state.json', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ok-state-'));
     try {
-      expect(readDesktopRecentProjects(dir)).toEqual([]);
+      expect(readDesktopRecentBrains(dir)).toEqual([]);
       writeFileSync(join(dir, 'state.json'), 'not json');
-      expect(readDesktopRecentProjects(dir)).toEqual([]);
+      expect(readDesktopRecentBrains(dir)).toEqual([]);
       writeState(dir, { somethingElse: true });
-      expect(readDesktopRecentProjects(dir)).toEqual([]);
+      expect(readDesktopRecentBrains(dir)).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

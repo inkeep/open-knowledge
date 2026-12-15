@@ -67,11 +67,12 @@ function splitAuthoredOpenTag(sourceRaw: string, name: string): AuthoredJsxBody 
 }
 
 export function createAuthoredJsxSourceReader(
-  parse: (sourceRaw: string) => PmNode,
+  parsers: readonly ((sourceRaw: string) => PmNode)[],
 ): AuthoredJsxSourceReader {
   const cache = new Map<string, AuthoredElement | null>();
 
   const describeAuthoredElement = (
+    parse: (sourceRaw: string) => PmNode,
     sourceRaw: string,
     name: string,
     serialize: (authored: PmNode) => MdastNodes,
@@ -88,18 +89,20 @@ export function createAuthoredJsxSourceReader(
   };
 
   const authoredElement = (
+    parser: number,
     sourceRaw: string,
     name: string,
     serialize: (authored: PmNode) => MdastNodes,
   ): AuthoredElement | null => {
-    const cached = cache.get(sourceRaw);
+    const key = `${parser}:${sourceRaw}`;
+    const cached = cache.get(key);
     if (cached !== undefined) return cached;
-    const value = describeAuthoredElement(sourceRaw, name, serialize);
+    const value = describeAuthoredElement(parsers[parser], sourceRaw, name, serialize);
     if (cache.size >= AUTHORED_ELEMENT_CACHE_LIMIT) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);
     }
-    cache.set(sourceRaw, value);
+    cache.set(key, value);
     return value;
   };
 
@@ -111,11 +114,15 @@ export function createAuthoredJsxSourceReader(
       if (typeof sourceRaw !== 'string' || sourceRaw === '') return null;
       const body = splitAuthoredOpenTag(sourceRaw, componentName);
       if (!body) return null;
-      const authored = authoredElement(sourceRaw, componentName, serialize);
-      if (!authored || canonicalJson(emitted.children) !== authored.children) return null;
-      return canonicalJson(emitted.attributes) === authored.attributes
-        ? { kind: 'verbatim' }
-        : { kind: 'body', body };
+      const emittedChildren = canonicalJson(emitted.children);
+      for (let parser = 0; parser < parsers.length; parser++) {
+        const authored = authoredElement(parser, sourceRaw, componentName, serialize);
+        if (authored?.children !== emittedChildren) continue;
+        return canonicalJson(emitted.attributes) === authored.attributes
+          ? { kind: 'verbatim' }
+          : { kind: 'body', body };
+      }
+      return null;
     },
   };
 }

@@ -1,6 +1,25 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { z } from 'zod';
+import { BRAIN_OPEN, setBrainOpenState } from './brain-open-store.ts';
 import { parseServerResponse, parseSuccessOrWarn } from './parse-server-response.ts';
+
+afterEach(() => {
+  setBrainOpenState(BRAIN_OPEN);
+});
+
+function busyRefusal(): Response {
+  return new Response(
+    JSON.stringify({
+      type: 'urn:openknowledge:error:brain-busy',
+      title: 'The project is still opening.',
+      status: 503,
+      instance: 'urn:uuid:00000000-0000-0000-0000-000000000000',
+      committed: false,
+      retryAfterSeconds: 2,
+    }),
+    { status: 503, headers: { 'content-type': 'application/problem+json' } },
+  );
+}
 
 describe('parseServerResponse', () => {
   test('2xx with valid JSON body → {ok: true, body} with body untouched', async () => {
@@ -18,7 +37,7 @@ describe('parseServerResponse', () => {
   test('4xx with RFC 9457 problem+json → {ok: false, title: <RFC title>}', async () => {
     const res = new Response(
       JSON.stringify({
-        type: 'urn:ok:error:doc-already-exists',
+        type: 'urn:openknowledge:error:doc-already-exists',
         title: 'Destination already exists.',
         status: 409,
         instance: 'urn:uuid:00000000-0000-0000-0000-000000000000',
@@ -29,6 +48,40 @@ describe('parseServerResponse', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.title).toBe('Destination already exists.');
+    }
+  });
+
+  test('a refusal after a failed open reads as editing being off, not the server title', async () => {
+    const res = new Response(
+      JSON.stringify({
+        type: 'urn:openknowledge:error:brain-open-failed',
+        title: 'The project did not finish opening.',
+        status: 503,
+        instance: 'urn:uuid:00000000-0000-0000-0000-000000000000',
+      }),
+      { status: 503, headers: { 'content-type': 'application/problem+json' } },
+    );
+    const result = await parseServerResponse(res, 'fallback');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.title).toBe("This brain couldn't finish opening, so editing is off.");
+    }
+  });
+
+  test('a busy refusal while the brain is still opening reads as finishing opening, not the server title', async () => {
+    setBrainOpenState({ phase: 'checking', done: 1, total: 10 });
+    const result = await parseServerResponse(busyRefusal(), 'fallback');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.title).toBe('Finishing opening. You can edit in a few seconds.');
+    }
+  });
+
+  test('a busy refusal once the brain is open keeps the server title', async () => {
+    const result = await parseServerResponse(busyRefusal(), 'fallback');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.title).toBe('The project is still opening.');
     }
   });
 

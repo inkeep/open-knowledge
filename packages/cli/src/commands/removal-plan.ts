@@ -1,54 +1,90 @@
 import { lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import {
+  AGENTS_SKILLS_ROOT,
   currentDesktopProduct,
-  OK_DIR,
+  type DesktopProduct,
+  EDITOR_PROJECT_SKILL_ROOT,
   OK_USER_HOME_AUTH_FILE,
+  OPENKNOWLEDGE_DIR,
+  openKnowledgeUserHomeDisplayPath,
   PROJECT_SKILL_PROJECTION_PATHS,
+  RENAMED_BUILTIN_SKILLS,
+  RETIRED_HYPHENATED_CONFIG_DIR,
+  RETIRED_SHADOW_STORE_DIR,
   resolveDesktopProductName,
-  SHARED_OK_ENTRIES,
+  retiredPiExtensionProjectPaths,
+  SHARED_HOME_ENTRIES,
   SKILLS_STORE_DIRNAME,
-} from '@inkeep/open-knowledge-core';
-import { atomicWriteFileSync, okUserHomeDir } from '@inkeep/open-knowledge-core/server';
-import { resolveShadowDir } from '@inkeep/open-knowledge-core/shadow-repo-layout';
+} from '@inkeep/openknowledge-core';
 import {
+  brainStateRoot,
+  EARLIER_LOCAL_PROJECTS_FOLDER,
+  LOCAL_BRAIN_BACKUPS_FOLDER,
+  LOCAL_BRAINS_FOLDER,
+  localBrainsFolder,
+} from '@inkeep/openknowledge-core/brain-discovery';
+import { atomicWriteFileSync, openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
+import { resolveShadowDir } from '@inkeep/openknowledge-core/shadow-repo-layout';
+import {
+  brainDirOfLockDir,
   createProbeFailureReporter,
   type LockProcessScan,
   resolveLockDir,
   scanLockProcesses,
-} from '@inkeep/open-knowledge-server';
+} from '@inkeep/openknowledge-server';
 import {
-  clearAllEmbeddingsKeys,
-  EmbeddingsSecretStoreError,
-} from '../auth/embeddings-key-store.ts';
-import { clearTokenFromAllBackends } from '../auth/token-store.ts';
+  clearHostSignInCredentials,
+  clearTokenFromAllBackends,
+} from '../auth/github-credential-cleanup.ts';
+import {
+  assertSkillTargetContained,
+  cloudSkillFolderState,
+} from '../integrations/cloud-skill-roots.ts';
 import {
   DESKTOP_LEGACY_PRODUCT_NAME,
   desktopUpdaterCacheDir,
   desktopUserDataDir,
   stateDirIsOurs,
 } from '../integrations/desktop-state.ts';
+import { classifyDiscoverySkillCopy } from '../integrations/discovery-skill-index.ts';
 import {
   extraSymlinkStillOurs,
   type PathInstallMarker,
-  pathShimFishConfName,
+  pathShimFishConfNames,
   stripManagedPathBlock,
 } from '../integrations/path-shim.ts';
+import {
+  isRetiredBuiltinSkillName,
+  retiredSkillCopyState,
+} from '../integrations/retired-skill-copies.ts';
 import { userGlobalSkillBundleTargets } from '../integrations/skill-teardown.ts';
-import { assertProjectRemovalSafe } from '../integrations/write-project-skill.ts';
+import { assertBrainRemovalSafe } from '../integrations/write-brain-skill.ts';
 import {
   getInstalledSkillProjectionPaths,
   getOkArtifactPaths,
   removeOkPathsFromGitExclude,
 } from '../sharing/git-exclude.ts';
+import { asSentence } from '../utils/as-sentence.ts';
 import { configFileDeclineDetail, configFileDeclineReason } from '../utils/config-file-error.ts';
-import { ALL_EDITOR_IDS, EDITOR_TARGETS, type EditorId } from './editors.ts';
-import type { McpConfigDeclineReason } from './init.ts';
+import { ALL_EDITOR_IDS, EDITOR_TARGETS, type EditorId, userMcpTarget } from './editors.ts';
+import { endProcessAdvice } from './end-process-advice.ts';
 import { existingFileMode } from './jsonc-surgical.ts';
 import { removeOwnLaunchEntry } from './launch-json-removal.ts';
 import { removeOwnMcpEntry } from './mcp-config-removal.ts';
+import type { McpConfigDeclineReason } from './mcp-entry-classification.ts';
+import {
+  cliCloudKeyringService,
+  cliCloudPointerPath,
+  cliCloudStateDirectory,
+  retiredCliCloudKeyringServices,
+} from './pointer.ts';
 import { resolveRemovalFilePath } from './removal-file-path.ts';
 import { probeCollabClients } from './stop.ts';
+import {
+  type BackgroundHostStop,
+  stopBackgroundHostForRemoval,
+} from './stop-background-host-for-removal.ts';
 import { stopServerForRemoval } from './stop-for-removal.ts';
 
 export type RemovalGroup = string;
@@ -59,10 +95,24 @@ export type RemovalOp = (
       group: RemovalGroup;
       label: string;
       lockDir: string;
-      preserveProjectState?: true;
+      preserveBrainState?: true;
     }
-  | { kind: 'keychain-token'; group: RemovalGroup; label: string; host: string }
-  | { kind: 'embeddings-key'; group: RemovalGroup; label: string }
+  | {
+      kind: 'keychain-token';
+      group: RemovalGroup;
+      label: string;
+      host: string;
+      platform: NodeJS.Platform;
+    }
+  | { kind: 'host-sign-in-credentials'; group: RemovalGroup; label: string; service: string }
+  | {
+      kind: 'terminal-sign-in-credentials';
+      group: RemovalGroup;
+      label: string;
+      service: string;
+      home: string;
+    }
+  | { kind: 'stop-background-host'; group: RemovalGroup; label: string; home: string }
   | { kind: 'shell-block'; group: RemovalGroup; label: string; rcFile: string }
   | { kind: 'extra-symlink'; group: RemovalGroup; label: string; path: string; target: string }
   | {
@@ -75,8 +125,8 @@ export type RemovalOp = (
       home: string;
       configPath: string;
     }
-  | { kind: 'launch-entry'; group: RemovalGroup; label: string; projectRoot: string }
-  | { kind: 'git-exclude'; group: RemovalGroup; label: string; projectRoot: string }
+  | { kind: 'launch-entry'; group: RemovalGroup; label: string; brainRoot: string }
+  | { kind: 'git-exclude'; group: RemovalGroup; label: string; brainRoot: string }
   | {
       kind: 'remove-path';
       group: RemovalGroup;
@@ -84,6 +134,7 @@ export type RemovalOp = (
       path: string;
       preserve?: string[];
       requireOurState?: boolean;
+      requireOurSkill?: boolean;
       containWithin?: string;
       requiresSuccessfulCleanup?: boolean;
     }
@@ -108,15 +159,15 @@ export interface RemovalOutcome {
   failed: RemovalOpResult[];
 }
 
-function sharedOkEntriesKept(purgeContent: boolean): string[] {
+function sharedHomeEntriesKept(purgeContent: boolean): string[] {
   return purgeContent
-    ? SHARED_OK_ENTRIES.filter((entry) => entry !== SKILLS_STORE_DIRNAME)
-    : [...SHARED_OK_ENTRIES];
+    ? SHARED_HOME_ENTRIES.filter((entry) => entry !== SKILLS_STORE_DIRNAME)
+    : [...SHARED_HOME_ENTRIES];
 }
 
-export function sharedOkEntriesList(purgeContent: boolean): string {
-  return sharedOkEntriesKept(purgeContent)
-    .map((entry) => `~/${OK_DIR}/${entry}`)
+export function sharedHomeEntriesList(purgeContent: boolean): string {
+  return sharedHomeEntriesKept(purgeContent)
+    .map((entry) => `~/${OPENKNOWLEDGE_DIR}/${entry}`)
     .join(', ');
 }
 
@@ -129,42 +180,37 @@ function toPosix(p: string): string {
 }
 
 export function deinitOps(
-  projectRoot: string,
+  brainRoot: string,
   home: string,
-  group: RemovalGroup = 'This project',
+  group: RemovalGroup = 'This brain',
 ): RemovalOp[] {
   const ops: RemovalOp[] = [];
 
-  const lockDirs = [resolveLockDir(projectRoot)];
-  const legacyLockDir = join(projectRoot, '.ok');
-  if (resolveRemovalFilePath(join(legacyLockDir, 'server.lock')).kind !== 'not-present') {
-    lockDirs.push(legacyLockDir);
-  }
-  for (const lockDir of lockDirs) {
-    ops.push({
-      kind: 'stop-server',
-      group,
-      label:
-        lockDir === legacyLockDir
-          ? 'Check the legacy project server lock'
-          : 'Stop the project server (if running)',
-      lockDir,
-    });
-  }
+  const lockDir = resolveLockDir(brainRoot);
+  ops.push({
+    kind: 'stop-server',
+    group,
+    label: 'Stop the brain server (if running)',
+    lockDir,
+  });
 
   const mcpRelPaths = new Set<string>();
   for (const id of ALL_EDITOR_IDS) {
     const target = EDITOR_TARGETS[id];
     if (!target.projectConfigPath) continue;
-    const configPath = target.projectConfigPath(projectRoot);
-    mcpRelPaths.add(toPosix(relative(projectRoot, configPath)));
+    const configPath = target.projectConfigPath(brainRoot);
+    mcpRelPaths.add(toPosix(relative(brainRoot, configPath)));
+    if (target.format === 'file') {
+      for (const path of retiredPiExtensionProjectPaths(currentDesktopProduct()))
+        mcpRelPaths.add(path);
+    }
     ops.push({
       kind: 'mcp-entry',
       group,
-      label: `Remove OK's MCP entry from ${target.label} (${toPosix(relative(projectRoot, configPath))})`,
+      label: `Remove OpenKnowledge's MCP entry from ${target.label} (${toPosix(relative(brainRoot, configPath))})`,
       editorId: id,
       scope: 'project',
-      cwd: projectRoot,
+      cwd: brainRoot,
       home,
       configPath,
     });
@@ -173,20 +219,22 @@ export function deinitOps(
   ops.push({
     kind: 'launch-entry',
     group,
-    label: "Remove OK's entry from .claude/launch.json",
-    projectRoot,
+    label: "Remove OpenKnowledge's entry from .claude/launch.json",
+    brainRoot,
   });
 
   ops.push({
     kind: 'git-exclude',
     group,
-    label: 'Remove OK paths from .git/info/exclude',
-    projectRoot,
+    label: 'Remove OpenKnowledge paths from .git/info/exclude',
+    brainRoot,
   });
 
   const removeRelPaths = new Set<string>([
-    ...getOkArtifactPaths(projectRoot),
-    ...getInstalledSkillProjectionPaths(projectRoot),
+    ...getOkArtifactPaths(brainRoot),
+    `${RETIRED_HYPHENATED_CONFIG_DIR}/`,
+    `${RETIRED_SHADOW_STORE_DIR}/`,
+    ...getInstalledSkillProjectionPaths(brainRoot),
     ...PROJECT_SKILL_PROJECTION_PATHS,
   ]);
   for (const rel of removeRelPaths) {
@@ -197,39 +245,54 @@ export function deinitOps(
       kind: 'remove-path',
       group,
       label: `Remove ${rel}`,
-      path: join(projectRoot, bare),
-      containWithin: projectRoot,
+      path: join(brainRoot, bare),
+      containWithin: brainRoot,
     });
   }
+  const projectSkillRoots = new Set(
+    [AGENTS_SKILLS_ROOT, ...Object.values(EDITOR_PROJECT_SKILL_ROOT)].filter(
+      (root): root is string => root !== null,
+    ),
+  );
+  for (const root of projectSkillRoots)
+    for (const retiredName of Object.keys(RENAMED_BUILTIN_SKILLS))
+      ops.push({
+        kind: 'remove-path',
+        group,
+        label: `Remove ${root}/${retiredName}/ (only if it is OpenKnowledge's)`,
+        path: join(brainRoot, ...root.split('/'), retiredName),
+        containWithin: brainRoot,
+        requireOurSkill: true,
+      });
 
   try {
     ops.push({
       kind: 'remove-path',
       group,
-      label: 'Remove the OK shadow repo (.git/ok/)',
-      path: resolveShadowDir(projectRoot),
+      label: 'Remove the OpenKnowledge shadow repo (.git/ok/)',
+      path: resolveShadowDir(brainRoot),
     });
   } catch {}
 
-  const projectStatePath = join(projectRoot, '.ok');
+  const brainStatePath = join(brainStateRoot(brainRoot), OPENKNOWLEDGE_DIR);
   ops.sort(
     (left, right) =>
-      Number(left.kind === 'remove-path' && left.path === projectStatePath) -
-      Number(right.kind === 'remove-path' && right.path === projectStatePath),
+      Number(left.kind === 'remove-path' && left.path === brainStatePath) -
+      Number(right.kind === 'remove-path' && right.path === brainStatePath),
   );
   return ops.map((op) =>
     op.kind === 'stop-server'
       ? op
       : {
           ...op,
-          requiresStoppedServers: lockDirs,
+          requiresStoppedServers: [lockDir],
           ...(op.kind === 'remove-path' ? { requiresSuccessfulCleanup: true } : {}),
         },
   );
 }
 
-export function buildDeinitPlan(projectRoot: string, home: string): RemovalPlan {
-  return { scope: 'deinit', ops: deinitOps(projectRoot, home) };
+export function buildDeinitPlan(brainRoot: string, home: string): RemovalPlan {
+  return { scope: 'deinit', ops: deinitOps(brainRoot, home) };
 }
 
 export interface UninstallPlanInput {
@@ -238,41 +301,72 @@ export interface UninstallPlanInput {
   env?: NodeJS.ProcessEnv;
   host: string;
   lockDirs: string[];
-  marker: PathInstallMarker | null;
-  recentDeinitProjectRoots: string[];
+  markers: readonly PathInstallMarker[];
+  recentDeinitBrainRoots: string[];
   purgeContent: boolean;
 }
 
 export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
-  const { home, platform, host, lockDirs, marker, recentDeinitProjectRoots, purgeContent } = input;
+  const { home, platform, host, lockDirs, markers, recentDeinitBrainRoots, purgeContent } = input;
   const ops: RemovalOp[] = [];
 
   for (const lockDir of lockDirs) {
     ops.push({
       kind: 'stop-server',
       group: 'Running servers',
-      label: `Stop server at ${tildify(join(lockDir, '..', '..'), home)}`,
+      label: `Stop server at ${tildify(brainDirOfLockDir(lockDir), home)}`,
       lockDir,
-      preserveProjectState: true,
+      preserveBrainState: true,
     });
   }
 
+  const product = currentDesktopProduct();
+  ops.push({
+    kind: 'stop-background-host',
+    group: 'Running servers',
+    label: `Stop the ${product.productName} background process (if running)`,
+    home,
+  });
   ops.push({
     kind: 'keychain-token',
     group: 'Credentials',
-    label: `Remove the GitHub credential (${host}) from the OS keychain + ${OK_USER_HOME_AUTH_FILE}`,
+    label: `Remove the GitHub credential (${host}) from the OS keychain and ${openKnowledgeUserHomeDisplayPath(OK_USER_HOME_AUTH_FILE)}`,
     host,
+    platform,
   });
+  const signInTarget = product.productName.endsWith('Cloud')
+    ? product.productName
+    : `${product.productName} Cloud`;
   ops.push({
-    kind: 'embeddings-key',
+    kind: 'host-sign-in-credentials',
     group: 'Credentials',
-    label: 'Remove all embeddings API keys from the OS credential store and file fallback',
+    label: `Remove saved ${signInTarget} sign-in credentials (${product.hostSignInKeyringService}) from the OS keychain`,
+    service: product.hostSignInKeyringService,
   });
+  const terminalService = cliCloudKeyringService(home);
+  ops.push({
+    kind: 'terminal-sign-in-credentials',
+    group: 'Credentials',
+    label: `Remove saved ${signInTarget} terminal sign-in credentials (${terminalService}) from the OS keychain`,
+    service: terminalService,
+    home,
+  });
+  for (const service of [
+    ...product.retiredSignInKeyringServices,
+    ...retiredCliCloudKeyringServices(home, product),
+  ]) {
+    ops.push({
+      kind: 'host-sign-in-credentials',
+      group: 'Credentials',
+      label: `Remove ${signInTarget} sign-in credentials an earlier version saved (${service}) from the OS keychain`,
+      service,
+    });
+  }
 
-  ops.push(...pathRevertOps(marker, home));
+  ops.push(...pathRevertOps(markers, home));
 
   for (const id of ALL_EDITOR_IDS) {
-    const target = EDITOR_TARGETS[id];
+    const target = userMcpTarget(id);
     let configPath: string;
     try {
       configPath = target.configPath('', home);
@@ -282,7 +376,7 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
     ops.push({
       kind: 'mcp-entry',
       group: 'Editor MCP configs',
-      label: `Remove OK's MCP entry from ${target.label} (${tildify(configPath, home)})`,
+      label: `Remove OpenKnowledge's MCP entry from ${target.label} (${tildify(configPath, home)})`,
       editorId: id,
       scope: 'user',
       cwd: home,
@@ -291,17 +385,22 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
     });
   }
 
-  for (const target of userGlobalSkillBundleTargets(home)) {
+  for (const target of userGlobalSkillBundleTargets(home, { cloud: true, env: input.env })) {
+    const requireOurSkill = target.requireOurSkill === true || target.bundleId === 'discovery';
     ops.push({
       kind: 'remove-path',
       group: 'Skill bundles',
-      label: `Remove ${tildify(target.path, home)}`,
+      label: requireOurSkill
+        ? `Remove ${tildify(target.path, home)} (only if it is OpenKnowledge's)`
+        : `Remove ${tildify(target.path, home)}`,
       path: target.path,
+      containWithin: target.containWithin,
+      ...(requireOurSkill ? { requireOurSkill: true } : {}),
     });
   }
 
-  for (const projectRoot of recentDeinitProjectRoots) {
-    ops.push(...deinitOps(projectRoot, home, `Project: ${basename(projectRoot)}`));
+  for (const brainRoot of recentDeinitBrainRoots) {
+    ops.push(...deinitOps(brainRoot, home, `Brain: ${basename(brainRoot)}`));
   }
 
   ops.push(
@@ -310,67 +409,134 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
     ),
   );
 
-  const { userHomeDirName } = currentDesktopProduct();
-  if (userHomeDirName === OK_DIR) {
-    ops.push({
-      kind: 'remove-path',
-      group: 'Global directory',
-      requiresSuccessfulCleanup: true,
-      label: purgeContent
-        ? `Remove ~/${OK_DIR} (including user-authored skills; keeping ${sharedOkEntriesList(true)}, shared by every channel)`
-        : `Remove ~/${OK_DIR} (keeping ${sharedOkEntriesList(false)}, shared by every channel)`,
-      path: okUserHomeDir(home),
-      preserve: sharedOkEntriesKept(purgeContent),
-    });
-  } else {
-    ops.push({
-      kind: 'remove-path',
-      group: 'Global directory',
-      requiresSuccessfulCleanup: true,
-      label: purgeContent
-        ? `Remove ~/${userHomeDirName}`
-        : `Remove ~/${userHomeDirName} (keeping ~/${OK_DIR}/${SKILLS_STORE_DIRNAME}, shared by every channel)`,
-      path: okUserHomeDir(home),
-    });
-    if (purgeContent) {
-      ops.push({
+  ops.push(...globalDirectoryOps(home, product, purgeContent));
+
+  return { scope: 'uninstall', ops };
+}
+
+const KEPT_USER_CONTENT = [SKILLS_STORE_DIRNAME, EARLIER_LOCAL_PROJECTS_FOLDER] as const;
+
+const BRAIN_STORE_FOLDERS = [LOCAL_BRAINS_FOLDER, LOCAL_BRAIN_BACKUPS_FOLDER];
+
+const PURGED_USER_CONTENT = 'including user-authored skills, SQLite brains and their backups';
+
+const PURGED_FOLDER_CONTENT: Readonly<Record<string, string>> = {
+  [SKILLS_STORE_DIRNAME]: 'user-authored skills',
+  [LOCAL_BRAIN_BACKUPS_FOLDER]: 'backups of SQLite brains and folder sync records',
+};
+
+function keptUserContent(home: string, dir: string): string {
+  const kept = [SKILLS_STORE_DIRNAME, sharedStoreFolder(home)].map((name) => `${dir}/${name}`);
+  return pathPresent(join(home, OPENKNOWLEDGE_DIR, LOCAL_BRAIN_BACKUPS_FOLDER))
+    ? `${kept.join(', ')} and ${dir}/${LOCAL_BRAIN_BACKUPS_FOLDER}`
+    : kept.join(' and ');
+}
+
+function sharedStoreFolder(home: string): string {
+  return basename(localBrainsFolder(join(home, OPENKNOWLEDGE_DIR)));
+}
+
+function holdsUserContent(product: DesktopProduct): boolean {
+  return product.userHomeDirName === OPENKNOWLEDGE_DIR;
+}
+
+function pathPresent(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+function globalDirectoryOps(
+  home: string,
+  product: DesktopProduct,
+  purgeContent: boolean,
+): RemovalOp[] {
+  const dir = `~/${product.userHomeDirName}`;
+  if (holdsUserContent(product)) {
+    const shared = `${sharedHomeEntriesList(true)}, shared by every channel`;
+    return [
+      {
         kind: 'remove-path',
         group: 'Global directory',
         requiresSuccessfulCleanup: true,
-        label: `Remove ~/${OK_DIR}/${SKILLS_STORE_DIRNAME} (user-authored skills, shared by every channel)`,
-        path: join(home, OK_DIR, SKILLS_STORE_DIRNAME),
-      });
-    }
+        label: purgeContent
+          ? `Remove ${dir} (${PURGED_USER_CONTENT}; keeping ${shared})`
+          : `Remove ${dir} (keeping ${keptUserContent(home, dir)}; ${shared})`,
+        path: openKnowledgeUserHomeDir(home),
+        preserve: purgeContent
+          ? sharedHomeEntriesKept(true)
+          : [
+              ...new Set([
+                ...sharedHomeEntriesKept(false),
+                ...KEPT_USER_CONTENT,
+                ...BRAIN_STORE_FOLDERS,
+              ]),
+            ],
+      },
+    ];
   }
-
-  return { scope: 'uninstall', ops };
+  const sharedHome = `~/${OPENKNOWLEDGE_DIR}`;
+  const purgedFolders = [
+    ...KEPT_USER_CONTENT,
+    ...BRAIN_STORE_FOLDERS.filter((name) => pathPresent(join(home, OPENKNOWLEDGE_DIR, name))),
+  ];
+  return [
+    {
+      kind: 'remove-path',
+      group: 'Global directory',
+      requiresSuccessfulCleanup: true,
+      label: purgeContent
+        ? `Remove ${dir} (including SQLite brains and their backups)`
+        : `Clear ${dir} except ${dir}/${LOCAL_BRAIN_BACKUPS_FOLDER} (keeping ${keptUserContent(home, sharedHome)}, shared by every channel)`,
+      path: openKnowledgeUserHomeDir(home),
+      ...(purgeContent ? {} : { preserve: [LOCAL_BRAIN_BACKUPS_FOLDER] }),
+    },
+    ...(purgeContent
+      ? purgedFolders.map(
+          (name): RemovalOp => ({
+            kind: 'remove-path',
+            group: 'Global directory',
+            requiresSuccessfulCleanup: true,
+            label: `Remove ${sharedHome}/${name} (${PURGED_FOLDER_CONTENT[name] ?? 'SQLite brains'}, shared by every channel)`,
+            path: join(home, OPENKNOWLEDGE_DIR, name),
+          }),
+        )
+      : []),
+  ];
 }
 
 function standardRcFiles(home: string): string[] {
   return [
     join(home, '.zshrc'),
     join(home, '.bash_profile'),
-    join(home, '.config', 'fish', 'conf.d', pathShimFishConfName()),
+    ...pathShimFishConfNames().map((name) => join(home, '.config', 'fish', 'conf.d', name)),
   ];
 }
 
-function pathRevertOps(marker: PathInstallMarker | null, home: string): RemovalOp[] {
+function pathRevertOps(markers: readonly PathInstallMarker[], home: string): RemovalOp[] {
   const ops: RemovalOp[] = [];
-  const rcCandidates = new Set([...standardRcFiles(home), ...(marker?.rcFiles ?? [])]);
+  const rcCandidates = new Set([
+    ...standardRcFiles(home),
+    ...markers.flatMap((marker) => marker.rcFiles ?? []),
+  ]);
   for (const rcFile of rcCandidates) {
     if (resolveRemovalFilePath(rcFile).kind === 'not-present') continue;
     ops.push({
       kind: 'shell-block',
       group: 'Shell PATH',
-      label: `Strip the OK block from ${tildify(rcFile, home)}`,
+      label: `Strip the OpenKnowledge PATH blocks from ${tildify(rcFile, home)}`,
       rcFile,
     });
   }
-  for (const extra of marker?.extraSymlinks ?? []) {
+  for (const extra of markers.flatMap((marker) => marker.extraSymlinks ?? [])) {
     ops.push({
       kind: 'extra-symlink',
       group: 'Shell PATH',
-      label: `Remove the ok symlink at ${tildify(extra.path, home)}`,
+      label: `Remove the OpenKnowledge CLI symlink at ${tildify(extra.path, home)}`,
       path: extra.path,
       target: extra.target,
     });
@@ -419,10 +585,17 @@ export function applicationDataOps(
 
 interface RunRemovalSharedDeps {
   env?: NodeJS.ProcessEnv;
-  clearToken?: (
-    host: string,
-  ) => Promise<{ touched: Array<'keychain' | 'file'>; keychainError?: string }>;
-  clearEmbeddingsKey?: () => Promise<{ touched: Array<'keychain' | 'file'> }>;
+  clearToken?: (host: string) => Promise<{
+    touched: Array<'keychain' | 'file'>;
+    keychainError?: string;
+    keychainServices?: string[];
+    keychainOperation?: 'load' | 'open' | 'read' | 'delete';
+  }>;
+  clearHostSignIn?: (service: string) => Promise<{
+    removed: number;
+    keychainError?: string;
+  }>;
+  stopBackgroundHost?: (home: string) => Promise<BackgroundHostStop>;
 }
 
 type RemovalStopServer = (lockDir: string) => Promise<{
@@ -449,10 +622,10 @@ export async function runRemoval(
     );
   }
   const clearToken = deps.clearToken ?? clearTokenFromAllBackends;
-  const clearEmbeddingsKey = deps.clearEmbeddingsKey ?? clearAllEmbeddingsKeys;
+  const clearHostSignIn = deps.clearHostSignIn ?? clearHostSignInCredentials;
   const deinitLockDirs = new Set(
     plan.ops.flatMap((op) =>
-      op.kind === 'stop-server' && !op.preserveProjectState ? [resolve(op.lockDir)] : [],
+      op.kind === 'stop-server' && !op.preserveBrainState ? [resolve(op.lockDir)] : [],
     ),
   );
   const runProbe = createProbeFailureReporter();
@@ -462,12 +635,18 @@ export async function runRemoval(
     deps.stopServer ??
     ((lockDir: string) =>
       stopServerForRemoval(lockDir, {
-        preserveProjectState: plan.scope === 'uninstall' && !deinitLockDirs.has(resolve(lockDir)),
+        preserveBrainState: plan.scope === 'uninstall' && !deinitLockDirs.has(resolve(lockDir)),
         probe: runProbe,
         scanProcesses: () => (processScan ??= scan()),
       }));
 
-  const resolvedDeps = { clearToken, clearEmbeddingsKey, stopServer, env: deps.env ?? {} };
+  const resolvedDeps = {
+    clearToken,
+    clearHostSignIn,
+    stopServer,
+    stopBackgroundHost: deps.stopBackgroundHost ?? stopBackgroundHostForRemoval,
+    env: deps.env ?? {},
+  };
   const execute = async (op: RemovalOp): Promise<RemovalOpResult> => {
     try {
       return await executeOp(op, resolvedDeps);
@@ -499,6 +678,20 @@ export async function runRemoval(
         op,
         status: 'blocked',
         detail: `left untouched because server shutdown was not verified (${blocked.length} server blocker${blocked.length === 1 ? '' : 's'}; see the stop-server failures).`,
+      });
+      continue;
+    }
+    if (
+      (op.kind === 'host-sign-in-credentials' || op.kind === 'terminal-sign-in-credentials') &&
+      results.some(
+        (result) => result.op.kind === 'stop-background-host' && result.status === 'failed',
+      )
+    ) {
+      results.push({
+        op,
+        status: 'blocked',
+        detail:
+          'kept because the background process refused to stop; run uninstall again after it stops to remove it',
       });
       continue;
     }
@@ -541,7 +734,7 @@ export async function describeAttachedClients(
       `${clients} collaboration client${clients === 1 ? '' : 's'} ` +
         `(editor window${clients === 1 ? '' : 's'} or agents) ${clients === 1 ? 'is' : 'are'} ` +
         `connected to the server at ${op.lockDir}. Those windows will stop working, and ` +
-        'restarting will NOT recover them — this removes the project state they depend on.',
+        'restarting will NOT recover them — this removes the brain state they depend on.',
     );
   }
   return lines;
@@ -565,33 +758,46 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
       return { op, status: stopped > 0 ? 'removed' : 'not-present' };
     }
     case 'keychain-token': {
-      const { touched, keychainError } = await deps.clearToken(op.host);
+      const { touched, keychainError, keychainServices, keychainOperation } = await deps.clearToken(
+        op.host,
+      );
       if (keychainError) {
+        const services = keychainServices ?? [currentDesktopProduct().keyringService];
+        const entry = keychainEntries(op.platform, op.host, services);
+        if (keychainOperation === 'open') {
+          return {
+            op,
+            status: 'skipped',
+            detail: `could not open the OS keychain (${keychainError}); if an earlier version saved a GitHub token there, remove it manually: ${entry}`,
+          };
+        }
         return {
           op,
           status: 'failed',
-          detail: `keychain unreachable (${keychainError}); remove manually: Keychain Access → service "${currentDesktopProduct().keyringService}"`,
+          detail: `keychain unreachable (${keychainError}); remove manually: ${entry}`,
         };
       }
       return { op, status: touched.length > 0 ? 'removed' : 'not-present' };
     }
-    case 'embeddings-key': {
-      try {
-        const { touched } = await deps.clearEmbeddingsKey();
-        return { op, status: touched.length > 0 ? 'removed' : 'not-present' };
-      } catch (error) {
-        const message =
-          error instanceof EmbeddingsSecretStoreError && error.cause?.phase === 'load'
-            ? 'The credential-store backend could not load, so automatic native-key removal was not verified.'
-            : error instanceof EmbeddingsSecretStoreError
-              ? error.message
-              : 'Embeddings credentials could not be cleared.';
-        return {
-          op,
-          status: 'failed',
-          detail: `${message} Native credentials, if any, are under OS credential manager service "${currentDesktopProduct().keyringService}-embeddings" (Keychain Access on macOS, Credential Manager on Windows, or a Secret Service password manager on Linux).`,
-        };
-      }
+    case 'stop-background-host':
+      return backgroundHostStopResult(op, await deps.stopBackgroundHost(op.home));
+    case 'host-sign-in-credentials':
+      return signInClearResult(op, await deps.clearHostSignIn(op.service));
+    case 'terminal-sign-in-credentials': {
+      const clear = async () => {
+        const cleared = await deps.clearHostSignIn(op.service);
+        if (!cleared.keychainError) rmSync(cliCloudPointerPath(op.home), { force: true });
+        return cleared;
+      };
+      const clearLocked = async () =>
+        (await import('./cli-auth.ts')).withCliAuthLock(op.home, clear);
+      if (pathPresent(cliCloudStateDirectory(op.home)))
+        return signInClearResult(op, await clearLocked());
+      const unlocked = await clear();
+      if (unlocked.keychainError || !pathPresent(cliCloudStateDirectory(op.home)))
+        return signInClearResult(op, unlocked);
+      const locked = await clearLocked();
+      return signInClearResult(op, { ...locked, removed: unlocked.removed + locked.removed });
     }
     case 'shell-block': {
       const resolved = resolveRemovalFilePath(op.rcFile);
@@ -623,7 +829,7 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
       if (!changed) return { op, status: 'not-present' };
       if (emptyAfter && !resolved.symlink) {
         rmSync(op.rcFile, { force: true });
-        return { op, status: 'removed', detail: 'file removed (was OK-owned)' };
+        return { op, status: 'removed', detail: 'file removed (was OpenKnowledge-owned)' };
       }
       atomicWriteFileSync(resolved.path, text, { mode: existingFileMode(resolved.path) });
       return { op, status: 'removed' };
@@ -635,7 +841,7 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
     }
     case 'mcp-entry': {
       const outcome = removeOwnMcpEntry(
-        EDITOR_TARGETS[op.editorId],
+        op.scope === 'user' ? userMcpTarget(op.editorId) : EDITOR_TARGETS[op.editorId],
         op.cwd,
         op.home,
         op.configPath,
@@ -654,7 +860,7 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
         case 'not-present':
           return { op, status: 'not-present' };
         case 'left-foreign':
-          return { op, status: 'skipped', detail: 'left a non-OK server in place' };
+          return { op, status: 'skipped', detail: 'left a non-OpenKnowledge server in place' };
         case 'declined':
           if (outcome.reason === 'missing-symlink-target') {
             const configPath = op.configPath;
@@ -685,7 +891,7 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
       }
     }
     case 'launch-entry': {
-      const outcome = removeOwnLaunchEntry(op.projectRoot);
+      const outcome = removeOwnLaunchEntry(op.brainRoot);
       switch (outcome.kind) {
         case 'removed':
           return { op, status: 'removed' };
@@ -696,7 +902,7 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
             return {
               op,
               status: 'skipped',
-              detail: `left the dangling configuration symlink untouched; no target file contains an OpenKnowledge entry to remove: ${join(op.projectRoot, '.claude', 'launch.json')}`,
+              detail: `left the dangling configuration symlink untouched; no target file contains an OpenKnowledge entry to remove: ${join(op.brainRoot, '.claude', 'launch.json')}`,
             };
           }
           return {
@@ -714,8 +920,8 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
     }
     case 'git-exclude': {
       const result = removeOkPathsFromGitExclude(
-        op.projectRoot,
-        removableGitExcludePaths(op.projectRoot),
+        op.brainRoot,
+        removableGitExcludePaths(op.brainRoot),
       );
       if (result.kind === 'no-exclude') {
         switch (result.reason) {
@@ -729,17 +935,110 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
             return {
               op,
               status: 'failed',
-              detail: `could not locate .git/info/exclude; repair the .git pointer at ${join(op.projectRoot, '.git')} by restoring permissions or access to its repository, including any mounted volume. If its contents are malformed, restore a valid gitdir: <path> line pointing to the existing Git directory. For a linked worktree, run git worktree repair from the main repository with this worktree's path. If the repository is permanently gone, back up and remove only the stale .git pointer file, then retry cleanup`,
+              detail: `could not locate .git/info/exclude; repair the .git pointer at ${join(op.brainRoot, '.git')} by restoring permissions or access to its repository, including any mounted volume. If its contents are malformed, restore a valid gitdir: <path> line pointing to the existing Git directory. For a linked worktree, run git worktree repair from the main repository with this worktree's path. If the repository is permanently gone, back up and remove only the stale .git pointer file, then retry cleanup`,
             };
           case 'no-git':
           case 'no-info-dir':
             return { op, status: 'not-present' };
         }
       }
+      if (result.addedExceptions.length > 0) {
+        return {
+          op,
+          status: 'removed',
+          detail: 'added brain-scoped exceptions; preserved broader Git exclusions',
+        };
+      }
       return { op, status: result.removed.length > 0 ? 'removed' : 'not-present' };
     }
     case 'remove-path':
       return executeRemovePath(op);
+  }
+}
+
+function keychainEntries(
+  platform: NodeJS.Platform,
+  host: string,
+  services: readonly string[],
+): string {
+  if (platform === 'win32') {
+    const targets = services.map((service) => `${host}.${service}`);
+    return `Credential Manager → ${quotedNames('entry', 'entries', targets)}`;
+  }
+  const app = platform === 'darwin' ? 'Keychain Access' : 'a Secret Service password manager';
+  return `${app} → ${quotedNames('service', 'services', services)}, account "${host}"`;
+}
+
+function quotedNames(singular: string, plural: string, names: readonly string[]): string {
+  const quoted = names.map((name) => `"${name}"`);
+  if (quoted.length === 1) return `${singular} ${quoted[0]}`;
+  return `${plural} ${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`;
+}
+
+function signInClearResult(
+  op: Extract<RemovalOp, { kind: 'host-sign-in-credentials' | 'terminal-sign-in-credentials' }>,
+  { removed, keychainError }: { removed: number; keychainError?: string },
+): RemovalOpResult {
+  if (keychainError) {
+    return {
+      op,
+      status: 'failed',
+      detail: `keychain unreachable (${keychainError}); remove manually: Keychain Access → service "${op.service}"`,
+    };
+  }
+  return { op, status: removed > 0 ? 'removed' : 'not-present' };
+}
+
+function causeSentence(cause: string): string {
+  return asSentence(`${cause.charAt(0).toUpperCase()}${cause.slice(1)}`);
+}
+
+const RERUN_IF_SIGN_IN_SAVED =
+  'If it saves its sign-in again before it ends, run uninstall again afterwards to remove it';
+
+function mayStillRunDetail(pid: number): string {
+  return `It may still be running; to end it, quit ${currentDesktopProduct().productName} from the menu bar or tray. ${endProcessAdvice(pid)} ${RERUN_IF_SIGN_IN_SAVED}`;
+}
+
+function backgroundHostStopResult(
+  op: Extract<RemovalOp, { kind: 'stop-background-host' }>,
+  stop: BackgroundHostStop,
+): RemovalOpResult {
+  switch (stop.kind) {
+    case 'stopped':
+      return { op, status: 'removed' };
+    case 'not-running':
+      return { op, status: 'not-present' };
+    case 'refused':
+      return {
+        op,
+        status: 'failed',
+        detail: `the background process (pid ${stop.pid}) refused to stop. ${causeSentence(stop.cause)} Its files and saved sign-ins were kept; resolve that, then run uninstall again`,
+      };
+    case 'not-asked':
+      return {
+        op,
+        status: 'skipped',
+        detail: `did not ask the background process (pid ${stop.pid}) to stop. ${causeSentence(stop.cause)} ${mayStillRunDetail(stop.pid)}`,
+      };
+    case 'older':
+      return {
+        op,
+        status: 'skipped',
+        detail: `did not ask the background process (pid ${stop.pid}) to stop. It is older than this CLI, so this build cannot control it. If an earlier ${currentDesktopProduct().productName} app is still open, quit that app first: while it is open, it keeps this process running and can start it again after it is ended. Without the app, it ends by itself once nothing has used it for ten minutes. ${endProcessAdvice(stop.pid)} ${RERUN_IF_SIGN_IN_SAVED}`,
+      };
+    case 'unanswered':
+      return {
+        op,
+        status: 'skipped',
+        detail: `asked the background process (pid ${stop.pid}) to stop but could not confirm that it did. ${causeSentence(stop.cause)} ${mayStillRunDetail(stop.pid)}`,
+      };
+    case 'still-stopping':
+      return {
+        op,
+        status: 'skipped',
+        detail: `the background process (pid ${stop.pid}) is stopping but had not exited after ${Math.round(stop.waitedMs / 1000)} seconds. It ends by itself when its stop finishes. ${RERUN_IF_SIGN_IN_SAVED}`,
+      };
   }
 }
 
@@ -771,8 +1070,13 @@ function executeRemovePath(op: Extract<RemovalOp, { kind: 'remove-path' }>): Rem
   if (op.requireOurState && !stateDirIsOurs(op.path)) {
     return { op, status: 'skipped', detail: 'not verified as OpenKnowledge — left untouched' };
   }
+  if (op.requireOurSkill) {
+    const kept = keptSkillCopy(op);
+    if (kept !== null) return kept;
+  }
   if (op.containWithin) {
-    assertProjectRemovalSafe(op.path, op.containWithin);
+    if (op.requireOurSkill) assertSkillTargetContained(op.path, op.containWithin);
+    else assertBrainRemovalSafe(op.path, op.containWithin);
   }
   let leafStat: ReturnType<typeof lstatSync> | undefined;
   try {
@@ -791,8 +1095,68 @@ function executeRemovePath(op: Extract<RemovalOp, { kind: 'remove-path' }>): Rem
     return { op, status: removeAllExcept(op.path, op.preserve) ? 'removed' : 'not-present' };
   }
 
-  rmSync(op.path, { recursive: true, force: true });
+  rmSync(op.path, { recursive: true, force: true, maxRetries: 3 });
   return { op, status: 'removed' };
+}
+
+const CHANGED_SKILL_COPY_DETAIL =
+  'differs from the skill OpenKnowledge installs (edited, or left by an older version) — left untouched; delete it yourself if you no longer want it';
+
+function keptRetiredSkillCopy(
+  op: Extract<RemovalOp, { kind: 'remove-path' }>,
+): RemovalOpResult | null {
+  const state = retiredSkillCopyState(op.path);
+  switch (state) {
+    case 'ours':
+      return null;
+    case 'absent':
+      return { op, status: 'not-present' };
+    case 'changed':
+      return { op, status: 'skipped', detail: CHANGED_SKILL_COPY_DETAIL };
+    case 'foreign':
+    case 'unreadable':
+      return {
+        op,
+        status: 'skipped',
+        detail: "not verified as OpenKnowledge's skill folder — left untouched",
+      };
+    default: {
+      const exhaustive: never = state;
+      throw new Error(`unhandled retired skill copy: ${JSON.stringify(exhaustive)}`);
+    }
+  }
+}
+
+function keptSkillCopy(op: Extract<RemovalOp, { kind: 'remove-path' }>): RemovalOpResult | null {
+  if (isRetiredBuiltinSkillName(basename(op.path))) return keptRetiredSkillCopy(op);
+  if (cloudSkillFolderState(op.path) !== 'cloud') {
+    return pathPresent(op.path)
+      ? {
+          op,
+          status: 'skipped',
+          detail: "not verified as OpenKnowledge's skill folder — left untouched",
+        }
+      : { op, status: 'not-present' };
+  }
+  const copy = classifyDiscoverySkillCopy(op.path, currentDesktopProduct());
+  switch (copy.kind) {
+    case 'ours':
+      return null;
+    case 'changed':
+      return { op, status: 'skipped', detail: CHANGED_SKILL_COPY_DETAIL };
+    case 'other-edition':
+      return {
+        op,
+        status: 'skipped',
+        detail: copy.writer
+          ? `written by ${copy.writer.productName}, which may still use it — left untouched`
+          : 'written by another OpenKnowledge edition — left untouched',
+      };
+    default: {
+      const exhaustive: never = copy;
+      throw new Error(`unhandled skill copy: ${JSON.stringify(exhaustive)}`);
+    }
+  }
 }
 
 function removeAllExcept(dir: string, keep: readonly string[]): boolean {
@@ -807,20 +1171,20 @@ function removeAllExcept(dir: string, keep: readonly string[]): boolean {
       if (removeAllExcept(path, nested)) removedAny = true;
       continue;
     }
-    rmSync(path, { recursive: true, force: true });
+    rmSync(path, { recursive: true, force: true, maxRetries: 3 });
     removedAny = true;
   }
   return removedAny;
 }
 
-function removableGitExcludePaths(projectRoot: string): readonly string[] {
-  const sharedPaths = new Set<string>([join(projectRoot, '.claude', 'launch.json')]);
+function removableGitExcludePaths(brainRoot: string): readonly string[] {
+  const sharedPaths = new Set<string>([join(brainRoot, '.claude', 'launch.json')]);
   for (const id of ALL_EDITOR_IDS) {
-    const path = EDITOR_TARGETS[id].projectConfigPath?.(projectRoot);
+    const path = EDITOR_TARGETS[id].projectConfigPath?.(brainRoot);
     if (path) sharedPaths.add(path);
   }
-  return getOkArtifactPaths(projectRoot).filter((path) => {
-    const absolute = join(projectRoot, path);
+  return getOkArtifactPaths(brainRoot).filter((path) => {
+    const absolute = join(brainRoot, path);
     if (!sharedPaths.has(absolute)) return true;
     try {
       lstatSync(absolute);

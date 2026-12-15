@@ -20,7 +20,7 @@ export interface LaunchJsonRepairLogEvent {
 }
 
 export interface LaunchJsonRepairContext {
-  projectDir: string;
+  brainDir: string;
   logger?: (event: LaunchJsonRepairLogEvent) => void;
   reclaimDisableEnv?: string | null;
   removeOwnLaunchEntryFn?: typeof removeOwnLaunchEntry;
@@ -28,7 +28,7 @@ export interface LaunchJsonRepairContext {
 
 export function repairLaunchJson(ctx: LaunchJsonRepairContext): LaunchJsonRepairResult {
   const logger = ctx.logger ?? defaultLogger;
-  const configPath = join(ctx.projectDir, '.claude', 'launch.json');
+  const configPath = join(ctx.brainDir, '.claude', 'launch.json');
 
   if (ctx.reclaimDisableEnv === '1') {
     logger({ event: 'launch-json-repair-skipped', severity: 'info', reason: 'reclaim-disabled' });
@@ -37,7 +37,7 @@ export function repairLaunchJson(ctx: LaunchJsonRepairContext): LaunchJsonRepair
 
   let result: ReturnType<typeof removeOwnLaunchEntry>;
   try {
-    result = (ctx.removeOwnLaunchEntryFn ?? removeOwnLaunchEntry)(ctx.projectDir);
+    result = (ctx.removeOwnLaunchEntryFn ?? removeOwnLaunchEntry)(ctx.brainDir);
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     logger({ event: 'launch-json-repair-write-failed', severity: 'warn', configPath });

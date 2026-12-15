@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   type RendererMarks,
-  type ServerBootTimings,
   StartupWaterfall,
   type WaterfallLogger,
   type WaterfallPayload,
@@ -21,15 +20,6 @@ function captureLogger(): CaptureLogger {
   };
 }
 
-const SERVER_BOOT: ServerBootTimings = {
-  startedAt: '2026-06-30T00:00:00.000Z',
-  httpListenMs: 5,
-  seedWalkMs: 40,
-  indexesMs: 60,
-  readyMs: 120,
-  fileCount: 17,
-};
-
 const RENDERER_MARKS: RendererMarks = {
   pageListReadyMs: 1000,
   firstContentMs: 1200,
@@ -41,18 +31,11 @@ describe('StartupWaterfall', () => {
     w.mark('appReady', 100);
     w.mark('bootstrapDone', 150);
     w.mark('serverSpawned', 200);
-    w.mark('serverLockReady', 400);
-    w.mark('windowCreated', 420);
-    w.mark('loadUrlResolved', 480);
     w.mark('windowShown', 520);
 
     const p = w.buildPayload();
     expect(p.appReadyToBootstrapMs).toBe(50);
     expect(p.bootstrapToSpawnMs).toBe(50);
-    expect(p.spawnToLockReadyMs).toBe(200);
-    expect(p.lockReadyToWindowMs).toBe(20);
-    expect(p.windowToLoadUrlMs).toBe(60);
-    expect(p.loadUrlToShownMs).toBe(40);
     expect(p.totalLaunchToShownMs).toBe(420);
     expect(p.otelEnabled).toBe(true);
   });
@@ -74,50 +57,21 @@ describe('StartupWaterfall', () => {
     expect(p.totalLaunchToShownMs).toBe(200);
   });
 
-  test('passes through server boot timings + spawn→server-start vs serverSpawned', () => {
-    const w = new StartupWaterfall({ otelEnabled: false });
-    w.mark('appReady', 0);
-    const serverStartedAtMs = Date.parse(SERVER_BOOT.startedAt);
-    w.mark('serverSpawned', serverStartedAtMs - 30);
-    w.ingestServerBoot(SERVER_BOOT);
-    w.mark('windowShown', 50);
-    const p = w.buildPayload();
-    expect(p.serverHttpListenMs).toBe(5);
-    expect(p.serverSeedWalkMs).toBe(40);
-    expect(p.serverIndexesMs).toBe(60);
-    expect(p.serverReadyMs).toBe(120);
-    expect(p.serverFileCount).toBe(17);
-    expect(p.spawnToServerStartMs).toBe(30);
-  });
-
   test('mainPhaseIntervals returns present, non-decreasing phases as named spans', () => {
     const w = new StartupWaterfall({ otelEnabled: true });
     w.mark('appReady', 100);
     w.mark('bootstrapDone', 150);
-    w.mark('serverLockReady', 400);
-    w.mark('windowCreated', 420);
-    w.mark('loadUrlResolved', 480);
     w.mark('windowShown', 520);
 
-    const intervals = w.mainPhaseIntervals();
-    const byName = new Map(intervals.map((i) => [i.name, i]));
-    expect(byName.get('ok.startup.bootstrap')).toEqual({
-      name: 'ok.startup.bootstrap',
-      startMs: 100,
-      endMs: 150,
-    });
-    expect(byName.has('ok.startup.spawn')).toBe(false);
-    expect(byName.has('ok.startup.lock-wait')).toBe(false);
-    expect(byName.get('ok.startup.window-create')).toEqual({
-      name: 'ok.startup.window-create',
-      startMs: 400,
-      endMs: 420,
-    });
-    expect(byName.get('ok.startup.show')).toEqual({
-      name: 'ok.startup.show',
-      startMs: 480,
-      endMs: 520,
-    });
+    expect(w.mainPhaseIntervals()).toEqual([
+      { name: 'ok.startup.bootstrap', startMs: 100, endMs: 150 },
+    ]);
+
+    w.mark('serverSpawned', 300);
+    expect(w.mainPhaseIntervals()).toEqual([
+      { name: 'ok.startup.bootstrap', startMs: 100, endMs: 150 },
+      { name: 'ok.startup.spawn', startMs: 150, endMs: 300 },
+    ]);
   });
 
   test('renderer marks are reported relative to appReady', () => {
@@ -148,16 +102,21 @@ describe('StartupWaterfall', () => {
     expect(logger.calls.length).toBe(1);
   });
 
-  test('readyToEmit requires window-shown + both best-effort inputs', () => {
+  test('readyToEmit requires window-shown + the renderer marks', () => {
+    const w = new StartupWaterfall({ otelEnabled: false });
+    w.mark('appReady', 0);
+    w.ingestRendererMarks(RENDERER_MARKS);
+    expect(w.readyToEmit).toBe(false);
+    w.mark('windowShown', 100);
+    expect(w.readyToEmit).toBe(true);
+  });
+
+  test('a shown window without renderer marks can emit but is not ready', () => {
     const w = new StartupWaterfall({ otelEnabled: false });
     w.mark('appReady', 0);
     w.mark('windowShown', 100);
     expect(w.canEmit).toBe(true);
     expect(w.readyToEmit).toBe(false);
-    w.ingestServerBoot(SERVER_BOOT);
-    expect(w.readyToEmit).toBe(false);
-    w.ingestRendererMarks(RENDERER_MARKS);
-    expect(w.readyToEmit).toBe(true);
   });
 
   test('canEmit flips to false once emitted', () => {
@@ -190,8 +149,8 @@ describe('mark-time narration (the boot log the smoke harness reads)', () => {
     clock = 9_000;
     w.mark('serverSpawned', clock);
     clock = 26_000;
-    w.mark('serverLockReady', clock);
-    expect(seen.map((s) => s.phase)).toEqual(['appReady', 'serverSpawned', 'serverLockReady']);
+    w.mark('windowShown', clock);
+    expect(seen.map((s) => s.phase)).toEqual(['appReady', 'serverSpawned', 'windowShown']);
     expect(seen.map((s) => s.elapsedMs)).toEqual([0, 7_500, 24_500]);
   });
 
@@ -270,7 +229,7 @@ describe('lastPhase (what the boot heartbeat names while it waits)', () => {
     const w = new StartupWaterfall({ otelEnabled: false });
     w.mark('appReady', 1_000);
     expect(w.lastPhase).toBe('appReady');
-    w.mark('windowCreated', 3_000);
-    expect(w.lastPhase).toBe('windowCreated');
+    w.mark('windowShown', 3_000);
+    expect(w.lastPhase).toBe('windowShown');
   });
 });

@@ -1,5 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { buildSourceModeHtml, handleCopyOrCut, handlePaste } from './source-clipboard.ts';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { toast } from '@/lib/toast';
+import { resetPasteFailureThrottle } from './paste-failure-toast.ts';
+import {
+  buildSourceModeHtml,
+  handleCopyOrCut,
+  handleDrop,
+  handlePaste,
+} from './source-clipboard.ts';
 
 interface FakeElement {
   tagName: string;
@@ -265,6 +272,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
+      docName: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -288,6 +296,7 @@ describe('handlePaste — source mode paste dispatch', () => {
       const view = makeFakeView({ from: 0, to: 0, text: '' });
 
       const handled = handlePaste(event, view as unknown as never, {
+        docName: 'note',
         ydoc: {} as never,
         ytext: {} as never,
       });
@@ -306,6 +315,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
+      docName: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -323,6 +333,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
+      docName: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -340,6 +351,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
+      docName: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -357,6 +369,7 @@ describe('handlePaste — source mode paste dispatch', () => {
     const view = makeFakeView({ from: 0, to: 0, text: '' });
 
     const handled = handlePaste(event, view as unknown as never, {
+      docName: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
@@ -374,11 +387,75 @@ describe('handlePaste — source mode paste dispatch', () => {
     });
     const view = makeFakeView({ from: 0, to: 0, text: '' });
     const handled = handlePaste(event, view as unknown as never, {
+      docName: 'note',
       ydoc: {} as never,
       ytext: {} as never,
     });
     expect(handled).toBe(false);
     expect(event.prevented).toBe(false);
     expect(view.dispatchCalls).toHaveLength(0);
+  });
+});
+
+const FOREIGN_LOCAL_URL = 'ok-local-asset://ffffffffffffffffffffffffffffffff/staging/docs/shot.png';
+
+function makeDropEvent(data: Record<string, string>): DragEvent & { prevented: boolean } {
+  const event = {
+    prevented: false,
+    dataTransfer: {
+      types: Object.keys(data),
+      getData: (mime: string) => data[mime] ?? '',
+    },
+    preventDefault() {
+      this.prevented = true;
+    },
+  };
+  return event as unknown as DragEvent & { prevented: boolean };
+}
+
+describe('source mode and a link that only works in the window it came from', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetPasteFailureThrottle();
+  });
+
+  test.each([
+    ['text/plain', `![shot](${FOREIGN_LOCAL_URL})`],
+    ['text/html', `<p><img src="${FOREIGN_LOCAL_URL}"></p>`],
+  ])('a paste carrying one in %s adds nothing and says why', (type, value) => {
+    const told = vi.spyOn(toast, 'show');
+    const event = makePasteEvent({ [type]: value });
+    const view = makeFakeView({ from: 0, to: 0, text: '' });
+
+    const handled = handlePaste(event, view as unknown as never, {
+      docName: 'note',
+      ydoc: {} as never,
+      ytext: {} as never,
+    });
+
+    expect(handled).toBe(true);
+    expect(event.prevented).toBe(true);
+    expect(view.dispatchCalls).toHaveLength(0);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  test('a drop carrying one adds nothing and says why', () => {
+    const told = vi.spyOn(toast, 'show');
+    const event = makeDropEvent({ 'text/uri-list': FOREIGN_LOCAL_URL });
+
+    expect(handleDrop(event)).toBe(true);
+
+    expect(event.prevented).toBe(true);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  test('a drop without one is left to the editor', () => {
+    const told = vi.spyOn(toast, 'show');
+    const event = makeDropEvent({ 'text/plain': 'plain words' });
+
+    expect(handleDrop(event)).toBe(false);
+
+    expect(event.prevented).toBe(false);
+    expect(told).not.toHaveBeenCalled();
   });
 });

@@ -1,16 +1,16 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { chunkedYTextInsert } from '@inkeep/open-knowledge-core';
-import { applyExternalChange, isPairedWriteOrigin } from '@inkeep/open-knowledge-server';
+import { chunkedYTextInsert, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import { getMetrics, isPairedWriteOrigin } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-
+import { z } from 'zod';
 import {
   agentPatch,
-  agentUndo,
-  agentWriteMd,
+  agentUndoRequest,
+  agentWriteMdSession,
   assertBridgeInvariant,
   awaitDocQuiescence,
   classifyFinalState,
@@ -18,6 +18,7 @@ import {
   createTestClients,
   createTestServer,
   mdManager,
+  recheckLocalFiles,
   serializeFragment,
   type TestClient,
   type TestServer,
@@ -26,6 +27,8 @@ import {
   buildOracleEExpectations,
   markerPrefixOf as prefixOf,
 } from './oracle-e-expectations.test-helper';
+
+const UndoAnswerSchema = z.object({ undone: z.boolean(), saved: z.boolean().optional() });
 
 function createPRNG(seed: number) {
   let state = seed | 0 || 1;
@@ -82,10 +85,26 @@ function randomShortText(rng: Rng): string {
   return words.join(' ');
 }
 
+const SEED_PARAGRAPH = 'seed paragraph';
+const CHUNKED_PASTE_FILLER = 'lorem ipsum dolor sit amet '.repeat(3700);
+const CHUNKED_PASTE_OPTIONS = { thresholdBytes: 32 * 1024, chunkSizeBytes: 4 * 1024 };
+const CHUNKED_PASTE_BUDGET_BYTES = DOCUMENT_OPEN_BYTE_LIMIT / 2;
+
+function seedShape(seed: number): { clientCount: number; opCount: number } {
+  return { clientCount: 2 + (seed % 2), opCount: 12 };
+}
+
+function opAuthoredBytes(op: Op): number {
+  if ('text' in op) return Buffer.byteLength(op.text);
+  if (op.kind === 'external-change') return Buffer.byteLength(op.newContent);
+  return 0;
+}
+
 function generateOps(rng: Rng, clientCount: number, opCount: number): Op[] {
   const ops: Op[] = [];
   const paused = new Set<number>();
   let markerIdx = 0;
+  let pastedBytes = 0;
 
   for (let i = 0; i < opCount; i++) {
     const roll = rng.next();
@@ -117,10 +136,13 @@ function generateOps(rng: Rng, clientCount: number, opCount: number): Op[] {
       ops.push({ kind: 'external-change', newContent: stabilized, marker });
       ops.push({ kind: 'wait', ms: 500 });
     } else if (roll < 0.77) {
-      const marker = `M${markerIdx++}-chunked-${randomShortText(rng)}`;
-      const filler = 'lorem ipsum dolor sit amet '.repeat(25000);
-      const text = `${marker}\n\n${filler}\n`;
-      ops.push({ kind: 'chunked-source-paste', clientIdx, text, marker });
+      const marker = `M${markerIdx}-chunked-${randomShortText(rng)}`;
+      const text = `${marker}\n\n${CHUNKED_PASTE_FILLER}\n`;
+      if (pastedBytes + Buffer.byteLength(text) <= CHUNKED_PASTE_BUDGET_BYTES) {
+        markerIdx++;
+        pastedBytes += Buffer.byteLength(text);
+        ops.push({ kind: 'chunked-source-paste', clientIdx, text, marker });
+      }
       ops.push({ kind: 'wait', ms: 500 });
     } else if (roll < 0.8) {
       const marker = `M${markerIdx++}-jsx-${randomShortText(rng)}`;
@@ -161,11 +183,44 @@ function generateOps(rng: Rng, clientCount: number, opCount: number): Op[] {
   return ops;
 }
 
+const FUZZ_AGENT_ID = 'fuzz-agent';
+
+const OUTSIDE_WRITE_SETTLES = 5;
+
+interface FuzzWriter {
+  session: string;
+  heldUndoSaves: number;
+}
+
+async function outsideWriteOutcome(
+  server: TestServer,
+  docName: string,
+  op: Extract<Op, { kind: 'external-change' }>,
+  checkFailedBefore: number,
+): Promise<'live' | 'check-failed'> {
+  const prefix = prefixOf(op.marker);
+  const path = join(server.contentDir, `${docName}.md`);
+  for (let settles = 1; ; settles++) {
+    if ((await server.readStoredHead(docName))?.includes(prefix) === true) return 'live';
+    if (getMetrics().reconcileCheckFailed > checkFailedBefore) return 'check-failed';
+    const onDisk = readFileSync(path, 'utf-8').includes(prefix);
+    if (!onDisk || settles === OUTSIDE_WRITE_SETTLES)
+      throw new Error(
+        `Content preservation violated — the outside write '${prefix}' is not in the stored document and the merge check did not refuse it ` +
+          (onDisk
+            ? `after ${settles} settles of the folder host, though its file still holds it`
+            : `and its file no longer holds it after ${settles} settle${settles === 1 ? '' : 's'}`),
+      );
+    await recheckLocalFiles(server);
+  }
+}
+
 async function applyOp(
   op: Op,
   clients: TestClient[],
   server: TestServer,
   docName: string,
+  writer: FuzzWriter,
 ): Promise<boolean> {
   switch (op.kind) {
     case 'wysiwyg-type': {
@@ -209,6 +264,7 @@ async function applyOp(
       const relPos = Y.createRelativePositionFromTypeIndex(client.ytext, anchorIndex);
       try {
         await chunkedYTextInsert(client.doc, client.ytext, anchorIndex, op.text, {
+          ...CHUNKED_PASTE_OPTIONS,
           yieldFn: () => wait(0),
           resolveOffset: (n: number) => {
             const abs = Y.createAbsolutePositionFromRelativePosition(relPos, client.doc);
@@ -220,7 +276,11 @@ async function applyOp(
     }
     case 'agent-write': {
       try {
-        await agentWriteMd(server.port, `${op.text}\n`, { docName, position: op.position });
+        writer.session = await agentWriteMdSession(server, `${op.text}\n`, {
+          docName,
+          position: op.position,
+          agentId: FUZZ_AGENT_ID,
+        });
       } catch {
         return false;
       }
@@ -229,7 +289,11 @@ async function applyOp(
     case 'jsx-block':
     case 'large-embed': {
       try {
-        await agentWriteMd(server.port, `\n\n${op.text}\n`, { docName, position: 'append' });
+        writer.session = await agentWriteMdSession(server, `\n\n${op.text}\n`, {
+          docName,
+          position: 'append',
+          agentId: FUZZ_AGENT_ID,
+        });
       } catch (err) {
         if ((err as { status?: number })?.status === 409) return false;
         throw err;
@@ -238,7 +302,9 @@ async function applyOp(
     }
     case 'agent-patch': {
       try {
-        const result = await agentPatch(server.port, op.find, op.replace, docName);
+        const result = await agentPatch(server.port, op.find, op.replace, docName, {
+          agentId: FUZZ_AGENT_ID,
+        });
         if (!result.ok) return false;
       } catch {
         return false;
@@ -246,26 +312,21 @@ async function applyOp(
       break;
     }
     case 'agent-undo': {
-      try {
-        await agentUndo(server.port, { docName, connectionId: 'claude-1' });
-      } catch {
-        return false;
-      }
+      const res = await agentUndoRequest(server, { docName, sessionId: writer.session });
+      if (!res.ok)
+        throw new Error(
+          `fuzz agent-undo for ${writer.session} was refused: ${res.status} ${await res.text()}`,
+        );
+      const { undone, saved } = UndoAnswerSchema.parse(await res.json());
+      if (saved === false) writer.heldUndoSaves++;
+      if (!undone) return false;
       break;
     }
     case 'external-change': {
+      const checkFailedBefore = getMetrics().reconcileCheckFailed;
       writeFileSync(join(server.contentDir, `${docName}.md`), op.newContent, 'utf-8');
-      try {
-        applyExternalChange(
-          server.instance.durabilityState,
-          server.instance.hocuspocus,
-          docName,
-          op.newContent,
-        );
-      } catch {
-        return false;
-      }
-      break;
+      await recheckLocalFiles(server);
+      return (await outsideWriteOutcome(server, docName, op, checkFailedBefore)) === 'live';
     }
     case 'sync-pause': {
       try {
@@ -460,6 +521,10 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
   const fuzzFailed: number[] = [];
   const fuzzConvergedLate: number[] = [];
   const fuzzFailClasses: string[] = [];
+  let fuzzUndosApplied = 0;
+  let fuzzHeldUndoSaves = 0;
+  let fuzzOpsNotApplied = 0;
+  let fuzzExternalChangesNotApplied = 0;
 
   beforeAll(async () => {
     server = await createTestServer();
@@ -467,7 +532,7 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
 
   afterAll(async () => {
     process.stdout.write(
-      `[fuzz] RESULT seeds=${fuzzPassed.length + fuzzFailed.length} passed=${fuzzPassed.length} failed=${fuzzFailed.length} failingSeeds=[${fuzzFailed.join(',')}] convergedLate=${fuzzConvergedLate.length} convergedLateSeeds=[${fuzzConvergedLate.join(',')}] failClasses=[${fuzzFailClasses.join(',')}]\n`,
+      `[fuzz] RESULT seeds=${fuzzPassed.length + fuzzFailed.length} passed=${fuzzPassed.length} failed=${fuzzFailed.length} failingSeeds=[${fuzzFailed.join(',')}] convergedLate=${fuzzConvergedLate.length} convergedLateSeeds=[${fuzzConvergedLate.join(',')}] failClasses=[${fuzzFailClasses.join(',')}] agentUndosApplied=${fuzzUndosApplied} agentUndoHeldSaves=${fuzzHeldUndoSaves} opsNotApplied=${fuzzOpsNotApplied} externalChangesNotApplied=${fuzzExternalChangesNotApplied}\n`,
     );
     try {
       await server?.cleanup();
@@ -488,14 +553,21 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
     'bridge-convergence seed %d',
     async (seed) => {
       let setupOk = false;
+      let writer: FuzzWriter | undefined;
       let clients: Awaited<ReturnType<typeof createTestClients>> = [] as never;
       const rng = createPRNG(seed);
-      const clientCount = 2 + (seed % 2);
-      const opCount = 12;
+      const { clientCount, opCount } = seedShape(seed);
       const docName = `fuzz-${seed}`;
 
       try {
-        await agentWriteMd(server.port, 'seed paragraph\n', { docName, position: 'replace' });
+        writer = {
+          session: await agentWriteMdSession(server, `${SEED_PARAGRAPH}\n`, {
+            docName,
+            position: 'replace',
+            agentId: FUZZ_AGENT_ID,
+          }),
+          heldUndoSaves: 0,
+        };
         await wait(200);
 
         clients = await createTestClients(server.port, {
@@ -509,7 +581,7 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
         fuzzFailClasses.push(`${seed}:setup`);
         throw err;
       }
-      if (!setupOk) {
+      if (!setupOk || writer === undefined) {
         fuzzFailed.push(seed);
         fuzzFailClasses.push(`${seed}:setup`);
         throw new Error(`bridge-convergence fuzz setup invariant violated for seed ${seed}`);
@@ -535,16 +607,19 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
 
       const livePrefixes = new Set<string>();
 
-      let authoredBytes = Buffer.byteLength('seed paragraph');
+      let authoredBytes = Buffer.byteLength(SEED_PARAGRAPH);
 
       try {
         const ops = generateOps(rng, clientCount, opCount);
 
         const notAppliedOpIndices = new Set<number>();
         for (const [opIdx, op] of ops.entries()) {
-          const applied = await applyOp(op, clients, server, docName);
+          const applied = await applyOp(op, clients, server, docName, writer);
+          if (op.kind === 'agent-undo' && applied) fuzzUndosApplied++;
           if (!applied) {
             notAppliedOpIndices.add(opIdx);
+            fuzzOpsNotApplied++;
+            if (op.kind === 'external-change') fuzzExternalChangesNotApplied++;
             continue;
           }
 
@@ -562,9 +637,10 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
             livePrefixes.clear();
           }
 
-          if ('text' in op) authoredBytes += Buffer.byteLength(op.text);
-          else if (op.kind === 'external-change') authoredBytes += Buffer.byteLength(op.newContent);
+          authoredBytes += opAuthoredBytes(op);
         }
+
+        fuzzHeldUndoSaves += writer.heldUndoSaves;
 
         for (const c of clients) {
           try {
@@ -593,12 +669,11 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
           assertBridgeInvariant(c.ytext, c.fragment);
           const bytes = Buffer.byteLength(c.ytext.toString());
           const budget = authoredBytes * 3 + 4096;
-          if (bytes > budget) {
-            throw new Error(
-              `O1 byte-budget violated: converged ${bytes}B > budget ${budget}B ` +
-                `(cumulative authored ${authoredBytes}B x3 + 4096 slack) — the unbounded-growth amplifier signature.`,
-            );
-          }
+          expect(
+            bytes,
+            `O1 byte-budget violated: converged ${bytes}B > budget ${budget}B ` +
+              `(cumulative authored ${authoredBytes}B x3 + 4096 slack) — the unbounded-growth amplifier signature.`,
+          ).toBeLessThanOrEqual(budget);
         }
 
         for (const probe of agentProbes) {
@@ -621,17 +696,16 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
           }
         }
 
-        if (missingPrefixes.length > 0) {
-          throw new Error(
-            `Content preservation violated — ${missingPrefixes.length} missing prefixes ` +
-              `(zero tolerance: hybrid diff3+DMP merge must preserve all content).\n` +
-              missingPrefixes
-                .slice(0, 5)
-                .map((m) => `  client ${m.clientIdx} missing prefix '${m.prefix}'`)
-                .join('\n') +
-              (missingPrefixes.length > 5 ? `\n  ...and ${missingPrefixes.length - 5} more` : ''),
-          );
-        }
+        expect(
+          missingPrefixes,
+          `Content preservation violated — ${missingPrefixes.length} missing prefixes ` +
+            `(zero tolerance: hybrid diff3+DMP merge must preserve all content).\n` +
+            missingPrefixes
+              .slice(0, 5)
+              .map((m) => `  client ${m.clientIdx} missing prefix '${m.prefix}'`)
+              .join('\n') +
+            (missingPrefixes.length > 5 ? `\n  ...and ${missingPrefixes.length - 5} more` : ''),
+        ).toEqual([]);
 
         const { preMarkerLines, patches } = buildOracleEExpectations(ops, notAppliedOpIndices);
 
@@ -686,22 +760,21 @@ describe('bridge-convergence fuzzer (FR-17)', () => {
             }
           }
 
-          if (missingContent.length > 0) {
-            throw new Error(
-              `Oracle (e) content-set violation — ${missingContent.length} marker prefixes ` +
-                `with no acceptable line form. Either content diverged in a way no applied ` +
-                `agent-patch explains, or the expectation walk demanded an op the run never ` +
-                `applied (check refusal counts before assuming corruption).\n` +
-                missingContent
-                  .slice(0, 5)
-                  .map(
-                    (m) =>
-                      `  client ${m.clientIdx} prefix '${m.prefix}' accepts=${JSON.stringify([...(acceptableForPrefix.get(m.prefix) ?? [])])}`,
-                  )
-                  .join('\n') +
-                (missingContent.length > 5 ? `\n  ...and ${missingContent.length - 5} more` : ''),
-            );
-          }
+          expect(
+            missingContent,
+            `Oracle (e) content-set violation — ${missingContent.length} marker prefixes ` +
+              `with no acceptable line form. Either content diverged in a way no applied ` +
+              `agent-patch explains, or the expectation walk demanded an op the run never ` +
+              `applied (check refusal counts before assuming corruption).\n` +
+              missingContent
+                .slice(0, 5)
+                .map(
+                  (m) =>
+                    `  client ${m.clientIdx} prefix '${m.prefix}' accepts=${JSON.stringify([...(acceptableForPrefix.get(m.prefix) ?? [])])}`,
+                )
+                .join('\n') +
+              (missingContent.length > 5 ? `\n  ...and ${missingContent.length - 5} more` : ''),
+          ).toEqual([]);
         }
         fuzzPassed.push(seed);
       } catch (err) {
@@ -763,5 +836,21 @@ describe('D18 coverage gate', () => {
     for (const kind of ALL_OP_KINDS) {
       expect(producedKinds.has(kind)).toBe(true);
     }
+  });
+
+  test('no seed authors a page past the editing line, which closes the page on every local host', () => {
+    const authoredBytes = (ops: Op[]) =>
+      ops.reduce((bytes, op) => bytes + opAuthoredBytes(op), Buffer.byteLength(SEED_PARAGRAPH));
+    const crossing: string[] = [];
+    for (let seed = 1793193453098; seed < 1793193453098 + 10_000; seed++) {
+      const { clientCount, opCount } = seedShape(seed);
+      const ops = generateOps(createPRNG(seed), clientCount, opCount);
+      if (authoredBytes(ops) >= DOCUMENT_OPEN_BYTE_LIMIT) crossing.push(`${seed}x${opCount}`);
+    }
+    for (let s = 0; s < 100; s++) {
+      const ops = generateOps(createPRNG(0xdeadbeef + s), 4, 500);
+      if (authoredBytes(ops) >= DOCUMENT_OPEN_BYTE_LIMIT) crossing.push(`${0xdeadbeef + s}x500`);
+    }
+    expect(crossing).toEqual([]);
   });
 });

@@ -1,0 +1,10 @@
+{
+  "version": "1.0.3",
+  "platform": "linux",
+  "arch": "x64",
+  "target": "x86_64-unknown-linux-gnu",
+  "url": "https://registry.npmjs.org/@napi-rs/cross-toolchain-x64-target-x86_64/-/cross-toolchain-x64-target-x86_64-1.0.3.tgz",
+  "integrity": "sha512-AeSHGXbk3IaKmvXxHPzbCzIcSoXZiS8+atl2w6RBVYEWrWeWVBMktbnv44ekbFKjSffLtF5LC4xq2NmTqB49zQ==",
+  "downloadBoundMs": 180000,
+  "cliVersion": "3.7.3"
+}

@@ -3,16 +3,27 @@
 import {
   FRONTMATTER_TAG_GRAMMAR_HINT,
   isValidFrontmatterTagValue,
-} from '@inkeep/open-knowledge-core/frontmatter/tags';
+} from '@inkeep/openknowledge-core/frontmatter/tags';
 import { useLingui } from '@lingui/react/macro';
-import { XIcon } from 'lucide-react';
+import { AlertCircle, XIcon } from 'lucide-react';
 import { type Ref, useEffect, useId, useRef, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Badge } from '@/components/ui/base-badge';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { isImeCompositionKey } from '@/lib/ime-composition';
+import { insertAtSelection } from '@/lib/insert-at-selection';
 import { cn } from '@/lib/utils';
 
-interface TagPillInputProps {
+interface TagPillListParsing {
+  readonly split: (text: string) => readonly string[];
+  readonly separate: (text: string) => {
+    readonly complete: readonly string[];
+    readonly draft: string;
+  };
+  readonly key: (entry: string) => string;
+  readonly isList: (pasted: string) => boolean;
+}
+
+type TagPillInputProps = {
   value: string[];
   onChange: (next: string[]) => void;
   onBlur?: () => void;
@@ -21,10 +32,15 @@ interface TagPillInputProps {
   'aria-describedby'?: string;
   'aria-invalid'?: boolean | 'true' | 'false';
   disabled?: boolean;
-  grammar?: 'frontmatter-tag' | 'free-text';
   entryProblems?: ReadonlyMap<string, string>;
+  spellCheck?: boolean;
+  autoCapitalize?: string;
+  autoComplete?: string;
   ref?: Ref<HTMLInputElement>;
-}
+} & (
+  | { grammar?: 'frontmatter-tag'; listParsing?: never }
+  | { grammar: 'free-text'; listParsing?: TagPillListParsing }
+);
 
 function TagPillInput({
   value,
@@ -35,6 +51,10 @@ function TagPillInput({
   disabled,
   grammar = 'frontmatter-tag',
   entryProblems,
+  listParsing,
+  spellCheck,
+  autoCapitalize,
+  autoComplete,
   'aria-describedby': ariaDescribedBy,
   'aria-invalid': ariaInvalid,
   ref,
@@ -63,7 +83,30 @@ function TagPillInput({
     setEditingEntry(null);
   };
 
+  const placeEntries = (
+    parsing: TagPillListParsing,
+    entries: readonly string[],
+    replacing: string | null,
+  ) => {
+    const at = replacing === null ? -1 : value.indexOf(replacing);
+    const kept = at === -1 ? value : value.filter((_, i) => i !== at);
+    const listed = new Set(kept.map(parsing.key));
+    const fresh = entries.filter((entry) => {
+      const key = parsing.key(entry);
+      if (listed.has(key)) return false;
+      listed.add(key);
+      return true;
+    });
+    if (at !== -1) onChange([...value.slice(0, at), ...fresh, ...value.slice(at + 1)]);
+    else if (fresh.length > 0) onChange([...value, ...fresh]);
+  };
+
   const addTag = (raw: string): boolean => {
+    if (listParsing !== undefined) {
+      placeEntries(listParsing, listParsing.split(raw), editingEntry);
+      clearDraft();
+      return true;
+    }
     const tag = raw.trim();
     const editIndex = editingEntry === null ? -1 : value.indexOf(editingEntry);
     if (!tag) {
@@ -135,6 +178,7 @@ function TagPillInput({
         const flagged = invalid || problem !== undefined;
         const hint = problem ?? (invalid ? FRONTMATTER_TAG_GRAMMAR_HINT : undefined);
         const highlighted = tag === highlightedEntry;
+        const hintId = hint === undefined ? undefined : `${pillIdBase}-${i}-hint`;
         const badge = (
           <Badge
             key={tag}
@@ -144,37 +188,48 @@ function TagPillInput({
             data-tag-problem={problem !== undefined ? 'true' : undefined}
             data-highlighted={highlighted ? 'true' : undefined}
             className={cn(
-              'gap-1 pl-2 pr-1 normal-case',
+              'max-w-full gap-1 pl-2 pr-1 normal-case',
               flagged && 'ring-1 ring-destructive/40',
               highlighted && 'ring-2 ring-ring/70',
             )}
           >
+            {flagged ? <AlertCircle className="size-3 shrink-0" aria-hidden="true" /> : null}
             <button
               type="button"
               tabIndex={-1}
-              className="cursor-pointer rounded-sm font-mono"
+              className="min-w-0 cursor-pointer truncate rounded-sm font-mono"
               onDoubleClick={() => beginEdit(tag)}
               disabled={disabled}
               aria-label={t`Edit ${tag}`}
+              aria-describedby={hintId}
               title={hint === undefined ? t`Double-click to edit` : undefined}
             >
               {tag}
             </button>
             <button
               type="button"
-              onClick={() => removeAt(i)}
+              onClick={() => {
+                removeAt(i);
+                inputRef.current?.focus();
+              }}
               aria-label={t`Remove ${tag}`}
+              aria-describedby={hintId}
               className="rounded-sm p-0.5 hover:bg-background/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/50"
               disabled={disabled}
             >
               <XIcon className="size-3" aria-hidden="true" />
             </button>
+            {hint === undefined ? null : (
+              <span id={hintId} className="sr-only">
+                {hint}
+              </span>
+            )}
           </Badge>
         );
         if (hint === undefined) return badge;
         return (
           <Tooltip key={tag}>
-            <TooltipTrigger asChild>{badge}</TooltipTrigger>
+            <TooltipTrigger render={badge} />
             <TooltipContent>{hint}</TooltipContent>
           </Tooltip>
         );
@@ -185,9 +240,28 @@ function TagPillInput({
         type="text"
         value={draft}
         onChange={(e) => {
-          setDraft(e.target.value);
+          if (listParsing !== undefined && editingEntry === null) {
+            const { complete, draft: rest } = listParsing.separate(e.target.value);
+            if (complete.length > 0) placeEntries(listParsing, complete, null);
+            setDraft(rest);
+          } else {
+            setDraft(e.target.value);
+          }
           if (draftRejected) setDraftRejected(false);
           if (highlightedEntry !== null) setHighlightedEntry(null);
+        }}
+        onPaste={(e) => {
+          if (listParsing === undefined || editingEntry !== null) return;
+          const pasted = e.clipboardData.getData('text');
+          if (!listParsing.isList(pasted)) return;
+          e.preventDefault();
+          placeEntries(
+            listParsing,
+            listParsing.split(insertAtSelection(e.currentTarget, draft, pasted)),
+            null,
+          );
+          clearDraft();
+          setHighlightedEntry(null);
         }}
         onKeyDown={(e) => {
           if (isImeCompositionKey(e)) return;
@@ -233,7 +307,7 @@ function TagPillInput({
               e.preventDefault();
               addTag(draft);
             }
-          } else if (e.key === ',') {
+          } else if (e.key === ',' && (listParsing === undefined || editingEntry !== null)) {
             e.preventDefault();
             if (draft.trim()) {
               addTag(draft);
@@ -254,10 +328,12 @@ function TagPillInput({
           } else if (e.key === 'Escape') {
             if (editingEntry !== null || draftRejected) {
               e.preventDefault();
+              e.stopPropagation();
               clearDraft();
               setHighlightedEntry(null);
             } else if (highlightedIndex !== -1) {
               e.preventDefault();
+              e.stopPropagation();
               setHighlightedEntry(null);
             }
           }
@@ -280,6 +356,9 @@ function TagPillInput({
           highlightedIndex === -1 ? undefined : `${pillIdBase}-${highlightedIndex}`
         }
         disabled={disabled}
+        spellCheck={spellCheck}
+        autoCapitalize={autoCapitalize}
+        autoComplete={autoComplete}
         className={cn(
           'min-w-[8ch] flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed',
           draftRejected && 'text-destructive placeholder:text-destructive/60',

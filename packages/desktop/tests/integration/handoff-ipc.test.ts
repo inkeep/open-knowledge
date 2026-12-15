@@ -1,10 +1,10 @@
+import { join } from 'node:path';
 import type { IpcMain, IpcMainInvokeEvent, IpcRenderer } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
 import {
   detectProtocol as detectProtocolImpl,
   recordHandoff as recordHandoffImpl,
   showItemInFolder as showItemInFolderImpl,
-  spawnCursor as spawnCursorImpl,
 } from '../../src/main/ipc-handlers.ts';
 import { checkOutboundUrl } from '../../src/main/shell-allowlist.ts';
 import type { HandoffStatsLine } from '../../src/shared/ipc-channels.ts';
@@ -49,10 +49,6 @@ function setupRig() {
 
 describe("'ok:shell:open-external' routes v0 schemes through the allowlist", () => {
   const ALLOWED_PAYLOADS: ReadonlyArray<[label: string, url: string]> = [
-    [
-      'Claude Cowork',
-      'claude://cowork/new?q=test&folder=%2FUsers%2Fx%2Fproject&file=%2FUsers%2Fx%2Fdoc.md',
-    ],
     ['Claude', 'claude://code/new?q=test&folder=%2FUsers%2Fx%2Fproject&file=%2FUsers%2Fx%2Fdoc.md'],
     ['Codex', 'codex://new?prompt=test&path=%2FUsers%2Fx%2Fproject'],
     [
@@ -173,106 +169,8 @@ describe("'ok:shell:detect-protocol' round-trips install state", () => {
   });
 });
 
-describe("'ok:shell:spawn-cursor' round-trips spawn outcomes", () => {
-  test('valid path + successful spawn resolves to {ok:true}', async () => {
-    const { handle, invoke } = setupRig();
-    let spawnedExec: string | null = null;
-    let spawnedArgs: ReadonlyArray<string> | null = null;
-    handle('ok:shell:spawn-cursor', async (_event, path) => {
-      return spawnCursorImpl(
-        {
-          platform: 'darwin',
-          resolveCursorBinary: async () => null,
-          getApplicationInfoForProtocol: async () => ({
-            name: 'Cursor',
-            path: '/Applications/Cursor.app/Contents/MacOS/Cursor',
-          }),
-          spawn: async (exec, args) => {
-            spawnedExec = exec;
-            spawnedArgs = args;
-            return { ok: true };
-          },
-        },
-        path,
-      );
-    });
-
-    const result = await invoke('ok:shell:spawn-cursor', '/Users/x/project');
-    expect(result).toEqual({ ok: true });
-    expect(spawnedExec).toBe('/Applications/Cursor.app/Contents/MacOS/Cursor');
-    expect(spawnedArgs).toEqual(['/Users/x/project']);
-  });
-
-  test('empty path resolves to {ok:false, reason:"invalid-path"} (no spawn, no resolve)', async () => {
-    const { handle, invoke } = setupRig();
-    let spawnCalled = 0;
-    let resolveCalled = 0;
-    handle('ok:shell:spawn-cursor', async (_event, path) => {
-      return spawnCursorImpl(
-        {
-          platform: 'darwin',
-          resolveCursorBinary: async () => null,
-          getApplicationInfoForProtocol: async () => {
-            resolveCalled++;
-            return { name: '', path: '' };
-          },
-          spawn: async () => {
-            spawnCalled++;
-            return { ok: true };
-          },
-        },
-        path,
-      );
-    });
-
-    const result = await invoke('ok:shell:spawn-cursor', '');
-    expect(result).toEqual({ ok: false, reason: 'invalid-path' });
-    expect(spawnCalled).toBe(0);
-    expect(resolveCalled).toBe(0);
-  });
-
-  test('relative path resolves to {ok:false, reason:"invalid-path"}', async () => {
-    const { handle, invoke } = setupRig();
-    handle('ok:shell:spawn-cursor', async (_event, path) => {
-      return spawnCursorImpl(
-        {
-          platform: 'darwin',
-          resolveCursorBinary: async () => null,
-          getApplicationInfoForProtocol: async () => ({ name: '', path: '' }),
-          spawn: async () => ({ ok: true }),
-        },
-        path,
-      );
-    });
-
-    const result = await invoke('ok:shell:spawn-cursor', './project');
-    expect(result).toEqual({ ok: false, reason: 'invalid-path' });
-  });
-
-  test('spawn timeout propagates through the wire as {ok:false, reason:"timeout"}', async () => {
-    const { handle, invoke } = setupRig();
-    handle('ok:shell:spawn-cursor', async (_event, path) => {
-      return spawnCursorImpl(
-        {
-          platform: 'darwin',
-          resolveCursorBinary: async () => null,
-          getApplicationInfoForProtocol: async () => ({
-            name: 'Cursor',
-            path: '/Applications/Cursor.app/Contents/MacOS/Cursor',
-          }),
-          spawn: async () => ({ ok: false, reason: 'timeout' }),
-        },
-        path,
-      );
-    });
-
-    const result = await invoke('ok:shell:spawn-cursor', '/Users/x/project');
-    expect(result).toEqual({ ok: false, reason: 'timeout' });
-  });
-});
-
 describe("'ok:shell:show-item-in-folder' round-trips reveal outcomes", () => {
-  test('valid path within project invokes shell.showItemInFolder', async () => {
+  test('valid path within brain invokes shell.showItemInFolder', async () => {
     const { handle, invoke } = setupRig();
     const calls: string[] = [];
     handle('ok:shell:show-item-in-folder', async (_event, path) => {
@@ -312,7 +210,7 @@ describe("'ok:shell:show-item-in-folder' round-trips reveal outcomes", () => {
     expect(calls).toEqual([]);
   });
 
-  test('path outside project tree refuses silently', async () => {
+  test('path outside brain tree refuses silently', async () => {
     const { handle, invoke } = setupRig();
     const calls: string[] = [];
     handle('ok:shell:show-item-in-folder', async (_event, path) => {
@@ -355,16 +253,16 @@ describe("'ok:shell:record-handoff' round-trips the stats append", () => {
     });
 
     const line: HandoffStatsLine = {
-      target: 'claude-cowork',
+      target: 'claude-code',
       host: 'electron',
       outcome: 'ok',
       ts: '2026-04-22T03:30:00.000Z',
     };
     const result = await invoke('ok:shell:record-handoff', line);
     expect(result).toBeUndefined();
-    expect(mkdirCalls).toEqual(['/Users/test/.ok']);
+    expect(mkdirCalls).toEqual([join('/Users/test', '.openknowledge')]);
     expect(appendCalls).toHaveLength(1);
-    expect(appendCalls[0]?.path).toBe('/Users/test/.ok/stats.jsonl');
+    expect(appendCalls[0]?.path).toBe(join('/Users/test', '.openknowledge', 'stats.jsonl'));
     expect(JSON.parse(appendCalls[0]?.content.trim() ?? '')).toEqual(line);
   });
 

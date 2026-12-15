@@ -1,13 +1,21 @@
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
+import { createDocExtensions } from './doc-extensions';
 import { getMetrics } from './metrics';
 import {
   checkMergeOutput,
   countKeptBlocks,
   MAX_CONSTRUCT_CHECK_BYTES,
   MAX_LCS_CELLS,
-  reconcile,
+  type ReconcileInput,
+  reconcile as reconcileWithOwner,
 } from './reconciliation';
+
+const markdownOwner = createDocExtensions();
+
+function reconcile(input: ReconcileInput) {
+  return reconcileWithOwner(markdownOwner, input);
+}
 
 const docName = 'fidelity-doc';
 const cleanMerge = { dedupSkipped: false } as const;

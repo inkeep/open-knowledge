@@ -9,7 +9,7 @@ const CHANNELS_SRC = readFileSync(SRC_PATH, 'utf-8');
 const CHANNEL_STATES = commentStates(CHANNELS_SRC, { path: SRC_PATH });
 const DECLARED_CAP_RE = /export const TYPED_IPC_MIGRATION_CHANNEL_CAP\s*=\s*(\d+)/;
 
-const REQUEST_CHANNEL_CAP = 95;
+const REQUEST_CHANNEL_CAP = 86;
 
 function extractInterfaceBody(src: string, interfaceName: string): string {
   const re = new RegExp(`(^|\\n)export\\s+interface\\s+${interfaceName}\\s*\\{`);

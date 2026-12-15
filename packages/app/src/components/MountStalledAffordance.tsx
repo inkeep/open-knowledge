@@ -1,6 +1,6 @@
 import { Trans } from '@lingui/react/macro';
 import { type ReactElement, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import { getMountAbortController, subscribeMountStalled } from '@/editor/mount-promise';
 
 interface MountStalledAffordanceProps {

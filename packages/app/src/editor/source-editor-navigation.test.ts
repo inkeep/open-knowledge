@@ -71,7 +71,12 @@ describe('source-editor-navigation', () => {
   });
 
   test('the source store carries a selection-offset intent alongside the panel kinds', () => {
-    const anchor: BlockAnchor = { blockIndex: 2, kind: 'paragraph', content: 'target' };
+    const anchor: BlockAnchor = {
+      space: 'wysiwyg',
+      blockIndex: 2,
+      kind: 'paragraph',
+      content: 'target',
+    };
     rememberPendingSourceNavigation('doc-a', { kind: 'selection-offset', anchor });
 
     expect(peekPendingSourceNavigation('doc-a')).toEqual({ kind: 'selection-offset', anchor });
@@ -130,7 +135,12 @@ describe('pending-intent expiry', () => {
 });
 
 describe('wysiwyg pending-navigation store', () => {
-  const anchor: BlockAnchor = { blockIndex: 1, kind: 'heading', content: 'Section' };
+  const anchor: BlockAnchor = {
+    space: 'source',
+    blockIndex: 1,
+    kind: 'heading',
+    content: 'Section',
+  };
 
   test('consume returns the pending WYSIWYG navigation once for a doc', () => {
     rememberPendingWysiwygNavigation('doc-a', { kind: 'selection-offset', anchor });
@@ -141,8 +151,8 @@ describe('wysiwyg pending-navigation store', () => {
   });
 
   test('WYSIWYG navigation is doc-scoped', () => {
-    const a: BlockAnchor = { blockIndex: 0, kind: 'paragraph', content: 'a' };
-    const b: BlockAnchor = { blockIndex: 4, kind: 'paragraph', content: 'b' };
+    const a: BlockAnchor = { space: 'source', blockIndex: 0, kind: 'paragraph', content: 'a' };
+    const b: BlockAnchor = { space: 'source', blockIndex: 4, kind: 'paragraph', content: 'b' };
     rememberPendingWysiwygNavigation('doc-a', { kind: 'selection-offset', anchor: a });
     rememberPendingWysiwygNavigation('doc-b', { kind: 'selection-offset', anchor: b });
 
@@ -167,8 +177,18 @@ describe('wysiwyg pending-navigation store', () => {
 });
 
 describe('mode-exit clearing', () => {
-  const srcAnchor: BlockAnchor = { blockIndex: 0, kind: 'paragraph', content: 'source side' };
-  const wysAnchor: BlockAnchor = { blockIndex: 0, kind: 'paragraph', content: 'wysiwyg side' };
+  const srcAnchor: BlockAnchor = {
+    space: 'wysiwyg',
+    blockIndex: 0,
+    kind: 'paragraph',
+    content: 'source side',
+  };
+  const wysAnchor: BlockAnchor = {
+    space: 'source',
+    blockIndex: 0,
+    kind: 'paragraph',
+    content: 'wysiwyg side',
+  };
 
   test('leaving source clears the source intent', () => {
     rememberPendingSourceNavigation('doc-a', { kind: 'selection-offset', anchor: srcAnchor });

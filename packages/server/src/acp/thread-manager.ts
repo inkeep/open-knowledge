@@ -1,31 +1,28 @@
 /**
  * Server-hosted ACP threads: one spawned agent subprocess per thread, bridged to clients over
  * `/collab/thread`. Markdown writes reuse `AgentSessionManager` sessions keyed by `acp-<uuid>`, so
- * each edit lands under a per-session frozen origin (precedent #24) in the `agent-*` namespace.
+ * each edit lands under a per-session frozen origin (precedent #per-session-actor-identity) in the `agent-*` namespace.
  */
 
-import type { ChildProcess } from 'node:child_process';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readFile, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
-import { Readable, Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import {
-  client as acpClient,
   methods as acpMethods,
   type ClientConnection,
   type ContentBlock,
   type InitializeResponse,
   type McpServer,
   type McpServerStdio,
-  ndJsonStream,
   type PermissionOption,
   PROTOCOL_VERSION,
   type PromptCapabilities,
+  RequestError,
   type RequestPermissionResponse,
   type SessionConfigOption,
   type SessionNotification,
   type SessionUpdate,
-  type SetSessionConfigOptionRequest,
   type SetSessionConfigOptionResponse,
   type StopReason,
   type ToolCallUpdate,
@@ -34,162 +31,230 @@ import {
 import {
   AGENT_ICON_COLORS,
   agentIdForAcpAgent,
+  CONNECTION_TYPE_HEADER,
+  changedBlockRange,
   colorFromSeed,
   currentMcpServerName,
   type EditorId,
   type HostSnapshot,
   iconFromClientName,
+  LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS,
+  OK_AGENT_NAME_ENV,
+  OK_CONNECTION_ID_ENV,
   OK_HOSTED_AGENT_ENV,
+  OK_THREAD_ID_ENV,
   OkCliCommand,
-} from '@inkeep/open-knowledge-core';
+  threadAgentSessionId,
+} from '@inkeep/openknowledge-core';
+import type { ResolvedNewChatSettings } from '@inkeep/openknowledge-core/acp/new-chat-settings';
 import type {
   AttachmentPart,
-  BrowserUnavailableReason,
+  PermissionResolutionReason,
   PiBridgeThreadState,
   PiBridgeWriteAction,
   PiTrustWriteAction,
   QueuedMessage,
   SteerMessage,
-  ThreadAgentInfo,
   ThreadAuthTerminalLaunch,
-  ThreadChatGrant,
+  ThreadClickLead,
+  ThreadConsentDecision,
+  ThreadEarlyStart,
   ThreadEvent,
   ThreadFailureDetail,
   ThreadInfo,
+  ThreadInstallFailureReason,
   ThreadServerFrame,
   ThreadStatus,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { THREAD_REOPEN_OP_TIMEOUT_MS } from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { asRecord } from '@inkeep/open-knowledge-core/acp/tool-call-input';
-import { toBroadcasterKey } from '../agent-id.ts';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import {
+  ACP_PERMISSION_TIMEOUT_MS,
+  FIRST_MESSAGE_DROPPING_STATUSES,
+  isChatAttachmentDraftId,
+  launchFirstMessage,
+  THREAD_REOPEN_OP_TIMEOUT_MS,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import {
+  acpReportedToolIdentity,
+  asRecord,
+  openKnowledgeServerTool,
+} from '@inkeep/openknowledge-core/acp/tool-call-input';
+import { acpRegistryAgentName } from '@inkeep/openknowledge-core/agent-registry';
+import {
+  LOOPBACK_VIA_SANDBOX_PROXY_ENV,
+  LOOPBACK_VIA_SANDBOX_PROXY_MODES,
+} from '@inkeep/openknowledge-core/cloud-token-client';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
+import { openKnowledgeUploadsDir } from '@inkeep/openknowledge-core/server';
+import { sessionWriterId, toBroadcasterKey } from '../agent-id.ts';
+import { validateAgentId } from '../agent-id-validation.ts';
 import type { AgentPresenceBroadcaster } from '../agent-presence.ts';
 import { observeReadiness } from '../agent-registry-gate.ts';
-import type { AgentSessionManager } from '../agent-sessions.ts';
-import { resolveBundledSkillDir } from '../build-skill-zip.ts';
 import {
-  isConfigDoc,
-  isEditableTextDoc,
-  isExcalidrawDoc,
-  isMermaidDoc,
-  isSystemDoc,
-} from '../cc1-broadcast.ts';
-import { tracedRm } from '../fs-traced.ts';
+  type AgentSessionManager,
+  agentWriteLossDetect,
+  applyAgentMarkdownWrite,
+  snapshotBlocks,
+} from '../agent-sessions.ts';
+import { REFUSAL_OUTCOMES } from '../agent-write-outcome.ts';
+import { BrainOpenRefusal } from '../brain-open-refusal.ts';
+import { isEditableTextDoc, isExcalidrawDoc, isMermaidDoc, isSystemDoc } from '../cc1-broadcast.ts';
+import {
+  CONCURRENT_OVERWRITE_REFUSED_DETAIL,
+  CONCURRENT_OVERWRITE_REFUSED_TYPE,
+  CONCURRENT_OVERWRITE_RETRY_AFTER_SECONDS,
+  ConcurrentOverwriteRefusedError,
+  logConcurrentOverwriteRefusal,
+} from '../concurrent-overwrite-refused-error.ts';
+import type { DocExtensions } from '../doc-extensions.ts';
+import { tracedMkdir, tracedWriteFile } from '../fs-traced.ts';
 import { resolveOnPath } from '../git-preflight.ts';
 import type { LocalApiDispatch } from '../http/local-api-dispatch.ts';
+import { writerPresenceKey } from '../identity/writer-presence-key.ts';
 import type { PinoLogger } from '../logger.ts';
-import { MCP_HOSTED_AGENT_HEADER } from '../mcp/agent-identity.ts';
+import { MCP_SESSION_ID_HEADER, MCP_SESSION_NAME_HEADER } from '../mcp/agent-identity.ts';
+import {
+  agentAccessCategory,
+  agentAccessNothingSent,
+} from '../mcp/brain/federated/agent-access-diagnostics.ts';
+import { BRAIN_MCP_PATH } from '../mcp/brain/shared/contract.ts';
+import type { WriteAdmission } from '../mutation-gate.ts';
+import { publishAgentFlash } from '../storage/agent-write-flash.ts';
 import { RUNTIME_VERSION } from '../version-constants.ts';
+import {
+  type AgentSession,
+  type HandshakeDeadline,
+  HandshakeTimeoutError,
+  HandshakeWindowSpentError,
+  isAuthRequiredError,
+  type OpenedSession,
+  type SessionOpenFailure,
+  type SessionOpenResult,
+  type SessionOpenTarget,
+  SessionPrepWindowSpentError,
+  type SessionUnsupportedCause,
+  savedSessionMethod,
+  settleWithin,
+  spawnAgentSession,
+  type TerminalCleanupWait,
+} from './agent-session.ts';
+import {
+  type AcquisitionPolicy,
+  AgentStart,
+  type BoundLaunch,
+  type BrainAccess,
+  type HostPreparation,
+  preLaunchBudgetMs,
+  type SessionInputs,
+  type StagedBrainSkill,
+  type StartedAgent,
+} from './agent-start.ts';
 import { isWithin } from './archive.ts';
 import { buildPromptBlocks } from './attachment-blocks.ts';
+import { BRAIN_SKILL_ENTRY } from './brain-skill-staging.ts';
+import { ACQUISITION_DETAIL_MAX_CHARS, redactDiagnostic } from './diagnostics.ts';
 import {
-  AGENT_BROWSER_MCP_PACKAGE,
-  agentBrowserInstallLaunch,
-  agentBrowserMcpServer,
-  agentGetsBrowser,
-  type BrowserCallEvidence,
-  type BrowserPackageData,
-  browserNpxRunnable,
-  identifyBrowserCall,
-  needsReportedToolCall,
-  npmCacheOf,
-  prepareAgentBrowserFolders,
-  type ResolvedBrowserNpx,
-  removeAgentBrowserFolders,
-  resolveBrowserNpx,
-} from './browser-mcp.ts';
-import {
-  ACQUISITION_DETAIL_MAX_CHARS,
-  createDiagnosticStderrCapture,
-  redactDiagnostic,
-} from './diagnostics.ts';
-import { writeDocumentThroughRoute } from './document-write.ts';
+  type AcpDocumentWriter,
+  acpWriteFailure,
+  acpWriter,
+  writeDocumentThroughRoute,
+} from './document-write.ts';
 import { boundSessionUpdateForLog, coalesceChunkInto } from './event-log-bounds.ts';
 import { exitFailureDetail } from './exit-diagnosis.ts';
+import { FirstMessages } from './first-message.ts';
 import {
   AgentLaunchError,
   agentSpawnPath,
-  brokenInterpreterHint,
-  declinedRepairHint,
-  ensureNpmPackageInstalled,
-  envPath,
-  expiredFallbackHint,
-  expiredIncompatibleNodeHint,
-  expiredRepairHint,
-  incompatibleManagedRuntimeHint,
-  incompatibleNodeHint,
-  isPathQualified,
+  claudeCliWarmUpsSettled,
+  downloadFailureReason,
+  isAgentInstallFailure,
   LauncherArgumentError,
-  type NpxCacheEntry,
-  npxInstallRefused,
-  packageAcquisitionFailure,
-  preflightLaunch,
-  probeInterpreterHealth,
-  probeNpxNodeCompatibility,
   type ResolvedLaunch,
-  refusedNpxPackage,
-  resolveCustomLaunch,
-  resolveRegistryLaunch,
-  rewriteLaunchToManagedRuntime,
-  spawnAcpAgent,
-  staleNpxCacheEntry,
-  terminateAgentTree,
-  undeletableManagedRuntimeHint,
-  unrepairableManagedRuntimeHint,
-  withLoginShellPath,
-  withPreferredLoginShellPath,
+  withAgentCliEnv,
 } from './launch.ts';
 import { isAcpLaunchFailureReason, recordAcpLaunchFailure } from './launch-failure-log.ts';
 import {
-  getSharedLoginShellPathProvider,
-  resetSharedLoginShellPathProvider,
-} from './login-shell-path.ts';
+  type CloudMcpCheck,
+  LaunchPreparation,
+  type ManagedRuntimeNeed,
+  type PreparedLaunch,
+  RuntimeConsentRefusedError,
+} from './launch-preparation.ts';
 import {
-  cleanupManagedRuntimeStaging,
   describeRuntime,
+  type EnsureRuntimeOptions,
   ensureManagedRuntime,
-  findManagedRuntime,
   type ManagedRuntime,
   type ManagedRuntimeKind,
-  quarantineManagedRuntime,
-  runtimeDownloadSupported,
-  runtimeForInterpreter,
+  RuntimeDownloadError,
 } from './managed-runtime.ts';
-import { contextWindowChangeFor } from './model-discovery/context-window-change.ts';
+import { CODEX_SANDBOX_MODE, withCodexNetworkAccess } from './model-discovery/codex-context.ts';
 import {
-  applyLaunchContextWindow,
-  launchContextMechanism,
-} from './model-discovery/launch-context.ts';
-import { type AcpPermissionStore, offeredPermissionOptions } from './permissions.ts';
-import { PROJECT_SKILL_ENTRY, stageProjectSkill } from './project-skill-staging.ts';
-import { readOnlyShellCommand } from './read-only-shell.ts';
+  type AgentCapabilities,
+  agentCapabilities,
+  largestContextWindow,
+  staleNewChatSettings,
+} from './new-chat-settings/index.ts';
+import { type OpenKind, OpenTimeline, type SettledOpen } from './open-timeline.ts';
 import {
-  ACP_AGENT_EDITOR_IDS,
-  type AcpRegistry,
-  type CustomAgentEntry,
-  loadCustomAgents,
-  registryPlatformKey,
-} from './registry.ts';
-import {
-  type TerminalAuthBase,
-  terminalAuthBaseFor,
-  terminalAuthLaunch,
-  threadAuthMethods,
-} from './terminal-auth.ts';
+  isCodexMcpApproval,
+  sandboxEscalatingAgent,
+  type ToolCallEvidence,
+} from './permissions.ts';
+import { ACP_AGENT_EDITOR_IDS, type AcpRegistry, type RegistryAgent } from './registry.ts';
+import { type TerminalAuthBase, terminalAuthLaunch, threadAuthMethods } from './terminal-auth.ts';
 import { AcpTerminalSet } from './terminals.ts';
+import {
+  closedDuring,
+  NO_LIVE_SESSION,
+  queueFull,
+  RESTARTED_DURING_SIGN_IN,
+  refuseThreadCommand,
+  type ThreadCommand,
+  type ThreadPhase,
+  type ThreadRefusal,
+  type ThreadRestart,
+} from './thread-command-state.ts';
+import { ThreadOpError, ThreadRefusalError } from './thread-op-error.ts';
 import {
   acpThreadStoreRoots,
   type PersistedThreadMeta,
   ThreadPersistenceStore,
+  userMessageDigest,
 } from './thread-persistence.ts';
+import type { ThreadSavedLogFailure, ThreadSavedLogStateKind } from './thread-saved-log-machine.ts';
+import {
+  ACP_THREAD_STATUS_RULES,
+  type AcpThreadStatusTrigger,
+  stepAcpThreadStatus,
+} from './thread-status-state.ts';
 import { clampThreadTitle, deriveThreadTitle } from './thread-title.ts';
+import {
+  stepThreadTurn,
+  THREAD_TURN_IDLE,
+  THREAD_TURN_TRANSITIONS,
+  type ThreadTurnEvent,
+  type ThreadTurnState,
+  type ThreadTurnStep,
+  turnCancelRequested,
+} from './thread-turn-machine.ts';
+import { reportAcpTransition } from './transition-telemetry.ts';
+import {
+  type AgentIntent,
+  EarlyAgent,
+  type EarlyStartMiss,
+  FAILED_EARLY_START,
+  UNCLAIMED_AGENT_LIFETIME_MS,
+  type UnclaimedStopReason,
+} from './unclaimed-agent.ts';
 
 export const MAX_ACP_THREADS = 8;
 export const MAX_QUEUED_PROMPTS = 20;
 const EVENT_LOG_LIMIT = 5_000;
 const DEFAULT_IDLE_REAP_MS = 60 * 60 * 1000;
 const REAP_SWEEP_MS = 5 * 60 * 1000;
-const PERMISSION_TIMEOUT_MS = 10 * 60 * 1000;
 const CONSENT_TIMEOUT_MS = 5 * 60 * 1000;
+
+type PermissionTeardownReason = Exclude<PermissionResolutionReason, 'timeout'>;
 
 const BLOCKING_CONSENT_TIMEOUT_MS = Math.floor(THREAD_REOPEN_OP_TIMEOUT_MS / 2);
 const RUNTIME_PROGRESS_THROTTLE_MS = 400;
@@ -202,7 +267,8 @@ const DEFAULT_UNWATCHED_TURN_KILL_MS = 20 * 60 * 1000;
 const DEFAULT_STEER_STALL_MS = 10_000;
 const DEFAULT_TURN_STALL_MS = 3 * 60 * 1000;
 const DEFAULT_AUTHENTICATE_TIMEOUT_MS = 5 * 60 * 1000;
-const DEFAULT_BROWSER_INSTALL_WAIT_MS = 2 * 60 * 1000;
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 90 * 1000;
+const DEFAULT_RETRY_REPLY_WITHIN_MS = THREAD_REOPEN_OP_TIMEOUT_MS - 10_000;
 const STDERR_TAIL_LINES = 40;
 const CRASH_REPORT_STATUSES: ReadonlySet<ThreadStatus> = new Set([
   'ready',
@@ -212,13 +278,16 @@ const CRASH_REPORT_STATUSES: ReadonlySet<ThreadStatus> = new Set([
 const SIGN_IN_OUTPUT_LINES = 6;
 const RESUME_REPLAY_QUIESCENCE_MS = 300;
 const RESUME_REPLAY_MAX_WAIT_MS = 3_000;
-const AUTH_REQUIRED_CODE = -32000;
-
-type AcquisitionPolicy = 'reuse' | 'reacquire';
-
-type NpxLaunchRecovery = 'available' | 'spent';
-
-const NPX_CACHE_CLEAR_COOLDOWN_MS = 5 * 60 * 1000;
+const RESUME_STALL_AFTER_WINDOW_MS = THREAD_REOPEN_OP_TIMEOUT_MS - DEFAULT_RETRY_REPLY_WITHIN_MS;
+const CONCURRENT_OVERWRITE_REFUSED_CODE = -32009;
+const MARKDOWN_DOC_FILE = /\.(md|mdx)$/;
+type SavedSessionSettings = Pick<ThreadInfo, 'modes' | 'configOptions'>;
+interface SessionSettings {
+  readonly configOptions: Readonly<Record<string, string | boolean>>;
+  readonly mode?: string;
+  readonly defaultMode?: string;
+  readonly stateUnknown?: { readonly configOptions: boolean; readonly mode: boolean };
+}
 
 export const ACP_ENVIRONMENT_NOTE =
   'Note on your environment: you are running inside the OpenKnowledge app, ' +
@@ -228,22 +297,22 @@ export const ACP_ENVIRONMENT_NOTE =
   'exist here; never recommend them. The only slash commands available to the ' +
   'user are the ones you advertise over ACP.';
 
-export interface ProjectSkillNoteInput {
+export interface BrainSkillNoteInput {
   skillPath: string;
   inline?: boolean;
 }
 
-export function buildEnvironmentNote(skill: ProjectSkillNoteInput | null): string {
+export function buildEnvironmentNote(skill: BrainSkillNoteInput | null): string {
   if (skill === null) return ACP_ENVIRONMENT_NOTE;
   const pointer =
     skill.inline === true
-      ? 'This project uses OpenKnowledge. Its agent skill (SKILL.md) is attached to this message. ' +
+      ? 'This brain uses OpenKnowledge. Its agent skill (SKILL.md) is attached to this message. ' +
         'Follow it before editing any markdown here; it overrides generic markdown habits. ' +
-        'If you already have the `open-knowledge` skill loaded, skip it.'
-      : `This project uses OpenKnowledge. Its agent skill is at \`${skill.skillPath}\`. ` +
+        'If you already have the `openknowledge` skill loaded, skip it.'
+      : `This brain uses OpenKnowledge. Its agent skill is at \`${skill.skillPath}\`. ` +
         'Read it before editing any markdown here; it overrides generic markdown habits, ' +
         'and you may read its `references/` files by path when it points to them. ' +
-        'If you already have the `open-knowledge` skill loaded, skip the read.';
+        'If you already have the `openknowledge` skill loaded, skip the read.';
   return `${ACP_ENVIRONMENT_NOTE}\n\n${pointer}`;
 }
 
@@ -256,11 +325,6 @@ export function deliversSkillInline(agentRef: {
   return agentRef.source === 'registry' && INLINE_SKILL_AGENT_IDS.has(agentRef.id);
 }
 
-interface StagedProjectSkill {
-  skillPath: string;
-  inlineText: string | null;
-}
-
 export function inlineSkillBlock(
   skillPath: string,
   text: string,
@@ -269,7 +333,7 @@ export function inlineSkillBlock(
   if (capabilities?.embeddedContext !== true) {
     return {
       type: 'text',
-      text: `\n\n--- OpenKnowledge skill: ${PROJECT_SKILL_ENTRY} ---\n${text}\n--- End skill ---`,
+      text: `\n\n--- OpenKnowledge skill: ${BRAIN_SKILL_ENTRY} ---\n${text}\n--- End skill ---`,
     };
   }
   return {
@@ -278,31 +342,33 @@ export function inlineSkillBlock(
   };
 }
 
-export class ThreadOpError extends Error {
-  readonly code:
-    | 'unknown-thread'
-    | 'unknown-agent'
-    | 'capacity'
-    | 'spawn-failed'
-    | 'install-failed'
-    | 'not-ready'
-    | 'resume-unsupported'
-    | 'agent-exited';
-  constructor(code: ThreadOpError['code'], message: string) {
-    super(message);
-    this.name = 'ThreadOpError';
-    this.code = code;
-  }
+const CREATE_SUBMISSION_WINDOW_MS = 10 * 60 * 1000;
+
+interface CreateThreadParams {
+  agent: { source: 'registry' | 'custom'; id: string };
+  submissionId?: string;
+  clickLead?: ThreadClickLead;
+  prompt?: string;
+  attachmentDraftId?: string;
+  attachments?: readonly AttachmentPart[];
+  docName?: string;
+  commentThreadId?: string;
+  titleHint?: string;
+  newChatSettings?: ResolvedNewChatSettings;
 }
 
-class RuntimeConsentRefusedError extends AgentLaunchError {
-  readonly refusal: 'declined' | 'timeout';
-  constructor(refusal: 'declined' | 'timeout', message: string) {
-    super('command-not-found', message);
-    this.name = 'RuntimeConsentRefusedError';
-    this.refusal = refusal;
-  }
+type CreateSubmission =
+  | { readonly starting: Promise<ThreadInfo> }
+  | { readonly threadId: string; readonly answeredAt: number };
+
+function submissionExpired(submission: CreateSubmission): boolean {
+  return (
+    'answeredAt' in submission &&
+    submission.answeredAt < performance.now() - CREATE_SUBMISSION_WINDOW_MS
+  );
 }
+
+export { ThreadOpError, ThreadRefusalError };
 
 class AuthenticateTimeoutError extends Error {
   constructor() {
@@ -318,51 +384,73 @@ class PromptCancelledBeforeDispatchError extends Error {
   }
 }
 
-function threadRestartedDuringSignIn(): ThreadOpError {
-  return new ThreadOpError('not-ready', 'the thread was restarted during the sign-in');
+function threadRestartedDuringSignIn(): ThreadRefusalError {
+  return new ThreadRefusalError(RESTARTED_DURING_SIGN_IN);
+}
+
+function noLiveSession(): ThreadRefusalError {
+  return new ThreadRefusalError(NO_LIVE_SESSION);
+}
+
+function threadClosedDuring(operation: 'resume' | 'retry' | 'sign-in'): ThreadRefusalError {
+  return new ThreadRefusalError(closedDuring(operation));
 }
 
 type Subscriber = (frame: ThreadServerFrame) => void;
 
 interface PendingConsent {
-  resolve: (decision: 'granted' | 'declined' | 'timeout' | 'closed') => void;
+  resolve: (decision: ThreadConsentDecision) => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
+const LAUNCH_WARMUP_STOP_GRACE_MS = 2_000;
+
+function registryAgentsByRecentUse(threads: Iterable<ThreadRecord>): string[] {
+  const lastUse = new Map<string, number>();
+  for (const t of threads) {
+    if (t.agentRef.source !== 'registry') continue;
+    lastUse.set(t.agentRef.id, Math.max(lastUse.get(t.agentRef.id) ?? 0, t.info.lastActivityAt));
+  }
+  return [...lastUse.entries()].sort(([, a], [, b]) => b - a).map(([id]) => id);
+}
+
 interface LaunchTicket {
-  initialPrompt: { content: string; attachments?: readonly AttachmentPart[] } | null;
+  readonly openKind: OpenKind;
+  readonly openTimeline: OpenTimeline;
+  settledLog: { readonly launchKind: ResolvedLaunch['kind'] | undefined } | null;
+  readonly prepared: PreparedLaunch;
+  readonly cloudMcpCheck: Promise<CloudMcpCheck> | null;
+  replyBy: number | null;
+  timedOut: boolean;
 }
 
 interface ThreadRecord {
   info: ThreadInfo;
+  unclaimed: boolean;
   docName?: string;
   agentRef: { source: 'registry' | 'custom'; id: string };
-  confirmedContextWindow?: number | null;
-  launchSettings?: {
-    config?: Record<string, string | boolean>;
-    modeId?: string;
-    contextWindow?: number;
-  };
   cwd: string;
-  child: ChildProcess | null;
-  conn: ClientConnection | null;
-  lastInit: InitializeResponse | null;
+  attachmentDraftId?: string;
+  additionalDirectories?: string[];
+  agent: AgentSession | null;
   terminalAuthBase: TerminalAuthBase | null;
-  agentLaunchPath?: string;
-  agentNpmCache?: string | null;
   sessionId: string | null;
   sessionBeforeRestart: {
     sessionId: string | null;
     resumable: ThreadInfo['resumable'];
-    contextWindow: ThreadInfo['contextWindow'];
   } | null;
   agentSessionId: string;
   events: ThreadEvent[];
   baseSeq: number;
+  userMessageDigests: Map<number, string>;
   logResolved: boolean;
   logResolution: Promise<void> | null;
+  archivedPicks: Promise<void>;
+  agentStopping: Promise<void>;
   midTurnOnDisk: boolean;
-  resumeInFlight: boolean;
+  restart: ThreadRestart;
+  cwdBeforeResume: string | null;
+  settingsBeforeResume: SavedSessionSettings | null;
   authInFlight: boolean;
   launchTicket: LaunchTicket | null;
   suppressUpdates: boolean;
@@ -376,10 +464,8 @@ interface ThreadRecord {
       offeredOptionIds: ReadonlySet<string>;
     }
   >;
-  reportedToolCalls: Map<string, BrowserCallEvidence>;
+  reportedToolCalls: Map<string, ToolCallEvidence>;
   toolCallReportWaiters: Map<string, Array<() => void>>;
-  browserInjected: boolean;
-  browserNotice: BrowserUnavailableReason | null;
   pendingRuntimeConsent: Map<string, PendingConsent>;
   pendingBinaryConsent: Map<string, PendingConsent>;
   pendingPiBridgeConsent: Map<string, PendingConsent>;
@@ -388,24 +474,28 @@ interface ThreadRecord {
   stderrTail: string[];
   drainStderr: (() => Promise<void>) | null;
   authStderr: string[] | null;
-  terminals: AcpTerminalSet | null;
-  turnActive: boolean;
-  cancelRequested: boolean;
+  turn: ThreadTurnState;
+  turnSince: number;
   steerStallTimer: ReturnType<typeof setTimeout> | null;
   stallTimer: ReturnType<typeof setTimeout> | null;
-  turnStartedAt: number | null;
   agentActivityAt: number;
   unwatchedSince: number | null;
-  unwatchedCancelSent: boolean;
   pendingBroadcast: ThreadEvent[];
   pendingBroadcastFromSeq: number;
   flushTimer: ReturnType<typeof setTimeout> | null;
   closed: boolean;
+  statusSince: number;
   hadUserMessage: boolean;
+  untitledTitle: string;
   titleHint?: string;
+  newChatSettings?: ResolvedNewChatSettings;
   envNotePending: boolean;
-  projectSkill: StagedProjectSkill | null;
-  chatGrants: Set<ThreadChatGrant>;
+  envFingerprint: string | null;
+  routeFailures: RouteFailure[];
+  openKnowledgeToolCalls: Set<string>;
+  projectSkill: StagedBrainSkill | null;
+  cloudMcp: McpServerStdio | null;
+  agentCli: AgentBrainCli | undefined;
 }
 
 export interface HarnessManagedMcpEntryHit {
@@ -444,20 +534,48 @@ function isPiBridgeAgent(agentRef: { source: 'registry' | 'custom'; id: string }
   return agentRef.source === 'registry' && ACP_AGENT_EDITOR_IDS[agentRef.id] === 'pi';
 }
 
-export interface AcpThreadManagerOptions {
+interface AcpThreadManagerCommonOptions {
   contentDir: string;
+  writeAdmission?: WriteAdmission;
+  legacyCwds?: readonly string[];
+  threadOwner?: string;
+  threadCwdRoots?: readonly string[];
   localDir: string;
+  testAgentsFile?: string;
   globalDir: string | null;
   registry: AcpRegistry;
-  permissions: AcpPermissionStore;
-  sessionManager: AgentSessionManager;
+  environmentNote?: (
+    threadId: string,
+    agentId: string,
+    route: AgentBrainRoute,
+  ) => string | undefined;
+  cloudDivergenceNote?: string;
+  projectSkillReminder?: (
+    threadId: string,
+    agent: { source: 'registry' | 'custom'; id: string },
+  ) => string | null;
+  onThreadCreate?: (
+    agent: { source: 'registry' | 'custom'; id: string },
+    threadId: string,
+    resumedFrom?: string,
+  ) => string | undefined | Promise<string | undefined>;
+  onSessionEnd?: (threadId: string, cwd: string) => void | Promise<void>;
+  onChatOpened?: () => void;
+  onThreadsChanged?: () => void;
   agentPresenceBroadcaster?: AgentPresenceBroadcaster | null;
-  localApi?: LocalApiDispatch;
+  presenceOwner?: string;
   isExcludedPath: (relPath: string) => boolean;
   isIgnoredPath: (relPosix: string) => boolean;
-  getLoadedDocText?: (docName: string) => string | null;
   getServerUrl?: () => string;
-  getMcpStdioCommand?: () => OkMcpStdioCommand | null | undefined;
+  getMcpHttp?: () => Promise<{
+    readonly url: string;
+    readonly headers: readonly { readonly name: string; readonly value: string }[];
+  } | null>;
+  getMcpStdioCommand?: () => OpenKnowledgeMcpStdioCommand | null | undefined;
+  resolveCloudMcp?: () => Promise<McpServerStdio | null>;
+  threadIdEnv?: boolean;
+  okProjectMcp?: (agentId: string) => boolean;
+  agentCli?: AgentBrainCli;
   probeHarnessManagedMcpEntry?: (
     editorId: EditorId,
     cwd: string,
@@ -471,32 +589,78 @@ export interface AcpThreadManagerOptions {
   runtimeInstall?: {
     root?: string;
     fetchImpl?: typeof fetch;
+    downloadTiming?: EnsureRuntimeOptions['downloadTiming'];
   };
   resolveLoginShellPath?: () => Promise<string | null>;
+  warmAgentLaunches?: boolean;
+  agentCapabilities?: (agentId: string) => AgentCapabilities;
+  openClock?: () => number;
+  onOpenSettled?: (open: SettledOpen) => void;
   projectSkillSourceDir?: string | null;
   terminalAuthAvailable?: boolean;
   log: PinoLogger;
   maxThreads?: number;
+  unclaimedAgentLifetimeMs?: number;
   idleReapMs?: number;
   steerStallMs?: number;
   authenticateTimeoutMs?: number;
+  handshakeTimeoutMs?: number;
+  retryReplyWithinMs?: number;
   unwatchedTurnCancelMs?: number;
   unwatchedTurnKillMs?: number;
   turnStallMs?: number;
-  autoApproveOkTools?: () => boolean;
-  agentBrowserTools?: () => boolean;
-  resolveBrowserNpx?: typeof resolveBrowserNpx;
-  ensureBrowserPackage?: typeof ensureNpmPackageInstalled;
-  browserInstallWaitMs?: number;
+  permissionTimeoutMs?: number;
 }
 
-export interface OkMcpStdioCommand {
+type AcpBrainDocumentWrites =
+  | { readonly localApi?: LocalApiDispatch; readonly writeDocument?: never }
+  | { readonly writeDocument: AcpDocumentWriter; readonly localApi?: never };
+
+type AcpBrainThreadManagerOptions = AcpBrainThreadManagerFields & AcpBrainDocumentWrites;
+
+interface AcpBrainThreadManagerFields {
+  readonly attachmentSources: 'project';
+  readonly docExtensions: DocExtensions;
+  readonly sessionManager?: AgentSessionManager;
+  readonly hostFileAccess?: boolean;
+  readonly resolveEmbed?: (basename: string, sourcePath: string) => string | null;
+  readonly readDocText?: (docName: string) => Promise<string | null>;
+  readonly createMissingDocument?: (
+    docName: string,
+    path: string,
+    writer: AcpPageWriter,
+  ) => Promise<string>;
+}
+
+export interface AcpPageWriter {
+  readonly actor: string;
+  readonly session: string;
+  readonly threadId: string;
+  readonly agentId: string;
+}
+
+interface AcpEmbeddedThreadManagerOptions {
+  readonly attachmentSources: 'embedded';
+  readonly hostFileAccess: false;
+  readonly docExtensions?: never;
+  readonly sessionManager?: never;
+  readonly resolveEmbed?: never;
+  readonly localApi?: never;
+  readonly writeDocument?: never;
+  readonly readDocText?: never;
+  readonly createMissingDocument?: never;
+}
+
+export type AcpThreadManagerOptions = AcpThreadManagerCommonOptions &
+  (AcpBrainThreadManagerOptions | AcpEmbeddedThreadManagerOptions);
+
+export interface OpenKnowledgeMcpStdioCommand {
   command: string;
   args: string[];
   env?: Record<string, string>;
 }
 
-export function buildOkMcpStdioCommand(
+export function buildOpenKnowledgeMcpStdioCommand(
   localOpCliArgs: readonly string[] | undefined,
   port: number,
   deps?: {
@@ -504,7 +668,7 @@ export function buildOkMcpStdioCommand(
     log?: PinoLogger;
     env?: Readonly<Record<string, string | undefined>>;
   },
-): OkMcpStdioCommand {
+): OpenKnowledgeMcpStdioCommand {
   const server = OkCliCommand.resolve({
     host: localOpCliArgs === undefined ? undefined : { cliArgs: localOpCliArgs },
     ...(deps?.env === undefined ? {} : { env: deps.env }),
@@ -518,58 +682,291 @@ export function buildOkMcpStdioCommand(
   if (resolved === null) {
     deps?.log?.warn(
       { command },
-      '[acp-threads] OK MCP stdio command did not resolve on PATH — injecting the bare name, which fails for harnesses that spawn MCP children under a minimal PATH',
+      '[acp-threads] OpenKnowledge MCP stdio command did not resolve on PATH — injecting the bare name, which fails for harnesses that spawn MCP children under a minimal PATH',
     );
     return { command, args, ...channel };
   }
   return { command: resolved, args, ...channel };
 }
 
-export type OkMcpHostedMarker = 'http-header' | 'stdio-entry-env' | 'unknown' | 'none';
+const BRAIN_CLI_DEFAULT_MODES: Readonly<Record<string, string>> = {
+  'codex-acp': CODEX_SANDBOX_MODE,
+};
 
-interface InterpreterProbeFailure {
-  kind: 'unhealthy' | 'incompatible';
-  detail: string;
+export interface AgentCliSandboxAccess {
+  readonly wholeHosts: readonly string[];
+  scopedHosts(threadId: string): Promise<readonly string[]>;
+  threadEnv(threadId: string): Promise<Readonly<Record<string, string>>>;
+}
+
+export type AgentBrainRoute = 'cli' | 'mcp';
+
+export function preferredRoute(t: {
+  agentCli: AgentBrainCli | undefined;
+  agentRef: { source: 'registry' | 'custom'; id: string };
+}): AgentBrainRoute {
+  if (t.agentCli === undefined) return 'mcp';
+  if (!sandboxEscalatingAgent(t.agentRef.id)) return 'cli';
+  return t.agentCli.sandboxAccess !== undefined && t.agentRef.source === 'registry' ? 'cli' : 'mcp';
+}
+
+export interface AgentBrainCli {
+  readonly binDir: string;
+  readonly pin: Readonly<Record<string, string>>;
+  readonly sandboxAccess?: AgentCliSandboxAccess;
+}
+
+function registryAgent(agentRef: { source: 'registry' | 'custom'; id: string }, id: string) {
+  return agentRef.source === 'registry' && agentRef.id === id;
+}
+
+const OWN_MCP_SERVERS = Object.values(DESKTOP_PRODUCTS).flatMap((product) =>
+  [product.mcpServerName, ...product.retiredMcpServerNames].map((serverName) => ({ serverName })),
+);
+
+export async function agentCliSessionMeta(
+  agentRef: { source: 'registry' | 'custom'; id: string },
+  cli: AgentBrainCli | undefined,
+  threadId: string,
+): Promise<{ _meta?: Record<string, unknown> }> {
+  if (cli?.sandboxAccess === undefined || !registryAgent(agentRef, 'claude-acp')) return {};
+  const allowedDomains = await cli.sandboxAccess.scopedHosts(threadId);
+  return {
+    _meta: {
+      claudeCode: {
+        options: {
+          settings: {
+            deniedMcpServers: OWN_MCP_SERVERS,
+            ...(allowedDomains.length === 0
+              ? {}
+              : { sandbox: { network: { allowedDomains: [...allowedDomains] } } }),
+          },
+        },
+      },
+    },
+  };
+}
+
+export function withAgentCliSandboxLaunchEnv(
+  env: Record<string, string>,
+  agentRef: { source: 'registry' | 'custom'; id: string },
+  cli: AgentBrainCli | undefined,
+): Record<string, string> {
+  if (cli?.sandboxAccess === undefined) return env;
+  if (registryAgent(agentRef, 'claude-acp'))
+    return { ...env, [LOOPBACK_VIA_SANDBOX_PROXY_ENV]: LOOPBACK_VIA_SANDBOX_PROXY_MODES.claude };
+  if (registryAgent(agentRef, 'codex-acp'))
+    return {
+      ...withCodexNetworkAccess(env, cli.sandboxAccess.wholeHosts),
+      [LOOPBACK_VIA_SANDBOX_PROXY_ENV]: LOOPBACK_VIA_SANDBOX_PROXY_MODES.codex,
+    };
+  return env;
+}
+
+function desktopChatMcpHeaders(record: {
+  readonly agentRef: { source: 'registry' | 'custom'; id: string };
+  readonly info: { readonly threadId: string };
+}): { name: string; value: string }[] {
+  const agentName = desktopChatAgentName(record.agentRef);
+  return [
+    { name: CONNECTION_TYPE_HEADER, value: 'desktop_acp_mcp' },
+    ...(agentName === null ? [] : [{ name: MCP_SESSION_NAME_HEADER, value: agentName }]),
+    { name: MCP_SESSION_ID_HEADER, value: record.info.threadId },
+  ];
+}
+
+export function threadConnectionEnv(threadId: string): Record<string, string> {
+  const connectionId = validateAgentId(threadId);
+  return connectionId === null ? {} : { [OK_CONNECTION_ID_ENV]: connectionId };
+}
+
+function desktopChatAgentName(agentRef: {
+  source: 'registry' | 'custom';
+  id: string;
+}): string | null {
+  const editorId = agentRef.source === 'registry' ? ACP_AGENT_EDITOR_IDS[agentRef.id] : undefined;
+  return validateAgentId(editorId === 'claude' ? 'claude-code' : (editorId ?? agentRef.id));
+}
+
+function desktopChatEntryEnv(record: {
+  readonly agentRef: { source: 'registry' | 'custom'; id: string };
+  readonly info: { readonly threadId: string };
+}): { name: string; value: string }[] {
+  const agentName = desktopChatAgentName(record.agentRef);
+  return [
+    { name: OK_HOSTED_AGENT_ENV, value: '1' },
+    ...Object.entries(threadConnectionEnv(record.info.threadId)).map(([name, value]) => ({
+      name,
+      value,
+    })),
+    ...(agentName === null ? [] : [{ name: OK_AGENT_NAME_ENV, value: agentName }]),
+  ];
+}
+
+export function agentCliEnvFor(
+  cli: AgentBrainCli,
+  agentRef: { source: 'registry' | 'custom'; id: string },
+  threadId: string,
+): { binDir: string; vars: Record<string, string> } {
+  const agentName = desktopChatAgentName(agentRef);
+  return {
+    binDir: cli.binDir,
+    vars: {
+      ...cli.pin,
+      ...(agentName === null ? {} : { [OK_AGENT_NAME_ENV]: agentName }),
+      ...threadConnectionEnv(threadId),
+    },
+  };
+}
+
+export type OkMcpHostedMarker = 'http-header' | 'stdio-entry-env' | 'unknown' | 'none' | 'withheld';
+
+function agentVersionKey(agent: RegistryAgent): string {
+  return `${agent.id}@${agent.version}`;
 }
 
 export class AcpThreadManager {
   private readonly opts: AcpThreadManagerOptions;
   private readonly threads = new Map<string, ThreadRecord>();
+  readonly submissionScope = crypto.randomUUID();
+  private readonly createSubmissions = new Map<string, CreateSubmission>();
+  private readonly closes = new Map<string, Promise<void>>();
+  private readonly deletes = new Map<string, Promise<unknown>>();
   private readonly reapTimer: ReturnType<typeof setInterval>;
   private readonly maxThreads: number;
   private readonly idleReapMs: number;
   private readonly steerStallMs: number;
   private readonly authenticateTimeoutMs: number;
+  private readonly handshakeTimeoutMs: number;
+  private readonly retryReplyWithinMs: number;
+  private readonly openClock: () => number;
   private readonly unwatchedTurnCancelMs: number;
   private readonly unwatchedTurnKillMs: number;
   private readonly turnStallMs: number;
-  private readonly browserInstallWaitMs: number;
+  private readonly permissionTimeoutMs: number;
   private readonly persistence: ThreadPersistenceStore;
-  private readonly npxCacheClears = new Map<string, number>();
-  private readonly resolveLoginShellPath: () => Promise<string | null>;
-  private readonly healthyInterpreters = new Set<string>();
-  private projectSkillStaging: Promise<string> | null = null;
+  private readonly launches: LaunchPreparation;
+  private readonly agentStart: AgentStart<ThreadRecord, LaunchTicket>;
+  private readonly early: EarlyAgent<ThreadRecord>;
+  private readonly intentsInCheck = new WeakMap<object, AgentIntent>();
+  private readonly openingPlaces = new Set<symbol>();
+  private roomChanged = Promise.withResolvers<void>();
+  private readonly earlyStarts = new WeakMap<ThreadInfo, ThreadEarlyStart>();
   private destroyed = false;
   private initialized = false;
+  private launchWarmup: Promise<void> | null = null;
+  private stopWatchingNewVersions: (() => void) | null = null;
+  private readonly agentsBeingKeptCurrent = new Set<string>();
+  private readonly firstMessages: FirstMessages<ThreadRecord>;
 
   constructor(opts: AcpThreadManagerOptions) {
     this.opts = opts;
-    this.resolveLoginShellPath =
-      opts.resolveLoginShellPath ?? (() => getSharedLoginShellPathProvider(opts.log)());
+    this.launches = new LaunchPreparation(opts);
+    this.agentStart = new AgentStart<ThreadRecord, LaunchTicket>({
+      installs: this.launches.installs,
+      log: opts.log,
+      capabilities: opts.agentCapabilities ?? agentCapabilities,
+      initializeRequest: {
+        protocolVersion: PROTOCOL_VERSION,
+        clientInfo: { name: 'openknowledge', title: 'OpenKnowledge', version: RUNTIME_VERSION },
+        clientCapabilities: {
+          fs: {
+            readTextFile: opts.hostFileAccess !== false,
+            writeTextFile: opts.hostFileAccess !== false,
+          },
+          terminal: true,
+          ...(opts.terminalAuthAvailable === true ? { auth: { terminal: true } } : {}),
+          session: { configOptions: { boolean: {} } },
+        },
+      },
+      chats: {
+        prepareHost: (record, ticket) => this.prepareHost(record, ticket),
+        bindLaunch: (record, launch, access, loginShellPath) =>
+          this.bindLaunch(record, launch, access, loginShellPath),
+        sessionInputs: (record, ticket) => this.startSessionInputs(record, ticket),
+        spawn: (record, launch, terminals, muted) =>
+          this.spawnAgent(record, launch, terminals, muted),
+        transition: (record, trigger) => this.transition(record, trigger),
+        emitInfo: (record) => this.emitInfo(record),
+        requestBinaryConsent: (record, version, archive, budgetMs) =>
+          this.requestBinaryConsent(record, version, archive, budgetMs),
+        provideRuntime: (record, ticket, runtimeKind, reason, budgetMs) =>
+          this.provideConsentedRuntime(record, ticket, runtimeKind, reason, budgetMs),
+        discardFailedLaunch: (record) => this.discardFailedLaunch(record),
+        abandonTimedOutLaunch: (record, ticket) => this.abandonTimedOutLaunch(record, ticket),
+      },
+    });
+    this.early = new EarlyAgent<ThreadRecord>({
+      lifetimeMs: opts.unclaimedAgentLifetimeMs ?? UNCLAIMED_AGENT_LIFETIME_MS,
+      host: {
+        open: (intent, threadId, opened) => this.openThread(intent, { threadId, opened }),
+        discard: (record, reason, placeFreed) => this.discardUnclaimed(record, reason, placeFreed),
+        applySettings: (record, settings) => this.applyHeldSettings(record, settings),
+        live: (record) => !record.closed && !this.destroyed,
+        outdated: (record) => this.launches.outdated(record.info.agent),
+        placeFree: (excludingThreadId) => this.placeFree(excludingThreadId),
+        roomChanged: () => this.wakeRoomWaiters(),
+        log: opts.log,
+      },
+    });
+    this.firstMessages = new FirstMessages<ThreadRecord>({
+      showBeforeReady: (t, message) => {
+        const { content, attachments, shownAs } = message;
+        this.appendEvent(t, {
+          ...userMessageEvent(content, attachments, shownAs),
+          beforeReady: true,
+        });
+        this.flushBroadcast(t);
+        return t.info.lastSeq;
+      },
+      echo: (t, message) => {
+        this.echoUserMessage(t, message.content, message.attachments, message.shownAs);
+        this.flushBroadcast(t);
+        return t.info.lastSeq;
+      },
+      noteSent: (t, message, seq) => {
+        const { content, attachments, shownAs } = message;
+        this.noteUserMessage(t, content, shownAs);
+        t.userMessageDigests.set(
+          seq,
+          userMessageDigest(userMessageEvent(content, attachments, shownAs)),
+        );
+      },
+      dispatch: (t, message) =>
+        this.dispatchPrompt(t, message.content, message.attachments, {
+          echo: false,
+          shownAs: message.shownAs,
+        }),
+      forgetTitleHint: (t) => {
+        t.titleHint = undefined;
+      },
+      showStatus: (t) => {
+        this.appendEvent(t, { kind: 'status', status: t.info.status, ts: Date.now() });
+        this.flushBroadcast(t);
+      },
+      log: opts.log,
+    });
     this.maxThreads = opts.maxThreads ?? MAX_ACP_THREADS;
     this.idleReapMs = opts.idleReapMs ?? DEFAULT_IDLE_REAP_MS;
     this.steerStallMs = opts.steerStallMs ?? DEFAULT_STEER_STALL_MS;
     this.authenticateTimeoutMs = opts.authenticateTimeoutMs ?? DEFAULT_AUTHENTICATE_TIMEOUT_MS;
+    this.handshakeTimeoutMs = opts.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
+    this.retryReplyWithinMs = opts.retryReplyWithinMs ?? DEFAULT_RETRY_REPLY_WITHIN_MS;
+    this.openClock = opts.openClock ?? (() => performance.now());
     this.unwatchedTurnCancelMs = opts.unwatchedTurnCancelMs ?? DEFAULT_UNWATCHED_TURN_CANCEL_MS;
     this.unwatchedTurnKillMs = opts.unwatchedTurnKillMs ?? DEFAULT_UNWATCHED_TURN_KILL_MS;
     this.turnStallMs = opts.turnStallMs ?? DEFAULT_TURN_STALL_MS;
-    this.browserInstallWaitMs = opts.browserInstallWaitMs ?? DEFAULT_BROWSER_INSTALL_WAIT_MS;
+    this.permissionTimeoutMs = opts.permissionTimeoutMs ?? ACP_PERMISSION_TIMEOUT_MS;
     const [primaryDir, legacyDir = null] = acpThreadStoreRoots(opts.globalDir, opts.localDir);
     this.persistence = new ThreadPersistenceStore({
       primaryDir,
       legacyDir,
       cwd: opts.globalDir !== null ? opts.contentDir : null,
+      legacyCwds: opts.legacyCwds,
+      owner: opts.threadOwner,
+      cwdRoots: opts.threadCwdRoots,
       log: opts.log,
+      onSavedLogBroken: (threadId, failure) => this.markSavedLogBroken(threadId, failure),
     });
     this.reapTimer = setInterval(() => this.reapIdleThreads(), REAP_SWEEP_MS);
     this.reapTimer.unref?.();
@@ -578,16 +975,29 @@ export class AcpThreadManager {
   async init(): Promise<void> {
     if (this.initialized) return;
     this.initialized = true;
-    void this.resolveLoginShellPath().catch(() => {});
+    void this.launches.loginShellPath().catch(() => {});
     await this.persistence.init();
     const metas = await this.persistence.scan();
     for (const meta of metas) {
       const threadId = meta.info.threadId;
       if (this.threads.has(threadId)) continue;
-      this.threads.set(threadId, rehydratedRecord(meta));
+      this.threads.set(threadId, rehydratedRecord(meta, this.opts.globalDir));
     }
     if (metas.length > 0) {
       this.opts.log.info({ count: metas.length }, '[acp-threads] rehydrated archived threads');
+    }
+    if (this.opts.warmAgentLaunches === true) {
+      this.queueLaunchWarmup(async () => {
+        const usedAgentIds = registryAgentsByRecentUse(this.threads.values());
+        if (usedAgentIds.length === 0) return;
+        const { agents: catalog } = await this.opts.registry.getCatalog();
+        await this.warmAgentLaunches(
+          usedAgentIds.flatMap((id) => catalog.filter((agent) => agent.id === id)),
+        );
+      });
+      this.stopWatchingNewVersions = this.opts.registry.onNewVersions((agents) =>
+        this.keepAgentsCurrent(agents),
+      );
     }
   }
 
@@ -595,12 +1005,52 @@ export class AcpThreadManager {
     return [...this.threads.values()].map((t) => ({ ...t.info }));
   }
 
-  private liveThreadCount(): number {
-    let count = 0;
+  private liveThreadCount(earlyThreadId?: string): number {
+    let count = this.openingPlaces.size + this.early.placesHeld(earlyThreadId);
     for (const t of this.threads.values()) {
       if (t.info.archived !== true) count += 1;
     }
     return count;
+  }
+
+  private placeFree(earlyThreadId?: string): boolean {
+    return this.liveThreadCount(earlyThreadId) < this.maxThreads;
+  }
+
+  private roomFor(earlyThreadId: string | undefined): boolean {
+    return (
+      !this.destroyed &&
+      !this.early.stoppedBeforeOpen(earlyThreadId) &&
+      this.placeFree(earlyThreadId)
+    );
+  }
+
+  private wakeRoomWaiters(): void {
+    this.roomChanged.resolve();
+    this.roomChanged = Promise.withResolvers<void>();
+  }
+
+  private async takePlace(earlyThreadId?: string): Promise<() => void> {
+    if (earlyThreadId === undefined && !this.placeFree()) this.early.yieldPlace();
+    for (
+      let stops = this.early.stopsInFlight();
+      stops !== null &&
+      !this.placeFree(earlyThreadId) &&
+      !this.destroyed &&
+      !this.early.stoppedBeforeOpen(earlyThreadId);
+      stops = this.early.stopsInFlight()
+    ) {
+      await Promise.race([stops, this.roomChanged.promise]);
+    }
+    if (!this.roomFor(earlyThreadId)) {
+      throw new ThreadOpError('capacity', `maximum of ${this.maxThreads} concurrent agent threads`);
+    }
+    if (earlyThreadId !== undefined) return () => {};
+    const place = Symbol('opening chat');
+    this.openingPlaces.add(place);
+    return () => {
+      if (this.openingPlaces.delete(place)) this.wakeRoomWaiters();
+    };
   }
 
   getInfo(threadId: string): ThreadInfo | undefined {
@@ -636,7 +1086,7 @@ export class AcpThreadManager {
     }
     t.subscribers.add(sink);
     t.unwatchedSince = null;
-    t.unwatchedCancelSent = false;
+    this.stepTurn(t, { kind: 'watched' });
     return { ...t.info };
   }
 
@@ -647,8 +1097,12 @@ export class AcpThreadManager {
         const resolved = await this.persistence.resolveEventLog(t.info.threadId);
         t.baseSeq = resolved.count;
         t.midTurnOnDisk = resolved.midTurn;
+        for (const [seq, digest] of resolved.userMessageDigests) {
+          t.userMessageDigests.set(seq, digest);
+        }
         t.info.lastSeq = resolved.count - 1;
         t.logResolved = true;
+        if (resolved.firstMessageUnsettled) this.firstMessages.settleAfterHostRestart(t);
       } catch (err) {
         t.logResolution = null;
         this.opts.log.error(
@@ -670,182 +1124,383 @@ export class AcpThreadManager {
     }
   }
 
-  async createThread(params: {
-    agent: { source: 'registry' | 'custom'; id: string };
-    prompt?: string;
-    attachments?: readonly AttachmentPart[];
-    docName?: string;
-    titleHint?: string;
-    settings?: {
-      config?: Record<string, string | boolean>;
-      modeId?: string;
-      contextWindow?: number;
-    };
-  }): Promise<ThreadInfo> {
-    if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
-    if (this.liveThreadCount() >= this.maxThreads) {
-      throw new ThreadOpError('capacity', `maximum of ${this.maxThreads} concurrent agent threads`);
-    }
-
-    const { info: agentInfo, custom } = await this.resolveAgentInfo(params.agent);
-
-    // STOP: this await must stay ABOVE the capacity re-check below. The check
-    await observeReadiness({
-      site: 'acp-thread',
-      agentId: custom === null ? (agentIdForAcpAgent(agentInfo.id) ?? agentInfo.id) : agentInfo.id,
-      mode: 'acp',
-      log: this.opts.log,
-      snapshot: this.opts.hostSnapshot,
-    });
-
-    if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
-    if (this.liveThreadCount() >= this.maxThreads) {
-      throw new ThreadOpError('capacity', `maximum of ${this.maxThreads} concurrent agent threads`);
-    }
-    const threadId = crypto.randomUUID();
-    const now = Date.now();
-    const record: ThreadRecord = {
-      info: {
-        threadId,
-        agent: agentInfo,
-        title: agentInfo.name,
-        status: 'spawning',
-        createdAt: now,
-        lastActivityAt: now,
-        promptCapabilities: null,
-        modes: null,
-        configOptions: null,
-        availableCommands: null,
-        lastSeq: -1,
-        archived: false,
-        resumable: false,
-      },
-      docName: params.docName,
-      agentRef: { source: params.agent.source, id: params.agent.id },
-      launchSettings: params.settings,
-      cwd: this.opts.contentDir,
-      child: null,
-      conn: null,
-      lastInit: null,
-      terminalAuthBase: null,
-      sessionId: null,
-      sessionBeforeRestart: null,
-      agentSessionId: `acp-${threadId}`,
-      events: [],
-      baseSeq: 0,
-      logResolved: true,
-      logResolution: null,
-      midTurnOnDisk: false,
-      resumeInFlight: false,
-      authInFlight: false,
-      launchTicket: null,
-      suppressUpdates: false,
-      lastSuppressedAt: 0,
-      subscribers: new Set(),
-      pendingPermissions: new Map(),
-      reportedToolCalls: new Map(),
-      toolCallReportWaiters: new Map(),
-      browserInjected: false,
-      browserNotice: null,
-      pendingRuntimeConsent: new Map(),
-      pendingBinaryConsent: new Map(),
-      pendingPiBridgeConsent: new Map(),
-      piBridgeDeclined: false,
-      lastPiBridgeStatus: null,
-      stderrTail: [],
-      drainStderr: null,
-      authStderr: null,
-      terminals: null,
-      turnActive: false,
-      cancelRequested: false,
-      steerStallTimer: null,
-      stallTimer: null,
-      turnStartedAt: null,
-      agentActivityAt: now,
-      unwatchedSince: now,
-      unwatchedCancelSent: false,
-      pendingBroadcast: [],
-      pendingBroadcastFromSeq: 0,
-      flushTimer: null,
-      closed: false,
-      hadUserMessage: false,
-      titleHint: params.titleHint,
-      envNotePending: false,
-      projectSkill: null,
-      chatGrants: new Set(),
-    };
-    this.threads.set(threadId, record);
-    const hasContent =
-      (params.prompt !== undefined && params.prompt !== '') ||
-      (params.attachments !== undefined && params.attachments.length > 0);
-    const ticket = beginLaunch(
-      record,
-      hasContent ? { content: params.prompt ?? '', attachments: params.attachments } : null,
+  async createThread(params: CreateThreadParams, owner?: object): Promise<ThreadInfo> {
+    const { submissionId } = params;
+    if (submissionId === undefined) return this.startNewThread(params, owner);
+    const known = this.rememberedSubmission(submissionId);
+    if (known === undefined) return this.startSubmission(submissionId, params, owner);
+    const threadId = 'threadId' in known ? known.threadId : (await known.starting).threadId;
+    const deleteAtArrival = this.deletes.get(threadId);
+    await Promise.allSettled([this.closes.get(threadId)]);
+    const existing = this.threads.get(threadId);
+    if (existing !== undefined) return { ...existing.info };
+    await deleteAtArrival;
+    throw new ThreadOpError(
+      'unknown-thread',
+      'the chat this create made is gone: it was closed with no message, or deleted',
     );
-    this.emitStatus(record, 'spawning');
+  }
 
-    void this.startThread(record, ticket, params, custom).catch((err) => {
-      this.opts.log.error({ err, threadId }, '[acp-threads] thread start failed');
-      if (isCurrentLaunch(record, ticket)) {
-        this.emitStatus(record, 'error', err instanceof Error ? err.message : String(err));
+  private async startSubmission(
+    submissionId: string,
+    params: CreateThreadParams,
+    owner: object | undefined,
+  ): Promise<ThreadInfo> {
+    const starting = this.startNewThread(params, owner);
+    this.createSubmissions.set(submissionId, { starting });
+    try {
+      const info = await starting;
+      this.createSubmissions.set(submissionId, {
+        threadId: info.threadId,
+        answeredAt: performance.now(),
+      });
+      return info;
+    } catch (err) {
+      this.createSubmissions.delete(submissionId);
+      throw err;
+    }
+  }
+
+  private rememberedSubmission(submissionId: string): CreateSubmission | undefined {
+    const known = this.createSubmissions.get(submissionId);
+    if (known === undefined || !submissionExpired(known)) return known;
+    this.createSubmissions.delete(submissionId);
+    return undefined;
+  }
+
+  private forgetExpiredSubmissions(): void {
+    for (const [id, submission] of this.createSubmissions) {
+      if (submissionExpired(submission)) this.createSubmissions.delete(id);
+    }
+  }
+
+  startOnIntent(intent: AgentIntent, owner: object): void {
+    this.intentsInCheck.delete(owner);
+    if (this.destroyed || isPiBridgeAgent(intent.agent)) return;
+    this.keepIntentAgentCurrent(intent.agent);
+    const earlyStart = this.launches.earlyStart(intent.agent);
+    if (typeof earlyStart === 'boolean') {
+      if (earlyStart) this.early.offer(intent, owner);
+      return;
+    }
+    this.intentsInCheck.set(owner, intent);
+    void earlyStart.then(
+      (allowed) => {
+        if (this.intentsInCheck.get(owner) !== intent) return;
+        this.intentsInCheck.delete(owner);
+        if (allowed && !this.destroyed) this.early.offer(intent, owner);
+      },
+      (err: unknown) => {
+        if (this.intentsInCheck.get(owner) === intent) this.intentsInCheck.delete(owner);
+        this.opts.log.warn(
+          { err, agentId: intent.agent.id },
+          '[acp-threads] could not read the agent install for an early start',
+        );
+      },
+    );
+  }
+
+  withdrawIntent(owner: object, reason: 'withdrawn' | 'owner-gone'): void {
+    this.intentsInCheck.delete(owner);
+    this.early.withdraw(owner, reason);
+  }
+
+  earlyStartOf(created: ThreadInfo): ThreadEarlyStart | undefined {
+    return this.earlyStarts.get(created);
+  }
+
+  private async startNewThread(
+    params: CreateThreadParams,
+    owner: object | undefined,
+  ): Promise<ThreadInfo> {
+    const receivedAt = this.openClock();
+    if (owner !== undefined) this.intentsInCheck.delete(owner);
+    const claim = this.destroyed ? null : await this.early.claim(params, owner);
+    if (claim?.kind === 'claimed' && claim.adopt()) {
+      const claimed = this.adoptUnclaimed(claim.record, params, receivedAt);
+      this.earlyStarts.set(claimed, 'claimed');
+      return claimed;
+    }
+    const miss = claim?.kind === 'claimed' ? FAILED_EARLY_START : claim?.miss;
+    const opened = { ...(await this.openThread(params, undefined, miss)).info };
+    if (miss !== undefined) this.earlyStarts.set(opened, 'missed');
+    return opened;
+  }
+
+  private async applyHeldSettings(
+    record: ThreadRecord,
+    wanted: ResolvedNewChatSettings,
+  ): Promise<void> {
+    if (record.info.status === 'ready' && record.agent !== null) {
+      await this.applyNewChatSettings(record, record.agent, wanted);
+    } else {
+      record.newChatSettings = wanted;
+    }
+  }
+
+  private adoptUnclaimed(
+    record: ThreadRecord,
+    params: CreateThreadParams,
+    receivedAt: number,
+  ): ThreadInfo {
+    const { threadId } = record.info;
+    const ticket = record.launchTicket;
+    const now = Date.now();
+    const heldForMs = now - record.info.createdAt;
+    const claimedWhile = record.info.status;
+    this.flushBroadcast(record);
+    record.unclaimed = false;
+    if (ticket !== null) {
+      ticket.openTimeline.noteClaim({
+        receivedAt,
+        clickLead: params.clickLead,
+        claimedWhile,
+        heldForMs,
+      });
+      if (ticket.settledLog !== null) {
+        this.logOpenTimeline(record, ticket, ticket.settledLog.launchKind);
       }
-    });
-
+    }
+    record.info.createdAt = now;
+    record.info.lastActivityAt = now;
+    record.unwatchedSince = now;
+    if (params.commentThreadId !== undefined) record.info.commentThreadId = params.commentThreadId;
+    record.docName = params.docName;
+    record.titleHint = params.titleHint;
+    this.threads.set(threadId, record);
+    this.opts.onChatOpened?.();
+    this.persistence.appendEvents(threadId, record.events);
+    this.emitInfo(record);
+    this.opts.log.info(
+      { threadId, agentId: record.info.agent.id, claimedWhile, heldForMs },
+      '[acp-threads] unclaimed agent claimed',
+    );
+    this.firstMessages.showAtLaunch(record, launchFirstMessage(params));
+    if (record.info.status === 'ready') this.firstMessages.send(record);
     return { ...record.info };
   }
 
-  private async resolveAgentInfo(agent: {
-    source: 'registry' | 'custom';
-    id: string;
-  }): Promise<{ info: ThreadAgentInfo; custom: CustomAgentEntry | null }> {
-    if (agent.source === 'custom') {
-      const custom = (await loadCustomAgents(this.opts.localDir, this.opts.log)).find(
-        (c) => c.id === agent.id,
-      );
-      if (custom === undefined) {
-        throw new ThreadOpError('unknown-agent', `no custom agent '${agent.id}'`);
-      }
-      return { info: { id: custom.id, name: custom.name, source: 'custom' }, custom };
-    }
-    let manifest: Awaited<ReturnType<AcpRegistry['getAgent']>>;
-    try {
-      manifest = await this.opts.registry.getAgent(agent.id);
-    } catch (err) {
-      throw new ThreadOpError(
-        'install-failed',
-        `agent registry unavailable: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    if (manifest === undefined) {
-      throw new ThreadOpError('unknown-agent', `agent '${agent.id}' is not in the registry`);
-    }
-    return {
-      info: {
-        id: manifest.id,
-        name: manifest.name,
-        iconUrl: manifest.icon,
-        source: 'registry',
-        version: manifest.version,
-      },
-      custom: null,
-    };
+  private giveUpEarlyStart(record: ThreadRecord, endedBy: ThreadStatus): void {
+    const { threadId } = record.info;
+    if (!this.early.giveUp(threadId, record)) return;
+    this.opts.log.info(
+      { threadId, agentId: record.info.agent.id, endedBy },
+      '[acp-threads] early agent start gave up',
+    );
   }
 
-  private async stageProjectSkillFor(record: ThreadRecord): Promise<StagedProjectSkill | null> {
-    const source = this.opts.projectSkillSourceDir;
-    if (source === null) return null;
+  private async discardUnclaimed(
+    record: ThreadRecord,
+    reason: UnclaimedStopReason,
+    placeFreed: () => void,
+  ): Promise<void> {
+    if (!record.unclaimed || record.closed) return;
+    const { threadId } = record.info;
+    record.closed = true;
+    record.launchTicket = null;
+    if (record.flushTimer !== null) {
+      clearTimeout(record.flushTimer);
+      record.flushTimer = null;
+    }
+    await this.stopAgentProcess(
+      record,
+      '[acp-threads] terminal cleanup on unclaimed agent stop failed',
+      reason === 'shutdown' ? DESTROY_KILL_GRACE_MS : KILL_GRACE_MS,
+    );
+    placeFreed();
+    await this.opts.onSessionEnd?.(threadId, record.cwd);
+    this.opts.log.info(
+      { threadId, agentId: record.info.agent.id, reason },
+      '[acp-threads] unclaimed agent stopped',
+    );
+  }
+
+  private async openThread(
+    params: CreateThreadParams,
+    early?: { readonly threadId: string; readonly opened: (record: ThreadRecord) => void },
+    earlyStartMiss?: EarlyStartMiss,
+  ): Promise<ThreadRecord> {
+    const unclaimed = early !== undefined;
+    const unclaimedThreadId = early?.threadId;
+    if (
+      params.attachmentDraftId !== undefined &&
+      !isChatAttachmentDraftId(params.attachmentDraftId)
+    ) {
+      throw new ThreadOpError('bad-frame', 'invalid attachment draft identity');
+    }
+    if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
+    const releasePlace = await this.takePlace(unclaimedThreadId);
+    try {
+      const threadId = unclaimedThreadId ?? crypto.randomUUID();
+      if (!unclaimed) this.opts.onChatOpened?.();
+      const openTimeline = new OpenTimeline(this.openClock, params.clickLead);
+      if (earlyStartMiss !== undefined) openTimeline.noteEarlyStartMiss(earlyStartMiss);
+      const prepared = this.launches.prepare(params.agent);
+      const cloudMcpCheck = prepared.cloudMcp(openTimeline);
+      const [lookedUp, workspace] = await Promise.allSettled([
+        openTimeline.time('registry', () => prepared.agent()),
+        openTimeline.time('workspace', async () =>
+          this.opts.onThreadCreate?.(params.agent, threadId),
+        ),
+      ]);
+      const cwd =
+        workspace.status === 'fulfilled' ? (workspace.value ?? this.opts.contentDir) : null;
+      if (
+        lookedUp.status === 'rejected' ||
+        cwd === null ||
+        this.destroyed ||
+        this.early.stoppedBeforeOpen(unclaimedThreadId)
+      ) {
+        releasePlace();
+        if (cwd !== null) await this.opts.onSessionEnd?.(threadId, cwd);
+        if (lookedUp.status === 'rejected') {
+          if (workspace.status === 'rejected') {
+            this.opts.log.warn(
+              { err: workspace.reason, threadId },
+              '[acp-threads] thread workspace failed beside a failed registry read',
+            );
+          }
+          throw lookedUp.reason;
+        }
+        if (workspace.status === 'rejected') throw workspace.reason;
+        throw new ThreadOpError('capacity', 'server is shutting down or the early start stopped');
+      }
+      const { info: agentInfo, custom } = lookedUp.value;
+      if (this.opts.onThreadCreate !== undefined) {
+        this.opts.log.info(
+          { threadId, agentId: agentInfo.id, msPreparing: openTimeline.read().steps.workspace },
+          '[acp-threads] thread workspace prepared',
+        );
+      }
+      const now = Date.now();
+      const record: ThreadRecord = {
+        unclaimed,
+        info: {
+          threadId,
+          ...(params.attachmentDraftId === undefined
+            ? {}
+            : { attachmentDraftId: params.attachmentDraftId }),
+          agent: agentInfo,
+          title: agentInfo.name,
+          status: 'spawning',
+          createdAt: now,
+          lastActivityAt: now,
+          promptCapabilities: null,
+          modes: null,
+          configOptions: null,
+          availableCommands: null,
+          lastSeq: -1,
+          archived: false,
+          resumable: false,
+          ...(params.commentThreadId !== undefined
+            ? { commentThreadId: params.commentThreadId }
+            : {}),
+        },
+        docName: params.docName,
+        agentRef: { source: params.agent.source, id: params.agent.id },
+        attachmentDraftId: params.attachmentDraftId,
+        cwd,
+        agent: null,
+        terminalAuthBase: null,
+        sessionId: null,
+        sessionBeforeRestart: null,
+        agentSessionId: threadAgentSessionId(threadId),
+        events: [],
+        baseSeq: 0,
+        userMessageDigests: new Map(),
+        logResolved: true,
+        logResolution: null,
+        archivedPicks: Promise.resolve(),
+        agentStopping: Promise.resolve(),
+        midTurnOnDisk: false,
+        restart: 'idle',
+        cwdBeforeResume: null,
+        settingsBeforeResume: null,
+        authInFlight: false,
+        launchTicket: null,
+        suppressUpdates: false,
+        lastSuppressedAt: 0,
+        subscribers: new Set(),
+        pendingPermissions: new Map(),
+        reportedToolCalls: new Map(),
+        toolCallReportWaiters: new Map(),
+        pendingRuntimeConsent: new Map(),
+        pendingBinaryConsent: new Map(),
+        pendingPiBridgeConsent: new Map(),
+        piBridgeDeclined: false,
+        lastPiBridgeStatus: null,
+        stderrTail: [],
+        drainStderr: null,
+        authStderr: null,
+        turn: THREAD_TURN_IDLE,
+        turnSince: now,
+        steerStallTimer: null,
+        stallTimer: null,
+        agentActivityAt: now,
+        unwatchedSince: now,
+        pendingBroadcast: [],
+        pendingBroadcastFromSeq: 0,
+        flushTimer: null,
+        closed: false,
+        statusSince: now,
+        hadUserMessage: false,
+        untitledTitle: agentInfo.name,
+        titleHint: params.titleHint,
+        newChatSettings: params.newChatSettings,
+        envNotePending: false,
+        envFingerprint: null,
+        routeFailures: [],
+        openKnowledgeToolCalls: new Set(),
+        projectSkill: null,
+        cloudMcp: null,
+        agentCli: undefined,
+      };
+      if (early === undefined) this.threads.set(threadId, record);
+      else early.opened(record);
+      const ticket = beginLaunch(record, 'new', openTimeline, prepared, cloudMcpCheck);
+      this.transition(record, 'launch');
+      void openTimeline.time('readiness', () =>
+        observeReadiness({
+          site: 'acp-thread',
+          agentId:
+            custom === null ? (agentIdForAcpAgent(agentInfo.id) ?? agentInfo.id) : agentInfo.id,
+          mode: 'acp',
+          log: this.opts.log,
+          snapshot: this.opts.hostSnapshot,
+        }),
+      );
+
+      this.firstMessages.showAtLaunch(record, launchFirstMessage(params));
+      void this.startThread(record, ticket)
+        .catch((err) => {
+          this.opts.log.error({ err, threadId }, '[acp-threads] thread start failed');
+          if (isCurrentLaunch(record, ticket)) {
+            this.transition(
+              record,
+              'launch-failed',
+              err instanceof Error ? err.message : String(err),
+            );
+          }
+        })
+        .then(() => {
+          if (record.unclaimed && record.info.status !== 'ready') {
+            this.giveUpEarlyStart(record, record.info.status);
+          }
+        });
+
+      return record;
+    } finally {
+      releasePlace();
+    }
+  }
+
+  private async stageProjectSkillFor(record: ThreadRecord): Promise<StagedBrainSkill | null> {
+    const staging = this.launches.stageProjectSkill();
+    if (staging === null) return null;
     const logContext = { threadId: record.info.threadId, agentId: record.info.agent.id };
     let dir: string;
     try {
-      this.projectSkillStaging ??= stageProjectSkill({
-        localDir: this.opts.localDir,
-        sourceDir: source ?? resolveBundledSkillDir('project', { checkDesktop: false }),
-        log: this.opts.log,
-        logContext: { localDir: this.opts.localDir },
-      }).finally(() => {
-        this.projectSkillStaging = null;
-      });
-      dir = await this.projectSkillStaging;
+      dir = await staging;
     } catch (err) {
       this.opts.log.warn({ err, ...logContext }, '[acp-threads] skill staging failed');
       return null;
@@ -856,7 +1511,7 @@ export class AcpThreadManager {
         '[acp-threads] skill staged above agent cwd',
       );
     }
-    const skillPath = join(dir, PROJECT_SKILL_ENTRY);
+    const skillPath = join(dir, BRAIN_SKILL_ENTRY);
     if (!deliversSkillInline(record.agentRef)) return { skillPath, inlineText: null };
     try {
       return { skillPath, inlineText: await readFile(skillPath, 'utf8') };
@@ -869,468 +1524,283 @@ export class AcpThreadManager {
     }
   }
 
-  private async connectAgent(
+  private prepareHost(record: ThreadRecord, ticket: LaunchTicket): HostPreparation {
+    const { openTimeline } = ticket;
+    const projectSkill = openTimeline.time('projectSkill', () => this.stageProjectSkillFor(record));
+    const contextWindow = this.lookUpLargestContextWindow(record, ticket);
+    contextWindow?.catch(() => {});
+    let spawnInputs: ReturnType<HostPreparation['forSpawn']> | undefined;
+    return {
+      projectSkill,
+      forSpawn: () => {
+        spawnInputs ??= Promise.all([
+          openTimeline.time('loginShellPath', () =>
+            this.launches.loginShellPath().catch(() => null),
+          ),
+          this.prepareProjectAccess(record, ticket),
+          contextWindow,
+        ]);
+        return spawnInputs;
+      },
+    };
+  }
+
+  private lookUpLargestContextWindow(
     record: ThreadRecord,
     ticket: LaunchTicket,
-    custom: CustomAgentEntry | null,
-    acquisition: AcquisitionPolicy = 'reuse',
-    consentBudgetMs: number,
-    npxLaunchRecovery: NpxLaunchRecovery = 'available',
-  ): Promise<{ conn: ClientConnection; init: InitializeResponse; launch: ResolvedLaunch } | null> {
-    let launch: ResolvedLaunch | null;
-    if (custom !== null) {
-      launch = await this.ensureLaunchable(
-        record,
-        ticket,
-        resolveCustomLaunch(custom),
-        consentBudgetMs,
+  ): Promise<number | null> | null {
+    const { modelCatalog, contextWindowLaunchEnv } = (
+      this.opts.agentCapabilities ?? agentCapabilities
+    )(record.agentRef.id);
+    if (
+      record.newChatSettings?.contextWindow === undefined ||
+      record.info.contextWindow !== undefined ||
+      modelCatalog === undefined ||
+      contextWindowLaunchEnv === undefined
+    )
+      return null;
+    return ticket.openTimeline
+      .time('modelCatalog', () => modelCatalog({ log: this.opts.log }))
+      .then(largestContextWindow);
+  }
+
+  private startSessionInputs(record: ThreadRecord, ticket: LaunchTicket): SessionInputs {
+    const { openTimeline } = ticket;
+    const harnessMcp =
+      this.okMcpRoute(record) === 'injected'
+        ? openTimeline.time('harnessMcpProbe', () => this.harnessAlreadyHasOkMcp(record))
+        : null;
+    const meta = openTimeline.time('sessionMeta', () =>
+      agentCliSessionMeta(record.agentRef, record.agentCli, record.info.threadId),
+    );
+    meta.catch(() => {});
+    return { harnessMcp, meta };
+  }
+
+  private async prepareProjectAccess(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+  ): Promise<BrainAccess | null> {
+    const check = ticket.cloudMcpCheck;
+    const checked =
+      check === null ? null : await ticket.openTimeline.time('cloudMcpWait', () => check);
+    if (checked?.kind === 'failed')
+      this.opts.log.warn(
+        { err: checked.err, threadId: record.info.threadId, openKind: ticket.openKind },
+        '[acp-threads] Cloud MCP compatibility check failed',
       );
-    } else {
-      const manifest = await this.opts.registry.getAgent(record.agentRef.id);
-      if (manifest === undefined) throw new ThreadOpError('unknown-agent', 'agent vanished');
-      try {
-        launch = await resolveRegistryLaunch(
-          manifest,
-          registryPlatformKey(),
-          this.opts.log,
-          undefined,
-          (candidate) => this.ensureLaunchable(record, ticket, candidate, consentBudgetMs),
-          {
-            reacquire: acquisition === 'reacquire',
-            install: true,
-            confirmUnverifiedBinary: async (target) => {
-              if (!isCurrentLaunch(record, ticket)) return false;
-              const decision = await this.requestBinaryConsent(
-                record,
-                manifest.version,
-                target.archive,
-                consentBudgetMs,
-              );
-              return decision === 'granted' && isCurrentLaunch(record, ticket);
-            },
-            onAcquiring: () => {
-              if (isCurrentLaunch(record, ticket)) this.emitStatus(record, 'installing');
-            },
-            onResolved: ({ acquired, outcome, source, elapsedMs }) =>
-              this.opts.log.info(
-                {
-                  threadId: record.info.threadId,
-                  agentId: record.info.agent.id,
-                  package: acquired,
-                  outcome,
-                  source,
-                  elapsedMs,
-                },
-                '[acp-threads] agent package acquired',
-              ),
-          },
-        );
-      } catch (err) {
-        if (
-          err instanceof AgentLaunchError &&
-          err.npxCacheEntry !== undefined &&
-          npxLaunchRecovery === 'available' &&
-          (await this.clearStaleNpxCacheEntry(record, ticket, err.npxCacheEntry))
-        ) {
-          return this.connectAgent(record, ticket, custom, 'reacquire', consentBudgetMs, 'spent');
-        }
-        throw err;
-      }
-    }
-    if (launch === null || !isCurrentLaunch(record, ticket)) return null;
+    if (!isCurrentLaunch(record, ticket) || record.closed) return null;
+    const cloudMcp = checked?.kind === 'answered' ? checked.server : record.cloudMcp;
+    const agentCli = cloudMcp === null ? this.opts.agentCli : undefined;
+    const sandboxEnv = await ticket.openTimeline.time(
+      'sandboxEnv',
+      async () =>
+        (await agentCli?.sandboxAccess?.threadEnv(record.info.threadId).catch((err: unknown) => {
+          this.opts.log.warn(
+            { err, threadId: record.info.threadId },
+            '[acp-threads] project CLI sandbox access unavailable',
+          );
+          return undefined;
+        })) ?? {},
+    );
+    return { cloudMcp, agentCli, sandboxEnv };
+  }
 
-    const loginShellPath = await this.resolveLoginShellPath().catch(() => null);
-    if (!isCurrentLaunch(record, ticket)) return null;
+  private connectAgent(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    consentBudgetMs: number,
+    acquisition: AcquisitionPolicy = 'reuse',
+    repairedLaunch?: ResolvedLaunch,
+  ): Promise<StartedAgent | null> {
+    return this.agentStart.start(record, ticket, {
+      consentBudgetMs,
+      acquisition,
+      repairedLaunch,
+      initializeDeadline: this.handshakeDeadline(ticket),
+      recheckInterpreter: ticket.openKind === 'retry',
+    });
+  }
 
-    const projectSkill = await this.stageProjectSkillFor(record);
-    if (!isCurrentLaunch(record, ticket)) return null;
-    record.projectSkill = projectSkill;
-
+  private bindLaunch(
+    record: ThreadRecord,
+    launch: ResolvedLaunch,
+    brainAccess: BrainAccess,
+    loginShellPath: string | null,
+  ): BoundLaunch {
+    record.cloudMcp = brainAccess.cloudMcp;
+    record.agentCli = brainAccess.agentCli;
+    const { sandboxEnv } = brainAccess;
+    const baseCli =
+      record.agentCli === undefined
+        ? null
+        : agentCliEnvFor(record.agentCli, record.agentRef, record.info.threadId);
+    const cli = baseCli && { ...baseCli, vars: { ...baseCli.vars, ...sandboxEnv } };
     const terminals = new AcpTerminalSet({
       defaultCwd: record.cwd,
       emit: (event) => this.appendEvent(record, event),
       log: this.opts.log,
       loginShellPath,
+      cli,
     });
+    let env =
+      cli !== null
+        ? withAgentCliSandboxLaunchEnv(
+            withAgentCliEnv(launch.env, cli),
+            record.agentRef,
+            record.agentCli,
+          )
+        : { ...launch.env, ...threadConnectionEnv(record.info.threadId) };
+    if (this.opts.threadIdEnv === true) env = { ...env, [OK_THREAD_ID_ENV]: record.info.threadId };
+    return { launch: { ...launch, env }, terminals };
+  }
 
-    record.terminalAuthBase = terminalAuthBaseFor(launch);
-    record.agentLaunchPath = envPath(launch.env);
-    record.agentNpmCache = npmCacheOf(launch.env);
-    launch = applyLaunchContextWindow(
-      launch,
-      record.agentRef.id,
-      record.launchSettings?.contextWindow ?? null,
-    );
-
-    this.emitStatus(record, 'spawning');
-    const child = launch.kind === 'npx' ? spawnAcpAgent(launch) : spawnAcpAgent(launch, record.cwd);
-    record.child = child;
-    record.terminals = terminals;
-    const processClosed = new Promise<void>((resolveClosed) =>
-      child.once('close', () => resolveClosed()),
-    );
-    let stderrDrained: Promise<void> | undefined;
-    const drainStderr = (): Promise<void> => {
-      if (
-        child.exitCode === null &&
-        child.signalCode === null &&
-        child.stdout?.readableEnded !== true &&
-        child.stdout?.destroyed !== true
-      ) {
-        return Promise.resolve();
-      }
-      stderrDrained ??= new Promise<void>((resolveDrain) => {
-        const timer = setTimeout(resolveDrain, 1_000);
-        timer.unref();
-        void processClosed.then(() => {
-          clearTimeout(timer);
-          resolveDrain();
-        });
-      });
-      return stderrDrained;
-    };
-    record.drainStderr = drainStderr;
-    let startupStderr = '';
-    let rawStartupStderr = '';
-    let capturingStartup = true;
-    const diagnosticCapture = createDiagnosticStderrCapture(
-      (line) => {
-        if (capturingStartup)
-          startupStderr = `${startupStderr}${line}\n`.slice(-ACQUISITION_DETAIL_MAX_CHARS);
+  private spawnAgent(
+    record: ThreadRecord,
+    launch: ResolvedLaunch,
+    terminals: AcpTerminalSet,
+    muted: () => boolean,
+  ): AgentSession {
+    const agent: AgentSession = spawnAgentSession(launch, record.cwd, terminals, {
+      diagnosticLine: (line) => {
         if (line.trim() === '') return;
         record.stderrTail.push(line.slice(0, 500));
         if (record.stderrTail.length > STDERR_TAIL_LINES) record.stderrTail.shift();
       },
-      (rawLine) => {
-        if (capturingStartup)
-          rawStartupStderr = `${rawStartupStderr}${rawLine}\n`.slice(-ACQUISITION_DETAIL_MAX_CHARS);
-      },
-    );
-    const launchKind = launch.kind;
-    let launchSuperseded = false;
-    const npxLaunchRecoveryPending = (): boolean =>
-      launchKind === 'npx' &&
-      capturingStartup &&
-      npxLaunchRecovery === 'available' &&
-      (staleNpxCacheEntry(rawStartupStderr) !== null || npxInstallRefused(rawStartupStderr));
-    const launchStatusMuted = (): boolean =>
-      launchSuperseded || npxLaunchRecoveryPending() || !isCurrentLaunch(record, ticket);
-
-    child.stderr?.setEncoding('utf8');
-    child.stderr?.on('data', diagnosticCapture.write);
-    child.stderr?.on('end', diagnosticCapture.end);
-    child.stderr?.on('data', (chunk: string) => {
-      for (const line of chunk.split('\n')) {
-        if (line.trim() === '') continue;
-        if (record.authStderr !== null) {
-          record.authStderr.push(line.slice(0, 500));
-          if (record.authStderr.length > SIGN_IN_OUTPUT_LINES) record.authStderr.shift();
-          record.info.signInOutput = [...record.authStderr];
-          this.broadcastInfo(record);
-        }
-      }
-    });
-    child.on('error', (err) => {
-      if (launchStatusMuted()) return;
-      this.emitStatus(record, 'error', `agent failed to start: ${err.message}`, {
-        reason: 'connect',
-        agentMessage: err.message,
-      });
-    });
-    child.on('exit', (code, signal) => {
-      if (record.child !== child) return;
-      const reportsCrash = CRASH_REPORT_STATUSES.has(record.info.status);
-      record.child = null;
-      this.failPendingPermissions(record);
-      this.failPendingConsents(record);
-      terminals.disposeAll().catch((err: unknown) => {
-        this.opts.log.warn(
-          { err, threadId: record.info.threadId },
-          '[acp-threads] terminal cleanup on agent exit failed',
-        );
-      });
-      void stderrTailDetail(record)
-        .then((tail) => {
-          if (record.terminals !== terminals) return;
-          if (isThreadClosed(record)) return;
-          if (launchStatusMuted()) return;
-          if (record.info.status === 'error') {
-            this.failPendingPermissions(record);
-            return;
+      stderrChunk: (chunk) => {
+        for (const line of chunk.split('\n')) {
+          if (line.trim() === '') continue;
+          if (record.authStderr !== null) {
+            record.authStderr.push(line.slice(0, 500));
+            if (record.authStderr.length > SIGN_IN_OUTPUT_LINES) record.authStderr.shift();
+            record.info.signInOutput = [...record.authStderr];
+            this.broadcastInfo(record);
           }
-          const headline = `agent exited (${signal ?? code ?? 'unknown'})`;
+        }
+      },
+      spawnError: (err) => {
+        if (muted()) return;
+        this.transition(record, 'launch-failed', `agent failed to start: ${err.message}`, {
+          reason: 'connect',
+          agentMessage: err.message,
+        });
+      },
+      exited: ({ code, signal }) => {
+        if (record.agent !== agent) return;
+        const reportsCrash = CRASH_REPORT_STATUSES.has(record.info.status);
+        this.failPendingPermissions(record, 'exited');
+        this.failPendingConsents(record);
+        terminals.disposeAll().catch((err: unknown) => {
           this.opts.log.warn(
-            {
-              threadId: record.info.threadId,
-              agentId: record.info.agent.id,
-              code,
-              signal,
-              machineDetail: tail,
-            },
-            '[acp-threads] agent exited unexpectedly',
-          );
-          this.emitStatus(
-            record,
-            'exited',
-            headline,
-            reportsCrash ? exitFailureDetail({ exitCode: code, signal, tail }) : undefined,
-          );
-          this.failPendingPermissions(record);
-        })
-        .catch((err: unknown) => {
-          this.opts.log.error(
             { err, threadId: record.info.threadId },
-            '[acp-threads] exit diagnostics failed',
+            '[acp-threads] terminal cleanup on agent exit failed',
           );
         });
+        void stderrTailDetail(record)
+          .then((tail) => {
+            if (record.agent !== agent) return;
+            if (isThreadClosed(record)) return;
+            if (muted()) return;
+            const headline = `agent exited (${signal ?? code ?? 'unknown'})`;
+            const moved = this.transition(
+              record,
+              'agent-exited',
+              headline,
+              reportsCrash ? exitFailureDetail({ exitCode: code, signal, tail }) : undefined,
+            );
+            if (moved) {
+              this.opts.log.warn(
+                {
+                  kind: 'process-exit',
+                  threadId: record.info.threadId,
+                  agentId: record.info.agent.id,
+                  code,
+                  signal,
+                },
+                '[acp-threads] agent exited unexpectedly',
+              );
+            }
+          })
+          .catch((err: unknown) => {
+            this.opts.log.error(
+              { err, threadId: record.info.threadId },
+              '[acp-threads] exit diagnostics failed',
+            );
+          });
+      },
     });
-
-    if (child.stdin === null || child.stdout === null) {
+    record.agent = agent;
+    record.drainStderr = () => agent.drainStderr();
+    const brainOptions =
+      this.opts.attachmentSources === 'project' && this.opts.hostFileAccess !== false
+        ? this.opts
+        : null;
+    const conn = agent.connect({
+      requestPermission: (toolCall, options, requestMeta) =>
+        this.handlePermissionRequest(record, agent, toolCall, options, requestMeta),
+      files:
+        brainOptions === null
+          ? null
+          : {
+              read: async (path, line, limit) => {
+                this.touchTurnActivity(record);
+                try {
+                  return await this.handleFsRead(brainOptions, path, line, limit);
+                } catch (err) {
+                  this.opts.log.warn(
+                    {
+                      kind: 'file-read-failed',
+                      threadId: record.info.threadId,
+                      agentId: record.info.agent.id,
+                    },
+                    '[acp-threads] agent file read failed',
+                  );
+                  throw err;
+                }
+              },
+              write: async (path, content) => {
+                try {
+                  return await this.handleFsWrite(brainOptions, record, path, content);
+                } catch (err) {
+                  this.opts.log.warn(
+                    {
+                      kind: 'file-write-failed',
+                      threadId: record.info.threadId,
+                      agentId: record.info.agent.id,
+                    },
+                    '[acp-threads] agent file write failed',
+                  );
+                  throw err;
+                }
+              },
+            },
+      sessionUpdate: (notification) => this.handleSessionUpdate(record, notification),
+      activity: () => this.touchTurnActivity(record),
+      connectionClosed: async (failure) => {
+        await agent.drainStderr();
+        if (record.agent !== agent || muted()) return;
+        if (failure !== null) {
+          this.opts.log.warn(
+            { err: failure.err, threadId: record.info.threadId },
+            '[acp-threads] agent connection closed with error',
+          );
+        }
+        if (failure === null) {
+          this.transition(record, 'connection-closed', 'agent connection closed');
+          return;
+        }
+        const { err } = failure;
+        this.transition(
+          record,
+          'connection-failed',
+          `agent connection failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      },
+    });
+    if (conn === null) {
       throw new ThreadOpError('spawn-failed', 'agent process has no stdio');
     }
-    const stream = ndJsonStream(
-      Writable.toWeb(child.stdin),
-      Readable.toWeb(child.stdout) as unknown as ReadableStream<Uint8Array>,
-    );
-
-    const conn = acpClient({ name: 'open-knowledge' })
-      .onRequest(acpMethods.client.session.requestPermission, (ctx) =>
-        this.handlePermissionRequest(
-          record,
-          ctx.params.toolCall,
-          ctx.params.options,
-          ctx.params._meta,
-        ),
-      )
-      .onRequest(acpMethods.client.fs.readTextFile, async (ctx) => {
-        this.touchTurnActivity(record);
-        try {
-          return await this.handleFsRead(
-            ctx.params.path,
-            ctx.params.line ?? null,
-            ctx.params.limit ?? null,
-          );
-        } catch (err) {
-          this.opts.log.warn(
-            {
-              err,
-              threadId: record.info.threadId,
-              agentId: record.info.agent.id,
-              path: ctx.params.path,
-            },
-            '[acp-threads] agent file read failed',
-          );
-          throw err;
-        }
-      })
-      .onRequest(acpMethods.client.fs.writeTextFile, async (ctx) => {
-        try {
-          return await this.handleFsWrite(record, ctx.params.path, ctx.params.content);
-        } catch (err) {
-          this.opts.log.warn(
-            {
-              err,
-              threadId: record.info.threadId,
-              agentId: record.info.agent.id,
-              path: ctx.params.path,
-            },
-            '[acp-threads] agent file write failed',
-          );
-          throw err;
-        }
-      })
-      .onRequest(acpMethods.client.terminal.create, (ctx) => {
-        this.touchTurnActivity(record);
-        return terminals.create(ctx.params);
-      })
-      .onRequest(acpMethods.client.terminal.output, (ctx) => {
-        this.touchTurnActivity(record);
-        return terminals.output(ctx.params.terminalId);
-      })
-      .onRequest(acpMethods.client.terminal.waitForExit, (ctx) => {
-        this.touchTurnActivity(record);
-        return terminals.waitForExit(ctx.params.terminalId);
-      })
-      .onRequest(acpMethods.client.terminal.kill, async (ctx) => {
-        this.touchTurnActivity(record);
-        await terminals.kill(ctx.params.terminalId);
-        return {};
-      })
-      .onRequest(acpMethods.client.terminal.release, async (ctx) => {
-        this.touchTurnActivity(record);
-        await terminals.release(ctx.params.terminalId);
-        return {};
-      })
-      .onNotification(acpMethods.client.session.update, (ctx) =>
-        this.handleSessionUpdate(record, ctx.params),
-      )
-      .connect(stream);
-    record.conn = conn;
-    const settleClosedConnection = async (failure: { err: unknown } | null): Promise<void> => {
-      await drainStderr();
-      if (record.conn !== conn || launchStatusMuted()) return;
-      if (failure !== null) {
-        this.opts.log.warn(
-          { err: failure.err, threadId: record.info.threadId },
-          '[acp-threads] agent connection closed with error',
-        );
-      }
-      if (record.info.status === 'exited' || record.info.status === 'error') return;
-      if (failure === null) {
-        this.emitStatus(record, 'exited', 'agent connection closed');
-        return;
-      }
-      const { err } = failure;
-      this.emitStatus(
-        record,
-        'error',
-        `agent connection failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    };
-    conn.closed.then(
-      () => settleClosedConnection(null),
-      (err: unknown) => settleClosedConnection({ err }),
-    );
-
-    let init: InitializeResponse;
-    try {
-      init = await conn.agent.request(acpMethods.agent.initialize, {
-        protocolVersion: PROTOCOL_VERSION,
-        clientInfo: { name: 'open-knowledge', title: 'Open Knowledge', version: RUNTIME_VERSION },
-        clientCapabilities: {
-          fs: { readTextFile: true, writeTextFile: true },
-          terminal: true,
-          ...(this.opts.terminalAuthAvailable === true ? { auth: { terminal: true } } : {}),
-          session: { configOptions: { boolean: {} } },
-        },
-      });
-    } catch (err) {
-      this.opts.log.warn(
-        { err, threadId: record.info.threadId },
-        '[acp-threads] initialize failed',
-      );
-      if (launch.kind === 'npx' || launch.kind === 'uvx') {
-        await drainStderr();
-        const acquisitionFailure = packageAcquisitionFailure(launch, startupStderr, err);
-        if (acquisitionFailure !== null) throw acquisitionFailure;
-      }
-      const staleEntry =
-        launchKind === 'npx' && npxLaunchRecovery === 'available'
-          ? staleNpxCacheEntry(rawStartupStderr)
-          : null;
-      if (staleEntry !== null && (await this.clearStaleNpxCacheEntry(record, ticket, staleEntry))) {
-        launchSuperseded = true;
-        return this.connectAgent(record, ticket, custom, 'reacquire', consentBudgetMs, 'spent');
-      }
-      if (
-        launchKind === 'npx' &&
-        npxLaunchRecovery === 'available' &&
-        npxInstallRefused(rawStartupStderr) &&
-        (await this.discardRefusedNpxLaunch(record, ticket, launch))
-      ) {
-        launchSuperseded = true;
-        return this.connectAgent(record, ticket, custom, 'reacquire', consentBudgetMs, 'spent');
-      }
-      throw new ThreadOpError('spawn-failed', `initialize failed: ${agentErrorMessage(err)}`);
-    } finally {
-      capturingStartup = false;
-      startupStderr = '';
-      rawStartupStderr = '';
-    }
-    if (!isCurrentLaunch(record, ticket)) return null;
-    record.lastInit = init;
-    record.info.promptCapabilities = init.agentCapabilities?.promptCapabilities ?? {};
-    this.emitInfo(record);
-    return { conn, init, launch };
-  }
-
-  private async discardRefusedNpxLaunch(
-    record: ThreadRecord,
-    ticket: LaunchTicket,
-    launch: ResolvedLaunch,
-  ): Promise<boolean> {
-    if (!isCurrentLaunch(record, ticket)) return false;
-    this.opts.log.warn(
-      {
-        threadId: record.info.threadId,
-        agentId: record.info.agent.id,
-        package: refusedNpxPackage(launch.args),
-      },
-      '[acp-threads] npx refused to install a missing agent package; reinstalling it before relaunch',
-    );
-    await this.discardFailedLaunch(record);
-    return isCurrentLaunch(record, ticket);
-  }
-
-  private async clearStaleNpxCacheEntry(
-    record: ThreadRecord,
-    ticket: LaunchTicket,
-    entryDir: NpxCacheEntry,
-  ): Promise<boolean> {
-    const logContext = {
-      threadId: record.info.threadId,
-      agentId: record.info.agent.id,
-      npxCacheEntry: redactDiagnostic(entryDir),
-    };
-    const outcome = await this.removeStaleNpxCacheEntry(entryDir, logContext);
-    if (outcome === 'kept') return false;
-    if (!isCurrentLaunch(record, ticket)) {
-      if (outcome === 'removed') {
-        this.opts.log.warn(
-          logContext,
-          '[acp-threads] cleared a stale npx cache entry; the launch was closed or superseded, so the agent is not relaunched',
-        );
-      }
-      return false;
-    }
-    this.opts.log.warn(
-      logContext,
-      outcome === 'recently-removed'
-        ? '[acp-threads] npx cache entry was cleared by another launch moments ago; relaunching without clearing it again'
-        : '[acp-threads] cleared a stale npx cache entry; relaunching the agent',
-    );
-    await this.discardFailedLaunch(record);
-    return isCurrentLaunch(record, ticket);
-  }
-
-  private async removeStaleNpxCacheEntry(
-    entryDir: NpxCacheEntry,
-    logContext: Record<string, unknown>,
-  ): Promise<'removed' | 'recently-removed' | 'kept'> {
-    const clearedAt = this.npxCacheClears.get(entryDir);
-    if (clearedAt !== undefined && Date.now() - clearedAt < NPX_CACHE_CLEAR_COOLDOWN_MS) {
-      return 'recently-removed';
-    }
-    const claimedAt = Date.now();
-    this.npxCacheClears.set(entryDir, claimedAt);
-    const releaseClaim = (): void => {
-      if (this.npxCacheClears.get(entryDir) === claimedAt) this.npxCacheClears.delete(entryDir);
-    };
-    for (const file of ['package.json', 'concurrency.lock']) {
-      const code = await stat(join(entryDir, file)).then(
-        () => 'present',
-        (err: NodeJS.ErrnoException) => err.code ?? 'unknown',
-      );
-      if (code !== 'ENOENT') {
-        this.opts.log.warn(
-          { ...logContext, file, code },
-          '[acp-threads] leaving an npx cache entry alone',
-        );
-        releaseClaim();
-        return 'kept';
-      }
-    }
-    try {
-      await tracedRm(entryDir, { recursive: true, force: true });
-    } catch (err) {
-      this.opts.log.warn(
-        { err, ...logContext },
-        '[acp-threads] stale npx cache entry could not be cleared',
-      );
-      releaseClaim();
-      return 'kept';
-    }
-    return 'removed';
+    return agent;
   }
 
   private async discardFailedLaunch(t: ThreadRecord): Promise<void> {
@@ -1339,299 +1809,125 @@ export class AcpThreadManager {
     await this.stopAgentProcess(t, '[acp-threads] terminal cleanup before relaunch failed');
   }
 
-  private async stopAgentProcess(t: ThreadRecord, terminalCleanupWarning: string): Promise<void> {
-    const child = t.child;
-    const conn = t.conn;
-    const terminals = t.terminals;
-    t.child = null;
-    t.conn = null;
-    t.terminals = null;
-    try {
-      conn?.close();
-    } catch {}
-    await terminals?.disposeAll().catch((err: unknown) => {
-      this.opts.log.warn({ err, threadId: t.info.threadId }, terminalCleanupWarning);
-    });
-    if (child !== null) {
-      await terminateAgentTree(child, { graceMs: KILL_GRACE_MS });
+  private async stopAgentProcess(
+    t: ThreadRecord,
+    terminalCleanupWarning: string,
+    graceMs: number = KILL_GRACE_MS,
+    terminalCleanup: TerminalCleanupWait = 'awaited',
+  ): Promise<void> {
+    const earlier = t.agentStopping;
+    const agent = t.agent;
+    t.agent = null;
+    if (agent === null) {
+      await earlier;
+      return;
     }
-  }
-
-  private async ensureLaunchable(
-    record: ThreadRecord,
-    ticket: LaunchTicket,
-    launch: ResolvedLaunch,
-    consentBudgetMs: number,
-  ): Promise<ResolvedLaunch | null> {
-    let candidate: ResolvedLaunch;
-    try {
-      await preflightLaunch(launch);
-      candidate = await this.withLoginShellPathIfEligible(launch);
-    } catch (err) {
-      if (!(err instanceof AgentLaunchError) || err.code !== 'command-not-found') throw err;
-      const viaLoginShell = await this.retryWithLoginShellPath(launch);
-      if (viaLoginShell === null)
-        return this.fallbackToManagedRuntime(
-          record,
-          ticket,
-          launch,
-          err,
-          undefined,
-          consentBudgetMs,
+    const drain = t.drainStderr;
+    const stopping = (async () => {
+      const dead = await agent.stop({
+        graceMs,
+        terminalCleanup,
+        onTerminalCleanupFailure: (err) => {
+          this.opts.log.warn({ err, threadId: t.info.threadId }, terminalCleanupWarning);
+        },
+      });
+      if (!dead) {
+        this.opts.log.error(
+          { threadId: t.info.threadId, pid: agent.child.pid },
+          '[acp-threads] agent process survived SIGKILL escalation',
         );
-      candidate = viaLoginShell;
-    }
-    if (!isCurrentLaunch(record, ticket)) return null;
-    return this.ensureInterpreterRuns(record, ticket, candidate, consentBudgetMs);
+      }
+      void agent.drainStderr().then(() => {
+        if (t.drainStderr === drain) t.drainStderr = null;
+      });
+      await earlier;
+    })();
+    t.agentStopping = stopping.catch(() => {});
+    await stopping;
   }
 
-  private async ensureInterpreterRuns(
-    record: ThreadRecord,
-    ticket: LaunchTicket,
-    launch: ResolvedLaunch,
-    consentBudgetMs: number,
-  ): Promise<ResolvedLaunch | null> {
-    if (launch.kind !== 'npx' && launch.kind !== 'uvx') return launch;
-    const failure = await this.probeInterpreterOnce(launch);
-    if (!isCurrentLaunch(record, ticket)) return null;
-    if (failure === null) return launch;
-
-    if (failure.kind === 'incompatible') {
-      const preferred = await this.withPreferredLoginShellPathIfEligible(launch);
-      if (!isCurrentLaunch(record, ticket)) return null;
-      if (envPath(preferred.env) !== envPath(launch.env)) {
-        try {
-          await preflightLaunch(preferred);
-          const preferredFailure = await this.probeInterpreterOnce(preferred);
-          if (!isCurrentLaunch(record, ticket)) return null;
-          if (preferredFailure === null) {
-            this.opts.log.info(
-              { threadId: record.info.threadId, agentId: record.info.agent.id },
-              '[acp-threads] compatible Node resolved via the preferred login-shell PATH',
-            );
-            return preferred;
-          }
-          this.opts.log.debug(
-            {
-              threadId: record.info.threadId,
-              agentId: record.info.agent.id,
-              cmd: preferred.cmd,
-              kind: preferred.kind,
-              failureKind: preferredFailure.kind,
-              detail: preferredFailure.detail,
-            },
-            '[acp-threads] preferred login-shell PATH did not provide a compatible Node',
-          );
-        } catch (err) {
-          if (!(err instanceof AgentLaunchError) || err.code !== 'command-not-found') throw err;
-        }
-      }
-    }
-
-    this.opts.log.warn(
-      {
-        threadId: record.info.threadId,
-        agentId: record.info.agent.id,
-        cmd: launch.cmd,
-        kind: launch.kind,
-        failureKind: failure.kind,
-        detail: failure.detail,
+  private keepIntentAgentCurrent(agentRef: AgentIntent['agent']): void {
+    if (this.opts.warmAgentLaunches !== true || agentRef.source !== 'registry') return;
+    void this.opts.registry.getCatalog({ serveExpired: true }).then(
+      () => {
+        const agent = this.opts.registry.knownAgent(agentRef.id);
+        if (agent !== undefined && this.launches.installs.known(agent)?.state !== 'current')
+          this.keepAgentsCurrent([agent]);
       },
-      '[acp-threads] interpreter cannot run this agent — offering the managed runtime',
-    );
-    const incompatible = failure.kind === 'incompatible';
-    const declined = new AgentLaunchError(
-      'command-not-found',
-      incompatible
-        ? incompatibleNodeHint(launch, failure.detail)
-        : brokenInterpreterHint(launch, failure.detail),
-    );
-    const expired = new AgentLaunchError(
-      'command-not-found',
-      incompatible
-        ? expiredIncompatibleNodeHint(launch, failure.detail)
-        : expiredFallbackHint(launch, declined.message),
-    );
-    return this.fallbackToManagedRuntime(
-      record,
-      ticket,
-      launch,
-      declined,
-      { declined, expired },
-      consentBudgetMs,
+      () => {},
     );
   }
 
-  private async fallbackToManagedRuntime(
-    record: ThreadRecord,
-    ticket: LaunchTicket,
-    launch: ResolvedLaunch,
-    cause: AgentLaunchError,
-    refusalCauses: { declined: AgentLaunchError; expired: AgentLaunchError } | undefined,
-    consentBudgetMs: number,
-  ): Promise<ResolvedLaunch | null> {
-    if (launch.kind !== 'npx' && launch.kind !== 'uvx') throw cause;
-    const runtimeKind = runtimeForInterpreter(launch.kind);
-    if (!runtimeDownloadSupported(runtimeKind)) throw cause;
-    const runtime = await this.provideManagedRuntime(
-      record,
-      ticket,
-      runtimeKind,
-      refusalCauses === undefined ? 'missing' : 'broken',
-      consentBudgetMs,
-    ).catch((err: unknown) => {
-      if (refusalCauses !== undefined && err instanceof RuntimeConsentRefusedError) {
-        throw err.refusal === 'timeout' ? refusalCauses.expired : refusalCauses.declined;
+  private keepAgentsCurrent(agents: readonly RegistryAgent[]): void {
+    const usedAgentIds = new Set(registryAgentsByRecentUse(this.threads.values()));
+    const inUse = agents.filter(
+      (agent) =>
+        !this.agentsBeingKeptCurrent.has(agentVersionKey(agent)) &&
+        (usedAgentIds.has(agent.id) || this.launches.installs.uses(agent.id)),
+    );
+    if (inUse.length === 0) return;
+    const keys = inUse.map(agentVersionKey);
+    for (const key of keys) this.agentsBeingKeptCurrent.add(key);
+    this.queueLaunchWarmup(async () => {
+      try {
+        await this.warmAgentLaunches(inUse);
+      } finally {
+        for (const key of keys) this.agentsBeingKeptCurrent.delete(key);
       }
-      throw err;
     });
-    if (runtime === null) return null;
-    const rewritten = rewriteLaunchToManagedRuntime(launch, runtime);
-    await preflightLaunch(rewritten);
-    const brokenManaged = await this.probeInterpreterOnce(rewritten);
-    if (brokenManaged === null) return rewritten;
-    if (brokenManaged.kind === 'incompatible') {
-      throw new AgentLaunchError(
-        'install-failed',
-        incompatibleManagedRuntimeHint(brokenManaged.detail),
-      );
-    }
-    return this.repairManagedRuntime(
-      record,
-      ticket,
-      launch,
-      runtimeKind,
-      brokenManaged.detail,
-      consentBudgetMs,
-    );
   }
 
-  private async repairManagedRuntime(
-    record: ThreadRecord,
-    ticket: LaunchTicket,
-    launch: ResolvedLaunch,
-    runtimeKind: ManagedRuntimeKind,
-    detail: string,
-    consentBudgetMs: number,
-  ): Promise<ResolvedLaunch | null> {
-    if (!isCurrentLaunch(record, ticket)) return null;
-    const logContext = {
-      threadId: record.info.threadId,
-      agentId: record.info.agent.id,
-      runtime: runtimeKind,
-      detail,
-    };
-    this.opts.log.warn(
-      logContext,
-      "[acp-threads] OK's own managed runtime failed to run — replacing it",
-    );
-    const cleared = await quarantineManagedRuntime(
-      runtimeKind,
-      this.opts.log,
-      this.opts.runtimeInstall?.root,
-    );
-    if (!cleared) {
-      throw new AgentLaunchError('install-failed', undeletableManagedRuntimeHint(launch, detail));
-    }
-
-    const fresh = await this.provideManagedRuntime(
-      record,
-      ticket,
-      runtimeKind,
-      'damaged',
-      consentBudgetMs,
-    ).catch((err: unknown) => {
-      if (err instanceof RuntimeConsentRefusedError) {
-        throw new AgentLaunchError(
-          'command-not-found',
-          err.refusal === 'timeout' ? expiredRepairHint(launch) : declinedRepairHint(launch),
-        );
-      }
-      throw err;
-    });
-    if (fresh === null) return null;
-    const rewritten = rewriteLaunchToManagedRuntime(launch, fresh);
-    await preflightLaunch(rewritten);
-    const stillBroken = await this.probeInterpreterOnce(rewritten);
-    if (stillBroken === null) return rewritten;
-    this.opts.log.error(
-      { ...logContext, detail: stillBroken.detail },
-      '[acp-threads] a freshly downloaded managed runtime failed to run',
-    );
-    throw new AgentLaunchError(
-      'install-failed',
-      stillBroken.kind === 'incompatible'
-        ? incompatibleManagedRuntimeHint(stillBroken.detail)
-        : unrepairableManagedRuntimeHint(rewritten, stillBroken.detail),
-    );
+  private queueLaunchWarmup(warm: () => Promise<void>): void {
+    if (this.destroyed) return;
+    this.launchWarmup = (this.launchWarmup ?? Promise.resolve())
+      .then(warm)
+      .catch((err: unknown) => {
+        this.opts.log.debug({ err }, '[acp-threads] agent launch warm-up stopped');
+      });
   }
 
-  private async probeInterpreterOnce(
-    launch: ResolvedLaunch,
-  ): Promise<InterpreterProbeFailure | null> {
-    const healthKey = JSON.stringify([launch.cmd, envPath(launch.env) ?? '']);
-    if (this.healthyInterpreters.has(healthKey)) return null;
-    const unhealthyDetail = await probeInterpreterHealth(launch, undefined, this.opts.log);
-    if (unhealthyDetail !== null) return { kind: 'unhealthy', detail: unhealthyDetail };
-    if (launch.kind === 'npx') {
-      const incompatibleDetail = await probeNpxNodeCompatibility(launch, undefined, this.opts.log);
-      if (incompatibleDetail !== null) {
-        return { kind: 'incompatible', detail: incompatibleDetail };
-      }
-    }
-    this.healthyInterpreters.add(healthKey);
-    return null;
-  }
-
-  private async retryWithLoginShellPath(launch: ResolvedLaunch): Promise<ResolvedLaunch | null> {
-    const retry = await this.withLoginShellPathIfEligible(launch);
-    if (envPath(retry.env) === envPath(launch.env)) return null;
-    try {
-      await preflightLaunch(retry);
-    } catch (err) {
-      if (!(err instanceof AgentLaunchError)) throw err;
-      this.opts.log.debug(
-        { cmd: launch.cmd, kind: launch.kind },
-        '[acp] login-shell PATH did not resolve the command either',
-      );
-      return null;
+  private async warmAgentLaunches(agents: readonly RegistryAgent[]): Promise<void> {
+    const startedAt = performance.now();
+    let warmed = 0;
+    for (const listed of agents) {
+      if (this.destroyed) return;
+      const agent = this.opts.registry.knownAgent(listed.id) ?? listed;
+      let npmCacheFound = true;
+      const launch = await this.launches
+        .prepare({ source: 'registry', id: agent.id }, agent)
+        .launch({
+          openTimeline: new OpenTimeline(this.openClock),
+          logContext: { agentId: agent.id },
+          stillWanted: () => !this.destroyed,
+          acquisition: {
+            install: true,
+            installedOnly: true,
+            startUpdates: true,
+            stillWanted: () => !this.destroyed,
+            onNpmCacheLookup: (_elapsedMs, found) => {
+              npmCacheFound = found;
+            },
+          },
+        })
+        .catch((err: unknown) => {
+          this.opts.log.debug({ err, agentId: agent.id }, '[acp-threads] agent launch not warmed');
+          return null;
+        });
+      if (launch !== null && npmCacheFound) warmed += 1;
     }
     this.opts.log.info(
-      { cmd: launch.cmd, kind: launch.kind },
-      '[acp] command resolved via the login-shell PATH; skipping the managed-runtime offer',
+      { agents: agents.length, warmed, msWarm: Math.round(performance.now() - startedAt) },
+      '[acp-threads] agent launches warmed',
     );
-    return retry;
   }
 
-  private async withLoginShellPathIfEligible(launch: ResolvedLaunch): Promise<ResolvedLaunch> {
-    if (launch.pathFromOverlay || isPathQualified(launch.cmd)) return launch;
-    const loginShellPath = await this.resolveLoginShellPath().catch(() => null);
-    if (loginShellPath === null) return launch;
-    return withLoginShellPath(launch, loginShellPath);
-  }
-
-  private async withPreferredLoginShellPathIfEligible(
-    launch: ResolvedLaunch,
-  ): Promise<ResolvedLaunch> {
-    if (launch.pathFromOverlay || isPathQualified(launch.cmd)) return launch;
-    const loginShellPath = await this.resolveLoginShellPath().catch(() => null);
-    if (loginShellPath === null) return launch;
-    return withPreferredLoginShellPath(launch, loginShellPath);
-  }
-
-  private async provideManagedRuntime(
+  private async provideConsentedRuntime(
     record: ThreadRecord,
     ticket: LaunchTicket,
     runtimeKind: ManagedRuntimeKind,
-    reason: 'missing' | 'broken' | 'damaged',
+    reason: ManagedRuntimeNeed,
     consentBudgetMs: number,
   ): Promise<ManagedRuntime | null> {
-    const root = this.opts.runtimeInstall?.root;
-    await cleanupManagedRuntimeStaging(runtimeKind, this.opts.log, root);
-    const existing = await findManagedRuntime(runtimeKind, root).catch(() => null);
-    if (existing !== null) return existing;
-    if (!isCurrentLaunch(record, ticket)) return null;
-
     const decision = await this.requestRuntimeConsent(record, runtimeKind, reason, consentBudgetMs);
     if (decision === 'closed' || !isCurrentLaunch(record, ticket)) return null;
     if (decision !== 'granted') {
@@ -1649,6 +1945,11 @@ export class AcpThreadManager {
       throw new AgentLaunchError(
         'install-failed',
         `couldn't install ${name}: ${err instanceof Error ? err.message : String(err)}`,
+        {
+          installReason:
+            downloadFailureReason(err) ??
+            (err instanceof RuntimeDownloadError ? 'download-failed' : 'runtime-unavailable'),
+        },
       );
     }
   }
@@ -1708,7 +2009,7 @@ export class AcpThreadManager {
     runtimeKind: ManagedRuntimeKind,
     reason: 'missing' | 'broken' | 'damaged',
     consentBudgetMs: number,
-  ): Promise<'granted' | 'declined' | 'timeout' | 'closed'> {
+  ): Promise<ThreadConsentDecision> {
     const requestId = crypto.randomUUID();
     const d = describeRuntime(runtimeKind);
     this.appendEvent(record, {
@@ -1765,11 +2066,12 @@ export class AcpThreadManager {
     ticket: LaunchTicket,
     runtimeKind: ManagedRuntimeKind,
   ): Promise<ManagedRuntime> {
-    this.emitStatus(record, 'installing');
+    this.transition(record, 'acquire');
     let lastProgressAt = 0;
     return ensureManagedRuntime(runtimeKind, this.opts.log, {
       root: this.opts.runtimeInstall?.root,
       fetchImpl: this.opts.runtimeInstall?.fetchImpl,
+      downloadTiming: this.opts.runtimeInstall?.downloadTiming,
       onProgress: (p) => {
         const now = Date.now();
         if (now - lastProgressAt < RUNTIME_PROGRESS_THROTTLE_MS) return;
@@ -1787,34 +2089,56 @@ export class AcpThreadManager {
     });
   }
 
+  private okMcpRoute(record: ThreadRecord): 'withheld' | 'pi-bridge' | 'injected' {
+    if (
+      this.opts.okProjectMcp?.(record.agentRef.id) === false &&
+      (record.cloudMcp ?? null) === null
+    )
+      return 'withheld';
+    return isPiBridgeAgent(record.agentRef) ? 'pi-bridge' : 'injected';
+  }
+
   private async buildMcpServers(
     record: ThreadRecord,
     ticket: LaunchTicket,
     init: InitializeResponse,
     consentBudgetMs: number = CONSENT_TIMEOUT_MS,
-  ): Promise<{
-    servers: McpServer[];
-    hostedMarker: OkMcpHostedMarker;
-    browserUnavailable: BrowserUnavailableReason | null;
-    browserInjected: boolean;
-  }> {
+    harnessMcp?: Promise<HarnessManagedMcpEntryHit | null> | null,
+  ): Promise<{ servers: McpServer[]; hostedMarker: OkMcpHostedMarker }> {
     const servers: McpServer[] = [];
-    let browserUnavailable: BrowserUnavailableReason | null = null;
-    let browserInjected = false;
+    const cloudMcp = record.cloudMcp ?? null;
     let hostedMarker: OkMcpHostedMarker;
-    if (isPiBridgeAgent(record.agentRef)) {
+    const route = this.okMcpRoute(record);
+    if (route === 'withheld') {
+      hostedMarker = 'withheld';
+    } else if (route === 'pi-bridge') {
       const outcome = await this.settlePiBridge(record, ticket, consentBudgetMs);
       hostedMarker = outcome === 'unavailable' ? 'none' : 'unknown';
-    } else if ((await this.harnessAlreadyHasOkMcp(record)) !== null) {
+    } else if ((await (harnessMcp ?? this.harnessAlreadyHasOkMcp(record))) !== null) {
       hostedMarker = 'unknown';
     } else {
       const serverUrl = this.opts.getServerUrl?.();
-      if (serverUrl !== undefined && init.agentCapabilities?.mcpCapabilities?.http === true) {
+      const http =
+        init.agentCapabilities?.mcpCapabilities?.http === true
+          ? await this.opts.getMcpHttp?.().catch(() => null)
+          : null;
+      if (http) {
         servers.push({
           type: 'http',
-          name: currentMcpServerName(),
-          url: `${serverUrl}/mcp`,
-          headers: [{ name: MCP_HOSTED_AGENT_HEADER, value: '1' }],
+          name: cloudMcp === null ? currentMcpServerName() : LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS,
+          url: http.url,
+          headers: [...desktopChatMcpHeaders(record), ...http.headers],
+        });
+        hostedMarker = 'http-header';
+      } else if (
+        serverUrl !== undefined &&
+        init.agentCapabilities?.mcpCapabilities?.http === true
+      ) {
+        servers.push({
+          type: 'http',
+          name: cloudMcp === null ? currentMcpServerName() : LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS,
+          url: `${serverUrl}${BRAIN_MCP_PATH}`,
+          headers: desktopChatMcpHeaders(record),
         });
         hostedMarker = 'http-header';
       } else {
@@ -1822,11 +2146,19 @@ export class AcpThreadManager {
         const entryPath = agentSpawnPath();
         if (stdio !== null && stdio !== undefined) {
           servers.push({
-            name: currentMcpServerName(),
+            name: cloudMcp === null ? currentMcpServerName() : LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS,
             command: stdio.command,
             args: [...stdio.args],
             env: [
-              { name: OK_HOSTED_AGENT_ENV, value: '1' },
+              ...desktopChatEntryEnv(record),
+              ...(process.env.OK_LOCAL_DEV_PROFILE !== undefined
+                ? ['OK_LOCAL_DEV_PROFILE', 'HOME', 'USERPROFILE', 'NODE_EXTRA_CA_CERTS'].flatMap(
+                    (name) => {
+                      const value = process.env[name];
+                      return value === undefined ? [] : [{ name, value }];
+                    },
+                  )
+                : []),
               ...(entryPath !== undefined && entryPath !== ''
                 ? [{ name: 'PATH', value: entryPath }]
                 : []),
@@ -1839,175 +2171,28 @@ export class AcpThreadManager {
         }
       }
     }
-    if (this.opts.agentBrowserTools?.() === true && isCurrentLaunch(record, ticket)) {
-      if (agentGetsBrowser(record.agentRef)) {
-        const browser = await this.agentBrowserServer(record, ticket, consentBudgetMs);
-        if (typeof browser === 'string') {
-          browserUnavailable = browser;
-        } else {
-          servers.push(browser);
-          browserInjected = true;
-        }
-      } else {
-        this.opts.log.info(
-          { threadId: record.info.threadId, agentId: record.agentRef.id },
-          '[acp-threads] browser tools are on, but only Claude Code and Codex chats get the browser',
-        );
-      }
-    }
-    if (hostedMarker === 'none') {
+    if (cloudMcp !== null)
+      servers.push({
+        ...cloudMcp,
+        env: [...cloudMcp.env, ...desktopChatEntryEnv(record)],
+      });
+    if (hostedMarker === 'withheld') {
+      this.opts.log.info(
+        { threadId: record.info.threadId, agentId: record.agentRef.id },
+        '[acp-threads] OK project MCP withheld — the agent reaches the project through the CLI',
+      );
+    } else if (hostedMarker === 'none') {
       this.opts.log.warn(
         { threadId: record.info.threadId, agentId: record.agentRef.id },
-        '[acp-threads] no OK MCP transport available for this agent — it starts without OK tools',
+        '[acp-threads] no OpenKnowledge MCP transport available for this agent — it starts without OpenKnowledge tools',
       );
     } else {
       this.opts.log.info(
         { threadId: record.info.threadId, agentId: record.agentRef.id, hostedMarker },
-        '[acp-threads] OK MCP injection outcome',
+        '[acp-threads] OpenKnowledge MCP injection outcome',
       );
     }
-    return { servers, hostedMarker, browserUnavailable, browserInjected };
-  }
-
-  private noteBrowserUnavailable(
-    record: ThreadRecord,
-    reason: BrowserUnavailableReason | null,
-  ): void {
-    if (record.browserInjected) {
-      record.browserNotice = null;
-      return;
-    }
-    if (reason === null || reason === record.browserNotice) return;
-    record.browserNotice = reason;
-    this.appendEvent(record, { kind: 'browser_unavailable', reason, ts: Date.now() });
-  }
-
-  private async agentBrowserServer(
-    record: ThreadRecord,
-    ticket: LaunchTicket,
-    waitBudgetMs: number,
-  ): Promise<McpServerStdio | BrowserUnavailableReason> {
-    const context = { threadId: record.info.threadId, agentId: record.agentRef.id };
-    const browserRoot = this.opts.globalDir;
-    if (browserRoot === null) {
-      this.opts.log.warn(
-        context,
-        '[acp-threads] browser tools are on but there is no per-user OpenKnowledge folder to start the browser from — the chat starts without a browser',
-      );
-      return 'failed';
-    }
-    const loginShellPath = await this.resolveLoginShellPath().catch(() => null);
-    if (!isCurrentLaunch(record, ticket)) return 'failed';
-    const rejectedNpx: string[] = [];
-    const npx = (this.opts.resolveBrowserNpx ?? resolveBrowserNpx)(
-      [record.agentLaunchPath, loginShellPath, agentSpawnPath()],
-      undefined,
-      (candidate) => {
-        const insideProject =
-          isWithin(this.opts.contentDir, candidate) || isWithin(record.cwd, candidate);
-        if (!insideProject && browserNpxRunnable(candidate)) return true;
-        rejectedNpx.push(candidate);
-        return false;
-      },
-    );
-    if (npx === null) {
-      this.opts.log.warn(
-        { ...context, rejectedNpx },
-        '[acp-threads] browser tools are on but no usable npx was found — the chat starts without a browser',
-      );
-      return 'no-node';
-    }
-    const npmCache = record.agentNpmCache ?? null;
-    let server: McpServerStdio | null;
-    try {
-      server = agentBrowserMcpServer({
-        npx,
-        folders: await prepareAgentBrowserFolders(browserRoot, record.info.threadId),
-        npmCache,
-      });
-    } catch (err) {
-      this.opts.log.warn(
-        { ...context, err },
-        '[acp-threads] preparing the browser failed — the chat starts without a browser',
-      );
-      return 'failed';
-    }
-    if (server === null) {
-      this.opts.log.warn(
-        { ...context, npx: npx.npx },
-        '[acp-threads] the npx found cannot start the browser — the chat starts without a browser',
-      );
-      return 'no-node';
-    }
-    if (!isCurrentLaunch(record, ticket)) return 'failed';
-    const waitMs = Math.min(this.browserInstallWaitMs, waitBudgetMs);
-    let waitTimer: ReturnType<typeof setTimeout> | undefined;
-    const installed = await Promise.race([
-      this.installBrowserPackage(record, npx, npmCache),
-      new Promise<'still-installing'>((resolve) => {
-        waitTimer = setTimeout(() => resolve('still-installing'), waitMs);
-        waitTimer.unref?.();
-      }),
-    ]).finally(() => clearTimeout(waitTimer));
-    if (installed === 'still-installing') {
-      this.opts.log.warn(
-        { ...context, waitedMs: waitMs },
-        '[acp-threads] installing the browser is taking too long — the chat starts without a browser',
-      );
-      return 'failed';
-    }
-    if (!installed) return 'failed';
-    this.opts.log.info(
-      { ...context, command: server.command, npx: npx.npx },
-      '[acp-threads] browser MCP injected',
-    );
-    return server;
-  }
-
-  private async installBrowserPackage(
-    record: ThreadRecord,
-    npx: ResolvedBrowserNpx,
-    npmCache: string | null,
-    packageData: BrowserPackageData = 'cached',
-    npxCacheRecovery: NpxLaunchRecovery = 'available',
-  ): Promise<boolean> {
-    const context = { threadId: record.info.threadId, agentId: record.agentRef.id };
-    const ensure = this.opts.ensureBrowserPackage ?? ensureNpmPackageInstalled;
-    const launch = agentBrowserInstallLaunch(npx, npmCache, packageData);
-    try {
-      await ensure(launch, AGENT_BROWSER_MCP_PACKAGE, this.opts.log, { reacquire: true });
-      return true;
-    } catch (err) {
-      if (
-        err instanceof AgentLaunchError &&
-        err.npxCacheEntry !== undefined &&
-        npxCacheRecovery === 'available'
-      ) {
-        const logContext = { ...context, npxCacheEntry: redactDiagnostic(err.npxCacheEntry) };
-        const removal = await this.removeStaleNpxCacheEntry(err.npxCacheEntry, logContext);
-        if (removal !== 'kept') {
-          this.opts.log.warn(
-            logContext,
-            removal === 'removed'
-              ? '[acp-threads] cleared a stale browser npx cache entry; reinstalling the browser'
-              : '[acp-threads] browser npx cache entry was cleared by another launch moments ago; reinstalling the browser without clearing it again',
-          );
-          return this.installBrowserPackage(record, npx, npmCache, packageData, 'spent');
-        }
-      }
-      if (packageData === 'cached') {
-        this.opts.log.info(
-          { ...context, err },
-          "[acp-threads] installing the browser from npm's cached package data failed; installing it again with fresh package data",
-        );
-        return this.installBrowserPackage(record, npx, npmCache, 'fresh', npxCacheRecovery);
-      }
-      this.opts.log.warn(
-        { ...context, err },
-        '[acp-threads] installing the browser failed — the chat starts without a browser',
-      );
-      return false;
-    }
+    return { servers, hostedMarker };
   }
 
   private async harnessAlreadyHasOkMcp(
@@ -2023,7 +2208,7 @@ export class AcpThreadManager {
     } catch (err) {
       this.opts.log.warn(
         { err, threadId: record.info.threadId, editorId },
-        '[acp-threads] harness MCP-config probe failed — injecting OK MCP',
+        '[acp-threads] harness MCP-config probe failed — injecting OpenKnowledge MCP',
       );
       return null;
     }
@@ -2036,7 +2221,7 @@ export class AcpThreadManager {
           scope: hit.scope,
           configPath: hit.configPath,
         },
-        "[acp-threads] skipping OK MCP injection — the agent's harness already loads OK's managed entry",
+        "[acp-threads] skipping OpenKnowledge MCP injection — the agent's harness already loads OpenKnowledge's managed entry",
       );
     }
     return hit;
@@ -2052,7 +2237,7 @@ export class AcpThreadManager {
     if (probe === undefined) {
       this.opts.log.debug(
         { threadId, agentId: record.agentRef.id },
-        '[acp-threads] no Pi bridge probe wired — OK tools depend on whether the project was already wired',
+        '[acp-threads] no Pi bridge probe wired — OpenKnowledge tools depend on whether the project was already wired',
       );
       return 'unknown';
     }
@@ -2067,7 +2252,7 @@ export class AcpThreadManager {
     if (state.project === 'unavailable') {
       this.opts.log.warn(
         { threadId, cwd: state.cwd, err: new Error(state.error) },
-        '[acp-threads] Pi project folder is unavailable; this thread has no OK tools',
+        '[acp-threads] Pi project folder is unavailable; this thread has no OpenKnowledge tools',
       );
       this.emitPiBridgeStatus(record, {
         kind: 'pi_bridge_status',
@@ -2081,14 +2266,14 @@ export class AcpThreadManager {
     if (state.bridgeLoadable) {
       this.opts.log.info(
         { threadId, bridge: state.bridge, bridgePath: state.bridgePath },
-        '[acp-threads] Pi already loads the OK bridge extension for this project',
+        '[acp-threads] Pi already loads the OpenKnowledge bridge extension for this project',
       );
       return 'loadable';
     }
     if (state.bridge === 'foreign' || state.bridge === 'unreadable') {
       this.opts.log.warn(
         { threadId, bridge: state.bridge, bridgePath: state.bridgePath },
-        "[acp-threads] OK can't claim the Pi bridge path — leaving it alone; this thread has no OK tools",
+        "[acp-threads] OpenKnowledge can't claim the Pi bridge path — leaving it alone; this thread has no OpenKnowledge tools",
       );
       this.emitPiBridgeStatus(record, {
         kind: 'pi_bridge_status',
@@ -2116,12 +2301,12 @@ export class AcpThreadManager {
 
     const requestId = crypto.randomUUID();
     const decision = await this.requestPiBridgeConsent(record, requestId, state, consentBudgetMs);
-    if (decision === 'declined') record.piBridgeDeclined = true;
     if (!isCurrentLaunch(record, ticket)) return 'unknown';
+    if (decision === 'declined') record.piBridgeDeclined = true;
     if (decision !== 'granted') {
       this.opts.log.info(
         { threadId, decision },
-        '[acp-threads] Pi bridge not provisioned — the thread continues without OK tools',
+        '[acp-threads] Pi bridge not provisioned — the thread continues without OpenKnowledge tools',
       );
       return 'unavailable';
     }
@@ -2174,7 +2359,7 @@ export class AcpThreadManager {
         bridgePath: result.bridgePath,
         err: result.error,
       },
-      '[acp-threads] Pi bridge provisioning did not complete — the thread continues without OK tools',
+      '[acp-threads] Pi bridge provisioning did not complete — the thread continues without OpenKnowledge tools',
     );
     this.appendPiBridgeFailure(record, ticket, requestId, state2, result.bridgePath, {
       bridge: result.bridge,
@@ -2217,7 +2402,7 @@ export class AcpThreadManager {
     requestId: string,
     state: Extract<PiAcpBridgeProbe, { project: 'ready' }>,
     budgetMs: number,
-  ): Promise<'granted' | 'declined' | 'timeout' | 'closed'> {
+  ): Promise<ThreadConsentDecision> {
     this.appendEvent(record, {
       kind: 'pi_bridge_consent_request',
       requestId,
@@ -2266,44 +2451,44 @@ export class AcpThreadManager {
   private async startThread(
     record: ThreadRecord,
     ticket: LaunchTicket,
-    params: {
-      agent: { source: 'registry' | 'custom'; id: string };
-      settings?: {
-        config?: Record<string, string | boolean>;
-        modeId?: string;
-        contextWindow?: number;
-      };
-    },
-    custom: CustomAgentEntry | null,
     consentBudgetMs: number = CONSENT_TIMEOUT_MS,
     acquisition: AcquisitionPolicy = 'reuse',
   ): Promise<void> {
-    let handshake: Awaited<ReturnType<AcpThreadManager['connectAgent']>>;
-    try {
-      handshake = await this.connectAgent(record, ticket, custom, acquisition, consentBudgetMs);
-    } catch (err) {
-      const failure = await connectionFailureDetail(
-        err,
-        record,
-        isCurrentLaunch(record, ticket) || isThreadClosed(record),
-      );
-      await this.failLaunch(record, ticket, failure.agentMessage, failure);
-      return;
-    }
+    const connect = async (repairedLaunch?: ResolvedLaunch) => {
+      try {
+        return await this.connectAgent(
+          record,
+          ticket,
+          consentBudgetMs,
+          acquisition,
+          repairedLaunch,
+        );
+      } catch (err) {
+        await this.failConnection(record, ticket, err);
+        return null;
+      }
+    };
+    let handshake = await connect();
     if (handshake === null) return;
-    const { conn, init, launch } = handshake;
-
-    if (
-      (await this.openSession(
-        record,
-        ticket,
-        conn,
-        init,
-        params.settings,
-        'park',
-        consentBudgetMs,
-      )) !== true
-    ) {
+    let opened = await this.openNewSession(
+      record,
+      ticket,
+      handshake,
+      'park',
+      consentBudgetMs,
+      handshake.launch,
+    );
+    if (typeof opened === 'object') {
+      if (!isCurrentLaunch(record, ticket)) return;
+      await this.discardFailedLaunch(record);
+      if (!isCurrentLaunch(record, ticket)) return;
+      handshake = await connect(opened);
+      if (handshake === null) return;
+      opened = await this.openNewSession(record, ticket, handshake, 'park', consentBudgetMs);
+    }
+    const { launch } = handshake;
+    if (opened !== true) {
+      if (ownsLaunchFailure(record, ticket)) this.logOpenTimeline(record, ticket, launch.kind);
       return;
     }
     if (!isCurrentLaunch(record, ticket)) return;
@@ -2316,143 +2501,319 @@ export class AcpThreadManager {
       },
       '[acp-threads] agent ready',
     );
+    this.logOpenTimeline(record, ticket, launch.kind);
 
-    const prompt = ticket.initialPrompt;
-    ticket.initialPrompt = null;
-    if (prompt !== null) {
-      this.sendPrompt(record.info.threadId, prompt.content, prompt.attachments);
-    }
+    this.firstMessages.send(record);
+    if (isCurrentLaunch(record, ticket) && launch.kind === 'npx')
+      await launch.incompleteClaude?.confirm();
   }
 
-  private async openSession(
+  private logOpenTimeline(
     record: ThreadRecord,
     ticket: LaunchTicket,
-    conn: ClientConnection,
+    launchKind?: ResolvedLaunch['kind'],
+  ): void {
+    ticket.settledLog = { launchKind };
+    const open: SettledOpen = {
+      threadId: record.info.threadId,
+      agentId: record.info.agent.id,
+      openKind: ticket.openKind,
+      launchKind,
+      status: record.info.status,
+      ...ticket.openTimeline.read(),
+      ...(record.unclaimed ? { earlyStart: 'unclaimed' as const } : {}),
+    };
+    this.opts.log.info(open, '[acp-threads] agent open timeline');
+    this.opts.onOpenSettled?.(open);
+  }
+
+  private async openAgentSession<T>(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    agent: AgentSession,
     init: InitializeResponse,
-    settings?: { config?: Record<string, string | boolean>; modeId?: string },
-    onAuthRequired: 'park' | 'report' = 'park',
-    consentBudgetMs: number = CONSENT_TIMEOUT_MS,
-  ): Promise<boolean | 'auth-required'> {
-    record.info.availableCommands = null;
-    const {
-      servers: mcpServers,
-      browserUnavailable,
-      browserInjected,
-    } = await this.buildMcpServers(record, ticket, init, consentBudgetMs);
-    if (!isCurrentLaunch(record, ticket)) return false;
-    record.browserInjected = browserInjected;
-    this.noteBrowserUnavailable(record, browserUnavailable);
+    target: SessionOpenTarget,
+    consentBudgetMs: number,
+    proceed: (session: OpenedSession) => Promise<T>,
+    inputs: SessionInputs = this.startSessionInputs(record, ticket),
+  ): Promise<
+    | { readonly opened: true; readonly outcome: T }
+    | { readonly opened: false; readonly failure: SessionOpenFailure }
+    | 'superseded'
+  > {
+    let builtMcp: Awaited<ReturnType<AcpThreadManager['buildMcpServers']>>;
     try {
-      const session = await conn.agent.request(acpMethods.agent.session.new, {
-        cwd: record.cwd,
-        mcpServers,
-      });
-      if (!isCurrentLaunch(record, ticket)) return false;
-      record.sessionId = session.sessionId;
-      record.info.resumable = resumableFromCapabilities(init);
-      record.confirmedContextWindow = appliedContextWindow(record);
-      record.info.contextWindow = record.confirmedContextWindow;
-      record.envNotePending = true;
-      this.persistence.queueMetaWrite(record.info.threadId, this.buildMeta(record));
-      if (session.modes !== undefined && session.modes !== null) {
-        record.info.modes = session.modes;
-        this.emitInfo(record);
-      }
-      if (session.configOptions !== undefined && session.configOptions !== null) {
-        record.info.configOptions = session.configOptions;
-        this.emitInfo(record);
+      const startBuild = () => {
+        const effectiveConsentBudgetMs = preLaunchBudgetMs(ticket, consentBudgetMs);
+        return ticket.openTimeline.time('mcpServers', () =>
+          this.buildMcpServers(record, ticket, init, effectiveConsentBudgetMs, inputs.harnessMcp),
+        );
+      };
+      if (ticket.replyBy !== null) {
+        const remainingMs = ticket.replyBy - performance.now();
+        const expired = () => {
+          this.abandonTimedOutLaunch(record, ticket);
+          return new SessionPrepWindowSpentError();
+        };
+        if (remainingMs <= 0) throw expired();
+        builtMcp = await settleWithin(startBuild(), remainingMs, expired);
+      } else {
+        builtMcp = await startBuild();
       }
     } catch (err) {
-      const agentMessage = agentErrorMessage(err);
-      if (isAuthRequiredError(err)) {
-        const detail = `sign in required: ${agentMessage}`;
-        const failure: ThreadFailureDetail = {
-          reason: 'auth-required',
-          agentMessage,
-          machineDetail: authMachineDetail(err, record),
-          authMethods: threadAuthMethods(init.authMethods, record.terminalAuthBase),
-        };
-        if (!isCurrentLaunch(record, ticket)) {
-          this.logSuppressedStatus(record, 'auth_required', detail, failure);
-          return false;
-        }
-        if (onAuthRequired === 'report') return 'auth-required';
-        this.emitStatus(record, 'auth_required', detail, failure);
-        return false;
+      if (err instanceof SessionPrepWindowSpentError) {
+        return { opened: false, failure: { kind: 'rejected', err } };
       }
-      const ownsStderrTail = isCurrentLaunch(record, ticket) || isThreadClosed(record);
-      await this.failLaunch(record, ticket, `session setup failed: ${agentMessage}`, {
-        reason: 'session-setup',
-        agentMessage,
-        machineDetail: joinMachineDetail({
-          primary: agentErrorData(err),
-          tail: ownsStderrTail ? await stderrTailDetail(record) : undefined,
-        }),
+      throw err;
+    }
+    const { servers: mcpServers } = builtMcp;
+    if (!isCurrentLaunch(record, ticket)) return 'superseded';
+    if (target.kind === 'new' && record.additionalDirectories === undefined) {
+      record.additionalDirectories =
+        record.attachmentDraftId !== undefined &&
+        this.opts.globalDir !== null &&
+        init.agentCapabilities?.sessionCapabilities?.additionalDirectories != null
+          ? [attachmentDraftDirectory(this.opts.globalDir, record.attachmentDraftId)]
+          : [];
+    }
+    const replay = { started: false };
+    const sessionSpan: { end: (() => void) | null } = { end: null };
+    let result: SessionOpenResult<Promise<T> | null>;
+    try {
+      result = await agent.openSession(target, {
+        cwd: record.cwd,
+        additionalDirectories: record.additionalDirectories ?? [],
+        mcpServers,
+        meta: () => inputs.meta,
+        replayStarting: () => {
+          replay.started = true;
+          record.suppressUpdates = true;
+          record.lastSuppressedAt = Date.now();
+        },
+        timingStarted: (method) => {
+          sessionSpan.end = ticket.openTimeline.begin('session');
+          ticket.openTimeline.noteSessionMethod(method);
+        },
+        answered: (session) => {
+          sessionSpan.end?.();
+          return replay.started ? null : proceed(session);
+        },
       });
-      return false;
+      if (!result.ok) sessionSpan.end?.();
+      if (result.ok && replay.started)
+        await ticket.openTimeline.time('replayQuiescence', () =>
+          this.awaitReplayQuiescence(record),
+        );
+    } finally {
+      if (replay.started) record.suppressUpdates = false;
+    }
+    if (!result.ok) return { opened: false, failure: result.failure };
+    return { opened: true, outcome: await (result.answer ?? proceed(result.session)) };
+  }
+
+  private async openNewSession(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    {
+      agent,
+      init,
+      session: inputs,
+    }: Pick<StartedAgent, 'agent' | 'init'> & Partial<Pick<StartedAgent, 'session'>>,
+    onAuthRequired: 'park' | 'report' = 'park',
+    consentBudgetMs: number = CONSENT_TIMEOUT_MS,
+    launch?: ResolvedLaunch,
+  ): Promise<boolean | 'auth-required' | ResolvedLaunch> {
+    record.info.availableCommands = null;
+    const opening = await this.openAgentSession(
+      record,
+      ticket,
+      agent,
+      init,
+      { kind: 'new', deadline: this.handshakeDeadline(ticket) },
+      consentBudgetMs,
+      (session) => this.startNewSession(record, ticket, agent, init, session),
+      inputs,
+    );
+    if (opening === 'superseded') return false;
+    if (opening.opened) return opening.outcome;
+    return this.reportNewSessionFailure(
+      record,
+      ticket,
+      init,
+      opening.failure,
+      onAuthRequired,
+      launch,
+    );
+  }
+
+  private async startNewSession(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    agent: AgentSession,
+    init: InitializeResponse,
+    session: OpenedSession,
+  ): Promise<boolean> {
+    if (!isCurrentLaunch(record, ticket)) return false;
+    record.sessionId = session.sessionId;
+    record.info.resumable = resumableFromCapabilities(init);
+    record.envNotePending = true;
+    if (!record.unclaimed) {
+      this.persistence.queueMetaWrite(record.info.threadId, this.buildMeta(record));
+    }
+    if (session.modes !== null) {
+      record.info.modes = session.modes;
+      this.emitInfo(record);
+    }
+    if (session.configOptions !== null) {
+      record.info.configOptions = session.configOptions;
+      this.emitInfo(record);
     }
     if (!isCurrentLaunch(record, ticket)) return false;
 
-    if (settings?.config !== undefined) {
-      await this.applyInitialConfig(record, ticket, conn, settings.config);
-      if (!isCurrentLaunch(record, ticket)) return false;
-    }
-    if (settings?.modeId !== undefined) {
-      await this.applyInitialMode(record, ticket, conn, settings.modeId);
-      if (!isCurrentLaunch(record, ticket)) return false;
+    const endSessionSettings = ticket.openTimeline.begin('sessionSettings');
+    let defaultMode =
+      record.agentCli === undefined ? undefined : BRAIN_CLI_DEFAULT_MODES[record.agentRef.id];
+    for (
+      let saved = record.newChatSettings;
+      saved !== undefined || defaultMode !== undefined;
+      saved = record.newChatSettings
+    ) {
+      record.newChatSettings = undefined;
+      if (!(await this.applyNewChatSettings(record, agent, saved, ticket, defaultMode)))
+        return false;
+      defaultMode = undefined;
     }
 
-    this.emitStatus(record, 'ready');
+    endSessionSettings();
+    this.transition(record, 'session-opened');
     return true;
+  }
+
+  private async reportNewSessionFailure(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    init: InitializeResponse,
+    openFailure: SessionOpenFailure,
+    onAuthRequired: 'park' | 'report',
+    launch: ResolvedLaunch | undefined,
+  ): Promise<false | 'auth-required' | ResolvedLaunch> {
+    const err =
+      openFailure.kind === 'unsupported'
+        ? unsupportedSession(openFailure.cause, record.info.agent.name)
+        : openFailure.err;
+    const agentMessage = agentErrorMessage(err);
+    if (openFailure.kind === 'auth-required') {
+      const detail = `sign in required: ${agentMessage}`;
+      const authFailure: ThreadFailureDetail = {
+        reason: 'auth-required',
+        agentMessage,
+        machineDetail: authMachineDetail(err, record),
+        authMethods: threadAuthMethods(init.authMethods, record.terminalAuthBase),
+      };
+      if (!isCurrentLaunch(record, ticket)) {
+        this.logSuppressedStatus(record, 'auth_required', detail, authFailure);
+        return false;
+      }
+      if (onAuthRequired === 'report') return 'auth-required';
+      this.transition(record, 'auth-required', detail, authFailure);
+      return false;
+    }
+    let explanation: Extract<ThreadFailureDetail, { reason: 'session-setup' }>['explanation'];
+    let installReason: ThreadInstallFailureReason | undefined;
+    let failureMessage = agentMessage;
+    let setupDetail = agentErrorData(err);
+    if (
+      launch?.kind === 'npx' &&
+      launch.incompleteClaude !== undefined &&
+      isCurrentLaunch(record, ticket)
+    ) {
+      try {
+        const recovered = await this.agentStart.recoverWindowsClaude(record, ticket, launch, err);
+        if (recovered !== null && recovered !== 'omitted') return recovered;
+        if (recovered === 'omitted') explanation = 'windows-runtime-omitted';
+      } catch (recoveryError) {
+        if (isAgentInstallFailure(recoveryError)) {
+          installReason = recoveryError.installReason;
+          failureMessage = `Could not install ${launch.incompleteClaude.nativeSpec}.`;
+          setupDetail = joinMachineDetail({
+            primary: setupDetail ?? agentMessage,
+            tail: [recoveryError.message, recoveryError.machineDetail].filter(Boolean).join('\n'),
+          });
+        } else {
+          this.opts.log.error(
+            { err: recoveryError, threadId: record.info.threadId },
+            '[acp-threads] Windows Claude runtime repair failed',
+          );
+          setupDetail = joinMachineDetail({
+            primary: setupDetail ?? agentMessage,
+            tail: recoveryError instanceof Error ? recoveryError.message : String(recoveryError),
+          });
+        }
+      }
+    }
+    const ownsStderrTail = ownsLaunchFailure(record, ticket) || isThreadClosed(record);
+    await this.failLaunch(record, ticket, `session setup failed: ${failureMessage}`, {
+      ...(installReason === undefined
+        ? {
+            reason: 'session-setup' as const,
+            ...(explanation === undefined ? {} : { explanation }),
+          }
+        : { reason: 'connect' as const, installReason }),
+      agentMessage: failureMessage,
+      machineDetail: joinMachineDetail({
+        primary: setupDetail,
+        tail: ownsStderrTail ? await stderrTailDetail(record) : undefined,
+      }),
+    });
+    return false;
   }
 
   async resumeThread(
     threadId: string,
     prompt?: string,
     attachments?: readonly AttachmentPart[],
+    clickLead?: ThreadClickLead,
   ): Promise<ThreadInfo> {
     if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
     const t = this.mustGet(threadId);
-    if (t.closed) throw new ThreadOpError('not-ready', 'the thread is closing');
-    if (t.info.archived !== true) {
-      throw new ThreadOpError('not-ready', 'thread is not archived');
-    }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'a resume is already in progress');
-    }
-    if (this.liveThreadCount() >= this.maxThreads) {
-      throw new ThreadOpError('capacity', `maximum of ${this.maxThreads} concurrent agent threads`);
-    }
-    t.resumeInFlight = true;
+    this.admit(t, 'resume');
+    t.restart = 'resuming';
+    let releasePlace = (): void => {};
+    const openTimeline = new OpenTimeline(this.openClock, clickLead);
+    const prepared = this.launches.prepare(t.agentRef);
+    const cloudMcpCheck = prepared.cloudMcp(openTimeline);
     const startedAt = Date.now();
+    const replyBy = performance.now() + this.retryReplyWithinMs;
     try {
-      await this.ensureLogResolved(t);
-      const sessionId = t.sessionId;
-      const { info: agentInfo, custom } = await this.resolveAgentInfo(t.agentRef);
+      releasePlace = await this.takePlace();
+      const [savedLog, lookedUp] = await Promise.allSettled([
+        openTimeline.time('savedLog', () => this.ensureLogResolved(t)),
+        openTimeline.time('registry', () => prepared.agent()),
+      ]);
+      if (savedLog.status === 'rejected') throw savedLog.reason;
+      if (lookedUp.status === 'rejected') throw lookedUp.reason;
+      await settleArchivedPicks(t);
       if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
-      if (this.liveThreadCount() >= this.maxThreads) {
-        throw new ThreadOpError(
-          'capacity',
-          `maximum of ${this.maxThreads} concurrent agent threads`,
-        );
-      }
-      const ticket = beginLaunch(t);
+      const sessionId = t.sessionId;
+      const { info: agentInfo } = lookedUp.value;
+      const ticket = beginLaunch(t, 'resume', openTimeline, prepared, cloudMcpCheck, replyBy);
       t.info.agent = agentInfo;
       t.info.archived = false;
+      releasePlace();
       t.info.availableCommands = null;
       t.stderrTail = [];
       if (t.midTurnOnDisk) {
         t.midTurnOnDisk = false;
         this.appendEvent(t, { kind: 'turn_ended', stopReason: 'cancelled', ts: Date.now() });
       }
-      const hasContent =
-        (prompt !== undefined && prompt !== '') ||
-        (attachments !== undefined && attachments.length > 0);
-      if (hasContent) {
-        this.echoUserMessage(t, prompt ?? '', attachments);
-        this.flushBroadcast(t);
-      }
-      this.emitStatus(t, 'spawning');
+      this.firstMessages.showAtResume(t, launchFirstMessage({ prompt, attachments }));
+      this.transition(t, 'resume');
+      const savedSettings: SavedSessionSettings = {
+        modes: t.info.modes,
+        configOptions: t.info.configOptions,
+      };
+      t.settingsBeforeResume = savedSettings;
+      let workspacePrepared = false;
       try {
         if (sessionId === null) {
           this.opts.log.warn(
@@ -2464,261 +2825,190 @@ export class AcpThreadManager {
             'this thread never completed an agent session',
           );
         }
+        this.opts.onChatOpened?.();
+        const resumedIn =
+          (await openTimeline.time('workspace', async () =>
+            this.opts.onThreadCreate?.(t.agentRef, threadId, t.cwd),
+          )) ?? t.cwd;
+        workspacePrepared = true;
+        if (resumedIn !== t.cwd) t.cwdBeforeResume = t.cwd;
+        t.cwd = resumedIn;
         const handshake = await this.connectAgent(
           t,
           ticket,
-          custom,
-          'reuse',
           BLOCKING_CONSENT_TIMEOUT_MS,
+          'retry-remembered-install-failure',
         );
-        if (handshake === null) {
-          throw new ThreadOpError('not-ready', 'thread closed during resume');
-        }
-        const { conn, init } = handshake;
+        if (handshake === null) throw threadClosedDuring('resume');
+        const { agent, init, launch } = handshake;
         t.info.resumable = resumableFromCapabilities(init);
-        t.confirmedContextWindow = appliedContextWindow(t);
-        t.info.contextWindow = t.confirmedContextWindow;
-        const {
-          servers: mcpServers,
-          browserUnavailable,
-          browserInjected,
-        } = await this.buildMcpServers(t, ticket, init, BLOCKING_CONSENT_TIMEOUT_MS);
-        if (!isCurrentLaunch(t, ticket)) {
-          throw new ThreadOpError('not-ready', 'thread closed during resume');
-        }
-        t.browserInjected = browserInjected;
-        this.noteBrowserUnavailable(t, browserUnavailable);
-        const caps = init.agentCapabilities;
-        const viaResume = caps?.sessionCapabilities?.resume != null;
-        let response: { modes?: unknown; configOptions?: unknown };
-        if (viaResume) {
-          response = await conn.agent.request(acpMethods.agent.session.resume, {
+        const resumeWith = async (session: OpenedSession): Promise<void> => {
+          if (!isCurrentLaunch(t, ticket)) throw threadClosedDuring('resume');
+          t.sessionId = session.sessionId;
+          t.cwdBeforeResume = null;
+          const resumedConfig: Record<string, string | boolean> = Object.fromEntries(
+            (savedSettings.configOptions ?? []).map((option) => [option.id, option.currentValue]),
+          );
+          const resumedModeId = savedSettings.modes?.currentModeId;
+          const { modes, configOptions } = session;
+          if (modes !== null) t.info.modes = modes;
+          if (configOptions !== null) t.info.configOptions = configOptions;
+          const replayRanPastWindow =
+            session.method === 'session/load' && session.answeredAt >= replyBy;
+          const resumed = await ticket.openTimeline.time('sessionSettings', () =>
+            settleWithin(
+              this.applySessionSettings(t, ticket, agent, {
+                configOptions: resumedConfig,
+                mode: resumedModeId,
+                stateUnknown: { configOptions: configOptions === null, mode: modes === null },
+              }),
+              replayRanPastWindow ? RESUME_STALL_AFTER_WINDOW_MS : replyBy - performance.now(),
+              () => new HandshakeWindowSpentError(),
+            ),
+          );
+          if (!resumed) throw threadClosedDuring('resume');
+          t.settingsBeforeResume = null;
+          if (t.envFingerprint !== contextFingerprint(this.environmentContext(t)))
+            t.envNotePending = true;
+          this.transition(t, 'session-resumed');
+          this.opts.log.info(
+            {
+              threadId,
+              agentId: t.info.agent.id,
+              method: session.method,
+              msToResumed: Date.now() - startedAt,
+            },
+            '[acp-threads] thread resumed',
+          );
+          this.logOpenTimeline(t, ticket, launch.kind);
+          this.firstMessages.send(t);
+          t.restart = 'idle';
+        };
+        const opening = await this.openAgentSession(
+          t,
+          ticket,
+          agent,
+          init,
+          {
+            kind: 'saved',
             sessionId,
-            cwd: t.cwd,
-            mcpServers,
-          });
-        } else if (caps?.loadSession === true) {
-          t.suppressUpdates = true;
-          t.lastSuppressedAt = Date.now();
-          try {
-            response = await conn.agent.request(acpMethods.agent.session.load, {
-              sessionId,
-              cwd: t.cwd,
-              mcpServers,
-            });
-            await this.awaitReplayQuiescence(t);
-          } finally {
-            t.suppressUpdates = false;
-          }
-        } else {
+            deadline: this.handshakeDeadline(ticket),
+            replayStallMs: RESUME_STALL_AFTER_WINDOW_MS,
+          },
+          BLOCKING_CONSENT_TIMEOUT_MS,
+          resumeWith,
+          handshake.session,
+        );
+        if (opening === 'superseded') throw threadClosedDuring('resume');
+        if (opening.opened) return { ...t.info };
+        const { failure } = opening;
+        if (failure.kind !== 'unsupported') throw failure.err;
+        if (failure.cause === 'no-resume-capability') {
           this.opts.log.warn(
-            { threadId, agentId: t.info.agent.id, cause: 'no-resume-capability' },
+            { threadId, agentId: t.info.agent.id, cause: failure.cause },
             '[acp-threads] thread is not resumable',
           );
-          throw new ThreadOpError(
-            'resume-unsupported',
-            `${t.info.agent.name} doesn't support resuming previous sessions`,
-          );
         }
-        if (!isCurrentLaunch(t, ticket)) {
-          throw new ThreadOpError('not-ready', 'thread closed during resume');
-        }
-        t.sessionId = sessionId;
-        const resumedConfig: Record<string, string | boolean> = Object.fromEntries(
-          (t.info.configOptions ?? []).map((option) => [option.id, option.currentValue]),
-        );
-        const resumedModeId = t.info.modes?.currentModeId;
-        const modes = response.modes as ThreadInfo['modes'] | undefined;
-        if (modes !== undefined && modes !== null) t.info.modes = modes;
-        const configOptions = response.configOptions as ThreadInfo['configOptions'] | undefined;
-        if (configOptions !== undefined && configOptions !== null) {
-          t.info.configOptions = configOptions;
-        }
-        await this.applyInitialConfig(t, ticket, conn, resumedConfig, configOptions == null);
-        if (!isCurrentLaunch(t, ticket)) {
-          throw new ThreadOpError('not-ready', 'thread closed during resume');
-        }
-        if (resumedModeId !== undefined) {
-          await this.applyInitialMode(t, ticket, conn, resumedModeId, modes == null);
-          if (!isCurrentLaunch(t, ticket)) {
-            throw new ThreadOpError('not-ready', 'thread closed during resume');
+        throw unsupportedSession(failure.cause, t.info.agent.name);
+      } catch (err) {
+        const stillCurrent = isCurrentLaunch(t, ticket);
+        let ownedFailure = false;
+        try {
+          const failure = await connectionFailureDetail(err, t, true);
+          ownedFailure = ownsLaunchFailure(t, ticket);
+          await this.abortResume(t, failure);
+        } finally {
+          if (t.cwdBeforeResume !== null) {
+            t.cwd = t.cwdBeforeResume;
+            t.cwdBeforeResume = null;
           }
         }
-        this.emitStatus(t, 'ready');
-        this.opts.log.info(
-          {
-            threadId,
-            agentId: t.info.agent.id,
-            method: viaResume ? 'session/resume' : 'session/load',
-            msToResumed: Date.now() - startedAt,
-          },
-          '[acp-threads] thread resumed',
-        );
-        if (hasContent) {
-          this.dispatchPrompt(t, prompt ?? '', attachments, { echo: false });
-        }
-        return { ...t.info };
-      } catch (err) {
-        await this.abortResume(t, await connectionFailureDetail(err, t, true));
-        if (err instanceof ThreadOpError) throw err;
-        if (err instanceof AgentLaunchError) {
+        if (stillCurrent) this.logOpenTimeline(t, ticket);
+        if (!ownedFailure) throw threadClosedDuring('resume');
+        if (err instanceof ThreadOpError || !workspacePrepared) throw err;
+        if (
+          err instanceof HandshakeTimeoutError ||
+          err instanceof HandshakeWindowSpentError ||
+          err instanceof SessionPrepWindowSpentError
+        ) {
           throw new ThreadOpError(
-            err.code === 'install-failed' ? 'install-failed' : 'spawn-failed',
-            err.message,
+            'spawn-failed',
+            `couldn't resume the previous session: ${err.message}`,
           );
         }
-        if (err instanceof LauncherArgumentError) {
+        if (isAgentInstallFailure(err)) {
+          throw new ThreadOpError('install-failed', err.message, {
+            installReason: err.installReason,
+          });
+        }
+        if (err instanceof AgentLaunchError || err instanceof LauncherArgumentError) {
           throw new ThreadOpError('spawn-failed', err.message);
         }
-        this.opts.log.warn({ err, threadId }, '[acp-threads] resume rejected by the agent');
+        this.opts.log.warn(
+          { threadId, ...(hasSessionAttachments(t) ? { kind: 'session-rejected' } : { err }) },
+          '[acp-threads] resume rejected by the agent',
+        );
         throw new ThreadOpError(
           'resume-unsupported',
           `couldn't resume the previous session: ${agentErrorMessage(err)}`,
         );
+      } finally {
+        ticket.replyBy = null;
       }
     } finally {
-      t.resumeInFlight = false;
+      releasePlace();
+      t.restart = 'idle';
     }
-  }
-
-  hasStartedWork(threadId: string): boolean {
-    const t = this.threads.get(threadId);
-    if (t === undefined) return false;
-    return t.events.some((event) => event.kind === 'user_message');
-  }
-
-  async setContextWindow(threadId: string, tokens: number): Promise<ThreadInfo> {
-    if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
-    const t = this.mustGet(threadId);
-    this.assertContextWindowChangeable(t, tokens);
-    const { custom } = await this.resolveAgentInfo(t.agentRef);
-    this.assertContextWindowChangeable(t, tokens);
-
-    const previousWindow = t.launchSettings?.contextWindow;
-    const previousConfirmed = t.confirmedContextWindow ?? null;
-    t.launchSettings = { ...t.launchSettings, contextWindow: Math.floor(tokens) };
-    t.resumeInFlight = true;
-    const carried = t.launchTicket?.initialPrompt ?? null;
-    const ticket = beginLaunch(t);
-    let applied = false;
-    t.sessionBeforeRestart = {
-      sessionId: t.sessionId,
-      resumable: t.info.resumable,
-      contextWindow: t.info.contextWindow,
-    };
-    try {
-      await this.teardownFailedAgent(t);
-      t.stderrTail = [];
-      t.cancelRequested = false;
-      t.turnActive = false;
-      this.emitStatus(t, 'spawning');
-      await this.startThread(
-        t,
-        ticket,
-        { agent: t.agentRef, settings: t.launchSettings },
-        custom,
-        BLOCKING_CONSENT_TIMEOUT_MS,
-      );
-      if (!isCurrentLaunch(t, ticket)) {
-        throw new ThreadOpError('not-ready', 'thread closed during the context window change');
-      }
-      const settled = this.getInfo(threadId)?.status;
-      if (settled === 'ready' || settled === 'running') {
-        applied = true;
-        if (carried !== null) {
-          this.dispatchPrompt(t, carried.content, carried.attachments, { echo: true });
-        }
-        return { ...t.info };
-      }
-      throw new ThreadOpError(
-        'spawn-failed',
-        lastFailureMessage(t) ?? 'the agent failed to start with that context window',
-      );
-    } catch (err) {
-      if (err instanceof ThreadOpError) throw err;
-      const detail = err instanceof Error ? err.message : String(err);
-      this.emitStatus(t, 'error', detail, { reason: 'connect', agentMessage: detail });
-      throw new ThreadOpError('spawn-failed', detail);
-    } finally {
-      if (!applied && carried !== null) {
-        this.opts.log.info(
-          { threadId, agentId: t.agentRef.id },
-          '[acp-threads] pending first message dropped: the context window change did not start the agent',
-        );
-      }
-      if (!applied && this.threads.has(threadId)) {
-        t.launchSettings = { ...t.launchSettings, contextWindow: previousWindow };
-        t.confirmedContextWindow = previousConfirmed;
-        t.info.contextWindow =
-          this.getInfo(threadId)?.status === 'ready' ? previousConfirmed : null;
-        this.endRestart(t);
-        this.emitInfo(t);
-      }
-      t.sessionBeforeRestart = null;
-      t.resumeInFlight = false;
-    }
-  }
-
-  private assertContextWindowChangeable(t: ThreadRecord, tokens: number): void {
-    if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
-    if (t.closed) throw new ThreadOpError('not-ready', 'the thread is closing');
-    if (!Number.isFinite(tokens) || tokens <= 0) {
-      throw new ThreadOpError('not-ready', 'a context window must be a positive number of tokens');
-    }
-    const change = contextWindowChangeFor({
-      agentId: t.agentRef.id,
-      archived: t.info.archived === true,
-      turnActive: t.turnActive,
-      hasStartedWork: this.hasStartedWork(t.info.threadId),
-    });
-    if (change.kind === 'unsupported') {
-      throw new ThreadOpError('not-ready', 'this agent takes its context window from the model');
-    }
-    if (change.kind === 'needs-new-chat') {
-      throw new ThreadOpError('not-ready', 'start a new chat to change the context window');
-    }
-    if (t.resumeInFlight) throw new ThreadOpError('not-ready', 'a restart is already in progress');
   }
 
   async retryThread(threadId: string): Promise<ThreadInfo> {
+    const restarted = await this.restartAgent(
+      threadId,
+      performance.now() + this.retryReplyWithinMs,
+    );
+    this.drainIfIdle(this.mustGet(threadId));
+    return restarted;
+  }
+
+  private async restartAgent(threadId: string, replyBy: number | null): Promise<ThreadInfo> {
     if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
     const t = this.mustGet(threadId);
-    this.assertRetryable(t);
-    const { info: agentInfo, custom } = await this.resolveAgentInfo(t.agentRef);
-    this.assertRetryable(t);
-    t.resumeInFlight = true;
-    const ticket = beginLaunch(t);
+    this.admit(t, 'retry');
+    const prepared = this.launches.prepare(t.agentRef);
+    const { info: agentInfo } = await prepared.agent();
+    if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
+    this.admit(t, 'retry');
+    t.restart = 'retrying';
+    const openTimeline = new OpenTimeline(this.openClock);
+    const ticket = beginLaunch(
+      t,
+      'retry',
+      openTimeline,
+      prepared,
+      prepared.cloudMcp(openTimeline),
+      replyBy,
+    );
     t.sessionBeforeRestart = {
       sessionId: t.sessionId,
       resumable: t.info.resumable,
-      contextWindow: t.info.contextWindow,
     };
     try {
-      resetSharedLoginShellPathProvider();
-      this.healthyInterpreters.clear();
+      this.launches.rereadLoginShellPath();
+      this.launches.installs.forget(t.info.agent);
+      this.logTurnCancelled(t);
       await this.teardownFailedAgent(t);
       t.info.agent = agentInfo;
       t.stderrTail = [];
-      t.cancelRequested = false;
-      t.turnActive = false;
-      this.emitStatus(t, 'spawning');
+      this.endAbandonedTurn(t);
+      this.transition(t, 'retry');
       try {
-        await this.startThread(
-          t,
-          ticket,
-          { agent: t.agentRef, settings: t.launchSettings },
-          custom,
-          BLOCKING_CONSENT_TIMEOUT_MS,
-          'reacquire',
-        );
+        await this.startThread(t, ticket, BLOCKING_CONSENT_TIMEOUT_MS, 'reacquire');
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
-        this.emitStatus(t, 'error', detail, { reason: 'connect', agentMessage: detail });
+        this.transition(t, 'launch-failed', detail, { reason: 'connect', agentMessage: detail });
         throw new ThreadOpError('spawn-failed', detail);
       }
-      if (!isCurrentLaunch(t, ticket)) {
-        throw new ThreadOpError('not-ready', 'thread closed during retry');
-      }
+      if (!ownsLaunchFailure(t, ticket)) throw threadClosedDuring('retry');
       const settled = this.getInfo(threadId)?.status;
       if (settled === 'ready' || settled === 'running') {
         this.opts.log.info(
@@ -2729,28 +3019,36 @@ export class AcpThreadManager {
       }
       throw new ThreadOpError('spawn-failed', lastFailureMessage(t) ?? 'the agent failed to start');
     } finally {
+      ticket.replyBy = null;
       if (this.threads.has(threadId) && this.endRestart(t)) this.emitInfo(t);
-      t.resumeInFlight = false;
+      t.restart = 'idle';
     }
   }
 
-  private assertRetryable(t: ThreadRecord): void {
-    if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
-    if (t.closed) throw new ThreadOpError('not-ready', 'the thread is closing');
-    if (t.info.archived === true) {
-      throw new ThreadOpError('not-ready', 'the thread is archived — resume it instead');
-    }
-    if (t.info.status !== 'error' && t.info.status !== 'auth_required' && !t.authInFlight) {
-      throw new ThreadOpError('not-ready', 'this thread did not fail to start');
-    }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'a retry is already in progress');
-    }
+  private refusal(t: ThreadRecord, command: ThreadCommand): ThreadRefusal | null {
+    return refuseThreadCommand(
+      {
+        phase: threadPhase(t),
+        restart: t.restart,
+        signingIn: t.authInFlight,
+        status: t.info.status,
+        session:
+          t.sessionId !== null && connectionOf(t) !== null && t.turn.kind !== 'agent-gone'
+            ? 'open'
+            : 'none',
+      },
+      command,
+    );
+  }
+
+  private admit(t: ThreadRecord, command: ThreadCommand): void {
+    const refused = this.refusal(t, command);
+    if (refused !== null) throw new ThreadRefusalError(refused);
   }
 
   terminalAuthLaunch(threadId: string, methodId: string): ThreadAuthTerminalLaunch {
     const t = this.mustGet(threadId);
-    const launch = terminalAuthLaunch(t.lastInit?.authMethods, t.terminalAuthBase, methodId);
+    const launch = terminalAuthLaunch(t.agent?.init?.authMethods, t.terminalAuthBase, methodId);
     if (launch === null) {
       throw new ThreadOpError('not-ready', 'this agent offers no terminal sign-in by that name');
     }
@@ -2760,44 +3058,34 @@ export class AcpThreadManager {
   async authenticateThread(threadId: string, methodId: string): Promise<ThreadInfo> {
     if (this.destroyed) throw new ThreadOpError('capacity', 'server is shutting down');
     const t = this.mustGet(threadId);
-    if (t.closed) throw new ThreadOpError('not-ready', 'the thread is closing');
-    if (t.info.archived === true) {
-      throw new ThreadOpError('not-ready', 'the thread is archived — resume it instead');
-    }
-    if (t.info.status !== 'auth_required') {
-      throw new ThreadOpError('not-ready', 'this thread is not waiting for a sign-in');
-    }
-    const conn = t.conn;
-    const init = t.lastInit;
+    this.admit(t, 'sign-in');
+    const agent = t.agent;
+    const conn = agent?.conn ?? null;
+    const init = agent?.init ?? null;
     const ticket = t.launchTicket;
-    if (conn === null || init === null || t.child === null || ticket === null) {
+    if (agent === null || conn === null || init === null || agent.exited || ticket === null) {
       throw new ThreadOpError(
-        'not-ready',
+        'agent-exited',
         `${t.info.agent.name} is no longer running — use Retry to start it again`,
       );
-    }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'the thread is starting over — wait for the retry');
-    }
-    if (t.authInFlight) {
-      throw new ThreadOpError('not-ready', 'a sign-in is already in progress');
     }
     t.authInFlight = true;
     t.authStderr = [];
     t.info.signInOutput = undefined;
     try {
-      this.emitStatus(t, 'authenticating');
+      this.transition(t, 'sign-in');
       try {
         await this.requestAuthenticate(conn, methodId);
       } catch (err) {
         await t.drainStderr?.();
-        if (t.conn !== conn) throw threadRestartedDuringSignIn();
+        if (isThreadClosed(t)) throw threadClosedDuring('sign-in');
+        if (connectionOf(t) !== conn) throw threadRestartedDuringSignIn();
         const timedOut = err instanceof AuthenticateTimeoutError;
         const message = timedOut
           ? `the sign-in didn't complete in time — try again`
           : agentErrorMessage(err);
-        if (t.child === null) throw new ThreadOpError('agent-exited', message);
-        this.emitStatus(t, 'auth_required', `sign-in failed: ${message}`, {
+        if (agentExited(t)) throw new ThreadOpError('agent-exited', message);
+        this.transition(t, 'sign-in-failed', `sign-in failed: ${message}`, {
           reason: 'auth-required',
           agentMessage: message,
           machineDetail: authMachineDetail(err, t),
@@ -2805,14 +3093,12 @@ export class AcpThreadManager {
         });
         throw new ThreadOpError('not-ready', message);
       }
-      if (isThreadClosed(t)) throw new ThreadOpError('not-ready', 'thread closed during sign-in');
-      if (t.conn !== conn) throw threadRestartedDuringSignIn();
-      const opened = await this.openSession(
+      if (isThreadClosed(t)) throw threadClosedDuring('sign-in');
+      if (connectionOf(t) !== conn) throw threadRestartedDuringSignIn();
+      const opened = await this.openNewSession(
         t,
         ticket,
-        conn,
-        init,
-        t.launchSettings,
+        { agent, init },
         'report',
         BLOCKING_CONSENT_TIMEOUT_MS,
       );
@@ -2823,10 +3109,13 @@ export class AcpThreadManager {
         );
         this.closeSignInCapture(t);
         try {
-          return await this.retryThread(threadId);
+          const relaunched = await this.restartAgent(threadId, null);
+          t.authInFlight = false;
+          this.drainIfIdle(t);
+          return relaunched;
         } catch (err) {
-          if (this.getInfo(threadId)?.status === 'authenticating') {
-            this.emitStatus(t, 'auth_required', `sign in required: ${agentErrorMessage(err)}`, {
+          if (this.threads.has(threadId)) {
+            this.transition(t, 'sign-in-failed', `sign in required: ${agentErrorMessage(err)}`, {
               reason: 'auth-required',
               agentMessage: agentErrorMessage(err),
               machineDetail: authMachineDetail(err, t),
@@ -2837,7 +3126,7 @@ export class AcpThreadManager {
         }
       }
       if (opened !== true) {
-        if (isThreadClosed(t)) throw new ThreadOpError('not-ready', 'thread closed during sign-in');
+        if (isThreadClosed(t)) throw threadClosedDuring('sign-in');
         if (!isCurrentLaunch(t, ticket)) throw threadRestartedDuringSignIn();
         throw new ThreadOpError(
           'not-ready',
@@ -2848,6 +3137,8 @@ export class AcpThreadManager {
         { threadId, agentId: t.info.agent.id, methodId },
         '[acp-threads] thread signed in',
       );
+      t.authInFlight = false;
+      this.drainIfIdle(t);
       return { ...t.info };
     } finally {
       t.authInFlight = false;
@@ -2855,50 +3146,69 @@ export class AcpThreadManager {
     }
   }
 
+  private abandonTimedOutLaunch(record: ThreadRecord, ticket: LaunchTicket): void {
+    if (!isCurrentLaunch(record, ticket)) return;
+    ticket.timedOut = true;
+    record.launchTicket = null;
+    this.failPendingConsents(record);
+  }
+
+  private handshakeDeadline(ticket: LaunchTicket): HandshakeDeadline {
+    let usedWindow = false;
+    return {
+      remainingMs: () => {
+        if (ticket.replyBy === null) {
+          usedWindow = false;
+          return this.handshakeTimeoutMs;
+        }
+        const windowMs = ticket.replyBy - performance.now();
+        usedWindow = windowMs < this.handshakeTimeoutMs;
+        return usedWindow ? windowMs : this.handshakeTimeoutMs;
+      },
+      onTimeout: () =>
+        usedWindow
+          ? new HandshakeWindowSpentError()
+          : new HandshakeTimeoutError(this.handshakeTimeoutMs),
+      onPrepTimeout: () => new SessionPrepWindowSpentError(),
+    };
+  }
+
   private async requestAuthenticate(conn: ClientConnection, methodId: string): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const expiry = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new AuthenticateTimeoutError()), this.authenticateTimeoutMs);
-      timer.unref?.();
-    });
-    try {
-      await Promise.race([conn.agent.request(acpMethods.agent.authenticate, { methodId }), expiry]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
+    await settleWithin(
+      conn.agent.request(acpMethods.agent.authenticate, { methodId }),
+      this.authenticateTimeoutMs,
+      () => new AuthenticateTimeoutError(),
+    );
   }
 
   private async abortResume(t: ThreadRecord, failure: ThreadFailureDetail): Promise<void> {
     t.launchTicket = null;
+    restoreSettingsBeforeResume(t);
     if (isThreadClosed(t)) {
       await this.stopFailedAgent(t);
-      this.emitStatus(t, 'exited', 'resume failed', failure);
+      this.transition(t, 'resume-failed', 'resume failed', failure);
       return;
     }
     t.closed = true;
     t.suppressUpdates = false;
-    this.failPendingPermissions(t);
+    this.failPendingPermissions(t, 'exited');
     this.failPendingConsents(t);
-    try {
-      t.conn?.close();
-    } catch {}
-    const child = t.child;
-    if (child !== null) {
-      await terminateAgentTree(child, { graceMs: DESTROY_KILL_GRACE_MS });
-    }
-    t.child = null;
-    t.conn = null;
-    t.lastInit = null;
+    await this.stopAgentProcess(
+      t,
+      '[acp-threads] terminal cleanup on failed-resume teardown failed',
+      DESTROY_KILL_GRACE_MS,
+      'background',
+    );
     t.closed = false;
-    t.turnActive = false;
-    this.opts.agentPresenceBroadcaster?.clearPresence(toBroadcasterKey(t.agentSessionId));
+    this.stepTurn(t, { kind: 'abandoned' });
+    this.opts.agentPresenceBroadcaster?.clearPresence(this.presenceKey(t));
     t.info.archived = true;
-    this.recordTerminalStatus(t, 'exited', 'resume failed', failure);
+    this.applyStatus(t, 'resume-failed', 'resume failed', failure);
     this.flushBroadcast(t);
     this.persistence.queueMetaWrite(t.info.threadId, this.buildMeta(t));
     await this.persistence.whenIdle(t.info.threadId);
-    t.baseSeq = t.info.lastSeq + 1;
-    t.events = [];
+    await this.opts.onSessionEnd?.(t.info.threadId, t.cwd);
+    this.releaseSavedEvents(t);
   }
 
   private async awaitReplayQuiescence(t: ThreadRecord): Promise<void> {
@@ -2908,41 +3218,52 @@ export class AcpThreadManager {
     }
   }
 
-  sendPrompt(threadId: string, content: string, attachments?: readonly AttachmentPart[]): void {
+  sendPrompt(
+    threadId: string,
+    content: string,
+    attachments?: readonly AttachmentPart[],
+    shownAs?: string,
+    claimedResendOfSeq?: number,
+  ): void {
     const t = this.mustGet(threadId);
-    if (t.info.archived === true) {
-      throw new ThreadOpError('not-ready', 'the thread is archived — resume it first');
+    this.admit(t, 'prompt');
+    const queued = !this.startsTurnNow(t);
+    const queue = t.info.queue ?? [];
+    if (queued && queue.length >= MAX_QUEUED_PROMPTS) {
+      throw new ThreadRefusalError(queueFull(MAX_QUEUED_PROMPTS));
     }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'the thread is still resuming');
+    const resendOfSeq =
+      claimedResendOfSeq !== undefined &&
+      t.userMessageDigests.get(claimedResendOfSeq) ===
+        userMessageDigest(userMessageEvent(content, attachments, shownAs))
+        ? claimedResendOfSeq
+        : undefined;
+    if (claimedResendOfSeq !== undefined && resendOfSeq === undefined) {
+      this.opts.log.warn(
+        {
+          threadId,
+          claimedResendOfSeq,
+          indexed: t.userMessageDigests.get(claimedResendOfSeq) !== undefined,
+        },
+        '[acp-threads] resend claim not honoured; recorded as a new message',
+      );
     }
-    if (t.authInFlight) {
-      throw new ThreadOpError('not-ready', 'the thread is still signing in');
-    }
-    if (t.sessionId === null || t.conn === null) {
-      throw new ThreadOpError('not-ready', 'thread has no live agent session');
-    }
-    if (t.turnActive) {
-      const queue = t.info.queue ?? [];
-      if (queue.length >= MAX_QUEUED_PROMPTS) {
-        throw new ThreadOpError(
-          'not-ready',
-          `${MAX_QUEUED_PROMPTS} messages are already waiting — let the agent catch up`,
-        );
-      }
+    if (queued) {
       const entry: QueuedMessage = { id: crypto.randomUUID(), content, ts: Date.now() };
+      if (shownAs !== undefined) entry.shownAs = shownAs;
       if (attachments !== undefined && attachments.length > 0) entry.attachments = attachments;
+      if (resendOfSeq !== undefined) entry.resendOfSeq = resendOfSeq;
       t.info.queue = [...queue, entry];
       t.info.lastActivityAt = Date.now();
       this.emitInfo(t);
       return;
     }
-    this.dispatchPrompt(t, content, attachments, { echo: true });
+    this.dispatchPrompt(t, content, attachments, { echo: true, shownAs, resendOfSeq });
   }
 
   steerPrompt(threadId: string, content: string, attachments?: readonly AttachmentPart[]): void {
     const t = this.mustGet(threadId);
-    this.assertSteerable(t);
+    this.admit(t, 'prompt');
     this.steerWith(t, content, attachments);
   }
 
@@ -2951,85 +3272,103 @@ export class AcpThreadManager {
     const queue = t.info.queue ?? [];
     const message = queue.find((m) => m.id === id);
     if (message === undefined) return false;
-    this.assertSteerable(t);
-    const parked = this.takeSteer(t);
+    this.admit(t, 'prompt');
+    const parked = t.turn.kind === 'steering' ? t.turn.steer : null;
     const rest = queue.filter((m) => m.id !== id);
     const next = parked === null ? rest : [queuedFromSteer(parked), ...rest];
     t.info.queue = next.length > 0 ? next : undefined;
-    this.steerWith(t, message.content, message.attachments);
+    this.steerWith(t, message.content, message.attachments, message.shownAs, message.resendOfSeq);
     return true;
-  }
-
-  private assertSteerable(t: ThreadRecord): void {
-    if (t.info.archived === true) {
-      throw new ThreadOpError('not-ready', 'the thread is archived — resume it first');
-    }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'the thread is still resuming');
-    }
-    if (t.authInFlight) {
-      throw new ThreadOpError('not-ready', 'the thread is still signing in');
-    }
-    if (t.sessionId === null || t.conn === null) {
-      throw new ThreadOpError('not-ready', 'thread has no live agent session');
-    }
   }
 
   private steerWith(
     t: ThreadRecord,
     content: string,
     attachments?: readonly AttachmentPart[],
+    shownAs?: string,
+    resendOfSeq?: number,
   ): void {
-    if (!t.turnActive) {
-      this.dispatchPrompt(t, content, attachments, { echo: true });
+    if (t.turn.kind === 'idle') {
+      this.dispatchPrompt(t, content, attachments, { echo: true, shownAs, resendOfSeq });
       return;
     }
-    this.clearSteer(t);
     const steer: SteerMessage = { content, ts: Date.now() };
+    if (shownAs !== undefined) steer.shownAs = shownAs;
     if (attachments !== undefined && attachments.length > 0) steer.attachments = attachments;
-    t.info.steer = steer;
+    if (resendOfSeq !== undefined) steer.resendOfSeq = resendOfSeq;
+    if (this.stepTurn(t, { kind: 'steer', steer }).kind === 'refuse') throw noLiveSession();
     t.info.lastActivityAt = Date.now();
     this.emitInfo(t);
-    const timer = setTimeout(() => this.demoteStalledSteer(t), this.steerStallMs);
-    timer.unref?.();
-    t.steerStallTimer = timer;
-    this.cancelTurn(t, { clearQueue: false });
+    this.sendCancel(t, 'steered');
+  }
+
+  private stepTurn(t: ThreadRecord, event: ThreadTurnEvent): ThreadTurnStep {
+    const from = t.turn;
+    const { step, next } = stepThreadTurn(from, event);
+    if (step.kind !== 'move') return step;
+    t.turn = next;
+    if (from.kind === 'steering' || next.kind === 'steering') {
+      t.info.steer = next.kind === 'steering' ? next.steer : undefined;
+    }
+    if (from.kind === 'stalled' || next.kind === 'stalled') {
+      t.info.stalledSince = next.kind === 'stalled' ? next.silentSince : undefined;
+    }
+    if (from.kind === 'steering') this.disarmSteerTimer(t);
+    if (from.kind === 'running') this.disarmStallTimer(t);
+    if (next.kind === 'steering') {
+      const timer = setTimeout(() => this.demoteStalledSteer(t), this.steerStallMs);
+      timer.unref?.();
+      t.steerStallTimer = timer;
+    }
+    if (next.kind === 'running') this.armStallTimer(t);
+    if (next.kind !== from.kind) {
+      const now = Date.now();
+      reportAcpTransition(this.opts.log, 'turn', {
+        threadId: t.info.threadId,
+        agentId: t.info.agent.id,
+        trigger: event.kind,
+        from: from.kind,
+        to: next.kind,
+        durationMs: now - t.turnSince,
+      });
+      t.turnSince = now;
+    }
+    return step;
   }
 
   private demoteStalledSteer(t: ThreadRecord): void {
     t.steerStallTimer = null;
-    const steer = t.info.steer;
-    if (steer === undefined || t.closed || !t.turnActive) return;
-    t.info.steer = undefined;
-    t.info.queue = [queuedFromSteer(steer), ...(t.info.queue ?? [])];
+    if (t.closed) return;
+    const from = t.turn;
+    if (this.stepTurn(t, { kind: 'steer-stalled' }).kind !== 'move' || from.kind !== 'steering') {
+      return;
+    }
+    t.info.queue = [queuedFromSteer(from.steer), ...(t.info.queue ?? [])];
     this.emitInfo(t);
   }
 
-  private clearSteer(t: ThreadRecord): void {
-    if (t.steerStallTimer !== null) {
-      clearTimeout(t.steerStallTimer);
-      t.steerStallTimer = null;
-    }
-    t.info.steer = undefined;
-  }
-
-  private takeSteer(t: ThreadRecord): SteerMessage | null {
-    const steer = t.info.steer;
-    if (steer === undefined) return null;
-    this.clearSteer(t);
-    return steer;
+  private disarmSteerTimer(t: ThreadRecord): void {
+    if (t.steerStallTimer === null) return;
+    clearTimeout(t.steerStallTimer);
+    t.steerStallTimer = null;
   }
 
   private armStallTimer(t: ThreadRecord, delayMs = this.turnStallMs): void {
-    if (t.stallTimer !== null) clearTimeout(t.stallTimer);
+    this.disarmStallTimer(t);
     const timer = setTimeout(() => this.checkStall(t), delayMs);
     timer.unref?.();
     t.stallTimer = timer;
   }
 
+  private disarmStallTimer(t: ThreadRecord): void {
+    if (t.stallTimer === null) return;
+    clearTimeout(t.stallTimer);
+    t.stallTimer = null;
+  }
+
   private checkStall(t: ThreadRecord): void {
     t.stallTimer = null;
-    if (t.closed || !t.turnActive || t.info.stalledSince !== undefined) return;
+    if (t.closed || t.turn.kind !== 'running') return;
     if (t.pendingPermissions.size > 0) {
       this.armStallTimer(t);
       return;
@@ -3039,7 +3378,7 @@ export class AcpThreadManager {
       this.armStallTimer(t, this.turnStallMs - silentMs);
       return;
     }
-    t.info.stalledSince = t.agentActivityAt;
+    this.stepTurn(t, { kind: 'silent', since: t.agentActivityAt });
     this.opts.log.warn(
       { threadId: t.info.threadId, agentId: t.info.agent.id, silentMs },
       '[acp-threads] turn stalled: no agent activity',
@@ -3051,34 +3390,37 @@ export class AcpThreadManager {
     const now = Date.now();
     t.agentActivityAt = now;
     t.info.lastActivityAt = now;
-    if (t.info.stalledSince === undefined) return;
-    const stalledForMs = Date.now() - t.info.stalledSince;
-    t.info.stalledSince = undefined;
+    const from = t.turn;
+    if (this.stepTurn(t, { kind: 'activity' }).kind !== 'move' || from.kind !== 'stalled') return;
+    const stalledForMs = Date.now() - from.silentSince;
     this.opts.log.info(
       { threadId: t.info.threadId, agentId: t.info.agent.id, stalledForMs },
       '[acp-threads] turn resumed after stall',
     );
     this.emitInfo(t);
-    if (t.turnActive) this.armStallTimer(t);
   }
 
-  private clearStall(t: ThreadRecord): void {
-    if (t.stallTimer !== null) {
-      clearTimeout(t.stallTimer);
-      t.stallTimer = null;
-    }
-    t.info.stalledSince = undefined;
+  private logTurnCancelled(t: ThreadRecord): void {
+    if (t.turn.kind !== 'idle') this.logTurnEnded(t, 'cancelled', t.turn);
   }
 
-  private logTurnEnded(t: ThreadRecord, outcome: StopReason | 'failed'): void {
-    const startedAt = t.turnStartedAt;
-    t.turnStartedAt = null;
+  private endAbandonedTurn(t: ThreadRecord): void {
+    if (t.turn.kind === 'idle') return;
+    this.stepTurn(t, { kind: 'abandoned' });
+    this.appendEvent(t, { kind: 'turn_ended', stopReason: 'cancelled', ts: Date.now() });
+  }
+
+  private logTurnEnded(
+    t: ThreadRecord,
+    outcome: StopReason | 'failed',
+    turn: ThreadTurnState,
+  ): void {
     this.opts.log.info(
       {
         threadId: t.info.threadId,
         agentId: t.info.agent.id,
         outcome,
-        durationMs: startedAt === null ? undefined : Date.now() - startedAt,
+        durationMs: turn.kind === 'idle' ? undefined : Date.now() - turn.startedAt,
       },
       '[acp-threads] turn ended',
     );
@@ -3088,7 +3430,11 @@ export class AcpThreadManager {
     const t = this.mustGet(threadId);
     const queue = t.info.queue ?? [];
     if (!queue.some((m) => m.id === id)) return false;
-    t.info.queue = queue.map((m) => (m.id === id ? { ...m, content, held: false } : m));
+    t.info.queue = queue.map((m) => {
+      if (m.id !== id) return m;
+      const { shownAs: _shownBeforeTheEdit, resendOfSeq: _resentBeforeTheEdit, ...edited } = m;
+      return { ...edited, content, held: false };
+    });
     this.emitInfo(t);
     this.drainIfIdle(t);
     return true;
@@ -3114,12 +3460,19 @@ export class AcpThreadManager {
     return true;
   }
 
+  private startsTurnNow(t: ThreadRecord): boolean {
+    return t.turn.kind === 'idle' && !this.firstMessages.holdsBackPrompts(t);
+  }
+
   private drainIfIdle(t: ThreadRecord): void {
-    if (t.turnActive || t.closed || t.resumeInFlight) return;
-    if (t.info.archived === true || t.sessionId === null || t.conn === null) return;
+    if (!this.startsTurnNow(t) || this.refusal(t, 'prompt') !== null) return;
     const next = this.takeNextQueued(t);
     if (next === null) return;
-    this.dispatchPrompt(t, next.content, next.attachments, { echo: true });
+    this.dispatchPrompt(t, next.content, next.attachments, {
+      echo: true,
+      shownAs: next.shownAs,
+      resendOfSeq: next.resendOfSeq,
+    });
   }
 
   private takeNextQueued(t: ThreadRecord): QueuedMessage | null {
@@ -3137,25 +3490,31 @@ export class AcpThreadManager {
     t: ThreadRecord,
     content: string,
     attachments?: readonly AttachmentPart[],
+    shownAs?: string,
+    resendOfSeq?: number,
   ): void {
+    this.noteUserMessage(t, content, shownAs);
+    const event = userMessageEvent(content, attachments, shownAs);
+    if (resendOfSeq !== undefined) event.resendOfSeq = resendOfSeq;
+    this.appendEvent(t, event);
+    t.userMessageDigests.set(t.info.lastSeq, userMessageDigest(event));
+  }
+
+  private noteUserMessage(t: ThreadRecord, content: string, shownAs: string | undefined): void {
     t.hadUserMessage = true;
-    if (t.info.title === t.info.agent.name && content.trim() !== '') {
-      const source = t.titleHint !== undefined && t.titleHint.trim() !== '' ? t.titleHint : content;
+    if (t.info.title === t.untitledTitle && content.trim() !== '') {
+      const source =
+        t.titleHint !== undefined && t.titleHint.trim() !== '' ? t.titleHint : (shownAs ?? content);
       t.titleHint = undefined;
       t.info.title = deriveThreadTitle(source, t.info.agent.name);
       this.appendEvent(t, { kind: 'title_changed', title: t.info.title, ts: Date.now() });
       this.emitInfo(t);
     }
-    const event: ThreadEvent = { kind: 'user_message', content, ts: Date.now() };
-    if (attachments !== undefined && attachments.length > 0) event.attachments = attachments;
-    this.appendEvent(t, event);
   }
 
   async renameThread(threadId: string, rawTitle: string): Promise<ThreadInfo> {
     const t = this.mustGet(threadId);
-    if (t.closed) {
-      throw new ThreadOpError('not-ready', 'the thread is closing');
-    }
+    this.admit(t, 'rename');
     const title = clampThreadTitle(rawTitle);
     if (title === '' || title === t.info.title) return { ...t.info };
     await this.ensureLogResolved(t);
@@ -3171,13 +3530,15 @@ export class AcpThreadManager {
     t: ThreadRecord,
     content: string,
     attachments: readonly AttachmentPart[] | undefined,
-    opts: { echo: boolean },
+    opts: { echo: boolean; shownAs?: string; resendOfSeq?: number },
   ): void {
-    if (t.sessionId === null || t.conn === null) {
-      throw new ThreadOpError('not-ready', 'thread has no live agent session');
+    if (t.sessionId === null || connectionOf(t) === null) {
+      throw noLiveSession();
     }
+    const sessionId = t.sessionId;
+    const agent = t.agent;
     if (opts.echo) {
-      this.echoUserMessage(t, content, attachments);
+      this.echoUserMessage(t, content, attachments, opts.shownAs, opts.resendOfSeq);
     }
     let wireText = content;
     let skillBlock: ContentBlock | null = null;
@@ -3185,10 +3546,10 @@ export class AcpThreadManager {
       t.envNotePending = false;
       const skill = t.projectSkill;
       const inline = skill !== null && skill.inlineText !== null;
-      const note = buildEnvironmentNote(
-        skill === null ? null : { skillPath: skill.skillPath, inline },
-      );
-      wireText = `${note}\n\n${content}`;
+      const context = this.environmentContext(t);
+      t.envFingerprint = contextFingerprint(context);
+      this.persistence.queueMetaWrite(t.info.threadId, this.buildMeta(t));
+      wireText = [...context, content].join('\n\n');
       if (skill !== null) {
         if (skill.inlineText !== null) {
           skillBlock = inlineSkillBlock(
@@ -3208,26 +3569,41 @@ export class AcpThreadManager {
         );
       }
     }
-    t.turnActive = true;
-    t.cancelRequested = false;
-    t.turnStartedAt = Date.now();
-    t.agentActivityAt = t.turnStartedAt;
-    this.appendEvent(t, { kind: 'turn_started', ts: t.turnStartedAt });
-    this.emitStatus(t, 'running');
+    if (!content.startsWith('/') && t.routeFailures.length > 0) {
+      wireText = `${routeFailureNote(t.routeFailures)}\n\n${wireText}`;
+      t.routeFailures = [];
+    }
+    if (!content.startsWith('/')) {
+      const reminder = this.opts.projectSkillReminder?.(t.info.threadId, t.agentRef);
+      if (reminder) wireText = `${reminder}\n\n${wireText}`;
+    }
+    const startedAt = Date.now();
+    t.agentActivityAt = startedAt;
+    this.stepTurn(t, { kind: 'started', at: startedAt });
+    this.appendEvent(t, { kind: 'turn_started', ts: startedAt });
+    this.transition(t, 'turn-started');
     this.opts.log.info(
       { threadId: t.info.threadId, agentId: t.info.agent.id },
       '[acp-threads] turn started',
     );
-    this.armStallTimer(t);
 
-    const sessionId = t.sessionId;
+    const conversionDeps =
+      this.opts.attachmentSources === 'project'
+        ? {
+            attachmentSources: 'project' as const,
+            docExtensions: this.opts.docExtensions,
+            readDocText: this.opts.readDocText,
+          }
+        : { attachmentSources: 'embedded' as const };
     const promptBuild = buildPromptBlocks(
       wireText,
       attachments,
       t.info.promptCapabilities,
-      (requested) => this.confinePath(requested).then(({ abs, rel }) => ({ abs, rel })),
+      (requested) => this.confinePath(requested),
+      conversionDeps,
     );
     const requestPromise = promptBuild.then((built) => {
+      if (t.agent !== agent) throw noLiveSession();
       if (built.dropped.length > 0) {
         this.opts.log.warn(
           {
@@ -3238,89 +3614,123 @@ export class AcpThreadManager {
         );
         const dropTs = Date.now();
         for (const d of built.dropped) {
-          const label =
-            d.part.kind === 'image' || d.part.kind === 'blob'
-              ? d.part.name
-              : d.part.name || d.part.path;
           this.appendEvent(t, {
-            kind: 'agent_stderr',
-            line: `[attachment dropped] ${label}: ${d.reason}`,
+            kind: 'attachment_dropped',
+            attachmentKind: d.part.kind,
+            reason: d.reason,
             ts: dropTs,
           });
         }
       }
-      if (t.sessionId === null || t.conn === null) {
-        throw new ThreadOpError('not-ready', 'thread has no live agent session');
+      const conn = connectionOf(t);
+      if (t.sessionId === null || conn === null) {
+        throw noLiveSession();
       }
-      if (t.cancelRequested) {
+      if (turnCancelRequested(t.turn)) {
         throw new PromptCancelledBeforeDispatchError();
       }
-      return t.conn.agent.request(acpMethods.agent.session.prompt, {
+      if (t.info.promptCapabilities?.image !== true) {
+        for (const part of attachments ?? []) {
+          if (
+            (part.kind === 'image' && part.path !== undefined) ||
+            (part.kind === 'path' && part.attachmentKind === 'image')
+          ) {
+            this.opts.log.info(
+              { kind: 'image-path-only', attachmentKind: part.kind },
+              '[acp-threads] inline image omitted',
+            );
+            this.appendEvent(t, {
+              kind: 'attachment_dropped',
+              attachmentKind: part.kind,
+              reason: 'image-path-only',
+              ts: Date.now(),
+            });
+          }
+        }
+      }
+      return conn.agent.request(acpMethods.agent.session.prompt, {
         sessionId,
         prompt: skillBlock === null ? [...built.blocks] : [...built.blocks, skillBlock],
       });
     });
     requestPromise
       .then((response) => {
-        t.turnActive = false;
-        this.clearStall(t);
-        this.logTurnEnded(t, response.stopReason);
+        if (t.agent !== agent) return;
+        const turn = t.turn;
+        this.logTurnEnded(t, response.stopReason, turn);
         if (isThreadClosed(t)) return;
+        this.stepTurn(t, { kind: 'ended' });
         this.appendEvent(t, {
           kind: 'turn_ended',
           stopReason: response.stopReason,
           ts: Date.now(),
         });
-        if (t.sessionId !== null && t.conn !== null) {
-          const steer = this.takeSteer(t);
-          if (steer !== null) {
-            this.dispatchPrompt(t, steer.content, steer.attachments, { echo: true });
+        if (t.sessionId !== null && connectionOf(t) !== null) {
+          if (turn.kind === 'steering') {
+            this.dispatchPrompt(t, turn.steer.content, turn.steer.attachments, {
+              echo: true,
+              shownAs: turn.steer.shownAs,
+              resendOfSeq: turn.steer.resendOfSeq,
+            });
             return;
           }
           const next = this.takeNextQueued(t);
           if (next !== null) {
-            this.dispatchPrompt(t, next.content, next.attachments, { echo: true });
+            this.dispatchPrompt(t, next.content, next.attachments, {
+              echo: true,
+              shownAs: next.shownAs,
+              resendOfSeq: next.resendOfSeq,
+            });
             return;
           }
         }
-        this.emitStatus(t, 'ready');
+        this.transition(t, 'turn-ended');
       })
       .catch(async (err) => {
-        t.turnActive = false;
-        this.clearStall(t);
-        this.logTurnEnded(t, t.cancelRequested ? 'cancelled' : 'failed');
+        if (t.agent !== agent) return;
+        const turn = t.turn;
+        const cancelled = turnCancelRequested(turn);
+        this.logTurnEnded(t, cancelled ? 'cancelled' : 'failed', turn);
         if (isThreadClosed(t)) return;
+        this.stepTurn(t, { kind: 'ended' });
         this.appendEvent(t, { kind: 'turn_ended', stopReason: 'cancelled', ts: Date.now() });
-        if (t.sessionId !== null && t.conn !== null) {
-          const steer = this.takeSteer(t);
-          if (steer !== null) {
-            this.dispatchPrompt(t, steer.content, steer.attachments, { echo: true });
-            return;
-          }
+        if (t.sessionId !== null && connectionOf(t) !== null && turn.kind === 'steering') {
+          this.dispatchPrompt(t, turn.steer.content, turn.steer.attachments, {
+            echo: true,
+            shownAs: turn.steer.shownAs,
+            resendOfSeq: turn.steer.resendOfSeq,
+          });
+          return;
         }
-        if (t.cancelRequested) {
-          this.emitStatus(t, 'ready');
+        if (cancelled) {
+          this.transition(t, 'turn-ended');
           this.drainIfIdle(t);
           return;
         }
         if (isAuthRequiredError(err)) {
-          this.emitStatus(t, 'auth_required', `sign in required: ${agentErrorMessage(err)}`, {
+          this.transition(t, 'auth-required', `sign in required: ${agentErrorMessage(err)}`, {
             reason: 'auth-required',
             agentMessage: agentErrorMessage(err),
             machineDetail: authMachineDetail(err, t),
-            authMethods: threadAuthMethods(t.lastInit?.authMethods, t.terminalAuthBase),
+            authMethods: threadAuthMethods(t.agent?.init?.authMethods, t.terminalAuthBase),
           });
           return;
         }
         const tail = await stderrTailDetail(t);
-        this.emitStatus(t, 'error', `prompt failed: ${agentErrorMessage(err)}`, {
+        const detail = `prompt failed: ${agentErrorMessage(err)}`;
+        const failure: ThreadFailureDetail = {
           reason: 'prompt',
           agentMessage: agentErrorMessage(err),
           machineDetail: joinMachineDetail({
             primary: agentErrorData(err),
             tail,
           }),
-        });
+        };
+        if (t.agent !== agent) {
+          this.logSuppressedStatus(t, 'error', detail, failure);
+          return;
+        }
+        this.transition(t, 'prompt-failed', detail, failure);
       })
       .catch((err: unknown) => {
         this.opts.log.error(
@@ -3331,23 +3741,27 @@ export class AcpThreadManager {
   }
 
   cancel(threadId: string): void {
-    this.cancelTurn(this.mustGet(threadId), { clearQueue: true });
+    this.stopTurn(this.mustGet(threadId), { kind: 'stop' });
   }
 
-  private cancelTurn(t: ThreadRecord, opts: { clearQueue: boolean }): void {
-    if (opts.clearQueue && (t.info.queue !== undefined || t.info.steer !== undefined)) {
-      t.info.queue = undefined;
-      this.clearSteer(t);
-      this.emitInfo(t);
-    }
-    if (t.conn === null || t.sessionId === null) return;
-    if (t.turnActive) t.cancelRequested = true;
-    const wasStalled = t.info.stalledSince !== undefined;
-    this.clearStall(t);
-    if (wasStalled) this.emitInfo(t);
-    this.failPendingPermissions(t);
+  private stopTurn(
+    t: ThreadRecord,
+    event: Extract<ThreadTurnEvent, { kind: 'stop' | 'unwatched' }>,
+  ): void {
+    const shown =
+      t.info.queue !== undefined || t.turn.kind === 'steering' || t.turn.kind === 'stalled';
+    this.stepTurn(t, event);
+    t.info.queue = undefined;
+    if (shown) this.emitInfo(t);
+    this.sendCancel(t, 'cancelled');
+  }
+
+  private sendCancel(t: ThreadRecord, reason: 'cancelled' | 'steered'): void {
+    const conn = connectionOf(t);
+    if (conn === null || t.sessionId === null) return;
+    this.failPendingPermissions(t, reason);
     this.restoreRunningAfterPermission(t);
-    t.conn.agent
+    conn.agent
       .notify(acpMethods.agent.session.cancel, { sessionId: t.sessionId })
       .catch((err: unknown) => {
         this.opts.log.debug(
@@ -3357,38 +3771,39 @@ export class AcpThreadManager {
       });
   }
 
-  setMode(threadId: string, modeId: string): void {
+  setMode(threadId: string, modeId: string): Promise<boolean> {
     const t = this.mustGet(threadId);
+    this.admit(t, 'configure');
     if (t.info.archived === true) {
       const modes = t.info.modes;
       if (modes == null || !modes.availableModes.some((m) => m.id === modeId)) {
         throw new ThreadOpError('not-ready', `no such mode: ${modeId}`);
       }
-      t.info.modes = { ...modes, currentModeId: modeId };
-      this.emitInfo(t);
-      return;
+      return this.saveArchivedChoice(t, (info) => ({
+        modes: info.modes == null ? info.modes : { ...info.modes, currentModeId: modeId },
+      })).then(() => true);
     }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'the thread is still resuming');
-    }
-    if (t.conn === null || t.sessionId === null) {
-      throw new ThreadOpError('not-ready', 'thread has no live agent session');
-    }
-    void t.conn.agent
-      .request(acpMethods.agent.session.setMode, { sessionId: t.sessionId, modeId })
+    clearStale(t.info, (item) => item.kind === 'mode');
+    const agent = t.agent;
+    if (agent === null || agent.sessionId === null) throw noLiveSession();
+    return agent
+      .setMode(modeId)
       .then(() => {
         if (t.info.modes) {
           t.info.modes = { ...t.info.modes, currentModeId: modeId };
           this.emitInfo(t);
         }
+        return true;
       })
       .catch((err) => {
         this.opts.log.warn({ err, threadId }, '[acp-threads] set_mode failed');
+        return false;
       });
   }
 
-  setConfigOption(threadId: string, configId: string, value: string | boolean): void {
+  setConfigOption(threadId: string, configId: string, value: string | boolean): Promise<boolean> {
     const t = this.mustGet(threadId);
+    this.admit(t, 'configure');
     if (t.info.archived === true) {
       const option = (t.info.configOptions ?? []).find((o) => o.id === configId);
       if (option === undefined) {
@@ -3397,42 +3812,82 @@ export class AcpThreadManager {
       if (!initialConfigValueValid(option, value)) {
         throw new ThreadOpError('not-ready', `invalid value for ${configId}`);
       }
-      t.info.configOptions = (t.info.configOptions ?? []).map((o) =>
-        o.id === configId ? ({ ...o, currentValue: value } as SessionConfigOption) : o,
-      );
-      this.emitInfo(t);
-      return;
+      return this.saveArchivedChoice(t, (info) => ({
+        configOptions: (info.configOptions ?? []).map((o) =>
+          o.id === configId ? ({ ...o, currentValue: value } as SessionConfigOption) : o,
+        ),
+      })).then(() => true);
     }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'the thread is still resuming');
-    }
-    if (t.conn === null || t.sessionId === null) {
-      throw new ThreadOpError('not-ready', 'thread has no live agent session');
-    }
-    const request: SetSessionConfigOptionRequest =
-      typeof value === 'boolean'
-        ? { sessionId: t.sessionId, configId, type: 'boolean', value }
-        : { sessionId: t.sessionId, configId, value };
-    void t.conn.agent
-      .request(acpMethods.agent.session.setConfigOption, request)
+    const agent = t.agent;
+    if (agent === null || agent.sessionId === null) throw noLiveSession();
+    clearStale(t.info, (item) => item.kind === 'config-option' && item.optionId === configId);
+    return agent
+      .setConfigOption(configId, value)
       .then((response: SetSessionConfigOptionResponse) => {
         t.info.configOptions = response.configOptions;
         this.emitInfo(t);
+        return response.configOptions.some(
+          (option) => option.id === configId && option.currentValue === value,
+        );
       })
       .catch((err) => {
         this.opts.log.warn({ err, threadId, configId }, '[acp-threads] set_config_option failed');
+        this.emitInfo(t);
+        return false;
       });
+  }
+
+  private async applyNewChatSettings(
+    record: ThreadRecord,
+    agent: AgentSession,
+    saved: ResolvedNewChatSettings | undefined,
+    ticket: LaunchTicket | null = record.launchTicket,
+    defaultMode?: string,
+  ): Promise<boolean> {
+    if (ticket === null) return false;
+    const settings = { configOptions: saved?.configOptions ?? {}, mode: saved?.mode, defaultMode };
+    if (!(await this.applySessionSettings(record, ticket, agent, settings))) return false;
+    if (saved === undefined) return true;
+    const stale = staleNewChatSettings(saved, record.info, record.info.contextWindow !== undefined);
+    if (stale.length > 0 || record.info.newChatSettingsStale !== undefined) {
+      record.info.newChatSettingsStale = stale.length > 0 ? stale : undefined;
+      this.emitInfo(record);
+    }
+    return true;
+  }
+
+  private async applySessionSettings(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    agent: AgentSession,
+    { configOptions, mode, defaultMode, stateUnknown }: SessionSettings,
+  ): Promise<boolean> {
+    if (defaultMode !== undefined && (mode === undefined || !offersMode(record.info, mode))) {
+      await this.applyInitialMode(record, ticket, agent, defaultMode, false, true);
+      if (!isCurrentLaunch(record, ticket)) return false;
+    }
+    if (Object.keys(configOptions).length > 0) {
+      await this.applyInitialConfig(
+        record,
+        ticket,
+        agent,
+        configOptions,
+        stateUnknown?.configOptions,
+      );
+      if (!isCurrentLaunch(record, ticket)) return false;
+    }
+    if (mode !== undefined)
+      await this.applyInitialMode(record, ticket, agent, mode, stateUnknown?.mode);
+    return isCurrentLaunch(record, ticket);
   }
 
   private async applyInitialConfig(
     record: ThreadRecord,
     ticket: LaunchTicket,
-    conn: NonNullable<ThreadRecord['conn']>,
-    config: Record<string, string | boolean>,
+    agent: AgentSession,
+    config: Readonly<Record<string, string | boolean>>,
     sessionStateUnknown = false,
   ): Promise<void> {
-    const sessionId = record.sessionId;
-    if (sessionId === null) return;
     let applied = false;
     const rejected = new Set<string>();
     const findOption = (id: string) => (record.info.configOptions ?? []).find((o) => o.id === id);
@@ -3447,15 +3902,8 @@ export class AcpThreadManager {
         if (option === undefined) continue;
         if ((!sessionStateUnknown || pass > 0) && option.currentValue === value) continue;
         if (!initialConfigValueValid(option, value)) continue;
-        const request: SetSessionConfigOptionRequest =
-          typeof value === 'boolean'
-            ? { sessionId, configId, type: 'boolean', value }
-            : { sessionId, configId, value };
         try {
-          const response: SetSessionConfigOptionResponse = await conn.agent.request(
-            acpMethods.agent.session.setConfigOption,
-            request,
-          );
+          const response = await agent.setConfigOption(configId, value);
           if (!isCurrentLaunch(record, ticket)) return;
           record.info.configOptions = response.configOptions;
           rejected.delete(configId);
@@ -3510,18 +3958,17 @@ export class AcpThreadManager {
   private async applyInitialMode(
     record: ThreadRecord,
     ticket: LaunchTicket,
-    conn: NonNullable<ThreadRecord['conn']>,
+    agent: AgentSession,
     modeId: string,
     sessionStateUnknown = false,
+    defaulted = false,
   ): Promise<void> {
-    const sessionId = record.sessionId;
-    if (sessionId === null) return;
     const modes = record.info.modes;
     if (modes != null) {
       if (modes.availableModes.some((m) => m.id === modeId)) {
         if (!sessionStateUnknown && modes.currentModeId === modeId) return;
         try {
-          await conn.agent.request(acpMethods.agent.session.setMode, { sessionId, modeId });
+          await agent.setMode(modeId);
           if (!isCurrentLaunch(record, ticket)) return;
           record.info.modes = { ...modes, currentModeId: modeId };
           this.emitInfo(record);
@@ -3537,13 +3984,22 @@ export class AcpThreadManager {
     const option = (record.info.configOptions ?? []).find(
       (o) => o.category === 'mode' && initialConfigValueValid(o, modeId),
     );
-    if (option === undefined) return;
+    if (option === undefined) {
+      if (defaulted)
+        this.opts.log.warn(
+          {
+            threadId: record.info.threadId,
+            agentId: record.agentRef.id,
+            modeId,
+            offered: offeredModeIds(record),
+          },
+          '[acp-threads] default mode not offered by the agent; left unchanged',
+        );
+      return;
+    }
     if (!sessionStateUnknown && option.currentValue === modeId) return;
     try {
-      const response: SetSessionConfigOptionResponse = await conn.agent.request(
-        acpMethods.agent.session.setConfigOption,
-        { sessionId, configId: option.id, value: modeId },
-      );
+      const response = await agent.setConfigOption(option.id, modeId);
       if (!isCurrentLaunch(record, ticket)) return;
       record.info.configOptions = response.configOptions;
       this.emitInfo(record);
@@ -3582,32 +4038,16 @@ export class AcpThreadManager {
         requestId,
         optionId: null,
         auto: false,
+        reason: 'cancelled',
         ts: Date.now(),
       });
     }
     this.restoreRunningAfterPermission(t);
   }
 
-  setChatGrant(threadId: string, grant: ThreadChatGrant, enabled: boolean): void {
-    const t = this.mustGet(threadId);
-    if (t.chatGrants.has(grant) === enabled) return;
-    if (enabled) t.chatGrants.add(grant);
-    else t.chatGrants.delete(grant);
-    t.info.chatGrants = t.chatGrants.size > 0 ? [...t.chatGrants] : undefined;
-    this.opts.log.info(
-      { threadId, agentId: t.info.agent.id, grant, enabled },
-      '[acp-threads] chat grant changed',
-    );
-    this.emitInfo(t);
-  }
-
   private restoreRunningAfterPermission(t: ThreadRecord): void {
-    if (
-      t.pendingPermissions.size === 0 &&
-      t.turnActive &&
-      t.info.status === 'awaiting_permission'
-    ) {
-      this.emitStatus(t, 'running');
+    if (t.pendingPermissions.size === 0 && t.turn.kind !== 'idle') {
+      this.transition(t, 'permission-settled');
     }
   }
 
@@ -3615,109 +4055,156 @@ export class AcpThreadManager {
     const t = this.threads.get(threadId);
     if (t === undefined || t.info.archived === true || t.closed) return;
     t.closed = true;
-    t.launchTicket = null;
-    this.clearSteer(t);
-    this.failPendingPermissions(t);
-    this.failPendingConsents(t);
+    const close = this.archiveOrDiscard(t, opts?.killGraceMs ?? KILL_GRACE_MS);
+    this.closes.set(threadId, close);
     try {
-      t.conn?.close();
-    } catch {}
-    const child = t.child;
-    if (child !== null) {
-      const dead = await terminateAgentTree(child, {
-        graceMs: opts?.killGraceMs ?? KILL_GRACE_MS,
-      });
-      if (!dead) {
-        this.opts.log.error(
-          { threadId, pid: child.pid },
-          '[acp-threads] agent process survived SIGKILL escalation',
-        );
-      }
+      await close;
+    } finally {
+      this.closes.delete(threadId);
     }
-    t.child = null;
-    t.conn = null;
-    t.lastInit = null;
-    await t.terminals?.disposeAll();
-    t.terminals = null;
-    this.opts.agentPresenceBroadcaster?.clearPresence(toBroadcasterKey(t.agentSessionId));
-    await this.opts.sessionManager
-      .closeAllForAgent(toBroadcasterKey(t.agentSessionId))
-      .catch((err) => {
-        this.opts.log.warn({ err, threadId }, '[acp-threads] session cleanup failed');
-      });
+  }
+
+  private async archiveOrDiscard(t: ThreadRecord, killGraceMs: number): Promise<void> {
+    const threadId = t.info.threadId;
+    t.launchTicket = null;
+    this.failPendingPermissions(t, 'closed');
+    this.failPendingConsents(t);
+    this.logTurnCancelled(t);
+    await this.stopAgentProcess(
+      t,
+      '[acp-threads] terminal cleanup on thread close failed',
+      killGraceMs,
+    );
+    this.opts.agentPresenceBroadcaster?.clearPresence(this.presenceKey(t));
+    await this.opts.sessionManager?.closeAllForAgent(this.documentSessionKey(t)).catch((err) => {
+      this.opts.log.warn({ err, threadId }, '[acp-threads] session cleanup failed');
+    });
     const failedStart = t.info.status === 'error' || t.info.status === 'auth_required';
     if (!t.hadUserMessage && !failedStart) {
-      await this.forgetThread(t);
-      this.opts.log.info({ threadId }, '[acp-threads] empty thread discarded on close');
+      if ((await this.forgetThread(t)) === 'deleted') {
+        this.opts.log.info({ threadId }, '[acp-threads] empty thread discarded on close');
+      }
       return;
     }
-    if (t.turnActive) {
-      t.turnActive = false;
-      this.appendEvent(t, { kind: 'turn_ended', stopReason: 'cancelled', ts: Date.now() });
-    }
+    this.endAbandonedTurn(t);
+    restoreSettingsBeforeResume(t);
     t.info.archived = true;
-    this.recordTerminalStatus(t, 'exited', 'thread closed');
+    this.applyStatus(t, 'closed', 'thread closed');
     this.flushBroadcast(t);
     this.persistence.queueMetaWrite(threadId, this.buildMeta(t));
     await this.persistence.whenIdle(threadId);
-    t.baseSeq = t.info.lastSeq + 1;
-    t.events = [];
-    t.pendingBroadcast = [];
-    t.closed = false;
     this.opts.log.info({ threadId }, '[acp-threads] thread archived');
+    try {
+      await this.opts.onSessionEnd?.(threadId, t.cwd);
+    } finally {
+      this.releaseSavedEvents(t);
+      t.pendingBroadcast = [];
+      t.closed = false;
+    }
   }
 
   async deleteThread(threadId: string): Promise<void> {
     const t = this.mustGet(threadId);
-    if (t.info.archived !== true) {
-      throw new ThreadOpError('not-ready', 'close the thread before deleting it');
+    this.admit(t, 'delete');
+    this.closes.delete(threadId);
+    const savedFiles = this.removeFromRosterAndDisk(t);
+    const cleanedUp = savedFiles.then(() => this.opts.onSessionEnd?.(threadId, t.cwd));
+    const cleanup = Promise.allSettled([cleanedUp]).then(([outcome]) => outcome);
+    const filesRemoved = cleanup.then(() =>
+      savedFiles.then(
+        (savedLog) => savedLog === 'deleted',
+        () => false,
+      ),
+    );
+    this.deletes.set(threadId, filesRemoved);
+    try {
+      const cleanupOutcome = await cleanup;
+      if (await filesRemoved) {
+        this.opts.log.info({ threadId }, '[acp-threads] thread deleted');
+      }
+      if (cleanupOutcome.status === 'rejected') throw cleanupOutcome.reason;
+    } finally {
+      this.deletes.delete(threadId);
     }
-    if (t.resumeInFlight) {
-      throw new ThreadOpError('not-ready', 'a resume is in progress');
-    }
-    await this.forgetThread(t);
-    this.opts.log.info({ threadId }, '[acp-threads] thread deleted');
   }
 
-  private async forgetThread(t: ThreadRecord): Promise<void> {
+  private async forgetThread(t: ThreadRecord): Promise<ThreadSavedLogStateKind> {
+    const savedLog = await this.removeFromRosterAndDisk(t);
+    await this.opts.onSessionEnd?.(t.info.threadId, t.cwd);
+    return savedLog;
+  }
+
+  private async removeFromRosterAndDisk(t: ThreadRecord): Promise<ThreadSavedLogStateKind> {
     const threadId = t.info.threadId;
     this.threads.delete(threadId);
+    this.threadsChanged();
     t.subscribers.clear();
     if (t.flushTimer !== null) {
       clearTimeout(t.flushTimer);
       t.flushTimer = null;
     }
-    this.clearStall(t);
-    await this.persistence.whenIdle(threadId);
-    await this.persistence.delete(threadId);
-    if (this.opts.globalDir !== null) {
-      await removeAgentBrowserFolders(this.opts.globalDir, threadId).catch((err: unknown) => {
-        this.opts.log.warn({ err, threadId }, '[acp-threads] removing browser folders failed');
-      });
+    this.stepTurn(t, { kind: 'abandoned' });
+    const savedLog = await this.persistence.delete(threadId);
+    if (savedLog !== 'deleted') {
+      this.opts.log.error(
+        { threadId, savedLog },
+        '[acp-threads] the chat is gone from this session but the removal of its saved files was incomplete, so it can return after a restart',
+      );
     }
+    return savedLog;
+  }
+
+  private releaseSavedEvents(t: ThreadRecord): void {
+    if (this.persistence.savedLogState(t.info.threadId).kind !== 'open') return;
+    t.baseSeq = t.info.lastSeq + 1;
+    t.events = [];
+  }
+
+  private markSavedLogBroken(threadId: string, failure: ThreadSavedLogFailure): void {
+    const t = this.threads.get(threadId);
+    if (t === undefined) return;
+    t.info.savedLog = { state: 'not-saving', reason: failure.reason, since: failure.since };
+    this.emitInfo(t);
   }
 
   async destroy(): Promise<void> {
     this.destroyed = true;
+    this.stopWatchingNewVersions?.();
     clearInterval(this.reapTimer);
-    await Promise.allSettled(
-      [...this.threads.keys()].map((id) =>
+    this.wakeRoomWaiters();
+    await Promise.allSettled([
+      this.early.shutdown(),
+      ...[...this.threads.keys()].map((id) =>
         this.closeThread(id, { killGraceMs: DESTROY_KILL_GRACE_MS }),
       ),
-    );
+      this.launchWarmupStopped(),
+    ]);
+  }
+
+  private async launchWarmupStopped(): Promise<void> {
+    const warmup = Promise.all([this.launchWarmup, claudeCliWarmUpsSettled()]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const grace = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, LAUNCH_WARMUP_STOP_GRACE_MS);
+      timer.unref?.();
+    });
+    await Promise.race([warmup, grace]);
+    clearTimeout(timer);
   }
 
   private async handlePermissionRequest(
     record: ThreadRecord,
+    agent: AgentSession,
     toolCall: ToolCallUpdate,
     options: PermissionOption[],
     requestMeta?: unknown,
   ): Promise<RequestPermissionResponse> {
     this.touchTurnActivity(record);
     const evidence = mergeToolCallEvidence(
-      await reportedToolCall(record, toolCall, requestMeta, this.opts.log),
+      await reportedToolCall(record, agent, toolCall, requestMeta, this.opts.log),
       toolCall,
     );
+    if (!ownsLiveChat(record, agent)) return { outcome: { outcome: 'cancelled' } };
     const presented: ToolCallUpdate = {
       ...toolCall,
       ...(toolCall.title == null && evidence.title != null ? { title: evidence.title } : {}),
@@ -3725,44 +4212,15 @@ export class AcpThreadManager {
         ? { rawInput: evidence.rawInput }
         : {}),
     };
-    const browser = identifyBrowserCall(evidence, {
-      requestMeta,
-      browserInjected: record.browserInjected,
-      agentId: record.info.agent.id,
-    });
-    const decision = this.opts.permissions.decide(
-      record.info.agent.id,
-      toolCall,
-      options,
-      browser,
-      record.chatGrants,
-      this.opts.autoApproveOkTools?.() ?? true,
-    );
-    if (decision.auto !== null) {
-      const requestId = crypto.randomUUID();
-      this.appendEvent(record, {
-        kind: 'permission_resolved',
-        requestId,
-        optionId: decision.auto.optionId,
-        auto: true,
-        ts: Date.now(),
-      });
-      return { outcome: { outcome: 'selected', optionId: decision.auto.optionId } };
-    }
-
     const requestId = crypto.randomUUID();
-    const offered = offeredPermissionOptions(browser, options);
     this.appendEvent(record, {
       kind: 'permission_request',
       requestId,
       toolCall: presented,
-      options: offered,
-      ...(readOnlyShellCommand(toolCall) !== null ? { readOnlyShell: true } : {}),
+      options,
       ts: Date.now(),
     });
-    if (record.turnActive && record.info.status === 'running') {
-      this.emitStatus(record, 'awaiting_permission');
-    }
+    if (record.turn.kind !== 'idle') this.transition(record, 'permission-requested');
     return new Promise<RequestPermissionResponse>((resolvePromise) => {
       const timer = setTimeout(() => {
         record.pendingPermissions.delete(requestId);
@@ -3771,30 +4229,17 @@ export class AcpThreadManager {
           requestId,
           optionId: null,
           auto: true,
+          reason: 'timeout',
           ts: Date.now(),
         });
         this.restoreRunningAfterPermission(record);
         resolvePromise({ outcome: { outcome: 'cancelled' } });
-      }, PERMISSION_TIMEOUT_MS);
+      }, this.permissionTimeoutMs);
       timer.unref?.();
       record.pendingPermissions.set(requestId, {
         timer,
-        offeredOptionIds: new Set(offered.map((o) => o.optionId)),
-        resolve: (response) => {
-          if (response.outcome.outcome === 'selected') {
-            const optionId = response.outcome.optionId;
-            const chosen = offered.find((o) => o.optionId === optionId);
-            if (chosen !== undefined) {
-              void this.opts.permissions.recordChoice(
-                record.info.agent.id,
-                toolCall,
-                chosen,
-                browser,
-              );
-            }
-          }
-          resolvePromise(response);
-        },
+        offeredOptionIds: new Set(options.map((o) => o.optionId)),
+        resolve: resolvePromise,
       });
     });
   }
@@ -3802,11 +4247,27 @@ export class AcpThreadManager {
   private handleSessionUpdate(record: ThreadRecord, notification: SessionNotification): void {
     this.touchTurnActivity(record);
     const update: SessionUpdate = notification.update;
-    if (
-      record.browserInjected &&
-      (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update')
-    ) {
+    if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
       rememberReportedToolCall(record, update);
+    }
+    if (
+      (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+      openKnowledgeServerTool(acpReportedToolIdentity(record.info.agent.id, update)) !== null
+    )
+      rememberOpenKnowledgeToolCall(record, update.toolCallId);
+    if (
+      update.sessionUpdate === 'tool_call_update' &&
+      update.status === 'failed' &&
+      record.openKnowledgeToolCalls.has(update.toolCallId)
+    ) {
+      const failure = routeFailure(update);
+      if (failure !== undefined) {
+        const others = record.routeFailures.filter((f) => f.code !== failure.code);
+        const mayHaveApplied =
+          failure.mayHaveApplied ||
+          record.routeFailures.some((f) => f.code === failure.code && f.mayHaveApplied);
+        record.routeFailures = [...others, { code: failure.code, mayHaveApplied }].slice(-5);
+      }
     }
     if (update.sessionUpdate === 'current_mode_update' && record.info.modes) {
       record.info.modes = { ...record.info.modes, currentModeId: update.currentModeId };
@@ -3832,15 +4293,16 @@ export class AcpThreadManager {
   }
 
   private async handleFsRead(
+    brainOptions: AcpThreadManagerCommonOptions & AcpBrainThreadManagerOptions,
     requestedPath: string,
     line: number | null,
     limit: number | null,
   ): Promise<{ content: string }> {
     const target = await this.confinePath(requestedPath);
     let content: string;
-    if (target.docName !== null) {
-      content =
-        this.opts.getLoadedDocText?.(target.docName) ?? (await readFile(target.abs, 'utf8'));
+    if (target.docName !== null && brainOptions.readDocText !== undefined) {
+      const text = await brainOptions.readDocText(target.docName);
+      content = text ?? (await this.readConfinedFileOrMiss(target.abs, requestedPath));
     } else {
       content = await readFile(target.abs, 'utf8');
     }
@@ -3854,40 +4316,180 @@ export class AcpThreadManager {
   }
 
   private async handleFsWrite(
+    brainOptions: AcpThreadManagerCommonOptions & AcpBrainThreadManagerOptions,
     record: ThreadRecord,
     requestedPath: string,
     content: string,
   ): Promise<WriteTextFileResponse> {
     this.touchTurnActivity(record);
+    const { writeAdmission } = brainOptions;
+    if (writeAdmission === undefined)
+      return this.writeAgentFile(brainOptions, record, requestedPath, content);
+    try {
+      return await writeAdmission.admit(
+        () => this.writeAgentFile(brainOptions, record, requestedPath, content),
+        {},
+      );
+    } catch (error) {
+      if (error instanceof BrainOpenRefusal) throw acpWriteFailure(error, requestedPath);
+      throw error;
+    }
+  }
+
+  private async writeAgentFile(
+    brainOptions: AcpThreadManagerCommonOptions & AcpBrainThreadManagerOptions,
+    record: ThreadRecord,
+    requestedPath: string,
+    content: string,
+  ): Promise<WriteTextFileResponse> {
     const target = await this.confinePath(requestedPath);
-    if (target.docName !== null) {
-      if (this.opts.localApi === undefined) {
-        throw new Error(`document writes are not available here: ${requestedPath}`);
-      }
-      const result = await writeDocumentThroughRoute(this.opts.localApi, {
+    if (this.opts.presenceOwner !== undefined)
+      this.opts.sessionManager?.linkPresence(
+        this.presenceKey(record),
+        this.documentSessionKey(record),
+      );
+    if (target.docName !== null && brainOptions.localApi !== undefined) {
+      const result = await writeDocumentThroughRoute(brainOptions.localApi, {
         docName: target.docName,
         file: target.rel,
         markdown: content,
         agentId: record.agentSessionId,
         agentName: record.info.agent.name,
         clientName: record.info.agent.id,
+        threadId: record.info.threadId,
       });
       this.setPresence(record, target.docName);
       return result;
     }
-    if (this.opts.isIgnoredPath(target.rel)) {
-      throw new Error(`path is excluded from the project content scope: ${requestedPath}`);
+    const markdown = MARKDOWN_DOC_FILE.test(target.rel);
+    if (target.docName !== null && (markdown || brainOptions.writeDocument !== undefined)) {
+      try {
+        const docName = markdown
+          ? ((await brainOptions.createMissingDocument?.(target.docName, target.rel, {
+              actor: `agent-${record.info.agent.id}`,
+              session: record.agentSessionId,
+              threadId: record.info.threadId,
+              agentId: record.info.agent.id,
+            })) ?? target.docName)
+          : target.docName;
+        if (brainOptions.writeDocument !== undefined) {
+          const result = await brainOptions.writeDocument({
+            docName,
+            file: target.rel,
+            markdown: content,
+            agentId: record.agentSessionId,
+            agentName: record.info.agent.name,
+            clientName: record.info.agent.id,
+            threadId: record.info.threadId,
+          });
+          this.setPresence(record, docName);
+          return result;
+        }
+        await this.writeDocumentInSession(brainOptions, record, docName, target.rel, content);
+        this.setPresence(record, docName);
+      } catch (error) {
+        throw acpWriteFailure(error, target.rel);
+      }
+      return {};
     }
-    const { tracedMkdir, tracedWriteFile } = await import('../fs-traced.ts');
+    if (this.opts.isIgnoredPath(target.rel)) {
+      throw new Error(`path is excluded from the brain content scope: ${requestedPath}`);
+    }
     await tracedMkdir(dirname(target.abs), { recursive: true });
     await tracedWriteFile(target.abs, content);
     return {};
   }
 
+  private async writeDocumentInSession(
+    brainOptions: AcpThreadManagerCommonOptions & AcpBrainThreadManagerOptions,
+    record: ThreadRecord,
+    docName: string,
+    rel: string,
+    content: string,
+  ): Promise<void> {
+    if (brainOptions.sessionManager === undefined) {
+      throw new Error('This brain does not accept host file writes; edit it through MCP.');
+    }
+    await brainOptions.sessionManager.withSessions(async (getSession) => {
+      const session = await getSession(docName, record.agentSessionId, {
+        displayName: record.info.agent.name,
+        colorSeed: record.agentSessionId,
+        clientName: record.info.agent.id,
+      });
+      const embedResolver =
+        brainOptions.resolveEmbed !== undefined
+          ? { resolveEmbed: brainOptions.resolveEmbed, sourcePath: rel }
+          : undefined;
+      const suppliedWriterId = sessionWriterId(session);
+      try {
+        session.dc.document.transact(() => {
+          const beforeBlocks = snapshotBlocks(session.dc.document);
+          applyAgentMarkdownWrite(
+            brainOptions.docExtensions,
+            session.dc.document,
+            content,
+            'replace',
+            embedResolver,
+            undefined,
+            agentWriteLossDetect(session),
+            suppliedWriterId,
+          );
+          const changedBlocks =
+            changedBlockRange(beforeBlocks, snapshotBlocks(session.dc.document)) ?? undefined;
+          publishAgentFlash(session.dc.document, {
+            agentId: record.agentSessionId,
+            timestamp: Date.now(),
+            type: 'insert',
+            description: `Added (${record.info.agent.name}): ${content.slice(0, 50)}`,
+            ...(changedBlocks !== undefined ? { changedBlocks } : {}),
+          });
+        }, session.origin);
+      } catch (error) {
+        if (error instanceof ConcurrentOverwriteRefusedError) {
+          logConcurrentOverwriteRefusal(error, 'acp-fs-write');
+          throw new RequestError(
+            CONCURRENT_OVERWRITE_REFUSED_CODE,
+            CONCURRENT_OVERWRITE_REFUSED_DETAIL,
+            {
+              type: CONCURRENT_OVERWRITE_REFUSED_TYPE,
+              file: error.file,
+              retryable: true,
+              retryAfterSeconds: CONCURRENT_OVERWRITE_RETRY_AFTER_SECONDS,
+              ...REFUSAL_OUTCOMES['urn:openknowledge:error:concurrent-overwrite-refused'],
+            },
+          );
+        }
+        throw error;
+      }
+    });
+  }
+
+  private async readConfinedFileOrMiss(abs: string, requestedPath: string): Promise<string> {
+    try {
+      return await readFile(abs, 'utf8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw RequestError.resourceNotFound(requestedPath);
+      }
+      throw err;
+    }
+  }
+
   private confinePath(
     requestedPath: string,
   ): Promise<{ abs: string; rel: string; docName: string | null }> {
-    return confineToContentDir(this.opts.contentDir, requestedPath, this.opts.isExcludedPath);
+    if (this.opts.attachmentSources === 'embedded') {
+      return confinePathToContentDir(this.opts.contentDir, requestedPath).then((target) => ({
+        ...target,
+        docName: null,
+      }));
+    }
+    return confineToContentDir(
+      this.opts.docExtensions,
+      this.opts.contentDir,
+      requestedPath,
+      this.opts.isExcludedPath,
+    );
   }
 
   private mustGet(threadId: string): ThreadRecord {
@@ -3923,6 +4525,10 @@ export class AcpThreadManager {
       t.flushTimer = null;
     }
     if (t.pendingBroadcast.length === 0) return;
+    if (t.unclaimed) {
+      t.pendingBroadcast = [];
+      return;
+    }
     const frame: ThreadServerFrame = {
       op: 'events',
       threadId: t.info.threadId,
@@ -3938,17 +4544,17 @@ export class AcpThreadManager {
     }
   }
 
-  private emitStatus(
+  private transition(
     t: ThreadRecord,
-    status: ThreadStatus,
+    trigger: AcpThreadStatusTrigger,
     detail?: string,
     failure?: ThreadFailureDetail,
-  ): void {
+  ): boolean {
     if (isThreadClosed(t)) {
-      this.logSuppressedStatus(t, status, detail, failure);
-      return;
+      this.logSuppressedStatus(t, ACP_THREAD_STATUS_RULES[trigger].to, detail, failure);
+      return false;
     }
-    this.recordTerminalStatus(t, status, detail, failure);
+    return this.applyStatus(t, trigger, detail, failure);
   }
 
   private logSuppressedStatus(
@@ -3956,6 +4562,7 @@ export class AcpThreadManager {
     status: ThreadStatus,
     detail: string | undefined,
     failure: ThreadFailureDetail | undefined,
+    kept?: { readonly trigger: AcpThreadStatusTrigger; readonly from: ThreadStatus },
   ): void {
     const log =
       status === 'error' || status === 'auth_required' ? this.opts.log.warn : this.opts.log.info;
@@ -3965,42 +4572,68 @@ export class AcpThreadManager {
         threadId: t.info.threadId,
         agentId: t.info.agent.id,
         status,
+        ...(kept === undefined ? {} : { trigger: kept.trigger, from: kept.from }),
         suppressed: true,
-        detail: detail === undefined ? undefined : redactDiagnostic(detail),
+        detail: sessionDiagnosticForLog(
+          t,
+          detail === undefined ? undefined : redactDiagnostic(detail),
+        ),
         reason: failure?.reason,
-        machineDetail:
+        machineDetail: sessionDiagnosticForLog(
+          t,
           failure?.machineDetail === undefined
             ? undefined
             : redactDiagnostic(failure.machineDetail),
+        ),
       },
-      isThreadClosed(t)
-        ? '[acp-threads] status suppressed after thread close'
-        : '[acp-threads] status suppressed for a superseded launch',
+      suppressedStatusMessage({
+        kept: kept !== undefined,
+        closed: isThreadClosed(t),
+        reason: failure?.reason,
+      }),
     );
   }
 
-  private recordTerminalStatus(
+  private applyStatus(
     t: ThreadRecord,
-    status: ThreadStatus,
+    trigger: AcpThreadStatusTrigger,
     detail?: string,
     failure?: ThreadFailureDetail,
-  ): void {
+  ): boolean {
+    const from = t.info.status;
+    const step = stepAcpThreadStatus(from, trigger);
+    if (step.kind === 'stay') {
+      if (failure !== undefined) {
+        this.logSuppressedStatus(t, ACP_THREAD_STATUS_RULES[trigger].to, detail, failure, {
+          trigger,
+          from,
+        });
+      }
+      return false;
+    }
+    const status = step.to;
+    if (t.unclaimed && FIRST_MESSAGE_DROPPING_STATUSES.has(status)) {
+      this.giveUpEarlyStart(t, status);
+      return false;
+    }
+    if (status !== from) {
+      const now = Date.now();
+      reportAcpTransition(this.opts.log, 'thread_status', {
+        threadId: t.info.threadId,
+        agentId: t.info.agent.id,
+        trigger,
+        from,
+        to: status,
+        ...(failure === undefined ? {} : { reason: failure.reason }),
+        durationMs: now - t.statusSince,
+      });
+      t.statusSince = now;
+    }
     if (status === 'exited' || status === 'error') {
       t.info.queue = undefined;
-      this.clearSteer(t);
-      this.clearStall(t);
+      this.stepTurn(t, { kind: 'agent-lost' });
     }
-    if (
-      t.launchTicket !== null &&
-      t.launchTicket.initialPrompt !== null &&
-      (status === 'exited' || status === 'error' || status === 'auth_required')
-    ) {
-      t.launchTicket.initialPrompt = null;
-      this.opts.log.info(
-        { threadId: t.info.threadId, agentId: t.info.agent.id, status },
-        '[acp-threads] pending first message dropped: the launch settled without starting a turn',
-      );
-    }
+    this.firstMessages.statusChanged(t, status);
     t.info.status = status;
     t.info.lastActivityAt = Date.now();
     if (status === 'error' || status === 'auth_required') {
@@ -4009,9 +4642,9 @@ export class AcpThreadManager {
           threadId: t.info.threadId,
           agentId: t.info.agent.id,
           status,
-          detail,
+          detail: sessionDiagnosticForLog(t, detail),
           reason: failure?.reason,
-          machineDetail: failure?.machineDetail,
+          machineDetail: sessionDiagnosticForLog(t, failure?.machineDetail),
         },
         '[acp-threads] thread failure status',
       );
@@ -4023,8 +4656,8 @@ export class AcpThreadManager {
         agentId: t.info.agent.id,
         agentSource: t.info.agent.source,
         reason: failure.reason,
-        detail,
-        machineDetail: failure.machineDetail,
+        detail: sessionDiagnosticForLog(t, detail),
+        machineDetail: sessionDiagnosticForLog(t, failure.machineDetail),
       }).catch((err: unknown) => {
         this.opts.log.warn(
           { err, threadId: t.info.threadId },
@@ -4040,6 +4673,22 @@ export class AcpThreadManager {
       ts: Date.now(),
     });
     this.emitInfo(t);
+    return true;
+  }
+
+  private async failConnection(
+    record: ThreadRecord,
+    ticket: LaunchTicket,
+    err: unknown,
+  ): Promise<void> {
+    const failure = await connectionFailureDetail(
+      err,
+      record,
+      ownsLaunchFailure(record, ticket) || isThreadClosed(record),
+    );
+    const stillCurrent = ownsLaunchFailure(record, ticket);
+    await this.failLaunch(record, ticket, failure.agentMessage, failure);
+    if (stillCurrent) this.logOpenTimeline(record, ticket);
   }
 
   private async failLaunch(
@@ -4048,18 +4697,18 @@ export class AcpThreadManager {
     message: string | undefined,
     failure: ThreadFailureDetail,
   ): Promise<void> {
-    if (!isCurrentLaunch(record, ticket)) {
+    if (!ownsLaunchFailure(record, ticket)) {
       this.logSuppressedStatus(record, 'error', message, failure);
       return;
     }
-    this.emitStatus(record, 'error', message, failure);
-    if (isCurrentLaunch(record, ticket)) await this.teardownFailedAgent(record);
+    this.failPendingConsents(record);
+    this.transition(record, 'launch-failed', message, failure);
+    if (ownsLaunchFailure(record, ticket)) await this.teardownFailedAgent(record);
   }
 
   private async teardownFailedAgent(t: ThreadRecord): Promise<void> {
     t.sessionId = null;
     t.info.resumable = false;
-    t.info.contextWindow = null;
     await this.stopFailedAgent(t);
   }
 
@@ -4070,24 +4719,49 @@ export class AcpThreadManager {
     if (isThreadClosed(t)) {
       t.sessionId = previous.sessionId;
       t.info.resumable = previous.resumable;
-      t.info.contextWindow = previous.contextWindow;
     }
     return true;
   }
 
   private async stopFailedAgent(t: ThreadRecord): Promise<void> {
-    this.failPendingPermissions(t);
+    this.failPendingPermissions(t, 'exited');
     this.failPendingConsents(t);
-    t.lastInit = null;
     await this.stopAgentProcess(
       t,
       '[acp-threads] terminal cleanup on failed-agent teardown failed',
     );
   }
 
+  private saveArchivedChoice(
+    t: ThreadRecord,
+    pick: (info: ThreadInfo) => Partial<ThreadInfo>,
+  ): Promise<void> {
+    const saving = t.archivedPicks.then(async () => {
+      const chosen = { ...t.info, ...pick(t.info) };
+      const saved = await this.persistence.writeMeta(t.info.threadId, this.buildMeta(t, chosen));
+      if (!saved) {
+        throw new ThreadOpError('not-ready', "This chat's settings could not be saved.");
+      }
+      Object.assign(t.info, pick(t.info));
+      this.emitInfo(t);
+    });
+    t.archivedPicks = saving.catch(() => {});
+    return saving;
+  }
+
   private emitInfo(t: ThreadRecord): void {
+    if (t.unclaimed) return;
     this.persistence.queueMetaWrite(t.info.threadId, this.buildMeta(t));
     this.broadcastInfo(t);
+    this.threadsChanged();
+  }
+
+  private threadsChanged(): void {
+    try {
+      this.opts.onThreadsChanged?.();
+    } catch (err) {
+      this.opts.log.warn({ err }, '[acp-threads] a thread-change listener failed');
+    }
   }
 
   private broadcastInfo(t: ThreadRecord): void {
@@ -4106,29 +4780,50 @@ export class AcpThreadManager {
     }
   }
 
-  private buildMeta(t: ThreadRecord): PersistedThreadMeta {
+  private buildMeta(t: ThreadRecord, current: ThreadInfo = t.info): PersistedThreadMeta {
     const {
       queue: _queue,
       steer: _steer,
       signInOutput: _signInOutput,
       stalledSince: _stalledSince,
-      chatGrants: _chatGrants,
+      newChatSettingsStale: _newChatSettingsStale,
+      savedLog,
       ...info
-    } = t.info;
+    } = current;
     const restarting = t.sessionId === null ? t.sessionBeforeRestart : null;
+    const persistedInfo = { ...info, ...t.settingsBeforeResume };
     return {
+      ...(savedLog === undefined
+        ? {}
+        : { savedLogFailure: { reason: savedLog.reason, since: savedLog.since } }),
       version: 1,
-      info: restarting === null ? info : { ...info, resumable: restarting.resumable },
+      info:
+        restarting === null ? persistedInfo : { ...persistedInfo, resumable: restarting.resumable },
       sessionId: t.sessionId ?? restarting?.sessionId ?? null,
-      cwd: t.cwd,
+      cwd: t.cwdBeforeResume ?? t.cwd,
+      ...(this.opts.threadOwner === undefined ? {} : { owner: this.opts.threadOwner }),
       agentRef: t.agentRef,
       docName: t.docName,
-      contextWindow: t.confirmedContextWindow ?? null,
-      browserNotice: t.browserNotice,
+      additionalDirectories: t.additionalDirectories,
+      envFingerprint: t.envFingerprint,
+      untitledTitle: t.untitledTitle,
     };
   }
 
-  private failPendingPermissions(t: ThreadRecord): void {
+  private environmentContext(t: ThreadRecord): string[] {
+    const skill = t.projectSkill;
+    return [
+      buildEnvironmentNote(
+        skill === null ? null : { skillPath: skill.skillPath, inline: skill.inlineText !== null },
+      ),
+      t.cloudMcp === null
+        ? this.opts.environmentNote?.(t.info.threadId, t.agentRef.id, preferredRoute(t))
+        : (this.opts.cloudDivergenceNote ??
+          'Use the OpenKnowledge Cloud MCP for Cloud brains and the local OpenKnowledge MCP for local brains. The bundled OpenKnowledge command line is outdated for Cloud brains.'),
+    ].filter((part): part is string => part !== undefined);
+  }
+
+  private failPendingPermissions(t: ThreadRecord, reason: PermissionTeardownReason): void {
     for (const [requestId, pending] of t.pendingPermissions) {
       clearTimeout(pending.timer);
       pending.resolve({ outcome: { outcome: 'cancelled' } });
@@ -4137,6 +4832,7 @@ export class AcpThreadManager {
         requestId,
         optionId: null,
         auto: true,
+        reason,
         ts: Date.now(),
       });
     }
@@ -4144,13 +4840,33 @@ export class AcpThreadManager {
   }
 
   private failPendingConsents(t: ThreadRecord): void {
-    for (const map of [t.pendingRuntimeConsent, t.pendingPiBridgeConsent, t.pendingBinaryConsent]) {
-      for (const pending of map.values()) {
+    const consents = [
+      [t.pendingRuntimeConsent, 'runtime_consent_resolved'],
+      [t.pendingPiBridgeConsent, 'pi_bridge_consent_resolved'],
+      [t.pendingBinaryConsent, 'binary_consent_resolved'],
+    ] as const;
+    for (const [map, kind] of consents) {
+      for (const [requestId, pending] of map) {
         clearTimeout(pending.timer);
         pending.resolve('closed');
+        this.appendEvent(t, { kind, requestId, decision: 'closed', ts: Date.now() });
       }
       map.clear();
     }
+  }
+
+  private documentSessionKey(t: ThreadRecord): string {
+    const sessionsKeyedByWriter =
+      this.opts.localApi !== undefined || this.opts.writeDocument !== undefined;
+    return sessionsKeyedByWriter ? toBroadcasterKey(t.agentSessionId) : t.agentSessionId;
+  }
+
+  private presenceKey(t: ThreadRecord): string {
+    const owner = this.opts.presenceOwner;
+    if (owner === undefined) return toBroadcasterKey(t.agentSessionId);
+    return writerPresenceKey(
+      acpWriter(owner, { threadId: t.info.threadId, agentId: t.info.agent.id }),
+    );
   }
 
   private setPresence(t: ThreadRecord, currentDoc: string): void {
@@ -4158,8 +4874,10 @@ export class AcpThreadManager {
     if (broadcaster === undefined || broadcaster === null) return;
     try {
       const icon = iconFromClientName(t.info.agent.id);
-      const color = AGENT_ICON_COLORS[icon] ?? colorFromSeed(t.agentSessionId);
-      broadcaster.setPresence(toBroadcasterKey(t.agentSessionId), {
+      const key = this.presenceKey(t);
+      const owner = this.opts.presenceOwner;
+      const color = AGENT_ICON_COLORS[icon] ?? colorFromSeed(key);
+      broadcaster.setPresence(key, {
         displayName: t.info.agent.name,
         icon,
         color,
@@ -4167,6 +4885,7 @@ export class AcpThreadManager {
         mode: 'writing',
         ts: Date.now(),
         docTs: Date.now(),
+        ...(owner === undefined ? {} : { principalId: owner, threadId: t.info.threadId }),
       });
     } catch (err) {
       this.opts.log.warn({ err }, '[acp-threads] presence update failed');
@@ -4174,18 +4893,19 @@ export class AcpThreadManager {
   }
 
   private reapIdleThreads(): void {
+    this.forgetExpiredSubmissions();
     const now = Date.now();
     const cutoff = now - this.idleReapMs;
     for (const t of this.threads.values()) {
       if (t.info.archived === true) continue;
-      if (t.subscribers.size === 0 && !t.turnActive && t.info.lastActivityAt < cutoff) {
+      if (t.subscribers.size === 0 && t.turn.kind === 'idle' && t.info.lastActivityAt < cutoff) {
         this.opts.log.info({ threadId: t.info.threadId }, '[acp-threads] reaping idle thread');
         this.closeThread(t.info.threadId).catch((err: unknown) => {
           this.opts.log.error({ err, threadId: t.info.threadId }, '[acp-threads] reap failed');
         });
         continue;
       }
-      if (!t.turnActive || t.unwatchedSince === null) continue;
+      if (t.turn.kind === 'idle' || t.unwatchedSince === null) continue;
       const unwatchedFor = now - t.unwatchedSince;
       if (unwatchedFor >= this.unwatchedTurnKillMs) {
         this.opts.log.warn(
@@ -4198,23 +4918,45 @@ export class AcpThreadManager {
             '[acp-threads] force-close failed',
           );
         });
-      } else if (unwatchedFor >= this.unwatchedTurnCancelMs && !t.unwatchedCancelSent) {
-        t.unwatchedCancelSent = true;
+      } else if (
+        unwatchedFor >= this.unwatchedTurnCancelMs &&
+        THREAD_TURN_TRANSITIONS.unwatched[t.turn.kind].kind === 'move'
+      ) {
         this.opts.log.warn(
           { threadId: t.info.threadId, unwatchedFor },
           '[acp-threads] cancelling turn running with zero subscribers',
         );
-        this.cancel(t.info.threadId);
+        this.stopTurn(t, { kind: 'unwatched' });
       }
     }
   }
 }
 
 export async function confineToContentDir(
+  docExtensions: DocExtensions,
   contentDir: string,
   requestedPath: string,
   isExcludedPath: (relPosix: string) => boolean,
 ): Promise<{ abs: string; rel: string; docName: string | null }> {
+  const { abs, rel: relPosix } = await confinePathToContentDir(contentDir, requestedPath);
+  const mdMatch = /\.(md|mdx)$/.exec(relPosix);
+  const candidate =
+    mdMatch !== null
+      ? relPosix.slice(0, -mdMatch[0].length)
+      : isMermaidDoc(relPosix) ||
+          isExcalidrawDoc(relPosix) ||
+          isEditableTextDoc(docExtensions, relPosix)
+        ? relPosix
+        : null;
+  const docName =
+    candidate !== null && !isSystemDoc(candidate) && !isExcludedPath(relPosix) ? candidate : null;
+  return { abs, rel: relPosix, docName };
+}
+
+export async function confinePathToContentDir(
+  contentDir: string,
+  requestedPath: string,
+): Promise<{ abs: string; rel: string }> {
   const contentRoot = await realpath(contentDir);
   const abs = normalize(
     isAbsolute(requestedPath) ? requestedPath : resolve(contentRoot, requestedPath),
@@ -4230,21 +4972,7 @@ export async function confineToContentDir(
         throw new Error(`path escapes the content directory: ${requestedPath}`);
       }
       const relPosix = rel.split(sep).join('/');
-      const mdMatch = /\.(md|mdx)$/.exec(relPosix);
-      const candidate =
-        mdMatch !== null
-          ? relPosix.slice(0, -mdMatch[0].length)
-          : isMermaidDoc(relPosix) || isExcalidrawDoc(relPosix) || isEditableTextDoc(relPosix)
-            ? relPosix
-            : null;
-      const docName =
-        candidate !== null &&
-        !isSystemDoc(candidate) &&
-        !isConfigDoc(candidate) &&
-        !isExcludedPath(relPosix)
-          ? candidate
-          : null;
-      return { abs: resolved, rel: relPosix, docName };
+      return { abs: resolved, rel: relPosix };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       const parent = dirname(existing);
@@ -4258,38 +4986,65 @@ export async function confineToContentDir(
   }
 }
 
-function rehydratedRecord(meta: PersistedThreadMeta): ThreadRecord {
+function attachmentDraftDirectory(globalDir: string, draftId: string): string {
+  return join(openKnowledgeUploadsDir(globalDir), draftId);
+}
+
+function rehydratedGrant(meta: PersistedThreadMeta, globalDir: string | null): string[] {
+  const stored = meta.additionalDirectories ?? [];
+  const draftId = meta.info.attachmentDraftId;
+  if (stored.length === 0 || draftId === undefined || globalDir === null) return stored;
+  const current = attachmentDraftDirectory(globalDir, draftId);
+  return stored.includes(current) ? stored : [...stored, current];
+}
+
+function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): ThreadRecord {
   const status = meta.info.status === 'error' ? 'error' : 'exited';
+  const { agent } = meta.info;
   return {
-    confirmedContextWindow: meta.contextWindow ?? null,
-    launchSettings: meta.contextWindow == null ? undefined : { contextWindow: meta.contextWindow },
+    unclaimed: false,
     info: {
       ...meta.info,
-      contextWindow: null,
+      ...(agent?.source === 'registry'
+        ? { agent: { ...agent, name: acpRegistryAgentName(agent.id, agent.name) } }
+        : {}),
       status,
       archived: true,
       resumable: meta.info.resumable === false ? false : meta.sessionId !== null,
       queue: undefined,
       steer: undefined,
       signInOutput: undefined,
-      chatGrants: undefined,
+      newChatSettingsStale: undefined,
+      savedLog:
+        meta.savedLogFailure === undefined
+          ? undefined
+          : {
+              state: 'incomplete',
+              reason: meta.savedLogFailure.reason,
+              since: meta.savedLogFailure.since,
+            },
     },
     docName: meta.docName,
     agentRef: meta.agentRef,
+    attachmentDraftId: meta.info.attachmentDraftId,
     cwd: meta.cwd,
-    child: null,
-    conn: null,
-    lastInit: null,
+    additionalDirectories: rehydratedGrant(meta, globalDir),
+    agent: null,
     terminalAuthBase: null,
     sessionId: meta.sessionId,
     sessionBeforeRestart: null,
-    agentSessionId: `acp-${meta.info.threadId}`,
+    agentSessionId: threadAgentSessionId(meta.info.threadId),
     events: [],
     baseSeq: meta.info.lastSeq + 1,
+    userMessageDigests: new Map(),
     logResolved: false,
     logResolution: null,
+    archivedPicks: Promise.resolve(),
+    agentStopping: Promise.resolve(),
     midTurnOnDisk: false,
-    resumeInFlight: false,
+    restart: 'idle',
+    cwdBeforeResume: null,
+    settingsBeforeResume: null,
     authInFlight: false,
     launchTicket: null,
     suppressUpdates: false,
@@ -4298,8 +5053,6 @@ function rehydratedRecord(meta: PersistedThreadMeta): ThreadRecord {
     pendingPermissions: new Map(),
     reportedToolCalls: new Map(),
     toolCallReportWaiters: new Map(),
-    browserInjected: false,
-    browserNotice: meta.browserNotice ?? null,
     pendingRuntimeConsent: new Map(),
     pendingBinaryConsent: new Map(),
     pendingPiBridgeConsent: new Map(),
@@ -4308,37 +5061,147 @@ function rehydratedRecord(meta: PersistedThreadMeta): ThreadRecord {
     stderrTail: [],
     drainStderr: null,
     authStderr: null,
-    terminals: null,
-    turnActive: false,
-    cancelRequested: false,
+    turn: THREAD_TURN_IDLE,
+    turnSince: Date.now(),
     steerStallTimer: null,
     stallTimer: null,
-    turnStartedAt: null,
     agentActivityAt: Date.now(),
     unwatchedSince: null,
-    unwatchedCancelSent: false,
     pendingBroadcast: [],
     pendingBroadcastFromSeq: 0,
     flushTimer: null,
     closed: false,
+    statusSince: meta.info.lastActivityAt,
     hadUserMessage: true,
+    untitledTitle: typeof meta.untitledTitle === 'string' ? meta.untitledTitle : agent?.name,
     envNotePending: false,
+    envFingerprint: typeof meta.envFingerprint === 'string' ? meta.envFingerprint : null,
+    routeFailures: [],
+    openKnowledgeToolCalls: new Set(),
     projectSkill: null,
-    chatGrants: new Set(),
+    cloudMcp: null,
+    agentCli: undefined,
   };
+}
+
+interface RouteFailure {
+  readonly code: string;
+  readonly mayHaveApplied: boolean;
+}
+
+const OPEN_KNOWLEDGE_TOOL_CALL_LIMIT = 200;
+
+function rememberOpenKnowledgeToolCall(record: ThreadRecord, toolCallId: string): void {
+  record.openKnowledgeToolCalls.add(toolCallId);
+  if (record.openKnowledgeToolCalls.size > OPEN_KNOWLEDGE_TOOL_CALL_LIMIT) {
+    const oldest = record.openKnowledgeToolCalls.values().next().value;
+    if (oldest !== undefined) record.openKnowledgeToolCalls.delete(oldest);
+  }
+}
+
+function structuredErrors(
+  value: unknown,
+  depth = 0,
+): { code: string; retryable?: boolean; appliedNothing?: true }[] {
+  if (depth > 6 || value === null || value === undefined) return [];
+  if (typeof value === 'string') {
+    const start = value.indexOf('{');
+    const end = value.lastIndexOf('}');
+    if (start === -1 || end <= start) return [];
+    try {
+      return structuredErrors(JSON.parse(value.slice(start, end + 1)), depth + 1);
+    } catch {
+      return [];
+    }
+  }
+  if (Array.isArray(value)) return value.flatMap((item) => structuredErrors(item, depth + 1));
+  if (typeof value !== 'object') return [];
+  const { error } = value as {
+    error?: { code?: unknown; retryable?: unknown; data?: { appliedNothing?: unknown } };
+  };
+  const own =
+    error !== null && typeof error === 'object' && typeof error.code === 'string'
+      ? [
+          {
+            code: error.code,
+            ...(typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}),
+            ...(error.data?.appliedNothing === true ? { appliedNothing: true as const } : {}),
+          },
+        ]
+      : [];
+  return [
+    ...own,
+    ...Object.entries(value)
+      .filter(([key]) => key !== 'error')
+      .flatMap(([, nested]) => structuredErrors(nested, depth + 1)),
+  ];
+}
+
+function routeFailure(update: {
+  rawOutput?: unknown;
+  content?: unknown;
+}): RouteFailure | undefined {
+  for (const error of structuredErrors([update.rawOutput ?? null, update.content ?? null])) {
+    const category = agentAccessCategory(error.code);
+    if (
+      category === 'uncertain-write' ||
+      (category === 'unavailable' &&
+        error.retryable === false &&
+        error.appliedNothing !== true &&
+        !agentAccessNothingSent(error.code))
+    )
+      return { code: error.code, mayHaveApplied: true };
+    if (category === 'update-required' || category === 'unavailable')
+      return { code: error.code, mayHaveApplied: false };
+  }
+  return undefined;
+}
+
+function routeFailureNote(failures: readonly RouteFailure[]): string {
+  const uncertain = failures.filter((failure) => failure.mayHaveApplied).map((f) => f.code);
+  const unusable = failures.filter((failure) => !failure.mayHaveApplied).map((f) => f.code);
+  const notes: string[] = [];
+  if (uncertain.length > 0)
+    notes.push(
+      `An earlier OpenKnowledge call in this chat failed with ${uncertain.join(', ')} after it may already have changed the brain. Read the target's current state before any further write, and do not repeat that change over another route.`,
+    );
+  if (unusable.length > 0)
+    notes.push(
+      `An earlier OpenKnowledge call in this chat failed with ${unusable.join(', ')}, so that route is not usable right now. Do not retry it for the same step: use the other available OpenKnowledge route (the CLI or the MCP connection) for the same brain, or tell the user the update or start step the error named.`,
+    );
+  return `${notes.join(' ')} Do not switch brains or accounts because of it.`;
+}
+
+function contextFingerprint(context: readonly string[]): string {
+  return createHash('sha256').update(JSON.stringify(context)).digest('hex');
+}
+
+function offersMode(info: Pick<ThreadInfo, 'modes' | 'configOptions'>, modeId: string): boolean {
+  if (info.modes?.availableModes.some((m) => m.id === modeId) === true) return true;
+  return (info.configOptions ?? []).some(
+    (o) => o.category === 'mode' && initialConfigValueValid(o, modeId),
+  );
+}
+
+function offeredModeIds(record: ThreadRecord): string[] {
+  const ids = (record.info.modes?.availableModes ?? []).map((m) => m.id);
+  for (const option of record.info.configOptions ?? []) {
+    if (option.category !== 'mode') continue;
+    ids.push(...selectOptionValues(option));
+  }
+  return [...new Set(ids)];
+}
+
+function selectOptionValues(option: SessionConfigOption): string[] {
+  if (option.type !== 'select') return [];
+  return option.options.flatMap((entry) =>
+    'value' in entry ? [entry.value] : entry.options.map((o) => o.value),
+  );
 }
 
 function initialConfigValueValid(option: SessionConfigOption, value: string | boolean): boolean {
   if (typeof value === 'boolean') return option.type === 'boolean';
-  if (option.type !== 'select') return false;
-  for (const entry of option.options) {
-    if ('value' in entry) {
-      if (entry.value === value) return true;
-    } else if (entry.options.some((o) => o.value === value)) {
-      return true;
-    }
-  }
-  return false;
+  return selectOptionValues(option).includes(value);
 }
 
 function declinedRuntimeHint(runtimeKind: ManagedRuntimeKind): string {
@@ -4347,7 +5210,7 @@ function declinedRuntimeHint(runtimeKind: ManagedRuntimeKind): string {
     runtimeKind === 'node'
       ? 'https://nodejs.org'
       : 'https://docs.astral.sh/uv/getting-started/installation/';
-  return `This agent needs \`${d.provides}\`, which isn't installed. OK can download a private copy of ${d.displayName} for you, or install ${d.displayName} yourself (${installUrl}) and it'll be used automatically.`;
+  return `This agent needs \`${d.provides}\`, which isn't installed. OpenKnowledge can download a private copy of ${d.displayName} for you, or install ${d.displayName} yourself (${installUrl}) and it'll be used automatically.`;
 }
 
 function expiredRuntimeHint(runtimeKind: ManagedRuntimeKind): string {
@@ -4357,17 +5220,6 @@ function expiredRuntimeHint(runtimeKind: ManagedRuntimeKind): string {
       ? 'https://nodejs.org'
       : 'https://docs.astral.sh/uv/getting-started/installation/';
   return `This agent needs \`${d.provides}\`, which isn't installed. The offer to download a private copy of ${d.displayName} expired before it was answered — start the agent again to get it back, or install ${d.displayName} yourself (${installUrl}) and it'll be used automatically.`;
-}
-
-function isAuthRequiredError(err: unknown): boolean {
-  if (typeof err !== 'object' || err === null) return false;
-  const e = err as { code?: unknown; data?: unknown };
-  if (e.code === AUTH_REQUIRED_CODE) return true;
-  if (typeof e.data === 'object' && e.data !== null) {
-    const kind = (e.data as { errorKind?: unknown }).errorKind;
-    if (kind === 'authentication_failed') return true;
-  }
-  return false;
 }
 
 function agentErrorMessage(err: unknown): string {
@@ -4385,11 +5237,6 @@ function agentErrorData(err: unknown): string | undefined {
   }
 }
 
-function appliedContextWindow(record: ThreadRecord): number | null {
-  if (launchContextMechanism(record.agentRef.id) !== 'codex-config-env') return null;
-  return record.launchSettings?.contextWindow ?? null;
-}
-
 function lastFailureMessage(t: ThreadRecord): string | undefined {
   for (let i = t.events.length - 1; i >= 0; i -= 1) {
     const event = t.events[i];
@@ -4398,6 +5245,19 @@ function lastFailureMessage(t: ThreadRecord): string | undefined {
     return event.detail ?? event.failure?.agentMessage;
   }
   return undefined;
+}
+
+type UserMessageEvent = Extract<ThreadEvent, { kind: 'user_message' }>;
+
+function userMessageEvent(
+  content: string,
+  attachments: readonly AttachmentPart[] | undefined,
+  shownAs: string | undefined,
+): UserMessageEvent {
+  const event: UserMessageEvent = { kind: 'user_message', content, ts: Date.now() };
+  if (shownAs !== undefined && shownAs !== content) event.shownAs = shownAs;
+  if (attachments !== undefined && attachments.length > 0) event.attachments = attachments;
+  return event;
 }
 
 async function connectionFailureDetail(
@@ -4411,8 +5271,11 @@ async function connectionFailureDetail(
     err instanceof ThreadOpError
       ? err.message
       : String(err);
+  const installReason =
+    err instanceof AgentLaunchError || err instanceof ThreadOpError ? err.installReason : undefined;
   return {
     reason: 'connect',
+    ...(installReason === undefined ? {} : { installReason }),
     agentMessage: detail,
     machineDetail: joinMachineDetail({
       primary: err instanceof AgentLaunchError ? err.machineDetail : undefined,
@@ -4423,27 +5286,109 @@ async function connectionFailureDetail(
 
 function queuedFromSteer(steer: SteerMessage): QueuedMessage {
   const demoted: QueuedMessage = { id: crypto.randomUUID(), content: steer.content, ts: steer.ts };
+  if (steer.shownAs !== undefined) demoted.shownAs = steer.shownAs;
   if (steer.attachments !== undefined && steer.attachments.length > 0) {
     demoted.attachments = steer.attachments;
   }
+  if (steer.resendOfSeq !== undefined) demoted.resendOfSeq = steer.resendOfSeq;
   return demoted;
 }
 
+function threadPhase(t: ThreadRecord): ThreadPhase {
+  const archived = t.info.archived === true;
+  if (t.closed) return archived ? 'archiving' : 'closing';
+  return archived ? 'archived' : 'live';
+}
+
 function isThreadClosed(t: ThreadRecord): boolean {
-  return t.closed || t.info.archived === true;
+  return threadPhase(t) !== 'live';
+}
+
+async function settleArchivedPicks(t: ThreadRecord): Promise<void> {
+  let pending: Promise<void>;
+  do {
+    pending = t.archivedPicks;
+    await pending;
+  } while (pending !== t.archivedPicks);
+}
+
+function restoreSettingsBeforeResume(t: ThreadRecord): void {
+  if (t.settingsBeforeResume === null) return;
+  Object.assign(t.info, t.settingsBeforeResume);
+  t.settingsBeforeResume = null;
 }
 
 function beginLaunch(
   t: ThreadRecord,
-  initialPrompt: LaunchTicket['initialPrompt'] = null,
+  openKind: OpenKind,
+  openTimeline: OpenTimeline,
+  prepared: LaunchTicket['prepared'],
+  cloudMcpCheck: LaunchTicket['cloudMcpCheck'],
+  replyBy: number | null = null,
 ): LaunchTicket {
-  const ticket: LaunchTicket = { initialPrompt };
+  const ticket: LaunchTicket = {
+    openKind,
+    openTimeline,
+    settledLog: null,
+    prepared,
+    cloudMcpCheck,
+    replyBy,
+    timedOut: false,
+  };
   t.launchTicket = ticket;
   return ticket;
 }
 
+function suppressedStatusMessage(suppression: {
+  readonly kept: boolean;
+  readonly closed: boolean;
+  readonly reason: ThreadFailureDetail['reason'] | undefined;
+}): string {
+  if (suppression.kept) {
+    return '[acp-threads] status kept: the trigger does not move a thread from its status';
+  }
+  if (suppression.closed) return '[acp-threads] status suppressed after thread close';
+  if (suppression.reason === 'prompt') {
+    return '[acp-threads] status suppressed for a prompt whose agent session left the chat';
+  }
+  return '[acp-threads] status suppressed for a superseded launch';
+}
+
+function connectionOf(t: ThreadRecord): ClientConnection | null {
+  return t.agent?.conn ?? null;
+}
+
+function unsupportedSession(cause: SessionUnsupportedCause, agentName: string): ThreadOpError {
+  switch (cause) {
+    case 'additional-directories':
+      return new ThreadOpError(
+        'resume-unsupported',
+        'This agent no longer supports additional attachment directories.',
+      );
+    case 'no-resume-capability':
+      return new ThreadOpError(
+        'resume-unsupported',
+        `${agentName} doesn't support resuming previous sessions`,
+      );
+  }
+}
+
+function ownsLiveChat(t: ThreadRecord, agent: AgentSession): boolean {
+  return t.agent === agent && !agent.exited;
+}
+
+function agentExited(t: ThreadRecord): boolean {
+  return t.agent === null || t.agent.exited;
+}
+
 function isCurrentLaunch(t: ThreadRecord, ticket: LaunchTicket): boolean {
   return t.launchTicket === ticket;
+}
+
+function ownsLaunchFailure(t: ThreadRecord, ticket: LaunchTicket): boolean {
+  return (
+    t.launchTicket === ticket || (ticket.timedOut && t.launchTicket === null && !isThreadClosed(t))
+  );
 }
 
 async function stderrTailDetail(t: ThreadRecord): Promise<string | undefined> {
@@ -4476,8 +5421,7 @@ function authMachineDetail(err: unknown, t: ThreadRecord): string | undefined {
 }
 
 function resumableFromCapabilities(init: InitializeResponse): boolean {
-  const caps = init.agentCapabilities;
-  return caps?.sessionCapabilities?.resume != null || caps?.loadSession === true;
+  return savedSessionMethod(init) !== null;
 }
 
 const REPORTED_TOOL_CALL_LIMIT = 256;
@@ -4485,14 +5429,13 @@ const REPORTED_TOOL_CALL_LIMIT = 256;
 const REPORTED_TOOL_CALL_WAIT_MS = 1_000;
 
 function mergeToolCallEvidence(
-  reported: BrowserCallEvidence | undefined,
-  current: BrowserCallEvidence,
-): BrowserCallEvidence {
+  reported: ToolCallEvidence | undefined,
+  current: ToolCallEvidence,
+): ToolCallEvidence {
   const reportedMeta = asRecord(reported?._meta);
   const currentMeta = asRecord(current._meta);
   return {
     title: current.title ?? reported?.title ?? null,
-    kind: current.kind ?? reported?.kind ?? null,
     rawInput: current.rawInput ?? reported?.rawInput,
     ...(reportedMeta !== null || currentMeta !== null
       ? { _meta: { ...reportedMeta, ...currentMeta } }
@@ -4502,7 +5445,7 @@ function mergeToolCallEvidence(
 
 function rememberReportedToolCall(
   record: ThreadRecord,
-  update: BrowserCallEvidence & { readonly toolCallId: string },
+  update: ToolCallEvidence & { readonly toolCallId: string },
 ): void {
   const merged = mergeToolCallEvidence(record.reportedToolCalls.get(update.toolCallId), update);
   record.reportedToolCalls.delete(update.toolCallId);
@@ -4519,14 +5462,15 @@ function rememberReportedToolCall(
 
 async function reportedToolCall(
   record: ThreadRecord,
+  agent: AgentSession,
   toolCall: ToolCallUpdate,
   requestMeta: unknown,
   log: PinoLogger,
-): Promise<BrowserCallEvidence | undefined> {
+): Promise<ToolCallEvidence | undefined> {
   const id = toolCall.toolCallId;
   const known = record.reportedToolCalls.get(id);
-  if (known !== undefined || !record.browserInjected) return known;
-  if (!needsReportedToolCall(toolCall, requestMeta, record.info.agent.id)) return known;
+  if (known !== undefined) return known;
+  if (!isCodexMcpApproval(record.info.agent.id, toolCall, requestMeta)) return known;
   await new Promise<void>((resolve) => {
     const waiters = record.toolCallReportWaiters.get(id) ?? [];
     const wake = () => {
@@ -4537,10 +5481,12 @@ async function reportedToolCall(
       resolve();
     };
     const timer = setTimeout(() => {
-      log.warn(
-        { threadId: record.info.threadId, toolCallId: id },
-        '[acp-threads] no tool call report arrived for a permission request in a chat with the browser; asking with no option to always allow it',
-      );
+      if (ownsLiveChat(record, agent)) {
+        log.warn(
+          { threadId: record.info.threadId, toolCallId: id },
+          '[acp-threads] no tool call report arrived for a permission request; deciding it without the reported tool',
+        );
+      }
       wake();
     }, REPORTED_TOOL_CALL_WAIT_MS);
     timer.unref?.();
@@ -4548,4 +5494,24 @@ async function reportedToolCall(
     record.toolCallReportWaiters.set(id, waiters);
   });
   return record.reportedToolCalls.get(id);
+}
+
+function hasSessionAttachments(thread: ThreadRecord): boolean {
+  return thread.attachmentDraftId !== undefined || (thread.additionalDirectories?.length ?? 0) > 0;
+}
+
+function sessionDiagnosticForLog(
+  thread: ThreadRecord,
+  detail: string | undefined,
+): string | undefined {
+  return hasSessionAttachments(thread) ? undefined : detail;
+}
+
+function clearStale(
+  info: ThreadInfo,
+  matches: (item: NonNullable<ThreadInfo['newChatSettingsStale']>[number]) => boolean,
+): void {
+  if (info.newChatSettingsStale === undefined) return;
+  const remaining = info.newChatSettingsStale.filter((item) => !matches(item));
+  info.newChatSettingsStale = remaining.length === 0 ? undefined : remaining;
 }

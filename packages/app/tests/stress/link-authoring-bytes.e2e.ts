@@ -59,10 +59,10 @@ test.describe('lone-URL paste at cursor — bare-literal bytes', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-linkbytes-cursor-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
-    await page.click(EDITOR);
+    await page.click(EDITOR, { position: { x: 4, y: 4 } });
   });
 
   test('pasted lone URL lands as a link with exactly the bare-literal bytes', async ({ page }) => {
@@ -103,7 +103,7 @@ test.describe('lone-URL paste over a selection — [text](url) bytes', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-linkbytes-sel-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
     await api.replaceDoc(docName, 'inkeep docs\n');
@@ -139,10 +139,10 @@ test.describe('typed URL + space — GFM autolink byte contract', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-linkbytes-typed-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
-    await page.click(EDITOR);
+    await page.click(EDITOR, { position: { x: 4, y: 4 } });
   });
 
   test('typed GFM URL converts on space; bytes settle bare on the next edit', async ({ page }) => {

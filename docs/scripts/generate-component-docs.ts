@@ -3,8 +3,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { PropDef } from '@inkeep/open-knowledge-core';
-import { builtInComponents, propDescription } from '@inkeep/open-knowledge-core';
+import type { PropDef, PropDefEnum } from '@inkeep/openknowledge-core';
+import { builtInComponents, propDescription } from '@inkeep/openknowledge-core';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(HERE, '../content/reference/components');
@@ -37,8 +37,22 @@ const COMPOSITION_CHILDREN: Partial<Record<string, string>> = {
 const COMPOSITION_CHILD_NAMES = new Set(Object.values(COMPOSITION_CHILDREN));
 
 const AUTHORING_NOTES: Partial<Record<string, string>> = {
+  Accordion:
+    'A click on the title opens or closes the accordion. To edit the title in place, double-click it: the whole title is selected, so typing replaces it. Press Enter or click away to keep the change, or press Escape to discard it. If you delete the whole title and press Enter or click away, the old title comes back, because an accordion always has a title.',
+  Callout:
+    'To edit a callout title in place, click it. On a collapsible callout, a click on the title opens or closes the callout instead, so double-click the title to edit it. Press Enter or click away to keep the change, or press Escape to discard it.',
+  Excalidraw:
+    "In the Properties panel, `src` suggests the `.excalidraw` boards in the brain. **New board** creates a board named after the page, in the page's folder (`plan.md` gives `plan-board.excalidraw`, then `plan-board-2.excalidraw` when that name is taken), sets `src` to it, and opens the new board. An Excalidraw block with no board offers **New board** and **Choose a board**, which opens the Properties panel.",
+  File: 'In the Properties panel, `src` lists the uploaded files in the brain and its text files that download, such as `.csv` and `.txt`. A file inserted from the slash menu is written as `![[file]]`. In its Properties panel, `target` lists the files that this form can show, so you can point the block at another file, and `alias` is the name that the block shows.',
+  audio:
+    'An embed written as `![[song.mp3]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its title.',
+  img: 'An embed written as `![[photo.png]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its alt text.',
+  video:
+    'An embed written as `![[clip.mp4]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its title.',
+  MermaidFence:
+    "If the brain has `.mmd` or `.mermaid` files, the source dialog shows **Copy from a file**. It copies a file's diagram into the block. A later edit to the file does not change the copy.",
   Mirror:
-    "A Mirror Source inserted from the slash menu takes its name from the nearest heading above it, as a slug of at most 40 characters cut at a word: `## Pricing Plans` gives `pricing-plans`. With no heading above it the name is `source`, and `-1`, `-2` and so on are added when another Mirror Source in the doc already has that name. In a Mirror's Properties panel, `src` suggests documents and `name` suggests the Mirror Source names in the chosen document.",
+    'A Mirror Source inserted from the slash menu takes its name from the nearest heading above it, as a slug of at most 40 characters cut at a word: `## Pricing Plans` gives `pricing-plans`. With no heading above it the name is `source`, and `-1`, `-2` and so on are added when another Mirror Source in the doc already has that name. A Mirror with no source offers **Choose a source**, which opens the Properties panel. There, `src` lists the pages that hold a Mirror Source block and `name` lists the Mirror Source names in the chosen page. When the brain cannot tell which pages hold one, `src` lists every page. To use a page that is not listed, type its path in `src`. If that page has no Mirror Source block, **Open page** takes you to it, so you can add one.',
 };
 
 const CANONICAL_SYNTAX: Partial<Record<string, { language: string; code: string }>> = {
@@ -119,16 +133,35 @@ function trimTrailingPeriod(value: string): string {
   return value.replace(/\.\s*$/, '');
 }
 
+function unsetChoiceNote(prop: PropDefEnum): string {
+  const inserted =
+    prop.defaultValue === undefined
+      ? ''
+      : ` A block inserted from the slash menu starts at \`${String(prop.defaultValue)}\`.`;
+  const unset =
+    prop.unsetChoiceLabel === 'default'
+      ? 'Leave it out for the default, shown as Default in the Properties panel.'
+      : 'Leave it out for none, shown as None in the Properties panel.';
+  return `${unset}${inserted}`;
+}
+
 function renderTypeTable(props: PropDef[]): string {
   const visible = props.filter((p) => !p.hidden);
   if (visible.length === 0) return '_No public props._';
   const entries = visible
     .map((p) => {
-      const text = propDescription(p);
+      const unset = p.type === 'enum' && p.unsetChoice === true;
+      const described = propDescription(p) ?? '';
+      const text = unset
+        ? [described, unsetChoiceNote(p)]
+            .filter((sentence) => sentence !== '')
+            .map((sentence) => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`))
+            .join(' ')
+        : described;
       const description = text ? escapeMdx(text) : '';
       const type = typeLabel(p);
       const defaultLine =
-        'defaultValue' in p && p.defaultValue !== undefined
+        !unset && 'defaultValue' in p && p.defaultValue !== undefined
           ? `\n    default: ${JSON.stringify(String(p.defaultValue))},`
           : '';
       return `  ${JSON.stringify(p.name)}: {\n    description: ${JSON.stringify(description)},\n    type: ${JSON.stringify(type)},\n    required: ${p.required},${defaultLine}\n  }`;
@@ -229,14 +262,14 @@ const PREVIEWS: Partial<Record<string, string>> = {
   Tabs: `<ComponentPreview>
   <TabsPreview>
     <TabPreview label="Install">
-      Run \`npm install @inkeep/open-knowledge\` to add the CLI to your project.
+      Run \`npm install @inkeep/openknowledge\` to add the CLI to your project.
     </TabPreview>
     <TabPreview label="Configure">
-      Point \`.ok/config.yml\` at your content directory. Frontmatter, ignore
+      Add \`.openknowledge/config.yml\` to your brain folder. Frontmatter, ignore
       patterns, and folder defaults all live in this one file.
     </TabPreview>
     <TabPreview label="Serve">
-      \`ok start\` boots the collaboration server and opens the editor.
+      \`openknowledge start\` boots the collaboration server and opens the editor.
     </TabPreview>
   </TabsPreview>
 </ComponentPreview>`,
@@ -303,7 +336,7 @@ const PREVIEWS: Partial<Record<string, string>> = {
   MirrorSource: `<ComponentPreview>
   <MirrorSourcePreview name="overview-diagram">
     The canonical content this block owns. Every \`<Mirror>\` that references
-    this name anywhere in the project reads from here.
+    this name anywhere in the brain reads from here.
   </MirrorSourcePreview>
 </ComponentPreview>`,
 };

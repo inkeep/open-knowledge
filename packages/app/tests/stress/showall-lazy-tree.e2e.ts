@@ -1,12 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { escapeRegExp, expect, test } from './_helpers';
+import { createPngBuffer, escapeRegExp, expect, recordDirectoryReads, test } from './_helpers';
 
-const SHOW_ALL_CAP = 25;
-const OVERFLOW_CHILD_COUNT = SHOW_ALL_CAP + 5;
+const PAGED_CHILD_COUNT = 450;
+const EXPAND_TO_VISIBLE_BUDGET_MS = 3_000;
+const ownedContentPaths: string[] = [];
 
-test.use({ workerServerEnv: { OK_SHOWALL_MAX_ENTRIES: String(SHOW_ALL_CAP) } });
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { recursive: true, force: true });
+});
 
 function uniqueStamp(): string {
   return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e8).toString(36)}`;
@@ -40,34 +43,35 @@ async function collapseFolder(page: Page, folderName: string): Promise<void> {
   await expect(row).toHaveAttribute('aria-expanded', 'false');
 }
 
-test('Show All seeds the root lazily and loads folder children on expand', async ({
+test('the sidebar reads one directory per uncached expansion and never re-reads expanded folders', async ({
   page,
   api,
   workerServer,
 }) => {
   const stamp = uniqueStamp();
-  const rootDoc = `showall-root-${stamp}`;
-  const folder = `showall-dir-${stamp}`;
+  const rootDoc = `ns-root-${stamp}`;
+  const first = `ns-first-${stamp}`;
+  const second = `ns-second-${stamp}`;
+  const third = `ns-third-${stamp}`;
   const nested = `nested-${stamp}`;
-  const diskOnlyDir = `showall-disk-${stamp}`;
+  const diskOnlyDir = `ns-disk-${stamp}`;
 
   await api.seedDocs([
     { name: rootDoc, markdown: '# root\n' },
-    { name: `${folder}/child-a`, markdown: '# a\n' },
-    { name: `${folder}/child-b`, markdown: '# b\n' },
+    { name: `${first}/child-a`, markdown: '# a\n' },
+    { name: `${second}/child-b`, markdown: '# b\n' },
+    { name: `${third}/child-c`, markdown: '# c\n' },
   ]);
-  mkdirSync(join(workerServer.contentDir, folder, nested), { recursive: true });
-  writeFileSync(join(workerServer.contentDir, folder, nested, 'deep-doc.md'), '# deep\n', 'utf-8');
+  ownedContentPaths.push(
+    join(workerServer.contentDir, first, nested),
+    join(workerServer.contentDir, diskOnlyDir),
+  );
+  mkdirSync(join(workerServer.contentDir, first, nested), { recursive: true });
+  writeFileSync(join(workerServer.contentDir, first, nested, 'deep-doc.md'), '# deep\n', 'utf-8');
   mkdirSync(join(workerServer.contentDir, diskOnlyDir), { recursive: true });
-  writeFileSync(join(workerServer.contentDir, diskOnlyDir, 'ghost.md'), '# ghost\n', 'utf-8');
+  writeFileSync(join(workerServer.contentDir, diskOnlyDir, 'diagram.png'), createPngBuffer());
 
-  const showAllListingUrls: string[] = [];
-  page.on('request', (request) => {
-    const url = request.url();
-    if (url.includes('/api/documents') && url.includes('showAll=true')) {
-      showAllListingUrls.push(url);
-    }
-  });
+  const { reads, loadFolderPaths } = recordDirectoryReads(page);
 
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
@@ -75,53 +79,53 @@ test('Show All seeds the root lazily and loads folder children on expand', async
   await expect(folderRow(page, diskOnlyDir)).toBeVisible({ timeout: 15_000 });
   await expect(fileRow(page, `${rootDoc}.md`)).toBeVisible();
   await expect(fileRow(page, 'child-a.md')).toBeHidden();
-  expect(showAllListingUrls.some((url) => url.includes(`dir=${encodeURIComponent(folder)}`))).toBe(
-    false,
-  );
+  await loadFolderPaths(workerServer.baseURL);
+  await expect.poll(() => reads.filter((read) => read.parentPath === '').length).toBe(1);
+  const readsAfterSeed = reads.length;
 
-  const childLevelFetch = page.waitForRequest(
-    (request) => {
-      const url = request.url();
-      return (
-        url.includes('/api/documents') &&
-        url.includes('showAll=true') &&
-        url.includes(`dir=${encodeURIComponent(folder)}`) &&
-        url.includes('depth=1')
-      );
-    },
-    { timeout: 15_000 },
-  );
-  await expandFolder(page, folder);
-  await childLevelFetch;
+  const expandStartedAt = Date.now();
+  await expandFolder(page, first);
   await expect(fileRow(page, 'child-a.md')).toBeVisible({ timeout: 15_000 });
-  await expect(fileRow(page, 'child-b.md')).toBeVisible();
-
-  await expect(folderRow(page, nested)).toBeVisible();
-  await expect(fileRow(page, 'deep-doc.md')).toBeHidden();
+  expect(Date.now() - expandStartedAt).toBeLessThan(EXPAND_TO_VISIBLE_BUDGET_MS);
+  await expandFolder(page, second);
+  await expect(fileRow(page, 'child-b.md')).toBeVisible({ timeout: 15_000 });
+  await expandFolder(page, third);
+  await expect(fileRow(page, 'child-c.md')).toBeVisible({ timeout: 15_000 });
   await expandFolder(page, nested);
   await expect(fileRow(page, 'deep-doc.md')).toBeVisible({ timeout: 15_000 });
+  await expandFolder(page, diskOnlyDir);
+  await expect(fileRow(page, 'diagram.png')).toBeVisible({ timeout: 15_000 });
 
-  expect(showAllListingUrls.length).toBeGreaterThan(0);
-  for (const url of showAllListingUrls) {
-    expect(url).toContain('depth=1');
-  }
+  expect(reads.slice(readsAfterSeed)).toEqual([
+    { parentPath: first, cursor: null },
+    { parentPath: second, cursor: null },
+    { parentPath: third, cursor: null },
+    { parentPath: `${first}/${nested}`, cursor: null },
+    { parentPath: diskOnlyDir, cursor: null },
+  ]);
+
+  await collapseFolder(page, second);
+  await expandFolder(page, second);
+  await expect(fileRow(page, 'child-b.md')).toBeVisible();
+  expect(reads).toHaveLength(readsAfterSeed + 5);
 });
 
-test('folder containing same-name .md and .mdx shows and opens both files', async ({
+test('folder containing same-name .md and .mdx opens the .mdx and leaves the .md bytes untouched', async ({
   page,
   workerServer,
 }) => {
   const stamp = uniqueStamp();
   const folder = `showall-dupe-${stamp}`;
   const stem = `foo-${stamp}`;
-  const mdSentinel = `edited-md-${stamp}`;
   const mdxSentinel = `edited-mdx-${stamp}`;
   const mdPath = join(workerServer.contentDir, folder, `${stem}.md`);
   const mdxPath = join(workerServer.contentDir, folder, `${stem}.mdx`);
 
+  ownedContentPaths.push(join(workerServer.contentDir, folder));
   mkdirSync(join(workerServer.contentDir, folder), { recursive: true });
   writeFileSync(mdPath, '# Markdown shadow\n', 'utf-8');
   writeFileSync(mdxPath, '# MDX winner\n', 'utf-8');
+  const mdBytes = readFileSync(mdPath);
 
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
@@ -129,97 +133,58 @@ test('folder containing same-name .md and .mdx shows and opens both files', asyn
   await expect(folderRow(page, folder)).toBeVisible({ timeout: 15_000 });
   await expandFolder(page, folder);
 
-  const mdRow = fileRow(page, `${stem}.md`);
   const mdxRow = fileRow(page, `${stem}.mdx`);
-  await expect(mdRow).toHaveCount(1);
-  await expect(mdRow).toBeVisible();
   await expect(mdxRow).toHaveCount(1);
-  await expect(mdxRow).toBeVisible();
-
-  await mdRow.click();
-  await expect
-    .poll(() => page.evaluate(() => window.__activeProvider?.configuration.name ?? null))
-    .toBe(`${folder}/${stem}.md`);
-  await expect(page.locator('.ProseMirror', { hasText: 'Markdown shadow' })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect
-    .poll(() => decodeURIComponent(new URL(page.url()).hash))
-    .toBe(`#/${folder}/${stem}.md`);
-  const editor = page.locator('.ProseMirror').first();
-  await editor.click();
-  await page.keyboard.insertText(`\n${mdSentinel}`);
-  await expect(editor).toContainText(mdSentinel);
-  await expect.poll(() => readFileSync(mdPath, 'utf-8'), { timeout: 15_000 }).toContain(mdSentinel);
-  expect(readFileSync(mdxPath, 'utf-8')).not.toContain(mdSentinel);
-  await expect(page.locator('[data-slot="sidebar-container"]')).toBeVisible();
-
   await mdxRow.click();
-  await expect
-    .poll(() => page.evaluate(() => window.__activeProvider?.configuration.name ?? null))
-    .toBe(`${folder}/${stem}.mdx`);
   await expect(page.locator('.ProseMirror', { hasText: 'MDX winner' })).toBeVisible({
     timeout: 30_000,
   });
-  await expect
-    .poll(() => decodeURIComponent(new URL(page.url()).hash))
-    .toBe(`#/${folder}/${stem}.mdx`);
+  const editor = page.locator('.ProseMirror').first();
   await editor.click();
   await page.keyboard.insertText(`\n${mdxSentinel}`);
   await expect(editor).toContainText(mdxSentinel);
   await expect
     .poll(() => readFileSync(mdxPath, 'utf-8'), { timeout: 15_000 })
     .toContain(mdxSentinel);
-  expect(readFileSync(mdPath, 'utf-8')).not.toContain(mdxSentinel);
+  expect(readFileSync(mdPath)).toEqual(mdBytes);
   await expect(page.locator('[data-slot="sidebar-container"]')).toBeVisible();
 });
 
-test('truncation banner appears for an overflowing level while every root entry stays visible', async ({
-  page,
-  api,
-  workerServer,
-}) => {
+test('a large folder pages in as the reader scrolls to its end', async ({ page, workerServer }) => {
   const stamp = uniqueStamp();
-  const rootDocA = `trunc-root-a-${stamp}`;
-  const rootDocB = `trunc-root-b-${stamp}`;
-  const bigFolder = `trunc-big-${stamp}`;
-
-  await api.seedDocs([
-    { name: rootDocA, markdown: '# a\n' },
-    { name: rootDocB, markdown: '# b\n' },
-  ]);
+  const bigFolder = `paged-${stamp}`;
+  ownedContentPaths.push(join(workerServer.contentDir, bigFolder));
   mkdirSync(join(workerServer.contentDir, bigFolder), { recursive: true });
-  for (let i = 0; i < OVERFLOW_CHILD_COUNT; i++) {
+  for (let i = 0; i < PAGED_CHILD_COUNT; i++) {
     writeFileSync(
-      join(workerServer.contentDir, bigFolder, `entry-${String(i).padStart(2, '0')}.md`),
-      `# entry ${i}\n`,
-      'utf-8',
+      join(workerServer.contentDir, bigFolder, `entry-${String(i).padStart(3, '0')}.png`),
+      createPngBuffer(`entry ${i}`),
     );
   }
+  const { reads, loadFolderPaths } = recordDirectoryReads(page);
 
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
-
-  const banner = page.getByRole('status').filter({ hasText: 'Showing the first' });
-
   await expect(folderRow(page, bigFolder)).toBeVisible({ timeout: 15_000 });
-  await expect(banner).toBeHidden();
 
+  await loadFolderPaths(workerServer.baseURL);
   await expandFolder(page, bigFolder);
-  await expect(banner).toBeVisible({ timeout: 15_000 });
-  await expect(banner).toContainText(`Showing the first ${SHOW_ALL_CAP} items`);
-  await expect(banner).not.toContainText(/search/i);
-  await expect(
-    page
-      .locator('[data-slot="sidebar-container"]')
-      .getByRole('treeitem', { name: /entry-\d+\.md/ })
-      .first(),
-  ).toBeVisible();
+  await expect(fileRow(page, 'entry-000.png')).toBeVisible({ timeout: 15_000 });
+  await expect
+    .poll(() => reads.filter((read) => read.parentPath === bigFolder))
+    .toEqual([{ parentPath: bigFolder, cursor: null }]);
 
-  await collapseFolder(page, bigFolder);
-  await expect(fileRow(page, `${rootDocA}.md`)).toBeVisible();
-  await expect(fileRow(page, `${rootDocB}.md`)).toBeVisible();
-  await expect(fileRow(page, 'test-doc.md')).toBeVisible();
-  await expect(folderRow(page, 'sidebar-folder')).toBeVisible();
-  await expect(folderRow(page, bigFolder)).toBeVisible();
+  await fileRow(page, 'entry-000.png').hover();
+  const lastRow = fileRow(page, `entry-${PAGED_CHILD_COUNT - 1}.png`);
+  await expect(async () => {
+    await page.mouse.wheel(0, 4_000);
+    await expect(lastRow).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+
+  const folderReads = reads.filter((read) => read.parentPath === bigFolder);
+  expect(folderReads).toHaveLength(3);
+  expect(folderReads[0]?.cursor).toBeNull();
+  expect(folderReads.slice(1).every((read) => read.cursor !== null)).toBe(true);
+  expect(reads.filter((read) => read.parentPath === '')).toHaveLength(1);
+  await expect(page.getByRole('status').filter({ hasText: 'Showing the first' })).toHaveCount(0);
 });

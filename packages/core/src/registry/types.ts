@@ -12,7 +12,7 @@ export interface PropDefBase {
   advanced?: boolean;
   /**
    * Strips redundant attrs on the dirty serialize path only — pristine sourceRaw round-trips
-   * byte-identically (precedent #9 untouched).
+   * byte-identically (precedent #schema-is-add-only untouched).
    */
   omitOnDefault?: boolean;
   legacyNames?: readonly string[];
@@ -28,7 +28,10 @@ export interface PropDefString extends PropDefBase {
   colorPicker?: boolean;
   cssLengthInput?: boolean;
   documentPicker?: boolean;
+  boardPicker?: boolean;
   mirrorSourcePicker?: string;
+  wikiEmbedPicker?: 'image' | 'video' | 'audio' | 'file';
+  shownAsText?: boolean;
 }
 
 export interface PropDefBoolean extends PropDefBase {
@@ -45,6 +48,8 @@ export interface PropDefEnum extends PropDefBase {
   type: 'enum';
   enumValues: [string, ...string[]];
   defaultValue?: string;
+  unsetChoice?: boolean;
+  unsetChoiceLabel?: 'none' | 'default';
 }
 
 export interface PropDefReactNode extends PropDefBase {
@@ -68,12 +73,12 @@ type TranslateProps = (compatProps: Record<string, unknown>) => Record<string, u
 
 interface JsxComponentMetaBase {
   name: string;
-  /** PropPanel/slash-menu hint; NodeViewContent always renders per Precedent #26. */
+  /** PropPanel/slash-menu hint; NodeViewContent always renders per Precedent #perf-instrumentation-first-class. */
   hasChildren: boolean;
   isSelfClosing?: boolean;
   props: PropDef[];
   icon?: string;
-  /** Slash menu grouping category. Precedent #9 keeps this add-only —
+  /** Slash menu grouping category. Precedent #schema-is-add-only keeps this add-only —
    *  extending with new members is free; narrowing is permanent lock-in. */
   category?: 'content' | 'media' | 'embed';
   displayName?: string;

@@ -1,32 +1,40 @@
 import type { ComponentProps, FC } from 'react';
-import { Button } from '@/components/ui/button';
+import {
+  HeldTooltipLabel,
+  heldControlProps,
+  type WriteHoldNotice,
+} from '@/components/BrainOpenStatus';
+import { Button } from '@/components/ui/base-button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Kbd } from '@/components/ui/kbd';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   formatShortcut,
   formatShortcutLabel,
   type KeyboardShortcutId,
 } from '@/lib/keyboard-shortcuts';
+import { cn } from '@/lib/utils';
 
 export interface SidebarToolbarButtonProps extends ComponentProps<typeof Button> {
   icon: FC<ComponentProps<'svg'>>;
   label: string;
   shortcutId?: KeyboardShortcutId;
+  hold?: WriteHoldNotice | null;
 }
 
-const ToolbarTooltipContent: FC<Pick<SidebarToolbarButtonProps, 'label' | 'shortcutId'>> = ({
-  label,
-  shortcutId,
-}) => {
+const ToolbarTooltipContent: FC<
+  Pick<SidebarToolbarButtonProps, 'label' | 'shortcutId'> & { hold: WriteHoldNotice | null }
+> = ({ label, shortcutId, hold }) => {
   return (
     <TooltipContent>
-      <span>{label}</span>
-      {shortcutId ? (
-        <>
-          {' '}
-          <Kbd aria-label={formatShortcutLabel(shortcutId)}>{formatShortcut(shortcutId)}</Kbd>
-        </>
-      ) : null}
+      <HeldTooltipLabel hold={hold}>
+        <span>{label}</span>
+        {shortcutId ? (
+          <>
+            {' '}
+            <Kbd aria-label={formatShortcutLabel(shortcutId)}>{formatShortcut(shortcutId)}</Kbd>
+          </>
+        ) : null}
+      </HeldTooltipLabel>
     </TooltipContent>
   );
 };
@@ -35,16 +43,34 @@ export const SidebarToolbarButton: FC<SidebarToolbarButtonProps> = ({
   icon: Icon,
   label,
   shortcutId,
+  hold = null,
+  onClick,
+  className,
   ...props
 }) => {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
-          <Icon aria-hidden="true" />
-        </Button>
+      {hold !== null && (
+        <span id={hold.reasonId} hidden>
+          {hold.reason}
+        </span>
+      )}
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            {...heldControlProps(hold)}
+            className={cn('aria-disabled:opacity-50', className)}
+            onClick={hold === null ? onClick : undefined}
+            {...props}
+          />
+        }
+      >
+        <Icon aria-hidden="true" />
       </TooltipTrigger>
-      <ToolbarTooltipContent label={label} shortcutId={shortcutId} />
+      <ToolbarTooltipContent label={label} shortcutId={shortcutId} hold={hold} />
     </Tooltip>
   );
 };

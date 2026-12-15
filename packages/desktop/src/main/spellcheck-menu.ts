@@ -1,4 +1,4 @@
-import { NATIVE_MENU_LABELS } from '@inkeep/open-knowledge-core';
+import { NATIVE_MENU_LABELS } from '@inkeep/openknowledge-core';
 import type { BrowserWindow, EditFlags, Menu, MenuItemConstructorOptions } from 'electron';
 import { type MenuTranslator, translateEnglish } from './menu-translator.ts';
 
@@ -20,6 +20,7 @@ export interface SpellcheckMenuActions {
 
 export interface BuildSpellcheckMenuTemplateParams {
   readonly params: SpellcheckMenuParams;
+  readonly canChangeSpellCheck: boolean;
   readonly spellCheckEnabled: boolean;
   readonly canViewInSource: boolean;
   readonly actions: SpellcheckMenuActions;
@@ -66,6 +67,7 @@ export function buildSpellcheckMenuTemplate(
     });
     spellSection.push({
       label: translate(NATIVE_MENU_LABELS.disableSpellCheck),
+      enabled: input.canChangeSpellCheck,
       click: () => {
         actions.setSpellCheckEnabled(false);
       },
@@ -73,6 +75,7 @@ export function buildSpellcheckMenuTemplate(
   } else if (!spellCheckEnabled) {
     spellSection.push({
       label: translate(NATIVE_MENU_LABELS.enableSpellCheck),
+      enabled: input.canChangeSpellCheck,
       click: () => {
         actions.setSpellCheckEnabled(true);
       },

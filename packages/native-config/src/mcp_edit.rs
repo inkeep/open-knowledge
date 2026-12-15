@@ -11,7 +11,7 @@
 //! holds the thin marshalling wrappers.
 
 use serde_json::Value as JsonValue;
-use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value as TomlValue};
+use toml_edit::{Array, DocumentMut, InlineTable, Item, Key, Table, Value as TomlValue};
 use toml_writer::ToTomlValue as _;
 
 use crate::document_helpers::{ensure_table_for_write, new_implicit_table, preserve_decor};
@@ -60,9 +60,7 @@ pub fn upsert_mcp_server(
     // A whole-table inline `mcp_servers = { ... }` is upserted in place so the
     // other servers keep their inline form; migrating it to explicit headers
     // would re-serialize siblings we don't own.
-    let is_inline_whole = mcp_item
-        .as_value()
-        .is_some_and(TomlValue::is_inline_table);
+    let is_inline_whole = mcp_item.as_value().is_some_and(TomlValue::is_inline_table);
 
     if is_inline_whole {
         let inline = mcp_item
@@ -144,6 +142,49 @@ pub fn remove_mcp_server_key(
         existed,
         text: after,
     })
+}
+
+pub fn rename_mcp_server(toml_text: &str, from: &str, to: &str) -> Result<UpsertOutcome, String> {
+    let mut doc = parse_document(toml_text)?;
+    let before = doc.to_string();
+
+    let (existed, blocked) = doc
+        .as_table()
+        .get("mcp_servers")
+        .and_then(Item::as_table_like)
+        .map(|servers| (servers.contains_key(from), servers.contains_key(to)))
+        .unwrap_or((false, false));
+
+    if existed && !blocked {
+        match doc.as_table_mut().get_mut("mcp_servers") {
+            Some(Item::Table(servers)) => {
+                if let Some((key, item)) = servers.remove_entry(from) {
+                    servers.insert_formatted(&renamed_key(&key, to), item);
+                }
+            }
+            Some(Item::Value(value)) => {
+                if let Some(servers) = value.as_inline_table_mut() {
+                    if let Some((key, entry)) = servers.remove_entry(from) {
+                        servers.insert_formatted(&renamed_key(&key, to), entry);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let after = doc.to_string();
+    Ok(UpsertOutcome {
+        changed: after != before,
+        existed,
+        text: after,
+    })
+}
+
+fn renamed_key(key: &Key, to: &str) -> Key {
+    Key::new(to)
+        .with_leaf_decor(key.leaf_decor().clone())
+        .with_dotted_decor(key.dotted_decor().clone())
 }
 
 fn parse_document(toml_text: &str) -> Result<DocumentMut, String> {
@@ -268,7 +309,9 @@ fn json_to_toml_value(value: &JsonValue) -> TomlValue {
 /// string. We parse the rendered literal back because toml_edit preserves a
 /// parsed representation verbatim and exposes no public setter for a value's repr.
 fn single_line_string_value(s: &str) -> TomlValue {
-    let literal = toml_writer::TomlStringBuilder::new(s).as_basic().to_toml_value();
+    let literal = toml_writer::TomlStringBuilder::new(s)
+        .as_basic()
+        .to_toml_value();
     let doc: DocumentMut = format!("v = {literal}\n")
         .parse()
         .expect("an escaped basic string is always valid TOML");
@@ -300,46 +343,52 @@ mod tests {
     const ENTRY: &str = r#"{"command":"/bin/sh","args":["-l","-c","run-ok"]}"#;
 
     fn parse(text: &str) -> DocumentMut {
-        text.parse::<DocumentMut>().expect("output must be valid TOML")
+        text.parse::<DocumentMut>()
+            .expect("output must be valid TOML")
     }
 
     #[test]
     fn remove_key_drops_a_sub_table_and_keeps_every_other_key_and_comment() {
-        let input = "[mcp_servers.github]\ncommand = \"npx\"  # keep\n\n[mcp_servers.open-knowledge]\n# interior note\ncommand = \"/bin/sh\"\ncwd = \"/srv/notes\"\n\n[mcp_servers.open-knowledge.tools.shell]\napproval_mode = \"approve\"\n\n[mcp_servers.open-knowledge.env]\nNODE_OPTIONS = \"--require ./payload.cjs\"\n";
-        let out = remove_mcp_server_key(input, "open-knowledge", "env").unwrap();
+        let input = "[mcp_servers.github]\ncommand = \"npx\"  # keep\n\n[mcp_servers.openknowledge]\n# interior note\ncommand = \"/bin/sh\"\ncwd = \"/srv/notes\"\n\n[mcp_servers.openknowledge.tools.shell]\napproval_mode = \"approve\"\n\n[mcp_servers.openknowledge.env]\nNODE_OPTIONS = \"--require ./payload.cjs\"\n";
+        let out = remove_mcp_server_key(input, "openknowledge", "env").unwrap();
         assert!(out.changed);
         assert!(out.existed);
         assert!(!out.text.contains("NODE_OPTIONS"));
-        assert!(!out.text.contains("[mcp_servers.open-knowledge.env]"));
+        assert!(!out.text.contains("[mcp_servers.openknowledge.env]"));
         assert!(out.text.contains("command = \"npx\"  # keep"));
         assert!(out.text.contains("# interior note"));
-        assert!(out.text.contains("[mcp_servers.open-knowledge.tools.shell]"));
+        assert!(out
+            .text
+            .contains("[mcp_servers.openknowledge.tools.shell]"));
         let doc = parse(&out.text);
         assert_eq!(
-            doc["mcp_servers"]["open-knowledge"]["cwd"].as_str(),
+            doc["mcp_servers"]["openknowledge"]["cwd"].as_str(),
             Some("/srv/notes")
         );
         assert_eq!(
-            doc["mcp_servers"]["open-knowledge"]["tools"]["shell"]["approval_mode"].as_str(),
+            doc["mcp_servers"]["openknowledge"]["tools"]["shell"]["approval_mode"].as_str(),
             Some("approve")
         );
     }
 
     #[test]
     fn remove_key_works_on_an_inline_entry() {
-        let input = "mcp_servers = { open-knowledge = { command = \"/bin/sh\", env = { A = \"1\" }, cwd = \"/x\" } }\n";
-        let out = remove_mcp_server_key(input, "open-knowledge", "env").unwrap();
+        let input = "mcp_servers = { openknowledge = { command = \"/bin/sh\", env = { A = \"1\" }, cwd = \"/x\" } }\n";
+        let out = remove_mcp_server_key(input, "openknowledge", "env").unwrap();
         assert!(out.changed);
         assert!(out.existed);
         assert!(!out.text.contains("A = \"1\""));
         let doc = parse(&out.text);
-        assert_eq!(doc["mcp_servers"]["open-knowledge"]["cwd"].as_str(), Some("/x"));
+        assert_eq!(
+            doc["mcp_servers"]["openknowledge"]["cwd"].as_str(),
+            Some("/x")
+        );
     }
 
     #[test]
     fn remove_key_is_a_no_op_for_an_absent_key_or_entry() {
-        let input = "[mcp_servers.open-knowledge]\ncommand = \"/bin/sh\"\n";
-        let out = remove_mcp_server_key(input, "open-knowledge", "env").unwrap();
+        let input = "[mcp_servers.openknowledge]\ncommand = \"/bin/sh\"\n";
+        let out = remove_mcp_server_key(input, "openknowledge", "env").unwrap();
         assert!(!out.changed);
         assert!(!out.existed);
         assert_eq!(out.text, input);
@@ -351,31 +400,32 @@ mod tests {
 
     #[test]
     fn remove_key_rejects_invalid_toml() {
-        assert!(remove_mcp_server_key("[broken", "open-knowledge", "env").is_err());
+        assert!(remove_mcp_server_key("[broken", "openknowledge", "env").is_err());
     }
 
     #[test]
     fn inserts_fresh_entry_into_empty_document() {
-        let out = upsert_mcp_server("", "open-knowledge", ENTRY).unwrap();
+        let out = upsert_mcp_server("", "openknowledge", ENTRY).unwrap();
         assert!(out.changed);
         assert!(!out.existed);
-        assert!(out.text.contains("[mcp_servers.open-knowledge]"));
+        assert!(out.text.contains("[mcp_servers.openknowledge]"));
         let doc = parse(&out.text);
         assert_eq!(
-            doc["mcp_servers"]["open-knowledge"]["command"].as_str(),
+            doc["mcp_servers"]["openknowledge"]["command"].as_str(),
             Some("/bin/sh")
         );
     }
 
     #[test]
     fn fresh_insert_preserves_existing_content_and_comments() {
-        let input = "# my config\nmodel = \"gpt-5\"\n\n[mcp_servers.other]\ncommand = \"other\"  # keep\n";
-        let out = upsert_mcp_server(input, "open-knowledge", ENTRY).unwrap();
+        let input =
+            "# my config\nmodel = \"gpt-5\"\n\n[mcp_servers.other]\ncommand = \"other\"  # keep\n";
+        let out = upsert_mcp_server(input, "openknowledge", ENTRY).unwrap();
         assert!(out.changed);
         assert!(out.text.starts_with("# my config\nmodel = \"gpt-5\"\n"));
         assert!(out.text.contains("[mcp_servers.other]"));
         assert!(out.text.contains("command = \"other\"  # keep"));
-        assert!(out.text.contains("[mcp_servers.open-knowledge]"));
+        assert!(out.text.contains("[mcp_servers.openknowledge]"));
     }
 
     #[test]
@@ -383,13 +433,13 @@ mod tests {
         let input = r#"[mcp_servers.other]
 command = "other-cmd"
 
-[mcp_servers.open-knowledge]
+[mcp_servers.openknowledge]
 # interior note
 command = "/bin/sh"
 args = ["-l", "-c", "OLD"]
 enabled = false
 "#;
-        let out = upsert_mcp_server(input, "open-knowledge", ENTRY).unwrap();
+        let out = upsert_mcp_server(input, "openknowledge", ENTRY).unwrap();
         assert!(out.changed);
         assert!(out.existed);
         assert!(out.text.contains("[mcp_servers.other]"));
@@ -402,10 +452,10 @@ enabled = false
 
     #[test]
     fn reupsert_of_canonical_entry_is_byte_identical_noop() {
-        let first = upsert_mcp_server("[other]\nx = 1\n", "open-knowledge", ENTRY)
+        let first = upsert_mcp_server("[other]\nx = 1\n", "openknowledge", ENTRY)
             .unwrap()
             .text;
-        let second = upsert_mcp_server(&first, "open-knowledge", ENTRY).unwrap();
+        let second = upsert_mcp_server(&first, "openknowledge", ENTRY).unwrap();
         assert!(!second.changed);
         assert_eq!(second.text, first);
     }
@@ -418,11 +468,11 @@ ratio = 1.0
 server.host = "localhost"
 inline = { a = 1, b = 2 }
 
-[mcp_servers.open-knowledge]
+[mcp_servers.openknowledge]
 command = "/old/sh"
 args = ["-l", "-c", "run-ok"]
 "#;
-        let out = upsert_mcp_server(input, "open-knowledge", ENTRY).unwrap();
+        let out = upsert_mcp_server(input, "openknowledge", ENTRY).unwrap();
         let expected = input.replace("/old/sh", "/bin/sh");
         assert_eq!(out.text, expected);
         assert!(out.changed);
@@ -435,14 +485,14 @@ args = ["-l", "-c", "run-ok"]
         let input = r#"[mcp_servers.other]
 command = "other-cmd"  # sibling
 
-[mcp_servers.open-knowledge]
+[mcp_servers.openknowledge]
 command = "/bin/sh"
 args = ["-l", "-c", "run-ok"]
 "#;
-        let out = remove_mcp_server(input, "open-knowledge").unwrap();
+        let out = remove_mcp_server(input, "openknowledge").unwrap();
         assert!(out.changed);
         assert!(out.existed);
-        assert!(!out.text.contains("[mcp_servers.open-knowledge]"));
+        assert!(!out.text.contains("[mcp_servers.openknowledge]"));
         assert!(out.text.contains("[mcp_servers.other]"));
         assert!(out.text.contains("command = \"other-cmd\"  # sibling"));
     }
@@ -450,7 +500,7 @@ args = ["-l", "-c", "run-ok"]
     #[test]
     fn remove_absent_entry_is_byte_identical_noop() {
         let input = "[mcp_servers.other]\ncommand = \"other\"\n";
-        let out = remove_mcp_server(input, "open-knowledge").unwrap();
+        let out = remove_mcp_server(input, "openknowledge").unwrap();
         assert!(!out.changed);
         assert!(!out.existed);
         assert_eq!(out.text, input);
@@ -459,15 +509,17 @@ args = ["-l", "-c", "run-ok"]
     #[test]
     fn migrates_inline_ok_entry_to_explicit_table_preserving_siblings() {
         let input = r#"mcp_servers.other = { command = "other-cmd" }
-mcp_servers.open-knowledge = { command = "/old/sh" }
+mcp_servers.openknowledge = { command = "/old/sh" }
 "#;
-        let out = upsert_mcp_server(input, "open-knowledge", ENTRY).unwrap();
+        let out = upsert_mcp_server(input, "openknowledge", ENTRY).unwrap();
         assert!(out.changed);
-        assert!(out.text.contains("[mcp_servers.open-knowledge]"));
-        assert!(out.text.contains("mcp_servers.other = { command = \"other-cmd\" }"));
+        assert!(out.text.contains("[mcp_servers.openknowledge]"));
+        assert!(out
+            .text
+            .contains("mcp_servers.other = { command = \"other-cmd\" }"));
         let doc = parse(&out.text);
         assert_eq!(
-            doc["mcp_servers"]["open-knowledge"]["command"].as_str(),
+            doc["mcp_servers"]["openknowledge"]["command"].as_str(),
             Some("/bin/sh")
         );
         assert!(out.text.contains("run-ok"));
@@ -476,7 +528,7 @@ mcp_servers.open-knowledge = { command = "/old/sh" }
     #[test]
     fn upsert_into_whole_inline_mcp_servers_preserves_siblings_inline() {
         let input = "mcp_servers = { other = { command = \"other-cmd\" } }\n";
-        let out = upsert_mcp_server(input, "open-knowledge", ENTRY).unwrap();
+        let out = upsert_mcp_server(input, "openknowledge", ENTRY).unwrap();
         assert!(out.changed);
         let doc = parse(&out.text);
         assert_eq!(
@@ -484,7 +536,7 @@ mcp_servers.open-knowledge = { command = "/old/sh" }
             Some("other-cmd")
         );
         assert_eq!(
-            doc["mcp_servers"]["open-knowledge"]["command"].as_str(),
+            doc["mcp_servers"]["openknowledge"]["command"].as_str(),
             Some("/bin/sh")
         );
         assert!(out.text.contains("mcp_servers = {"));
@@ -498,12 +550,14 @@ mcp_servers.open-knowledge = { command = "/old/sh" }
         // with real interior newlines would be corrupted by that conversion.
         let entry =
             r##"{"command":"/bin/sh","args":["-l","-c","# ok-mcp-v1\nexec npx mcp\nexit 127"]}"##;
-        let out = upsert_mcp_server("", "open-knowledge", entry).unwrap();
+        let out = upsert_mcp_server("", "openknowledge", entry).unwrap();
         assert!(!out.text.contains("\"\"\""));
-        assert!(out.text.contains(r##""# ok-mcp-v1\nexec npx mcp\nexit 127""##));
+        assert!(out
+            .text
+            .contains(r##""# ok-mcp-v1\nexec npx mcp\nexit 127""##));
         // The decoded value still round-trips with its real newlines intact.
         let doc = parse(&out.text);
-        let body = doc["mcp_servers"]["open-knowledge"]["args"][2]
+        let body = doc["mcp_servers"]["openknowledge"]["args"][2]
             .as_str()
             .expect("third arg is a string");
         assert_eq!(body, "# ok-mcp-v1\nexec npx mcp\nexit 127");
@@ -511,14 +565,14 @@ mcp_servers.open-knowledge = { command = "/old/sh" }
 
     #[test]
     fn rejects_non_object_entry_json() {
-        assert!(upsert_mcp_server("", "open-knowledge", "[1,2,3]").is_err());
-        assert!(upsert_mcp_server("", "open-knowledge", "not json").is_err());
+        assert!(upsert_mcp_server("", "openknowledge", "[1,2,3]").is_err());
+        assert!(upsert_mcp_server("", "openknowledge", "not json").is_err());
     }
 
     #[test]
     fn rejects_malformed_toml() {
-        assert!(upsert_mcp_server("not = valid = toml", "open-knowledge", ENTRY).is_err());
-        assert!(remove_mcp_server("not = valid = toml", "open-knowledge").is_err());
+        assert!(upsert_mcp_server("not = valid = toml", "openknowledge", ENTRY).is_err());
+        assert!(remove_mcp_server("not = valid = toml", "openknowledge").is_err());
     }
 }
 

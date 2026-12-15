@@ -1,5 +1,8 @@
-import type { TerminalPlacement } from '@inkeep/open-knowledge-core/terminal-layout';
+import { storageName } from '@inkeep/openknowledge-core/names';
+import type { TerminalPlacement } from '@inkeep/openknowledge-core/terminal-layout';
+import { useSyncExternalStore } from 'react';
 import { readAgentsPanelWidth } from './agents-panel-width-store';
+import { localItem, type StoredItem } from './browser-storage/web-storage';
 import {
   bottomTerminalDockTree,
   DEFAULT_BOTTOM_TERMINAL_SHARE,
@@ -17,12 +20,12 @@ import {
   withoutDockPane,
 } from './dock-tree';
 import type { PaneId } from './pane-visibility-store';
-import { scopedStorageKey } from './storage-scope';
+import { brainStorageScope, subscribePageBrain } from './storage-scope';
 import { readTerminalHeight } from './terminal-height-store';
 import { readTerminalPlacement } from './terminal-placement-store';
 import { readTerminalRightWidth } from './terminal-right-width-store';
 
-const DOCK_ARRANGEMENT_KEY = 'ok-dock-arrangement-v1';
+const DOCK_ARRANGEMENT_BASE = 'dock-arrangement-v1';
 const UNMEASURED_RIGHT_TERMINAL_SHARE = 0.3;
 const LEGACY_MIN_SHARE = 0.1;
 const LEGACY_MAX_SHARE = 0.6;
@@ -34,13 +37,25 @@ export interface DockArrangement {
   readonly terminalShares: DockTerminalShares;
 }
 
-export interface DockArrangementStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
+interface ShownDockArrangement {
+  readonly name: string;
+  readonly item: StoredItem;
 }
 
-export function dockArrangementStorageKey(contentDir: string | null): string {
-  return scopedStorageKey(DOCK_ARRANGEMENT_KEY, contentDir);
+function shownDockArrangement(): ShownDockArrangement | undefined {
+  const scope = brainStorageScope();
+  if (scope === undefined) return undefined;
+  const name = storageName(DOCK_ARRANGEMENT_BASE, scope);
+  const item = localItem(DOCK_ARRANGEMENT_BASE, scope);
+  return name === undefined || item === undefined ? undefined : { name, item };
+}
+
+function shownDockArrangementName(): string | null {
+  return shownDockArrangement()?.name ?? null;
+}
+
+export function useShownDockArrangementName(): string | null {
+  return useSyncExternalStore(subscribePageBrain, shownDockArrangementName, () => null);
 }
 
 function parseTerminalShare(value: unknown): number | null {
@@ -59,45 +74,33 @@ function parseDockArrangement(value: unknown): DockArrangement | null {
   return { tree, terminalShares: { bottom, right } };
 }
 
-export function readDockArrangement(
-  key: string,
-  storage?: DockArrangementStorage,
-): DockArrangement | null {
-  let raw: string | null;
-  try {
-    raw = (storage ?? localStorage).getItem(key);
-  } catch (err) {
-    console.warn(`[dock-arrangement-store] reading ${key} failed: ${String(err)}`);
-    return null;
-  }
-  if (raw === null) return null;
+export function readShownDockArrangement(): DockArrangement | null {
+  const shown = shownDockArrangement();
+  const raw = shown?.item.read() ?? null;
+  if (shown === undefined || raw === null) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
     console.warn(
-      `[dock-arrangement-store] stored ${key} record was not valid JSON; ignoring it: ${String(err)}`,
+      `[dock-arrangement-store] stored ${shown.name} record was not valid JSON; ignoring it: ${String(err)}`,
     );
     return null;
   }
   const arrangement = parseDockArrangement(parsed);
   if (arrangement === null) {
     console.warn(
-      `[dock-arrangement-store] stored ${key} record is not a dock arrangement; ignoring it`,
+      `[dock-arrangement-store] stored ${shown.name} record is not a dock arrangement; ignoring it`,
     );
   }
   return arrangement;
 }
 
-export function writeDockArrangement(
-  key: string,
-  arrangement: DockArrangement,
-  storage?: DockArrangementStorage,
-): void {
-  try {
-    (storage ?? localStorage).setItem(key, JSON.stringify(arrangement));
-  } catch (err) {
-    console.warn(`[dock-arrangement-store] writing ${key} failed: ${String(err)}`);
+export function writeShownDockArrangement(arrangement: DockArrangement): void {
+  const shown = shownDockArrangement();
+  if (shown === undefined) return;
+  if (!shown.item.write(JSON.stringify(arrangement))) {
+    console.warn(`[dock-arrangement-store] writing ${shown.name} failed`);
   }
 }
 
@@ -117,7 +120,7 @@ function legacyShare(px: number | null, total: number, fallback: number): number
   return Math.min(Math.max(px / total, LEGACY_MIN_SHARE), LEGACY_MAX_SHARE);
 }
 
-// precedent #59: seeded from the retired app-global layout keys, which nothing writes any more.
+// precedent #scoped-storage-names: seeded from the retired app-global layout keys, which nothing writes any more.
 function seededDockArrangement(
   workspace: DockWorkspaceExtent,
   source: LegacyDockStorage,

@@ -14,12 +14,12 @@ import {
 type LegacyDockState = Omit<PersistedTerminalDockState, 'agentPanelVisible'>;
 type DockStateUpdate = { agentPanelVisible?: boolean; terminalVisible?: boolean };
 
-const PROJECT = '/project';
+const BRAIN = '/project';
 const EMPTY_SNAPSHOT = { tabs: [], activeOrdinal: null };
 
 describe('desktop persisted dock state — agents-panel visibility level', () => {
   test('an empty dock state defaults the agents-panel level to closed', () => {
-    expect(getTerminalDockState(emptyState(), PROJECT).agentPanelVisible).toBe(false);
+    expect(getTerminalDockState(emptyState(), BRAIN).agentPanelVisible).toBe(false);
   });
 
   test('a legacy record without the agents-panel level parses to closed', () => {
@@ -28,11 +28,11 @@ describe('desktop persisted dock state — agents-panel visibility level', () =>
       terminalSnapshot: EMPTY_SNAPSHOT,
     };
 
-    const state = setTerminalDockState(emptyState(), PROJECT, legacy as PersistedTerminalDockState);
+    const state = setTerminalDockState(emptyState(), BRAIN, legacy as PersistedTerminalDockState);
 
-    expect(getTerminalDockState(state, PROJECT).agentPanelVisible).toBe(false);
-    expect(getTerminalDockState(state, PROJECT).terminalVisible).toBe(true);
-    expect(getTerminalDockState(state, PROJECT).terminalSnapshot).toEqual(EMPTY_SNAPSHOT);
+    expect(getTerminalDockState(state, BRAIN).agentPanelVisible).toBe(false);
+    expect(getTerminalDockState(state, BRAIN).terminalVisible).toBe(true);
+    expect(getTerminalDockState(state, BRAIN).terminalSnapshot).toEqual(EMPTY_SNAPSHOT);
   });
 
   test('the agents-panel level survives the set-get round trip in both directions', () => {
@@ -41,18 +41,18 @@ describe('desktop persisted dock state — agents-panel visibility level', () =>
       terminalSnapshot: EMPTY_SNAPSHOT,
       agentPanelVisible: true,
     };
-    const openState = setTerminalDockState(emptyState(), PROJECT, open);
-    expect(getTerminalDockState(openState, PROJECT).agentPanelVisible).toBe(true);
-    expect(getTerminalDockState(openState, PROJECT).terminalVisible).toBe(false);
+    const openState = setTerminalDockState(emptyState(), BRAIN, open);
+    expect(getTerminalDockState(openState, BRAIN).agentPanelVisible).toBe(true);
+    expect(getTerminalDockState(openState, BRAIN).terminalVisible).toBe(false);
 
     const closed: PersistedTerminalDockState = {
       terminalVisible: true,
       terminalSnapshot: EMPTY_SNAPSHOT,
       agentPanelVisible: false,
     };
-    const closedState = setTerminalDockState(emptyState(), PROJECT, closed);
-    expect(getTerminalDockState(closedState, PROJECT).agentPanelVisible).toBe(false);
-    expect(getTerminalDockState(closedState, PROJECT).terminalVisible).toBe(true);
+    const closedState = setTerminalDockState(emptyState(), BRAIN, closed);
+    expect(getTerminalDockState(closedState, BRAIN).agentPanelVisible).toBe(false);
+    expect(getTerminalDockState(closedState, BRAIN).terminalVisible).toBe(true);
   });
 
   test('commitTerminalDockState persists the agents-panel level beside terminalVisible', () => {
@@ -60,13 +60,13 @@ describe('desktop persisted dock state — agents-panel visibility level', () =>
 
     const outcome = commitTerminalDockState({
       current: emptyState(),
-      stateKey: PROJECT,
+      stateKey: BRAIN,
       update,
       save: () => true,
     });
 
     expect(outcome.result).toEqual({ ok: true });
-    const dockState = getTerminalDockState(outcome.state, PROJECT);
+    const dockState = getTerminalDockState(outcome.state, BRAIN);
     expect(dockState.agentPanelVisible).toBe(true);
     expect(dockState.terminalVisible).toBe(true);
   });
@@ -75,7 +75,7 @@ describe('desktop persisted dock state — agents-panel visibility level', () =>
     const first: DockStateUpdate = { agentPanelVisible: true };
     const committed = commitTerminalDockState({
       current: emptyState(),
-      stateKey: PROJECT,
+      stateKey: BRAIN,
       update: first,
       save: () => true,
     });
@@ -85,7 +85,7 @@ describe('desktop persisted dock state — agents-panel visibility level', () =>
     const second: DockStateUpdate = { agentPanelVisible: true };
     const outcome = commitTerminalDockState({
       current: committed.state,
-      stateKey: PROJECT,
+      stateKey: BRAIN,
       update: second,
       save,
     });

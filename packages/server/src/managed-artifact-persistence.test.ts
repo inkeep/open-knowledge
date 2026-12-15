@@ -10,9 +10,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
-import { LINEAGE_EPOCH_KEY } from '@inkeep/open-knowledge-core';
+import { LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
+import { isTextOnlyDoc } from './cc1-broadcast.ts';
 import { FILE_WATCHER_ORIGIN } from './external-change.ts';
 import { registerExternalSkill, unregisterExternalSkill } from './external-skill-registry.ts';
 import * as fsTraced from './fs-traced.ts';
@@ -23,54 +24,61 @@ import {
   managedArtifactAbsPath,
   managedArtifactContributorAttribution,
   managedArtifactDocNameForPath,
+  managedArtifactDocumentKinds,
   managedArtifactSkillsRoots,
   managedArtifactTimelinePaths,
   storeManagedArtifactDoc,
 } from './managed-artifact-persistence.ts';
-import type { MergeHistoryRecorder } from './merge-history.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
 import type { KeptBlockPair } from './reconciliation.ts';
 
-let projectDir: string;
+let brainDir: string;
 let home: string;
 let reconciled: Map<string, string>;
 
-function makeCtx(history: ManagedArtifactCtx['history'] = null): ManagedArtifactCtx {
+function makeCtx(notices: ManagedArtifactCtx['notices'] = null): ManagedArtifactCtx {
   return {
-    projectDir,
+    documentKinds: managedArtifactDocumentKinds,
+    projectDir: brainDir,
     homedirOverride: home,
     lkgCache: new Map<string, string>(),
     setReconciledBase: (n, c) => reconciled.set(n, c),
     getReconciledBase: (n) => reconciled.get(n),
-    history,
+    notices,
   };
 }
 
-interface RecordedHistory {
-  bothKept: Array<{ docName: string; ours: string; theirs: string; kept: KeptBlockPair[] }>;
-  keptLive: Array<{ docName: string; side: string; bytes: string; reason: string }>;
+describe('managed artifact document ownership', () => {
+  test.each([
+    '__skill__/global/demo/references/flow.mmd',
+    '__extskill__/demo/references/board.excalidraw',
+  ])('keeps an admitted Markdown artifact out of the text-only lane: %s', (documentName) => {
+    expect(isTextOnlyDoc(managedArtifactDocumentKinds, documentName)).toBe(false);
+  });
+
+  test.each(['flow.mmd', 'board.excalidraw'])(
+    'does not claim a genuine text-only document: %s',
+    (documentName) => {
+      expect(isTextOnlyDoc(managedArtifactDocumentKinds, documentName)).toBe(true);
+    },
+  );
+});
+
+interface RecordedNotices {
+  bothKept: Array<{ docName: string; kept: KeptBlockPair[] }>;
   backups: Array<{ docName: string; side: string; reason: string; display: string }>;
 }
 
-function recordingHistory(
-  keptLiveSaves = true,
-  duringKeptLive?: () => void,
-): {
-  history: Pick<MergeHistoryRecorder, 'bothKept' | 'keptLive' | 'noticeBackup'>;
-  recorded: RecordedHistory;
+function recordingNotices(): {
+  notices: NonNullable<ManagedArtifactCtx['notices']>;
+  recorded: RecordedNotices;
 } {
-  const recorded: RecordedHistory = { bothKept: [], keptLive: [], backups: [] };
+  const recorded: RecordedNotices = { bothKept: [], backups: [] };
   return {
     recorded,
-    history: {
-      bothKept: (docName, versions, kept) => {
-        recorded.bothKept.push({ docName, ...versions, kept: [...kept] });
-      },
-      keptLive: async (docName, displaced, reason) => {
-        duringKeptLive?.();
-        if (!keptLiveSaves) return false;
-        recorded.keptLive.push({ docName, ...displaced, reason });
-        return true;
+    notices: {
+      bothKept: (docName, kept) => {
+        recorded.bothKept.push({ docName, kept: [...kept] });
       },
       noticeBackup: (docName, side, reason, backup) => {
         recorded.backups.push({ docName, side, reason, display: backup.display });
@@ -84,27 +92,27 @@ function adoptClaudeHost(): void {
 }
 
 beforeEach(() => {
-  projectDir = mkdtempSync(join(tmpdir(), 'ok-ma-proj-'));
+  brainDir = mkdtempSync(join(tmpdir(), 'ok-ma-proj-'));
   home = mkdtempSync(join(tmpdir(), 'ok-ma-home-'));
   reconciled = new Map();
   resetMetrics();
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  rmSync(projectDir, { recursive: true, force: true });
+  rmSync(brainDir, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });
 });
 
 describe('managedArtifactAbsPath', () => {
   beforeEach(adoptClaudeHost);
 
-  test('global with no native/store resolves to the IN-PLACE default home, never the store', () => {
+  test('global with no native/store resolves to ~/.agents/skills even when ~/.claude exists, never the store', () => {
     const ctx = makeCtx();
     expect(managedArtifactAbsPath('__skill__/project/my-skill', ctx)).toBe(
-      resolve(projectDir, '.ok', 'skills', 'my-skill', 'SKILL.md'),
+      resolve(brainDir, '.openknowledge', 'skills', 'my-skill', 'SKILL.md'),
     );
     expect(managedArtifactAbsPath('__skill__/global/my-skill', ctx)).toBe(
-      resolve(home, '.claude', 'skills', 'my-skill', 'SKILL.md'),
+      resolve(home, '.agents', 'skills', 'my-skill', 'SKILL.md'),
     );
   });
 
@@ -119,14 +127,14 @@ describe('managedArtifactAbsPath', () => {
     expect(managedArtifactAbsPath('__skill__/global/native-one/references/x', ctx)).toBe(
       resolve(nativeDir, 'references', 'x.md'),
     );
-    const storeDir = resolve(home, '.ok', 'skills', 'native-one');
+    const storeDir = resolve(home, '.openknowledge', 'skills', 'native-one');
     mkdirSync(storeDir, { recursive: true });
     writeFileSync(join(storeDir, 'SKILL.md'), '---\nname: native-one\ndescription: d\n---\n# S');
     expect(managedArtifactAbsPath('__skill__/global/native-one', ctx)).toBe(
       resolve(nativeDir, 'SKILL.md'),
     );
     expect(managedArtifactAbsPath('__skill__/project/native-one', ctx)).toBe(
-      resolve(projectDir, '.ok', 'skills', 'native-one', 'SKILL.md'),
+      resolve(brainDir, '.openknowledge', 'skills', 'native-one', 'SKILL.md'),
     );
   });
 
@@ -150,9 +158,9 @@ describe('managedArtifactAbsPath', () => {
   test('resolves a bundle FILE (rel) inside the resolved skill dir (per-file editability)', () => {
     const ctx = makeCtx();
     expect(managedArtifactAbsPath('__skill__/global/demo/references/patterns', ctx)).toBe(
-      resolve(home, '.claude', 'skills', 'demo', 'references', 'patterns.md'),
+      resolve(home, '.agents', 'skills', 'demo', 'references', 'patterns.md'),
     );
-    const dir = resolve(home, '.claude', 'skills', 'demo', 'references');
+    const dir = resolve(home, '.agents', 'skills', 'demo', 'references');
     mkdirSync(dir, { recursive: true });
     writeFileSync(resolve(dir, 'guide.mdx'), '# G\n', 'utf-8');
     expect(managedArtifactAbsPath('__skill__/global/demo/references/guide', ctx)).toBe(
@@ -162,7 +170,7 @@ describe('managedArtifactAbsPath', () => {
 
   test('store retirement: a legacy store resident with NO native is still read (drain-pending)', () => {
     const ctx = makeCtx();
-    const storeDir = resolve(home, '.ok', 'skills', 'legacy-only');
+    const storeDir = resolve(home, '.openknowledge', 'skills', 'legacy-only');
     mkdirSync(storeDir, { recursive: true });
     writeFileSync(join(storeDir, 'SKILL.md'), '---\nname: legacy-only\ndescription: d\n---\n# L');
     expect(managedArtifactAbsPath('__skill__/global/legacy-only', ctx)).toBe(
@@ -248,7 +256,7 @@ describe('store/load round-trip', () => {
     mkdirSync(dirname(managedArtifactAbsPath(docName, makeCtx())), { recursive: true });
   });
 
-  test('store serializes Y.Text("source") verbatim to .ok/skills/<n>/SKILL.md', async () => {
+  test('store serializes Y.Text("source") verbatim to .openknowledge/skills/<n>/SKILL.md', async () => {
     const ctx = makeCtx();
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, SRC), 'agent');
@@ -256,7 +264,7 @@ describe('store/load round-trip', () => {
     expect(outcome).toBe('persisted');
     const path = managedArtifactAbsPath(docName, ctx);
     expect(existsSync(path)).toBe(true);
-    expect(readFileSync(path, 'utf-8')).toBe(SRC); // byte-identical (precedent #38)
+    expect(readFileSync(path, 'utf-8')).toBe(SRC); // byte-identical (precedent #ytext-is-truth)
   });
 
   test('verbatim fidelity: awkward-but-valid markdown survives byte-for-byte', async () => {
@@ -285,22 +293,22 @@ describe('store/load round-trip', () => {
     expect(existsSync(managedArtifactAbsPath(docName, ctx))).toBe(false);
   });
 
-  test('project-skill synthetic doc is INERT in load + store (double-doc guard)', async () => {
+  test('brain-skill synthetic doc is INERT in load + store (double-doc guard)', async () => {
     const ctx = makeCtx();
-    const projectDocName = '__skill__/project/demo';
-    const projectPath = managedArtifactAbsPath(projectDocName, ctx);
+    const brainDocName = '__skill__/project/demo';
+    const brainPath = managedArtifactAbsPath(brainDocName, ctx);
 
     const doc = new Y.Doc();
     doc.transact(() => doc.getText('source').insert(0, SRC), 'agent');
-    expect(await storeManagedArtifactDoc(doc, projectDocName, 'agent', ctx)).toBe(
+    expect(await storeManagedArtifactDoc(doc, brainDocName, 'agent', ctx)).toBe(
       'dropped-legacy-name',
     );
-    expect(existsSync(projectPath)).toBe(false);
+    expect(existsSync(brainPath)).toBe(false);
 
-    mkdirSync(resolve(projectPath, '..'), { recursive: true });
-    writeFileSync(projectPath, SRC, 'utf-8');
+    mkdirSync(resolve(brainPath, '..'), { recursive: true });
+    writeFileSync(brainPath, SRC, 'utf-8');
     const fresh = new Y.Doc();
-    loadManagedArtifactDoc(fresh, projectDocName, ctx);
+    loadManagedArtifactDoc(fresh, brainDocName, ctx);
     expect(fresh.getText('source').toString()).toBe('');
     expect(fresh.getXmlFragment('default').length).toBe(0);
   });
@@ -321,8 +329,10 @@ describe('store/load round-trip', () => {
     expect(fresh.getXmlFragment('default').length).toBe(0);
     expect(fresh.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).toBeUndefined();
 
-    expect(existsSync(join(projectDir, '__template__', 'notes', 'daily.md'))).toBe(false);
-    expect(existsSync(join(projectDir, 'notes', '.ok', 'templates', 'daily.md'))).toBe(false);
+    expect(existsSync(join(brainDir, '__template__', 'notes', 'daily.md'))).toBe(false);
+    expect(existsSync(join(brainDir, 'notes', '.openknowledge', 'templates', 'daily.md'))).toBe(
+      false,
+    );
   });
 
   test('store is a no-op when content equals LKG', async () => {
@@ -369,14 +379,14 @@ describe('store/load round-trip', () => {
     expect(docB.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).not.toBe(epochA);
   });
 
-  test('project-skill synthetic doc mints NO epoch (guard early-returns before the seed)', () => {
+  test('brain-skill synthetic doc mints NO epoch (guard early-returns before the seed)', () => {
     const ctx = makeCtx();
-    const projectDocName = '__skill__/project/demo';
-    const projectPath = managedArtifactAbsPath(projectDocName, ctx);
-    mkdirSync(resolve(projectPath, '..'), { recursive: true });
-    writeFileSync(projectPath, SRC, 'utf-8');
+    const brainDocName = '__skill__/project/demo';
+    const brainPath = managedArtifactAbsPath(brainDocName, ctx);
+    mkdirSync(resolve(brainPath, '..'), { recursive: true });
+    writeFileSync(brainPath, SRC, 'utf-8');
     const doc = new Y.Doc();
-    loadManagedArtifactDoc(doc, projectDocName, ctx);
+    loadManagedArtifactDoc(doc, brainDocName, ctx);
     expect(doc.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).toBeUndefined();
   });
 });
@@ -400,11 +410,11 @@ describe('discarded-edit backups', () => {
   }
 
   function backupDirs(): string[] {
-    return readdirSync(resolve(home, '.ok', 'edit-backups', 'discarded')).sort();
+    return readdirSync(resolve(home, '.openknowledge', 'edit-backups', 'discarded')).sort();
   }
 
   function backupsIn(dir: string): string[] {
-    const abs = resolve(home, '.ok', 'edit-backups', 'discarded', dir);
+    const abs = resolve(home, '.openknowledge', 'edit-backups', 'discarded', dir);
     return readdirSync(abs).map((f) => readFileSync(resolve(abs, f), 'utf-8'));
   }
 
@@ -481,7 +491,7 @@ describe('an outside change to a global skill', () => {
   }
 
   function stashedFiles(): string[] {
-    const root = resolve(home, '.ok', 'edit-backups', 'discarded');
+    const root = resolve(home, '.openknowledge', 'edit-backups', 'discarded');
     if (!existsSync(root)) return [];
     return readdirSync(root).flatMap((dir) =>
       readdirSync(resolve(root, dir)).map((f) => readFileSync(resolve(root, dir, f), 'utf-8')),
@@ -489,8 +499,8 @@ describe('an outside change to a global skill', () => {
   }
 
   test('a same-block collision at the store keeps both versions live and on disk, with both pre-merge versions recorded', async () => {
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
@@ -501,14 +511,17 @@ describe('an outside change to a global skill', () => {
     expect(readFileSync(path, 'utf-8')).toBe(BOTH_KEPT);
     expect(reconciled.get(docName)).toBe(BOTH_KEPT);
     expect(recorded.bothKept).toHaveLength(1);
-    expect(recorded.bothKept[0]).toMatchObject({ docName, ours: HERE, theirs: OUTSIDE_SAME_BLOCK });
+    expect(recorded.bothKept[0]).toMatchObject({
+      docName,
+      kept: [{ ours: 'First, here.', theirs: 'First, outside.' }],
+    });
     expect(stashedFiles()).toEqual([]);
     expect(getMetrics().managedArtifactMerge).toEqual({ 'store:both-kept': 1 });
   });
 
-  test('edits to different blocks merge at the store with no history entry', async () => {
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
+  test('edits to different blocks merge at the store with no notice', async () => {
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
@@ -517,71 +530,54 @@ describe('an outside change to a global skill', () => {
 
     expect(doc.getText('source').toString()).toBe(MERGED);
     expect(readFileSync(path, 'utf-8')).toBe(MERGED);
-    expect(recorded).toEqual({ bothKept: [], keptLive: [], backups: [] });
+    expect(recorded).toEqual({ bothKept: [], backups: [] });
   });
 
-  test('an outside version that cannot be merged leaves the version here live and on disk and goes to history', async () => {
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
-    const doc = openSaved(ctx);
-    editTo(doc, HERE);
-    writeFileSync(path, OUTSIDE_WITH_MARKERS, 'utf-8');
-
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('kept-live');
-
-    expect(doc.getText('source').toString()).toBe(HERE);
-    expect(readFileSync(path, 'utf-8')).toBe(HERE);
-    expect(recorded.keptLive).toEqual([
-      { docName, side: 'theirs', bytes: OUTSIDE_WITH_MARKERS, reason: 'conflict-markers' },
-    ]);
-    expect(stashedFiles()).toEqual([]);
-  });
-
-  test('a file that appears under a skill typed into before it existed keeps the version here', async () => {
-    rmSync(path);
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
-    const doc = openSaved(ctx);
-    editTo(doc, HERE);
-    writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
-
-    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('kept-live');
-
-    expect(doc.getText('source').toString()).toBe(HERE);
-    expect(readFileSync(path, 'utf-8')).toBe(HERE);
-    expect(recorded.keptLive).toEqual([
-      { docName, side: 'theirs', bytes: OUTSIDE_SAME_BLOCK, reason: 'no-base' },
-    ]);
-  });
-
-  test('when history cannot hold the outside version it goes to the discarded-edit backups, with a notice naming the file', async () => {
-    const { history, recorded } = recordingHistory(false);
-    const ctx = makeCtx(history);
+  test('an outside version that cannot be merged leaves the version here live and on disk and goes to the discarded-edit backups, with a notice naming the file', async () => {
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_WITH_MARKERS, 'utf-8');
 
     expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('stash-fallback');
 
+    expect(doc.getText('source').toString()).toBe(HERE);
     expect(readFileSync(path, 'utf-8')).toBe(HERE);
     expect(stashedFiles()).toEqual([OUTSIDE_WITH_MARKERS]);
     expect(recorded.backups).toEqual([
       {
         docName,
         side: 'theirs',
-        reason: 'conflict-markers',
+        reason: 'conflict_markers',
         display: expect.stringMatching(
-          /^~\/\.ok\/edit-backups\/discarded\/__skill____global__demo\/.+\.md$/,
+          /^~\/\.openknowledge\/edit-backups\/discarded\/__skill____global__demo\/.+\.md$/,
         ),
       },
     ]);
   });
 
-  test('when neither history nor the stash can take the outside version, nothing is written', async () => {
-    mkdirSync(join(home, '.ok'), { recursive: true });
-    writeFileSync(join(home, '.ok', 'edit-backups'), 'not a folder');
-    const { history } = recordingHistory(false);
-    const ctx = makeCtx(history);
+  test('a file that appears under a skill typed into before it existed keeps the version here', async () => {
+    rmSync(path);
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
+    const doc = openSaved(ctx);
+    editTo(doc, HERE);
+    writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
+
+    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('stash-fallback');
+
+    expect(doc.getText('source').toString()).toBe(HERE);
+    expect(readFileSync(path, 'utf-8')).toBe(HERE);
+    expect(stashedFiles()).toEqual([OUTSIDE_SAME_BLOCK]);
+    expect(recorded.backups).toMatchObject([{ docName, side: 'theirs', reason: 'no_base' }]);
+  });
+
+  test('when the backup folder cannot take the outside version, nothing is written', async () => {
+    mkdirSync(join(home, '.openknowledge'), { recursive: true });
+    writeFileSync(join(home, '.openknowledge', 'edit-backups'), 'not a folder');
+    const { notices } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_WITH_MARKERS, 'utf-8');
@@ -596,29 +592,55 @@ describe('an outside change to a global skill', () => {
     expect(getMetrics().managedArtifactMerge).toEqual({ 'store:held': 1 });
   });
 
-  test('an outside write during the history save of a refused merge is taken in before anything is written', async () => {
-    const later = OUTSIDE_OTHER_BLOCK;
-    let planted = false;
-    const { history, recorded } = recordingHistory(true, () => {
-      if (planted) return;
-      planted = true;
-      writeFileSync(path, later, 'utf-8');
-    });
-    const ctx = makeCtx(history);
+  test('an outside write during the backup of a refused merge is taken in before anything is written, with no backup notice', async () => {
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_WITH_MARKERS, 'utf-8');
+    const write = fsTraced.tracedAtomicFs.writeFile;
+    let planted = false;
+    vi.spyOn(fsTraced.tracedAtomicFs, 'writeFile').mockImplementation(async (...args) => {
+      await write(...args);
+      if (planted || !String(args[0]).startsWith(join(home, '.openknowledge', 'edit-backups')))
+        return;
+      planted = true;
+      writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
+    });
 
     expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('merged');
 
+    expect(planted).toBe(true);
     expect(readFileSync(path, 'utf-8')).toBe(MERGED);
     expect(doc.getText('source').toString()).toBe(MERGED);
-    expect(recorded.keptLive.map((entry) => entry.bytes)).toEqual([OUTSIDE_WITH_MARKERS]);
+    expect(recorded.backups).toEqual([]);
+    expect(stashedFiles()).toEqual([OUTSIDE_WITH_MARKERS]);
+  });
+
+  test('an edit made here while a refused merge is written stays unsaved for the next store', async () => {
+    const { notices } = recordingNotices();
+    const ctx = makeCtx(notices);
+    const doc = openSaved(ctx);
+    editTo(doc, HERE);
+    writeFileSync(path, OUTSIDE_WITH_MARKERS, 'utf-8');
+    const write = fsTraced.tracedAtomicFs.writeFile;
+    vi.spyOn(fsTraced.tracedAtomicFs, 'writeFile').mockImplementation(async (...args) => {
+      await write(...args);
+      if (String(args[0]).startsWith(join(home, '.openknowledge', 'edit-backups'))) return;
+      if (doc.getText('source').toString() === HERE) editTo(doc, `${HERE}\nLater.\n`);
+    });
+
+    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('stash-fallback');
+    expect(readFileSync(path, 'utf-8')).toBe(HERE);
+
+    vi.restoreAllMocks();
+    expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
+    expect(readFileSync(path, 'utf-8')).toBe(`${HERE}\nLater.\n`);
   });
 
   test('an outside write between the compare and the rename is refused and merged on the next round', async () => {
-    const { history } = recordingHistory();
-    const ctx = makeCtx(history);
+    const { notices } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     const write = fsTraced.tracedAtomicFs.writeFile;
@@ -641,8 +663,8 @@ describe('an outside change to a global skill', () => {
       '---\nname: demo\ndescription: a\n---\n\nFirst, outside again.\n\nSecond.\n';
     const BOTH_KEPT_AGAIN =
       '---\nname: demo\ndescription: a\n---\n\nFirst, here.\n\nFirst, outside again.\n\nSecond.\n';
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
@@ -662,13 +684,16 @@ describe('an outside change to a global skill', () => {
     expect(readFileSync(path, 'utf-8')).toBe(BOTH_KEPT_AGAIN);
     expect(doc.getText('source').toString().split('First, here.')).toHaveLength(2);
     expect(recorded.bothKept).toHaveLength(1);
-    expect(recorded.bothKept[0]).toMatchObject({ docName, ours: HERE, theirs: OUTSIDE_AGAIN });
+    expect(recorded.bothKept[0]).toMatchObject({
+      docName,
+      kept: [{ ours: 'First, here.', theirs: 'First, outside again.' }],
+    });
     expect(getMetrics().storeRestatRefused).toBe(1);
   });
 
   test('an outside version that is not valid UTF-8 is neither merged nor written over, at the save or the intake', async () => {
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     const latin1 = Buffer.from(OUTSIDE_SAME_BLOCK.replace('outside', 'caf\u00e9'), 'latin1');
@@ -685,13 +710,13 @@ describe('an outside change to a global skill', () => {
 
     expect(readFileSync(path).equals(latin1)).toBe(true);
     expect(doc.getText('source').toString()).toBe(HERE);
-    expect(recorded).toEqual({ bothKept: [], keptLive: [], backups: [] });
+    expect(recorded).toEqual({ bothKept: [], backups: [] });
     expect(stashedFiles()).toEqual([]);
     expect(getMetrics().managedArtifactMerge).toEqual({ 'store:held': 1, 'intake:held': 1 });
   });
 
   test('the polled intake reports a lock timeout as held, and lets any other failure reach the watcher', async () => {
-    const ctx = makeCtx(recordingHistory().history);
+    const ctx = makeCtx(recordingNotices().notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
@@ -723,8 +748,8 @@ describe('an outside change to a global skill', () => {
   });
 
   test('a merge the polled intake writes while a save waits for the lock is not written over', async () => {
-    const { history } = recordingHistory();
-    const ctx = makeCtx(history);
+    const { notices } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
@@ -748,7 +773,7 @@ describe('an outside change to a global skill', () => {
   test.skipIf(process.getuid?.() === 0)(
     'writes nothing when the file cannot be read for the compare',
     async () => {
-      const ctx = makeCtx(recordingHistory().history);
+      const ctx = makeCtx(recordingNotices().notices);
       const doc = openSaved(ctx);
       editTo(doc, HERE);
       chmodSync(path, 0o000);
@@ -767,7 +792,7 @@ describe('an outside change to a global skill', () => {
   test('the paired apply hands the loss detector the version here and the text it applies', async () => {
     const calls: Array<{ docName: string; live: string; applied: string }> = [];
     const ctx: ManagedArtifactCtx = {
-      ...makeCtx(recordingHistory().history),
+      ...makeCtx(recordingNotices().notices),
       beforeReconcileDivergence: (_doc, name, live, applied) => {
         calls.push({ docName: name, live, applied });
         return undefined;
@@ -787,7 +812,7 @@ describe('an outside change to a global skill', () => {
   });
 
   test('the store still merges when no checkpoint hook is wired', async () => {
-    const ctx = makeCtx(recordingHistory().history);
+    const ctx = makeCtx(recordingNotices().notices);
     expect(ctx.beforeReconcileDivergence).toBeUndefined();
     const doc = openSaved(ctx);
     editTo(doc, HERE);
@@ -795,9 +820,9 @@ describe('an outside change to a global skill', () => {
     expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('both-kept');
   });
 
-  test('the polled intake applies a refresh of a skill nobody edited, with no history', async () => {
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
+  test('the polled intake applies a refresh of a skill nobody edited, with no notice', async () => {
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
 
@@ -807,12 +832,12 @@ describe('an outside change to a global skill', () => {
 
     expect(doc.getText('source').toString()).toBe(OUTSIDE_OTHER_BLOCK);
     expect(reconciled.get(docName)).toBe(OUTSIDE_OTHER_BLOCK);
-    expect(recorded).toEqual({ bothKept: [], keptLive: [], backups: [] });
+    expect(recorded).toEqual({ bothKept: [], backups: [] });
   });
 
   test('the polled intake keeps both versions of a block edited on both sides and writes the result', async () => {
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_SAME_BLOCK, 'utf-8');
@@ -828,7 +853,7 @@ describe('an outside change to a global skill', () => {
   });
 
   test('the polled intake takes nothing in when the file moved on since the poll', async () => {
-    const ctx = makeCtx(recordingHistory().history);
+    const ctx = makeCtx(recordingNotices().notices);
     const doc = openSaved(ctx);
     editTo(doc, HERE);
     writeFileSync(path, OUTSIDE_OTHER_BLOCK, 'utf-8');
@@ -871,8 +896,8 @@ describe('an outside change to an external skill', () => {
 
   test('a same-block collision at the store keeps both versions', async () => {
     const docName = '__extskill__/ext-merge';
-    const { history, recorded } = recordingHistory();
-    const ctx = makeCtx(history);
+    const { notices, recorded } = recordingNotices();
+    const ctx = makeCtx(notices);
     const doc = new Y.Doc();
     loadManagedArtifactDoc(doc, docName, ctx);
     doc.transact(() => {
@@ -897,22 +922,34 @@ describe('an outside change to an external skill', () => {
 describe('managedArtifactDocNameForPath (reverse resolver)', () => {
   beforeEach(adoptClaudeHost);
 
-  test('maps a global SKILL.md leaf back to its doc name; project paths are content', () => {
+  test('maps a global SKILL.md leaf back to its doc name; brain paths are content', () => {
     const ctx = makeCtx();
     expect(
-      managedArtifactDocNameForPath(resolve(projectDir, '.ok/skills/my-skill/SKILL.md'), ctx),
+      managedArtifactDocNameForPath(
+        resolve(brainDir, '.openknowledge/skills/my-skill/SKILL.md'),
+        ctx,
+      ),
     ).toBeNull();
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.ok/skills/notes-helper/SKILL.md'), ctx),
+      managedArtifactDocNameForPath(
+        resolve(home, '.openknowledge/skills/notes-helper/SKILL.md'),
+        ctx,
+      ),
     ).toBe('__skill__/global/notes-helper');
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.ok/skills/nh/references/patterns.md'), ctx),
+      managedArtifactDocNameForPath(
+        resolve(home, '.openknowledge/skills/nh/references/patterns.md'),
+        ctx,
+      ),
     ).toBe('__skill__/global/nh/references/patterns');
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.ok/skills/nh/references/guide.mdx'), ctx),
+      managedArtifactDocNameForPath(
+        resolve(home, '.openknowledge/skills/nh/references/guide.mdx'),
+        ctx,
+      ),
     ).toBe('__skill__/global/nh/references/guide');
     expect(
-      managedArtifactDocNameForPath(resolve(home, '.ok/skills/nh/scripts/run.sh'), ctx),
+      managedArtifactDocNameForPath(resolve(home, '.openknowledge/skills/nh/scripts/run.sh'), ctx),
     ).toBeNull();
   });
 
@@ -939,9 +976,9 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
   test('template disk paths never reverse-map to a managed doc name (content docs now)', () => {
     const ctx = makeCtx();
     for (const path of [
-      resolve(projectDir, '.ok/templates/daily.md'),
-      resolve(projectDir, 'notes/sub/.ok/templates/meeting.md'),
-      resolve(projectDir, '.ok/templates/a/b.md'),
+      resolve(brainDir, '.openknowledge/templates/daily.md'),
+      resolve(brainDir, 'notes/sub/.openknowledge/templates/meeting.md'),
+      resolve(brainDir, '.openknowledge/templates/a/b.md'),
     ]) {
       expect(managedArtifactDocNameForPath(path, ctx)).toBeNull();
     }
@@ -950,12 +987,12 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
   test('returns null for non-leaf / malformed / out-of-root paths', () => {
     const ctx = makeCtx();
     for (const bad of [
-      resolve(projectDir, '.ok/skills/SKILL.md'),
-      resolve(projectDir, '.ok/skills/a/b/SKILL.md'),
-      resolve(projectDir, '.ok/skills/my-skill/OTHER.md'),
-      resolve(projectDir, '.ok/skills/Bad/SKILL.md'),
-      resolve(projectDir, '.ok/templates/t/SKILL.md'),
-      resolve(projectDir, 'notes/SKILL.md'),
+      resolve(brainDir, '.openknowledge/skills/SKILL.md'),
+      resolve(brainDir, '.openknowledge/skills/a/b/SKILL.md'),
+      resolve(brainDir, '.openknowledge/skills/my-skill/OTHER.md'),
+      resolve(brainDir, '.openknowledge/skills/Bad/SKILL.md'),
+      resolve(brainDir, '.openknowledge/templates/t/SKILL.md'),
+      resolve(brainDir, 'notes/SKILL.md'),
       '/etc/passwd',
     ]) {
       expect(managedArtifactDocNameForPath(bad, ctx)).toBeNull();
@@ -964,14 +1001,14 @@ describe('managedArtifactDocNameForPath (reverse resolver)', () => {
 });
 
 describe('managedArtifactContributorAttribution (editor-edit versioning)', () => {
-  test('project skill → .ok/skills key + skill- subject', () => {
+  test('brain skill → .openknowledge/skills key + skill- subject', () => {
     expect(managedArtifactContributorAttribution('__skill__/project/trip-log')).toEqual({
-      docKey: '.ok/skills/trip-log',
+      docKey: '.openknowledge/skills/trip-log',
       subject: 'skill-edit: trip-log/SKILL.md',
     });
   });
 
-  test('global skill → null (unversioned — outside any project shadow)', () => {
+  test('global skill → null (unversioned — outside any brain shadow)', () => {
     expect(managedArtifactContributorAttribution('__skill__/global/notes')).toBeNull();
   });
 
@@ -987,13 +1024,14 @@ describe('managedArtifactContributorAttribution (editor-edit versioning)', () =>
 
 describe('managedArtifactSkillsRoots', () => {
   test('covers every native user root, with the legacy store included but not privileged', () => {
-    for (const d of ['.claude', '.agents', '.ok']) mkdirSync(join(home, d), { recursive: true });
+    for (const d of ['.claude', '.agents', '.openknowledge'])
+      mkdirSync(join(home, d), { recursive: true });
     const ctx = makeCtx();
     const roots = managedArtifactSkillsRoots(ctx);
     expect(roots).toContain(resolve(home, '.claude', 'skills'));
     expect(roots).toContain(resolve(home, '.agents', 'skills'));
-    expect(roots).toContain(resolve(home, '.ok', 'skills'));
-    expect(roots[0]).not.toBe(resolve(home, '.ok', 'skills'));
+    expect(roots).toContain(resolve(home, '.openknowledge', 'skills'));
+    expect(roots[0]).not.toBe(resolve(home, '.openknowledge', 'skills'));
     expect(roots.every((r) => r.startsWith(home))).toBe(true);
   });
 
@@ -1012,12 +1050,12 @@ describe('managedArtifactSkillsRoots', () => {
 });
 
 describe('managedArtifactTimelinePaths', () => {
-  test('project skill → versioned, with the .ok/skills key + SKILL.md leaf', () => {
+  test('brain skill → versioned, with the .openknowledge/skills key + SKILL.md leaf', () => {
     expect(managedArtifactTimelinePaths('__skill__/project/my-skill')).toEqual({
       managed: true,
       versioned: true,
-      docKey: '.ok/skills/my-skill',
-      filePath: '.ok/skills/my-skill/SKILL.md',
+      docKey: '.openknowledge/skills/my-skill',
+      filePath: '.openknowledge/skills/my-skill/SKILL.md',
     });
   });
 
@@ -1069,7 +1107,7 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
       src.insert(0, edited);
     }, 'agent');
     expect(await storeManagedArtifactDoc(doc, docName, 'agent', ctx)).toBe('persisted');
-    // The write landed on the REAL harness file, verbatim (precedent #57).
+    // The write landed on the REAL harness file, verbatim (precedent #fidelity-bar-at-intake).
     expect(readFileSync(join(skillDir, 'SKILL.md'), 'utf-8')).toBe(edited);
   });
 
@@ -1104,7 +1142,7 @@ describe('__extskill__ editable-unmanaged skill — guarded external write-back'
       src.insert(0, 'clobbered\n');
     }, 'agent');
     await storeManagedArtifactDoc(doc, docName, 'agent', ctx);
-    const backup = join(home, '.ok', 'edit-backups', 'borrowed', 'SKILL.md.bak');
+    const backup = join(home, '.openknowledge', 'edit-backups', 'borrowed', 'SKILL.md.bak');
     expect(existsSync(backup)).toBe(true);
     expect(readFileSync(backup, 'utf-8')).toBe('---\nname: borrowed\n---\n\n# Original\n');
   });

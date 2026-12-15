@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { switchBrainScope } from './brain-scope';
 import type { OkMenuAction, OkMenuActionOrigin } from './desktop-bridge-types';
 import {
   __resetLocalMenuActionBusForTests,
@@ -8,6 +9,8 @@ import {
   subscribeLocalMenuAction,
 } from './local-menu-action-bus';
 import { MENU_SCAN_ROOT } from './local-menu-action-bus.reads';
+
+const settle = () => new Promise<void>((resolve) => queueMicrotask(resolve));
 
 describe('local menu-action bus', () => {
   afterEach(() => {
@@ -17,8 +20,8 @@ describe('local menu-action bus', () => {
   test('emit reaches every subscriber exactly once (no double-fire)', () => {
     const a = vi.fn(() => {});
     const b = vi.fn(() => {});
-    subscribeLocalMenuAction(a);
-    subscribeLocalMenuAction(b);
+    subscribeLocalMenuAction(['toggle-sidebar'], a);
+    subscribeLocalMenuAction(['toggle-sidebar'], b);
 
     emitLocalMenuAction('toggle-sidebar');
 
@@ -30,7 +33,7 @@ describe('local menu-action bus', () => {
 
   test('the same handler subscribed once fires once per emit', () => {
     const handler = vi.fn(() => {});
-    subscribeLocalMenuAction(handler);
+    subscribeLocalMenuAction(['new-terminal'], handler);
 
     emitLocalMenuAction('new-terminal');
     emitLocalMenuAction('new-terminal');
@@ -38,11 +41,23 @@ describe('local menu-action bus', () => {
     expect(handler).toHaveBeenCalledTimes(2);
   });
 
+  test('only the subscribers that declare an action receive it', () => {
+    const terminal = vi.fn(() => {});
+    const brain = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-terminal'], terminal);
+    subscribeLocalMenuAction(['new-project'], brain);
+
+    emitLocalMenuAction('toggle-terminal');
+
+    expect(terminal).toHaveBeenCalledTimes(1);
+    expect(brain).toHaveBeenCalledTimes(0);
+  });
+
   test('unsubscribe stops delivery to that handler only', () => {
     const kept = vi.fn(() => {});
     const dropped = vi.fn(() => {});
-    subscribeLocalMenuAction(kept);
-    const unsubscribe = subscribeLocalMenuAction(dropped);
+    subscribeLocalMenuAction(['duplicate'], kept);
+    const unsubscribe = subscribeLocalMenuAction(['duplicate'], dropped);
 
     unsubscribe();
     emitLocalMenuAction('duplicate');
@@ -61,8 +76,8 @@ describe('local menu-action bus', () => {
     const second = vi.fn(() => {
       order.push('second');
     });
-    unsub = subscribeLocalMenuAction(first);
-    subscribeLocalMenuAction(second);
+    unsub = subscribeLocalMenuAction(['rename'], first);
+    subscribeLocalMenuAction(['rename'], second);
 
     emitLocalMenuAction('rename');
 
@@ -76,11 +91,11 @@ describe('local menu-action bus', () => {
     console.error = errorSpy;
     try {
       const order: string[] = [];
-      subscribeLocalMenuAction(() => {
+      subscribeLocalMenuAction(['rename'], () => {
         order.push('thrower');
         throw new Error('subscriber bug');
       });
-      subscribeLocalMenuAction(() => {
+      subscribeLocalMenuAction(['rename'], () => {
         order.push('sibling');
       });
 
@@ -92,13 +107,9 @@ describe('local menu-action bus', () => {
     }
   });
 
-  test('emitting with no subscribers is a no-op', () => {
-    expect(() => emitLocalMenuAction('report-bug')).not.toThrow();
-  });
-
   test('an emitter that declares itself launcher-borne delivers that origin', () => {
     const handler = vi.fn(() => {});
-    subscribeLocalMenuAction(handler);
+    subscribeLocalMenuAction(['report-bug'], handler);
 
     emitLocalMenuAction('report-bug', { launcherBorne: true });
 
@@ -107,13 +118,150 @@ describe('local menu-action bus', () => {
 
   test('an emitter that declares nothing is launcher-free, not unclassified', () => {
     let seen: OkMenuActionOrigin | undefined;
-    subscribeLocalMenuAction((_action, origin) => {
+    subscribeLocalMenuAction(['report-bug'], (_action, origin) => {
       seen = origin;
     });
 
     emitLocalMenuAction('report-bug');
 
     expect(seen).toEqual({ launcherBorne: false });
+  });
+});
+
+describe('local menu-action bus — an action that arrives before its handler subscribes', () => {
+  afterEach(() => {
+    __resetLocalMenuActionBusForTests();
+  });
+
+  test('is held, in order and with its origin, and reaches its handler once that subscribes', async () => {
+    expect(() => emitLocalMenuAction('new-doc')).not.toThrow();
+    emitLocalMenuAction('rename', { launcherBorne: true });
+
+    const seen: [OkMenuAction, OkMenuActionOrigin][] = [];
+    subscribeLocalMenuAction(['new-doc', 'rename'], (action, origin) => {
+      seen.push([action, origin]);
+    });
+    expect(seen).toEqual([]);
+    await settle();
+
+    expect(seen).toEqual([
+      ['new-doc', { launcherBorne: false }],
+      ['rename', { launcherBorne: true }],
+    ]);
+  });
+
+  test('is delivered exactly once, so a handler that subscribes later never sees it', async () => {
+    emitLocalMenuAction('toggle-terminal');
+    const first = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-terminal'], first);
+    await settle();
+
+    const later = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-terminal'], later);
+    await settle();
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(later).toHaveBeenCalledTimes(0);
+  });
+
+  test('reaches every handler of it that subscribes in the same task', async () => {
+    emitLocalMenuAction('new-terminal');
+    const pane = vi.fn(() => {});
+    const sessions = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-terminal', 'new-terminal'], pane);
+    subscribeLocalMenuAction(['new-terminal', 'kill-terminal'], sessions);
+    await settle();
+
+    expect(pane).toHaveBeenCalledTimes(1);
+    expect(sessions).toHaveBeenCalledTimes(1);
+  });
+
+  test('is not handed to subscribers that do not declare it, and stays held for one that does', async () => {
+    emitLocalMenuAction('toggle-terminal');
+    const dialogs = vi.fn(() => {});
+    subscribeLocalMenuAction(['new-project', 'report-bug', 'send-feedback'], dialogs);
+    await settle();
+    expect(dialogs).toHaveBeenCalledTimes(0);
+
+    const pane = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-terminal'], pane);
+    await settle();
+
+    expect(pane).toHaveBeenCalledTimes(1);
+  });
+
+  test('survives an unsubscribe and resubscribe in the same task, reaching the live handler once', async () => {
+    emitLocalMenuAction('toggle-agent-panel');
+    const firstMount = vi.fn(() => {});
+    const remount = vi.fn(() => {});
+    const unsubscribe = subscribeLocalMenuAction(['toggle-agent-panel'], firstMount);
+    unsubscribe();
+    subscribeLocalMenuAction(['toggle-agent-panel'], remount);
+    await settle();
+
+    expect(firstMount).toHaveBeenCalledTimes(0);
+    expect(remount).toHaveBeenCalledTimes(1);
+  });
+
+  test('is dropped when its handler unmounts before taking it, not kept for a later mount', async () => {
+    emitLocalMenuAction('toggle-doc-panel');
+    const unmounted = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-doc-panel'], unmounted)();
+    await settle();
+
+    const laterMount = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-doc-panel'], laterMount);
+    await settle();
+
+    expect(unmounted).toHaveBeenCalledTimes(0);
+    expect(laterMount).toHaveBeenCalledTimes(0);
+  });
+
+  test('is not held once its handler has subscribed in this window, even after that handler unmounts', async () => {
+    const unsubscribe = subscribeLocalMenuAction(['new-doc'], () => {});
+    unsubscribe();
+    emitLocalMenuAction('new-doc');
+
+    const laterMount = vi.fn(() => {});
+    subscribeLocalMenuAction(['new-doc'], laterMount);
+    await settle();
+
+    expect(laterMount).toHaveBeenCalledTimes(0);
+  });
+
+  test('is never held when it is destructive', async () => {
+    emitLocalMenuAction('move-to-trash');
+    emitLocalMenuAction('kill-terminal');
+    emitLocalMenuAction('close-active-tab-or-window');
+    const handler = vi.fn(() => {});
+    subscribeLocalMenuAction(
+      ['move-to-trash', 'kill-terminal', 'close-active-tab-or-window'],
+      handler,
+    );
+    await settle();
+
+    expect(handler).toHaveBeenCalledTimes(0);
+  });
+
+  test('applies a toggle pressed twice in a row once', async () => {
+    emitLocalMenuAction('toggle-terminal');
+    emitLocalMenuAction('toggle-terminal');
+    const handler = vi.fn(() => {});
+    subscribeLocalMenuAction(['toggle-terminal'], handler);
+    await settle();
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  test('is discarded when the web shell switches brain before its handler mounts', async () => {
+    emitLocalMenuAction('new-doc');
+    switchBrainScope({ brainPath: '/ws/b' });
+    const handler = vi.fn(() => {});
+    subscribeLocalMenuAction(['new-doc'], handler);
+    await settle();
+    switchBrainScope({ brainPath: null });
+
+    expect(handler).toHaveBeenCalledTimes(0);
   });
 });
 
@@ -145,7 +293,7 @@ describe('local menu-action bus — bridge forwarder', () => {
     });
 
     const handler = vi.fn(() => {});
-    subscribeLocalMenuAction(handler);
+    subscribeLocalMenuAction(['toggle-sidebar'], handler);
     expect(inbound).not.toBeNull();
     inbound?.('toggle-sidebar', { launcherBorne: false });
     expect(handler).toHaveBeenCalledTimes(1);
@@ -162,10 +310,29 @@ describe('local menu-action bus — bridge forwarder', () => {
     });
 
     const handler = vi.fn(() => {});
-    subscribeLocalMenuAction(handler);
+    subscribeLocalMenuAction(['report-bug'], handler);
     inbound?.('report-bug', { launcherBorne: true });
 
     expect(handler).toHaveBeenLastCalledWith('report-bug', { launcherBorne: true });
+  });
+
+  test('a native menu action that reaches the window before its handler mounts is held for it', async () => {
+    let inbound: InboundMenuAction | null = null;
+    setDesktop({
+      onMenuAction: (cb: InboundMenuAction) => {
+        inbound = cb;
+        return () => {};
+      },
+    });
+    subscribeLocalMenuAction(['send-feedback'], () => {});
+
+    inbound?.('report-bug', { launcherBorne: true });
+    const reportBug = vi.fn(() => {});
+    subscribeLocalMenuAction(['report-bug'], reportBug);
+    await settle();
+
+    expect(reportBug).toHaveBeenCalledTimes(1);
+    expect(reportBug).toHaveBeenLastCalledWith('report-bug', { launcherBorne: true });
   });
 
   test('the forwarder installs once (ref-counted) and tears down when the last subscriber leaves', () => {
@@ -178,8 +345,8 @@ describe('local menu-action bus — bridge forwarder', () => {
       },
     });
 
-    const off1 = subscribeLocalMenuAction(() => {});
-    const off2 = subscribeLocalMenuAction(() => {});
+    const off1 = subscribeLocalMenuAction(['rename'], () => {});
+    const off2 = subscribeLocalMenuAction(['rename'], () => {});
     expect(installs).toBe(1);
     off1();
     expect(unsubscribe).toHaveBeenCalledTimes(0);
@@ -190,18 +357,29 @@ describe('local menu-action bus — bridge forwarder', () => {
   test('a partial bridge without onMenuAction never throws; direct emits still deliver', () => {
     setDesktop({});
     const handler = vi.fn(() => {});
-    expect(() => subscribeLocalMenuAction(handler)).not.toThrow();
+    expect(() => subscribeLocalMenuAction(['rename'], handler)).not.toThrow();
     emitLocalMenuAction('rename');
     expect(handler).toHaveBeenCalledTimes(1);
   });
 });
 
 const EXPECTED_EMITTERS = [
+  {
+    file: 'cloud-web/desktop-window/background-process-message.tsx',
+    origins: ['<default: launcher-free>'],
+  },
+  {
+    file: 'cloud-web/ReportBugSidebarItem.tsx',
+    origins: ['{ launcherBorne: false }'],
+  },
+  { file: 'components/AppConnecting.tsx', origins: ['{ launcherBorne: false }'] },
   { file: 'components/CommandPalette.tsx', origins: ['{ launcherBorne: true }'] },
   {
     file: 'components/NavigationHistoryControls.tsx',
     origins: ['<default: launcher-free>', '<default: launcher-free>'],
   },
+  { file: 'lib/menu-action-shortcuts.ts', origins: ['<default: launcher-free>'] },
+  { file: 'settings/sections/FolderSyncIssues.tsx', origins: ['{ launcherBorne: true }'] },
 ];
 
 function emitCallArguments(source: string): string[] {

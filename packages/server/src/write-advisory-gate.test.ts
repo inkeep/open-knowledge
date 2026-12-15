@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getLogger } from './logger.ts';
 import {
   createWriteAdvisoryGate,
+  WRITE_ADVISORY_FAILED_LOG,
   WRITE_ADVISORY_GATE_CLOSED_LOG,
   WRITE_ADVISORY_GATE_LOG_INTERVAL_MS,
   WRITE_ADVISORY_GATE_REOPENED_LOG,
@@ -325,5 +326,43 @@ describe('write advisory gate', () => {
         ),
       ).resolves.toBe(index);
     }
+  });
+
+  test('runDeferringFailures answers a failing advisory with the fallback and logs it once per interval', async () => {
+    const warn = vi.spyOn(getLogger('write-advisory'), 'warn');
+    const gate = createWriteAdvisoryGate({ deadlineMs: 1_000 });
+    const failure = new Error('index closed');
+    const fail = () =>
+      gate.runDeferringFailures(
+        'link-check',
+        async () => {
+          throw failure;
+        },
+        () => 'fallback',
+      );
+    const failureLines = () =>
+      warn.mock.calls.filter((call) => call[1] === WRITE_ADVISORY_FAILED_LOG);
+
+    await expect(fail()).resolves.toBe('fallback');
+    await expect(fail()).resolves.toBe('fallback');
+    expect(failureLines()).toEqual([
+      [
+        { err: failure, advisory: 'link-check', failuresSinceLastLine: 0 },
+        WRITE_ADVISORY_FAILED_LOG,
+      ],
+    ]);
+
+    await vi.advanceTimersByTimeAsync(WRITE_ADVISORY_GATE_LOG_INTERVAL_MS);
+    await expect(fail()).resolves.toBe('fallback');
+    expect(failureLines()).toEqual([
+      [
+        { err: failure, advisory: 'link-check', failuresSinceLastLine: 0 },
+        WRITE_ADVISORY_FAILED_LOG,
+      ],
+      [
+        { err: failure, advisory: 'link-check', failuresSinceLastLine: 1 },
+        WRITE_ADVISORY_FAILED_LOG,
+      ],
+    ]);
   });
 });

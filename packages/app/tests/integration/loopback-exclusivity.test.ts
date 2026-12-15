@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, test } from 'vitest';
+import { fetchBrainListing } from '../brain-listing.test-helper';
 
 import { createTestServer } from './test-harness';
 
@@ -70,12 +71,12 @@ describe('test-harness loopback exclusivity', () => {
       if (typeof marker === 'object') cleanups.push(marker.close);
     }
 
-    const res = await fetch(`${server.baseUrl}/api/documents`);
-    const body = (await res.json()) as { documents?: unknown };
+    const res = await fetchBrainListing(server.baseUrl, {});
+    const body = (await res.json()) as { items?: unknown };
 
     expect(res.headers.get('x-foreign-marker')).toBeNull();
     expect(res.status).toBe(200);
-    expect(Array.isArray(body.documents)).toBe(true);
+    expect(Array.isArray(body.items)).toBe(true);
   });
 
   test('harness server exclusively owns every loopback address its consumer dial URL can resolve to', async () => {

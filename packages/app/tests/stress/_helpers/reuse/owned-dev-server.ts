@@ -1,6 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { TEST_SERVER_HOST_FAMILY } from '../../../../src/build/test-server-startup-contract.ts';
 import {
   seedRequiredFixtureFiles,
@@ -19,23 +16,34 @@ import {
   tailServerLog,
 } from '../server-process.ts';
 import { removeAllDuringTeardown, runTeardownPhases } from '../teardown-fs.ts';
+import { createWorkerSandbox, type WorkerSandbox } from '../worker-sandbox.ts';
 import {
   completeWorkerServerRelease,
+  crashWorkerServer,
+  disownWorkerSandbox,
   stopWorkerServer,
   type WorkerServerProcess,
 } from '../worker-server-lifetime.ts';
 import type { WorkerServerEnv } from './lease-protocol.ts';
 import type { LaunchOwnedServer, OwnedServer } from './server-supervisor.ts';
 
+export interface OwnedWorkerServer extends OwnedServer {
+  readonly sandbox: WorkerSandbox;
+  crash(): Promise<void>;
+  handOverSandbox(): void;
+}
+
 export async function launchOwnedWorkerServer({
   label,
   workerServerEnv,
   serving,
+  restartIn,
 }: {
   readonly label: string;
   readonly workerServerEnv: WorkerServerEnv;
   readonly serving: ModuleServing;
-}): Promise<OwnedServer> {
+  readonly restartIn?: OwnedWorkerServer;
+}): Promise<OwnedWorkerServer> {
   const teardown: Array<() => void | Promise<void>> = [];
   let ownedProc: WorkerServerProcess | undefined;
   const releaseAll = () =>
@@ -51,20 +59,23 @@ export async function launchOwnedWorkerServer({
     openedServerLog = serverLog;
     teardown.push(() => removeAllDuringTeardown(serverLog.path));
     teardown.push(() => closeServerLog(serverLog));
-    const contentDir = mkdtempSync(join(tmpdir(), `ok-${label}-`));
-    teardown.push(() => removeAllDuringTeardown(contentDir));
+    const sandbox = restartIn?.sandbox ?? createWorkerSandbox(`ok-${label}-`);
+    let ownsSandbox = restartIn === undefined;
+    teardown.push(() => (ownsSandbox ? removeAllDuringTeardown(sandbox.root) : undefined));
     const viteCacheDir = prepareViteCacheDir(label);
     teardown.push(() => removeAllDuringTeardown(viteCacheDir));
-    seedRequiredFixtureFiles(contentDir);
+    if (restartIn === undefined) seedRequiredFixtureFiles(sandbox.contentDir);
     const proc = spawnWorkerDevServer(
       request,
       workerServerEnv,
-      contentDir,
+      sandbox,
       viteCacheDir,
       serverLog,
       serving,
     );
     ownedProc = proc;
+    restartIn?.handOverSandbox();
+    ownsSandbox = true;
     const lifetimeLost = new Promise<never>((_, reject) => {
       proc.on('error', reject);
     });
@@ -72,7 +83,7 @@ export async function launchOwnedWorkerServer({
     const endpoint = await Promise.race([
       waitForServerReady({
         pending: beginViteStartup(request, proc),
-        contentDir,
+        sandbox,
         viteCacheDir,
         serverLog,
         proc,
@@ -90,7 +101,13 @@ export async function launchOwnedWorkerServer({
         port: endpoint.port,
       },
       baseURL: endpoint.baseURL,
-      contentDir,
+      contentDir: sandbox.contentDir,
+      sandbox,
+      crash: () => crashWorkerServer(proc, WORKER_SERVER_BUDGET_RESERVES.devServerReap),
+      handOverSandbox: () => {
+        ownsSandbox = false;
+        disownWorkerSandbox(proc);
+      },
       release: () => {
         released ??= releaseAll();
         return released;

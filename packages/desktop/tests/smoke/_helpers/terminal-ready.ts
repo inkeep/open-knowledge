@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { BootLogSnapshot } from './launch-readiness';
 import {
   buildInputReadyProbe,
@@ -61,6 +61,18 @@ export async function waitForShellReady(
   }
 
   await waitForQuietTerminalText(readTerminalText, timeout, quietPolls, interval);
+}
+
+export async function waitForShellsFirstOutput(
+  scope: Page | Locator,
+  shells: number,
+  timeout = 25_000,
+): Promise<void> {
+  await expect(scope.locator('[data-terminal-status]')).toHaveCount(shells, { timeout });
+  await expect(scope.locator('[data-terminal-status="running"][aria-busy="false"]')).toHaveCount(
+    shells,
+    { timeout },
+  );
 }
 
 export async function captureTerminalStartupDiagnostics({

@@ -1,10 +1,10 @@
 import { undo as cmNativeUndo } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
-import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
-import type { Awareness } from 'y-protocols/awareness';
+import { yCollab } from 'y-codemirror.next';
 import * as Y from 'yjs';
+import { markdownSourceCollab } from '../../src/components/text-source-collab';
 import { sourceModeSetup } from '../../src/editor/source-mode-setup';
 import {
   createSourceUndoFlipExtension,
@@ -14,6 +14,8 @@ import {
 export type SourceUndoWiring = 'production' | 'legacy';
 
 const REMOTE_PROVIDER_ORIGIN = Object.freeze({ kind: 'source-undo-remote-provider' });
+
+const CODEMIRROR_MOD_KEY = /Mac/.test(globalThis.navigator?.platform ?? '') ? 'metaKey' : 'ctrlKey';
 
 export function installCmMeasurementStubs(): void {
   const rangeProto = globalThis.Range?.prototype as Range | undefined;
@@ -48,29 +50,22 @@ export interface MountedSourceUndoEditor {
 export function mountSourceUndoEditor(opts: {
   docName?: string;
   ytext: Y.Text;
-  awareness?: Awareness;
   wiring: SourceUndoWiring;
   parent: HTMLElement;
 }): MountedSourceUndoEditor {
-  if (opts.wiring === 'production' && !opts.awareness) {
-    throw new Error(
-      'mountSourceUndoEditor({ wiring: "production" }) requires awareness: yCollab drops yRemoteSelections without it, so the mount would install a smaller extension set than SourceEditor.tsx',
-    );
-  }
   const undoManager = new Y.UndoManager(opts.ytext);
   const undoWiring =
     opts.wiring === 'production'
       ? [
           sourceModeSetup,
-          yCollab(opts.ytext, opts.awareness, { undoManager }),
-          keymap.of(yUndoManagerKeymap),
+          markdownSourceCollab(opts.ytext, undoManager),
           createSourceUndoFlipExtension({
             docName: opts.docName ?? 'source-undo-rig',
             ytext: opts.ytext,
             undoManager,
           }),
         ]
-      : [basicSetup, yCollab(opts.ytext, opts.awareness, { undoManager })];
+      : [basicSetup, yCollab(opts.ytext, null, { undoManager })];
   const view = new EditorView({
     state: EditorState.create({ doc: opts.ytext.toString(), extensions: undoWiring }),
     parent: opts.parent,
@@ -108,9 +103,26 @@ export function applyRemoteSourceEdit(local: Y.Doc, mutate: (ytext: Y.Text) => v
 
 export function runSourceUndo(view: EditorView, wiring: SourceUndoWiring): boolean {
   if (wiring === 'production') {
-    const binding = yUndoManagerKeymap.find((b) => b.key === 'Mod-z');
-    if (!binding?.run) throw new Error('yUndoManagerKeymap no longer binds Mod-z');
-    return binding.run(view);
+    const modZ = new KeyboardEvent('keydown', { key: 'z', [CODEMIRROR_MOD_KEY]: true });
+    if (!runScopeHandlers(view, modZ, 'editor')) {
+      throw new Error('Mod-z reached no CodeMirror keymap binding on the production source wiring');
+    }
+    return true;
   }
   return cmNativeUndo(view);
+}
+
+export function runSourceRedo(view: EditorView): void {
+  const modShiftZ = new KeyboardEvent('keydown', {
+    key: 'Z',
+    // oxlint-disable-next-line typescript/no-deprecated -- CodeMirror's keymap resolves a modified Shift+letter binding through the event's keyCode
+    keyCode: 90,
+    shiftKey: true,
+    [CODEMIRROR_MOD_KEY]: true,
+  });
+  if (!runScopeHandlers(view, modShiftZ, 'editor')) {
+    throw new Error(
+      'Mod-Shift-z reached no CodeMirror keymap binding on the production source wiring',
+    );
+  }
 }

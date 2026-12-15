@@ -1,9 +1,9 @@
 /**
- * Either path is greenfield-compatible with the precedent #9 schema-add-only contract; the choice
+ * Either path is greenfield-compatible with the precedent #schema-is-add-only schema-add-only contract; the choice
  * depends on whether the extension surface lands as a host-API (b) or in-product (a).
  */
-import { createRegistry } from '@inkeep/open-knowledge-core/registry';
-import type { JsxComponentMeta, PropDef } from '@inkeep/open-knowledge-core/registry/types';
+import { createRegistry } from '@inkeep/openknowledge-core/registry';
+import type { JsxComponentMeta, PropDef } from '@inkeep/openknowledge-core/registry/types';
 import { componentMap } from '../components/componentMap.tsx';
 import type { JsxComponentDescriptor } from './types.ts';
 
@@ -66,6 +66,10 @@ export function getDescriptor(name: string): JsxComponentDescriptor {
     throw new Error(`No React component registered for ${meta.name} (and no '*' wildcard)`);
   }
   return composeDescriptor(meta, deco);
+}
+
+export function hasEditableChildren(descriptor: JsxComponentDescriptor): boolean {
+  return descriptor.hasChildren && !descriptor.isSelfClosing;
 }
 
 export function getRegisteredDescriptors(): JsxComponentDescriptor[] {

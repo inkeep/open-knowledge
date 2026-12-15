@@ -14,7 +14,7 @@ async function seedMarkdown(api: ApiHelpers, docName: string, markdown: string) 
 }
 
 async function switchToSource(page: Page) {
-  await page.getByRole('radio', { name: 'Markdown source' }).click();
+  await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
   await page.waitForSelector('.cm-content', { timeout: 10_000 });
   await page.waitForFunction(() => document.querySelectorAll('.cm-line').length > 0, null, {
     timeout: 5_000,
@@ -37,7 +37,7 @@ test.beforeEach(async ({ page, api }) => {
 
   testDocName = `sp-${randomUUID().slice(0, 8)}`;
   await api.createPage(`${testDocName}.md`);
-  await page.goto(`/#/${testDocName}`);
+  await page.goto(`/#/${testDocName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 });

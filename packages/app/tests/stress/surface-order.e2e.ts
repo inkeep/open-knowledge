@@ -17,7 +17,7 @@ const BOOT_TIMEOUT_MS = 30_000;
 const DOC_TEXT = 'Cards sit on a desk.';
 const DESK = 'header[data-app-header]';
 const SIDEBAR = '[data-slot="sidebar-inner"]';
-const DOCUMENT = '[data-slot="sidebar-inset"]';
+const DOCUMENT = '[data-files-inset]';
 const EDITOR_CARD = '[data-slot="pane-card"][data-pane="editor"]';
 const AGENTS_CARD = '[data-slot="pane-card"][data-pane="agents"]';
 const EDGES = ['top', 'right', 'bottom', 'left'] as const;
@@ -34,10 +34,10 @@ async function openInTheme(page: Page, api: ApiHelpers, theme: Theme): Promise<v
   await page.addInitScript((value) => window.localStorage.setItem('ok-theme-v1', value), theme);
   await stubAgentCatalog(page);
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
-  await expect(headerPaneButton(page, 'editor')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
+  await expect(headerPaneButton(page, 'agents')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
   await expect(page.locator('.tiptap-editor .ProseMirror').first()).toContainText(DOC_TEXT, {
     timeout: BOOT_TIMEOUT_MS,
   });

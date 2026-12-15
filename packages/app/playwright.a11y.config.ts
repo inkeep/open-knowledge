@@ -41,6 +41,7 @@ import { SETUP_NON_RESULT_REPORTER } from './tests/stress/_helpers/setup-non-res
 const isCI = !!process.env.CI;
 
 export default defineConfig({
+  outputDir: 'test-results/a11y',
   testDir: './tests/a11y',
   globalSetup: [
     './tests/stress/_helpers/i18n-catalog-compile.ts',
@@ -55,7 +56,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: isCI ? 4 : resolveWorkerCount(availableParallelism()),
   reporter: [
-    ['html', { open: 'never' }],
+    ['html', { open: 'never', outputFolder: 'playwright-report/a11y' }],
     ['list'],
     [SETUP_NON_RESULT_REPORTER],
     ...(isCI

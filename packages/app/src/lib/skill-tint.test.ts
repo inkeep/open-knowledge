@@ -2,8 +2,8 @@ import {
   contrastRatio,
   MINIMUM_CONTRAST_RATIO,
   mixHex,
-} from '@inkeep/open-knowledge-core/theme/base16';
-import { THEME_PLUGINS } from '@inkeep/open-knowledge-core/theme/theme-plugins';
+} from '@inkeep/openknowledge-core/theme/base16';
+import { THEME_PLUGINS } from '@inkeep/openknowledge-core/theme/theme-plugins';
 import { describe, expect, test } from 'vitest';
 import { SKILL_TINTS } from './skill-tint';
 

@@ -1,4 +1,4 @@
-import { MIN_TERMINAL_RIGHT_WIDTH } from '@inkeep/open-knowledge-core/terminal-layout';
+import { MIN_TERMINAL_RIGHT_WIDTH } from '@inkeep/openknowledge-core/terminal-layout';
 import {
   type DockDirection,
   type DockPath,

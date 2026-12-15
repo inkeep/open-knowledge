@@ -1,12 +1,21 @@
 /**
- * PM children stay live (Precedent #30) — they're just not painted. ── Strip rendering & index
+ * PM children stay live (Precedent #no-hidden-content) — they're just not painted. ── Strip rendering & index
  * space ──────────────────────────────────────────── The strip needs each Tab's `label` and a
  * stable `id` (for ARIA pairing).
  */
 
 import { useLingui } from '@lingui/react/macro';
-import { useLayoutEffect, useRef, useState } from 'react';
-import { useJsxComponentHost } from './jsx-host-context.tsx';
+import type { Transaction } from '@tiptap/pm/state';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { currentDocumentIndex } from '@/editor/page-list-cache';
+import { currentRoute, subscribeRoute } from '@/lib/app-route';
+import { anchorFromHash, docNameFromHash } from '@/lib/doc-hash';
+import { REPEAT_ANCHOR_NAV_EVENT } from '../anchor-navigation-event.ts';
+import { useEditorDocumentName } from '../document-activity-context.tsx';
+import { getEditorView } from '../utils/get-editor-view.ts';
+import { isYSyncTransaction } from '../ysync-positions.ts';
+import { InlineTextEdit } from './InlineTextEdit.tsx';
+import { type JsxChildHandle, useJsxComponentHost } from './jsx-host-context.tsx';
 
 interface TabsProps {
   id?: string;
@@ -33,6 +42,38 @@ export function readTabSlots(root: HTMLElement): TabSummary[] {
   });
 }
 
+function isTabRenderer(renderer: HTMLElement): boolean {
+  return (
+    renderer.querySelector(':scope > .jsx-component-wrapper[data-component-type="tab"]') !== null
+  );
+}
+
+function tabOrdinalAt(root: HTMLElement, index: number): number | null {
+  const renderers = Array.from(root.querySelectorAll<HTMLElement>(SLOT_SELECTOR));
+  const target = renderers[index];
+  if (!target || !isTabRenderer(target)) return null;
+  return renderers.slice(0, index).filter(isTabRenderer).length;
+}
+
+function slotIndexOfTab(root: HTMLElement, tabOrdinal: number): number | null {
+  const renderers = Array.from(root.querySelectorAll<HTMLElement>(SLOT_SELECTOR));
+  let seen = 0;
+  for (const [index, renderer] of renderers.entries()) {
+    if (!isTabRenderer(renderer)) continue;
+    if (seen === tabOrdinal) return index;
+    seen++;
+  }
+  return null;
+}
+
+function slotsNow(root: HTMLElement, shown: TabSummary[]): TabSummary[] {
+  const now = readTabSlots(root);
+  const unchanged =
+    now.length === shown.length &&
+    now.every((slot, i) => slot.label === shown[i].label && slot.panelId === shown[i].panelId);
+  return unchanged ? shown : now;
+}
+
 export function findNthTabGearButton(root: HTMLElement, index: number): HTMLButtonElement | null {
   const renderers = Array.from(root.querySelectorAll<HTMLElement>(SLOT_SELECTOR));
   const target = renderers[index];
@@ -43,59 +84,126 @@ export function findNthTabGearButton(root: HTMLElement, index: number): HTMLButt
 export function Tabs({ id, children }: TabsProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [labels, setLabels] = useState<TabSummary[]>([]);
+  const [renaming, setRenaming] = useState<{ index: number; tab: JsxChildHandle } | null>(null);
+  const [pillGeneration, setPillGeneration] = useState(0);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const prevLabelCountRef = useRef(0);
+  const addedHereRef = useRef<{ count: number; index: number } | null>(null);
+  const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
+  const documentName = useEditorDocumentName();
   const host = useJsxComponentHost();
   const canAddTab = host?.addChild != null;
+  const trackChild = host?.trackChild;
   const { t } = useLingui();
 
   useLayoutEffect(() => {
     const root = contentRef.current;
     if (!root) return;
-    const next = readTabSlots(root);
-    setLabels((prev) => {
-      if (prev.length !== next.length) return next;
-      for (let i = 0; i < prev.length; i++) {
-        if (prev[i].label !== next[i].label || prev[i].panelId !== next[i].panelId) return next;
+    setLabels((shown) => slotsNow(root, shown));
+    if (!renaming) return;
+    const tabOrdinal = renaming.tab.ordinal();
+    if (tabOrdinal === null) {
+      if (host && stripRef.current?.contains(root.ownerDocument.activeElement)) {
+        getEditorView(host.editor)?.focus();
       }
-      return prev;
-    });
-  });
-
-  useLayoutEffect(() => {
-    if (labels.length > prevLabelCountRef.current && labels.length > 0) {
-      setActiveIndex(labels.length - 1);
+      setRenaming(null);
+      return;
     }
-    prevLabelCountRef.current = labels.length;
-  }, [labels.length]);
+    const index = slotIndexOfTab(root, tabOrdinal);
+    if (index !== null && index !== renaming.index) {
+      setRenaming({ index, tab: renaming.tab });
+      setActiveIndex(index);
+      setPillGeneration((generation) => generation + 1);
+    }
+  });
+
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root) return;
+    const observer = new MutationObserver(() => setLabels((shown) => slotsNow(root, shown)));
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-tab-label', 'data-tab-id'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!host) return;
+    const { editor, getPos } = host;
+    const noteTabAddedHere = ({ transaction }: { transaction: Transaction }) => {
+      if (!transaction.docChanged || isYSyncTransaction(transaction)) return;
+      const pos = getPos();
+      if (pos === undefined) return;
+      const after = transaction.doc.nodeAt(pos);
+      const before = transaction.before.nodeAt(transaction.mapping.invert().map(pos));
+      if (!after || !before || after.childCount <= before.childCount) return;
+      let index = 0;
+      while (index < before.childCount && before.child(index) === after.child(index)) index++;
+      addedHereRef.current = { count: after.childCount, index };
+    };
+    editor.on('transaction', noteTabAddedHere);
+    return () => {
+      editor.off('transaction', noteTabAddedHere);
+    };
+  }, [host]);
 
   useLayoutEffect(() => {
-    const resolveHash = () => {
-      const hash = window.location.hash.slice(1);
-      if (!hash) return;
-      if (id && hash === id) {
-        setActiveIndex(0);
-        return;
-      }
-      const root = contentRef.current;
-      if (!root) return;
-      const slots = readTabSlots(root);
-      const idx = slots.findIndex((s) => s.panelId === hash);
-      if (idx < 0) return;
-      setActiveIndex(idx);
-      queueMicrotask(() => {
-        const el = root.ownerDocument.getElementById(hash);
-        el?.scrollIntoView({ block: 'start', behavior: 'auto' });
-      });
+    const previousCount = prevLabelCountRef.current;
+    prevLabelCountRef.current = labels.length;
+    if (labels.length <= previousCount) return;
+    const addedHere = addedHereRef.current;
+    addedHereRef.current = null;
+    if (renaming) return;
+    if (previousCount === 0) setActiveIndex(labels.length - 1);
+    else if (addedHere?.count === labels.length) setActiveIndex(addedHere.index);
+  }, [labels.length, renaming]);
+
+  useLayoutEffect(() => {
+    const follow = () => {
+      const route = currentRoute();
+      const namesThisDocument =
+        documentName === null || docNameFromHash(route, currentDocumentIndex()) === documentName;
+      setPendingAnchor(namesThisDocument ? anchorFromHash(route) : null);
     };
-    resolveHash();
-    window.addEventListener('hashchange', resolveHash);
-    return () => window.removeEventListener('hashchange', resolveHash);
-  });
+    follow();
+    const unsubscribeRoute = subscribeRoute(follow);
+    window.addEventListener(REPEAT_ANCHOR_NAV_EVENT, follow);
+    return () => {
+      unsubscribeRoute();
+      window.removeEventListener(REPEAT_ANCHOR_NAV_EVENT, follow);
+    };
+  }, [documentName]);
+
+  useLayoutEffect(() => {
+    if (pendingAnchor === null) return;
+    if (id && pendingAnchor === id) {
+      setPendingAnchor(null);
+      setActiveIndex(0);
+      return;
+    }
+    const root = contentRef.current;
+    if (!root) return;
+    const idx = labels.findIndex((s) => s.panelId === pendingAnchor);
+    if (idx < 0) return;
+    setPendingAnchor(null);
+    setActiveIndex(idx);
+    queueMicrotask(() => {
+      const el = root.ownerDocument.getElementById(pendingAnchor);
+      el?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+  }, [pendingAnchor, labels, id]);
 
   const safeActive =
     labels.length === 0 ? 0 : Math.min(Math.max(activeIndex, 0), labels.length - 1);
+
+  const keepEditorFocus = (e: React.MouseEvent) => {
+    e.preventDefault();
+    stripRef.current?.querySelector<HTMLElement>('[data-inline-text-edit]')?.blur();
+  };
 
   const handleStripKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (labels.length === 0) return;
@@ -123,9 +231,24 @@ export function Tabs({ id, children }: TabsProps) {
         >
           {labels.map((s) => {
             const tabButtonId = s.panelId ? `${s.panelId}-tab` : undefined;
+            if (renaming?.index === s.index && host) {
+              const { tab } = renaming;
+              return (
+                <InlineTextEdit
+                  key="rename"
+                  editor={host.editor}
+                  value={s.label}
+                  ariaLabel={t`Tab label`}
+                  className="tabs-strip-pill"
+                  selectAll
+                  onDone={() => setRenaming(null)}
+                  onCommit={(next) => tab.setTextProp('label', next)}
+                />
+              );
+            }
             return (
               <button
-                key={s.index}
+                key={`${pillGeneration}:${s.index}`}
                 id={tabButtonId}
                 type="button"
                 role="tab"
@@ -134,7 +257,7 @@ export function Tabs({ id, children }: TabsProps) {
                 aria-selected={s.index === safeActive}
                 aria-controls={s.panelId ?? undefined}
                 tabIndex={s.index === safeActive ? 0 : -1}
-                onMouseDown={(e) => e.preventDefault()}
+                onMouseDown={keepEditorFocus}
                 onClick={() => {
                   if (s.index !== safeActive) {
                     setActiveIndex(s.index);
@@ -142,7 +265,14 @@ export function Tabs({ id, children }: TabsProps) {
                   }
                   const root = contentRef.current;
                   if (!root) return;
+                  if (trackChild && tabOrdinalAt(root, s.index) !== null) return;
                   findNthTabGearButton(root, s.index)?.click();
+                }}
+                onDoubleClick={() => {
+                  const root = contentRef.current;
+                  const tabOrdinal = root ? tabOrdinalAt(root, s.index) : null;
+                  const tab = tabOrdinal === null ? null : trackChild?.('Tab', tabOrdinal);
+                  if (tab) setRenaming({ index: s.index, tab });
                 }}
               >
                 {s.label}
@@ -156,7 +286,7 @@ export function Tabs({ id, children }: TabsProps) {
             className="tabs-strip-add"
             aria-label={t`Add tab`}
             title={t`Add tab`}
-            onMouseDown={(e) => e.preventDefault()}
+            onMouseDown={keepEditorFocus}
             onClick={() => host?.addChild?.()}
             data-tabs-strip-add=""
           >

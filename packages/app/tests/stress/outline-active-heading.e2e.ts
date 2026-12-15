@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import {
   type ApiHelpers,
+  documentHeadingsUrl,
   expect,
   primeFullLayout,
   test,
   waitForActiveProviderSynced,
 } from './_helpers';
 
-const sourceToggle = (page: Page) => page.getByRole('radio', { name: 'Markdown source' });
+const sourceToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: false });
 
 const SCROLLPORT = '[data-testid="editor-scroll-container"]';
 
@@ -55,24 +57,26 @@ interface OutlineSample {
   activeColor: string | null;
   inactiveColor: string | null;
   rowCount: number;
+  rowLabels: string[];
   scrollTop: number;
 }
 
 async function readOutline(page: Page): Promise<OutlineSample> {
   return page.evaluate((scrollport) => {
     const panel = document.querySelector('#panel-outline');
-    const rows = [...(panel?.querySelectorAll('nav button') ?? [])];
+    const rows = [...(panel?.querySelectorAll('nav button[id^="outline-heading-"]') ?? [])];
     const current = rows.filter((r) => r.getAttribute('aria-current') === 'location');
     const active = current[0];
     const inactive = rows.find((r) => r !== active);
     const scroller = document.querySelector(scrollport);
     return {
       activeLabel: active?.textContent?.trim() ?? null,
-      ariaCurrentCount: current.length,
+      ariaCurrentCount: panel?.querySelectorAll('nav button[aria-current="location"]').length ?? 0,
       markerPresent: Boolean(panel?.querySelector('nav > div[aria-hidden="true"]')),
       activeColor: active ? getComputedStyle(active).color : null,
       inactiveColor: inactive ? getComputedStyle(inactive).color : null,
       rowCount: rows.length,
+      rowLabels: rows.map((row) => row.textContent?.trim() ?? ''),
       scrollTop: scroller instanceof HTMLElement ? Math.round(scroller.scrollTop) : -1,
     };
   }, SCROLLPORT);
@@ -155,6 +159,9 @@ function expectTracksScroll(
   for (const { f, sample } of samples) {
     const at = `${mode} at f=${f.toFixed(1)}`;
     expect(sample.rowCount, `${at}: outline row count.${table}`).toBe(HEADING_COUNT);
+    expect(sample.rowLabels, `${at}: outline heading order.${table}`).toEqual(
+      Array.from({ length: HEADING_COUNT }, (_, index) => label(index + 1)),
+    );
     expect(
       sample.ariaCurrentCount,
       `${at}: exactly one row must carry aria-current="location".${table}`,
@@ -200,17 +207,20 @@ async function seed(api: ApiHelpers, page: Page, baseURL: string): Promise<strin
       localStorage.setItem('ok-acp-follow-file-v1', '0');
     } catch {}
   });
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await api.replaceDoc(docName, DOC);
+  const documentId = await api.documentId(`${docName}.md`);
   await expect
     .poll(
       async () => {
-        const r = await fetch(`${baseURL}/api/page-headings?docName=${docName}`);
+        const r = await fetch(documentHeadingsUrl(documentId, baseURL), {
+          headers: { 'openknowledge-connection-type': 'browser' },
+        });
         if (!r.ok) return 0;
-        const d = (await r.json()) as { headings?: unknown[] };
-        return d.headings?.length ?? 0;
+        const d = (await r.json()) as { items?: unknown[] };
+        return d.items?.length ?? 0;
       },
       { timeout: 15_000, intervals: [200, 500, 1000] },
     )
@@ -250,7 +260,7 @@ test.describe('outline active-heading tracking', () => {
     await enterSourceMode(page);
 
     const target = label(CLICK_TARGET_ORDINAL);
-    await page.locator('#panel-outline nav button', { hasText: target }).click();
+    await page.locator('#panel-outline').getByRole('button', { name: target, exact: true }).click();
 
     const lineText = headingLineText(CLICK_TARGET_ORDINAL);
     await expect

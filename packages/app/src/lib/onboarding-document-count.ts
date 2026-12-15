@@ -1,21 +1,20 @@
-import {
-  type DocumentListSuccess,
-  DocumentListSuccessSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
+import type { DocumentListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { filterVisibleEntries } from '@/components/file-tree-utils';
+import type { PageListCacheSnapshot } from '@/editor/page-list-cache';
 
-export function countVisibleEntries(documents: DocumentListSuccess['documents']): number {
+type CountedEntry = Pick<DocumentListEntry, 'kind'> & { docName?: string; path?: string };
+
+export function countVisibleEntries(documents: readonly CountedEntry[]): number {
   return filterVisibleEntries(documents).filter(
     (entry) => entry.kind === 'document' || entry.kind === 'folder',
   ).length;
 }
 
-export async function fetchDocumentEntryCount(): Promise<number> {
-  const response = await fetch('/api/documents');
-  if (!response.ok) throw new Error(`documents request failed: ${response.status}`);
-  const body = (await response.json()) as unknown;
-  const parsed = DocumentListSuccessSchema.safeParse(body);
-  if (!parsed.success)
-    throw new Error('documents response did not match schema', { cause: parsed.error });
-  return countVisibleEntries(parsed.data.documents);
+export function countListedEntries(
+  listing: Pick<PageListCacheSnapshot, 'pages' | 'folderPaths'>,
+): number {
+  return countVisibleEntries([
+    ...Array.from(listing.pages, (docName) => ({ kind: 'document' as const, docName })),
+    ...Array.from(listing.folderPaths, (path) => ({ kind: 'folder' as const, path })),
+  ]);
 }

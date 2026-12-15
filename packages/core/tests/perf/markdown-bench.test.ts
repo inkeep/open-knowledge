@@ -13,7 +13,6 @@ import {
 } from '../../src/markdown/fixtures/index.ts';
 import { MarkdownManager } from '../../src/markdown/index.ts';
 import { collectGarbage, gcAvailable } from './gc.ts';
-import type { FreshResults } from './regression-gate.ts';
 
 const BENCH_ENABLED = process.env.RUN_BENCH === '1' || process.env.RUN_BENCH === 'true';
 
@@ -180,7 +179,7 @@ describeBench('markdown pipeline benchmark harness (R1)', () => {
         },
         runner: runnerInfo(),
         results,
-      } satisfies FreshResults;
+      };
 
       const stamp = startedAt.replace(/[:.]/g, '-');
       const target = resolve(HARNESS_DIR, `results.${stamp}.json`);

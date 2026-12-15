@@ -75,11 +75,10 @@ const PROPER_NOUNS = new Set([
   'Spotlight',
   // External products / brands. Bare `Chat` is intentionally NOT here — it's
   // a common English word and "Open Chat" would slip through. Real references
-  // to Anthropic's Chat surface come paired with "Claude" or "Cowork" and are
-  // covered by BRAND_PHRASES.
+  // to Anthropic's Chat surface come paired with "Claude" and are covered by
+  // BRAND_PHRASES.
   'Copilot', // GitHub Copilot
   'Twitter',
-  'Cowork', // Coined Inkeep / Claude term; safe as a bare proper noun.
   // Keyboard keys (UI convention: capitalize)
   'Escape',
   'Esc',
@@ -103,8 +102,6 @@ const BRAND_PHRASES: string[] = [
   'Claude Skill',
   'Claude Skills',
   'Claude Chat',
-  'Chat & Cowork',
-  'Chat and Cowork',
   'VS Code',
   'GitHub Copilot',
   'Reveal in Finder',

@@ -1,92 +1,199 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { File } from './File';
+import { act, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, test } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import {
+  noteSettledAssetUploads,
+  noteUploadedAssetLinks,
+  resetArrivingAssetLinks,
+} from '@/lib/arriving-asset-links';
+import { isCloudBrain } from '@/lib/cloud-connection-copy';
+import {
+  type DesktopCloudHost,
+  installDesktopCloudHost,
+} from '@/lib/desktop-cloud-host.test-helper';
+import {
+  applyTheme,
+  colorContrastOf,
+  THEMES,
+} from '../../../tests/foundation/color-contrast.test-helper';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
+import { File as FileRow } from './File';
 
-const API_ORIGIN = 'http://127.0.0.1:4100';
+let host: DesktopCloudHost | null = null;
 
 afterEach(() => {
-  (window as unknown as { okDesktop?: unknown }).okDesktop = undefined;
-  vi.restoreAllMocks();
-  cleanup();
+  host?.uninstall();
+  host = null;
+  applyTheme('light');
+  resetArrivingAssetLinks();
 });
 
-function installBridge(openAsset: (relPath: string) => Promise<{ ok: true }>) {
-  (window as unknown as { okDesktop?: unknown }).okDesktop = {
-    config: { apiOrigin: API_ORIGIN },
-    shell: { openAsset },
-  };
+function PageNode({ selected, children }: { selected: boolean; children: ReactNode }) {
+  return (
+    <div className="ProseMirror bg-background p-4 text-foreground">
+      <div
+        className="jsx-component-wrapper"
+        data-component-type="wikiembedfile"
+        data-selected={selected ? 'true' : undefined}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
-describe('File attachment chip in the desktop app', () => {
-  test('a click or middle-click opens a project file through okDesktop.shell.openAsset, not a new window', async () => {
-    const openAsset = vi.fn(async (_relPath: string) => ({ ok: true }) as const);
-    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null);
-    installBridge(openAsset);
+function sizeTextChecked(checked: readonly string[]): boolean {
+  return checked.some((html) => html.includes('ok-file-size') && html.includes('2 KB'));
+}
 
-    render(<File src="/notes/quarterly%20report.pdf" />);
-    const chip = await screen.findByRole('link', { name: /quarterly report\.pdf/ });
-    const clickProceeded = chip.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
-    );
-    const middleClickProceeded = chip.dispatchEvent(
-      new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }),
-    );
+describe('a file row on the page', () => {
+  test.each(THEMES)(
+    'a pending file the user selected keeps its size readable at AA contrast in the %s theme',
+    async (theme) => {
+      applyTheme(theme);
+      host = installDesktopCloudHost({ bound: false });
+      host.seed([
+        {
+          kind: 'status',
+          relPath: 'docs/report.pdf',
+          root: 'staging',
+          status: { kind: 'waiting-for-connection' },
+        },
+      ]);
+      renderWithI18n(
+        <PageNode selected>
+          <FileRow src="/docs/report.pdf" name="report.pdf" size="2 KB" />
+        </PageNode>,
+      );
+      const row = await screen.findByTestId('asset-pending-file');
 
-    expect(openAsset.mock.calls).toEqual([
-      ['notes/quarterly report.pdf'],
-      ['notes/quarterly report.pdf'],
-    ]);
-    expect(openWindow).not.toHaveBeenCalled();
-    expect({ clickProceeded, middleClickProceeded }).toEqual({
-      clickProceeded: false,
-      middleClickProceeded: false,
-    });
-  });
+      const report = await colorContrastOf(row);
 
-  test('a middle-click on a chip whose address is not a project file keeps the browser default', async () => {
-    const openAsset = vi.fn(async (_relPath: string) => ({ ok: true }) as const);
-    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null);
-    installBridge(openAsset);
+      expect(sizeTextChecked(report.checked)).toBe(true);
+      expect(report.failing).toEqual([]);
+      expect(report.undetermined).toEqual([]);
+    },
+  );
 
-    render(<File src="https://example.com/report.pdf" name="Remote report" />);
-    const chip = await screen.findByRole('link', { name: /Remote report/ });
-    const middleClickProceeded = chip.dispatchEvent(
-      new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }),
-    );
+  test.each(THEMES)(
+    'an uploaded file the user selected keeps its size readable at AA contrast in the %s theme',
+    async (theme) => {
+      applyTheme(theme);
+      renderWithI18n(
+        <PageNode selected>
+          <FileRow src="/docs/report.pdf" name="report.pdf" size="2 KB" />
+        </PageNode>,
+      );
+      const row = await screen.findByRole('link', { name: /report\.pdf/ });
 
-    expect(middleClickProceeded).toBe(true);
-    expect(openWindow).not.toHaveBeenCalled();
-    expect(openAsset).not.toHaveBeenCalled();
-  });
+      const report = await colorContrastOf(row);
 
-  test('a chip whose address is not a project file keeps opening as a new-tab request', async () => {
-    const openAsset = vi.fn(async (_relPath: string) => ({ ok: true }) as const);
-    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null);
-    installBridge(openAsset);
+      expect(sizeTextChecked(report.checked)).toBe(true);
+      expect(report.failing).toEqual([]);
+      expect(report.undetermined).toEqual([]);
+    },
+  );
 
-    render(<File src="https://example.com/report.pdf" name="Remote report" />);
-    (await screen.findByRole('link', { name: /Remote report/ })).click();
+  test.each(THEMES)(
+    'an uploaded file under the pointer keeps its size readable at AA contrast in the %s theme',
+    async (theme) => {
+      applyTheme(theme);
+      renderWithI18n(
+        <PageNode selected={false}>
+          <FileRow src="/docs/report.pdf" name="report.pdf" size="2 KB" />
+        </PageNode>,
+      );
+      const row = await screen.findByRole('link', { name: /report\.pdf/ });
+      await userEvent.hover(row);
+      await waitFor(() => expect(row.matches(':hover')).toBe(true));
+      await Promise.all(row.getAnimations({ subtree: true }).map((motion) => motion.finished));
 
-    expect(openWindow).toHaveBeenCalledWith(
-      'https://example.com/report.pdf',
-      '_blank',
-      'noopener,noreferrer',
-    );
-    expect(openAsset).not.toHaveBeenCalled();
-  });
+      const report = await colorContrastOf(row);
+
+      expect(sizeTextChecked(report.checked)).toBe(true);
+      expect(report.failing).toEqual([]);
+      expect(report.undetermined).toEqual([]);
+    },
+  );
 });
 
-describe('File attachment chip in a browser', () => {
-  test('a middle-click keeps the browser default and opens no window itself', async () => {
-    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null);
+describe('a wiki file row whose file the listing lacks', () => {
+  test.each(THEMES)(
+    'a file that is not found stays readable at AA contrast, selected or not, in the %s theme',
+    async (theme) => {
+      applyTheme(theme);
+      for (const selected of [false, true]) {
+        const view = renderWithI18n(
+          <PageNode selected={selected}>
+            <FileRow src="report.pdf" targetState="missing" />
+          </PageNode>,
+        );
+        const row = (await screen.findByText('File not found')).parentElement;
+        if (row === null) throw new Error('the not-found label has no row');
 
-    render(<File src="/notes/quarterly%20report.pdf" />);
-    const chip = await screen.findByRole('link', { name: /quarterly report\.pdf/ });
-    const middleClickProceeded = chip.dispatchEvent(
-      new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }),
+        const report = await colorContrastOf(row);
+
+        expect(report.checked.some((html) => html.includes('report.pdf'))).toBe(true);
+        expect(report.failing).toEqual([]);
+        expect(report.undetermined).toEqual([]);
+        view.unmount();
+      }
+    },
+  );
+
+  test.each(THEMES)(
+    'a selected file waiting for the file list stays readable at AA contrast in the %s theme',
+    async (theme) => {
+      applyTheme(theme);
+      renderWithI18n(
+        <PageNode selected>
+          <FileRow src="report.pdf" targetState="awaiting-listing" />
+        </PageNode>,
+      );
+      const row = (await screen.findByRole('status', { name: 'Loading report.pdf' })).parentElement;
+      if (row === null) throw new Error('the loading indicator has no row');
+
+      const report = await colorContrastOf(row);
+
+      expect(report.checked.some((html) => html.includes('report.pdf'))).toBe(true);
+      expect(report.failing).toEqual([]);
+      expect(report.undetermined).toEqual([]);
+    },
+  );
+
+  test('in a local brain, a file this window just uploaded is not shown as not found', async () => {
+    expect(isCloudBrain()).toBe(false);
+    renderWithI18n(
+      <PageNode selected={false}>
+        <FileRow src="/assets/report.pdf" name="report.pdf" targetState="missing" />
+      </PageNode>,
     );
+    expect(await screen.findByText('File not found')).toBeVisible();
 
-    expect(middleClickProceeded).toBe(true);
-    expect(openWindow).not.toHaveBeenCalled();
+    act(() => noteUploadedAssetLinks(['assets/report.pdf']));
+
+    expect(await screen.findByRole('link', { name: /report\.pdf/ })).toBeVisible();
+    expect(screen.queryByText('File not found')).toBeNull();
+  });
+
+  test('a file this window just finished uploading is not shown as not found', async () => {
+    const runnerUrl = window.location.href;
+    window.history.replaceState(null, '', '/projects/p1/');
+    try {
+      renderWithI18n(
+        <PageNode selected={false}>
+          <FileRow src="/assets/report.pdf" name="report.pdf" targetState="missing" />
+        </PageNode>,
+      );
+      expect(await screen.findByText('File not found')).toBeVisible();
+
+      act(() => noteSettledAssetUploads(['assets/report.pdf'], 'assets/report.pdf'));
+
+      expect(await screen.findByRole('link', { name: /report\.pdf/ })).toBeVisible();
+      expect(screen.queryByText('File not found')).toBeNull();
+    } finally {
+      window.history.replaceState(null, '', runnerUrl);
+    }
   });
 });

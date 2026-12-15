@@ -3,7 +3,10 @@ import {
   classifyWikiLinkTarget,
   type DocLinkTarget,
   type ExternalLinkTarget,
+  resolveAssetBrainPath,
+  wikiAssetTargetPath,
 } from './link-targets.ts';
+import { createBasenameIndex } from './path-resolve.ts';
 import { toWikiLinkSlug } from './slug.ts';
 import { compareSpellings, leafKey, wikiAssetPathKey } from './target-identity.ts';
 import { asTargetNamespace, resolveName } from './target-namespace.ts';
@@ -57,43 +60,64 @@ export function buildPagesByBasenameIndex(
   const index = new Map<string, string>();
   const sorted = [...pages].sort(compareSpellings);
   for (const page of sorted) {
-    const slash = page.lastIndexOf('/');
-    const basename = slash === -1 ? page : page.slice(slash + 1);
-    const key = slugFn(basename);
+    const key = slugFn(leafOf(page));
     if (key && !index.has(key)) index.set(key, page);
   }
   return index;
 }
 
-function slugLookup(target: string, input: WikiLinkPagesInput): string | undefined {
-  const targetSlug = toWikiLinkSlug(target);
-  if (!targetSlug) return undefined;
-  if (isLookupIndex(input)) {
-    return input.pagesBySlug.get(targetSlug);
-  }
+export interface WikiLinkTargetLookup {
+  readonly resolvePage: (spelling: string) => string | undefined;
+  readonly pageWithSlug: (slug: string) => string | undefined;
+  readonly pagesWithSlug: (slug: string) => readonly string[];
+  readonly pageWithBasenameSlug: (slug: string) => string | undefined;
+}
+
+function pagesMatching(
+  pages: ReadonlySet<string>,
+  slug: string,
+  slugOf: (page: string) => string,
+): string[] {
+  return [...pages].filter((page) => slugOf(page) === slug).sort(compareSpellings);
+}
+
+function bestPage(
+  pages: ReadonlySet<string>,
+  slug: string,
+  slugOf: (page: string) => string,
+): string | undefined {
   let bestMatch: string | undefined;
-  for (const page of input) {
-    if (toWikiLinkSlug(page) !== targetSlug) continue;
+  for (const page of pages) {
+    if (slugOf(page) !== slug) continue;
     if (bestMatch === undefined || compareSpellings(page, bestMatch) < 0) bestMatch = page;
   }
   return bestMatch;
 }
 
-function basenameLookup(target: string, input: WikiLinkPagesInput): string | undefined {
-  if (target.includes('/')) return undefined;
-  const targetSlug = toWikiLinkSlug(target);
-  if (!targetSlug) return undefined;
+function leafOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+function basenameSlugOf(page: string): string {
+  return toWikiLinkSlug(leafOf(page));
+}
+
+export function wikiLinkTargetLookup(input: WikiLinkPagesInput): WikiLinkTargetLookup {
+  const pages = getPagesSet(input);
   if (isLookupIndex(input)) {
-    return input.pagesByBasename?.get(targetSlug);
+    return {
+      resolvePage: (spelling) => resolveName(pages, spelling),
+      pageWithSlug: (slug) => input.pagesBySlug.get(slug),
+      pagesWithSlug: (slug) => pagesMatching(pages, slug, toWikiLinkSlug),
+      pageWithBasenameSlug: (slug) => input.pagesByBasename?.get(slug),
+    };
   }
-  let bestMatch: string | undefined;
-  for (const page of input) {
-    const slash = page.lastIndexOf('/');
-    const basename = slash === -1 ? page : page.slice(slash + 1);
-    if (toWikiLinkSlug(basename) !== targetSlug) continue;
-    if (bestMatch === undefined || compareSpellings(page, bestMatch) < 0) bestMatch = page;
-  }
-  return bestMatch;
+  return {
+    resolvePage: (spelling) => resolveName(pages, spelling),
+    pageWithSlug: (slug) => bestPage(pages, slug, toWikiLinkSlug),
+    pagesWithSlug: (slug) => pagesMatching(pages, slug, toWikiLinkSlug),
+    pageWithBasenameSlug: (slug) => bestPage(pages, slug, basenameSlugOf),
+  };
 }
 
 export function getWikiLinkResolutionCandidates(target: string): string[] {
@@ -107,52 +131,76 @@ export function resolveWikiLinkTargetDocName(
   target: string,
   input: WikiLinkPagesInput,
 ): string | undefined {
-  const trimmed = target.trim();
-  if (!trimmed) return undefined;
-  const pages = getPagesSet(input);
-  const viaIdentity = resolveName(pages, trimmed);
-  if (viaIdentity !== undefined) return viaIdentity;
-  const withoutMarkdownSuffix = trimmed.replace(/\.(md|mdx)$/i, '');
-  if (withoutMarkdownSuffix !== trimmed) {
-    const strippedMatch = resolveWikiLinkDocNameWithoutSuffixFallback(withoutMarkdownSuffix, input);
-    if (strippedMatch !== undefined) return strippedMatch;
-  }
-  return resolveWikiLinkDocNameWithoutSuffixFallback(trimmed, input);
+  return resolveWikiLinkTargetIn(target, wikiLinkTargetLookup(input));
 }
 
-function resolveWikiLinkDocNameWithoutSuffixFallback(
+export function resolveWikiLinkTargetIn(
   target: string,
-  input: WikiLinkPagesInput,
+  lookup: WikiLinkTargetLookup,
 ): string | undefined {
   const trimmed = target.trim();
   if (!trimmed) return undefined;
-  const pages = getPagesSet(input);
-  const viaIdentity = resolveName(pages, trimmed);
+  const viaIdentity = lookup.resolvePage(trimmed);
   if (viaIdentity !== undefined) return viaIdentity;
-  const viaSlug = slugLookup(trimmed, input);
-  if (viaSlug) return viaSlug;
-  for (const candidate of getWikiLinkResolutionCandidates(trimmed)) {
-    const viaCandidate = resolveName(pages, candidate);
-    if (viaCandidate !== undefined) return viaCandidate;
+  const withoutMarkdownSuffix = trimmed.replace(/\.(md|mdx)$/i, '');
+  if (withoutMarkdownSuffix !== trimmed) {
+    const strippedMatch = resolveWithoutSuffixFallback(withoutMarkdownSuffix, lookup);
+    if (strippedMatch !== undefined) return strippedMatch;
   }
-  const folderIndexDocName = resolveFolderIndexDocName(trimmed, pages);
-  if (folderIndexDocName) return folderIndexDocName;
-  return basenameLookup(trimmed, input);
+  return resolveWithoutSuffixFallback(trimmed, lookup);
 }
 
-function resolveFolderIndexDocName(target: string, pages: ReadonlySet<string>): string | undefined {
-  const canonical = resolveName(pages, `${target}/index`);
-  if (canonical !== undefined) return canonical;
-  const slashIndex = target.lastIndexOf('/');
-  const leaf = slashIndex === -1 ? target : target.slice(slashIndex + 1);
-  return leaf ? resolveName(pages, `${target}/${leaf}`) : undefined;
+function resolveWithoutSuffixFallback(
+  target: string,
+  lookup: WikiLinkTargetLookup,
+): string | undefined {
+  const trimmed = target.trim();
+  if (!trimmed) return undefined;
+  const viaIdentity = lookup.resolvePage(trimmed);
+  if (viaIdentity !== undefined) return viaIdentity;
+  const targetSlug = toWikiLinkSlug(trimmed);
+  const viaSlug = targetSlug ? lookup.pageWithSlug(targetSlug) : undefined;
+  if (viaSlug) return viaSlug;
+  for (const candidate of getWikiLinkResolutionCandidates(trimmed)) {
+    const viaCandidate = lookup.resolvePage(candidate);
+    if (viaCandidate !== undefined) return viaCandidate;
+  }
+  const folderIndexDocName = resolveFolderIndexDocName(trimmed, lookup);
+  if (folderIndexDocName) return folderIndexDocName;
+  if (trimmed.includes('/') || !targetSlug) return undefined;
+  return lookup.pageWithBasenameSlug(targetSlug);
+}
+
+export function folderIndexDocNames(folder: string): string[] {
+  const leaf = leafOf(folder);
+  return leaf ? [`${folder}/index`, `${folder}/${leaf}`] : [`${folder}/index`];
+}
+
+function resolveFolderIndexDocName(
+  target: string,
+  lookup: WikiLinkTargetLookup,
+): string | undefined {
+  const names = folderIndexDocNames(target);
+  for (const name of names) {
+    const page = lookup.resolvePage(name);
+    if (page !== undefined) return page;
+  }
+  for (const name of names) {
+    const slug = toWikiLinkSlug(name);
+    const leafSlug = basenameSlugOf(name);
+    const isIndexPage = (page: string) => page.includes('/') && basenameSlugOf(page) === leafSlug;
+    const winner = lookup.pageWithSlug(slug);
+    if (winner === undefined) continue;
+    if (isIndexPage(winner)) return winner;
+    const page = lookup.pagesWithSlug(slug).find(isIndexPage);
+    if (page !== undefined) return page;
+  }
+  return undefined;
 }
 
 function normalizeAssetTarget(target: string): string {
-  const trimmed = target.trim();
-  const withoutHash = (trimmed.split('#')[0] ?? '').trim();
-  const withoutQuery = (withoutHash.split('?')[0] ?? '').trim();
-  return withoutQuery.startsWith('/') ? withoutQuery.slice(1) : withoutQuery;
+  const path = wikiAssetTargetPath(target);
+  return path.startsWith('/') ? path.slice(1) : path;
 }
 
 function foldWikiAssetPaths(paths: Iterable<string>): Map<string, string> {
@@ -175,6 +223,22 @@ export function createWikiAssetResolver(
     if (resolved !== undefined) return resolved;
     folded ??= foldWikiAssetPaths(files);
     return folded.get(wikiAssetPathKey(spelling));
+  };
+}
+
+export function createWikiEmbedResolver(
+  paths: Iterable<string>,
+): (target: string, sourcePath: string) => string | null {
+  const files = [...paths];
+  const basenames = createBasenameIndex();
+  for (const path of files) basenames.add(path);
+  const resolvePath = createWikiAssetResolver(files);
+  return (target, sourcePath) => {
+    const wikiPath = resolveAssetBrainPath(target, '', { literal: true });
+    if (wikiPath === null || !wikiPath.includes('/')) {
+      return basenames.resolveEmbed(target, sourcePath);
+    }
+    return resolvePath(wikiPath) ?? null;
   };
 }
 

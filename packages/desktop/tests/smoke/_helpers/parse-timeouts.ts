@@ -46,7 +46,12 @@ const UNPACKAGED_CHARGE_TIER: ChargeTier = { path: readinessPathOf('unpackaged')
 
 type ReadinessBudgetKey = 'capMs' | 'stallMs' | 'pollMs';
 
-type ReadinessBudgets = Partial<Record<ReadinessBudgetKey, number>>;
+type ReadinessBudgets = Partial<Record<ReadinessBudgetKey, number>> & { sharedOwner?: string };
+
+interface SharedBudgetOwner {
+  readonly name: string;
+  readonly totalMs: number;
+}
 
 const READINESS_BUDGET_KEYS: ReadonlySet<string> = new Set<ReadinessBudgetKey>([
   'capMs',
@@ -252,15 +257,106 @@ function expressionAt(text: string, start: number): string {
   return text.slice(start, end).trim();
 }
 
-function chargesAfter(text: string, prefix: RegExp, constants: DeclaredConstants): number[] {
+function sharedBudgetBound(
+  expression: string,
+  owner: SharedBudgetOwner,
+  constants: DeclaredConstants,
+): number | undefined {
+  const match = expression.match(
+    /^Math\.min\(\s*(\d+(?:_\d+)*|[A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*)\.remainingMs\(\s*\)\s*\)$/,
+  );
+  if (match === null || match[2] !== owner.name) return undefined;
+  const maximum = evaluateArithmetic(match[1], constants);
+  if (maximum === undefined) return undefined;
+  if (!Number.isSafeInteger(maximum) || maximum <= 0)
+    throw new Error('A shared budget child needs a positive finite original bound');
+  return maximum;
+}
+
+function sharedBudgetOwnerOf(
+  body: string,
+  source: string,
+  outerMs: number | undefined,
+): SharedBudgetOwner | undefined {
+  if (outerMs === undefined) return undefined;
+  const declarations = [...body.matchAll(CONST_DECLARATION_RE)].filter((match) =>
+    expressionAt(body, (match.index ?? 0) + match[0].length).startsWith('settleBudget('),
+  );
+  const candidates = declarations.filter((declaration) => {
+    const expression = expressionAt(body, (declaration.index ?? 0) + declaration[0].length);
+    const matched = expression.match(
+      /^settleBudget\(\s*(['"`])[^'"`]*\1\s*,\s*\{\s*timeout:\s*(\d+(?:_\d+)*)\s*,?\s*\}\s*\)$/,
+    );
+    return matched !== null && parseNumericLiteral(matched[2]) === outerMs;
+  });
+  if (candidates.length === 0) return undefined;
+  const imported = [...source.matchAll(NAMED_IMPORT_RE)].some(
+    (match) =>
+      /^\.\/_helpers\/settled-reading(?:\.ts)?$/.test(match[2]) &&
+      match[1].split(',').some((name) => name.trim() === 'settleBudget'),
+  );
+  if (!imported || candidates.length !== 1 || declarations.length !== 1)
+    throw new Error('A test may own one imported settleBudget deadline');
+  const declaration = candidates[0];
+  if (declaration === undefined) throw new Error('The shared budget owner disappeared');
+  let depth = 0;
+  for (const char of body.slice(0, declaration.index)) {
+    if (char === '{') depth += 1;
+    if (char === '}') depth -= 1;
+  }
+  const expression = expressionAt(body, (declaration.index ?? 0) + declaration[0].length);
+  const matched = expression.match(
+    /^settleBudget\(\s*(['"`])[^'"`]*\1\s*,\s*\{\s*timeout:\s*(\d+(?:_\d+)*)\s*,?\s*\}\s*\)$/,
+  );
+  if (depth !== 0 || matched === null)
+    throw new Error('A shared budget needs one top-level literal timeout owner');
+  const totalMs = parseNumericLiteral(matched[2]);
+  if (!Number.isSafeInteger(totalMs) || totalMs <= 0)
+    throw new Error('A shared budget owner needs a positive finite timeout');
+  const name = declaration[1];
+  const functions = body.matchAll(/\bfunction(?:\s+[A-Za-z_$][\w$]*)?\s*\(/g);
+  let parameterShadow = false;
+  for (const header of functions) {
+    const open = (header.index ?? 0) + header[0].lastIndexOf('(');
+    let depth = 1;
+    let close = open + 1;
+    while (close < body.length && depth > 0) {
+      if (body[close] === '(') depth += 1;
+      if (body[close] === ')') depth -= 1;
+      close += 1;
+    }
+    if (depth !== 0 || parameterNamesOf(body.slice(open + 1, close - 1)).has(name))
+      parameterShadow = true;
+  }
+  const escapedName = name.replaceAll('$', '\\$');
+  if (
+    parameterShadow ||
+    [...body.matchAll(new RegExp(`\\b(?:const|let|var)\\s+${escapedName}\\b`, 'g'))].length !== 1 ||
+    new RegExp(`\\([^)]*\\b${escapedName}\\b[^)]*\\)\\s*=>|\\b${escapedName}\\s*=>`).test(body) ||
+    new RegExp(`\\b${escapedName}\\s*\\.\\s*remainingMs\\s*=`).test(body) ||
+    /\b(?:const|let|var|function)\s+settleBudget\b/.test(body)
+  )
+    throw new Error('A shared budget owner and its constructor must not be shadowed');
+  return { name, totalMs };
+}
+
+function chargesAfter(
+  text: string,
+  prefix: RegExp,
+  constants: DeclaredConstants,
+  owner?: SharedBudgetOwner,
+): number[] {
   const charges: number[] = [];
   for (const m of text.matchAll(prefix)) {
     const expression = expressionAt(text, (m.index ?? 0) + m[0].length);
+    if (owner !== undefined && sharedBudgetBound(expression, owner, constants) !== undefined)
+      continue;
     const leading = expression.match(LEADING_NUMERIC_LITERAL_RE);
     const valueMs =
       evaluateArithmetic(expression, constants) ??
       (leading === null ? undefined : parseNumericLiteral(leading[0]));
     if (valueMs !== undefined) charges.push(valueMs);
+    else if (owner !== undefined) throw new Error(`An owned timeout cannot be read: ${expression}`);
   }
   return charges;
 }
@@ -385,6 +481,8 @@ function readReadinessBudgets(
   options: string | undefined,
   callText: string,
   where: string,
+  owner?: SharedBudgetOwner,
+  constants: DeclaredConstants = new Map(),
 ): ReadinessBudgets {
   const read: ReadinessBudgets = {};
   if (options === undefined) return read;
@@ -395,10 +493,33 @@ function readReadinessBudgets(
     const pair = property.match(READINESS_OPTION_PROPERTY_RE);
     if (pair === null) throw unreadableReadinessOptions(callText, where);
     const [, key, value] = pair;
+    if (key === 'budget' && owner !== undefined) {
+      if (value.trim() !== owner.name) throw unreadableReadinessOptions(callText, where);
+      read.sharedOwner = owner.name;
+      continue;
+    }
     if (!isReadinessBudgetKey(key)) continue;
+    if (key === 'capMs' && owner !== undefined) {
+      const bounded = sharedBudgetBound(value.trim(), owner, constants);
+      if (bounded !== undefined) {
+        read.capMs = bounded;
+        continue;
+      }
+    }
     const literal = value.trim().match(NUMERIC_LITERAL_RE);
     if (literal === null) throw unreadableReadinessOptions(callText, where);
     read[key] = parseNumericLiteral(literal[1]);
+  }
+  if (read.sharedOwner !== undefined) {
+    const cap = topLevelParts(options.slice(1, -1)).find((part) => /^capMs\s*:/.test(part));
+    if (
+      cap === undefined ||
+      owner === undefined ||
+      sharedBudgetBound(cap.replace(/^capMs\s*:\s*/, ''), owner, constants) === undefined
+    )
+      throw unreadableReadinessOptions(callText, where);
+  } else if (owner !== undefined && /\.remainingMs\(/.test(options)) {
+    throw unreadableReadinessOptions(callText, where);
   }
   return read;
 }
@@ -414,6 +535,8 @@ function readinessBudgetsIn(
   src: string,
   tier: ChargeTier,
   whereAt: (at: number) => string,
+  owner?: SharedBudgetOwner,
+  constants: DeclaredConstants = new Map(),
 ): number[] {
   const budgets: number[] = [];
   for (const m of src.matchAll(READINESS_HELPER_CALL_RE)) {
@@ -433,7 +556,10 @@ function readinessBudgetsIn(
       topLevelParts(args)[2],
       src.slice(callStart, i),
       whereAt(callStart),
+      owner,
+      constants,
     );
+    if (read.sharedOwner !== undefined) continue;
     budgets.push(readinessGiveUpBoundMs({ path: tier.path, ...read }));
   }
   return budgets;
@@ -596,13 +722,6 @@ function testEntriesOf(
     const body = src.slice(bodyOpenIdx + 1, bodyCloseIdx);
 
     const strippedForTimeouts = stripCommentsAndStrings(body);
-    const directTimeoutsMs = chargesAfter(strippedForTimeouts, TIMEOUT_VALUE_RE, constants);
-    directTimeoutsMs.push(
-      ...readinessBudgetsIn(strippedForTimeouts, tier, (at) =>
-        locate(lineNumberAt(src, bodyOpenIdx + 1 + at)),
-      ),
-    );
-    const toPassBudgetsMs = chargesAfter(strippedForTimeouts, TOPASS_TIMEOUT_RE, constants);
     const literalOutersMs: number[] = [];
     const derivedOuterLines: number[] = [];
     for (const sm of strippedForTimeouts.matchAll(TEST_SET_TIMEOUT_RE)) {
@@ -632,6 +751,29 @@ function testEntriesOf(
       }
       literalOutersMs.push(outerMs);
     }
+    const oneLiteralOuter =
+      literalOutersMs.length === 1 && derivedOuterLines.length === 0
+        ? literalOutersMs[0]
+        : undefined;
+    const owner = sharedBudgetOwnerOf(strippedForTimeouts, src, oneLiteralOuter);
+    const directTimeoutsMs = chargesAfter(strippedForTimeouts, TIMEOUT_VALUE_RE, constants, owner);
+    directTimeoutsMs.push(
+      ...readinessBudgetsIn(
+        strippedForTimeouts,
+        tier,
+        (at) => locate(lineNumberAt(src, bodyOpenIdx + 1 + at)),
+        owner,
+        constants,
+      ),
+    );
+    const toPassBudgetsMs = chargesAfter(strippedForTimeouts, TOPASS_TIMEOUT_RE, constants, owner);
+    if (
+      owner !== undefined &&
+      (literalOutersMs.length !== 1 ||
+        derivedOuterLines.length !== 0 ||
+        literalOutersMs[0] !== owner.totalMs)
+    )
+      throw new Error('The shared budget must equal this test’s one literal outer timeout');
     const derivedOuterLine = derivedOuterLines[0];
     if (derivedOuterLine !== undefined && derivedOuterLines.length + literalOutersMs.length > 1) {
       throw new Error(

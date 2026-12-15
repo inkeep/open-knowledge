@@ -11,36 +11,43 @@ vi.mock('@/editor/DocumentContext', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { openTimelineDiff, type TimelineDiffView } from '@/lib/timeline-diff-store';
+import {
+  documentMetadataAnswer,
+  readsDocumentVersion,
+} from '@/test-utils/document-versions-fetch.test-helper';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
+import { SourceDiffWorker } from '@/test-utils/source-diff-worker.test-helper';
 
 const { TimelineDiffPane } = await import('./TimelineDiffPane');
 
-const VERSION_SHA = 'c'.repeat(40);
-const PARENT_SHA = 'p'.repeat(40);
+const VERSION_ID = 'c'.repeat(40);
+const PARENT_VERSION_ID = 'p'.repeat(40);
 
 const view: TimelineDiffView = {
   docName: 'notes',
-  sha: VERSION_SHA,
-  parentSha: PARENT_SHA,
+  version: VERSION_ID,
+  parentVersion: PARENT_VERSION_ID,
   laterEdits: 0,
-  authorName: 'Alice',
-  relativeTime: '2 hours ago',
-  absoluteTime: '2026-04-17 00:00',
+  authorLabel: 'Alice',
+  timestamp: '2026-04-17T00:00:00.000Z',
 };
 
 function mockVersions(parent: string, version: string): void {
   globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input.toString();
-    const content = url.includes(`/api/history/${PARENT_SHA}`)
-      ? parent
-      : url.includes(`/api/history/${VERSION_SHA}`)
-        ? version
-        : null;
+    const metadata = documentMetadataAnswer(input);
+    if (metadata !== null) return Promise.resolve(metadata);
+    const requested = readsDocumentVersion(input);
+    const content =
+      requested === PARENT_VERSION_ID ? parent : requested === VERSION_ID ? version : null;
     if (content === null) return Promise.resolve(new Response(null, { status: 404 }));
     return Promise.resolve(
-      new Response(JSON.stringify({ content }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      new Response(
+        JSON.stringify({ version: requested, content, createdAt: '2026-04-17T00:00:00.000Z' }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
     );
   }) as never;
 }
@@ -49,7 +56,7 @@ function renderPane() {
   openTimelineDiff(view);
   return render(
     <TooltipProvider>
-      <TimelineDiffPane view={view} isPanelCollapsed={false} onTogglePanel={() => {}} />
+      <TimelineDiffPane view={view} />
     </TooltipProvider>,
   );
 }
@@ -60,18 +67,22 @@ async function waitForDiffBody() {
 
 async function showSourceMode() {
   await userEvent.click(screen.getByTestId('timeline-diff-render-source'));
+  await waitFor(() => expect(document.querySelector('.activity-panel-diff')).not.toBeNull());
 }
 
 let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
   originalFetch = globalThis.fetch;
+  vi.stubGlobal('Worker', SourceDiffWorker);
+  publishListedDocuments({ notes: 'notes.md' });
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('TimelineDiffPane — property changes', () => {
@@ -143,57 +154,10 @@ describe('TimelineDiffPane — property changes', () => {
     expect(screen.queryAllByTestId('property-diff-row')).toHaveLength(0);
   });
 
-  test('caps the stepper denominator at the rows the block renders', async () => {
-    const keys = (suffix: string) =>
-      Array.from({ length: 60 }, (_, i) => `key${i}: value${i}${suffix}`).join('\n');
-    mockVersions(`---\n${keys('')}\n---\nSame body.\n`, `---\n${keys('-new')}\n---\nSame body.\n`);
-    renderPane();
-    await waitForDiffBody();
-    await screen.findAllByTestId('property-diff-row');
-
-    expect(screen.getAllByTestId('property-diff-row')).toHaveLength(50);
-    expect(screen.getByText('10 more property changes not shown')).toBeTruthy();
-    expect(screen.getByText('1 / 50')).toBeTruthy();
-  });
-
-  test('drops the collapsed property rows from the stepper denominator', async () => {
-    mockVersions(
-      '---\na: 1\nb: 1\nc: 1\n---\nA\n\nB\n\nC\n',
-      '---\na: 2\nb: 2\nc: 2\n---\nA2\n\nB\n\nC2\n',
-    );
-    renderPane();
-    await waitForDiffBody();
-    await showSourceMode();
-    await screen.findAllByTestId('property-diff-row');
-
-    await waitFor(() => expect(screen.getByText('1 / 5')).toBeTruthy());
-
-    await userEvent.click(screen.getByRole('button', { name: /Properties/ }));
-
-    await waitFor(() => expect(screen.queryAllByTestId('property-diff-row')).toHaveLength(0));
-    expect(screen.getByText('1 / 2')).toBeTruthy();
-  });
-
-  test('hides the stepper when collapsing leaves nothing to step through', async () => {
-    mockVersions(
-      '---\na: 1\nb: 1\nc: 1\n---\nSame body.\n',
-      '---\na: 2\nb: 2\nc: 2\n---\nSame body.\n',
-    );
-    renderPane();
-    await waitForDiffBody();
-    await screen.findAllByTestId('property-diff-row');
-
-    await waitFor(() => expect(screen.getByText('1 / 3')).toBeTruthy());
-
-    await userEvent.click(screen.getByRole('button', { name: /Properties/ }));
-
-    await waitFor(() => expect(screen.queryByTestId('timeline-diff-next')).toBeNull());
-  });
-
   test('counts properties separately from the body line stat', async () => {
     mockVersions(
       '---\nstatus: draft\n---\nOne.\n',
-      '---\nstatus: ready\nowner: shagun\n---\nOne.\n\nTwo.\n',
+      '---\nstatus: ready\nowner: sheila\n---\nOne.\n\nTwo.\n',
     );
     renderPane();
     await waitForDiffBody();

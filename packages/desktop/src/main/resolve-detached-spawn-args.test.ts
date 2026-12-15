@@ -1,7 +1,16 @@
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { idleShutdownToMs } from '@inkeep/openknowledge-core';
+import { KEEPALIVE_MAX_RECONNECT_BACKOFF_MS } from '@inkeep/openknowledge-core/keepalive';
 import { describe, expect, test } from 'vitest';
 import {
+  DEV_PAGE_ORIGIN_ARG,
+  REIMPORT_ARG,
   type ResolveDetachedSpawnArgsInput,
+  resolveDetachedNodeExecutable,
   resolveDetachedSpawnArgs,
+  resolveDetachedSqliteNativeRoot,
   TERMINAL_AUTH_ARG,
 } from './resolve-detached-spawn-args.ts';
 
@@ -26,10 +35,35 @@ function makeInput(
 }
 
 describe('resolveDetachedSpawnArgs', () => {
+  test('all detached Node launches share the packaged macOS helper executable', () => {
+    expect(resolveDetachedNodeExecutable('darwin', true, PARENT_EXEC)).toBe(HELPER_BINARY);
+    expect(resolveDetachedNodeExecutable('darwin', false, PARENT_EXEC)).toBe(PARENT_EXEC);
+    expect(resolveDetachedNodeExecutable('linux', true, '/usr/bin/openknowledge')).toBe(
+      '/usr/bin/openknowledge',
+    );
+    expect(resolveDetachedNodeExecutable('win32', true, 'C:\\OpenKnowledge.exe')).toBe(
+      'C:\\OpenKnowledge.exe',
+    );
+  });
+  test('a re-import request reaches the CLI start command, and only when asked', () => {
+    const { args } = resolveDetachedSpawnArgs(makeInput({ reimportMissingDatabase: true }));
+    expect(args.indexOf('start')).toBeLessThan(args.indexOf(REIMPORT_ARG));
+    expect(resolveDetachedSpawnArgs(makeInput()).args).not.toContain(REIMPORT_ARG);
+  });
+
   test('terminalAuthAvailable → the bundled CLI is told to advertise terminal sign-in', () => {
     const { args } = resolveDetachedSpawnArgs(makeInput({ terminalAuthAvailable: true }));
     expect(args).toContain(TERMINAL_AUTH_ARG);
     expect(args.indexOf('start')).toBeLessThan(args.indexOf(TERMINAL_AUTH_ARG));
+  });
+
+  test('a development page origin reaches the CLI start command, and only when given', () => {
+    const { args } = resolveDetachedSpawnArgs(
+      makeInput({ devPageOrigin: 'http://localhost:5173' }),
+    );
+    expect(args[args.indexOf(DEV_PAGE_ORIGIN_ARG) + 1]).toBe('http://localhost:5173');
+    expect(args.indexOf('start')).toBeLessThan(args.indexOf(DEV_PAGE_ORIGIN_ARG));
+    expect(resolveDetachedSpawnArgs(makeInput()).args).not.toContain(DEV_PAGE_ORIGIN_ARG);
   });
 
   test('no terminal → the flag is absent, so the server advertises nothing it cannot honour', () => {
@@ -66,12 +100,71 @@ describe('resolveDetachedSpawnArgs', () => {
     expect(file).toBe(PARENT_EXEC);
   });
 
+  test('opts.env carries OK_SQLITE_NATIVE_ROOT only when a staged binding root is given', () => {
+    const withRoot = resolveDetachedSpawnArgs(
+      makeInput({ sqliteNativeRoot: '/App/Contents/Resources/cli/dist/sqlite-native' }),
+    );
+    expect(withRoot.opts.env?.OK_SQLITE_NATIVE_ROOT).toBe(
+      '/App/Contents/Resources/cli/dist/sqlite-native',
+    );
+    const withoutRoot = resolveDetachedSpawnArgs(makeInput());
+    expect(withoutRoot.opts.env).not.toHaveProperty('OK_SQLITE_NATIVE_ROOT');
+  });
+
+  test('a packaged spawn reads the SQLite binding staged in the app resources', () => {
+    expect(
+      resolveDetachedSqliteNativeRoot({
+        isPackaged: true,
+        resourcesPath: `${PARENT_APP}/Contents/Resources`,
+        mainDir: '/unused',
+      }),
+    ).toBe(join(`${PARENT_APP}/Contents/Resources`, 'cli', 'dist', 'sqlite-native'));
+  });
+
+  test('an unpackaged spawn reads the SQLite binding the unpackaged utility process reads', () => {
+    const utilityRoot = resolve(
+      dirname(
+        createRequire(import.meta.url).resolve(
+          '@inkeep/openknowledge-sqlite-storage/db/native-binding',
+        ),
+      ),
+      '../../native',
+    );
+    const unpackagedMainDir = fileURLToPath(new URL('../../out/main', import.meta.url));
+    expect(
+      resolve(
+        resolveDetachedSqliteNativeRoot({
+          isPackaged: false,
+          resourcesPath: '/unused',
+          mainDir: unpackagedMainDir,
+        }),
+      ),
+    ).toBe(utilityRoot);
+  });
+
   test('opts.env injects ELECTRON_RUN_AS_NODE=1 and OK_LOCK_KIND=interactive and preserves the inherited env', () => {
     const { opts } = resolveDetachedSpawnArgs(makeInput({ env: { PATH: '/usr/bin', FOO: 'bar' } }));
     expect(opts.env?.ELECTRON_RUN_AS_NODE).toBe('1');
     expect(opts.env?.OK_LOCK_KIND).toBe('interactive');
     expect(opts.env?.PATH?.split(':')).toContain('/usr/bin');
     expect(opts.env?.FOO).toBe('bar');
+  });
+
+  test("the app's crash handler pipe does not reach the detached server", () => {
+    const { opts } = resolveDetachedSpawnArgs(
+      makeInput({
+        env: { PATH: '/usr/bin', FOO: 'bar', CHROME_CRASHPAD_PIPE_NAME: 'app-crash-handler' },
+      }),
+    );
+    expect(opts.env?.FOO).toBe('bar');
+    expect(opts.env).not.toHaveProperty('CHROME_CRASHPAD_PIPE_NAME');
+  });
+
+  test('the test sandbox state root reaches the detached server unchanged', () => {
+    const { opts } = resolveDetachedSpawnArgs(
+      makeInput({ env: { PATH: '/usr/bin', OK_TEST_STATE_ROOT: '/tmp/sandbox/state' } }),
+    );
+    expect(opts.env?.OK_TEST_STATE_ROOT).toBe('/tmp/sandbox/state');
   });
 
   test('darwin → opts.env.PATH prepends macOS git fallback dirs and preserves inherited PATH', () => {
@@ -169,10 +262,26 @@ describe('resolveDetachedSpawnArgs', () => {
   });
 
   test('opts wire the detached lifecycle, stderr-only stdio, and content-dir cwd', () => {
-    const { opts } = resolveDetachedSpawnArgs(makeInput({ spawnErrorLogFd: 9 }));
+    const { opts, stopMode } = resolveDetachedSpawnArgs(makeInput({ spawnErrorLogFd: 9 }));
+    expect(stopMode).toBe('signal');
     expect(opts.detached).toBe(true);
     expect(opts.stdio).toEqual(['ignore', 'ignore', 9]);
     expect(opts.cwd).toBe('/tmp/some-project');
+  });
+
+  test('a Windows single-file child has private IPC and does not hold its session as cwd', () => {
+    const { opts, stopMode } = resolveDetachedSpawnArgs(
+      makeInput({
+        platform: 'win32',
+        contentDir: 'C:\\Temp\\ok-ephemeral-probe',
+        projectDir: 'C:\\Temp\\ok-ephemeral-probe',
+        singleFile: 'C:\\notes\\note.md',
+        spawnErrorLogFd: 9,
+      }),
+    );
+    expect(stopMode).toBe('parent-ipc');
+    expect(opts.stdio).toEqual(['ignore', 'ignore', 9, 'ipc']);
+    expect(opts.cwd).toBe('C:\\Temp');
   });
 
   test('args invoke the bundled CLI with start + the react shell dist dir', () => {
@@ -187,7 +296,7 @@ describe('resolveDetachedSpawnArgs', () => {
     expect(args).not.toContain('--serve-content-assets');
   });
 
-  test('ephemeral mode appends --single-file + --project-dir and cwds at the temp project root', () => {
+  test('ephemeral mode appends --single-file + --brain-dir and cwds at the temp brain root', () => {
     const { args, opts } = resolveDetachedSpawnArgs(
       makeInput({
         contentDir: '/Users/me/notes',
@@ -203,8 +312,11 @@ describe('resolveDetachedSpawnArgs', () => {
       `${PARENT_APP}/Contents/Resources/app`,
       '--single-file',
       '/Users/me/notes/todo.md',
-      '--project-dir',
+      '--brain-dir',
       '/tmp/ok-ephemeral-xyz',
+      '--owns-brain-dir',
+      '--idle-shutdown',
+      '60s',
     ]);
     expect(opts.cwd).toBe('/tmp/ok-ephemeral-xyz');
   });
@@ -212,6 +324,24 @@ describe('resolveDetachedSpawnArgs', () => {
   test('non-ephemeral spawn carries no single-file flags (absent fields omit cleanly)', () => {
     const { args } = resolveDetachedSpawnArgs(makeInput());
     expect(args).not.toContain('--single-file');
-    expect(args).not.toContain('--project-dir');
+    expect(args).not.toContain('--brain-dir');
+    expect(args).not.toContain('--owns-brain-dir');
+    expect(args).not.toContain('--idle-shutdown');
+  });
+
+  test('a lone-file server owns its session folder and outlives no gap in main’s keepalive', () => {
+    const { args } = resolveDetachedSpawnArgs(
+      makeInput({
+        contentDir: '/Users/me/notes',
+        projectDir: '/tmp/ok-ephemeral-xyz',
+        singleFile: '/Users/me/notes/todo.md',
+      }),
+    );
+    expect(args).toContain('--owns-brain-dir');
+    const idleFlag = args.indexOf('--idle-shutdown');
+    expect(idleFlag).toBeGreaterThan(-1);
+    const idleMs = idleShutdownToMs(args[idleFlag + 1] ?? '');
+    expect(idleMs).not.toBeNull();
+    expect(idleMs as number).toBeGreaterThan(KEEPALIVE_MAX_RECONNECT_BACKOFF_MS);
   });
 });

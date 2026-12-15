@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
-import { expect, test, threadRosterDelivered } from '../stress/_helpers';
+import { expect, servedModuleUrl, test, threadRosterDelivered } from '../stress/_helpers';
 
 interface EnvelopeFixture {
   agents: Record<string, { source: string; id: string; name: string }>;
@@ -89,7 +89,7 @@ async function openAgentsPanel(page: Page): Promise<void> {
 
 async function openApp(page: Page): Promise<void> {
   let catalogServed = false;
-  await page.route('**/api/acp/catalog', (route) => {
+  await page.route('**/v1/local/agents/catalog', (route) => {
     catalogServed = true;
     return route.fulfill({ json: EMPTY_AGENT_CATALOG });
   });
@@ -117,6 +117,10 @@ async function mountThread(
   updates: readonly Record<string, unknown>[],
   delivery: Delivery = 'live',
 ): Promise<MountedThread> {
+  await page.evaluate(async (moduleUrl) => {
+    await import(moduleUrl);
+  }, servedModuleUrl('src/components/acp/ThreadView.tsx'));
+
   const threadId = await page.evaluate(
     ({ agent, payload, mode }) => {
       const harness = window.__acpThreadHarness;

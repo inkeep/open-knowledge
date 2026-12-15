@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 // @vitest-environment jsdom
 
 import type { HocuspocusProvider } from '@hocuspocus/provider';
@@ -7,11 +8,13 @@ import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { OUTLINE_NAV_EVENT } from '@/components/OutlinePanel';
+import { hashFromDocPath, pushHashWithoutNavigation } from '@/lib/doc-hash';
 import { REPEAT_ANCHOR_NAV_EVENT } from './anchor-navigation-event';
 import { sharedExtensions } from './extensions/shared';
-import { toInternalHashHref } from './internal-link-helpers';
 
 const DOC_NAME = 'hash-ladder-doc';
+const DOC_PATH = storedDocumentPath('hash-ladder-doc.md');
 const HANGUL_HEADING = '한국어';
 
 let editorEntry: {
@@ -36,7 +39,9 @@ vi.doMock('./mount-promise', () => ({
   mountTiptapEditorPromise: () => Promise.resolve(editorEntry),
 }));
 vi.doMock('./editor-cache', () => ({
-  parkTiptapEditor: () => {},
+  editorScrollContainerOf: () => null,
+  claimTiptapEditor: () => {},
+  releaseTiptapEditor: () => {},
   peekRenameSnapshot: () => null,
   clearRenameSnapshot: () => {},
 }));
@@ -187,12 +192,37 @@ describe('TiptapEditor deep-link hash ladder', () => {
     expect(scrollIntoView).toHaveBeenCalled();
   });
 
+  test('an explicit outline URL is handled by the ordinal writer, not retried by the anchor ladder', async () => {
+    window.history.replaceState(null, '', hashFromDocPath(DOC_PATH));
+    await renderEditor(false);
+    scrollIntoView.mockClear();
+    await act(async () => {
+      pushHashWithoutNavigation(hashFromDocPath(DOC_PATH, 'target-heading'));
+      window.dispatchEvent(
+        new CustomEvent(OUTLINE_NAV_EVENT, {
+          detail: {
+            docName: DOC_NAME,
+            index: 0,
+            slug: 'target-heading',
+            occurrence: 0,
+            mode: 'wysiwyg',
+          },
+        }),
+      );
+    });
+    const ordinalCalls = scrollIntoView.mock.calls.length;
+    await act(async () => {
+      editorEntry?.editor.commands.setTextSelection(1);
+    });
+    expect(scrollIntoView.mock.calls.length).toBe(ordinalCalls);
+  });
+
   test('a decomposed-jamo hash anchor scrolls the heading whose id is composed', async () => {
     const composed = HANGUL_HEADING.normalize('NFC');
     const decomposed = HANGUL_HEADING.normalize('NFD');
     expect(decomposed).not.toBe(composed);
     const heading = headingById(composed);
-    window.location.hash = toInternalHashHref({ docName: DOC_NAME, anchor: decomposed });
+    window.location.hash = hashFromDocPath(DOC_PATH, decomposed);
 
     await renderEditor(false);
 

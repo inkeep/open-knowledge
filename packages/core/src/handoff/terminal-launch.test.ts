@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fc from 'fast-check';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, type TestContext, vi } from 'vitest';
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
@@ -22,29 +22,26 @@ import {
   buildWindowsCliLaunch,
   composeWindowsShellLaunchArgs,
   encodePowerShellCommand,
-  isWindowsShellFamily,
+  isCmdSafeBatchLaunch,
+  isTerminalShellFamily,
   isWindowsShellLaunchFailureReason,
   launchWithoutSupportFile,
-  OK_GATED_TOOL_NAMES,
   psQuoteArg,
-  quoteWindowsShellPath,
+  quoteDroppedTerminalPath,
+  quotePosixAndFishWord,
   resolveWindowsShellFamily,
+  shellCommandFamily,
   shellSingleQuote,
   startupInjectionFor,
   TERMINAL_CLI_IDS,
   TERMINAL_CLIS,
   TERMINAL_CONTROL_LABEL_NOTICE,
+  TERMINAL_SHELL_FAMILIES,
   toTerminalPromptText,
-  WINDOWS_SHELL_FAMILIES,
   WindowsShellLaunchError,
 } from './terminal-launch.ts';
 
-const OK_ALLOW = `["mcp__${MCP_SERVER_NAME}","Bash(ok open:*)"]`;
-const OK_ASK = `["mcp__${MCP_SERVER_NAME}__delete","mcp__${MCP_SERVER_NAME}__move","mcp__${MCP_SERVER_NAME}__share_link","mcp__${MCP_SERVER_NAME}__install","mcp__${MCP_SERVER_NAME}__import"]`;
 const CLAUDE_PREAPPROVE_JSON = `{"enabledMcpjsonServers":["${MCP_SERVER_NAME}"]}`;
-const CLAUDE_AUTO_APPROVE_JSON = `{"permissions":{"allow":${OK_ALLOW},"ask":${OK_ASK}}}`;
-const CLAUDE_BOTH_JSON = `{"enabledMcpjsonServers":["${MCP_SERVER_NAME}"],"permissions":{"allow":${OK_ALLOW},"ask":${OK_ASK}}}`;
-const CODEX_APPROVE = `mcp_servers.${MCP_SERVER_NAME}.default_tools_approval_mode="approve"`;
 
 describe('TERMINAL_CLI_IDS', () => {
   it('lists the CLIs in auto-pick priority order (claude > codex > opencode > cursor > copilot > pi > antigravity > openclaw > hermes)', () => {
@@ -116,27 +113,20 @@ describe('Windows launch composition', () => {
     expect(
       buildWindowsCliLaunch('claude', prompt, {
         mcpPreApprove: true,
-        autoApproveOkTools: true,
         mcpServerName: MCP_SERVER_NAME,
-        cliCommandName: 'ok',
       }),
     ).toEqual({
       executable: 'claude',
-      args: ['--settings', '.ok/local/terminal/claude-settings-mcp-tools.json'],
+      args: ['--settings', '.openknowledge/local/terminal/claude-settings-mcp.json'],
       supportFile: {
         kind: 'claude-settings',
-        relativePath: '.ok/local/terminal/claude-settings-mcp-tools.json',
-        contents: `{"enabledMcpjsonServers":["${MCP_SERVER_NAME}"],"permissions":{"allow":${OK_ALLOW},"ask":${OK_ASK}}}`,
+        relativePath: '.openknowledge/local/terminal/claude-settings-mcp.json',
+        contents: CLAUDE_PREAPPROVE_JSON,
       },
     });
-    expect(
-      buildWindowsCliLaunch('codex', prompt, {
-        autoApproveOkTools: true,
-        mcpServerName: MCP_SERVER_NAME,
-      }),
-    ).toEqual({
+    expect(buildWindowsCliLaunch('codex', prompt, { mcpServerName: MCP_SERVER_NAME })).toEqual({
       executable: 'codex',
-      args: ['-c', `mcp_servers.${MCP_SERVER_NAME}.default_tools_approval_mode=approve`],
+      args: [],
     });
     expect(buildWindowsCliLaunch('openclaw', prompt)).toEqual({
       executable: 'openclaw',
@@ -144,13 +134,19 @@ describe('Windows launch composition', () => {
     });
   });
 
+  it('puts the pre-approval in its own settings file', () => {
+    const relativePath = '.openknowledge/local/terminal/claude-settings-mcp.json';
+    const launch = buildWindowsCliLaunch('claude', null, {
+      mcpPreApprove: true,
+      mcpServerName: MCP_SERVER_NAME,
+    });
+    expect(launch.args).toEqual(['--settings', relativePath]);
+    expect(launch.supportFile?.relativePath).toBe(relativePath);
+  });
+
   it('degrades a support-file launch to the bare launch the same builder would emit', () => {
     const prompt = 'review the failing gate';
-    for (const opts of [
-      { mcpPreApprove: true, mcpServerName: MCP_SERVER_NAME },
-      { autoApproveOkTools: true, mcpServerName: MCP_SERVER_NAME },
-      { mcpPreApprove: true, autoApproveOkTools: true, mcpServerName: MCP_SERVER_NAME },
-    ]) {
+    for (const opts of [{ mcpPreApprove: true, mcpServerName: MCP_SERVER_NAME }]) {
       const withSupport = buildWindowsCliLaunch('claude', prompt, opts);
       expect(withSupport.supportFile).toBeDefined();
       expect(launchWithoutSupportFile(withSupport)).toEqual(
@@ -160,10 +156,7 @@ describe('Windows launch composition', () => {
   });
 
   it('leaves a launch that carries no support file untouched', () => {
-    const bare = buildWindowsCliLaunch('codex', null, {
-      autoApproveOkTools: true,
-      mcpServerName: MCP_SERVER_NAME,
-    });
+    const bare = buildWindowsCliLaunch('codex', null, { mcpServerName: MCP_SERVER_NAME });
     expect(launchWithoutSupportFile(bare)).toBe(bare);
   });
 
@@ -174,7 +167,7 @@ describe('Windows launch composition', () => {
         args: ['--settings', 'unexpected.json', '--future-coupled-token'],
         supportFile: {
           kind: 'claude-settings',
-          relativePath: '.ok/local/terminal/claude-settings-mcp-tools.json',
+          relativePath: '.openknowledge/local/terminal/claude-settings-mcp.json',
           contents: '{}',
         },
       }),
@@ -190,7 +183,7 @@ describe('Windows launch composition', () => {
         pathPrepend: ['/rt/bin'],
         supportFile: {
           kind: 'claude-settings',
-          relativePath: '.ok/local/terminal/claude-settings-mcp.json',
+          relativePath: '.openknowledge/local/terminal/claude-settings-mcp.json',
           contents: '{}',
         },
       }),
@@ -215,7 +208,9 @@ describe('Windows launch composition', () => {
         executable: 'npm',
         args: ['install', '-g', '@slidev/cli'],
       }),
-    ).toBe('/K npm install -g @slidev/cli');
+    ).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & npm install -g @slidev/cli"',
+    );
     expect(() =>
       composeWindowsShellLaunchArgs('C:\\Program Files\\PowerShell\\7\\pwsh.exe', {
         executable: 'agent.cmd',
@@ -249,7 +244,7 @@ describe('Windows launch composition', () => {
         () =>
           composeWindowsShellLaunchArgs('C:\\Windows\\System32\\cmd.exe', {
             executable: 'npm',
-            args: ['a b'],
+            args: ['say "hi"'],
           }),
       ],
     ] as const;
@@ -269,13 +264,28 @@ describe('Windows launch composition', () => {
     expect(isWindowsShellLaunchFailureReason('unsafe batch argument')).toBe(false);
   });
 
+  it.each([
+    ['C:\\Program Files\\PowerShell\\7\\pwsh.exe', 'powershell'],
+    ['powershell', 'powershell'],
+    ['C:\\Windows\\System32\\cmd.exe', 'cmd'],
+    ['C:\\Program Files\\Git\\bin\\bash.exe', 'bash'],
+    ['C:/Program Files/Git/usr/bin/bash', 'bash'],
+    ['C:\\Program Files\\Git\\bin\\BASH.EXE', 'bash'],
+    ['C:\\Tools\\fish.exe', null],
+    ['C:\\Windows\\System32\\wsl.exe', null],
+    ['C:\\Tools\\bash.exe.bak', null],
+    ['C:\\Tools\\git-bash.exe', null],
+  ] as const)('resolves the Windows shell family of %s as %s', (shell, family) => {
+    expect(resolveWindowsShellFamily(shell)).toBe(family);
+  });
+
   it('base64-transports Git Bash argv across the MSYS parser without interpolation or byte loss', () => {
     const shell = 'C:\\Program Files\\Git\\bin\\bash.exe';
     expect(resolveWindowsShellFamily(shell)).toBe('bash');
     const launchTokens = [
       'claude',
       '--settings',
-      '.ok/local/terminal/settings with spaces.json',
+      '.openknowledge/local/terminal/settings with spaces.json',
       "'; calc #",
       'trailing newline\n',
     ];
@@ -299,16 +309,227 @@ describe('Windows launch composition', () => {
     ).toEqual([...launchTokens, '']);
   });
 
+  it('hands Git Bash a Windows program path with forward slashes, so Bash runs that file instead of searching PATH for its name', () => {
+    const composed = composeWindowsShellLaunchArgs('C:\\Program Files\\Git\\bin\\bash.exe', {
+      executable: 'C:\\Users\\me\\AppData\\Local\\open-knowledge\\runtime\\node.exe',
+      args: ['C:\\Users\\me\\agent\\cli.js', '--cli', 'auth', 'login'],
+    });
+    if (!Array.isArray(composed)) throw new Error('expected Git Bash argv');
+
+    expect(
+      Buffer.from(composed[5] ?? '', 'base64')
+        .toString('utf8')
+        .split('\u0000'),
+    ).toEqual([
+      'C:/Users/me/AppData/Local/open-knowledge/runtime/node.exe',
+      'C:\\Users\\me\\agent\\cli.js',
+      '--cli',
+      'auth',
+      'login',
+      '',
+    ]);
+  });
+
+  it.each([
+    ['PowerShell', 'pwsh.exe'],
+    ['cmd', 'cmd.exe'],
+    ['Git Bash', 'C:\\Program Files\\Git\\bin\\bash.exe'],
+  ])(
+    '%s refuses an empty executable or a NUL in the executable or an argument as an invalid launch',
+    (_family, shell) => {
+      for (const launch of [
+        { executable: '', args: [] },
+        { executable: 'agent\u0000.exe', args: [] },
+        { executable: 'agent', args: ['login', 'a\u0000b'] },
+      ]) {
+        expect(() => composeWindowsShellLaunchArgs(shell, launch)).toThrow(
+          expect.objectContaining({ name: 'WindowsShellLaunchError', reason: 'invalid-launch' }),
+        );
+      }
+    },
+  );
+
+  it('Git Bash refuses BatBadBut-shaped arguments to a batch file, as PowerShell does', () => {
+    expect(() =>
+      composeWindowsShellLaunchArgs('C:\\Program Files\\Git\\bin\\bash.exe', {
+        executable: 'agent.cmd',
+        args: ['safe', '" & calc & "'],
+      }),
+    ).toThrow(
+      expect.objectContaining({ name: 'WindowsShellLaunchError', reason: 'unsafe-argument' }),
+    );
+    expect(
+      composeWindowsShellLaunchArgs('C:\\Program Files\\Git\\bin\\bash.exe', {
+        executable: 'agent.cmd',
+        args: ['login'],
+      }),
+    ).toEqual(expect.arrayContaining(['--login', '-i', '-c']));
+  });
+
+  describe('a batch program in a folder whose name has a space', () => {
+    const SPACED_NPX =
+      'C:\\Users\\Jo Smith\\.openknowledge\\runtimes\\node\\v24.18.0\\node-v24.18.0-win-x64\\npx.cmd';
+    const SIGN_IN_ARGS = [
+      '-y',
+      '@agentclientprotocol/claude-agent-acp@0.114.0',
+      '--cli',
+      'auth',
+      'login',
+      '--claudeai',
+    ];
+    const SHELLS = [
+      ['Command Prompt', 'C:\\Windows\\System32\\cmd.exe'],
+      ['PowerShell 7', 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'],
+      ['Windows PowerShell', 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'],
+      ['Git Bash', 'C:\\Program Files\\Git\\bin\\bash.exe'],
+    ] as const;
+
+    it.each(SHELLS)(
+      '%s is given a launch that carries the program path as one token and every argument intact',
+      (_family, shell) => {
+        const composed = composeWindowsShellLaunchArgs(shell, {
+          executable: SPACED_NPX,
+          args: SIGN_IN_ARGS,
+        });
+
+        const family = resolveWindowsShellFamily(shell);
+        if (family === 'bash') {
+          if (!Array.isArray(composed)) throw new Error('expected Git Bash argv');
+          expect(
+            Buffer.from(composed[5] ?? '', 'base64')
+              .toString('utf8')
+              .split('\u0000'),
+          ).toEqual([SPACED_NPX.replaceAll('\\', '/'), ...SIGN_IN_ARGS, '']);
+        } else if (family === 'powershell') {
+          if (!Array.isArray(composed)) throw new Error('expected PowerShell argv');
+          expect(Buffer.from(composed[2] ?? '', 'base64').toString('utf16le')).toContain(
+            `& ${psQuoteArg(SPACED_NPX)} ${SIGN_IN_ARGS.map(psQuoteArg).join(' ')}`,
+          );
+        } else {
+          expect(composed).toBe(
+            `/K C:\\Windows\\System32\\cmd.exe /d /v:on /c ^"set ^"NoDefaultCurrentDirectoryInExePath=openknowledge^" ^& ^"${SPACED_NPX}^" ${SIGN_IN_ARGS.join(' ')}^"`,
+          );
+        }
+      },
+    );
+
+    it.each(SHELLS)(
+      '%s still refuses an argument the batch file would re-read unsafely',
+      (_family, shell) => {
+        expect(() =>
+          composeWindowsShellLaunchArgs(shell, {
+            executable: SPACED_NPX,
+            args: ['-y', 'x&calc'],
+          }),
+        ).toThrow(
+          expect.objectContaining({ name: 'WindowsShellLaunchError', reason: 'unsafe-argument' }),
+        );
+      },
+    );
+
+    const OPERATOR_FOLDER_PROGRAMS = [
+      'C:\\Users\\Jo&Co\\.openknowledge\\runtimes\\node\\v24.18.0\\node-v24.18.0-win-x64\\npx.cmd',
+      'C:\\Users\\Jo Smith (Work)\\AppData\\Roaming\\npm\\claude.cmd',
+    ];
+
+    it.each(
+      SHELLS.flatMap(([family, shell]) =>
+        OPERATOR_FOLDER_PROGRAMS.map((program) => [family, program, shell] as const),
+      ),
+    )(
+      '%s still refuses a batch program whose folder name has a character Command Prompt reads as an operator: %s',
+      (_family, program, shell) => {
+        expect(() =>
+          composeWindowsShellLaunchArgs(shell, { executable: program, args: SIGN_IN_ARGS }),
+        ).toThrow(
+          expect.objectContaining({ name: 'WindowsShellLaunchError', reason: 'unsafe-argument' }),
+        );
+      },
+    );
+
+    const REREAD_FOLDER_PROGRAMS = [
+      'C:\\Users\\Jo Smith@Work\\AppData\\Roaming\\npm\\claude.cmd',
+      'C:\\Users\\%USERNAME%\\AppData\\Roaming\\npm\\claude.cmd',
+      'C:\\Users\\Jo!Co\\AppData\\Roaming\\npm\\claude.cmd',
+      'C:\\Users\\Jo^Co\\AppData\\Roaming\\npm\\claude.cmd',
+      'C:\\Users\\Jo)Co\\AppData\\Roaming\\npm\\claude.cmd',
+      'C:\\Users\\Jo\u00a0Smith\\AppData\\Roaming\\npm\\claude.cmd',
+    ];
+
+    it.each(
+      SHELLS.flatMap(([family, shell]) =>
+        REREAD_FOLDER_PROGRAMS.map(
+          (program) => [family, withVisibleCodePoints(program), shell, program] as const,
+        ),
+      ),
+    )(
+      '%s refuses a batch program whose path Command Prompt would expand, split or unquote: %s',
+      (_family, _label, shell, program) => {
+        expect(() =>
+          composeWindowsShellLaunchArgs(shell, { executable: program, args: SIGN_IN_ARGS }),
+        ).toThrow(
+          expect.objectContaining({ name: 'WindowsShellLaunchError', reason: 'unsafe-argument' }),
+        );
+      },
+    );
+
+    it.each(SHELLS)(
+      '%s composes a launch for a batch program whose folder name has an @ and no space',
+      (_family, shell) => {
+        expect(() =>
+          composeWindowsShellLaunchArgs(shell, {
+            executable: 'C:\\Users\\jo@work\\AppData\\Roaming\\npm\\claude.cmd',
+            args: SIGN_IN_ARGS,
+          }),
+        ).not.toThrow();
+      },
+    );
+
+    const WILDCARD_FOLDER_PROGRAMS = [
+      'C:\\Users\\Jo Smith [x]\\AppData\\Roaming\\npm\\claude.cmd',
+      'C:\\Users\\Jo [Smith\\AppData\\Roaming\\npm\\claude.cmd',
+      'C:\\Users\\Jo Smith]\\AppData\\Roaming\\npm\\claude.cmd',
+    ];
+
+    it.each(
+      SHELLS.flatMap(([family, shell]) =>
+        WILDCARD_FOLDER_PROGRAMS.map((program) => [family, program, shell] as const),
+      ),
+    )(
+      '%s refuses a batch program whose spaced path Windows PowerShell would read as a wildcard: %s',
+      (_family, program, shell) => {
+        expect(isCmdSafeBatchLaunch({ executable: program, args: SIGN_IN_ARGS })).toBe(false);
+        expect(() =>
+          composeWindowsShellLaunchArgs(shell, { executable: program, args: SIGN_IN_ARGS }),
+        ).toThrow(
+          expect.objectContaining({ name: 'WindowsShellLaunchError', reason: 'unsafe-argument' }),
+        );
+      },
+    );
+
+    it.each(SHELLS)(
+      '%s composes a launch for a batch program whose folder name has a square bracket and no space',
+      (_family, shell) => {
+        expect(() =>
+          composeWindowsShellLaunchArgs(shell, {
+            executable: 'C:\\Users\\jo[1]\\AppData\\Roaming\\npm\\claude.cmd',
+            args: SIGN_IN_ARGS,
+          }),
+        ).not.toThrow();
+      },
+    );
+  });
+
   it('escapes dropped paths per shell and refuses cmd expansion surfaces', () => {
-    expect(quoteWindowsShellPath('powershell', "C:\\Users\\O'Brien\\shot.png")).toBe(
+    expect(quoteDroppedTerminalPath('powershell', "C:\\Users\\O'Brien\\shot.png")).toBe(
       "'C:\\Users\\O''Brien\\shot.png'",
     );
-    expect(quoteWindowsShellPath('cmd', 'C:\\Users\\A B\\shot.png')).toBe(
+    expect(quoteDroppedTerminalPath('cmd', 'C:\\Users\\A B\\shot.png')).toBe(
       '"C:\\Users\\A B\\shot.png"',
     );
-    expect(quoteWindowsShellPath('cmd', 'C:\\Users\\%USERNAME%\\shot.png')).toBeNull();
-    expect(quoteWindowsShellPath('cmd', 'C:\\Users\\!name!\\shot.png')).toBeNull();
-    expect(quoteWindowsShellPath('bash', "C:\\Users\\O'Brien\\shot.png")).toBe(
+    expect(quoteDroppedTerminalPath('cmd', 'C:\\Users\\%USERNAME%\\shot.png')).toBeNull();
+    expect(quoteDroppedTerminalPath('cmd', 'C:\\Users\\!name!\\shot.png')).toBeNull();
+    expect(quoteDroppedTerminalPath('bash', "C:\\Users\\O'Brien\\shot.png")).toBe(
       "'C:\\Users\\O'\\''Brien\\shot.png'",
     );
   });
@@ -351,6 +572,10 @@ function formatCodePoint(codePoint: number): string {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}`;
 }
 
+function withVisibleCodePoints(value: string): string {
+  return value.replace(/[^ -~]/gu, (character) => `<${formatCodePoint(character.charCodeAt(0))}>`);
+}
+
 function droppedWindowsPath(character: string): string {
   return `C:\\Users\\me\\a${character}b.md`;
 }
@@ -359,44 +584,51 @@ describe.each([
   ['powershell', "'", ''],
   ['cmd', '"', '!"%'],
   ['bash', "'", ''],
-] as const)('quoteWindowsShellPath for a %s terminal', (family, quote, otherRefusedCharacters) => {
-  const quotesCodePoint = (codePoint: number): boolean =>
-    quoteWindowsShellPath(family, droppedWindowsPath(String.fromCharCode(codePoint))) !== null;
-  const exceptions = Array.from(otherRefusedCharacters, (character) =>
-    formatCodePoint(character.charCodeAt(0)),
-  );
-
-  it.each(DROPPED_NAME_CONTROL_CHARACTERS)(
-    'refuses a dropped path containing %s',
-    (_label, character) => {
-      expect(quoteWindowsShellPath(family, droppedWindowsPath(character))).toBeNull();
-    },
-  );
-
-  it.each(DROPPED_NAME_TYPED_CHARACTERS)(
-    'quotes a dropped path containing %s as-is',
-    (_label, character) => {
-      const path = droppedWindowsPath(character);
-      expect(quoteWindowsShellPath(family, path)).toBe(`${quote}${path}${quote}`);
-    },
-  );
-
-  it('refuses every control character from U+0000 to U+00FF', () => {
-    const controls = LATIN_1_CODE_POINTS.filter(isControlCodePoint);
-    const refused = controls.filter((codePoint) => !quotesCodePoint(codePoint));
-    expect(refused.map(formatCodePoint)).toEqual(controls.map(formatCodePoint));
-  });
-
-  it(`quotes every other character from U+0000 to U+00FF${exceptions.length === 0 ? '' : ` except ${exceptions.join(', ')}`}`, () => {
-    const others = LATIN_1_CODE_POINTS.filter(
-      (codePoint) =>
-        !isControlCodePoint(codePoint) &&
-        !otherRefusedCharacters.includes(String.fromCharCode(codePoint)),
+] as const)(
+  'quoteDroppedTerminalPath for a %s terminal',
+  (family, quote, otherRefusedCharacters) => {
+    const quotesCodePoint = (codePoint: number): boolean =>
+      quoteDroppedTerminalPath(family, droppedWindowsPath(String.fromCharCode(codePoint))) !== null;
+    const exceptions = Array.from(otherRefusedCharacters, (character) =>
+      formatCodePoint(character.charCodeAt(0)),
     );
-    const quoted = others.filter(quotesCodePoint);
-    expect(quoted.map(formatCodePoint)).toEqual(others.map(formatCodePoint));
-  });
-});
+
+    it.each(DROPPED_NAME_CONTROL_CHARACTERS)(
+      'refuses a dropped path containing %s',
+      (_label, character) => {
+        expect(quoteDroppedTerminalPath(family, droppedWindowsPath(character))).toBeNull();
+      },
+    );
+
+    it.each(DROPPED_NAME_TYPED_CHARACTERS)(
+      'quotes a dropped path containing %s as-is',
+      (_label, character) => {
+        const path = droppedWindowsPath(character);
+        expect(quoteDroppedTerminalPath(family, path)).toBe(`${quote}${path}${quote}`);
+      },
+    );
+
+    it('refuses every control character from U+0000 to U+00FF', () => {
+      const controls = LATIN_1_CODE_POINTS.filter(isControlCodePoint);
+      const refused = controls.filter((codePoint) => !quotesCodePoint(codePoint));
+      expect(refused.map(formatCodePoint)).toEqual(controls.map(formatCodePoint));
+    });
+
+    it(`quotes every other character from U+0000 to U+00FF${exceptions.length === 0 ? '' : ` except ${exceptions.join(', ')}`}`, () => {
+      const others = LATIN_1_CODE_POINTS.filter(
+        (codePoint) =>
+          !isControlCodePoint(codePoint) &&
+          !otherRefusedCharacters.includes(String.fromCharCode(codePoint)),
+      );
+      const quoted = others.filter(quotesCodePoint);
+      expect(quoted.map(formatCodePoint)).toEqual(others.map(formatCodePoint));
+    });
+  },
+);
+
+const BASH_PROBE_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => name !== 'BASH_ENV' && name !== 'ENV'),
+);
 
 function findNulMapfileBash(): string {
   const candidates = [
@@ -408,7 +640,12 @@ function findNulMapfileBash(): string {
   ];
   for (const candidate of candidates) {
     if (candidate === undefined || candidate.length === 0) continue;
-    const probe = spawnSync(candidate, ['-c', 'echo $BASH_VERSION'], { encoding: 'utf8' });
+    const probe = spawnSync(candidate, ['-c', 'echo $BASH_VERSION'], {
+      encoding: 'utf8',
+      timeout: 20_000,
+      killSignal: 'SIGKILL',
+      env: BASH_PROBE_ENV,
+    });
     if (probe.status !== 0) continue;
     const version = /^(\d+)\.(\d+)/.exec(probe.stdout.trim());
     if (version === null) continue;
@@ -421,6 +658,18 @@ function findNulMapfileBash(): string {
 
 const NUL_MAPFILE_BASH = findNulMapfileBash();
 
+const NO_NUL_MAPFILE_BASH =
+  'no Bash 4.4 or later on PATH, OK_TEST_BASH or the usual install paths (mapfile -d needs it)';
+
+function skipWithoutNulMapfileBash(context: TestContext): void {
+  if (NUL_MAPFILE_BASH !== '') return;
+  expect(
+    process.env.CI,
+    `${NO_NUL_MAPFILE_BASH}, and a CI run must run the Git Bash launch script in a real Bash instead of skipping`,
+  ).not.toBe('true');
+  context.skip(NO_NUL_MAPFILE_BASH);
+}
+
 type DetachedSpawnSyncOptions = SpawnSyncOptionsWithStringEncoding & { detached: true };
 
 const REAL_BASH_PROBE_SPAWN_OPTIONS: DetachedSpawnSyncOptions = {
@@ -430,6 +679,25 @@ const REAL_BASH_PROBE_SPAWN_OPTIONS: DetachedSpawnSyncOptions = {
   killSignal: 'SIGKILL',
   encoding: 'utf8',
 };
+
+function runRealBash(
+  args: readonly string[],
+  env: Readonly<Record<string, string>>,
+  input?: string,
+) {
+  const options: DetachedSpawnSyncOptions =
+    input === undefined
+      ? REAL_BASH_PROBE_SPAWN_OPTIONS
+      : { ...REAL_BASH_PROBE_SPAWN_OPTIONS, stdio: ['pipe', 'pipe', 'pipe'], input };
+  return spawnSync(NUL_MAPFILE_BASH, args, {
+    ...options,
+    env: { ...process.env, ...env },
+  });
+}
+
+const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
+
+const CMD_EXE = 'C:\\Windows\\System32\\cmd.exe';
 
 describe('real-bash probe spawn isolation', () => {
   it('spawns the interactive bash detached from the session controlling terminal (undetached, an interactive bash under a tty acquires the ctty from a background process group and stops the whole vitest task group)', () => {
@@ -459,80 +727,132 @@ describe('real-bash probe spawn isolation', () => {
 });
 
 describe('Git Bash structured launch, run by a real Bash', () => {
-  it.skipIf(NUL_MAPFILE_BASH === '')(
-    'reconstructs every launch token byte-for-byte, empty argument and trailing newline included',
-    () => {
-      const dir = mkdtempSync(join(tmpdir(), 'ok-git-bash-launch-'));
-      try {
-        const capturedArgvPath = join(dir, 'argv');
-        const capturedShellStatPath = join(dir, 'shell-stat');
-        const capturePath = join(dir, 'capture.cjs');
-        writeFileSync(
-          capturePath,
-          "const { execFileSync } = require('node:child_process');\n" +
-            "const { writeFileSync } = require('node:fs');\n" +
-            "writeFileSync(process.env.OK_CAPTURED_ARGV, [process.argv0, ...process.argv.slice(1)].join('\\0') + '\\0');\n" +
-            "if (process.platform !== 'win32') writeFileSync(process.env.OK_CAPTURED_SHELL_STAT, execFileSync('ps', ['-o', 'stat=', '-p', String(process.ppid)], { encoding: 'utf8' }));\n",
-        );
+  it('reconstructs every launch token byte-for-byte, empty argument and trailing newline included', (context) => {
+    skipWithoutNulMapfileBash(context);
+    const dir = mkdtempSync(join(tmpdir(), 'ok-git-bash-launch-'));
+    try {
+      const capturedArgvPath = join(dir, 'argv');
+      const capturedShellStatPath = join(dir, 'shell-stat');
+      const capturePath = join(dir, 'capture.cjs');
+      writeFileSync(
+        capturePath,
+        "const { execFileSync } = require('node:child_process');\n" +
+          "const { writeFileSync } = require('node:fs');\n" +
+          "writeFileSync(process.env.OK_CAPTURED_ARGV, [process.argv0, ...process.argv.slice(1)].join('\\0') + '\\0');\n" +
+          "if (process.platform !== 'win32') writeFileSync(process.env.OK_CAPTURED_SHELL_STAT, execFileSync('ps', ['-o', 'stat=', '-p', String(process.ppid)], { encoding: 'utf8' }));\n",
+      );
 
-        const launchTokens = [
-          process.execPath,
-          capturePath,
-          '--settings',
-          '.ok/local/terminal/settings with spaces.json',
-          "'; calc #",
-          '',
-          'trailing newline\n',
-        ];
-        const composed = composeWindowsShellLaunchArgs('C:\\Program Files\\Git\\bin\\bash.exe', {
-          executable: launchTokens[0] ?? '',
-          args: launchTokens.slice(1),
-        });
-        if (!Array.isArray(composed)) throw new Error('expected Git Bash argv');
+      const launchTokens = [
+        process.execPath,
+        capturePath,
+        '--settings',
+        '.openknowledge/local/terminal/settings with spaces.json',
+        "'; calc #",
+        '',
+        'say "hi" and \'bye\'',
+        '$HOME $PATH $(id)',
+        '`id`',
+        '%PATH% !! !$',
+        'h\u00e9llo w\u00f6rld \u65e5\u672c\u8a9e \u{1F4DD}',
+        'trailing newline\n',
+      ];
+      const composed = composeWindowsShellLaunchArgs(GIT_BASH, {
+        executable: launchTokens[0] ?? '',
+        args: launchTokens.slice(1),
+      });
+      if (!Array.isArray(composed)) throw new Error('expected Git Bash argv');
 
-        const run = spawnSync(NUL_MAPFILE_BASH, composed, {
-          ...REAL_BASH_PROBE_SPAWN_OPTIONS,
-          env: {
-            ...process.env,
-            HOME: dir,
-            OK_CAPTURED_ARGV: capturedArgvPath,
-            OK_CAPTURED_SHELL_STAT: capturedShellStatPath,
-          },
-        });
-        const recordedOptions = spawnSyncMock.mock.calls.find(
-          ([, recordedArgs]) => recordedArgs?.[0] === '--login',
-        )?.[2] as Partial<typeof REAL_BASH_PROBE_SPAWN_OPTIONS> | undefined;
+      const run = runRealBash(composed, {
+        HOME: dir,
+        OK_CAPTURED_ARGV: capturedArgvPath,
+        OK_CAPTURED_SHELL_STAT: capturedShellStatPath,
+      });
+      const recordedOptions = spawnSyncMock.mock.calls.find(
+        ([, recordedArgs]) => recordedArgs?.[0] === '--login',
+      )?.[2] as Partial<typeof REAL_BASH_PROBE_SPAWN_OPTIONS> | undefined;
+      expect(
+        recordedOptions,
+        'the behavioral probe must route through the spawnSync recorder; its options are asserted from the recorded call so an inline-args edit at this call site cannot bypass the pins',
+      ).toBeDefined();
+      expect(
+        recordedOptions?.detached,
+        'the recorded behavioral call must spawn detached: true; without it an interactive bash acquires the session controlling terminal from a background process group and stops the whole vitest task group',
+      ).toBe(true);
+      expect(recordedOptions?.stdio?.[0]).toBe('ignore');
+      expect(recordedOptions?.timeout).toBe(20_000);
+      expect(recordedOptions?.killSignal).toBe('SIGKILL');
+      expect(recordedOptions?.encoding).toBe('utf8');
+      expect(run.error).toBeUndefined();
+      expect(existsSync(capturedArgvPath), `bash stderr: ${run.stderr}`).toBe(true);
+
+      expect(readFileSync(capturedArgvPath, 'utf8').split('\u0000')).toEqual([...launchTokens, '']);
+
+      if (process.platform !== 'win32') {
         expect(
-          recordedOptions,
-          'the behavioral probe must route through the spawnSync recorder; its options are asserted from the recorded call so an inline-args edit at this call site cannot bypass the pins',
-        ).toBeDefined();
-        expect(
-          recordedOptions?.detached,
-          'the recorded behavioral call must spawn detached: true; without it an interactive bash acquires the session controlling terminal from a background process group and stops the whole vitest task group',
-        ).toBe(true);
-        expect(recordedOptions?.stdio?.[0]).toBe('ignore');
-        expect(recordedOptions?.timeout).toBe(20_000);
-        expect(recordedOptions?.killSignal).toBe('SIGKILL');
-        expect(recordedOptions?.encoding).toBe('utf8');
-        expect(run.error).toBeUndefined();
-        expect(existsSync(capturedArgvPath), `bash stderr: ${run.stderr}`).toBe(true);
-
-        expect(readFileSync(capturedArgvPath, 'utf8').split('\u0000')).toEqual([
-          ...launchTokens,
-          '',
-        ]);
-
-        if (process.platform !== 'win32') {
-          expect(
-            readFileSync(capturedShellStatPath, 'utf8'),
-            'the spawned shell must be a session leader (detached: true makes libuv setsid the child into a new session); a forked child carries the s stat flag only when detached, so an undetached spawn reacquires the session controlling terminal from a background process group and stops the whole vitest task group',
-          ).toContain('s');
-        }
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
+          readFileSync(capturedShellStatPath, 'utf8'),
+          'the spawned shell must be a session leader (detached: true makes libuv setsid the child into a new session); a forked child carries the s stat flag only when detached, so an undetached spawn reacquires the session controlling terminal from a background process group and stops the whole vitest task group',
+        ).toContain('s');
       }
-    },
-  );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('exports the launch env to the command only, then leaves a login interactive Bash holding neither the names nor the slots', (context) => {
+    skipWithoutNulMapfileBash(context);
+    const dir = mkdtempSync(join(tmpdir(), 'ok-git-bash-launch-env-'));
+    try {
+      const eventsPath = join(dir, 'events');
+      const capturePath = join(dir, 'capture.cjs');
+      writeFileSync(
+        capturePath,
+        "require('node:fs').appendFileSync(process.env.OK_CAPTURED_EVENTS, JSON.stringify(['command', process.env.OK_TEST_AGENT_HOME ?? null, process.env.OK_TEST_AGENT_FLOW ?? null]) + '\\n');\n",
+      );
+      const agentHome = 'C:\\Users\\me\\.agent home';
+      const agentFlow = "it's $HOME `id` %PATH% !! h\u00e9llo";
+      const composed = composeWindowsShellLaunchArgs(GIT_BASH, {
+        executable: process.execPath,
+        args: [capturePath],
+        env: { OK_TEST_AGENT_HOME: agentHome, OK_TEST_AGENT_FLOW: agentFlow },
+      });
+      if (!Array.isArray(composed)) throw new Error('expected Git Bash argv');
+
+      const run = runRealBash(
+        composed,
+        {
+          HOME: dir,
+          OK_CAPTURED_EVENTS: eventsPath,
+          OK_TERMINAL_LAUNCH_ENV_0: agentHome,
+          OK_TERMINAL_LAUNCH_ENV_1: agentFlow,
+        },
+        `printf '%s\\n' "shell:\${OK_TEST_AGENT_HOME+name}:\${OK_TEST_AGENT_FLOW+name}:\${OK_TERMINAL_LAUNCH_ENV_0+slot}:\${OK_TERMINAL_LAUNCH_ENV_1+slot}:$(shopt -q login_shell && printf login):$-" >> "$OK_CAPTURED_EVENTS"\n`,
+      );
+      expect(run.error).toBeUndefined();
+      expect(existsSync(eventsPath), `bash stderr: ${run.stderr}`).toBe(true);
+
+      const events = readFileSync(eventsPath, 'utf8').trimEnd().split('\n');
+      expect(events, `bash stderr: ${run.stderr}`).toHaveLength(2);
+      const [command, shell] = events;
+      expect(JSON.parse(command ?? 'null')).toEqual(['command', agentHome, agentFlow]);
+      expect(shell).toMatch(/^shell:::::login:[^:]*i[^:]*$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reads a dropped path back as one word', (context) => {
+    skipWithoutNulMapfileBash(context);
+    const paths = [
+      "C:\\Users\\O'Brien\\my notes.md",
+      'C:\\Users\\me\\$HOME $(id) `id`.png',
+      'C:\\Users\\me\\say "hi" !! %TEMP%\\h\u00e9llo \u65e5\u672c.txt',
+    ];
+    const quoted = paths.map((path) => quoteDroppedTerminalPath('bash', path));
+    const run = runRealBash(['-c', `printf '%s\\0' ${quoted.join(' ')}`], {});
+    expect(run.error).toBeUndefined();
+    expect(run.status, `bash stderr: ${run.stderr}`).toBe(0);
+    expect(run.stdout.split('\u0000')).toEqual([...paths, '']);
+  });
 });
 
 const POWERSHELL_SINGLE_QUOTES = new Set(["'", '\u2018', '\u2019', '\u201A', '\u201B']);
@@ -697,21 +1017,29 @@ function asciiJson(value: unknown): string {
   );
 }
 
-function parseWithRealPowerShell(lines: readonly string[]): PowerShellParse[] | null {
-  const dir = mkdtempSync(join(tmpdir(), 'ok-powershell-readback-'));
+function runInRealPowerShell(script: string, lines: readonly string[] = []): string[] | null {
+  const dir = mkdtempSync(join(tmpdir(), 'ok-powershell-run-'));
   try {
     const linesPath = join(dir, 'lines.json');
-    const scriptPath = join(dir, 'readback.ps1');
+    const scriptPath = join(dir, 'script.ps1');
     writeFileSync(linesPath, asciiJson(lines));
-    writeFileSync(scriptPath, POWERSHELL_READBACK_SCRIPT);
+    writeFileSync(scriptPath, script);
     const run = spawnSync(
       POWERSHELL,
       ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', scriptPath],
       {
-        ...REAL_BASH_PROBE_SPAWN_OPTIONS,
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 20_000,
+        killSignal: 'SIGKILL',
+        encoding: 'utf8',
         windowsHide: true,
         env: {
-          ...process.env,
+          ...Object.fromEntries(
+            Object.entries(process.env).filter(
+              ([name]) => name.toLowerCase() !== 'nodefaultcurrentdirectoryinexepath',
+            ),
+          ),
           HOME: dir,
           XDG_CACHE_HOME: join(dir, 'cache'),
           XDG_CONFIG_HOME: join(dir, 'config'),
@@ -725,21 +1053,24 @@ function parseWithRealPowerShell(lines: readonly string[]): PowerShellParse[] | 
     if ((run.error as { code?: unknown } | undefined)?.code === 'ENOENT') {
       expect(
         process.env.CI,
-        `${POWERSHELL} is not on PATH, and a CI run must read these lines back with a real PowerShell parser instead of skipping`,
+        `${POWERSHELL} is not on PATH, and a CI run must run these checks in a real PowerShell instead of skipping`,
       ).not.toBe('true');
       return null;
     }
     expect(run.error, `pwsh stderr: ${run.stderr}`).toBeUndefined();
     expect(run.status, `pwsh stderr: ${run.stderr}`).toBe(0);
-    const parses = run.stdout
-      .split(/\r?\n/u)
-      .filter((line) => line.trim() !== '')
-      .map((line) => JSON.parse(line) as PowerShellParse);
-    expect(parses).toHaveLength(lines.length);
-    return parses;
+    return run.stdout.split(/\r?\n/u).filter((line) => line.trim() !== '');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function parseWithRealPowerShell(lines: readonly string[]): PowerShellParse[] | null {
+  const output = runInRealPowerShell(POWERSHELL_READBACK_SCRIPT, lines);
+  if (output === null) return null;
+  const parses = output.map((line) => JSON.parse(line) as PowerShellParse);
+  expect(parses).toHaveLength(lines.length);
+  return parses;
 }
 
 describe('psQuoteArg output read back by a real PowerShell parser', () => {
@@ -878,21 +1209,16 @@ describe('buildPosixCliLaunch', () => {
     ]);
   });
 
-  it('carries the claude settings and codex approval as separate raw arguments', () => {
+  it('carries the claude settings as a raw argument and gives codex none', () => {
     expect(
       buildPosixCliLaunch('claude', 'hi', { mcpPreApprove: true, mcpServerName: MCP_SERVER_NAME }),
     ).toEqual({
       executable: 'claude',
       args: ['--settings', `{"enabledMcpjsonServers":["${MCP_SERVER_NAME}"]}`, 'hi'],
     });
-    expect(
-      buildPosixCliLaunch('codex', 'hi', {
-        autoApproveOkTools: true,
-        mcpServerName: MCP_SERVER_NAME,
-      }),
-    ).toEqual({
+    expect(buildPosixCliLaunch('codex', 'hi', { mcpServerName: MCP_SERVER_NAME })).toEqual({
       executable: 'codex',
-      args: ['-c', `mcp_servers.${MCP_SERVER_NAME}.default_tools_approval_mode="approve"`, 'hi'],
+      args: ['hi'],
     });
     expect(buildPosixCliLaunch('openclaw', 'hi')).toEqual({
       executable: 'openclaw',
@@ -940,7 +1266,6 @@ describe('buildPosixCliLaunch per-CLI shape', () => {
       if (startupInjectionFor(cli, 'darwin') != null) continue;
       const launch = buildPosixCliLaunch(cli, "'; rm -rf / #", {
         mcpPreApprove: true,
-        autoApproveOkTools: true,
         mcpServerName: MCP_SERVER_NAME,
       });
       expect(launch.executable).toBe(TERMINAL_CLIS[cli].bin);
@@ -992,24 +1317,6 @@ describe('buildPosixCliLaunch promptless (New chat)', () => {
     expect(
       buildPosixCliLaunch('claude', null, { mcpPreApprove: true, mcpServerName: MCP_SERVER_NAME }),
     ).toEqual({ executable: 'claude', args: ['--settings', CLAUDE_PREAPPROVE_JSON] });
-  });
-
-  it('still applies Claude OK auto-approve on a promptless launch, alone and merged with pre-approval', () => {
-    expect(
-      buildPosixCliLaunch('claude', null, {
-        autoApproveOkTools: true,
-        mcpServerName: MCP_SERVER_NAME,
-        cliCommandName: 'ok',
-      }).args,
-    ).toEqual(['--settings', CLAUDE_AUTO_APPROVE_JSON]);
-    expect(
-      buildPosixCliLaunch('claude', null, {
-        mcpPreApprove: true,
-        autoApproveOkTools: true,
-        mcpServerName: MCP_SERVER_NAME,
-        cliCommandName: 'ok',
-      }).args,
-    ).toEqual(['--settings', CLAUDE_BOTH_JSON]);
   });
 
   it('never adds --prompt or a positional to a promptless opencode launch, even opted in', () => {
@@ -1196,60 +1503,29 @@ describe('claude MCP pre-approval', () => {
   });
 });
 
-describe('OK auto-approve (autoApproveOkTools)', () => {
-  const AUTO = { autoApproveOkTools: true, mcpServerName: MCP_SERVER_NAME, cliCommandName: 'ok' };
-
-  it('adds the OK allow-list + destructive ask-list to Claude --settings when on', () => {
-    expect(buildPosixCliLaunch('claude', 'hi', AUTO).args).toEqual([
+describe('OpenKnowledge tool approval', () => {
+  it('approves no OpenKnowledge tool or command for any CLI the terminal launches', () => {
+    const opts = { mcpPreApprove: true, mcpServerName: MCP_SERVER_NAME } as const;
+    expect(buildPosixCliLaunch('claude', 'hi', opts).args).toEqual([
       '--settings',
-      CLAUDE_AUTO_APPROVE_JSON,
+      CLAUDE_PREAPPROVE_JSON,
       'hi',
     ]);
-  });
-
-  it('merges server-trust + auto-approve into one --settings object when both on', () => {
-    expect(buildPosixCliLaunch('claude', 'hi', { ...AUTO, mcpPreApprove: true }).args).toEqual([
-      '--settings',
-      CLAUDE_BOTH_JSON,
-      'hi',
-    ]);
-  });
-
-  it('keeps every gated tool in the ask list (never silently auto-approved)', () => {
-    const settings = buildPosixCliLaunch('claude', 'hi', AUTO).args[1];
-    expect(OK_GATED_TOOL_NAMES).toEqual(['delete', 'move', 'share_link', 'install', 'import']);
-    for (const gated of OK_GATED_TOOL_NAMES) {
-      expect(settings).toContain(`"mcp__${MCP_SERVER_NAME}__${gated}"`);
-    }
-  });
-
-  it('never gates with `deny` (that would hide the tools from the agent)', () => {
-    expect(buildPosixCliLaunch('claude', 'hi', AUTO).args[1]).not.toContain('"deny"');
-  });
-
-  it('adds the codex per-server `-c approve` override only when on', () => {
-    expect(buildPosixCliLaunch('codex', 'hi', AUTO).args).toEqual(['-c', CODEX_APPROVE, 'hi']);
-    expect(buildPosixCliLaunch('codex', 'hi').args).toEqual(['hi']);
-  });
-
-  it('is claude/codex only — copilot/cursor/opencode/pi never get an auto-approve arg', () => {
-    expect(buildPosixCliLaunch('copilot', 'hi', AUTO).args).toEqual(['--interactive', 'hi']);
-    expect(buildPosixCliLaunch('cursor', 'hi', AUTO).args).toEqual(['hi']);
-    expect(buildPosixCliLaunch('opencode', 'hi', AUTO).args).toEqual(['--prompt', 'hi']);
-    expect(buildPosixCliLaunch('pi', 'hi', AUTO).args).toEqual(['hi']);
-  });
-
-  it('keeps the fixed args for a promptless auto-approve launch', () => {
-    expect(buildPosixCliLaunch('codex', null, AUTO)).toEqual({
-      executable: 'codex',
-      args: ['-c', CODEX_APPROVE],
-    });
+    expect(buildWindowsCliLaunch('claude', 'hi', opts).supportFile?.contents).toBe(
+      CLAUDE_PREAPPROVE_JSON,
+    );
+    expect(buildPosixCliLaunch('codex', 'hi', opts).args).toEqual(['hi']);
+    expect(buildWindowsCliLaunch('codex', 'hi', opts).args).toEqual([]);
+    expect(buildPosixCliLaunch('copilot', 'hi', opts).args).toEqual(['--interactive', 'hi']);
+    expect(buildPosixCliLaunch('cursor', 'hi', opts).args).toEqual(['hi']);
+    expect(buildPosixCliLaunch('opencode', 'hi', opts).args).toEqual(['--prompt', 'hi']);
+    expect(buildPosixCliLaunch('pi', 'hi', opts).args).toEqual(['hi']);
   });
 });
 
 describe('launch approval names the server the main process checked', () => {
   const BETA = DESKTOP_PRODUCTS.beta.mcpServerName;
-  const ALL_ON = { mcpPreApprove: true, autoApproveOkTools: true } as const;
+  const ALL_ON = { mcpPreApprove: true } as const;
 
   function artifacts(opts: Parameters<typeof buildPosixCliLaunch>[2]): string[] {
     const winClaude = buildWindowsCliLaunch('claude', 'hi', opts);
@@ -1262,15 +1538,13 @@ describe('launch approval names the server the main process checked', () => {
   }
 
   it('uses only the supplied Beta name, even when this process resolves to Stable', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     try {
-      const out = artifacts({ ...ALL_ON, mcpServerName: BETA, cliCommandName: 'ok-beta' });
-      expect(out[0]).toBe(
-        `--settings {"enabledMcpjsonServers":["${BETA}"],"permissions":{"allow":["mcp__${BETA}","Bash(ok-beta open:*)"],"ask":["mcp__${BETA}__delete","mcp__${BETA}__move","mcp__${BETA}__share_link","mcp__${BETA}__install","mcp__${BETA}__import"]}} hi`,
-      );
-      expect(out[1]).toBe(`-c mcp_servers.${BETA}.default_tools_approval_mode="approve" hi`);
+      const out = artifacts({ ...ALL_ON, mcpServerName: BETA });
+      expect(out[0]).toBe(`--settings {"enabledMcpjsonServers":["${BETA}"]} hi`);
+      expect(out[1]).toBe('hi');
       expect(out[2]).toContain(`["${BETA}"]`);
-      expect(out[3]).toBe(`-c mcp_servers.${BETA}.default_tools_approval_mode=approve`);
+      expect(out[3]).toBe('');
       for (const artifact of out) {
         expect(artifact.replaceAll(BETA, '')).not.toContain('open-knowledge');
       }
@@ -1279,7 +1553,7 @@ describe('launch approval names the server the main process checked', () => {
     }
   });
 
-  it('emits no pre-approval and no auto-approve when main supplied no name', () => {
+  it('emits no pre-approval when main supplied no name', () => {
     for (const opts of [ALL_ON, { ...ALL_ON, mcpServerName: '' }]) {
       expect(buildPosixCliLaunch('claude', 'hi', opts)).toEqual({
         executable: 'claude',
@@ -1297,28 +1571,19 @@ describe('launch approval names the server the main process checked', () => {
     }
   });
 
-  it('pre-approves no open command when main supplied no CLI name', () => {
-    const out = artifacts({ ...ALL_ON, mcpServerName: BETA });
-    expect(out[0]).toContain(`"allow":["mcp__${BETA}"]`);
-    expect(out[2]).toContain(`"allow":["mcp__${BETA}"]`);
-    for (const artifact of out) expect(artifact).not.toContain('Bash(');
-  });
-
   it('keeps the Stable artifacts byte-identical when main supplies the Stable names', () => {
-    const out = artifacts({ ...ALL_ON, mcpServerName: 'open-knowledge', cliCommandName: 'ok' });
-    expect(out[0]).toBe(
-      `--settings {"enabledMcpjsonServers":["open-knowledge"],"permissions":{"allow":["mcp__open-knowledge","Bash(ok open:*)"],"ask":["mcp__open-knowledge__delete","mcp__open-knowledge__move","mcp__open-knowledge__share_link","mcp__open-knowledge__install","mcp__open-knowledge__import"]}} hi`,
-    );
-    expect(out[1]).toBe(`-c mcp_servers.open-knowledge.default_tools_approval_mode="approve" hi`);
-    expect(out[3]).toBe('-c mcp_servers.open-knowledge.default_tools_approval_mode=approve');
+    const out = artifacts({ ...ALL_ON, mcpServerName: 'open-knowledge' });
+    expect(out[0]).toBe('--settings {"enabledMcpjsonServers":["open-knowledge"]} hi');
+    expect(out[1]).toBe('hi');
+    expect(out[3]).toBe('');
   });
 
-  it('imports without resolving the channel, so an unrecognised OK_CHANNEL cannot crash boot', async () => {
-    vi.stubEnv('OK_CHANNEL', 'nightly');
+  it('imports without resolving the channel, so an unrecognised OPENKNOWLEDGE_CHANNEL cannot crash boot', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'nightly');
     vi.resetModules();
     try {
       const mod = await import('./terminal-launch.ts');
-      expect(mod.buildPosixCliLaunch('codex', 'hi', { autoApproveOkTools: true })).toEqual({
+      expect(mod.buildPosixCliLaunch('codex', 'hi', { mcpPreApprove: true })).toEqual({
         executable: 'codex',
         args: ['hi'],
       });
@@ -1329,48 +1594,121 @@ describe('launch approval names the server the main process checked', () => {
   });
 });
 
-const WIRE_FAMILIES = ['powershell', 'cmd', 'bash'];
+const WIRE_FAMILIES = ['posix', 'fish', 'fallback', 'powershell', 'cmd', 'bash'];
 
-describe('WINDOWS_SHELL_FAMILIES', () => {
+describe('TERMINAL_SHELL_FAMILIES', () => {
   it('exposes exactly the wire vocabulary', () => {
-    expect([...WINDOWS_SHELL_FAMILIES].sort()).toEqual([...WIRE_FAMILIES].sort());
+    expect([...TERMINAL_SHELL_FAMILIES].sort()).toEqual([...WIRE_FAMILIES].sort());
   });
 });
 
-describe('isWindowsShellFamily', () => {
+describe('shellCommandFamily', () => {
+  it.each([
+    ['/bin/sh', 'posix'],
+    ['/bin/bash', 'posix'],
+    ['/bin/zsh', 'posix'],
+    ['/usr/bin/dash', 'posix'],
+    ['/usr/bin/fish', 'fish'],
+    ['/opt/homebrew/bin/fish', 'fish'],
+    ['/usr/bin/nu', 'fallback'],
+    ['/usr/bin/xonsh', 'fallback'],
+    ['', 'fallback'],
+  ] as const)('classifies %s as %s', (shell, family) => {
+    expect(shellCommandFamily(shell)).toBe(family);
+  });
+});
+
+describe('isTerminalShellFamily', () => {
   it('accepts every family in the wire vocabulary', () => {
     for (const family of WIRE_FAMILIES) {
-      expect(isWindowsShellFamily(family)).toBe(true);
+      expect(isTerminalShellFamily(family)).toBe(true);
     }
   });
 
-  it('agrees with the resolver about what counts as a supported family', () => {
+  it('agrees with both resolvers about what counts as a supported family', () => {
     for (const shell of [
       'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
       'C:\\Windows\\System32\\cmd.exe',
       'C:\\Program Files\\Git\\bin\\bash.exe',
     ]) {
-      expect(isWindowsShellFamily(resolveWindowsShellFamily(shell))).toBe(true);
+      expect(isTerminalShellFamily(resolveWindowsShellFamily(shell))).toBe(true);
     }
     expect(resolveWindowsShellFamily('C:\\Windows\\System32\\wsl.exe')).toBeNull();
+    for (const shell of ['/bin/zsh', '/usr/bin/fish', '/usr/bin/nu']) {
+      expect(isTerminalShellFamily(shellCommandFamily(shell))).toBe(true);
+    }
   });
 
   it('rejects unknown strings', () => {
-    expect(isWindowsShellFamily('pwsh')).toBe(false);
-    expect(isWindowsShellFamily('zsh')).toBe(false);
-    expect(isWindowsShellFamily('')).toBe(false);
-    expect(isWindowsShellFamily('PowerShell')).toBe(false);
-    expect(isWindowsShellFamily('__proto__')).toBe(false);
+    expect(isTerminalShellFamily('pwsh')).toBe(false);
+    expect(isTerminalShellFamily('zsh')).toBe(false);
+    expect(isTerminalShellFamily('sh')).toBe(false);
+    expect(isTerminalShellFamily('')).toBe(false);
+    expect(isTerminalShellFamily('PowerShell')).toBe(false);
+    expect(isTerminalShellFamily('Fish')).toBe(false);
+    expect(isTerminalShellFamily('__proto__')).toBe(false);
   });
 
   it('rejects non-string inputs (defends the IPC boundary against arbitrary payloads)', () => {
-    expect(isWindowsShellFamily(undefined)).toBe(false);
-    expect(isWindowsShellFamily(null)).toBe(false);
-    expect(isWindowsShellFamily(0)).toBe(false);
-    expect(isWindowsShellFamily(false)).toBe(false);
-    expect(isWindowsShellFamily({})).toBe(false);
-    expect(isWindowsShellFamily(['cmd'])).toBe(false);
+    expect(isTerminalShellFamily(undefined)).toBe(false);
+    expect(isTerminalShellFamily(null)).toBe(false);
+    expect(isTerminalShellFamily(0)).toBe(false);
+    expect(isTerminalShellFamily(false)).toBe(false);
+    expect(isTerminalShellFamily({})).toBe(false);
+    expect(isTerminalShellFamily(['cmd'])).toBe(false);
   });
+});
+
+describe('quotePosixAndFishWord', () => {
+  it.each([
+    ['/Users/me/notes.md', "'/Users/me/notes.md'"],
+    ["a'b\\c", "'a'\\''b'\\\\'c'"],
+    ["'", "\\'"],
+    ['\\', '\\\\'],
+    ["''\\\\", "\\'\\'\\\\\\\\"],
+    ["x\\'(touch pwned)\\'.md", "'x'\\\\\\''(touch pwned)'\\\\\\''.md'"],
+    ['', "''"],
+  ])('quotes %j as %s', (input, quoted) => {
+    expect(quotePosixAndFishWord(input)).toBe(quoted);
+  });
+
+  it('emits only escaped quotes and backslashes and single-quoted runs free of both, which decode to the input', () => {
+    fc.assert(
+      fc.property(
+        fc.string({ minLength: 1, unit: fc.constantFrom('a', ' ', "'", '\\', '$', '!', '(') }),
+        (input) => {
+          const quoted = quotePosixAndFishWord(input);
+          expect(quoted).toMatch(/^(?:'[^'\\]+'|\\['\\])+$/);
+          expect(
+            quoted.replace(/'([^'\\]+)'|\\(['\\])/g, (_token, run, escaped) => run ?? escaped),
+          ).toBe(input);
+        },
+      ),
+    );
+  });
+});
+
+describe('quoteDroppedTerminalPath', () => {
+  it('quotes a path the same way for POSIX and fish login shells', () => {
+    const path = "/Users/me/x\\'$(touch pwned)\\'.md";
+    expect(quoteDroppedTerminalPath('posix', path)).toBe(quotePosixAndFishWord(path));
+    expect(quoteDroppedTerminalPath('fish', path)).toBe(quotePosixAndFishWord(path));
+  });
+
+  it('refuses every path for a shell that is neither POSIX nor fish', () => {
+    expect(quoteDroppedTerminalPath('fallback', '/Users/me/notes.md')).toBeNull();
+  });
+
+  it.each(WIRE_FAMILIES.filter((family) => family !== 'fallback'))(
+    'refuses an empty path or one with a control character for a %s terminal',
+    (family) => {
+      if (!isTerminalShellFamily(family)) throw new Error(`not a family: ${family}`);
+      expect(quoteDroppedTerminalPath(family, '')).toBeNull();
+      expect(quoteDroppedTerminalPath(family, '/tmp/a\nb.md')).toBeNull();
+      expect(quoteDroppedTerminalPath(family, '/tmp/a\u009bb.md')).toBeNull();
+      expect(quoteDroppedTerminalPath(family, '/tmp/ab.md')).not.toBeNull();
+    },
+  );
 });
 
 describe('composeWindowsShellLaunchArgs with a launch env', () => {
@@ -1426,36 +1764,173 @@ describe('composeWindowsShellLaunchArgs with a launch env', () => {
     expect(Buffer.from(plain[2] ?? '', 'base64').toString('utf16le')).toBe("& 'auggie' 'login'");
   });
 
-  it('cmd runs the login in a child cmd that expands the slots itself, so the tab never holds the names', () => {
+  it('cmd leaves a program lookup setting the tab already received in place for the launched program', () => {
+    const line = composeWindowsShellLaunchArgs(
+      CMD_EXE,
+      { executable: 'claude', args: ['--resume'], env: { CLAUDE_HOME: 'C:\\claude' } },
+      { receivedProgramLookup: true },
+    );
+    expect(line).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "CLAUDE_HOME=!OK_TERMINAL_LAUNCH_ENV_0!" & claude --resume" & set "OK_TERMINAL_LAUNCH_ENV_0="',
+    );
+  });
+
+  it("cmd finds the launched program on PATH only, never in the folder the tab opens in, and leaves the tab's own lookup as it received it", () => {
+    const line = composeWindowsShellLaunchArgs(CMD_EXE, {
+      executable: 'claude',
+      args: ['--settings', '.openknowledge/local/terminal/claude-settings-mcp.json'],
+    });
+    expect(line).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude --settings .openknowledge/local/terminal/claude-settings-mcp.json"',
+    );
+  });
+
+  describe('PowerShell runs a batch file with the folder the tab opens in left out of program lookup, then gives the session back the lookup it had', () => {
+    const shim = 'C:\\Users\\jo\\AppData\\Roaming\\npm\\codex.cmd';
+    const lookupAround = (call: string) =>
+      '$__ok_lookup = $env:NoDefaultCurrentDirectoryInExePath; ' +
+      "try { if ($null -eq $__ok_lookup) { $env:NoDefaultCurrentDirectoryInExePath = 'openknowledge' }; " +
+      `${call} } finally { $env:NoDefaultCurrentDirectoryInExePath = $__ok_lookup; Remove-Variable __ok_lookup -ErrorAction SilentlyContinue }`;
+    const shells = [
+      { shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' },
+      { shell: 'pwsh.exe' },
+    ];
+
+    it.each(shells)('$shell sets the switch only around a .cmd call', ({ shell }) => {
+      expect(
+        decodePowerShellLaunchScript(
+          composeWindowsShellLaunchArgs(shell, { executable: shim, args: ['chat'] }),
+        ),
+      ).toBe(lookupAround(`& '${shim}' 'chat'`));
+    });
+
+    it.each(shells)(
+      '$shell sets the switch inside the launch env wrapper of a .BAT call',
+      ({ shell }) => {
+        expect(
+          decodePowerShellLaunchScript(
+            composeWindowsShellLaunchArgs(shell, {
+              executable: 'C:\\tools\\agent.BAT',
+              args: [],
+              env: { AGENT_HOME: 'C:\\agent' },
+            }),
+          ),
+        ).toContain(`try { ${lookupAround("& 'C:\\tools\\agent.BAT'")} } finally { `);
+      },
+    );
+
+    it.each(shells)('$shell leaves a lookup it received alone', ({ shell }) => {
+      expect(
+        decodePowerShellLaunchScript(
+          composeWindowsShellLaunchArgs(
+            shell,
+            { executable: shim, args: ['chat'] },
+            { receivedProgramLookup: true },
+          ),
+        ),
+      ).toBe(`& '${shim}' 'chat'`);
+    });
+
+    it.each(shells)('$shell runs an .exe without the switch', ({ shell }) => {
+      expect(
+        decodePowerShellLaunchScript(
+          composeWindowsShellLaunchArgs(shell, { executable: 'codex.exe', args: [] }),
+        ),
+      ).toBe("& 'codex.exe'");
+    });
+
+    it('a real PowerShell sets the switch only for the call when the session had none, and keeps one the session had, in full and constrained language mode', (context) => {
+      const launchScript = decodePowerShellLaunchScript(
+        composeWindowsShellLaunchArgs('powershell.exe', {
+          executable: 'codex.cmd',
+          args: ['chat'],
+        }),
+      );
+      const twoLaunches = (mode: string) => [
+        "function Format-Lookup { if ($null -eq $env:NoDefaultCurrentDirectoryInExePath) { '<absent>' } else { $env:NoDefaultCurrentDirectoryInExePath } }",
+        'function codex.cmd { "during=$(Format-Lookup)" }',
+        `'${mode}, none set'`,
+        launchScript,
+        '"after=$(Format-Lookup) leftover=$(Test-Path -LiteralPath variable:__ok_lookup)"',
+        "$env:NoDefaultCurrentDirectoryInExePath = 'set-by-profile'",
+        `'${mode}, set by a profile'`,
+        launchScript,
+        '"after=$(Format-Lookup) leftover=$(Test-Path -LiteralPath variable:__ok_lookup)"',
+        '$env:NoDefaultCurrentDirectoryInExePath = $null',
+      ];
+      const output = runInRealPowerShell(
+        [
+          "$ErrorActionPreference = 'Stop'",
+          ...twoLaunches('full'),
+          "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'",
+          "try { [Environment]::GetEnvironmentVariable('PATH') | Out-Null; 'environment-call=allowed' } catch { 'environment-call=refused' }",
+          ...twoLaunches('constrained'),
+        ].join('\n'),
+      );
+      if (output === null) return context.skip(`${POWERSHELL} is not on PATH`);
+
+      const expectedFor = (mode: string) => [
+        `${mode}, none set`,
+        'during=openknowledge',
+        'after=<absent> leftover=False',
+        `${mode}, set by a profile`,
+        'during=set-by-profile',
+        'after=set-by-profile leftover=False',
+      ];
+      expect(output).toEqual([
+        ...expectedFor('full'),
+        'environment-call=refused',
+        ...expectedFor('constrained'),
+      ]);
+    });
+  });
+
+  it('cmd runs a structured launch through a Command Prompt whose path has a space', () => {
+    const spacedCmd = 'D:\\Command Shell\\cmd.exe';
+    expect(composeWindowsShellLaunchArgs(spacedCmd, { executable: 'claude', args: [] })).toBe(
+      '/K ""D:\\Command Shell\\cmd.exe" /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude""',
+    );
     expect(
-      composeWindowsShellLaunchArgs('cmd.exe', {
+      composeWindowsShellLaunchArgs(spacedCmd, {
         executable: 'auggie',
         args: ['login'],
         env: { AUGGIE_LOGIN_FLOW: 'terminal' },
       }),
     ).toBe(
-      '/K cmd /d /v:on /c "set "AUGGIE_LOGIN_FLOW=!OK_TERMINAL_LAUNCH_ENV_0!" & auggie login" & set "OK_TERMINAL_LAUNCH_ENV_0="',
+      '/K ""D:\\Command Shell\\cmd.exe" /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & set "AUGGIE_LOGIN_FLOW=!OK_TERMINAL_LAUNCH_ENV_0!" & auggie login" & set "OK_TERMINAL_LAUNCH_ENV_0=""',
+    );
+  });
+
+  it('cmd runs the login in a child cmd that expands the slots itself, so the tab never holds the names', () => {
+    expect(
+      composeWindowsShellLaunchArgs(CMD_EXE, {
+        executable: 'auggie',
+        args: ['login'],
+        env: { AUGGIE_LOGIN_FLOW: 'terminal' },
+      }),
+    ).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & set "AUGGIE_LOGIN_FLOW=!OK_TERMINAL_LAUNCH_ENV_0!" & auggie login" & set "OK_TERMINAL_LAUNCH_ENV_0="',
     );
     expect(
-      composeWindowsShellLaunchArgs('cmd.exe', {
+      composeWindowsShellLaunchArgs(CMD_EXE, {
         executable: 'auggie',
         args: ['login'],
         env: { AUGGIE_HOME: 'C:\\auggie', AUGGIE_LOGIN_FLOW: 'terminal' },
       }),
     ).toBe(
-      '/K cmd /d /v:on /c "set "AUGGIE_HOME=!OK_TERMINAL_LAUNCH_ENV_0!" & set "AUGGIE_LOGIN_FLOW=!OK_TERMINAL_LAUNCH_ENV_1!" & auggie login" & set "OK_TERMINAL_LAUNCH_ENV_0=" & set "OK_TERMINAL_LAUNCH_ENV_1="',
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & set "AUGGIE_HOME=!OK_TERMINAL_LAUNCH_ENV_0!" & set "AUGGIE_LOGIN_FLOW=!OK_TERMINAL_LAUNCH_ENV_1!" & auggie login" & set "OK_TERMINAL_LAUNCH_ENV_0=" & set "OK_TERMINAL_LAUNCH_ENV_1="',
+    );
+    expect(composeWindowsShellLaunchArgs(CMD_EXE, { executable: 'auggie', args: ['login'] })).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & auggie login"',
     );
     expect(
-      composeWindowsShellLaunchArgs('cmd.exe', { executable: 'auggie', args: ['login'] }),
-    ).toBe('/K auggie login');
-    expect(
-      composeWindowsShellLaunchArgs('cmd.exe', {
+      composeWindowsShellLaunchArgs(CMD_EXE, {
         executable: 'auggie',
         args: ['login'],
         env: { AUGGIE_HOME: 'C:\\Users\\me space\\.auggie', AUGGIE_LOGIN_FLOW: 'terminal=yes' },
       }),
     ).toBe(
-      '/K cmd /d /v:on /c "set "AUGGIE_HOME=!OK_TERMINAL_LAUNCH_ENV_0!" & set "AUGGIE_LOGIN_FLOW=!OK_TERMINAL_LAUNCH_ENV_1!" & auggie login" & set "OK_TERMINAL_LAUNCH_ENV_0=" & set "OK_TERMINAL_LAUNCH_ENV_1="',
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & set "AUGGIE_HOME=!OK_TERMINAL_LAUNCH_ENV_0!" & set "AUGGIE_LOGIN_FLOW=!OK_TERMINAL_LAUNCH_ENV_1!" & auggie login" & set "OK_TERMINAL_LAUNCH_ENV_0=" & set "OK_TERMINAL_LAUNCH_ENV_1="',
     );
     for (const value of [
       'say "hi"',
@@ -1518,4 +1993,121 @@ describe('composeWindowsShellLaunchArgs with a launch env', () => {
       ).toThrow(WindowsShellLaunchError);
     }
   });
+});
+
+function composeForCommandPrompt(
+  launch: Parameters<typeof composeWindowsShellLaunchArgs>[1],
+): { readonly commandLine: string | string[] } | { readonly refused: string } {
+  try {
+    return {
+      commandLine: composeWindowsShellLaunchArgs('C:\\Windows\\System32\\cmd.exe', launch),
+    };
+  } catch (error) {
+    if (error instanceof WindowsShellLaunchError) return { refused: error.reason };
+    throw error;
+  }
+}
+
+describe('Command Prompt launch quoting', () => {
+  it('runs a sign-in whose program path has a space by quoting it inside the child cmd that limits program lookup', () => {
+    expect(
+      composeForCommandPrompt({
+        executable:
+          'C:\\Users\\Jo Smith\\.openknowledge\\acp-agents\\opencode\\2.3.2\\opencode.exe',
+        args: ['acp', '--login'],
+      }),
+    ).toEqual({
+      commandLine:
+        '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c ^"set ^"NoDefaultCurrentDirectoryInExePath=openknowledge^" ^& ^"C:\\Users\\Jo Smith\\.openknowledge\\acp-agents\\opencode\\2.3.2\\opencode.exe^" acp --login^"',
+    });
+  });
+
+  it('runs a uvx sign-in whose version ceiling holds < inside the child cmd that sets the launch env', () => {
+    expect(
+      composeForCommandPrompt({
+        executable: 'C:\\Users\\jo\\.openknowledge\\runtime\\uv\\uvx.exe',
+        args: [
+          '--from',
+          'fast-agent-acp<=0.10.1',
+          '--isolated',
+          '--upgrade-package',
+          'fast-agent-acp',
+          'fast-agent-acp',
+        ],
+        env: { UV_CACHE_DIR: 'C:\\Users\\jo\\.openknowledge\\runtime\\uv\\cache' },
+      }),
+    ).toEqual({
+      commandLine:
+        '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c ^"set ^"NoDefaultCurrentDirectoryInExePath=openknowledge^" ^& set ^"UV_CACHE_DIR=!OK_TERMINAL_LAUNCH_ENV_0!^" ^& C:\\Users\\jo\\.openknowledge\\runtime\\uv\\uvx.exe --from ^"fast-agent-acp^<=0.10.1^" --isolated --upgrade-package fast-agent-acp fast-agent-acp^" & set "OK_TERMINAL_LAUNCH_ENV_0="',
+    });
+  });
+
+  it.each([
+    ['a space', 'a b', 'a b'],
+    ['a tab', 'a\tb', 'a\tb'],
+    ['an ampersand', 'a&b', 'a^&b'],
+    ['a pipe', 'a|b', 'a^|b'],
+    ['a less-than sign', 'a<b', 'a^<b'],
+    ['a greater-than sign', 'a>b', 'a^>b'],
+    ['parentheses', '(a)', '^(a^)'],
+    ['a caret', 'a^b', 'a^^b'],
+    ['nothing at all', '', ''],
+  ])(
+    'passes an argument holding %s to the program quoted, instead of refusing it',
+    (_label, arg, escapedArg) => {
+      expect(composeForCommandPrompt({ executable: 'agent', args: ['login', arg] })).toEqual({
+        commandLine: `/K C:\\Windows\\System32\\cmd.exe /d /v:on /c ^"set ^"NoDefaultCurrentDirectoryInExePath=openknowledge^" ^& agent login ^"${escapedArg}^"^"`,
+      });
+    },
+  );
+
+  it.each([
+    ['a pipe', 'a|b', 'a^|b'],
+    ['a greater-than sign', 'a>b', 'a^>b'],
+    ['parentheses', '(a)', '^(a^)'],
+    ['a caret', 'a^b', 'a^^b'],
+  ])(
+    'passes an argument holding %s to a program with a launch env, caret-escaped so the outer cmd hands it on intact',
+    (_label, arg, escapedArg) => {
+      expect(
+        composeForCommandPrompt({
+          executable: 'agent',
+          args: ['login', arg],
+          env: { AGENT_HOME: 'C:\\agent' },
+        }),
+      ).toEqual({
+        commandLine: `/K C:\\Windows\\System32\\cmd.exe /d /v:on /c ^"set ^"NoDefaultCurrentDirectoryInExePath=openknowledge^" ^& set ^"AGENT_HOME=!OK_TERMINAL_LAUNCH_ENV_0!^" ^& agent login ^"${escapedArg}^"^" & set "OK_TERMINAL_LAUNCH_ENV_0="`,
+      });
+    },
+  );
+
+  it('doubles the backslashes that end a quoted argument, so the program receives them and the closing quote', () => {
+    expect(
+      composeForCommandPrompt({ executable: 'agent', args: ['--home', 'C:\\Users\\Jo Smith\\'] }),
+    ).toEqual({
+      commandLine:
+        '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c ^"set ^"NoDefaultCurrentDirectoryInExePath=openknowledge^" ^& agent --home ^"C:\\Users\\Jo Smith\\\\^"^"',
+    });
+  });
+
+  it('still refuses a batch-file program whose argument needs quotes, since the batch file parses it again', () => {
+    expect(composeForCommandPrompt({ executable: 'agent.cmd', args: ['login', 'a b'] })).toEqual({
+      refused: 'unsafe-argument',
+    });
+  });
+
+  it.each([
+    ['a double quote', 'say "hi"'],
+    ['a percent sign', '%TEMP%'],
+    ['an exclamation mark', 'wow!'],
+    ['a line feed', 'two\nlines'],
+    ['a carriage return', 'cr\rhere'],
+  ])(
+    'still refuses an argument holding %s, which cmd cannot pass through quoting',
+    (_label, arg) => {
+      expect(composeForCommandPrompt({ executable: 'agent', args: ['login', arg] })).toEqual({
+        refused: 'unsafe-argument',
+      });
+    },
+  );
 });

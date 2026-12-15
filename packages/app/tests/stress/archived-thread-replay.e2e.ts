@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ThreadServerFrame } from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { expect, stubAgentCatalog, test, threadRosterDelivered } from './_helpers';
+import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
+import type { ThreadServerFrame } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import {
+  expect,
+  NAMED_THREAD_SOCKET_URL,
+  stubAgentCatalog,
+  test,
+  threadRosterDelivered,
+} from './_helpers';
 
 test('history replays a conversation archived from another connection without reloading', async ({
   page,
@@ -14,7 +21,7 @@ test('history replays a conversation archived from another connection without re
   const agentId = `history-agent-${uid}`;
   const message = `Message preserved through archive ${uid}`;
   await api.seedDocs([{ name: docName, markdown: '# History replay\n' }]);
-  const localDir = join(workerServer.contentDir, '.ok', 'local');
+  const localDir = join(workerServer.contentDir, OPENKNOWLEDGE_DIR, LOCAL_DIR);
   mkdirSync(localDir, { recursive: true });
   const agentPath = join(localDir, 'history-replay-agent.mjs');
   writeFileSync(
@@ -61,16 +68,16 @@ process.stdin.on('data', (chunk) => {
   const sent: unknown[] = [];
   let threadConnections = 0;
   page.on('websocket', (socket) => {
-    if (!socket.url().endsWith('/collab/thread')) return;
+    if (!NAMED_THREAD_SOCKET_URL.test(socket.url())) return;
     threadConnections += 1;
     socket.on('framereceived', ({ payload }) => {
       frames.push(JSON.parse(String(payload)) as ThreadServerFrame);
     });
     socket.on('framesent', ({ payload }) => sent.push(JSON.parse(String(payload))));
   });
-  await stubAgentCatalog(page);
+  await stubAgentCatalog(page, [{ id: agentId, name: 'History Replay Agent' }]);
   const roster = threadRosterDelivered(page);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await roster;
   await page.getByTestId('header-pane-button-agents').click();
   const panel = page.locator('[data-agents-panel-mount]');

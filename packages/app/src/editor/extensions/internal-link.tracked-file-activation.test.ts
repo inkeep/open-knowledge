@@ -1,7 +1,9 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { documentIndexOf } from '../document-index';
 import { getInteractionLayer } from '../interaction-layer-host';
 import {
   __resetPageListCacheForTests,
@@ -29,10 +31,18 @@ const liveEditors = new Set<Editor>();
 
 const PAGES = new Set(['NonMd', 'docs/guide']);
 
+function listedAt(paths: Record<string, string>) {
+  return documentIndexOf(
+    new Map(Object.entries(paths).map(([docName, path]) => [docName, storedDocumentPath(path)])),
+    true,
+  );
+}
+
 beforeEach(() => {
   __resetPageListCacheForTests();
   setPageListCache({
     pages: PAGES,
+    documentIndex: listedAt({ NonMd: 'NonMd.md', 'docs/guide': 'docs/guide.md' }),
     folderPaths: new Set(['docs', 'media']),
     assetPaths: new Set(['media/photo.png']),
     filePaths: new Set(['docs/Makefile', 'docs/script.py']),
@@ -120,6 +130,6 @@ describe('WYSIWYG markdown link to a tracked file with no page behind it', () =>
     const { activate, currentHash } = mountLink('docs/guide');
 
     expect(activate(false)).toBe(true);
-    expect(currentHash()).toBe('#/docs/guide');
+    expect(currentHash()).toBe('#/docs/guide.md');
   });
 });

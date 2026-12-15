@@ -22,21 +22,14 @@ function buildWysiwygEditorProps(): WysiwygEditorProps {
 }
 
 describe('WYSIWYG STOP rule — ProseMirror clipboard hooks', () => {
-  test('wires the ProseMirror clipboard serializer hooks', () => {
+  test('wires the clipboard’s ProseMirror hooks into the editor unchanged', () => {
     const props = buildWysiwygEditorProps();
 
-    expect(typeof props.clipboardTextSerializer).toBe('function');
-    expect(props.clipboardSerializer).toBe(fakeClipboard.html.serializer);
-    expect(props.handleDrop).toBe(fakeClipboard.drop);
-  });
-
-  test('wires copy/cut ONLY to the comment-carriage intercept; dragstart stays PM-native', () => {
-    const props = buildWysiwygEditorProps();
-    const handleDOMEvents = props.handleDOMEvents ?? {};
-
-    expect(typeof handleDOMEvents.copy).toBe('function');
-    expect(typeof handleDOMEvents.cut).toBe('function');
-    expect(handleDOMEvents).not.toHaveProperty('dragstart');
-    expect(handleDOMEvents).not.toHaveProperty('paste');
+    expect(props.clipboardTextSerializer).toBe(fakeClipboard.editorProps.clipboardTextSerializer);
+    expect(props.clipboardSerializer).toBe(fakeClipboard.editorProps.clipboardSerializer);
+    expect(props.handlePaste).toBe(fakeClipboard.editorProps.handlePaste);
+    expect(props.handleDrop).toBe(fakeClipboard.editorProps.handleDrop);
+    expect(props.handleDOMEvents?.copy).toBe(fakeClipboard.editorProps.handleDOMEvents?.copy);
+    expect(props.handleDOMEvents?.cut).toBe(fakeClipboard.editorProps.handleDOMEvents?.cut);
   });
 });

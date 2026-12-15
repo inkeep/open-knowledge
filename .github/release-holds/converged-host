@@ -1,0 +1,2 @@
+Holds stable publication of every release that boots local projects only on the converged host.
+See RELEASES.md, "Release hold". The release PR that lifts the hold deletes this file and .github/scripts/release-hold-sentinel.test.mjs together.

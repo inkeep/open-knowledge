@@ -1,4 +1,9 @@
-import { AGENT_REGISTRY, type HostSnapshot, TERMINAL_CLI_IDS } from '@inkeep/open-knowledge-core';
+import {
+  AGENT_REGISTRY,
+  type HostSnapshot,
+  startupInjectionFor,
+  TERMINAL_CLI_IDS,
+} from '@inkeep/openknowledge-core';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -12,11 +17,7 @@ import type {
   OkPtyExit,
   OkPtyNotice,
 } from '@/lib/desktop-bridge-types';
-import {
-  __resetPaneVisibilityStoreForTests,
-  type PaneVisibilityRequest,
-  paneVisibilityStore,
-} from '@/lib/pane-visibility-store';
+import { __resetPaneVisibilityStoreForTests } from '@/lib/pane-visibility-store';
 import { terminalAgentSnapshot } from './terminal-agent-connections.test-helper';
 import {
   applyModelledScroll,
@@ -31,12 +32,7 @@ class MockFitAddon {
   }
 }
 class MockWebglAddon {}
-let lastWebLinksHandler: ((event: MouseEvent, uri: string) => void) | null = null;
-class MockWebLinksAddon {
-  constructor(handler?: (event: MouseEvent, uri: string) => void) {
-    lastWebLinksHandler = handler ?? null;
-  }
-}
+class MockWebLinksAddon {}
 class MockUnicode11Addon {}
 
 class MockTerminal {
@@ -120,6 +116,10 @@ class MockTerminal {
   keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
   wheelHandler: ((e: WheelEvent) => boolean) | null = null;
   options: Record<string, unknown>;
+  resize = vi.fn((cols: number, rows: number) => {
+    this.cols = cols;
+    this.rows = rows;
+  });
   open = vi.fn((container: HTMLElement) => {
     const screen = document.createElement('div');
     screen.className = 'xterm-screen';
@@ -245,6 +245,8 @@ function makeBridge(
   adopt: (id: string, opts?: { start?: boolean }) => Promise<OkPtyAdoptResult> = async () => ({
     ok: true,
     replay: '',
+    cols: 80,
+    rows: 24,
   }),
   platform: OkDesktopBridge['platform'] = 'darwin',
 ) {
@@ -266,7 +268,7 @@ function makeBridge(
       ({ ok: true, outcome: 'revealed' }) as { ok: true; outcome: 'revealed' },
   );
   const checkTargetExists = vi.fn(
-    async (_req: { projectPath: string; kind: 'doc' | 'folder'; path: string }) =>
+    async (_req: { projectPath?: string; kind: 'doc' | 'folder'; path: string }) =>
       'exists' as const,
   );
   const adoptMock = vi.fn(adopt);
@@ -433,7 +435,7 @@ describe('TerminalPanel', () => {
     const h = makeBridge({ ok: true, ptyId: 'pty-1' });
     h.terminal.adopt.mockImplementationOnce(async () => {
       h.pushData({ ptyId: 'pty-1', data: 'prompt$ ' });
-      return { ok: true, replay: '' };
+      return { ok: true, replay: '', cols: 80, rows: 24 };
     });
     render(<TerminalPanel bridge={h.bridge} />);
     await waitFor(() => expect(h.terminal.start).toHaveBeenCalledWith('pty-1'));
@@ -447,7 +449,7 @@ describe('TerminalPanel', () => {
     h.terminal.adopt.mockImplementationOnce(async () => {
       h.pushData({ ptyId: 'pty-1', data: 'goodbye\r\n' });
       h.pushExit({ ptyId: 'pty-1', exitCode: 7, signal: null });
-      return { ok: true, replay: '' };
+      return { ok: true, replay: '', cols: 80, rows: 24 };
     });
     render(<TerminalPanel bridge={h.bridge} />);
     await waitFor(() =>
@@ -474,7 +476,7 @@ describe('TerminalPanel', () => {
 
   test('rehydrating a survivor adopts it for replay and never asks for a fresh start', async () => {
     const h = makeBridge({ ok: true, ptyId: 'unused' });
-    h.terminal.adopt.mockResolvedValueOnce({ ok: true, replay: 'restored$ ' });
+    h.terminal.adopt.mockResolvedValueOnce({ ok: true, replay: 'restored$ ', cols: 80, rows: 24 });
     render(<TerminalPanel bridge={h.bridge} adoptPtyId="surv-1" />);
     await waitFor(() => expect(h.terminal.adopt).toHaveBeenCalledWith('surv-1'));
     await waitFor(() => expect(screen.queryByTestId('terminal-starting-notice')).toBeNull());
@@ -489,7 +491,7 @@ describe('TerminalPanel', () => {
     h.terminal.adopt.mockImplementationOnce(
       async () =>
         await new Promise<OkPtyAdoptResult>((resolve) => {
-          releaseStart = () => resolve({ ok: true, replay: '' });
+          releaseStart = () => resolve({ ok: true, replay: '', cols: 80, rows: 24 });
         }),
     );
     render(<TerminalPanel bridge={h.bridge} />);
@@ -514,16 +516,6 @@ describe('TerminalPanel', () => {
     expect(document.querySelector('[data-terminal-status="running"]')?.ariaBusy).toBe('false');
   });
 
-  test('surfaces a withdrawn terminal consent at start time as a refusal, not a crash', async () => {
-    const h = makeBridge({ ok: true, ptyId: 'pty-1' });
-    h.terminal.adopt.mockResolvedValueOnce({ ok: false, reason: 'not-consented' });
-    render(<TerminalPanel bridge={h.bridge} />);
-    await waitFor(() =>
-      expect(screen.getByText(/Terminal access isn't enabled for this project\./)).toBeTruthy(),
-    );
-    expect(screen.queryByRole('button', { name: 'Restart terminal' })).toBeNull();
-  });
-
   test('reload rehydration: adopts a surviving session instead of spawning a fresh one', async () => {
     const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-fresh' });
     render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
@@ -539,6 +531,8 @@ describe('TerminalPanel', () => {
     const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-fresh' }, WIRED, async () => ({
       ok: true,
       replay: 'REPLAYED-SCREEN-BYTES',
+      cols: 80,
+      rows: 24,
     }));
     render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
 
@@ -554,6 +548,8 @@ describe('TerminalPanel', () => {
     const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-fresh' }, WIRED, async () => ({
       ok: true,
       replay: '\x1b[c',
+      cols: 80,
+      rows: 24,
     }));
     render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
 
@@ -578,7 +574,7 @@ describe('TerminalPanel', () => {
     const { bridge, terminal, pushNotice } = makeBridge(
       { ok: true, ptyId: 'pty-fresh' },
       WIRED,
-      async () => ({ ok: true, replay: 'REPLAYED-SCREEN-BYTES' }),
+      async () => ({ ok: true, replay: 'REPLAYED-SCREEN-BYTES', cols: 80, rows: 24 }),
       'win32',
     );
     render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
@@ -654,7 +650,7 @@ describe('TerminalPanel', () => {
     const { bridge, terminal, pushExit } = makeBridge(
       { ok: true, ptyId: 'pty-fresh' },
       WIRED,
-      async () => ({ ok: true, replay: 'REPLAYED-SCREEN-BYTES' }),
+      async () => ({ ok: true, replay: 'REPLAYED-SCREEN-BYTES', cols: 80, rows: 24 }),
     );
     render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
 
@@ -665,25 +661,6 @@ describe('TerminalPanel', () => {
     expect(document.querySelector('[data-terminal-status="exited"]')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Restart terminal' })).toBeTruthy();
     expect(lastTerm?.focus).not.toHaveBeenCalled();
-  });
-
-  test('reload rehydration: restores a standing unsupported-shell capability notice', async () => {
-    const { bridge, terminal } = makeBridge(
-      { ok: true, ptyId: 'pty-fresh' },
-      WIRED,
-      async () => ({
-        ok: true,
-        replay: '',
-        shellNoticeReason: 'unsupported-family',
-      }),
-      'win32',
-    );
-    render(<TerminalPanel bridge={bridge} adoptPtyId="pty-survivor" />);
-
-    await waitFor(() => expect(terminal.adopt).toHaveBeenCalledWith('pty-survivor'));
-    expect(screen.getByTestId('terminal-shell-notice-banner').textContent).toMatch(
-      /\.ok\/local\/config\.yml.*PowerShell.*cmd\.exe.*Git Bash.*plain terminal only.*agent and command launches do not run/i,
-    );
   });
 
   test('reload rehydration: a refused adopt (session died in the gap) falls through to a fresh create', async () => {
@@ -828,9 +805,10 @@ describe('TerminalPanel', () => {
   });
 
   test('dropping files inserts their shell-escaped paths at the prompt (PRD-7238)', async () => {
-    const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-1' });
+    const { bridge, terminal, pushNotice } = makeBridge({ ok: true, ptyId: 'pty-1' });
     render(<TerminalPanel bridge={bridge} />);
     await waitFor(() => expect(lastTerm?.onDataCb).toBeTruthy());
+    act(() => pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'posix' }));
 
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
@@ -911,27 +889,6 @@ describe('TerminalPanel', () => {
     expect(screen.queryByTestId('terminal-path-drop-notice-banner')).toBeNull();
   });
 
-  test('a Git Bash terminal POSIX-quotes dropped Windows paths', async () => {
-    const { bridge, terminal, pushNotice } = makeBridge(
-      { ok: true, ptyId: 'pty-1' },
-      WIRED,
-      undefined,
-      'win32',
-    );
-    (bridge as unknown as { getPathForFile: (file: File) => string }).getPathForFile = (file) =>
-      `C:\\Users\\O'Brien\\${file.name}`;
-    render(<TerminalPanel bridge={bridge} />);
-    await waitFor(() => expect(lastTerm?.onDataCb).toBeTruthy());
-    act(() => pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'bash' }));
-
-    const container = document.querySelector('[data-terminal-status]');
-    if (container === null) throw new Error('terminal container not found');
-    const file = new File(['x'], 'shot.png', { type: 'image/png' });
-    fireEvent.drop(container, { dataTransfer: { types: ['Files'], files: [file] } });
-
-    expect(terminal.input).toHaveBeenCalledWith('pty-1', "'C:\\Users\\O'\\''Brien\\shot.png' ");
-  });
-
   test('a shell family learned before the start reply survives the start reply', async () => {
     const { bridge, terminal, pushNotice } = makeBridge(
       { ok: true, ptyId: 'pty-1' },
@@ -943,7 +900,7 @@ describe('TerminalPanel', () => {
     terminal.adopt.mockImplementationOnce(
       async () =>
         await new Promise<OkPtyAdoptResult>((resolve) => {
-          releaseStart = () => resolve({ ok: true, replay: '' });
+          releaseStart = () => resolve({ ok: true, replay: '', cols: 80, rows: 24 });
         }),
     );
     (bridge as unknown as { getPathForFile: (file: File) => string }).getPathForFile = () =>
@@ -1013,12 +970,13 @@ describe('TerminalPanel', () => {
   });
 
   test('a mixed drop writes only the files that resolve to a disk path', async () => {
-    const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-1' });
+    const { bridge, terminal, pushNotice } = makeBridge({ ok: true, ptyId: 'pty-1' });
     (bridge as unknown as { getPathForFile: (f: File) => string | null }).getPathForFile = (
       file,
     ) => (file.name === 'ghost.png' ? null : `/dropped/${file.name}`);
     render(<TerminalPanel bridge={bridge} />);
     await waitFor(() => expect(lastTerm?.onDataCb).toBeTruthy());
+    act(() => pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'posix' }));
 
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
@@ -1034,9 +992,10 @@ describe('TerminalPanel', () => {
   });
 
   test('a dropped path containing a control char is filtered (no PTY command injection)', async () => {
-    const { bridge, terminal } = makeBridge({ ok: true, ptyId: 'pty-1' });
+    const { bridge, terminal, pushNotice } = makeBridge({ ok: true, ptyId: 'pty-1' });
     render(<TerminalPanel bridge={bridge} />);
     await waitFor(() => expect(lastTerm?.onDataCb).toBeTruthy());
+    act(() => pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'posix' }));
 
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
@@ -1083,7 +1042,7 @@ describe('TerminalPanel', () => {
     const DROP_TERMINALS: ReadonlyArray<{
       readonly label: string;
       readonly platform: OkDesktopBridge['platform'];
-      readonly shellFamily: 'powershell' | 'cmd' | 'bash' | null;
+      readonly shellFamily: 'posix' | 'powershell' | 'cmd';
       readonly root: string;
       readonly quote: string;
       readonly otherRefusedCharacters: string;
@@ -1091,7 +1050,7 @@ describe('TerminalPanel', () => {
       {
         label: 'macOS',
         platform: 'darwin',
-        shellFamily: null,
+        shellFamily: 'posix',
         root: '/dropped/',
         quote: "'",
         otherRefusedCharacters: '',
@@ -1099,7 +1058,7 @@ describe('TerminalPanel', () => {
       {
         label: 'Linux',
         platform: 'linux',
-        shellFamily: null,
+        shellFamily: 'posix',
         root: '/dropped/',
         quote: "'",
         otherRefusedCharacters: '',
@@ -1119,14 +1078,6 @@ describe('TerminalPanel', () => {
         root: 'C:\\Users\\me\\',
         quote: '"',
         otherRefusedCharacters: '!"%',
-      },
-      {
-        label: 'Windows Git Bash',
-        platform: 'win32',
-        shellFamily: 'bash',
-        root: 'C:\\Users\\me\\',
-        quote: "'",
-        otherRefusedCharacters: '',
       },
     ];
     type DropTerminal = (typeof DROP_TERMINALS)[number];
@@ -1152,9 +1103,7 @@ describe('TerminalPanel', () => {
         expect(document.querySelector('[data-terminal-status="running"]')).not.toBeNull(),
       );
       const { shellFamily } = target;
-      if (shellFamily !== null) {
-        act(() => pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily }));
-      }
+      act(() => pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily }));
       const container = document.querySelector('[data-terminal-status]');
       if (container === null) throw new Error('terminal container not found');
       return (names) => {
@@ -2004,70 +1953,30 @@ describe('TerminalPanel', () => {
     expect(lastTerm?.write.mock.calls[0]?.[0]).toBe('mine');
   });
 
-  test('shows a translated pane notice when an invalid shell override is skipped', async () => {
-    const { bridge, terminal, pushNotice } = makeBridge(
-      { ok: true, ptyId: 'pty-1' },
-      WIRED,
-      undefined,
-      'win32',
-    );
-    render(<TerminalPanel bridge={bridge} />);
-    await waitFor(() => expect(terminal.onNotice).toHaveBeenCalledTimes(1));
-
-    act(() =>
-      pushNotice({ ptyId: 'pty-1', notice: 'invalid-shell-override', reason: 'not-found' }),
-    );
-
-    const banner = screen.getByTestId('terminal-shell-notice-banner');
-    expect(banner.textContent).toMatch(/terminal\.shell executable.*was not found/i);
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByTestId('terminal-shell-notice-banner')).toBeNull();
-  });
-
-  test('explains the capability boundary for an unsupported Windows shell override', async () => {
-    const { bridge, terminal, pushNotice } = makeBridge(
-      { ok: true, ptyId: 'pty-1' },
-      WIRED,
-      undefined,
-      'win32',
-    );
-    render(<TerminalPanel bridge={bridge} />);
-    await waitFor(() => expect(terminal.onNotice).toHaveBeenCalledTimes(1));
-
-    act(() =>
-      pushNotice({
-        ptyId: 'pty-1',
-        notice: 'invalid-shell-override',
-        reason: 'unsupported-family',
-      }),
-    );
-
-    expect(screen.getByTestId('terminal-shell-notice-banner').textContent).toMatch(
-      /\.ok\/local\/config\.yml.*PowerShell.*cmd\.exe.*Git Bash.*plain terminal only.*agent and command launches do not run/i,
-    );
-  });
-
   test('does not lose a shell notice delivered before create resolves', async () => {
     const h = makeBridge({ ok: true, ptyId: 'pty-1' }, WIRED, undefined, 'win32');
     h.terminal.create.mockImplementationOnce(async () => {
       h.pushNotice({
         ptyId: 'pty-1',
-        notice: 'invalid-shell-override',
-        reason: 'not-found',
+        notice: 'support-file-degraded',
+        reason: 'write-failed',
       });
       return { ok: true as const, ptyId: 'pty-1' };
     });
 
     render(<TerminalPanel bridge={h.bridge} />);
 
-    expect((await screen.findByTestId('terminal-shell-notice-banner')).textContent).toMatch(
-      /terminal\.shell executable.*was not found/i,
+    expect((await screen.findByTestId('terminal-support-file-notice-banner')).textContent).toMatch(
+      /folder is writable/i,
     );
   });
 
   test.each([
     ['containment-refused', /not safely contained.*not a link.*approve OpenKnowledge/i],
-    ['write-failed', /\.ok\/local\/terminal.*folder is writable.*approve OpenKnowledge/i],
+    [
+      'write-failed',
+      /\.openknowledge\/local\/terminal.*folder is writable.*approve OpenKnowledge/i,
+    ],
   ] as const)('shows the support-file degradation notice for %s', async (reason, copy) => {
     const { bridge, terminal, pushNotice } = makeBridge(
       { ok: true, ptyId: 'pty-1' },
@@ -2091,18 +2000,28 @@ describe('TerminalPanel', () => {
       undefined,
       'win32',
     );
+    (bridge as unknown as { getPathForFile: (file: File) => string }).getPathForFile = () =>
+      'C:\\Users\\%USERNAME%\\unsafe.png';
     render(<TerminalPanel bridge={bridge} />);
     await waitFor(() => expect(terminal.onNotice).toHaveBeenCalledTimes(1));
 
     act(() => {
-      pushNotice({ ptyId: 'pty-1', notice: 'invalid-shell-override', reason: 'not-found' });
+      pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'cmd' });
       pushNotice({ ptyId: 'pty-1', notice: 'support-file-degraded', reason: 'write-failed' });
     });
+    const container = document.querySelector('[data-terminal-status]');
+    if (container === null) throw new Error('terminal container not found');
+    fireEvent.drop(container, {
+      dataTransfer: {
+        types: ['Files'],
+        files: [new File(['x'], 'unsafe.png', { type: 'image/png' })],
+      },
+    });
 
-    expect(screen.getByTestId('terminal-support-file-notice-banner')).toBeTruthy();
-    expect(screen.queryByTestId('terminal-shell-notice-banner')).toBeNull();
+    expect(screen.getByTestId('terminal-path-drop-notice-banner')).toBeTruthy();
+    expect(screen.queryByTestId('terminal-support-file-notice-banner')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.getByTestId('terminal-shell-notice-banner')).toBeTruthy();
+    expect(screen.getByTestId('terminal-support-file-notice-banner')).toBeTruthy();
   });
 
   test('a new launch clears shell and dropped-path notices from the previous session', async () => {
@@ -2121,7 +2040,7 @@ describe('TerminalPanel', () => {
 
     act(() => {
       pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'cmd' });
-      pushNotice({ ptyId: 'pty-1', notice: 'invalid-shell-override', reason: 'not-found' });
+      pushNotice({ ptyId: 'pty-1', notice: 'support-file-degraded', reason: 'write-failed' });
     });
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
@@ -2134,12 +2053,16 @@ describe('TerminalPanel', () => {
 
     rerender(<TerminalPanel bridge={bridge} launch={{ prompt: null, cli: 'claude', nonce: 2 }} />);
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(2));
-    expect(screen.queryByTestId('terminal-shell-notice-banner')).toBeNull();
+    expect(screen.queryByTestId('terminal-support-file-notice-banner')).toBeNull();
     expect(screen.queryByTestId('terminal-path-drop-notice-banner')).toBeNull();
   });
 
   test('shows operational notices before the routine manual-submit notice', async () => {
-    const { bridge, terminal, pushNotice } = makeBridge(
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { bridge, terminal, pushData, pushNotice } = makeBridge(
       { ok: true, ptyId: 'pty-1' },
       WIRED,
       undefined,
@@ -2159,8 +2082,8 @@ describe('TerminalPanel', () => {
 
     act(() => {
       pushNotice({ ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'cmd' });
-      pushNotice({ ptyId: 'pty-1', notice: 'invalid-shell-override', reason: 'not-found' });
       pushNotice({ ptyId: 'pty-1', notice: 'support-file-degraded', reason: 'write-failed' });
+      pushData({ ptyId: 'pty-1', data: 'Claude Code starting\r\n' });
     });
     const container = document.querySelector('[data-terminal-status]');
     if (container === null) throw new Error('terminal container not found');
@@ -2171,20 +2094,22 @@ describe('TerminalPanel', () => {
       },
     });
 
-    await waitFor(() => expect(terminal.input).toHaveBeenCalled(), { timeout: 6_000 });
+    const capMs = startupInjectionFor('claude', 'win32')?.capMs;
+    if (capMs === undefined) throw new Error('expected a Windows startup injection cap');
+    await act(() => vi.advanceTimersByTimeAsync(capMs));
+    await waitFor(() => expect(terminal.input).toHaveBeenCalled());
     expect(screen.getByTestId('terminal-path-drop-notice-banner')).toBeTruthy();
     expect(screen.queryByTestId('terminal-manual-submit-notice-banner')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.getByTestId('terminal-support-file-notice-banner')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.getByTestId('terminal-shell-notice-banner')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.getByTestId('terminal-manual-submit-notice-banner')).toBeTruthy();
-  }, 10_000);
+  });
 
   test('reports the no-project state and wires no data stream when the window has no project', async () => {
+    const onClose = vi.fn(() => {});
     const { bridge, terminal } = makeBridge({ ok: false, reason: 'no-project' });
-    render(<TerminalPanel bridge={bridge} />);
+    render(<TerminalPanel bridge={bridge} onClose={onClose} />);
 
     await waitFor(() =>
       expect(document.querySelector('[data-terminal-status="no-project"]')).not.toBeNull(),
@@ -2193,33 +2118,18 @@ describe('TerminalPanel', () => {
     expect(terminal.drain).not.toHaveBeenCalled();
     expect(screen.getByRole('region', { name: 'Terminal' })).toBeTruthy();
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/no project folder/i);
+    expect(alert.textContent).toMatch(/no brain folder/i);
     expect(lastTerm?.focus).not.toHaveBeenCalled();
-  });
-
-  test('renders a refusal notice (not a blank canvas) when main refuses with not-consented', async () => {
-    const onClose = vi.fn(() => {});
-    const { bridge, terminal } = makeBridge({ ok: false, reason: 'not-consented' });
-    render(<TerminalPanel bridge={bridge} onClose={onClose} />);
-
-    await waitFor(() =>
-      expect(document.querySelector('[data-terminal-status="not-consented"]')).not.toBeNull(),
-    );
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/isn't enabled for this project/i);
-    expect(lastTerm?.focus).not.toHaveBeenCalled();
-    expect(terminal.onData).not.toHaveBeenCalled();
-    const closeButton = screen.getByRole('button', { name: 'Close terminal' });
-    fireEvent.click(closeButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Close terminal' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   test('omits the "Close terminal" button when no onClose is provided', async () => {
-    const { bridge } = makeBridge({ ok: false, reason: 'not-consented' });
+    const { bridge } = makeBridge({ ok: false, reason: 'no-project' });
     render(<TerminalPanel bridge={bridge} />);
 
     await waitFor(() =>
-      expect(document.querySelector('[data-terminal-status="not-consented"]')).not.toBeNull(),
+      expect(document.querySelector('[data-terminal-status="no-project"]')).not.toBeNull(),
     );
     await screen.findByRole('alert');
     expect(screen.queryByRole('button', { name: 'Close terminal' })).toBeNull();
@@ -2231,8 +2141,8 @@ describe('TerminalPanel', () => {
     const kill = vi.fn(async (_id: string) => {});
     const terminal = {
       create: vi.fn(() => createPromise),
-      adopt: vi.fn(async () => ({ ok: true, replay: '' }) as const),
-      start: vi.fn(async () => ({ ok: true, replay: '' }) as const),
+      adopt: vi.fn(async () => ({ ok: true, replay: '', cols: 80, rows: 24 }) as const),
+      start: vi.fn(async () => ({ ok: true, replay: '', cols: 80, rows: 24 }) as const),
       input: vi.fn(() => {}),
       resize: vi.fn(() => {}),
       kill,
@@ -2271,7 +2181,7 @@ describe('TerminalPanel', () => {
 
     act(() => unmount());
     await act(async () => {
-      resolveAdopt({ ok: true, replay: '' });
+      resolveAdopt({ ok: true, replay: '', cols: 80, rows: 24 });
       await adoptPromise;
     });
 
@@ -2415,8 +2325,8 @@ describe('TerminalPanel', () => {
         await createGate;
         return { ok: true, ptyId: 'pty-restarted' } as const;
       }),
-      adopt: vi.fn(async () => ({ ok: true, replay: '' }) as const),
-      start: vi.fn(async () => ({ ok: true, replay: '' }) as const),
+      adopt: vi.fn(async () => ({ ok: true, replay: '', cols: 80, rows: 24 }) as const),
+      start: vi.fn(async () => ({ ok: true, replay: '', cols: 80, rows: 24 }) as const),
       input: vi.fn(() => {}),
       resize: vi.fn(() => {}),
       kill: vi.fn(async () => {}),
@@ -2478,6 +2388,8 @@ describe('TerminalPanel', () => {
     const h = makeBridge({ ok: true, ptyId: 'unused' }, WIRED, async () => ({
       ok: true,
       replay: '',
+      cols: 80,
+      rows: 24,
     }));
     h.terminal.onExit = vi.fn(() => {
       throw new Error('bridge channel closed');
@@ -2517,7 +2429,7 @@ describe('TerminalPanel', () => {
       throw new Error('write after adopt blew up');
     });
     await act(async () => {
-      releaseAdopt?.({ ok: true, replay: 'restored$ ' });
+      releaseAdopt?.({ ok: true, replay: 'restored$ ', cols: 80, rows: 24 });
       await Promise.resolve();
     });
 
@@ -2649,7 +2561,7 @@ describe('TerminalPanel', () => {
 
   test('a "run this command" tab shows no claude-readiness banner (no CLI is involved)', async () => {
     const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' }, { claude: 'not-found' });
-    render(<TerminalPanel bridge={bridge} commandId="install-slidev" />);
+    render(<TerminalPanel bridge={bridge} commandId="git-status" />);
 
     await waitFor(() =>
       expect(document.querySelector('[data-terminal-status="running"]')).toBeTruthy(),
@@ -2746,8 +2658,8 @@ describe('TerminalPanel', () => {
     const kill = vi.fn(async (_id: string) => {});
     const terminal = {
       create,
-      adopt: vi.fn(async () => ({ ok: true, replay: '' }) as const),
-      start: vi.fn(async () => ({ ok: true, replay: '' }) as const),
+      adopt: vi.fn(async () => ({ ok: true, replay: '', cols: 80, rows: 24 }) as const),
+      start: vi.fn(async () => ({ ok: true, replay: '', cols: 80, rows: 24 }) as const),
       input: vi.fn(() => {}),
       resize: vi.fn(() => {}),
       kill,
@@ -2785,216 +2697,5 @@ describe('TerminalPanel', () => {
 
     expect(kill).not.toHaveBeenCalledWith('pty-2');
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-  });
-
-  describe('clickable links', () => {
-    function provide(
-      term: MockTerminal,
-      bufferLine = 1,
-    ): Promise<Array<{ activate: (e: MouseEvent, t: string) => void; text: string }>> {
-      return new Promise((resolve) => {
-        term.linkProvider?.provideLinks(bufferLine, (links) =>
-          resolve(
-            (links ?? []) as Array<{ activate: (e: MouseEvent, t: string) => void; text: string }>,
-          ),
-        );
-      });
-    }
-
-    test('routes URL clicks (WebLinksAddon + OSC 8) through the bridge', async () => {
-      const { bridge, openExternal } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm).not.toBeNull());
-
-      expect(lastWebLinksHandler).not.toBeNull();
-      lastWebLinksHandler?.({} as MouseEvent, 'https://example.com');
-      expect(openExternal).toHaveBeenCalledWith('https://example.com');
-
-      const linkHandler = lastTerm?.options.linkHandler as
-        | { activate: (e: MouseEvent, uri: string) => void }
-        | undefined;
-      linkHandler?.activate({} as MouseEvent, 'https://osc8.example');
-      expect(openExternal).toHaveBeenCalledWith('https://osc8.example');
-    });
-
-    test('registers a file-path link provider once the panel mounts', async () => {
-      const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-    });
-
-    test('clicking a markdown path navigates the editor to the doc', async () => {
-      const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.lineText = 'edited notes/a.md';
-
-      const [link] = await provide(term);
-      expect(link?.text).toBe('notes/a.md');
-      window.location.hash = '';
-      link?.activate({} as MouseEvent, link.text);
-      expect(window.location.hash).toBe('#/notes/a');
-    });
-
-    test('stitches a path wrapped across buffer rows and navigates it', async () => {
-      const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.cols = 19;
-      term.lineRows = ['see docs/guide/very', '-long.md'];
-
-      const [link] = await provide(term);
-      expect(link?.text).toBe('docs/guide/very-long.md');
-      window.location.hash = '';
-      link?.activate({} as MouseEvent, link.text);
-      expect(window.location.hash).toBe('#/docs/guide/very-long');
-    });
-
-    test('reconstructs a wrapped path when its continuation row is hovered (backward walk)', async () => {
-      const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.cols = 19;
-      term.lineRows = ['see docs/guide/very', '-long.md'];
-      const [link] = await provide(term, 2);
-      expect(link?.text).toBe('docs/guide/very-long.md');
-      window.location.hash = '';
-      link?.activate({} as MouseEvent, link.text);
-      expect(window.location.hash).toBe('#/docs/guide/very-long');
-    });
-
-    test('clicking a trailing-slash folder navigates the editor to that folder', async () => {
-      const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.lineText = 'cd packages/app/';
-
-      const [link] = await provide(term);
-      expect(link?.text).toBe('packages/app');
-      window.location.hash = '';
-      link?.activate({} as MouseEvent, link.text);
-      expect(window.location.hash).toBe('#/packages/app/');
-    });
-
-    test.each([
-      { kind: 'markdown path', line: 'edited notes/a.md', text: 'notes/a.md', hash: '#/notes/a' },
-      {
-        kind: 'trailing-slash folder',
-        line: 'cd packages/app/',
-        text: 'packages/app',
-        hash: '#/packages/app/',
-      },
-    ])(
-      'clicking a $kind shows a hidden editor before navigating to it',
-      async ({ line, text, hash }) => {
-        const reveals: Array<PaneVisibilityRequest & { hashWhenAsked: string }> = [];
-        paneVisibilityStore.subscribeRequests((request) => {
-          reveals.push({ ...request, hashWhenAsked: window.location.hash });
-        });
-        paneVisibilityStore.publish({
-          editor: { open: false, onScreen: false },
-          agents: null,
-          terminal: null,
-        });
-        const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-        render(<TerminalPanel bridge={bridge} />);
-        await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-        const term = lastTerm as MockTerminal;
-        term.lineText = line;
-
-        const [link] = await provide(term);
-        expect(link?.text).toBe(text);
-        window.location.hash = '';
-        link?.activate({} as MouseEvent, link.text);
-
-        expect(reveals).toEqual([{ pane: 'editor', open: true, hashWhenAsked: '' }]);
-        expect(window.location.hash).toBe(hash);
-      },
-    );
-
-    test('a non-blocked openAsset failure surfaces silently — no reveal fallback', async () => {
-      const { bridge, openAsset, revealAsset } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.lineText = 'wrote data/x.csv';
-
-      const [link] = await provide(term);
-      openAsset.mockResolvedValueOnce({ ok: false, reason: 'not-found' });
-      link?.activate({} as MouseEvent, link.text);
-      await waitFor(() => expect(openAsset).toHaveBeenCalledWith('data/x.csv'));
-      expect(revealAsset).not.toHaveBeenCalled();
-    });
-
-    test('disposes the file-link provider on unmount', async () => {
-      const { bridge } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      const { unmount } = render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      unmount();
-      expect(term.linkProviderDispose).toHaveBeenCalledTimes(1);
-    });
-
-    test('clicking a non-doc path OS-delegates via openAsset, revealing on block', async () => {
-      const { bridge, openAsset, revealAsset } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.lineText = 'wrote data/x.csv';
-
-      const [link] = await provide(term);
-      expect(link?.text).toBe('data/x.csv');
-      link?.activate({} as MouseEvent, link.text);
-      await waitFor(() => expect(openAsset).toHaveBeenCalledWith('data/x.csv'));
-
-      openAsset.mockResolvedValueOnce({ ok: false, reason: 'extension-blocked' });
-      link?.activate({} as MouseEvent, link.text);
-      await waitFor(() => expect(revealAsset).toHaveBeenCalledWith('data/x.csv'));
-
-      openAsset.mockResolvedValueOnce({ ok: false, reason: 'not-a-file' });
-      link?.activate({} as MouseEvent, link.text);
-      await waitFor(() => expect(revealAsset).toHaveBeenCalledTimes(2));
-    });
-
-    test('clicking an out-of-project absolute path routes the reveal-external dialog', async () => {
-      const { bridge, revealExternal } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.lineText = 'built /tmp/out/report.pdf';
-      const [link] = await provide(term);
-      expect(link?.text).toBe('/tmp/out/report.pdf');
-      link?.activate({} as MouseEvent, link.text);
-      await waitFor(() => expect(revealExternal).toHaveBeenCalledWith('/tmp/out/report.pdf'));
-    });
-
-    test('defers URL clicks to a mouse-tracking TUI (no double-open with claude)', async () => {
-      const { bridge, openExternal } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm).not.toBeNull());
-      (lastTerm as MockTerminal).modes.mouseTrackingMode = 'any';
-      lastWebLinksHandler?.({} as MouseEvent, 'https://example.com');
-      const osc8 = lastTerm?.options.linkHandler as {
-        activate: (e: MouseEvent, u: string) => void;
-      };
-      osc8.activate({} as MouseEvent, 'https://example.com');
-      expect(openExternal).not.toHaveBeenCalled();
-    });
-
-    test('still opens FILE clicks inside a mouse-tracking TUI (only URLs defer)', async () => {
-      const { bridge, openAsset } = makeBridge({ ok: true, ptyId: 'pty-1' });
-      render(<TerminalPanel bridge={bridge} />);
-      await waitFor(() => expect(lastTerm?.linkProvider).toBeTruthy());
-      const term = lastTerm as MockTerminal;
-      term.lineText = 'wrote data/x.csv';
-      const [link] = await provide(term);
-      term.modes.mouseTrackingMode = 'any';
-      link?.activate({} as MouseEvent, link.text);
-      await waitFor(() => expect(openAsset).toHaveBeenCalledWith('data/x.csv'));
-    });
   });
 });

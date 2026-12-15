@@ -1,0 +1,76 @@
+diff --git a/dist/@testing-library/dom.esm.js b/dist/@testing-library/dom.esm.js
+index 72a4b10..e3851be 100644
+--- a/dist/@testing-library/dom.esm.js
++++ b/dist/@testing-library/dom.esm.js
+@@ -1010,6 +1010,6 @@ function waitFor(callback, _ref) {
+     let lastError, intervalId, observer;
+     let finished = false;
+     let promiseStatus = 'idle';
+-    const overallTimeoutTimer = setTimeout(handleTimeout, timeout);
++    let overallTimeoutTimer = setTimeout(handleTimeout, timeout);
+     const usingJestFakeTimers = jestFakeTimersAreEnabled();
+     if (usingJestFakeTimers) {
+@@ -1114,6 +1114,19 @@ function waitFor(callback, _ref) {
+       }
+     }
+     function handleTimeout() {
++      const beforeTimeout = getConfig().asyncUtilBeforeTimeout;
++      const pendingWork = beforeTimeout && beforeTimeout();
++      if (pendingWork) {
++        pendingWork.then(() => {
++          if (finished) return;
++          overallTimeoutTimer = setTimeout(handleTimeout, timeout);
++          checkCallback();
++        }, error => onDone(error, null));
++      } else {
++        finishTimeout();
++      }
++    }
++    function finishTimeout() {
+       let error;
+       if (lastError) {
+         error = lastError;
+diff --git a/dist/wait-for.js b/dist/wait-for.js
+index 4c0de3d..249e832 100644
+--- a/dist/wait-for.js
++++ b/dist/wait-for.js
+@@ -37,6 +37,6 @@ function waitFor(callback, {
+     let lastError, intervalId, observer;
+     let finished = false;
+     let promiseStatus = 'idle';
+-    const overallTimeoutTimer = setTimeout(handleTimeout, timeout);
++    let overallTimeoutTimer = setTimeout(handleTimeout, timeout);
+     const usingJestFakeTimers = (0, _helpers.jestFakeTimersAreEnabled)();
+     if (usingJestFakeTimers) {
+@@ -141,6 +141,19 @@ function waitFor(callback, {
+       }
+     }
+     function handleTimeout() {
++      const beforeTimeout = (0, _config.getConfig)().asyncUtilBeforeTimeout;
++      const pendingWork = beforeTimeout && beforeTimeout();
++      if (pendingWork) {
++        pendingWork.then(() => {
++          if (finished) return;
++          overallTimeoutTimer = setTimeout(handleTimeout, timeout);
++          checkCallback();
++        }, error => onDone(error, null));
++      } else {
++        finishTimeout();
++      }
++    }
++    function finishTimeout() {
+       let error;
+       if (lastError) {
+         error = lastError;
+diff --git a/types/config.d.ts b/types/config.d.ts
+index c3617ef..b24b8c7 100644
+--- a/types/config.d.ts
++++ b/types/config.d.ts
+@@ -10,6 +10,7 @@ export interface Config {
+   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   eventWrapper(cb: (...args: any[]) => any): void
+   asyncUtilTimeout: number
++  asyncUtilBeforeTimeout?(): Promise<void> | undefined
+   computedStyleSupportsPseudoElements: boolean
+   defaultHidden: boolean
+   /** default value for the `ignore` option in `ByText` queries */

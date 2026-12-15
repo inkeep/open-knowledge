@@ -1,7 +1,7 @@
 import {
   UNINSTALL_RESULT_WAIT_TIMEOUT_MS,
   type UninstallScreenSpec,
-} from '@inkeep/open-knowledge-core/uninstall-bridge';
+} from '@inkeep/openknowledge-core/uninstall-bridge';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
 import {
@@ -125,7 +125,7 @@ export function UninstallApp() {
       case 'picker':
         return (
           <UninstallPickerScreen
-            projects={screen.projects}
+            brains={screen.projects}
             onConfirm={(selectedIndexes) =>
               sendUninstallIntent({ kind: 'picker-confirm', selectedIndexes })
             }
@@ -135,6 +135,7 @@ export function UninstallApp() {
       case 'survey':
         return (
           <UninstallSurveyScreen
+            accountEmail={screen.accountEmail}
             onSend={(answers) => sendUninstallIntent({ kind: 'survey-send', ...answers })}
             onSkip={() => sendUninstallIntent({ kind: 'survey-skip' })}
           />

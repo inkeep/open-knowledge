@@ -2,9 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { isTestOnlySourceFile } from '../../../../../test-support/test-only-source-file.mjs';
+import { SMOKE_SCAN_ROOT } from './no-unbounded-app-close.reads';
 import { stripCommentsAndStrings } from './parse-timeouts';
 
-const SMOKE_DIR = join(__dirname, '..');
+const SMOKE_DIR = join(__dirname, '../../../../..', SMOKE_SCAN_ROOT);
 
 type ViolationKind = 'await-app-close' | 'closeAppSafely-definition';
 

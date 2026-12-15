@@ -5,12 +5,7 @@
 #   unknown name throws at build time. Bash variables here use the $NAME form.
 
 if type update-alternatives >/dev/null 2>&1; then
-    if [ -L '/usr/bin/${executable}' -a -e '/usr/bin/${executable}' -a "`readlink '/usr/bin/${executable}'`" != '/etc/alternatives/${executable}' ]; then
-        rm -f '/usr/bin/${executable}'
-    fi
-    update-alternatives --install '/usr/bin/${executable}' '${executable}' '/opt/${sanitizedProductName}/${executable}' 100 || ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'
-else
-    ln -sf '/opt/${sanitizedProductName}/${executable}' '/usr/bin/${executable}'
+    update-alternatives --remove '${executable}' '/opt/${sanitizedProductName}/${executable}' >/dev/null 2>&1 || true
 fi
 
 if ! { [[ -L /proc/self/ns/user ]] && unshare --user true; }; then
@@ -42,9 +37,26 @@ if apparmor_status --enabled > /dev/null 2>&1; then
   fi
 fi
 
+for RETIRED_LINK in /usr/bin/ok /usr/bin/open-knowledge; do
+    if [ -L "$RETIRED_LINK" ]; then
+        case "$(readlink "$RETIRED_LINK")" in
+          '/opt/${sanitizedProductName}/'*) rm -f "$RETIRED_LINK" || true ;;
+        esac
+    fi
+done
+
+install_cli_link() {
+    if [ -e "$2" ] || [ -L "$2" ]; then
+        case "$(readlink "$2")" in
+          '/opt/${sanitizedProductName}/'* | /etc/alternatives/*) ;;
+          *) return 0 ;;
+        esac
+    fi
+    ln -sf "$1" "$2"
+}
+
 OK_WRAPPER='/opt/${sanitizedProductName}/resources/cli/bin/ok.sh'
 if [ -f "$OK_WRAPPER" ]; then
     chmod 0755 "$OK_WRAPPER" || true
-    ln -sf "$OK_WRAPPER" /usr/bin/ok
-    ln -sf "$OK_WRAPPER" /usr/bin/open-knowledge
+    install_cli_link "$OK_WRAPPER" /usr/bin/openknowledge
 fi

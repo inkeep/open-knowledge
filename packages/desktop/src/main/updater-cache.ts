@@ -1,5 +1,5 @@
 import { readFile as fsReadFile, rm as fsRm, stat as fsStat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
 interface UpdaterCacheLogger {
@@ -21,12 +21,12 @@ export function getUpdaterBaseCacheDir(opts: {
 }): string {
   const { platform, env, homeDir } = opts;
   if (platform === 'win32') {
-    return env.LOCALAPPDATA || join(homeDir, 'AppData', 'Local');
+    return env.LOCALAPPDATA || win32.join(homeDir, 'AppData', 'Local');
   }
   if (platform === 'darwin') {
-    return join(homeDir, 'Library', 'Caches');
+    return posix.join(homeDir, 'Library', 'Caches');
   }
-  return env.XDG_CACHE_HOME || join(homeDir, '.cache');
+  return env.XDG_CACHE_HOME || posix.join(homeDir, '.cache');
 }
 
 export function readUpdaterCacheDirName(appUpdateYmlText: string): string | null {
@@ -104,7 +104,7 @@ export async function reclaimPendingUpdateCache(
     return 'no-cache-dir-name';
   }
 
-  const pendingDir = join(
+  const pendingDir = (platform === 'win32' ? win32 : posix).join(
     getUpdaterBaseCacheDir({ platform, env, homeDir }),
     cacheDirName,
     'pending',

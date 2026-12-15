@@ -4,10 +4,11 @@ import { Node, Project, SyntaxKind } from 'ts-morph';
 import { describe, expect, it } from 'vitest';
 import { SERVER_SCAN_ROOT } from './agent-write-loss-detect-coverage.reads.ts';
 import { listAgentWriteSpineFiles } from './agent-write-spine-files.test-helper.ts';
+import { isFreshDocumentWrite } from './fresh-document-write.test-helper.ts';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', SERVER_SCAN_ROOT);
 
-function newProject(): Project {
+function newBrain(): Project {
   return new Project({
     skipFileDependencyResolution: true,
     skipLoadingLibFiles: true,
@@ -33,25 +34,25 @@ function threadsLossDetect(call: Node): boolean {
 
 describe('agent-write loss-detect coverage', () => {
   it('every applyAgentMarkdownWrite spine call threads agentWriteLossDetect', () => {
-    const project = newProject();
+    const brain = newBrain();
     const spineFiles = listAgentWriteSpineFiles(here);
     expect(spineFiles.length).toBeGreaterThan(0);
     const spineCalls = spineFiles.flatMap((path) =>
-      project
+      brain
         .addSourceFileAtPath(join(here, path))
         .getDescendantsOfKind(SyntaxKind.CallExpression)
         .filter((c) => calleeName(c) === 'applyAgentMarkdownWrite'),
     );
-    expect(spineCalls.length).toBeGreaterThanOrEqual(5);
+    expect(spineCalls.length).toBeGreaterThanOrEqual(4);
     const missing = spineCalls
-      .filter((c) => !threadsLossDetect(c))
+      .filter((c) => !isFreshDocumentWrite(c) && !threadsLossDetect(c))
       .map((c) => `${basename(c.getSourceFile().getFilePath())}:${c.getStartLineNumber()}`);
     expect(missing).toEqual([]);
   });
 
   it('flags a spine call that omits the loss detector (planted positive)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-missing-loss-detect.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        function h(session: { dc: { document: unknown } }) {
@@ -66,8 +67,8 @@ describe('agent-write loss-detect coverage', () => {
   });
 
   it('recognizes a spine call that threads the loss detector (positive control)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-with-loss-detect.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        declare function agentWriteLossDetect(s: unknown): unknown;

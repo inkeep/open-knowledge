@@ -1,8 +1,6 @@
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { mdManager, schema } from './test-harness';
-
-vi.doMock('sonner', () => ({ toast: { error: vi.fn(() => {}) } }));
 
 let createHandlePaste: typeof import('../../src/editor/clipboard/handle-paste.ts').createHandlePaste;
 beforeEach(async () => {

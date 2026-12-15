@@ -3,8 +3,9 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { UNKNOWN_BRANCH_SENTINEL } from './client-persistence';
-import { ProviderPool } from './provider-pool';
+import { ProviderPool } from './provider-pool.test-helper';
 import { readReplayOutboxEntry, writeReplayOutboxEntry } from './replay-outbox';
+import { localBrainScope } from './stored-names.test-helper';
 
 const DUMMY_WS = 'ws://localhost:1/collab';
 
@@ -46,7 +47,7 @@ describe('QA-001 crash-window sweep (occurrence-count oracle, ratified consume-f
     const marker = `crash-before-consume-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -63,7 +64,7 @@ describe('QA-001 crash-window sweep (occurrence-count oracle, ratified consume-f
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: null,
+        storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });
@@ -73,7 +74,7 @@ describe('QA-001 crash-window sweep (occurrence-count oracle, ratified consume-f
     const real = buildSourceOnlyState('real content that will be truncated');
     const truncated = real.fullState.slice(0, 4);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       {
         delta: truncated,
         fullState: truncated,
@@ -92,7 +93,7 @@ describe('QA-001 crash-window sweep (occurrence-count oracle, ratified consume-f
         (await readReplayOutboxEntry({
           branch: UNKNOWN_BRANCH_SENTINEL,
           docName,
-          namespace: null,
+          storageScope: localBrainScope(),
         })) === null;
       if (!consumed) await wait(10);
     }
@@ -105,7 +106,7 @@ describe('QA-001 crash-window sweep (occurrence-count oracle, ratified consume-f
     const marker = `double-fire-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -127,7 +128,7 @@ describe('QA-001 crash-window sweep (occurrence-count oracle, ratified consume-f
     const marker = `reopen-once-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -151,7 +152,7 @@ describe('QA-001 crash-window sweep (occurrence-count oracle, ratified consume-f
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: null,
+        storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });

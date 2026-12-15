@@ -1,12 +1,14 @@
-import type { MarkdownManager } from '@inkeep/open-knowledge-core/markdown';
-import { markdownToHtml } from '@inkeep/open-knowledge-core/markdown/mdast-to-html';
-import type { JSONContent } from '@tiptap/core';
+import type { LinkStyle } from '@inkeep/openknowledge-core/extensions/link-fidelity';
+import type { MarkdownManager } from '@inkeep/openknowledge-core/markdown';
+import { markdownToHtml } from '@inkeep/openknowledge-core/markdown/mdast-to-html';
+import { findParentNodeClosestToPos, type JSONContent } from '@tiptap/core';
 import type { Node, ResolvedPos, Schema, Slice } from '@tiptap/pm/model';
 import { DOMSerializer, Fragment, Slice as SliceCtor } from '@tiptap/pm/model';
-import type { EditorState } from '@tiptap/pm/state';
+import type { EditorState, Selection } from '@tiptap/pm/state';
 import { TextSelection } from '@tiptap/pm/state';
 import { CellSelection } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
+import { isCodeTextblock } from '../literal-text-context.ts';
 import {
   type SerializeResult,
   type WalkerEnv,
@@ -17,10 +19,21 @@ import {
   stripClipboardOmittedFromFragment,
   stripClipboardOmittedFromNode,
 } from './comment-scrub.ts';
+import { copiedFormulaMdast } from './inline-math-clipboard.ts';
 import { classifyError, logSerializeFail } from './instrument.ts';
+import {
+  labelUserMentionSpans,
+  replaceUserMentionsWithText,
+  type UserMentionNameResolver,
+} from './user-mention-clipboard.ts';
 
 interface WysiwygSerializerDeps {
   mdManager: MarkdownManager;
+  resolveUserMentionName?: UserMentionNameResolver;
+}
+
+interface WysiwygHtmlSerializerDeps extends WysiwygSerializerDeps {
+  getProjectedCopySlice?: (view: EditorView) => Slice | undefined;
 }
 
 export interface ClipboardHtmlSerializerHandle {
@@ -29,11 +42,15 @@ export interface ClipboardHtmlSerializerHandle {
 }
 
 export function createClipboardTextSerializer(deps: WysiwygSerializerDeps) {
+  const resolveName = deps.resolveUserMentionName;
   return (rawSlice: Slice, view: EditorView): string => {
-    const slice = stripClipboardOmitted(rawSlice, view.state.schema);
+    const scrubbed = stripClipboardOmitted(rawSlice, view.state.schema);
+    const slice = resolveName
+      ? replaceUserMentionsWithText(scrubbed, view.state.schema, resolveName)
+      : scrubbed;
     if (view.state.selection instanceof CellSelection) {
       try {
-        return serializeCellSelectionAsText(view.state.selection);
+        return serializeCellSelectionAsText(view.state.selection, resolveName);
       } catch (err) {
         logSerializeFail({
           view: 'wysiwyg',
@@ -69,7 +86,10 @@ export function createClipboardTextSerializer(deps: WysiwygSerializerDeps) {
   };
 }
 
-export function serializeCellSelectionAsText(selection: CellSelection): string {
+export function serializeCellSelectionAsText(
+  selection: CellSelection,
+  resolveName?: UserMentionNameResolver,
+): string {
   const rows: string[][] = [];
   let currentRowTop: number | null = null;
   let currentRow: string[] = [];
@@ -80,22 +100,69 @@ export function serializeCellSelectionAsText(selection: CellSelection): string {
       currentRow = [];
       currentRowTop = rowTop;
     }
-    currentRow.push(encodeTsvField(cellText(cell)));
+    currentRow.push(encodeTsvField(cellText(cell, resolveName)));
   });
   if (currentRow.length > 0) rows.push(currentRow);
   return rows.map((r) => r.join('\t')).join('\n');
 }
 
-function cellText(cell: Node): string {
+function cellText(cell: Node, resolveName?: UserMentionNameResolver): string {
   const scrubbed = stripClipboardOmittedFromNode(cell, cell.type.schema);
-  return scrubbed.textBetween(0, scrubbed.content.size, '\n', (leaf) =>
-    leaf.type.name === 'hardBreak' ? '\n' : '',
-  );
+  return scrubbed.textBetween(0, scrubbed.content.size, '\n', (leaf) => {
+    if (leaf.type.name === 'hardBreak') return '\n';
+    if (resolveName && leaf.type.name === 'userMention')
+      return resolveName(String(leaf.attrs.userId ?? ''));
+    return '';
+  });
 }
 
 const TABLE_WRAPPER_TYPES = new Set(['table', 'tableRow', 'tableCell', 'tableHeader']);
 
 const STRIPPABLE_WRAPPER_TYPES = new Set(['blockquote', 'list', 'listItem', 'footnoteDefinition']);
+
+const GFM_AUTOLINK_STYLE = 'gfm-autolink' satisfies LinkStyle;
+
+function isBlockJsxComponent(node: Node): boolean {
+  return node.type.name === 'jsxComponent';
+}
+
+function cutsThroughGfmAutolink($pos: ResolvedPos): boolean {
+  const { nodeBefore, nodeAfter } = $pos;
+  return (
+    nodeBefore !== null &&
+    nodeAfter !== null &&
+    nodeBefore.marks.some(
+      (mark) =>
+        mark.type.name === 'link' &&
+        mark.attrs.linkStyle === GFM_AUTOLINK_STYLE &&
+        mark.isInSet(nodeAfter.marks),
+    )
+  );
+}
+
+export function projectComponentCopySlice(selection: Selection): Slice | undefined {
+  if (!(selection instanceof TextSelection) || selection.empty) return undefined;
+
+  const { $from, $to } = selection;
+  const component = findParentNodeClosestToPos($from, isBlockJsxComponent);
+  if (!component || component.start !== findParentNodeClosestToPos($to, isBlockJsxComponent)?.start)
+    return undefined;
+  if (
+    isCodeTextblock($from.parent) ||
+    isCodeTextblock($to.parent) ||
+    cutsThroughGfmAutolink($from) ||
+    cutsThroughGfmAutolink($to)
+  )
+    return undefined;
+
+  const slice = component.node.slice($from.pos - component.start, $to.pos - component.start, true);
+  let requiresOriginalSlice = false;
+  slice.content.descendants((node) => {
+    requiresOriginalSlice ||= isBlockJsxComponent(node) || TABLE_WRAPPER_TYPES.has(node.type.name);
+    return !requiresOriginalSlice;
+  });
+  return requiresOriginalSlice ? undefined : slice;
+}
 
 function selectionCoversAllTextOf($from: ResolvedPos, $to: ResolvedPos, depth: number): boolean {
   const doc = $from.doc;
@@ -150,11 +217,19 @@ function encodeTsvField(value: string): string {
 
 class MdastClipboardSerializer extends DOMSerializer {
   private readonly mdManager: MarkdownManager;
+  private readonly resolveUserMentionName: UserMentionNameResolver | undefined;
+  private readonly getProjectedCopySlice: WysiwygHtmlSerializerDeps['getProjectedCopySlice'];
   private view: EditorView | null = null;
 
-  constructor(mdManager: MarkdownManager) {
+  constructor({
+    mdManager,
+    resolveUserMentionName,
+    getProjectedCopySlice,
+  }: WysiwygHtmlSerializerDeps) {
     super({}, {});
     this.mdManager = mdManager;
+    this.resolveUserMentionName = resolveUserMentionName;
+    this.getProjectedCopySlice = getProjectedCopySlice;
   }
 
   setView(view: EditorView): void {
@@ -162,6 +237,16 @@ class MdastClipboardSerializer extends DOMSerializer {
   }
 
   override serializeFragment(
+    fragment: Fragment,
+    options?: { document?: Document },
+    target?: HTMLElement | DocumentFragment,
+  ): HTMLElement | DocumentFragment {
+    const serialized = this.serializeByRoute(fragment, options, target);
+    if (this.resolveUserMentionName) labelUserMentionSpans(serialized, this.resolveUserMentionName);
+    return serialized;
+  }
+
+  private serializeByRoute(
     fragment: Fragment,
     _options?: { document?: Document },
     target?: HTMLElement | DocumentFragment,
@@ -210,7 +295,9 @@ class MdastClipboardSerializer extends DOMSerializer {
       let slice = new SliceCtor(fragment, 0, 0);
       if (view && view.state.selection instanceof TextSelection && !view.state.selection.empty) {
         try {
-          slice = stripEnclosingMarkerWrappers(view.state.selection.content(), view.state);
+          const selectedSlice =
+            this.getProjectedCopySlice?.(view) ?? view.state.selection.content();
+          slice = stripEnclosingMarkerWrappers(selectedSlice, view.state);
         } catch (err) {
           logSerializeFail({
             view: 'wysiwyg',
@@ -220,8 +307,10 @@ class MdastClipboardSerializer extends DOMSerializer {
           slice = new SliceCtor(fragment, 0, 0);
         }
       }
-      const html = markdownToHtml(
-        sliceToMarkdown(stripClipboardOmitted(slice, schema), schema, this.mdManager),
+      const html = sliceToFallbackHtml(
+        stripClipboardOmitted(slice, schema),
+        schema,
+        this.mdManager,
       );
       const frag = parseHtmlToDocumentFragment(html);
       if (target) {
@@ -241,9 +330,9 @@ class MdastClipboardSerializer extends DOMSerializer {
 }
 
 export function createClipboardHtmlSerializer(
-  deps: WysiwygSerializerDeps,
+  deps: WysiwygHtmlSerializerDeps,
 ): ClipboardHtmlSerializerHandle {
-  const serializer = new MdastClipboardSerializer(deps.mdManager);
+  const serializer = new MdastClipboardSerializer(deps);
   return {
     serializer,
     setView: (view) => serializer.setView(view),
@@ -252,6 +341,18 @@ export function createClipboardHtmlSerializer(
 
 function sliceToMarkdown(slice: Slice, schema: Schema, mdManager: MarkdownManager): string {
   return mdManager.serialize(sliceToDocJson(slice, schema));
+}
+
+export function sliceToFallbackHtml(
+  slice: Slice,
+  schema: Schema,
+  mdManager: MarkdownManager,
+): string {
+  const copied = schema.nodeFromJSON(sliceToDocJson(slice, schema));
+  const markdown = mdManager.serialize(copied.toJSON());
+  return markdownToHtml(markdown, {
+    singleDollarMathFrom: copiedFormulaMdast(copied, markdown, mdManager),
+  });
 }
 
 export function findDescriptorRoot(live: Element): Element | null {

@@ -1,24 +1,19 @@
-import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
-import { APPLY_ACTIONS, PROBE_STRICTNESS_KEYS } from '../../agent-registry/vocabulary.ts';
-import { agentIdentityFields, summaryField } from './_shared.ts';
+import { ENV_TIERS } from '../../agent-registry/snapshot.ts';
+import {
+  APPLY_ACTIONS,
+  INTENT_DESIRES,
+  PROBE_STRICTNESS_KEYS,
+} from '../../agent-registry/vocabulary.ts';
+import { responseEnum } from '../../public-api/response-enum.ts';
 
 export const AgentIntegrationsIntentSchema = z
   .object({
     satisfierId: z.string().min(1),
-    desired: z.enum(['present', 'absent']),
+    desired: z.enum(INTENT_DESIRES),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type AgentIntegrationsIntentWire = z.infer<typeof AgentIntegrationsIntentSchema>;
-
-export const AgentIntegrationsApplyRequestSchema = z
-  .object({
-    intents: z.array(AgentIntegrationsIntentSchema),
-    ...agentIdentityFields,
-    summary: summaryField,
-  })
-  .loose() satisfies StandardSchemaV1;
-export type AgentIntegrationsApplyRequest = z.infer<typeof AgentIntegrationsApplyRequestSchema>;
 
 export const AgentIntegrationsAppliedStepSchema = z
   .object({
@@ -28,34 +23,34 @@ export const AgentIntegrationsAppliedStepSchema = z
     scope: z.string(),
     kind: z.string(),
     pathId: z.string().optional(),
-    desired: z.enum(['present', 'absent']),
-    action: z.enum(APPLY_ACTIONS),
+    desired: responseEnum(INTENT_DESIRES),
+    action: responseEnum(APPLY_ACTIONS),
     errorId: z.string().optional(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const AgentIntegrationsPlanConflictSchema = z
   .object({
     kind: z.string(),
-    satisfierIds: z.array(z.string()),
-    agentIds: z.array(z.string()),
+    satisfiers: z.array(z.object({ satisfierId: z.string() })),
+    agents: z.array(z.object({ agentId: z.string() })),
     pathId: z.string().optional(),
     blockedReason: z.string().optional(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const AgentIntegrationsProbeSchema = z
   .object({
     state: z.string(),
-    strictness: z.array(z.enum(PROBE_STRICTNESS_KEYS)).optional(),
+    strictness: z.array(responseEnum(PROBE_STRICTNESS_KEYS)),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const AgentIntegrationsSnapshotSchema = z
   .object({
     probes: z
       .object({
-        env: z.enum(['desktop', 'local-web', 'remote-web']),
+        env: responseEnum(ENV_TIERS),
         satisfiers: z.record(z.string(), AgentIntegrationsProbeSchema),
       })
       .loose(),
@@ -66,7 +61,7 @@ export const AgentIntegrationsSnapshotSchema = z
       })
       .loose(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const AgentIntegrationsApplySuccessSchema = z
   .object({
@@ -75,5 +70,5 @@ export const AgentIntegrationsApplySuccessSchema = z
     withheld: z.array(z.string()),
     snapshot: AgentIntegrationsSnapshotSchema,
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type AgentIntegrationsApplySuccess = z.infer<typeof AgentIntegrationsApplySuccessSchema>;

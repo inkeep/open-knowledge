@@ -1,6 +1,8 @@
 import {
   Document,
+  isAlias,
   isMap,
+  isScalar,
   isSeq,
   type Pair,
   parseDocument,
@@ -10,14 +12,23 @@ import {
 } from 'yaml';
 import { FRONTMATTER_RE, unwrapFrontmatterFences } from '../extensions/frontmatter.ts';
 import {
+  type FrontmatterListChange,
+  type FrontmatterListChanges,
+  FrontmatterListChangesSchema,
   type FrontmatterMap,
   FrontmatterMapSchema,
   FrontmatterPatchSchema,
   type FrontmatterValue,
   FrontmatterValueSchema,
+  frontmatterValuesEqual,
   RESERVED_FRONTMATTER_KEY,
 } from '../frontmatter/schema.ts';
-import { buildValueNode, STRINGIFY_OPTIONS, withFences } from '../frontmatter/yaml-codec.ts';
+import {
+  buildValueNode,
+  stringifyFrontmatterDocument,
+  withFences,
+} from '../frontmatter/yaml-codec.ts';
+import { splitDocumentHeadBom } from '../markdown/doc-edge-blank-runs.ts';
 
 export const MAX_FM_REGION_BYTES = 65536;
 
@@ -42,7 +53,7 @@ export function parseFmRegion(yamlBody: string): ParsedFmRegion {
   }
   let doc: Document;
   try {
-    doc = parseDocument(yamlBody, { uniqueKeys: false });
+    doc = parseDocument(yamlBody, { keepSourceTokens: true, uniqueKeys: false });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { doc: new Document({}), map: null, parseError: `parse threw: ${msg}` };
@@ -150,11 +161,22 @@ export type FmEditError =
   | { kind: 'invalid_value'; key: string; reason: string }
   | { kind: 'reserved_key'; key: string }
   | { kind: 'reorder_mismatch'; expected: string[]; got: string[] }
+  | { kind: 'reorder_changes_values' }
+  | { kind: 'change_not_verified' }
   | { kind: 'region_too_large'; bytes: number; limit: number }
   | { kind: 'parse_failed'; reason: string }
   | { kind: 'invalid_path'; path: ReadonlyArray<string | number>; reason: string };
 
 export type FmEditResult = { ok: true; nextFenced: string } | { ok: false; error: FmEditError };
+
+export interface PanelEditOptions {
+  fromPanel?: boolean;
+  onlyShownItems?: boolean;
+}
+
+const NOT_VERIFIED: FmEditResult = { ok: false, error: { kind: 'change_not_verified' } };
+
+const CHANGES_VALUES: FmEditResult = { ok: false, error: { kind: 'reorder_changes_values' } };
 
 function ensureContents(doc: Document): YAMLMap {
   if (doc.contents == null || !('items' in (doc.contents as object))) {
@@ -170,7 +192,7 @@ function stringify(doc: Document): string {
   if (!contents || !('items' in contents) || (contents.items?.length ?? 0) === 0) {
     return '';
   }
-  return withFences(doc.toString(STRINGIFY_OPTIONS));
+  return withFences(stringifyFrontmatterDocument(doc));
 }
 
 function checkRegionSize(fenced: string): FmEditError | null {
@@ -181,20 +203,76 @@ function checkRegionSize(fenced: string): FmEditError | null {
   return null;
 }
 
-function finalizeFenced(doc: Document): FmEditResult {
-  const next = stringify(doc);
+function finalizeFenced(doc: Document, currentFenced: string): FmEditResult {
+  const { source: afterMark } = splitDocumentHeadBom(currentFenced);
+  const next = currentFenced.slice(0, currentFenced.length - afterMark.length) + stringify(doc);
   const sizeErr = checkRegionSize(next);
   if (sizeErr) return { ok: false, error: sizeErr };
   return { ok: true, nextFenced: next };
 }
 
+function listItemText(item: unknown): string | null | undefined {
+  if (!isScalar(item)) return undefined;
+  const { value } = item;
+  if (value === null) return null;
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : undefined;
+}
+
+function changeTextList(
+  doc: Document,
+  key: string,
+  change: FrontmatterListChange,
+): 'changed' | 'unchanged' | 'not-a-list' {
+  const add = change.add ?? [];
+  const node = doc.get(key, true);
+  if (node === undefined || (isScalar(node) && node.value === null)) {
+    if (add.length === 0) return 'unchanged';
+    doc.set(key, buildValueNode(doc, undefined, add));
+    return 'changed';
+  }
+  if (!isSeq(node)) return 'not-a-list';
+  const texts = node.items.map(listItemText);
+  if (texts.includes(undefined)) return 'not-a-list';
+  const removed = new Set(change.remove);
+  const kept = node.items.filter((_, index) => {
+    const text = texts[index];
+    return typeof text !== 'string' || !removed.has(text);
+  });
+  const held = new Set(texts);
+  const added = add.filter((value) => !held.has(value));
+  if (kept.length === node.items.length && added.length === 0) return 'unchanged';
+  node.items = [...kept, ...added.map((value) => doc.createNode(value))];
+  return 'changed';
+}
+
+function removeShownPairs(doc: Document, key: string, firstOnly: boolean): boolean {
+  const { contents } = doc;
+  if (!isMap(contents)) return false;
+  let removed = 0;
+  contents.items = contents.items.filter((pair) => {
+    if ((firstOnly && removed > 0) || shownKey(pair.key, doc, new Set()) !== key) return true;
+    removed += 1;
+    return false;
+  });
+  return removed > 0;
+}
+
 export function applyPatchToFm(
   currentFenced: string,
   patch: Record<string, FrontmatterValue | null>,
+  listChanges: FrontmatterListChanges = {},
+  options: PanelEditOptions = {},
 ): FmEditResult {
-  if (Object.hasOwn(patch, RESERVED_FRONTMATTER_KEY)) {
+  if (
+    Object.hasOwn(patch, RESERVED_FRONTMATTER_KEY) ||
+    Object.hasOwn(listChanges, RESERVED_FRONTMATTER_KEY)
+  ) {
     return { ok: false, error: { kind: 'reserved_key', key: RESERVED_FRONTMATTER_KEY } };
   }
+  const twice = Object.keys(listChanges).find((key) => Object.hasOwn(patch, key));
+  if (twice !== undefined) return { ok: false, error: { kind: 'duplicate_target', key: twice } };
 
   const { doc, map } = parseFencedFmRegion(currentFenced);
   if (map === null) {
@@ -202,29 +280,51 @@ export function applyPatchToFm(
   }
 
   const parsed = FrontmatterPatchSchema.safeParse(patch);
-  if (!parsed.success) {
+  const lists = FrontmatterListChangesSchema.safeParse(listChanges);
+  const invalid = parsed.error ?? lists.error;
+  if (!parsed.success || !lists.success) {
     return {
       ok: false,
       error: {
         kind: 'invalid_value',
-        key: String(parsed.error.issues[0]?.path[0] ?? ''),
-        reason: parsed.error.issues[0]?.message ?? 'invalid value',
+        key: String(invalid?.issues[0]?.path[0] ?? ''),
+        reason: invalid?.issues[0]?.message ?? 'invalid value',
       },
     };
   }
 
+  if (options.fromPanel && patchUnverified(doc, parsed.data)) return NOT_VERIFIED;
+
   try {
     ensureContents(doc);
 
+    let patchChanged = false;
     for (const [key, value] of Object.entries(parsed.data)) {
       if (value === null) {
-        doc.delete(key);
+        patchChanged = removeShownPairs(doc, key, options.fromPanel === true) || patchChanged;
         continue;
       }
       doc.set(key, buildValueNode(doc, doc.get(key, true), value));
+      patchChanged = true;
     }
 
-    return finalizeFenced(doc);
+    let listChanged = false;
+    for (const [key, change] of Object.entries(lists.data)) {
+      const outcome = changeTextList(doc, key, change);
+      if (outcome === 'not-a-list')
+        return {
+          ok: false,
+          error: {
+            kind: 'invalid_value',
+            key,
+            reason: 'not a list of text values; set the whole value instead',
+          },
+        };
+      listChanged ||= outcome === 'changed';
+    }
+
+    if (!patchChanged && !listChanged) return { ok: true, nextFenced: currentFenced };
+    return finalizeFenced(doc, currentFenced);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
@@ -235,7 +335,7 @@ export function applyRenameToFm(
   currentFenced: string,
   oldKey: string,
   newKey: string,
-  options: { allowDuplicate?: boolean } = {},
+  options: PanelEditOptions & { allowDuplicate?: boolean } = {},
 ): FmEditResult {
   if (oldKey === RESERVED_FRONTMATTER_KEY || newKey === RESERVED_FRONTMATTER_KEY) {
     return { ok: false, error: { kind: 'reserved_key', key: RESERVED_FRONTMATTER_KEY } };
@@ -245,6 +345,8 @@ export function applyRenameToFm(
   if (map === null) {
     return { ok: false, error: { kind: 'parse_failed', reason: 'fm region unparseable' } };
   }
+
+  if (options.fromPanel && shownByOtherKey(doc, oldKey)) return NOT_VERIFIED;
 
   if (oldKey === newKey) {
     return { ok: true, nextFenced: currentFenced };
@@ -274,11 +376,251 @@ export function applyRenameToFm(
   try {
     setPairKey(sourcePair, newKey);
 
-    return finalizeFenced(doc);
+    return finalizeFenced(doc, currentFenced);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
   }
+}
+
+const UNREADABLE: unique symbol = Symbol('unreadable');
+
+type Readable<T> = T | typeof UNREADABLE;
+
+type TypedValue = readonly [kind: string, payload: unknown];
+
+interface RegionValues {
+  resolved: Readable<TypedValue>;
+  shown: unknown;
+}
+
+function inMembershipOrder(members: TypedValue[]): TypedValue[] {
+  return members
+    .map((member) => [JSON.stringify(member), member] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, member]) => member);
+}
+
+function typedValue(value: unknown, open: Set<object>): TypedValue {
+  if (value === null || value === undefined) return ['null', null];
+  if (typeof value === 'number') return ['number', Number.isFinite(value) ? value : String(value)];
+  if (typeof value === 'bigint') return ['bigint', String(value)];
+  if (typeof value !== 'object') return [typeof value, value];
+  if (open.has(value)) throw new Error('cyclic YAML value');
+  open.add(value);
+  try {
+    if (value instanceof Date) {
+      return ['date', Number.isNaN(value.getTime()) ? 'invalid' : value.toISOString()];
+    }
+    if (ArrayBuffer.isView(value)) {
+      return [
+        'binary',
+        Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength)),
+      ];
+    }
+    if (Array.isArray(value)) return ['list', value.map((item) => typedValue(item, open))];
+    if (value instanceof Map) {
+      return [
+        'map',
+        Array.from(value, ([key, item]) => [typedValue(key, open), typedValue(item, open)]),
+      ];
+    }
+    if (value instanceof Set) {
+      return ['set', inMembershipOrder(Array.from(value, (item) => typedValue(item, open)))];
+    }
+    const prototype: unknown = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error('unknown YAML value type');
+    }
+    const record = value as Record<string, unknown>;
+    return [
+      'object',
+      Object.keys(record)
+        .sort()
+        .map((key) => [key, typedValue(record[key], open)]),
+    ];
+  } finally {
+    open.delete(value);
+  }
+}
+
+function resolvedValues(doc: Document): Readable<TypedValue> {
+  try {
+    return typedValue(doc.toJS(), new Set());
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+function valuesOf(fenced: string): RegionValues {
+  try {
+    const { doc, map } = parseFencedFmRegion(fenced);
+    if (map === null) return { resolved: UNREADABLE, shown: UNREADABLE };
+    return { resolved: resolvedValues(doc), shown: map };
+  } catch {
+    return { resolved: UNREADABLE, shown: UNREADABLE };
+  }
+}
+
+function childOf([kind, payload]: TypedValue, segment: string | number): TypedValue | undefined {
+  if (kind === 'object' && typeof segment === 'string') {
+    return (payload as Array<[string, TypedValue]>).find(([key]) => key === segment)?.[1];
+  }
+  if (kind === 'list' && typeof segment === 'number') {
+    return (payload as TypedValue[])[segment];
+  }
+  return undefined;
+}
+
+function holdsNullItem([kind, payload]: TypedValue): boolean {
+  return kind === 'list' && (payload as TypedValue[]).some(([itemKind]) => itemKind === 'null');
+}
+
+function hidesListItems(
+  values: TypedValue,
+  path: ReadonlyArray<string | number>,
+  scope: PathScope,
+): boolean {
+  let node: TypedValue = values;
+  for (const segment of path) {
+    if (holdsNullItem(node)) return true;
+    const child = childOf(node, segment);
+    if (child === undefined) return false;
+    node = child;
+  }
+  return scope === 'target' && holdsNullItem(node);
+}
+
+function reorderKeepingValues(
+  doc: Document,
+  currentFenced: string,
+  expected: RegionValues,
+  reorder: () => void,
+): FmEditResult {
+  let result: FmEditResult;
+  try {
+    reorder();
+    result = finalizeFenced(doc, currentFenced);
+  } catch {
+    return CHANGES_VALUES;
+  }
+  if (!result.ok) return result;
+  const after = valuesOf(result.nextFenced);
+  if (
+    expected.resolved === UNREADABLE ||
+    expected.shown === UNREADABLE ||
+    after.resolved === UNREADABLE ||
+    after.shown === UNREADABLE
+  ) {
+    return NOT_VERIFIED;
+  }
+  if (
+    JSON.stringify(expected.resolved) !== JSON.stringify(after.resolved) ||
+    !frontmatterValuesEqual(expected.shown, after.shown)
+  ) {
+    return CHANGES_VALUES;
+  }
+  return result;
+}
+
+function shownKey(node: unknown, doc: Document, open: Set<unknown>): string | null {
+  if (isScalar(node)) {
+    const { value } = node;
+    if (value === null || value === undefined) return '';
+    return typeof value === 'object' ? null : String(value);
+  }
+  if (isAlias(node) && !open.has(node)) {
+    open.add(node);
+    return shownKey(node.resolve(doc), doc, open);
+  }
+  return null;
+}
+
+function keyMayShowAs(pair: Pair, doc: Document, text: string): boolean {
+  const shown = shownKey(pair.key, doc, new Set());
+  return shown === null || shown === text;
+}
+
+function pathMisaddressed(doc: Document, path: ReadonlyArray<string | number>): boolean {
+  let node: unknown = doc.contents;
+  for (const segment of path) {
+    if (isMap(node)) {
+      const shown = node.items.filter((pair) => keyMayShowAs(pair, doc, String(segment)));
+      if (shown.length > 1) return true;
+      const [pair] = shown;
+      if (pair === undefined) return false;
+      if (pairKey(pair) !== segment) return true;
+      node = pair.value;
+    } else if (isSeq(node) && typeof segment === 'number') {
+      node = node.items[segment];
+    } else {
+      return false;
+    }
+  }
+  return false;
+}
+
+type PathScope = 'target' | 'container';
+
+function pathUnverified(
+  doc: Document,
+  path: ReadonlyArray<string | number>,
+  scope: PathScope,
+): boolean {
+  const resolved = resolvedValues(doc);
+  return (
+    resolved === UNREADABLE || hidesListItems(resolved, path, scope) || pathMisaddressed(doc, path)
+  );
+}
+
+function shownByOtherKey(doc: Document, key: string): boolean {
+  const { contents } = doc;
+  return (
+    isMap(contents) &&
+    contents.items.some((pair) => pairKey(pair) !== key && keyMayShowAs(pair, doc, key))
+  );
+}
+
+function patchUnverified(doc: Document, patch: Record<string, FrontmatterValue | null>): boolean {
+  const resolved = resolvedValues(doc);
+  return Object.entries(patch).some(([key, value]) => {
+    if (shownByOtherKey(doc, key)) return true;
+    if (value === null) return false;
+    return resolved === UNREADABLE || hidesListItems(resolved, [key], 'target');
+  });
+}
+
+function reorderPairs(
+  doc: Document,
+  map: YAMLMap,
+  currentFenced: string,
+  shown: FrontmatterMap,
+  orderedKeys: readonly string[],
+): FmEditResult {
+  const named = map.items.filter((item) => isPair(item) && pairKey(item) !== null);
+  const left = [...named];
+  const next: Pair[] = [];
+  for (const key of orderedKeys) {
+    const at = left.findIndex((pair) => pairKey(pair) === key);
+    if (at === -1) break;
+    next.push(...left.splice(at, 1));
+  }
+  if (next.length !== orderedKeys.length || left.length > 0) {
+    return {
+      ok: false,
+      error: {
+        kind: 'reorder_mismatch',
+        expected: named.map((pair) => pairKey(pair) ?? ''),
+        got: [...orderedKeys],
+      },
+    };
+  }
+
+  const expected: RegionValues = { resolved: resolvedValues(doc), shown };
+  return reorderKeepingValues(doc, currentFenced, expected, () => {
+    const placed = new Set(next);
+    map.items = map.items.map((item) => (placed.has(item) ? (next.shift() ?? item) : item));
+  });
 }
 
 export function applyReorderToFm(
@@ -295,55 +637,7 @@ export function applyReorderToFm(
     return { ok: true, nextFenced: currentFenced };
   }
 
-  const currentKeys = getDocKeys(doc);
-  if (currentKeys.length !== orderedKeys.length || !permutationOf(currentKeys, orderedKeys)) {
-    return {
-      ok: false,
-      error: {
-        kind: 'reorder_mismatch',
-        expected: currentKeys,
-        got: [...orderedKeys],
-      },
-    };
-  }
-
-  try {
-    const remaining: Pair[] = contents.items.filter(isPair);
-    const next: Pair[] = [];
-    for (const key of orderedKeys) {
-      const idx = remaining.findIndex((p) => pairKey(p) === key);
-      if (idx === -1) {
-        return {
-          ok: false,
-          error: {
-            kind: 'reorder_mismatch',
-            expected: currentKeys,
-            got: [...orderedKeys],
-          },
-        };
-      }
-      const [picked] = remaining.splice(idx, 1);
-      if (picked) next.push(picked);
-    }
-    contents.items = next;
-
-    return finalizeFenced(doc);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
-  }
-}
-
-function permutationOf(a: readonly string[], b: readonly string[]): boolean {
-  const counts = new Map<string, number>();
-  for (const k of a) counts.set(k, (counts.get(k) ?? 0) + 1);
-  for (const k of b) {
-    const next = (counts.get(k) ?? 0) - 1;
-    if (next < 0) return false;
-    counts.set(k, next);
-  }
-  for (const v of counts.values()) if (v !== 0) return false;
-  return true;
+  return reorderPairs(doc, contents, currentFenced, map, orderedKeys);
 }
 
 function validatePath(path: ReadonlyArray<string | number>): FmEditError | null {
@@ -377,6 +671,7 @@ export function applyPathSetToFm(
   currentFenced: string,
   path: ReadonlyArray<string | number>,
   value: FrontmatterValue,
+  options: PanelEditOptions = {},
 ): FmEditResult {
   const pathErr = validatePath(path);
   if (pathErr) return { ok: false, error: pathErr };
@@ -398,10 +693,12 @@ export function applyPathSetToFm(
     };
   }
 
+  if (options.fromPanel && pathUnverified(doc, path, 'target')) return NOT_VERIFIED;
+
   try {
     ensureContents(doc);
     doc.setIn(path as unknown[], buildValueNode(doc, doc.getIn(path, true), parsed.data));
-    return finalizeFenced(doc);
+    return finalizeFenced(doc, currentFenced);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
@@ -411,6 +708,7 @@ export function applyPathSetToFm(
 export function applyPathDeleteToFm(
   currentFenced: string,
   path: ReadonlyArray<string | number>,
+  options: PanelEditOptions = {},
 ): FmEditResult {
   const pathErr = validatePath(path);
   if (pathErr) return { ok: false, error: pathErr };
@@ -420,13 +718,16 @@ export function applyPathDeleteToFm(
     return { ok: false, error: { kind: 'parse_failed', reason: 'fm region unparseable' } };
   }
 
+  const scope = options.onlyShownItems ? 'target' : 'container';
+  if (options.fromPanel && pathUnverified(doc, path, scope)) return NOT_VERIFIED;
+
   try {
     if (doc.getIn(path as unknown[], true) === undefined) {
       return { ok: true, nextFenced: currentFenced };
     }
     doc.deleteIn(path as unknown[]);
 
-    return finalizeFenced(doc);
+    return finalizeFenced(doc, currentFenced);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
@@ -449,7 +750,7 @@ export function applyPathRenameToFm(
   currentFenced: string,
   path: ReadonlyArray<string | number>,
   newKey: string,
-  options: { allowDuplicate?: boolean } = {},
+  options: PanelEditOptions & { allowDuplicate?: boolean } = {},
 ): FmEditResult {
   const pathErr = validatePath(path);
   if (pathErr) return { ok: false, error: pathErr };
@@ -478,6 +779,8 @@ export function applyPathRenameToFm(
     return { ok: true, nextFenced: currentFenced };
   }
 
+  if (options.fromPanel && pathUnverified(doc, path, 'container')) return NOT_VERIFIED;
+
   const parent = resolveParentMap(doc, path.slice(0, -1));
   if (!parent) {
     return { ok: false, error: { kind: 'unknown_key', key: lastSeg } };
@@ -501,7 +804,7 @@ export function applyPathRenameToFm(
 
   try {
     setPairKey(sourcePair, newKey);
-    return finalizeFenced(doc);
+    return finalizeFenced(doc, currentFenced);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
@@ -523,6 +826,8 @@ export function applyPathReorderToFm(
     return { ok: false, error: { kind: 'parse_failed', reason: 'fm region unparseable' } };
   }
 
+  if (pathUnverified(doc, path, 'target')) return NOT_VERIFIED;
+
   const target = doc.getIn(path, true);
   if (!isMap(target)) {
     return {
@@ -535,49 +840,7 @@ export function applyPathReorderToFm(
     };
   }
 
-  const currentKeys: string[] = [];
-  for (const item of target.items) {
-    if (!isPair(item)) continue;
-    const k = pairKey(item);
-    if (k !== null) currentKeys.push(k);
-  }
-
-  if (currentKeys.length !== orderedKeys.length || !permutationOf(currentKeys, orderedKeys)) {
-    return {
-      ok: false,
-      error: {
-        kind: 'reorder_mismatch',
-        expected: currentKeys,
-        got: [...orderedKeys],
-      },
-    };
-  }
-
-  try {
-    const remaining: Pair[] = target.items.filter(isPair);
-    const next: Pair[] = [];
-    for (const key of orderedKeys) {
-      const idx = remaining.findIndex((p) => pairKey(p) === key);
-      if (idx === -1) {
-        return {
-          ok: false,
-          error: {
-            kind: 'reorder_mismatch',
-            expected: currentKeys,
-            got: [...orderedKeys],
-          },
-        };
-      }
-      const [picked] = remaining.splice(idx, 1);
-      if (picked) next.push(picked);
-    }
-    target.items = next;
-
-    return finalizeFenced(doc);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
-  }
+  return reorderPairs(doc, target, currentFenced, map, orderedKeys);
 }
 
 export function applyPathReorderSeqToFm(
@@ -592,6 +855,8 @@ export function applyPathReorderSeqToFm(
   if (map === null) {
     return { ok: false, error: { kind: 'parse_failed', reason: 'fm region unparseable' } };
   }
+
+  if (pathUnverified(doc, path, 'target')) return NOT_VERIFIED;
 
   const target = doc.getIn(path, true);
   if (!isSeq(target)) {
@@ -620,16 +885,58 @@ export function applyPathReorderSeqToFm(
     };
   }
 
-  try {
+  const expected: RegionValues = {
+    resolved: resolvedListInOrder(resolvedValues(doc), path, want),
+    shown: shownListInOrder(map, path, want),
+  };
+  return reorderKeepingValues(doc, currentFenced, expected, () => {
     const original = seq.items.slice();
-    const next = want.map((idx) => original[idx]);
-    seq.items = next;
+    seq.items = want.map((idx) => original[idx]);
+  });
+}
 
-    return finalizeFenced(doc);
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: { kind: 'parse_failed', reason: `yaml@2 threw: ${reason}` } };
+function resolvedListInOrder(
+  values: Readable<TypedValue>,
+  path: ReadonlyArray<string | number>,
+  order: readonly number[],
+): Readable<TypedValue> {
+  if (values === UNREADABLE) return UNREADABLE;
+  const [kind, payload] = values;
+  const [segment, ...rest] = path;
+  if (segment === undefined) {
+    if (kind !== 'list') return UNREADABLE;
+    const items = payload as TypedValue[];
+    return ['list', order.map((index) => items[index])];
   }
+  const child = childOf(values, segment);
+  if (child === undefined) return UNREADABLE;
+  const reordered = resolvedListInOrder(child, rest, order);
+  if (reordered === UNREADABLE) return UNREADABLE;
+  if (kind === 'object') {
+    const entries = payload as Array<[string, TypedValue]>;
+    return ['object', entries.map(([key, item]) => [key, key === segment ? reordered : item])];
+  }
+  const items = payload as TypedValue[];
+  return ['list', items.map((item, index) => (index === segment ? reordered : item))];
+}
+
+function shownListInOrder(
+  values: FrontmatterMap,
+  path: ReadonlyArray<string | number>,
+  order: readonly number[],
+): unknown {
+  const copy = structuredClone(values);
+  let parent: unknown = copy;
+  for (const segment of path.slice(0, -1)) {
+    parent = (parent as Record<string | number, unknown> | null)?.[segment];
+  }
+  const last = path[path.length - 1];
+  if (parent === null || typeof parent !== 'object' || last === undefined) return UNREADABLE;
+  const container = parent as Record<string | number, unknown>;
+  const list = container[last];
+  if (!Array.isArray(list)) return UNREADABLE;
+  container[last] = order.map((index) => list[index]);
+  return copy;
 }
 
 function isIndexPermutation(want: readonly number[], n: number): boolean {

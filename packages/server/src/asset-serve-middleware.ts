@@ -1,22 +1,30 @@
 import { realpathSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, relative, resolve, sep } from 'node:path';
-import { SANDBOXED_HTML_EXTENSIONS } from '@inkeep/open-knowledge-core';
+import { SANDBOXED_HTML_EXTENSIONS } from '@inkeep/openknowledge-core';
 import { isWithinContentDir } from './content-path.ts';
 import { resolvesIntoPrivateState } from './fs-safety.ts';
 import { errorResponse } from './http/error-response.ts';
-import {
-  HOST_NOT_ADMITTED_REMEDIATION,
-  type IngressPolicy,
-  isHostAdmitted,
-  isPeerAdmitted,
-} from './ingress-policy.ts';
+import { HOST_NOT_ADMITTED_REMEDIATION, isHostAdmitted, isPeerAdmitted } from './ingress-policy.ts';
 import { isValidRelativeContentPath } from './relative-content-path.ts';
-import { classifyAssetDisposition } from './services/asset-classification.ts';
+import {
+  ATTACHMENT_ONLY_CONTENT_TYPE,
+  ATTACHMENT_ONLY_DISPOSITION,
+  assetDispositionHeader,
+  classifyAssetDisposition,
+} from './services/asset-classification.ts';
 
 export interface AssetServeFilter {
   isPathIgnored(relativePath: string): boolean;
+  isSkillFolderFile?(relativePath: string): boolean;
 }
+
+export const ASSET_PRESENTATION_HEADERS = [
+  'Content-Disposition',
+  'Content-Security-Policy',
+  'X-Content-Type-Options',
+  'Cache-Control',
+] as const;
 
 export type SirvLikeMiddleware = (
   req: IncomingMessage,
@@ -25,13 +33,12 @@ export type SirvLikeMiddleware = (
 ) => void;
 
 interface AssetServeMiddlewareDeps {
-  contentDir: string;
+  contentDir?: string;
   contentFilter: AssetServeFilter;
   contentSirv: SirvLikeMiddleware;
   inlineExtensions: ReadonlySet<string>;
   assetExtensions: ReadonlySet<string>;
   blocklistExtensions: ReadonlySet<string>;
-  ingressPolicy: IngressPolicy;
   resolveTrackedFile?: (relativePath: string) => string | undefined;
 }
 
@@ -94,7 +101,6 @@ export function createAssetServeMiddleware(
     inlineExtensions,
     assetExtensions,
     blocklistExtensions,
-    ingressPolicy,
     resolveTrackedFile,
   } = deps;
 
@@ -110,7 +116,9 @@ export function createAssetServeMiddleware(
     const ext = extensionOf(tracked);
     if (contentFilter.isPathIgnored(tracked) || !assetExtensions.has(ext)) return null;
     const url = urlLookingUpExactly(tracked, requestUrl);
-    return url !== null && isServableContentFile(contentDir, url) ? { url, ext } : null;
+    return url !== null && (contentDir === undefined || isServableContentFile(contentDir, url))
+      ? { url, ext }
+      : null;
   };
 
   return (req, res, next) => {
@@ -121,38 +129,67 @@ export function createAssetServeMiddleware(
     } catch {
       return next();
     }
-    const sirvLooksUpRel =
-      sirvLookupPath(requestUrl) === `/${rel}` && isValidRelativeContentPath(rel);
+    if (!rel) return next();
+    if (rel.endsWith('/')) {
+      const routePath = rel.slice(0, -1);
+      const routeExt = extensionOf(routePath);
+      if (
+        isValidRelativeContentPath(routePath) &&
+        routeExt !== 'md' &&
+        routeExt !== 'mdx' &&
+        !assetExtensions.has(routeExt) &&
+        !blocklistExtensions.has(routeExt)
+      )
+        return next();
+    }
+    if (!isValidRelativeContentPath(rel)) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    const sirvLooksUpRel = sirvLookupPath(requestUrl) === `/${rel}`;
     const requestedExt = extensionOf(rel);
     const isDocExt = requestedExt === 'md' || requestedExt === 'mdx';
+    const skillFile = !isDocExt && contentFilter.isSkillFolderFile?.(rel) === true;
     if (
-      !rel ||
       contentFilter.isPathIgnored(rel) ||
-      (!isDocExt && !assetExtensions.has(requestedExt))
+      (!isDocExt && !assetExtensions.has(requestedExt) && !skillFile)
     )
       return next();
     const peerAddress = req.socket?.remoteAddress;
-    if (peerAddress !== undefined && !isPeerAdmitted(peerAddress, ingressPolicy)) {
-      errorResponse(res, 403, 'urn:ok:error:loopback-required', 'Loopback required.', {
+    if (peerAddress !== undefined && !isPeerAdmitted(peerAddress)) {
+      errorResponse(res, 403, 'urn:openknowledge:error:loopback-required', 'Loopback required.', {
         handler: 'content-asset-gate',
       });
       return;
     }
-    if (!isHostAdmitted(req.headers.host, ingressPolicy)) {
-      errorResponse(res, 403, 'urn:ok:error:host-not-allowed', 'Host header not allowed.', {
-        handler: 'content-asset-gate',
-        detail: HOST_NOT_ADMITTED_REMEDIATION,
-      });
+    if (!isHostAdmitted(req.headers.host)) {
+      errorResponse(
+        res,
+        403,
+        'urn:openknowledge:error:host-not-allowed',
+        'Host header not allowed.',
+        {
+          handler: 'content-asset-gate',
+          detail: HOST_NOT_ADMITTED_REMEDIATION,
+        },
+      );
       return;
     }
-    const exactServable = sirvLooksUpRel && isServableContentFile(contentDir, requestUrl);
+    const exactServable =
+      sirvLooksUpRel && (contentDir === undefined || isServableContentFile(contentDir, requestUrl));
     const tracked =
       !sirvLooksUpRel || exactServable || isDocExt ? null : servableTrackedFile(rel, requestUrl);
     const ext = tracked?.ext ?? requestedExt;
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const classified = classifyAssetDisposition(ext, inlineExtensions);
+    const classified = skillFile
+      ? ATTACHMENT_ONLY_DISPOSITION
+      : classifyAssetDisposition(ext, inlineExtensions);
     if (!isDocExt) {
-      res.setHeader('Content-Disposition', classified.disposition);
+      res.setHeader('Content-Disposition', assetDispositionHeader(classified.disposition, rel));
+    }
+    if (skillFile) {
+      res.setHeader('Content-Type', ATTACHMENT_ONLY_CONTENT_TYPE);
     }
     if (classified.csp !== null) {
       res.setHeader('Content-Security-Policy', classified.csp);
@@ -163,17 +200,14 @@ export function createAssetServeMiddleware(
     const notServed = () => {
       if (res.headersSent) return;
       req.url = requestUrl;
-      const isHtml = SANDBOXED_HTML_EXTENSIONS.has(ext);
-      if (!isHtml && (assetExtensions.has(ext) || blocklistExtensions.has(ext))) {
+      const isHtml = !skillFile && SANDBOXED_HTML_EXTENSIONS.has(ext);
+      if (!isHtml && (assetExtensions.has(ext) || blocklistExtensions.has(ext) || skillFile)) {
         res.statusCode = 404;
         res.end();
         return;
       }
       if (isHtml) {
-        res.removeHeader('Content-Security-Policy');
-        res.removeHeader('Content-Disposition');
-        res.removeHeader('X-Content-Type-Options');
-        res.removeHeader('Cache-Control');
+        for (const name of ASSET_PRESENTATION_HEADERS) res.removeHeader(name);
       }
       next();
     };

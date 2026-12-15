@@ -4,15 +4,20 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   emptySkillState,
+  retiredBuiltinSkillNames,
   SKILL_STATE_FILENAME,
-  SKILL_STATE_TARGETS,
   SKILL_STATE_VERSION_RE,
   type SkillState,
   SkillStateSchema,
   type SkillStateSurface,
   type SkillStateTarget,
-} from '@inkeep/open-knowledge-core';
-import { atomicWriteFile, okUserHomeDir, withFileLock } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import {
+  atomicWriteFile,
+  openKnowledgeUserHomeDir,
+  withFileLock,
+} from '@inkeep/openknowledge-core/server';
 import { type ParsedNode, parseDocument } from 'yaml';
 import { tracedAtomicFs, tracedMkdir } from './fs-traced.ts';
 import { getLogger } from './logger.ts';
@@ -24,15 +29,18 @@ export {
   SKILL_STATE_TARGETS,
   type SkillStateSurface,
   type SkillStateTarget,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 
 export function skillStateYamlPath(home: string): string {
-  return join(okUserHomeDir(home), SKILL_STATE_FILENAME);
+  return join(openKnowledgeUserHomeDir(home), SKILL_STATE_FILENAME);
 }
 
 async function withSkillStateWriteLock<T>(home: string, fn: () => Promise<T>): Promise<T> {
   const path = skillStateYamlPath(home);
-  await tracedMkdir(dirname(path), { recursive: true });
+  await tracedMkdir(dirname(path), {
+    recursive: true,
+    mode: cloudStateDirectoryMode(dirname(path), { home: home }),
+  });
   try {
     return await withFileLock(`${path}.lock`, fn);
   } catch (err) {
@@ -117,7 +125,10 @@ async function writeSkillStateFile(home: string, state: SkillState): Promise<voi
   }
 
   const path = skillStateYamlPath(home);
-  await tracedMkdir(dirname(path), { recursive: true });
+  await tracedMkdir(dirname(path), {
+    recursive: true,
+    mode: cloudStateDirectoryMode(dirname(path), { home: home }),
+  });
 
   const doc = parseDocument('');
   doc.contents = doc.createNode(parsed.data) as ParsedNode;
@@ -135,17 +146,6 @@ export async function readTargetVersion(
   if (state === null) return null;
   const entry = state.targets[target];
   return entry?.version ?? null;
-}
-
-export async function readTargetRecordedAt(
-  home: string,
-  target: SkillStateTarget,
-  logger?: SkillStateLogger,
-): Promise<string | null> {
-  const state = await readSkillStateFile(home, logger);
-  if (state === null) return null;
-  const entry = state.targets[target];
-  return entry?.recordedAt ?? null;
 }
 
 export async function writeTargetVersion(
@@ -188,9 +188,13 @@ export async function readBundleDecision(
   bundleName: string,
   logger?: SkillStateLogger,
 ): Promise<boolean | null> {
-  const state = await readSkillStateFile(home, logger);
-  const entry = state?.bundles?.[bundleName];
-  return typeof entry?.enabled === 'boolean' ? entry.enabled : null;
+  const bundles = (await readSkillStateFile(home, logger))?.bundles ?? {};
+  const current = bundles[bundleName];
+  if (current !== undefined) return current.enabled;
+  const [latest] = retiredBuiltinSkillNames(bundleName)
+    .flatMap((name) => bundles[name] ?? [])
+    .sort((a, b) => Date.parse(b.decidedAt) - Date.parse(a.decidedAt));
+  return latest?.enabled ?? null;
 }
 
 export async function writeBundleDecision(
@@ -212,96 +216,12 @@ export async function writeBundleDecision(
   });
 }
 
-export async function readInstallReported(
-  home: string,
-  logger?: SkillStateLogger,
-): Promise<Set<string>> {
-  const state = await readSkillStateFile(home, logger).catch(() => null);
-  return new Set(state?.installsReported ?? []);
-}
-
-export async function writeInstallReported(
-  home: string,
-  keys: readonly string[],
-  logger?: SkillStateLogger,
-): Promise<void> {
-  if (keys.length === 0) return;
-  await withSkillStateWriteLock(home, async () => {
-    const existing = (await readSkillStateFile(home, logger)) ?? emptySkillState();
-    const merged = new Set([...(existing.installsReported ?? []), ...keys]);
-    await writeSkillStateFile(home, { ...existing, installsReported: [...merged].sort() });
-  });
-}
-
-export async function clearInstallReported(
-  home: string,
-  keys: readonly string[],
-  logger?: SkillStateLogger,
-): Promise<void> {
-  if (keys.length === 0) return;
-  await withSkillStateWriteLock(home, async () => {
-    const existing = await readSkillStateFile(home, logger);
-    if (!existing?.installsReported?.length) return;
-    const drop = new Set(keys);
-    const kept = existing.installsReported.filter((k) => !drop.has(k));
-    if (kept.length === existing.installsReported.length) return;
-    await writeSkillStateFile(home, { ...existing, installsReported: kept });
-  });
-}
-
 export async function readServerPackageVersion(): Promise<string> {
   const pkgUrl = new URL('../package.json', import.meta.url);
   const raw = await readFileAsync(fileURLToPath(pkgUrl), 'utf-8');
   const parsed = JSON.parse(raw) as { version?: unknown };
   if (typeof parsed.version !== 'string' || parsed.version.length === 0) {
-    throw new Error('@inkeep/open-knowledge-server/package.json missing version field');
+    throw new Error('@inkeep/openknowledge-server/package.json missing version field');
   }
   return parsed.version;
-}
-
-export interface SkillInstallStateSnapshot {
-  currentVersion: string;
-  targets: Record<SkillStateTarget, { version: string; recordedAt: string } | null>;
-}
-
-export async function readSkillInstallStateSnapshot(
-  home: string,
-  logger?: SkillStateLogger,
-): Promise<SkillInstallStateSnapshot> {
-  const [currentVersion, targets] = await Promise.all([
-    readServerPackageVersion(),
-    readAllTargets(home, logger),
-  ]);
-  return { currentVersion, targets };
-}
-
-export async function readAllTargets(
-  home: string,
-  logger: SkillStateLogger = DEFAULT_LOGGER,
-): Promise<Record<SkillStateTarget, { version: string; recordedAt: string } | null>> {
-  let state: SkillState | null = null;
-  try {
-    state = await readSkillStateFile(home, logger);
-  } catch (err) {
-    logger.warn(
-      {
-        event: 'skill-state.read-error',
-        path: skillStateYamlPath(home),
-        err,
-      },
-      'non-ENOENT error reading skill-state.yml; treating as absent',
-    );
-    state = null;
-  }
-
-  const entries = SKILL_STATE_TARGETS.map((target) => {
-    const entry = state?.targets[target];
-    if (!entry) return [target, null] as const;
-    return [target, { version: entry.version, recordedAt: entry.recordedAt }] as const;
-  });
-
-  return Object.fromEntries(entries) as Record<
-    SkillStateTarget,
-    { version: string; recordedAt: string } | null
-  >;
 }

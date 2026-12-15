@@ -1,13 +1,25 @@
+import { composeWindowsShellLaunchArgs } from '@inkeep/openknowledge-core';
 import { expect, test } from 'vitest';
+import { getLogger } from '../logger.ts';
+import {
+  mergedEnv,
+  type ResolvedLaunch,
+  resolveRegistryLaunch,
+  rewriteLaunchToManagedRuntime,
+} from './launch.ts';
+import type { RegistryAgent } from './registry.ts';
 import { terminalAuthBaseFor, terminalAuthLaunch, threadAuthMethods } from './terminal-auth.ts';
 
 const PROCESS_ENV = { PATH: '/usr/bin', HOME: '/Users/me', LANG: 'en_US.UTF-8' };
 const NUL = String.fromCharCode(0);
 
 const MANAGED_NPX = {
-  cmd: '/Users/me/.ok/runtimes/cache/node/node-v24/bin/npx',
+  cmd: '/Users/me/.openknowledge/runtimes/cache/node/node-v24/bin/npx',
   args: ['-y', '@augmentcode/auggie@1.2.3', '--acp'],
-  env: { ...PROCESS_ENV, PATH: '/Users/me/.ok/runtimes/cache/node/node-v24/bin:/usr/bin' },
+  env: {
+    ...PROCESS_ENV,
+    PATH: '/Users/me/.openknowledge/runtimes/cache/node/node-v24/bin:/usr/bin',
+  },
   kind: 'npx' as const,
 };
 
@@ -29,7 +41,7 @@ test('a managed-runtime launch puts its bin directory ahead of the terminal PATH
     executable: MANAGED_NPX.cmd,
     args: ['-y', '@augmentcode/auggie@1.2.3', '--acp'],
     env: {},
-    pathPrepend: ['/Users/me/.ok/runtimes/cache/node/node-v24/bin'],
+    pathPrepend: ['/Users/me/.openknowledge/runtimes/cache/node/node-v24/bin'],
   });
 });
 
@@ -77,7 +89,7 @@ test('only the agent overlay survives into the launch env, never the inherited p
         ...PROCESS_ENV,
         PATH: '/opt/agent/bin:/usr/bin',
         AUGGIE_HOME: '/Users/me/.auggie',
-        npm_config_cache: '/Users/me/.ok/runtimes/cache/npm',
+        npm_config_cache: '/Users/me/.openknowledge/runtimes/cache/npm',
         'BAD NAME': 'dropped',
         BAD_VALUE: `x${NUL}y`,
       },
@@ -88,7 +100,10 @@ test('only the agent overlay survives into the launch env, never the inherited p
   expect(base).toEqual({
     executable: 'auggie',
     args: ['--acp'],
-    env: { AUGGIE_HOME: '/Users/me/.auggie', npm_config_cache: '/Users/me/.ok/runtimes/cache/npm' },
+    env: {
+      AUGGIE_HOME: '/Users/me/.auggie',
+      npm_config_cache: '/Users/me/.openknowledge/runtimes/cache/npm',
+    },
     pathPrepend: [],
   });
 });
@@ -184,3 +199,49 @@ test('malformed method entries and non-string fields are dropped', () => {
     },
   ]);
 });
+
+const JO_SMITH_OK_HOME = 'C:\\Users\\Jo Smith\\.openknowledge';
+
+const PINNED_UVX_AGENT: RegistryAgent = {
+  id: 'fast-agent',
+  name: 'fast-agent',
+  version: '0.10.1',
+  distribution: { uvx: { package: 'fast-agent-acp==0.10.1' } },
+};
+
+const SIGN_IN_METHODS = [
+  { id: 'login', name: 'Log in', type: 'terminal', args: ['--login'] },
+] as never;
+
+async function serverSignInLaunches(): Promise<ResolvedLaunch[]> {
+  const uvx = await resolveRegistryLaunch(PINNED_UVX_AGENT, null, getLogger('terminal-auth-test'));
+  const managedUvx = rewriteLaunchToManagedRuntime(uvx, {
+    kind: 'uv',
+    binDir: `${JO_SMITH_OK_HOME}\\runtime\\uv`,
+    uvxBin: `${JO_SMITH_OK_HOME}\\runtime\\uv\\uvx.exe`,
+    cacheDir: `${JO_SMITH_OK_HOME}\\cache\\uv`,
+  });
+  const spacedBinary: ResolvedLaunch = {
+    cmd: `${JO_SMITH_OK_HOME}\\acp-agents\\opencode\\2.3.2\\opencode.exe`,
+    args: ['acp'],
+    env: mergedEnv(),
+    kind: 'binary',
+    pathFromOverlay: false,
+  };
+  return [uvx, managedUvx, spacedBinary];
+}
+
+test.each([
+  'C:\\Windows\\System32\\cmd.exe',
+  'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
+  'C:\\Program Files\\Git\\bin\\bash.exe',
+])(
+  'every terminal sign-in the server produces for uvx and spaced .exe agents composes for %s',
+  async (shell) => {
+    for (const launch of await serverSignInLaunches()) {
+      const signIn = terminalAuthLaunch(SIGN_IN_METHODS, terminalAuthBaseFor(launch), 'login');
+      if (signIn === null) throw new Error(`no terminal sign-in for ${launch.cmd}`);
+      expect(() => composeWindowsShellLaunchArgs(shell, signIn), launch.cmd).not.toThrow();
+    }
+  },
+);

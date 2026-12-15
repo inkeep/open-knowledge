@@ -1,9 +1,9 @@
 /**
  * Faking only Date keeps span timing and the settlement dispatcher (which uses no wall clock,
- * precedent #13(b)) untouched.
+ * precedent #bridge-invariants-enforced(settlement-based-propagation)) untouched.
  */
 
-import { type MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { type MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { vi } from 'vitest';
@@ -127,6 +127,11 @@ export function createBridgeRaceRig(opts: CreateRigOpts = {}): BridgeRaceRig {
     mdManager.serialize(yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON());
 
   const advanceClock = (ms: number): void => {
+    if (!vi.isFakeTimers()) {
+      throw new Error(
+        "The bridge race rig moves the clock with vi.setSystemTime. Call vi.useFakeTimers({ toFake: ['Date'] }) before driving it and vi.useRealTimers() after, or the mocked Date stays in place for later test files in the same worker.",
+      );
+    }
     vi.setSystemTime(Date.now() + ms);
   };
   const advancePastFreshness = (): void => advanceClock(FRESHNESS_ADVANCE_MS);

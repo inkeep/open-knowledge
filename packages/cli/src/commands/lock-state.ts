@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { currentCliCommandName } from '@inkeep/open-knowledge-core';
+import { currentCliCommandName } from '@inkeep/openknowledge-core';
 import {
   assessLockHolder,
   isLockFromThisMachine,
@@ -10,11 +10,13 @@ import {
   lockFilePath,
   machineIdFilePath,
   type ProcessLockMetadata,
+  type ProcessStartCause,
   type ProcessStartReader,
   recordsLockOwner,
   toProcessLockMetadata,
-} from '@inkeep/open-knowledge-server';
+} from '@inkeep/openknowledge-server';
 import { escapeDisplayPath } from '../utils/escape-display-path.ts';
+import { explainUnconfirmedHolder } from './holder-process-start.ts';
 
 export type LockState =
   | { status: 'missing'; lockPath: string }
@@ -28,7 +30,12 @@ export type LockState =
   | { status: 'unverified-owner'; lockPath: string; pid: number }
   | { status: 'dead-pid'; lockPath: string; lock: ProcessLockMetadata; text: string }
   | { status: 'reused-pid'; lockPath: string; lock: ProcessLockMetadata; text: string }
-  | { status: 'alive'; lockPath: string; lock: ProcessLockMetadata };
+  | {
+      status: 'alive';
+      lockPath: string;
+      lock: ProcessLockMetadata;
+      identityCause?: ProcessStartCause;
+    };
 
 interface InspectLockOptions {
   isAlive?: (pid: number) => boolean;
@@ -91,9 +98,14 @@ export function inspectLock(
     case 'replaced':
       return { status: 'reused-pid', lockPath, lock, text: raw };
     case 'unverified':
-      return assessment.cause === 'unverified-owner'
-        ? { status: 'unverified-owner', lockPath, pid }
-        : { status: 'alive', lockPath, lock };
+      switch (assessment.cause) {
+        case 'unverified-owner':
+          return { status: 'unverified-owner', lockPath, pid };
+        case 'foreign-host':
+          return { status: 'foreign-host', lockPath, lock };
+        default:
+          return { status: 'alive', lockPath, lock, identityCause: assessment.cause };
+      }
     case 'writer':
       return { status: 'alive', lockPath, lock };
     default: {
@@ -101,6 +113,34 @@ export function inspectLock(
       return exhaustive;
     }
   }
+}
+
+export interface UnconfirmedLockHolder {
+  readonly cause: ProcessStartCause;
+  readonly pid: number;
+  readonly lockPath: string;
+}
+
+export function unconfirmedLockHolder(state: LockState): UnconfirmedLockHolder | undefined {
+  return state.status === 'alive' && state.identityCause !== undefined
+    ? { cause: state.identityCause, pid: state.lock.pid, lockPath: state.lockPath }
+    : undefined;
+}
+
+export function describeUnconfirmedHolder(
+  holder: UnconfirmedLockHolder,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const { reason, recovery, confirmFirst, laterConfirmation } = explainUnconfirmedHolder(
+    { ...holder, platform, nativeFailures: [] },
+    false,
+  );
+  const described = `${reason}, and \`${currentCliCommandName()} stop\` will not signal it. ${recovery}${confirmFirst}`;
+  return laterConfirmation === undefined ? described : `${described} ${laterConfirmation}`;
+}
+
+export function describeUnconfirmedHolderLockRemoval(lockPath: string): string {
+  return `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`;
 }
 
 export function describeUnrecordedOwner(pid: number): string {
@@ -123,14 +163,18 @@ function describeMissingProcessStart(lock: ProcessLockMetadata): string {
     : '';
 }
 
+function stopRoutes(): string {
+  const command = currentCliCommandName();
+  return `\`${command} stop <brain>\` for a brain the app runs, Ctrl+C where \`${command} start\` runs, or, for a server an AI tool started, ending its process (left alone, it stops 30 minutes after its last client disconnects)`;
+}
+
 export function describeOtherHomeFolderRemedy(
   lock: ProcessLockMetadata,
   platform: NodeJS.Platform,
 ): string {
-  const stop = `\`${currentCliCommandName()} stop\``;
   return (
-    `If the server was started on this machine from another account, run ${stop} as that account. ` +
-    `If it was started from this account with a different home folder, run ${stop} with \`${homeFolderVariable(platform)}\` set to that folder. ` +
+    `If the server was started on this machine from another account, stop it as that account: ${stopRoutes()}. ` +
+    `If it was started from this account with a different home folder, do the same with \`${homeFolderVariable(platform)}\` set to that folder. ` +
     `Otherwise stop it from the machine that owns the lock.${describeMissingProcessStart(lock)}`
   );
 }
@@ -139,50 +183,57 @@ function describeOtherHomeFolderCleanupRemedy(
   lock: ProcessLockMetadata,
   platform: NodeJS.Platform,
 ): string {
-  const command = currentCliCommandName();
   return (
-    `If the server was started on this machine from another account, run \`${command} stop\` as that account while it is running, or \`${command} clean\` once it has exited. ` +
-    `If it was started from this account with a different home folder, run the same command with \`${homeFolderVariable(platform)}\` set to that folder. ` +
-    `Otherwise run the same command on the machine that owns the lock.${describeMissingProcessStart(lock)}`
+    `If the server was started on this machine from another account, stop it as that account while it is running (${stopRoutes()}); once it has exited, the next server started from that account replaces the lock. ` +
+    `If it was started from this account with a different home folder, do the same with \`${homeFolderVariable(platform)}\` set to that folder. ` +
+    `Otherwise do the same on the machine that owns the lock.${describeMissingProcessStart(lock)}`
   );
 }
 
-function keepTheLockUntilConfirmed(lockPath: string): string {
+export type LockOwnershipOperation = 'cleanup' | 'start';
+
+function keepTheLockUntilConfirmed(
+  lockPath: string,
+  operation: LockOwnershipOperation = 'cleanup',
+): string {
   return (
     'Confirm that no OpenKnowledge server is using this directory on the owning machine or any other machine sharing it. ' +
-    `Only then remove the stale lock file at ${lockPath} and retry cleanup.`
+    `Only then remove the stale lock file at ${lockPath} and ${operation === 'start' ? 'start again' : 'retry cleanup'}.`
   );
 }
 
 export function describeForeignHostRemedy(
   state: Extract<LockState, { status: 'foreign-host' }>,
   platform: NodeJS.Platform = process.platform,
+  operation: LockOwnershipOperation = 'cleanup',
 ): string {
   const { lock, lockPath } = state;
   const remedy =
     typeof lock.machineId === 'string'
       ? describeOtherHomeFolderCleanupRemedy(lock, platform)
       : `If ${escapeDisplayPath(lock.hostname)} is another machine, stop OpenKnowledge there; if it is an earlier name of this machine, stop OpenKnowledge here if it is still running.`;
-  return `${remedy} ${keepTheLockUntilConfirmed(lockPath)}`;
+  return `${remedy} ${keepTheLockUntilConfirmed(lockPath, operation)}`;
 }
 
 export function describeLockOwnershipRefusal(
   state: Extract<LockState, { status: 'foreign-host' | 'corrupt' | 'unverified-owner' }>,
   platform: NodeJS.Platform = process.platform,
+  operation: LockOwnershipOperation = 'cleanup',
 ): string {
   const { lockPath } = state;
+  const refused = operation === 'start' ? 'Cannot start' : 'Cannot verify shutdown';
   if (state.status === 'unverified-owner') {
     return (
-      `Cannot verify shutdown: the server lock at ${lockPath} ${describeUnrecordedOwner(state.pid)}. ` +
-      `Check whether process ${state.pid} is an OpenKnowledge server. If it is, stop it and retry. ` +
+      `${refused}: the server lock at ${lockPath} ${describeUnrecordedOwner(state.pid)}. ` +
+      `Check whether process ${state.pid} is an OpenKnowledge server. If it is, stop it and ${operation === 'start' ? 'start again' : 'retry'}. ` +
       'Do not remove the lock file while that process is running.'
     );
   }
   if (state.status === 'corrupt') {
     return (
-      `Cannot verify shutdown: the server lock at ${lockPath} records a machine ID or host name that is not this machine's, so its server may run on another machine, or on this one from another account, with a different home folder, or under an earlier host name. ` +
-      `Stop OpenKnowledge wherever it was started. ${keepTheLockUntilConfirmed(lockPath)}`
+      `${refused}: the server lock at ${lockPath} records a machine ID or host name that is not this machine's, so its server may run on another machine, or on this one from another account, with a different home folder, or under an earlier host name. ` +
+      `Stop OpenKnowledge wherever it was started. ${keepTheLockUntilConfirmed(lockPath, operation)}`
     );
   }
-  return `Cannot verify shutdown: the server lock at ${lockPath} ${describeForeignOwner(state.lock)}. ${describeForeignHostRemedy(state, platform)}`;
+  return `${refused}: the server lock at ${lockPath} ${describeForeignOwner(state.lock)}. ${describeForeignHostRemedy(state, platform, operation)}`;
 }

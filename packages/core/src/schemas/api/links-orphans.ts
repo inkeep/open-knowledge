@@ -1,84 +1,110 @@
-import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { z } from 'zod';
+import * as z from 'zod';
+import { ORPHAN_MODES } from '../../constants/graph.ts';
+import { ListTotalCountSchema } from '../../public-api/list-count.ts';
+import { responseUnion } from '../../public-api/response-union.ts';
+import { NextCursorSchema } from '../../public-api/schemas.ts';
+import {
+  FolderLinkFields,
+  LinkedDocumentFields,
+  LinkTargetSchema,
+  MissingDocumentLinkFields,
+  ResolvedDocumentLinkFields,
+} from './document-read.ts';
 
-export const OrphanEntrySchema = z
-  .object({
-    docName: z.string().min(1),
-    title: z.string(),
-  })
-  .loose() satisfies StandardSchemaV1;
+export const OrphanModeQuerySchema = z.enum(ORPHAN_MODES).default('both').meta({
+  description:
+    "`incoming` lists documents nothing links to, `outgoing` those linking no document or folder, and `both` (default) those with neither. External links and `Excalidraw` boards don't count as outgoing links.",
+});
+
+const HubCountSchema = z.number().int().nonnegative().meta({
+  description: 'Number of documents linking to the target.',
+});
+
+export const OrphanEntrySchema = z.object(LinkedDocumentFields).loose();
 export type OrphanEntry = z.infer<typeof OrphanEntrySchema>;
 
 export const OrphansSuccessSchema = z
   .object({
-    orphans: z.array(OrphanEntrySchema),
+    items: z.array(OrphanEntrySchema).meta({
+      description: 'Documents without links in the requested direction, ordered by path.',
+    }),
+    nextCursor: NextCursorSchema,
+    totalCount: ListTotalCountSchema,
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type OrphansSuccess = z.infer<typeof OrphansSuccessSchema>;
 
-export const HubEntrySchema = z
-  .object({
-    docName: z.string().min(1),
-    title: z.string(),
-    count: z.number().int().nonnegative(),
-  })
-  .loose() satisfies StandardSchemaV1;
+export const HubResolvedDocumentSchema = z
+  .object({ ...ResolvedDocumentLinkFields, count: HubCountSchema })
+  .loose()
+  .meta({
+    id: 'DocumentHub',
+    description: 'A document in the brain and the number of documents that link to it.',
+  });
+export type HubResolvedDocument = z.infer<typeof HubResolvedDocumentSchema>;
+
+export const HubMissingDocumentSchema = z
+  .object({ ...MissingDocumentLinkFields, count: HubCountSchema })
+  .loose()
+  .meta({
+    id: 'MissingDocumentHub',
+    description: 'A missing document and the number of documents that link to it.',
+  });
+export type HubMissingDocument = z.infer<typeof HubMissingDocumentSchema>;
+
+export const HubFolderSchema = z
+  .object({ ...FolderLinkFields, count: HubCountSchema })
+  .loose()
+  .meta({
+    id: 'FolderHub',
+    description: 'A folder and the number of documents that link to it.',
+  });
+export type HubFolder = z.infer<typeof HubFolderSchema>;
+
+export const HubEntrySchema = responseUnion(
+  z.discriminatedUnion('kind', [
+    HubResolvedDocumentSchema,
+    HubMissingDocumentSchema,
+    HubFolderSchema,
+  ]),
+);
 export type HubEntry = z.infer<typeof HubEntrySchema>;
+export type KnownHubEntry = z.input<typeof HubEntrySchema>;
 
 export const HubsSuccessSchema = z
   .object({
-    hubs: z.array(HubEntrySchema),
+    items: z.array(HubEntrySchema).meta({
+      description:
+        'Targets ranked by the number of documents that link to each, highest first. Each target is a `document`, `missing_document` or `folder`. Future replies may include new kinds.',
+    }),
+    nextCursor: NextCursorSchema,
+    totalCount: ListTotalCountSchema,
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type HubsSuccess = z.infer<typeof HubsSuccessSchema>;
+export type KnownHubsSuccess = z.input<typeof HubsSuccessSchema>;
 
-export const DeadLinkSourceSchema = z
-  .object({
-    source: z.string().min(1),
-    title: z.string(),
-    snippet: z.string().nullable(),
-  })
-  .loose() satisfies StandardSchemaV1;
+export const DeadLinkSourceSchema = z.object(LinkedDocumentFields).loose();
 export type DeadLinkSource = z.infer<typeof DeadLinkSourceSchema>;
 
 export const DeadLinkEntrySchema = z
   .object({
-    target: z.string().min(1),
-    sources: z.array(DeadLinkSourceSchema),
+    target: LinkTargetSchema,
+    sources: z.array(DeadLinkSourceSchema).meta({
+      description: 'Documents that link to the target, ordered by path.',
+    }),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type DeadLinkEntry = z.infer<typeof DeadLinkEntrySchema>;
 
 export const DeadLinksSuccessSchema = z
   .object({
-    deadLinks: z.array(DeadLinkEntrySchema),
+    items: z.array(DeadLinkEntrySchema).meta({
+      description:
+        'Missing targets and the documents that link to each one. Targets with the most linking documents appear first.',
+    }),
+    nextCursor: NextCursorSchema,
+    totalCount: ListTotalCountSchema,
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type DeadLinksSuccess = z.infer<typeof DeadLinksSuccessSchema>;
-
-export const SuggestLinksTargetSchema = z
-  .object({
-    docName: z.string().min(1),
-    title: z.string(),
-    aliases: z.array(z.string()),
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SuggestLinksTarget = z.infer<typeof SuggestLinksTargetSchema>;
-
-export const SuggestLinksMentionSchema = z
-  .object({
-    source: z.string().min(1),
-    excerpt: z.string(),
-    offset: z.number().int().nonnegative(),
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SuggestLinksMention = z.infer<typeof SuggestLinksMentionSchema>;
-
-export const SuggestLinksSuccessSchema = z
-  .object({
-    target: SuggestLinksTargetSchema,
-    mentions: z.array(SuggestLinksMentionSchema),
-    truncated: z.boolean(),
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SuggestLinksSuccess = z.infer<typeof SuggestLinksSuccessSchema>;

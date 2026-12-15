@@ -2,9 +2,9 @@ import {
   MarkdownManager,
   type SerializeCallOptions,
   sharedExtensions,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getSchema, type JSONContent } from '@tiptap/core';
-import { updateYFragment } from '@tiptap/y-tiptap';
+import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { AGENT_WRITE_ORIGIN } from './agent-sessions.ts';
@@ -12,6 +12,7 @@ import { composeAndWriteRawBody } from './bridge-intake.ts';
 import { getLogger } from './logger.ts';
 import { computeMapDrivenBodySplice } from './map-driven-splice.ts';
 import { getMetrics } from './metrics.ts';
+import { createOffsetlessLeadManager } from './offsetless-lead.test-helper.ts';
 import { createCountingManager } from './parse-counting.test-helper.ts';
 import {
   __resetMapDrivenParseErrorWarnForTests,
@@ -22,6 +23,8 @@ import {
 
 const mdManager = new MarkdownManager({ extensions: sharedExtensions });
 const schema = getSchema(sharedExtensions);
+
+const offsetlessLeadManager = createOffsetlessLeadManager();
 
 function createTestDoc() {
   const doc = new Y.Doc();
@@ -52,7 +55,35 @@ function captureYTextDeltas(ytext: Y.Text): CapturedDelta[] {
 }
 
 describe('map-driven Observer A — default Path A behavior', () => {
-  test('(a) single-block edit produces narrow splice covering only the edited block', () => {
+  test('a one-block edit reports block memo reuse in the metrics', () => {
+    const { doc, xmlFragment, ytext } = createTestDoc();
+    const raw = 'Alpha.\n\nBeta.\n\nGamma.\n\nDelta.\n';
+    populateFragment(doc, xmlFragment, raw);
+    const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema });
+    populateFragment(doc, xmlFragment, raw.replace('Alpha.', 'Alpha edited.'));
+
+    const before = getMetrics();
+    populateFragment(
+      doc,
+      xmlFragment,
+      raw.replace('Alpha.', 'Alpha edited.').replace('Gamma.', 'Gamma edited.'),
+    );
+    const after = getMetrics();
+
+    expect(ytext.toString()).toContain('Gamma edited.');
+    expect(
+      (after.serializeBlockMemoOutcomes.reused ?? 0) -
+        (before.serializeBlockMemoOutcomes.reused ?? 0),
+    ).toBe(1);
+    expect(after.serializeBlockMemoBlocksReused - before.serializeBlockMemoBlocksReused).toBe(3);
+    expect(after.serializeBlockMemoBlocksConverted - before.serializeBlockMemoBlocksConverted).toBe(
+      1,
+    );
+
+    cleanup();
+  });
+
+  test('(a) single-block edit writes only inside the edited block', () => {
     const { doc, xmlFragment, ytext } = createTestDoc();
     populateFragment(doc, xmlFragment, '# Heading\n\nFirst paragraph.\n\nSecond paragraph.\n');
     const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema });
@@ -70,25 +101,10 @@ describe('map-driven Observer A — default Path A behavior', () => {
     expect(observerWrites.length).toBeGreaterThanOrEqual(1);
     const mapDrivenWrite = observerWrites[observerWrites.length - 1];
 
-    const retainOps = mapDrivenWrite.ops.filter((op) => op.retain !== undefined);
-    const insertOps = mapDrivenWrite.ops.filter((op) => op.insert !== undefined);
-    const deleteOps = mapDrivenWrite.ops.filter((op) => op.delete !== undefined);
-
-    expect(retainOps.length).toBeLessThanOrEqual(2);
-    expect(insertOps.length + deleteOps.length).toBeGreaterThanOrEqual(1);
-
-    const headingEnd = before.indexOf('# Heading') + '# Heading'.length;
-    const secondParaStart = before.indexOf('Second paragraph');
-
-    const leadingRetain = mapDrivenWrite.ops[0]?.retain ?? 0;
-    expect(leadingRetain).toBeGreaterThanOrEqual(headingEnd);
-    expect(leadingRetain).toBeLessThanOrEqual(before.indexOf('First paragraph') + 1);
-
-    let cursorAfterWrite = leadingRetain;
-    for (const op of mapDrivenWrite.ops.slice(1)) {
-      if (op.delete !== undefined) cursorAfterWrite += op.delete;
-    }
-    expect(cursorAfterWrite).toBeLessThanOrEqual(secondParaStart);
+    expect(mapDrivenWrite.ops).toEqual([
+      { retain: before.indexOf('First paragraph') + 'First paragraph'.length },
+      { insert: ' EDITED' },
+    ]);
 
     cleanup();
   });
@@ -205,13 +221,25 @@ describe('map-driven Observer A — default Path A behavior', () => {
     cleanup();
   });
 
-  test('(g) fallback: an offset-less block (comment block) falls back to applyIncrementalDiff and still converges', () => {
+  test('(g) fallback: an offset-less block falls back to applyIncrementalDiff and still converges', () => {
     const { doc, xmlFragment, ytext } = createTestDoc();
-    populateFragment(doc, xmlFragment, '<!-- note -->\n\nOriginal.\n');
-    const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema });
+    populateFragment(doc, xmlFragment, 'Note.\n\nOriginal.\n');
+    const cleanup = setupServerObservers({
+      doc,
+      xmlFragment,
+      ytext,
+      mdManager: offsetlessLeadManager,
+      schema,
+    });
 
-    populateFragment(doc, xmlFragment, '<!-- note -->\n\nOriginal.\n\nAdded.\n');
+    const before = getMetrics();
+    populateFragment(doc, xmlFragment, 'Note.\n\nOriginal.\n\nAdded.\n');
+    const after = getMetrics();
 
+    expect(
+      (after.mapDrivenSpliceFallback['missing-position'] ?? 0) -
+        (before.mapDrivenSpliceFallback['missing-position'] ?? 0),
+    ).toBe(1);
     expect(ytext.toString()).toContain('Original.');
     expect(ytext.toString()).toContain('Added.');
 
@@ -305,15 +333,21 @@ describe('map-driven Observer A — default Path A behavior', () => {
     });
 
     test('an offset-less block drain increments fallback reason missing-position', () => {
-      const raw = '<!-- note -->\n\nOriginal.\n';
+      const raw = 'Note.\n\nOriginal.\n';
       const { doc, xmlFragment, ytext } = createTestDoc();
-      const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema });
+      const cleanup = setupServerObservers({
+        doc,
+        xmlFragment,
+        ytext,
+        mdManager: offsetlessLeadManager,
+        schema,
+      });
       doc.transact(() => {
         composeAndWriteRawBody(doc, raw, 'agent');
       }, AGENT_WRITE_ORIGIN);
 
       const before = getMetrics();
-      populateFragment(doc, xmlFragment, '<!-- note -->\n\nOriginal.\n\nAdded.\n');
+      populateFragment(doc, xmlFragment, 'Note.\n\nOriginal.\n\nAdded.\n');
       const after = getMetrics();
 
       expect(
@@ -450,9 +484,9 @@ describe('map-driven Observer A — default Path A behavior', () => {
     test('an offset-less block reports missing-position through the pure computer', () => {
       const reasons: string[] = [];
       const splice = computeMapDrivenBodySplice(
-        '<!-- note -->\n',
-        mdManager.parse('<!-- note -->\n\nX.\n'),
-        mdManager,
+        'Note.\n',
+        mdManager.parse('Note.\n\nX.\n'),
+        offsetlessLeadManager,
         {
           onFallback: (reason) => {
             reasons.push(reason);
@@ -577,6 +611,296 @@ describe('typing-burst parse economy (PRD-8273)', () => {
     expect(drainCalls.some((o) => o?.skipFreshnessDerive !== true)).toBe(true);
     expect(ytext.toString()).toContain('X');
 
+    cleanup();
+  });
+});
+
+interface ObserverWrite {
+  inserted: string;
+  deleted: number;
+  updateBytes: number;
+}
+
+function recordObserverWrite(doc: Y.Doc, ytext: Y.Text, act: () => void): ObserverWrite {
+  const write: ObserverWrite = { inserted: '', deleted: 0, updateBytes: 0 };
+  const onText = (event: Y.YTextEvent, transaction: Y.Transaction): void => {
+    if (transaction.origin !== OBSERVER_SYNC_ORIGIN) return;
+    for (const op of event.changes.delta) {
+      if (typeof op.insert === 'string') write.inserted += op.insert;
+      if (op.delete) write.deleted += op.delete;
+    }
+  };
+  const onUpdate = (update: Uint8Array, origin: unknown): void => {
+    if (origin === OBSERVER_SYNC_ORIGIN) write.updateBytes += update.byteLength;
+  };
+  ytext.observe(onText);
+  doc.on('update', onUpdate);
+  try {
+    act();
+  } finally {
+    ytext.unobserve(onText);
+    doc.off('update', onUpdate);
+  }
+  return write;
+}
+
+describe('Observer A writes only the characters a WYSIWYG edit changed', () => {
+  const words = Array.from({ length: 3000 }, (_, i) => `word${i}`).join(' ');
+  const typed = words.replace('word1500', 'Zword1500');
+
+  function observed(seed: string, manager: MarkdownManager = mdManager) {
+    const { doc, xmlFragment, ytext } = createTestDoc();
+    const cleanup = setupServerObservers({
+      doc,
+      xmlFragment,
+      ytext,
+      mdManager: manager,
+      schema,
+    });
+    doc.transact(() => {
+      composeAndWriteRawBody(doc, seed, 'agent');
+    }, AGENT_WRITE_ORIGIN);
+    expect(ytext.toString()).toBe(seed);
+    return { doc, xmlFragment, ytext, cleanup };
+  }
+
+  test('a one-character insertion in a long paragraph writes only that character', () => {
+    const seed = `# Title\n\n${words}\n\nTail paragraph.\n`;
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+    const before = getMetrics();
+
+    const write = recordObserverWrite(doc, ytext, () =>
+      populateFragment(doc, xmlFragment, seed.replace(words, typed)),
+    );
+
+    expect(getMetrics().mapDrivenSpliceApplied - before.mapDrivenSpliceApplied).toBe(1);
+    expect(write).toMatchObject({ inserted: 'Z', deleted: 0 });
+    expect(write.updateBytes).toBeLessThan(64);
+    expect(ytext.toString()).toBe(seed.replace(words, typed));
+    cleanup();
+  });
+
+  test('a keystroke in a document with comment blocks lands through the map-driven splice', () => {
+    const seed = `%%\n\nhidden\n\n%%\n\n# Title\n\n${words}\n\n<!-- note -->\n\n%% aside %%\n`;
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+    const before = getMetrics();
+
+    const write = recordObserverWrite(doc, ytext, () =>
+      populateFragment(doc, xmlFragment, seed.replace(words, typed)),
+    );
+
+    const after = getMetrics();
+    expect(after.mapDrivenSpliceApplied - before.mapDrivenSpliceApplied).toBe(1);
+    expect(
+      (after.mapDrivenSpliceFallback['missing-position'] ?? 0) -
+        (before.mapDrivenSpliceFallback['missing-position'] ?? 0),
+    ).toBe(0);
+    expect(write).toMatchObject({ inserted: 'Z', deleted: 0 });
+    expect(ytext.toString()).toBe(seed.replace(words, typed));
+    cleanup();
+  });
+
+  test('a keystroke keeps the extra blank lines around comment blocks', () => {
+    const seed =
+      'Intro.\n\n\n\n%%\n\nhidden\n\n%%\n\n\n\nBody.\n\n\n\n<!-- note -->\n\n\n\nTail.\n';
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+
+    populateFragment(doc, xmlFragment, seed.replace('Tail.', 'Tail edited.'));
+
+    expect(ytext.toString()).toBe(seed.replace('Tail.', 'Tail edited.'));
+    cleanup();
+  });
+
+  test('a one-character deletion in a long paragraph deletes only that character', () => {
+    const seed = `# Title\n\n${typed}\n\nTail paragraph.\n`;
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+
+    const write = recordObserverWrite(doc, ytext, () =>
+      populateFragment(doc, xmlFragment, seed.replace(typed, words)),
+    );
+
+    expect(write).toMatchObject({ inserted: '', deleted: 1 });
+    expect(write.updateBytes).toBeLessThan(64);
+    expect(ytext.toString()).toBe(seed.replace(typed, words));
+    cleanup();
+  });
+
+  test('the incremental-diff fallback writes only the typed character too', () => {
+    const seed = `Note.\n\n# Title\n\n${words}\n\nTail paragraph.\n`;
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed, offsetlessLeadManager);
+    const before = getMetrics();
+
+    const write = recordObserverWrite(doc, ytext, () =>
+      populateFragment(doc, xmlFragment, seed.replace(words, typed)),
+    );
+
+    const after = getMetrics();
+    expect(
+      (after.mapDrivenSpliceFallback['missing-position'] ?? 0) -
+        (before.mapDrivenSpliceFallback['missing-position'] ?? 0),
+    ).toBe(1);
+    expect(after.mapDrivenSpliceApplied - before.mapDrivenSpliceApplied).toBe(0);
+    expect(write).toMatchObject({ inserted: 'Z', deleted: 0 });
+    expect(write.updateBytes).toBeLessThan(64);
+    expect(ytext.toString()).toBe(seed.replace(words, typed));
+    cleanup();
+  });
+
+  test.each([
+    ['a shared high surrogate', '\u{1F603}'],
+    ['a shared low surrogate', '\u{1F200}'],
+  ])('replacing an emoji that keeps %s never splits its surrogate pair', (_shared, replacement) => {
+    const withEmoji = words.replace('word1500', '\u{1F600}word1500');
+    const seed = `# Title\n\n${withEmoji}\n\nTail paragraph.\n`;
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+    const next = seed.replace('\u{1F600}', replacement);
+
+    const write = recordObserverWrite(doc, ytext, () => populateFragment(doc, xmlFragment, next));
+
+    expect(write).toMatchObject({ inserted: replacement, deleted: 2 });
+    expect(ytext.toString()).toBe(next);
+    cleanup();
+  });
+
+  test('typing at the start of a paragraph rewrites the paragraph block', () => {
+    const seed = `# Title\n\n${words}\n\nTail paragraph.\n`;
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+
+    const write = recordObserverWrite(doc, ytext, () =>
+      populateFragment(doc, xmlFragment, seed.replace(words, `X${words}`)),
+    );
+
+    expect(write).toMatchObject({
+      inserted: `\n\nX${words}\n\n`,
+      deleted: words.length + 4,
+    });
+    expect(ytext.toString()).toBe(seed.replace(words, `X${words}`));
+    cleanup();
+  });
+
+  test('typing at the very start of the document rewrites the first block', () => {
+    const seed = `${words}\n\nTail paragraph.\n`;
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+
+    const write = recordObserverWrite(doc, ytext, () =>
+      populateFragment(doc, xmlFragment, `X${seed}`),
+    );
+
+    expect(write.inserted).toContain(`X${words}`);
+    expect(ytext.toString()).toBe(`X${seed}`);
+    cleanup();
+  });
+
+  test('deleting across a paragraph break rewrites the joined blocks', () => {
+    const seed = '# Title\n\nFirst half.\n\nXSecond half.\n\nTail paragraph.\n';
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+    const next = '# Title\n\nFirst half.Second half.\n\nTail paragraph.\n';
+
+    const write = recordObserverWrite(doc, ytext, () => populateFragment(doc, xmlFragment, next));
+
+    expect(write.inserted).toContain('First half.Second half.');
+    expect(ytext.toString()).toBe(next);
+    cleanup();
+  });
+
+  test('joining two paragraphs rewrites the joined blocks', () => {
+    const seed = '# Title\n\nFirst half.\n\nSecond half.\n\nTail paragraph.\n';
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+    const next = '# Title\n\nFirst half.Second half.\n\nTail paragraph.\n';
+
+    const write = recordObserverWrite(doc, ytext, () => populateFragment(doc, xmlFragment, next));
+
+    expect(write.inserted).toContain('First half.Second half.');
+    expect(ytext.toString()).toBe(next);
+    cleanup();
+  });
+});
+
+describe('the incremental-diff fallback writes the edited fragment when lines repeat', () => {
+  function observed(seed: string, manager: MarkdownManager = mdManager) {
+    const { doc, xmlFragment, ytext } = createTestDoc();
+    const cleanup = setupServerObservers({
+      doc,
+      xmlFragment,
+      ytext,
+      mdManager: manager,
+      schema,
+    });
+    doc.transact(() => {
+      composeAndWriteRawBody(doc, seed, 'agent');
+    }, AGENT_WRITE_ORIGIN);
+    expect(ytext.toString()).toBe(seed);
+    return { doc, xmlFragment, ytext, cleanup };
+  }
+
+  function fragmentMarkdown(xmlFragment: Y.XmlFragment): string {
+    return mdManager.serialize(yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON());
+  }
+
+  test('a block moved below two blocks that end with its text lands once, in a document with an offset-less block', () => {
+    const seed = 'Note.\n\ndone\n\nundone\n\nundone\n';
+    const next = 'Note.\n\nundone\n\nundone\n\ndone\n';
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed, offsetlessLeadManager);
+    const before = getMetrics();
+
+    populateFragment(doc, xmlFragment, next);
+
+    const after = getMetrics();
+    expect(
+      (after.mapDrivenSpliceFallback['missing-position'] ?? 0) -
+        (before.mapDrivenSpliceFallback['missing-position'] ?? 0),
+    ).toBe(1);
+    expect(ytext.toString()).toBe(next);
+    expect(fragmentMarkdown(xmlFragment)).toBe(next);
+    cleanup();
+  });
+
+  test('one drain that deletes the trailing line break along with other edits reaches Y.Text', () => {
+    const seed = 'Draft\n\nFinal\n\nDraft\n\n';
+    const next = 'Final\n\nFinal\n';
+    const { doc, xmlFragment, ytext, cleanup } = observed(seed);
+    const before = getMetrics();
+
+    const write = recordObserverWrite(doc, ytext, () => populateFragment(doc, xmlFragment, next));
+
+    expect(getMetrics().mapDrivenSpliceApplied - before.mapDrivenSpliceApplied).toBe(0);
+    expect(write).toMatchObject({ inserted: 'Final\n', deleted: 14 });
+    expect(ytext.toString()).toBe(next);
+    expect(fragmentMarkdown(xmlFragment)).toBe(next);
+    cleanup();
+  });
+});
+
+describe('the in-sync residual merge lands the map-driven splice', () => {
+  test('deleting an empty item from an indented list keeps the untouched item bytes', () => {
+    const seed = 'x\n\n  -\n  - [a](b)\n\nWrapped\n';
+    const { doc, xmlFragment, ytext } = createTestDoc();
+    const cleanup = setupServerObservers({ doc, xmlFragment, ytext, mdManager, schema });
+    doc.transact(() => {
+      composeAndWriteRawBody(doc, seed, 'agent');
+    }, AGENT_WRITE_ORIGIN);
+    expect(ytext.toString()).toBe(seed);
+    const blocks = xmlFragment.toArray() as Y.XmlElement[];
+    const tail = blocks[blocks.length - 1]?.get(0);
+    if (!(tail instanceof Y.XmlText)) throw new Error('Expected the tail paragraph text');
+    doc.transact(() => tail.insert(tail.length, '!'), 'alice');
+    expect(ytext.toString()).toBe('x\n\n  -\n  - [a](b)\n\nWrapped!\n');
+    const list = blocks.find((block) => block.nodeName === 'list');
+    if (!list) throw new Error('Expected the indented list');
+    expect(list.length).toBe(2);
+    const before = getMetrics();
+
+    doc.transact(() => list.delete(0, 1), 'alice');
+
+    const after = getMetrics();
+    expect(ytext.toString()).toBe('x\n\n  - [a](b)\n\nWrapped!\n');
+    expect(after.observerAResidualMergeRuns - before.observerAResidualMergeRuns).toBe(1);
+    expect(
+      after.observerAResidualMergeSpliceLanded - before.observerAResidualMergeSpliceLanded,
+    ).toBe(1);
+    expect(after.observerAResidualMergeSpliceUnavailable).toEqual(
+      before.observerAResidualMergeSpliceUnavailable,
+    );
     cleanup();
   });
 });

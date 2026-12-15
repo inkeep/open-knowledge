@@ -58,7 +58,9 @@ function pass(message) {
 export function parseFixRefs(raw) {
   const refs = splitList(raw);
   if (refs.length === 0) {
-    throw new Error(`no fix ref found in '${raw ?? ''}' (expected one or more commit SHAs, comma or space separated)`);
+    throw new Error(
+      `no fix ref found in '${raw ?? ''}' (expected one or more commit SHAs, comma or space separated)`,
+    );
   }
   return refs;
 }
@@ -152,7 +154,7 @@ function entryValue(line) {
 
 export function readTopLevelBlockEntries(text, header) {
   const lines = String(text).split('\n');
-  const headerIndex = lines.findIndex((line) => line === `${header}:`);
+  const headerIndex = lines.indexOf(`${header}:`);
   if (headerIndex < 0) return null;
   return readBlock(lines, headerIndex).entries;
 }
@@ -313,7 +315,9 @@ export function verifyWorkspaceMatchesLockfile({ resolved, readWorktreeFile }) {
 export function guardBasePublished({ latestStableTag, publishedTags }) {
   const reason = unpublishedBaseReason({ latestStableTag, publishedTags });
   if (reason !== null) return refuse('base-unpublished', reason);
-  return pass(`The newest stable tag ${latestStableTag} is published, so the point release builds on it.`);
+  return pass(
+    `The newest stable tag ${latestStableTag} is published, so the point release builds on it.`,
+  );
 }
 
 export function guardShipsPublishedFixes({ verdict, latestStableTag }) {
@@ -380,8 +384,10 @@ export function guardDeltaMatchesFix({ mode, addedIds, fixChangesetIds }) {
   const missing = [...expected].filter((id) => !actual.has(id));
   if (unexpected.length > 0 || missing.length > 0) {
     const parts = [];
-    if (unexpected.length > 0) parts.push(`unrelated changesets came along: ${unexpected.join(', ')}`);
-    if (missing.length > 0) parts.push(`the fix's own changesets are absent: ${missing.join(', ')}`);
+    if (unexpected.length > 0)
+      parts.push(`unrelated changesets came along: ${unexpected.join(', ')}`);
+    if (missing.length > 0)
+      parts.push(`the fix's own changesets are absent: ${missing.join(', ')}`);
     return refuse(
       'delta-mismatch',
       `The synthetic commit's changeset delta is not exactly the picked fix (${parts.join('; ')}). ` +
@@ -494,7 +500,9 @@ export function runPointRelease(opts, io) {
 
   const latestStableTag = io.git.newestStableTag();
   if (!latestStableTag) {
-    throw new Error('No stable tag exists in this clone; a point release is a patch over an existing stable.');
+    throw new Error(
+      'No stable tag exists in this clone; a point release is a patch over an existing stable.',
+    );
   }
   const latestStableSha = io.git.revParse(latestStableTag);
 
@@ -515,9 +523,14 @@ export function runPointRelease(opts, io) {
   const syntheticSha = io.git.headSha();
 
   for (const r of resolutions) {
-    const entries = [...r.removed.map((line) => `-${line.trim()}`), ...r.added.map((line) => `+${line.trim()}`)];
+    const entries = [
+      ...r.removed.map((line) => `-${line.trim()}`),
+      ...r.added.map((line) => `+${line.trim()}`),
+    ];
     guards.push(
-      pass(`Re-derived ${r.path} for ${r.ref} rather than refusing the conflict: ${entries.join(' ')} — ${r.verified}`),
+      pass(
+        `Re-derived ${r.path} for ${r.ref} rather than refusing the conflict: ${entries.join(' ')} — ${r.verified}`,
+      ),
     );
     warnings.push(
       `${r.ref} did not apply cleanly: ${r.path} conflicted and was re-derived as the last stable plus the ` +
@@ -525,7 +538,10 @@ export function runPointRelease(opts, io) {
     );
   }
 
-  const version = computePointReleaseVersion({ syntheticSha, latestStableTag, latestStableSha, mode }, io.git);
+  const version = computePointReleaseVersion(
+    { syntheticSha, latestStableTag, latestStableSha, mode },
+    io.git,
+  );
 
   checkGuard(guards, guardTagFree({ tag: version.tag, tagExists: io.git.tagExists }));
   checkGuard(
@@ -543,7 +559,10 @@ export function runPointRelease(opts, io) {
       selection: io.gh.selectNativeConfigPrebuild(syntheticSha),
     }),
   );
-  checkGuard(guards, guardReleaseHold({ verdict: io.hold.evaluate(syntheticSha), latestStableTag }));
+  checkGuard(
+    guards,
+    guardReleaseHold({ verdict: io.hold.evaluate(syntheticSha), latestStableTag }),
+  );
   checkGuard(
     guards,
     guardShipsPublishedFixes({ verdict: io.containment.evaluate(syntheticSha), latestStableTag }),
@@ -775,10 +794,14 @@ export function realIo() {
       ...noteReaderAt(),
       isOnMain: (ref) => realGit.isAncestor(ref, 'origin/main'),
       tagExists: (tag) => {
-        const res = spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], { encoding: 'utf8' });
+        const res = spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`], {
+          encoding: 'utf8',
+        });
         if (res.status === 0) return true;
         if (res.status === 1) return false;
-        throw new Error(`git rev-parse --verify refs/tags/${tag} failed: ${describeSpawnFailure(res)}`);
+        throw new Error(
+          `git rev-parse --verify refs/tags/${tag} failed: ${describeSpawnFailure(res)}`,
+        );
       },
       changesetContent: (sha, id) => runGit(['show', `${sha}:.changeset/${id}.md`]),
       checkoutDetached: (sha) => void runGit(['checkout', '--detach', sha]),
@@ -792,7 +815,12 @@ export function realIo() {
       fileAt: (rev, path) => runGit(['show', `${rev}:${path}`]),
       stage: (path) => void runGit(['add', '--', path]),
       continueApply: (mode) =>
-        void runGit(['-c', 'core.editor=true', mode === 'revert' ? 'revert' : 'cherry-pick', '--continue']),
+        void runGit([
+          '-c',
+          'core.editor=true',
+          mode === 'revert' ? 'revert' : 'cherry-pick',
+          '--continue',
+        ]),
       headSha: () => runGit(['rev-parse', 'HEAD']).trim(),
       tag: (tag, sha) => void runGit(['tag', tag, sha]),
       pushTag: (tag) => void runGit(pushTagArgs(tag)),
@@ -818,7 +846,17 @@ export function realIo() {
           : { headSha: '', reason: describeNoSelection(candidates) };
       },
       createRelease: ({ tag, targetSha, title, draft, notes }) => {
-        const args = ['release', 'create', tag, '--target', targetSha, '--title', title, '--notes', notes];
+        const args = [
+          'release',
+          'create',
+          tag,
+          '--target',
+          targetSha,
+          '--title',
+          title,
+          '--notes',
+          notes,
+        ];
         if (draft) args.push('--draft');
         const res = spawnSync('gh', args, { encoding: 'utf8' });
         if (res.status !== 0) {
@@ -826,12 +864,18 @@ export function realIo() {
         }
       },
       dispatch: ({ repo, eventType, clientPayload }) => {
-        const res = spawnSync('gh', ['api', '-X', 'POST', `repos/${repo}/dispatches`, '--input', '-'], {
-          encoding: 'utf8',
-          input: JSON.stringify({ event_type: eventType, client_payload: clientPayload }),
-        });
+        const res = spawnSync(
+          'gh',
+          ['api', '-X', 'POST', `repos/${repo}/dispatches`, '--input', '-'],
+          {
+            encoding: 'utf8',
+            input: JSON.stringify({ event_type: eventType, client_payload: clientPayload }),
+          },
+        );
         if (res.status !== 0) {
-          throw new Error(`gh dispatch ${eventType} to ${repo} failed: ${describeSpawnFailure(res)}`);
+          throw new Error(
+            `gh dispatch ${eventType} to ${repo} failed: ${describeSpawnFailure(res)}`,
+          );
         }
       },
     },
@@ -864,7 +908,9 @@ function readBumpsMain() {
         `(${messageOf(err)}), so the release body will quote the changesets without the notes-source marker.`,
     );
   }
-  log(`Read the bump of ${verdicts.size} changeset(s) written by ${process.env.MODE} refs ${process.env.FIX_REFS}.`);
+  log(
+    `Read the bump of ${verdicts.size} changeset(s) written by ${process.env.MODE} refs ${process.env.FIX_REFS}.`,
+  );
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(
       process.env.GITHUB_OUTPUT,

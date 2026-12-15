@@ -1,27 +1,99 @@
-import { describe, expect, test } from 'vitest';
-import { isAllowedApiOrigin, isOpaqueOrigin } from './api-origin.ts';
+import { afterEach, describe, expect, test } from 'vitest';
+import {
+  admitDevPageOrigin,
+  isAllowedAgentHostOrigin,
+  isAllowedApiOrigin,
+  isOpaqueOrigin,
+} from './api-origin.ts';
+import { APP_PAGE_ORIGIN, REFUSED_PAGE_ORIGINS } from './page-origin-cases.test-helper.ts';
 
-describe('API origin guards', () => {
-  test('allows only local browser origins and refuses the null origin sandboxed frames send', () => {
-    expect(isAllowedApiOrigin('null')).toBe(false);
-    expect(isAllowedApiOrigin('http://localhost:5173')).toBe(true);
-    expect(isAllowedApiOrigin('https://127.0.0.1:3000')).toBe(true);
-    expect(isAllowedApiOrigin('http://[::1]:3000')).toBe(true);
+const SERVER_HOST = '127.0.0.1:4100';
 
-    expect(isAllowedApiOrigin('https://example.com')).toBe(false);
-    expect(isAllowedApiOrigin('not a url')).toBe(false);
+describe('a local server admits the pages it serves itself and the app', () => {
+  test.each([
+    ['127.0.0.1:4100', 'http://127.0.0.1:4100'],
+    ['localhost:4100', 'http://localhost:4100'],
+    ['[::1]:4100', 'http://[::1]:4100'],
+  ])('admits its own page when the request names Host %s and Origin %s', (host, origin) => {
+    expect(isAllowedApiOrigin(origin, host)).toBe(true);
   });
 
-  test('allows the file: origin serialization Chromium WebSockets send from loadFile pages', () => {
-    expect(isAllowedApiOrigin('file://')).toBe(true);
-    expect(isAllowedApiOrigin('file://evil.example')).toBe(false);
+  test.each([
+    ['127.0.0.1:4100', 'http://localhost:4100'],
+    ['localhost:4100', 'http://127.0.0.1:4100'],
+    ['localhost:4100', 'http://[::1]:4100'],
+  ])('refuses a page on its port under another spelling: Host %s, Origin %s', (host, origin) => {
+    expect(isAllowedApiOrigin(origin, host)).toBe(false);
+  });
+
+  test.each([
+    'http://localhost:5173',
+    'http://127.0.0.1:4101',
+    'https://127.0.0.1:4100',
+    'http://localhost:4100/',
+    'http://user@localhost:4100',
+  ])('refuses %s, which is not exactly a page it serves', (origin) => {
+    expect(isAllowedApiOrigin(origin, SERVER_HOST)).toBe(false);
+  });
+
+  test('refuses a page whose Origin matches a Host that is not loopback', () => {
+    expect(isAllowedApiOrigin('http://evil.example:4100', 'evil.example:4100')).toBe(false);
+  });
+
+  test('refuses a page when the request names no Host', () => {
+    expect(isAllowedApiOrigin('http://localhost:4100', undefined)).toBe(false);
+  });
+
+  test('admits exactly the app origin, whatever the host', () => {
+    expect(isAllowedApiOrigin(APP_PAGE_ORIGIN, SERVER_HOST)).toBe(true);
+    expect(isAllowedApiOrigin(APP_PAGE_ORIGIN, undefined)).toBe(true);
+  });
+
+  test.each(REFUSED_PAGE_ORIGINS)('refuses %s', (origin) => {
+    expect(isAllowedApiOrigin(origin, SERVER_HOST)).toBe(false);
+  });
+
+  test('refuses a host that only starts or ends like a loopback host', () => {
+    for (const origin of [
+      'http://127.0.0.1.evil.com:4100',
+      'http://localhost.evil.com:4100',
+      'http://evil-localhost:4100',
+    ])
+      expect(isAllowedApiOrigin(origin, SERVER_HOST), origin).toBe(false);
   });
 });
 
-describe('isAllowedApiOrigin stays loopback-only', () => {
-  test('refuses a tunnel origin — externalUrl admission lives in the ingress policy', () => {
-    expect(isAllowedApiOrigin('https://myproject.ngrok.app')).toBe(false);
-    expect(isAllowedApiOrigin('http://localhost:5173')).toBe(true);
+describe('a development page origin', () => {
+  let forget: (() => void) | undefined;
+  afterEach(() => forget?.());
+
+  test('is admitted only on the port it was registered for, until it is forgotten', () => {
+    forget = admitDevPageOrigin(4100, 'http://localhost:5173');
+    expect(isAllowedApiOrigin('http://localhost:5173', SERVER_HOST)).toBe(true);
+    expect(isAllowedApiOrigin('http://localhost:5173', '127.0.0.1:4200')).toBe(false);
+    expect(isAllowedApiOrigin('http://localhost:5174', SERVER_HOST)).toBe(false);
+    forget();
+    expect(isAllowedApiOrigin('http://localhost:5173', SERVER_HOST)).toBe(false);
+  });
+
+  test('must be a loopback http(s) origin', () => {
+    expect(() => admitDevPageOrigin(4100, 'https://example.com')).toThrow();
+    expect(() => admitDevPageOrigin(4100, 'tauri://localhost')).toThrow();
+  });
+});
+
+describe('the agent host keeps admitting loopback pages on any port', () => {
+  test.each([
+    'http://127.0.0.1:4100',
+    'http://localhost:5173',
+    'https://[::1]:8443',
+    APP_PAGE_ORIGIN,
+  ])('admits %s', (origin) => {
+    expect(isAllowedAgentHostOrigin(origin)).toBe(true);
+  });
+
+  test.each(REFUSED_PAGE_ORIGINS)('refuses %s', (origin) => {
+    expect(isAllowedAgentHostOrigin(origin)).toBe(false);
   });
 });
 

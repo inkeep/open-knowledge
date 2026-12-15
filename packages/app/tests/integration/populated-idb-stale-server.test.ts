@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { ProviderPool } from '../../src/editor/provider-pool';
-import { createRestartableServer, pollUntil, seedClientPersistenceState } from './test-harness';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import { seedClientPersistenceState } from './renderer-harness.test-helper';
+import { createRestartableServer, pollUntil } from './test-harness';
 
 const CURRENT_SERVER_MARKDOWN = `# Current Server Doc
 

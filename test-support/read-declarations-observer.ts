@@ -2,22 +2,37 @@ import { Buffer } from 'node:buffer';
 import childProcess from 'node:child_process';
 import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL, URL } from 'node:url';
 import { promisify } from 'node:util';
 
 export const READ_LOG_ENV = 'OK_READ_DECLARATION_LOG';
 export const READ_ROOT_ENV = 'OK_READ_DECLARATION_ROOT';
 
-const OBSERVER_IMPORT = `--import=${pathToFileURL(fileURLToPath(import.meta.url)).href}`;
+const OBSERVER_MODULE = fileURLToPath(import.meta.url);
+const OBSERVER_PRELOAD = join(dirname(OBSERVER_MODULE), 'read-declarations-observer-preload.mjs');
+const OBSERVER_BOOTSTRAP: ReadonlySet<string> = new Set([OBSERVER_MODULE, OBSERVER_PRELOAD]);
+const OBSERVER_IMPORT = `--import=${pathToFileURL(OBSERVER_PRELOAD).href}`;
 const INSTALLED = Symbol.for('ok.test.readDeclarations.observerInstalled');
+const STATE = Symbol.for('ok.test.readDeclarations.observerState');
 
 const openLog = fs.openSync;
 const closeLog = fs.closeSync;
 const writeLog = fs.writeSync;
 
 type Log = { dir: string; fd: number; seen: Set<string> };
-let log: Log | null = null;
+type Target = { dir: string; root: string };
+type ObserverState = { log: Log | null; target: Target | null };
+
+const processState = globalThis as typeof globalThis & { [STATE]?: ObserverState };
+const state: ObserverState = processState[STATE] ?? { log: null, target: null };
+processState[STATE] = state;
+
+export function syncReadObserverTarget(): void {
+  const dir = process.env[READ_LOG_ENV];
+  const root = process.env[READ_ROOT_ENV];
+  state.target = dir && root ? { dir, root } : null;
+}
 
 function openLogFile(path: string): number {
   try {
@@ -31,17 +46,17 @@ function openLogFile(path: string): number {
 }
 
 function logFor(dir: string): Log {
-  if (log?.dir === dir) return log;
+  if (state.log?.dir === dir) return state.log;
   const fd = openLogFile(join(dir, `${process.pid}.log`));
-  if (log !== null) closeLog(log.fd);
-  log = { dir, fd, seen: new Set() };
-  return log;
+  if (state.log !== null) closeLog(state.log.fd);
+  state.log = { dir, fd, seen: new Set() };
+  return state.log;
 }
 
 function note(path: string | null): void {
-  const dir = process.env[READ_LOG_ENV];
-  const root = process.env[READ_ROOT_ENV];
-  if (!dir || !root || path === null) return;
+  const observed = state.target;
+  if (observed === null || path === null || OBSERVER_BOOTSTRAP.has(path)) return;
+  const { dir, root } = observed;
   if (!path.startsWith(`${root}${sep}`) || path.includes(`${sep}node_modules${sep}`)) return;
   const current = logFor(dir);
   if (current.seen.has(path)) return;
@@ -112,9 +127,8 @@ export function observerNodeOptions(current: string | undefined): string {
 }
 
 function withObserver(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const dir = process.env[READ_LOG_ENV];
-  const root = process.env[READ_ROOT_ENV];
-  if (!dir || !root) return env;
+  if (state.target === null) return env;
+  const { dir, root } = state.target;
   return {
     ...env,
     [READ_LOG_ENV]: dir,
@@ -141,10 +155,11 @@ function observeSpawner(name: string, takesArgs: boolean): void {
 }
 
 export function installReadObserver(logDir: string): void {
+  syncReadObserverTarget();
   logFor(logDir);
-  const state = globalThis as typeof globalThis & { [INSTALLED]?: true };
-  if (state[INSTALLED] === true) return;
-  state[INSTALLED] = true;
+  const installed = globalThis as typeof globalThis & { [INSTALLED]?: true };
+  if (installed[INSTALLED] === true) return;
+  installed[INSTALLED] = true;
 
   const first = (args: unknown[]) => args[0];
   const readOpen = (args: unknown[]) => (opensForRead(args[1]) ? args[0] : null);

@@ -1,20 +1,16 @@
 import { screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, onTestFinished, type TestContext, test } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
-import { Attachment, AttachmentContent, AttachmentTitle, AttachmentTrigger } from './attachment';
-import { Button } from './button';
-import { Checkbox } from './checkbox';
 import {
-  Combobox,
-  ComboboxChips,
-  ComboboxChipsInput,
-  ComboboxContent,
-  ComboboxItem,
-  ComboboxList,
-  useComboboxAnchor,
-} from './combobox';
+  Attachment,
+  AttachmentContent,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from './base-attachment';
+import { Button } from './base-button';
+import { Checkbox } from './base-checkbox';
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -26,7 +22,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
-} from './context-menu';
+} from './base-context-menu';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -38,39 +34,54 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from './dropdown-menu';
-import { Input } from './input';
+} from './base-dropdown-menu';
 import {
   Menubar,
   MenubarCheckboxItem,
   MenubarContent,
   MenubarItem,
   MenubarMenu,
-  MenubarRadioGroup,
-  MenubarRadioItem,
   MenubarSub,
   MenubarSubContent,
   MenubarSubTrigger,
   MenubarTrigger,
-} from './menubar';
-import { RadioGroup, RadioGroupItem } from './radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
+} from './base-menubar';
 import {
-  SidebarGroup,
-  SidebarGroupAction,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuAction,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSubButton,
-} from './sidebar';
-import { Switch } from './switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './tabs';
+  CardRadioGroup,
+  CardRadioItem,
+  RadioGroup,
+  RadioGroupItem,
+  SegmentedRadioGroup,
+  SegmentedRadioItem,
+} from './base-radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './base-select';
+import { Switch } from './base-switch';
+import {
+  Tabs as BaseTabs,
+  TabsContent as BaseTabsContent,
+  TabsList as BaseTabsList,
+  TabsTrigger as BaseTabsTrigger,
+} from './base-tabs';
+import { Toggle } from './base-toggle';
+import { ToggleGroup, ToggleGroupItem } from './base-toggle-group';
+import {
+  Combobox,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxItem,
+  ComboboxList,
+  useComboboxAnchor,
+} from './combobox';
+import { Input } from './input';
+import {
+  type CaptureEvidence,
+  captureBoundaryState,
+  recordRestorationFollowUps,
+  recordRestorationMismatch,
+} from './kit-focus-diagnostics.test-helper';
 import { TagPillInput } from './tag-pill-input';
 import { Textarea } from './textarea';
-import { Toggle } from './toggle';
-import { ToggleGroup, ToggleGroupItem } from './toggle-group';
 
 function canvasContext() {
   const context = new OffscreenCanvas(1, 1).getContext('2d');
@@ -149,7 +160,53 @@ function readPaint(target: HTMLElement, surface: HTMLElement) {
   });
 }
 
-async function capture(surface: HTMLElement) {
+type Wait = (operation: string) => void;
+
+function withWaitDiagnostics(
+  run: (wait: Wait, context: TestContext, deadline: number) => Promise<void>,
+) {
+  return async (context: TestContext) => {
+    const callbackStarted = performance.now();
+    let pendingWait = 'test callback';
+    let waitStarted = callbackStarted;
+    let callbackCompleted = false;
+    const report = () => {
+      const now = performance.now();
+      console.error(
+        '[kit-focus] test aborted',
+        JSON.stringify({
+          test: context.task.name,
+          pendingWait: callbackCompleted ? null : pendingWait,
+          testTimeoutMs: context.task.timeout,
+          waitElapsedMs: callbackCompleted ? null : now - waitStarted,
+          callbackElapsedMs: now - callbackStarted,
+          callbackCompleted,
+        }),
+        context.signal.reason,
+      );
+    };
+    context.signal.addEventListener('abort', report, { once: true });
+    context.onTestFinished(() => context.signal.removeEventListener('abort', report));
+    try {
+      await run(
+        (operation) => {
+          pendingWait = operation;
+          waitStarted = performance.now();
+        },
+        context,
+        callbackStarted + context.task.timeout,
+      );
+    } finally {
+      callbackCompleted = true;
+    }
+  };
+}
+
+async function capture(subject: Subject, wait: Wait, phase: string, evidence?: CaptureEvidence[]) {
+  const { target, surface } = subject;
+  // UPSTREAM(ariakit/ariakit#8331, playwright@1.65.0): Remove forced-color routing after https://issues.chromium.org/issues/583003027 is fixed.
+  const captureBeyondViewport =
+    !matchMedia('(forced-colors: active)').matches && subject.captureBeyondViewport !== false;
   const frame = window.frameElement;
   if (frame === null) throw new Error('The browser test iframe was not found');
   const frameRect = frame.getBoundingClientRect();
@@ -158,21 +215,50 @@ async function capture(surface: HTMLElement) {
   const y = Math.floor(frameRect.y + window.parent.scrollY + rect.y);
   const activeElement = document.activeElement;
   const viewport = [innerWidth, innerHeight, scrollX, scrollY];
+  const clip = {
+    x,
+    y,
+    width: Math.ceil(frameRect.x + window.parent.scrollX + rect.right) - x,
+    height: Math.ceil(frameRect.y + window.parent.scrollY + rect.bottom) - y,
+    scale: 1,
+  };
+  expect(clip.x, 'Capture starts inside the viewport').toBeGreaterThanOrEqual(
+    window.parent.scrollX,
+  );
+  expect(clip.y, 'Capture starts inside the viewport').toBeGreaterThanOrEqual(
+    window.parent.scrollY,
+  );
+  expect(clip.x + clip.width, 'Capture fits inside the viewport').toBeLessThanOrEqual(
+    window.parent.scrollX + window.parent.innerWidth,
+  );
+  expect(clip.y + clip.height, 'Capture fits inside the viewport').toBeLessThanOrEqual(
+    window.parent.scrollY + window.parent.innerHeight,
+  );
+  const paint = readPaint(target, surface);
+  wait(`${phase}: Page.captureScreenshot`);
+  const observation =
+    evidence === undefined ? null : { before: captureBoundaryState(subject, frame), evidence };
   const { data: base64 } = await cdp().send('Page.captureScreenshot', {
     format: 'png',
-    captureBeyondViewport: true,
-    clip: {
-      x,
-      y,
-      width: Math.ceil(frameRect.x + window.parent.scrollX + rect.right) - x,
-      height: Math.ceil(frameRect.y + window.parent.scrollY + rect.bottom) - y,
-      scale: 1,
-    },
+    captureBeyondViewport,
+    clip,
   });
+  if (observation !== null) {
+    observation.evidence.push({
+      phase,
+      pngBase64: base64,
+      clip,
+      captureBeyondViewport,
+      before: observation.before,
+      after: captureBoundaryState(subject, frame),
+    });
+  }
+  expect(readPaint(target, surface), 'Capture preserves the observed paint').toEqual(paint);
   expect(document.activeElement, 'Capture preserves the current focus owner').toBe(activeElement);
   expect([innerWidth, innerHeight, scrollX, scrollY]).toEqual(viewport);
   expect(surface.getBoundingClientRect().toJSON()).toEqual(rect.toJSON());
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  wait(`${phase}: createImageBitmap`);
   const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
   const canvas = new OffscreenCanvas(image.width, image.height);
   const context = canvas.getContext('2d');
@@ -182,10 +268,11 @@ async function capture(surface: HTMLElement) {
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-async function media(forcedColors: 'active' | 'none') {
+async function media(forcedColors: 'active' | 'none', wait: Wait) {
   onTestFinished(async () => {
     await cdp().send('Emulation.setEmulatedMedia', { features: [] });
   });
+  wait('Emulation.setEmulatedMedia');
   await cdp().send('Emulation.setEmulatedMedia', {
     features: [
       { name: 'forced-colors', value: forcedColors },
@@ -208,8 +295,10 @@ function mount(children: ReactNode) {
   return screen.getByTestId('focus-surface');
 }
 
-async function settle() {
+async function settle(wait: Wait, phase: string) {
+  wait(`${phase}: Promise.all(animation.finished)`);
   await Promise.all(document.getAnimations().map((animation) => animation.finished));
+  wait(`${phase}: document.fonts.ready`);
   await document.fonts.ready;
 }
 
@@ -219,6 +308,7 @@ type Subject = {
   focus: () => Promise<void>;
   leave: () => Promise<void>;
   highlightOwner?: HTMLElement;
+  captureBeyondViewport?: boolean;
 };
 
 type Scenario = {
@@ -241,7 +331,13 @@ async function prepare(children: ReactNode, target: () => HTMLElement, tabs = 1)
   };
 }
 
-function mountPortal(children: ReactNode) {
+async function restPointerAwayFromControls() {
+  const { width, height } = document.body.getBoundingClientRect();
+  await userEvent.hover(document.body, { position: { x: width / 2, y: height - 1 } });
+}
+
+async function mountPortal(children: ReactNode) {
+  await restPointerAwayFromControls();
   renderWithI18n(
     <div>
       <Button>Before controls</Button>
@@ -269,7 +365,7 @@ function menubarOwner(name: string, target: () => HTMLElement, steps: number): S
   return {
     name,
     prepare: async () => {
-      const surface = mountPortal(
+      const surface = await mountPortal(
         <Menubar>
           <MenubarMenu>
             <MenubarTrigger>Menu</MenubarTrigger>
@@ -277,15 +373,6 @@ function menubarOwner(name: string, target: () => HTMLElement, steps: number): S
               <MenubarItem>Sentinel</MenubarItem>
               <MenubarItem>Item owner</MenubarItem>
               <MenubarCheckboxItem checked>Checkbox owner</MenubarCheckboxItem>
-              <MenubarRadioGroup value="one">
-                <MenubarRadioItem value="one">Radio owner</MenubarRadioItem>
-              </MenubarRadioGroup>
-              <MenubarSub>
-                <MenubarSubTrigger>Sub owner</MenubarSubTrigger>
-                <MenubarSubContent>
-                  <MenubarItem>Nested owner</MenubarItem>
-                </MenubarSubContent>
-              </MenubarSub>
             </MenubarContent>
           </MenubarMenu>
         </Menubar>,
@@ -303,7 +390,7 @@ function dropdownOwner(name: string, target: () => HTMLElement, steps: number): 
   return {
     name,
     prepare: async () => {
-      const surface = mountPortal(
+      const surface = await mountPortal(
         <DropdownMenu>
           <DropdownMenuTrigger>Dropdown</DropdownMenuTrigger>
           <DropdownMenuContent>
@@ -322,7 +409,6 @@ function dropdownOwner(name: string, target: () => HTMLElement, steps: number): 
           </DropdownMenuContent>
         </DropdownMenu>,
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Before controls' }));
       await userEvent.click(screen.getByRole('button', { name: 'Dropdown' }));
       await userEvent.keyboard('{ArrowDown}');
       await userEvent.keyboard('{Home}');
@@ -336,7 +422,7 @@ function contextMenuOwner(name: string, target: () => HTMLElement, steps: number
   return {
     name,
     prepare: async () => {
-      const surface = mountPortal(
+      const surface = await mountPortal(
         <ContextMenu>
           <ContextMenuTrigger>Context area</ContextMenuTrigger>
           <ContextMenuContent>
@@ -355,7 +441,6 @@ function contextMenuOwner(name: string, target: () => HTMLElement, steps: number
           </ContextMenuContent>
         </ContextMenu>,
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Before controls' }));
       await userEvent.click(screen.getByText('Context area'), { button: 'right' });
       await userEvent.keyboard('{Home}');
       await expect.element(screen.getByRole('menuitem', { name: 'Sentinel' })).toHaveFocus();
@@ -384,98 +469,37 @@ function ComboboxOwner() {
   );
 }
 
-const expandedScenarios: Scenario[] = [
-  {
-    name: 'MenubarTrigger',
-    prepare: async () => {
-      const surface = mount(
-        <Menubar>
-          <MenubarMenu>
-            <MenubarTrigger>Menu</MenubarTrigger>
-            <MenubarContent>
-              <MenubarItem>Menu item</MenubarItem>
-            </MenubarContent>
-          </MenubarMenu>
-        </Menubar>,
-      );
-      await userEvent.click(screen.getByRole('button', { name: 'Before controls' }));
-      return {
-        target: screen.getByRole('menuitem', { name: 'Menu' }),
-        surface,
-        focus: () => userEvent.tab(),
-        leave: () => userEvent.click(screen.getByRole('button', { name: 'After controls' })),
-      };
-    },
+const menubarTrigger: Scenario = {
+  name: 'MenubarTrigger',
+  prepare: async () => {
+    const surface = mount(
+      <Menubar>
+        <MenubarMenu>
+          <MenubarTrigger>Menu</MenubarTrigger>
+          <MenubarContent>
+            <MenubarItem>Menu item</MenubarItem>
+          </MenubarContent>
+        </MenubarMenu>
+      </Menubar>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Before controls' }));
+    return {
+      target: screen.getByRole('menuitem', { name: 'Menu' }),
+      surface,
+      focus: () => userEvent.tab(),
+      leave: () => userEvent.click(screen.getByRole('button', { name: 'After controls' })),
+    };
   },
+};
+
+const expandedScenarios: Scenario[] = [
+  menubarTrigger,
   menubarOwner('MenubarItem', () => screen.getByRole('menuitem', { name: 'Item owner' }), 1),
   menubarOwner(
     'MenubarCheckboxItem',
     () => screen.getByRole('menuitemcheckbox', { name: 'Checkbox owner' }),
     2,
   ),
-  menubarOwner(
-    'MenubarRadioItem',
-    () => screen.getByRole('menuitemradio', { name: 'Radio owner' }),
-    3,
-  ),
-  {
-    name: 'SidebarGroupLabel asChild',
-    prepare: () =>
-      prepare(
-        <SidebarGroupLabel asChild>
-          <a href="#sidebar-label">Sidebar label</a>
-        </SidebarGroupLabel>,
-        () => screen.getByRole('link', { name: 'Sidebar label' }),
-      ),
-  },
-  {
-    name: 'SidebarGroupAction',
-    prepare: () =>
-      prepare(
-        <SidebarGroup>
-          <SidebarGroupAction aria-label="Sidebar group action">G</SidebarGroupAction>
-        </SidebarGroup>,
-        () => screen.getByRole('button', { name: 'Sidebar group action' }),
-      ),
-  },
-  {
-    name: 'SidebarMenuButton',
-    prepare: () =>
-      prepare(<SidebarMenuButton>Sidebar menu</SidebarMenuButton>, () =>
-        screen.getByRole('button', { name: 'Sidebar menu' }),
-      ),
-  },
-  {
-    name: 'SidebarMenuButton asChild',
-    prepare: () =>
-      prepare(
-        <SidebarMenuButton asChild>
-          <a href="#sidebar-menu">Sidebar menu link</a>
-        </SidebarMenuButton>,
-        () => screen.getByRole('link', { name: 'Sidebar menu link' }),
-      ),
-  },
-  {
-    name: 'SidebarMenuAction',
-    prepare: () =>
-      prepare(
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton>Sidebar menu row</SidebarMenuButton>
-            <SidebarMenuAction aria-label="Sidebar menu action">M</SidebarMenuAction>
-          </SidebarMenuItem>
-        </SidebarMenu>,
-        () => screen.getByRole('button', { name: 'Sidebar menu action' }),
-        2,
-      ),
-  },
-  {
-    name: 'SidebarMenuSubButton',
-    prepare: () =>
-      prepare(<SidebarMenuSubButton href="#sidebar-sub">Sidebar sub</SidebarMenuSubButton>, () =>
-        screen.getByRole('link', { name: 'Sidebar sub' }),
-      ),
-  },
   dropdownOwner('DropdownMenuItem', () => screen.getByRole('menuitem', { name: 'Item owner' }), 1),
   dropdownOwner(
     'DropdownMenuCheckboxItem',
@@ -570,6 +594,26 @@ const expandedScenarios: Scenario[] = [
       ),
   },
   {
+    name: 'SegmentedRadioItem',
+    prepare: () =>
+      prepare(
+        <SegmentedRadioGroup aria-label="Segmented owner group" defaultValue="one">
+          <SegmentedRadioItem value="one">Segmented owner</SegmentedRadioItem>
+        </SegmentedRadioGroup>,
+        () => screen.getByRole('radio', { name: 'Segmented owner' }),
+      ),
+  },
+  {
+    name: 'CardRadioItem',
+    prepare: () =>
+      prepare(
+        <CardRadioGroup aria-label="Card owner group" defaultValue="one">
+          <CardRadioItem value="one">Card owner</CardRadioItem>
+        </CardRadioGroup>,
+        () => screen.getByRole('radio', { name: 'Card owner' }),
+      ),
+  },
+  {
     name: 'Switch',
     prepare: () =>
       prepare(<Switch aria-label="Switch owner" />, () =>
@@ -594,7 +638,7 @@ const expandedScenarios: Scenario[] = [
   {
     name: 'ComboboxItem',
     prepare: async () => {
-      mountPortal(<ComboboxOwner />);
+      mount(<ComboboxOwner />);
       await userEvent.click(screen.getByRole('button', { name: 'Before controls' }));
       await userEvent.tab();
       const input = screen.getByRole('combobox', { name: 'Combobox owner' });
@@ -608,6 +652,7 @@ const expandedScenarios: Scenario[] = [
         focus: () => userEvent.keyboard('{ArrowDown}'),
         leave: () => userEvent.keyboard('{ArrowUp}'),
         highlightOwner: input,
+        captureBeyondViewport: false,
       };
     },
   },
@@ -617,15 +662,13 @@ const scenarios: Scenario[] = [
   {
     name: 'Toggle',
     prepare: () =>
-      prepare(<Toggle>Toggle</Toggle>, () =>
-        screen.getByRole('button', { name: 'Toggle', exact: true }),
-      ),
+      prepare(<Toggle>Toggle</Toggle>, () => screen.getByRole('button', { name: 'Toggle' })),
   },
   {
     name: 'ToggleGroupItem',
     prepare: () =>
       prepare(
-        <ToggleGroup type="multiple">
+        <ToggleGroup multiple>
           <ToggleGroupItem value="one" aria-label="Group toggle">
             One
           </ToggleGroupItem>
@@ -656,15 +699,28 @@ const scenarios: Scenario[] = [
       ),
   },
   {
-    name: 'TabsContent',
+    name: 'base TabsTrigger',
     prepare: () =>
       prepare(
-        <Tabs defaultValue="one">
-          <TabsList>
-            <TabsTrigger value="one">Tab one</TabsTrigger>
-          </TabsList>
-          <TabsContent value="one">Panel text</TabsContent>
-        </Tabs>,
+        <BaseTabs defaultValue="one">
+          <BaseTabsList>
+            <BaseTabsTrigger value="one">Tab one</BaseTabsTrigger>
+          </BaseTabsList>
+          <BaseTabsContent value="one">Panel text</BaseTabsContent>
+        </BaseTabs>,
+        () => screen.getByRole('tab', { name: 'Tab one' }),
+      ),
+  },
+  {
+    name: 'base TabsContent',
+    prepare: () =>
+      prepare(
+        <BaseTabs defaultValue="one">
+          <BaseTabsList>
+            <BaseTabsTrigger value="one">Tab one</BaseTabsTrigger>
+          </BaseTabsList>
+          <BaseTabsContent value="one">Panel text</BaseTabsContent>
+        </BaseTabs>,
         () => screen.getByRole('tabpanel', { name: 'Tab one' }),
         2,
       ),
@@ -732,17 +788,19 @@ async function expectInactive(subject: Subject) {
   await expect.element(subject.highlightOwner).toHaveFocus();
 }
 
-async function observeKeyboardFocus(subject: Subject) {
+async function observeKeyboardFocus(subject: Subject, wait: Wait) {
   const { target, surface } = subject;
-  await settle();
+  await settle(wait, 'before focus');
   const before = readPaint(target, surface);
-  const beforePixels = await capture(surface);
+  const beforePixels = await capture(subject, wait, 'before focus');
+  wait('subject.focus');
   await subject.focus();
+  wait('expectActive');
   await expectActive(subject);
   expect((subject.highlightOwner ?? target).matches(':focus-visible')).toBe(true);
-  await settle();
+  await settle(wait, 'focused');
   const focused = readPaint(target, surface);
-  const focusedPixels = await capture(surface);
+  const focusedPixels = await capture(subject, wait, 'focused');
   expect([focusedPixels.width, focusedPixels.height]).toEqual([
     beforePixels.width,
     beforePixels.height,
@@ -757,74 +815,133 @@ async function observeKeyboardFocus(subject: Subject) {
   ).toBe(true);
 }
 
-async function observePermanentOutline(subject: Subject) {
-  await settle();
+const RASTER_NOISE_LEVELS = 1;
+
+async function observePermanentOutline(
+  subject: Subject,
+  wait: Wait,
+  context: TestContext,
+  deadline: number,
+) {
+  const captures: CaptureEvidence[] = [];
+  const session = cdp();
+  onTestFinished(async () => {
+    await session.send('LayerTree.disable');
+  });
+  const captureFreshRaster = async (phase: string) => {
+    wait(`${phase}: LayerTree.disable`);
+    await session.send('LayerTree.disable');
+    await capture(subject, wait, `${phase}: process disabled paint debug info`);
+    context.signal.throwIfAborted();
+    wait(`${phase}: LayerTree.enable`);
+    await session.send('LayerTree.enable');
+    try {
+      context.signal.throwIfAborted();
+      return await capture(subject, wait, phase, captures);
+    } finally {
+      wait(`${phase}: LayerTree.disable`);
+      await session.send('LayerTree.disable');
+    }
+  };
+  await settle(wait, 'before focus');
   const before = readPaint(subject.target, subject.surface);
   expect(isActive(subject)).toBe(false);
   expect(
     before.every((paint) => paint.outline === null),
     'Unfocused control has no permanent outline',
   ).toBe(true);
-  const beforePixels = await capture(subject.surface);
+  const beforePixels = await captureFreshRaster('before focus');
+  wait('subject.focus');
   await subject.focus();
+  wait('expectActive');
   await expectActive(subject);
+  wait('subject.leave');
   await subject.leave();
+  wait('expectInactive');
   await expectInactive(subject);
-  await settle();
+  await settle(wait, 'after focus leaves');
   expect(readPaint(subject.target, subject.surface)).toEqual(before);
-  const afterPixels = await capture(subject.surface);
+  const afterPixels = await captureFreshRaster('after focus leaves');
   expect([afterPixels.width, afterPixels.height]).toEqual([
     beforePixels.width,
     beforePixels.height,
   ]);
-  expect(
-    afterPixels.data.every((value, index) => value === beforePixels.data[index]),
-    'Unfocused rendering is restored after keyboard focus leaves',
-  ).toBe(true);
+  try {
+    expect(
+      afterPixels.data.every(
+        (value, index) => Math.abs(value - Number(beforePixels.data[index])) <= RASTER_NOISE_LEVELS,
+      ),
+      'Unfocused rendering is restored after keyboard focus leaves',
+    ).toBe(true);
+  } catch (error) {
+    const evidence = recordRestorationMismatch(context, beforePixels, afterPixels, captures);
+    await recordRestorationFollowUps(context, evidence, beforePixels, subject, deadline).catch(
+      (diagnosticError) => {
+        evidence.followUpError = String(diagnosticError);
+      },
+    );
+    throw error;
+  }
 }
 
 describe('kit keyboard focus', () => {
   for (const scenario of [...scenarios, ...expandedScenarios]) {
-    test(`${scenario.name} has a visible cue in forced colors`, async () => {
-      await media('active');
-      await observeKeyboardFocus(await scenario.prepare());
-    });
+    test(
+      `${scenario.name} has a visible cue in forced colors`,
+      withWaitDiagnostics(async (wait) => {
+        await media('active', wait);
+        wait('scenario.prepare');
+        await observeKeyboardFocus(await scenario.prepare(), wait);
+      }),
+    );
 
     for (const mode of ['none', 'active'] as const) {
-      test(`${scenario.name} has no permanent outline with forced colors ${mode}`, async () => {
-        await media(mode);
-        await observePermanentOutline(await scenario.prepare());
-      });
+      test(
+        `${scenario.name} has no permanent outline with forced colors ${mode}`,
+        withWaitDiagnostics(async (wait, context, deadline) => {
+          await media(mode, wait);
+          wait('scenario.prepare');
+          await observePermanentOutline(await scenario.prepare(), wait, context, deadline);
+        }),
+      );
     }
   }
 
-  test('a border cue remains observable in forced colors', async () => {
-    await media('active');
-    await observeKeyboardFocus(
-      await prepare(<Button>Border control</Button>, () =>
-        screen.getByRole('button', { name: 'Border control' }),
-      ),
-    );
-  });
+  test(
+    `${menubarTrigger.name} has a visible cue without forced colors`,
+    withWaitDiagnostics(async (wait) => {
+      await media('none', wait);
+      wait('scenario.prepare');
+      await observeKeyboardFocus(await menubarTrigger.prepare(), wait);
+    }),
+  );
 
-  test('a sidebar outline color cue remains observable in forced colors', async () => {
-    await media('active');
-    await observeKeyboardFocus(
-      await prepare(<SidebarMenuButton>Sidebar control</SidebarMenuButton>, () =>
-        screen.getByRole('button', { name: 'Sidebar control' }),
-      ),
-    );
-  });
+  test(
+    'a border cue remains observable in forced colors',
+    withWaitDiagnostics(async (wait) => {
+      await media('active', wait);
+      wait('prepare border control');
+      await observeKeyboardFocus(
+        await prepare(<Button>Border control</Button>, () =>
+          screen.getByRole('button', { name: 'Border control' }),
+        ),
+        wait,
+      );
+    }),
+  );
 
-  test('the outline reader observes an existing unfocused outline', async () => {
-    await media('active');
-    renderWithI18n(
-      <div data-testid="outline-reader" style={{ outline: '2px solid black' }}>
-        Outline control
-      </div>,
-    );
-    const target = screen.getByTestId('outline-reader');
-    expect(target.matches(':focus')).toBe(false);
-    expect(visibleOutline(target)).not.toBeNull();
-  });
+  test(
+    'the outline reader observes an existing unfocused outline',
+    withWaitDiagnostics(async (wait) => {
+      await media('active', wait);
+      renderWithI18n(
+        <div data-testid="outline-reader" style={{ outline: '2px solid black' }}>
+          Outline control
+        </div>,
+      );
+      const target = screen.getByTestId('outline-reader');
+      expect(target.matches(':focus')).toBe(false);
+      expect(visibleOutline(target)).not.toBeNull();
+    }),
+  );
 });

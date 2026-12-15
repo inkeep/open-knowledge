@@ -11,7 +11,6 @@ const FILE_TREE_DENSITY_STYLE = {
   '--trees-level-gap-override': '4px',
   '--trees-item-row-gap-override': '4px',
   '--trees-icon-width-override': '14px',
-  '--trees-item-height': `${FILE_TREE_DENSITY_OPTIONS.itemHeight}px`,
   '--trees-indent-guide-bg-override': 'color-mix(in oklab, var(--trees-fg-muted) 30%, transparent)',
 } as const;
 
@@ -40,7 +39,10 @@ export const FILE_TREE_STICKY_HEADER_CSS = `
   }
 `;
 
-export function createFileTreeStyle(resolvedTheme: string | undefined): CSSProperties {
+export function createFileTreeStyle(
+  resolvedTheme: string | undefined,
+  itemHeight: number = FILE_TREE_DENSITY_OPTIONS.itemHeight,
+): CSSProperties {
   return {
     ...themeToTreeStyles({
       type: resolvedTheme === 'dark' ? 'dark' : 'light',
@@ -66,5 +68,6 @@ export function createFileTreeStyle(resolvedTheme: string | undefined): CSSPrope
     '--trees-file-icon-color-markdown': 'var(--color-tree-muted)',
     '--trees-fg-muted': 'var(--color-tree-muted)',
     ...FILE_TREE_DENSITY_STYLE,
+    '--trees-item-height': `${itemHeight}px`,
   } as CSSProperties;
 }

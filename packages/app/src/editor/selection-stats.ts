@@ -1,18 +1,17 @@
 import type { EditorView } from '@codemirror/view';
-import { isEditableTextDocFile } from '@inkeep/open-knowledge-core/constants/code-languages';
 import type { Editor } from '@tiptap/core';
+import { documentEditorKind, type ListedDocExt } from '@/components/document-editor-kind';
 import { computeSelectionStats, type DocumentStats } from '@/lib/document-stats';
-import type { EditorModeValue } from './use-editor-mode';
 
 export const SELECTION_STATS_DEBOUNCE_MS = 120;
 
 export type EditorSurface = 'wysiwyg' | 'source' | 'frontmatter';
 
-export function editingSurfaceFor(
+export function fixedEditingSurfaceFor(
   docName: string | null,
-  editorMode: EditorModeValue,
-): EditorSurface {
-  return docName !== null && isEditableTextDocFile(docName) ? 'source' : editorMode;
+  docExt?: ListedDocExt,
+): EditorSurface | null {
+  return docName !== null && documentEditorKind(docName, docExt) === 'text' ? 'source' : null;
 }
 
 const statsByDocSurface = new Map<string, DocumentStats>();

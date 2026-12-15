@@ -1,11 +1,23 @@
 // @vitest-environment jsdom
 
 import * as actualLinguiMacro from '@lingui/react/macro';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
+import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { queryClient } from '@/lib/data/query-client';
+import { invalidateResource } from '@/lib/data/resource';
+import { pageHeadings } from '@/lib/data/resources/page-headings';
+import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
+import {
+  documentHeadingsAnswer,
+  documentMetadataAnswer,
+  headingsDocName,
+} from '@/test-utils/document-versions-fetch.test-helper';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 
 const DOC_NAME = 'offsite/liveblocks/liveblocks';
 const HEADINGS = [
@@ -31,18 +43,17 @@ vi.doMock('@lingui/react/macro', () => ({
   useLingui: () => ({ t: renderLinguiTemplate }),
 }));
 vi.doMock('@/components/PageListContext', () => ({
-  usePageList: () => ({ loading: false, pages: pageSet, error: pageListError }),
+  usePageList: () => pageListDouble({ pages: pageSet, error: pageListError }),
 }));
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
+  useOptionalDocumentContext: () => ({ activeProvider: null, activeDocName: DOC_NAME }),
 }));
 vi.doMock('@/hooks/useActiveHeading', () => ({
   useActiveHeading: () => null,
 }));
 
 const { OutlinePanel } = await import('./OutlinePanel');
-
-const HEADINGS_KEY = ['page-headings', DOC_NAME];
 
 function countBadge(): HTMLElement | null {
   return document.querySelector('[data-slot="panel-count"]');
@@ -60,86 +71,77 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     headingsResponse = HEADINGS;
     respondNotFound = false;
     pageListError = null;
+    setBrowserBrainId('project-1');
+    publishListedDocuments({ [DOC_NAME]: 'offsite/liveblocks/liveblocks.md' });
     originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      if (!String(input).startsWith('/api/page-headings')) {
-        return Response.json({}, { status: 404 });
-      }
+      const lookedUp = documentMetadataAnswer(input);
+      if (lookedUp !== null) return lookedUp;
+      const headingsOf = headingsDocName(input);
+      if (headingsOf === null) return Response.json({}, { status: 404 });
       if (respondNotFound) {
-        return Response.json(
-          { type: 'urn:ok:error:doc-not-found', title: 'Page not found.', status: 404 },
-          { status: 404 },
-        );
+        return publicApiError(404, 'NOT_FOUND', 'Page not found.', { resource: 'document' });
       }
-      return Response.json({ docName: DOC_NAME, headings: headingsResponse });
+      return documentHeadingsAnswer(headingsOf, headingsResponse);
     }) as unknown as typeof fetch;
   });
 
   afterEach(() => {
     cleanup();
+    queryClient.clear();
+    setBrowserBrainId(null);
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
 
-  function makeClient() {
-    return new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  }
-
-  async function renderPanel(client: QueryClient) {
-    const view = render(
-      <QueryClientProvider client={client}>
-        <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
-      </QueryClientProvider>,
-    );
+  async function renderPanel() {
+    const view = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Liveblocks' });
     return view;
   }
 
   test('a failed refetch clears the heading count instead of pairing it with the error', async () => {
-    const client = makeClient();
-    await renderPanel(client);
+    await renderPanel();
     expect(countBadge()?.textContent).toBe('3');
 
     respondNotFound = true;
     await act(async () => {
-      await client.invalidateQueries({ queryKey: HEADINGS_KEY }).catch(() => {});
+      await invalidateResource(pageHeadings, DOC_NAME).catch(() => {});
     });
 
-    await screen.findByText('Page not found.');
-    expect(errorText()).toBe('Page not found.');
+    await screen.findByText('Failed to load headings');
+    expect(errorText()).toBe('Failed to load headings');
     expect(countBadge()).toBeNull();
   });
 
   test('a page list that failed to load is not mistaken for a document that moved', async () => {
-    const client = makeClient();
-    await renderPanel(client);
+    await renderPanel();
     expect(countBadge()?.textContent).toBe('3');
 
     pageSet = new Set<string>();
     pageListError = 'Failed to load pages';
-    const view = render(
-      <QueryClientProvider client={client}>
-        <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
-      </QueryClientProvider>,
-    );
+    const view = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
     await waitFor(() => {
-      expect(screen.queryAllByRole('status')).toHaveLength(0);
+      expect(screen.queryByText('This page is no longer at this path.')).toBeNull();
     });
     view.unmount();
   });
 
+  test('a document the page list has not caught up with yet is not called moved', async () => {
+    pageSet = new Set<string>();
+    render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
+
+    await screen.findByText('No headings yet.');
+    expect(screen.queryByText('This page is no longer at this path.')).toBeNull();
+  });
+
   test('a document that leaves the page list after a successful load stops serving its headings', async () => {
-    const client = makeClient();
-    const view = await renderPanel(client);
+    const view = await renderPanel();
     expect(countBadge()?.textContent).toBe('3');
 
     pageSet = new Set<string>();
     await act(async () => {
-      view.rerender(
-        <QueryClientProvider client={client}>
-          <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
-        </QueryClientProvider>,
-      );
+      view.rerender(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
     });
     await waitFor(() => {
       expect(screen.getByRole('status')).toBeTruthy();
@@ -149,11 +151,7 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     view.unmount();
     pageSet = new Set<string>([DOC_NAME]);
     headingsResponse = REPLACEMENT_HEADINGS;
-    const reopened = render(
-      <QueryClientProvider client={client}>
-        <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
-      </QueryClientProvider>,
-    );
+    const reopened = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Restored' });
     expect(screen.queryByRole('button', { name: 'Liveblocks' })).toBeNull();
     expect(countBadge()?.textContent).toBe('1');
@@ -161,23 +159,18 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
   });
 
   test('a docName that leaves the page list drops both the error and the stale count without claiming the document is empty', async () => {
-    const client = makeClient();
-    const view = await renderPanel(client);
+    const view = await renderPanel();
 
     respondNotFound = true;
     await act(async () => {
-      await client.invalidateQueries({ queryKey: HEADINGS_KEY }).catch(() => {});
+      await invalidateResource(pageHeadings, DOC_NAME).catch(() => {});
     });
-    await screen.findByText('Page not found.');
-    expect(errorText()).toBe('Page not found.');
+    await screen.findByText('Failed to load headings');
+    expect(errorText()).toBe('Failed to load headings');
 
     pageSet = new Set<string>();
     await act(async () => {
-      view.rerender(
-        <QueryClientProvider client={client}>
-          <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
-        </QueryClientProvider>,
-      );
+      view.rerender(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
     });
 
     await waitFor(() => {
@@ -193,14 +186,12 @@ describe('OutlinePanel does not present a result it can no longer refresh', () =
     respondNotFound = false;
     headingsResponse = REPLACEMENT_HEADINGS;
 
-    const reopened = render(
-      <QueryClientProvider client={client}>
-        <OutlinePanel docName={DOC_NAME} isSourceMode={false} />
-      </QueryClientProvider>,
-    );
+    const reopened = render(<OutlinePanel docName={DOC_NAME} isSourceMode={false} />);
     await screen.findByRole('button', { name: 'Restored' });
     expect(errorText()).toBeNull();
     expect(countBadge()?.textContent).toBe('1');
     reopened.unmount();
   });
 });
+
+expectPageListDoublesToConform('usePageList');

@@ -1,0 +1,10 @@
+{
+  "seedBeforeRestart": [
+    {
+      "kind": "status",
+      "relPath": "gone.png",
+      "status": { "kind": "waiting-for-connection" }
+    }
+  ],
+  "pushedAfterRestart": [{ "kind": "removed", "relPath": "gone.png" }]
+}

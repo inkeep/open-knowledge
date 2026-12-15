@@ -1,4 +1,4 @@
-import { TERMINAL_CLIS } from '@inkeep/open-knowledge-core';
+import { TERMINAL_CLIS } from '@inkeep/openknowledge-core';
 import * as actualLinguiMacro from '@lingui/react/macro';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

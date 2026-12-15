@@ -1,28 +1,38 @@
 import {
   isManagedArtifactDocName,
   MANAGED_ARTIFACT_SCOPES,
+  parseBrainSkillBundleDoc,
   parseExternalSkillDocName,
   parseManagedArtifactName,
-  parseProjectSkillBundleDoc,
-  parseTemplateContentDocName,
-} from '@inkeep/open-knowledge-core/constants/cc1';
-import { isExcalidrawDocFile } from '@inkeep/open-knowledge-core/constants/upload';
-import type { RenamedAssetMapping, SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
-import { resolveName } from '@inkeep/open-knowledge-core/utils/target-namespace';
+} from '@inkeep/openknowledge-core/constants/cc1';
+import type { OkDesktopWindowKind } from '@inkeep/openknowledge-core/desktop-bridge';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { ScopedStorageScope } from '@inkeep/openknowledge-core/names';
+import type {
+  DocumentListEntry,
+  RenamedAssetMapping,
+  SkillScope,
+} from '@inkeep/openknowledge-core/schemas/api';
+import { randomUUID } from '@inkeep/openknowledge-core/utils/random-uuid';
+import { resolveName } from '@inkeep/openknowledge-core/utils/target-namespace';
+import { documentEditorKind, isListedTextDocument } from '@/components/document-editor-kind';
+import { boardAssetOpensAsDocument, brainCapabilities } from '@/lib/brain-capabilities';
+import { localItem, type StoredItem } from '@/lib/browser-storage/web-storage';
 import {
   decodeSkillPreviewSegments,
   encodeSkillPreviewSegments,
   type SkillPreviewFlavor,
   type SkillPreviewHashTarget,
 } from '@/lib/doc-hash';
-import { getKnownProjectSkillDirs } from '@/lib/known-skill-dirs';
-import { parseProjectSkillContentDocName } from '@/lib/managed-artifact-doc-name';
+import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
 import { skillDisplayName } from '@/lib/skill-scope';
+import type { DocumentIndex } from './document-index';
 import {
   type EditorWorkspaceState,
   type PersistedEditorPane,
   parsePersistedEditorWorkspace,
   persistEditorWorkspace,
+  type RecordedTabIds,
 } from './editor-panes';
 
 function isSkillScope(value: string): value is SkillScope {
@@ -33,6 +43,8 @@ export interface EditorTabSessionState {
   updatedAt: string | null;
   panes: PersistedEditorPane[];
   focusedPaneId: string;
+  activeDocumentPath?: DocumentPath;
+  tabAddresses?: Record<string, string>;
 }
 
 function emptyTabSessionState(): EditorTabSessionState {
@@ -52,79 +64,53 @@ interface KnownTabTargets {
   keepMissingDocName?: string | null;
   keepHashDocName?: string | null;
   keepFolderPaths?: ReadonlySet<string>;
+  keepAssetPaths?: ReadonlySet<string>;
+  storedFileDocNames?: ReadonlySet<string>;
 }
 
-const EMPTY_FOLDER_PATHS: ReadonlySet<string> = new Set<string>();
-const LOCAL_TAB_SESSION_PREFIX = 'ok-editor-tabs-v1:';
+const NO_PATHS: ReadonlySet<string> = new Set<string>();
+const EDITOR_TAB_SESSION_BASE = 'editor-tabs-v2';
 const FOLDER_TAB_PREFIX = '\u0000folder:';
 const ASSET_TAB_PREFIX = '\u0000asset:';
 const SKILL_FILE_TAB_PREFIX = '\u0000skill-file:';
 const SKILL_PREVIEW_TAB_PREFIX = '\u0000skill-preview:';
+
 const MARKDOWN_TAB_EXTENSION_PATTERN = /\.(md|mdx)$/i;
 
-function stripMarkdownTabExtension(path: string): string | null {
-  return MARKDOWN_TAB_EXTENSION_PATTERN.test(path)
-    ? path.replace(MARKDOWN_TAB_EXTENSION_PATTERN, '')
-    : null;
+function pageNameOfRenamedFilePath(path: string): string | null {
+  if (!MARKDOWN_TAB_EXTENSION_PATTERN.test(path)) return null;
+  const stem = path.replace(MARKDOWN_TAB_EXTENSION_PATTERN, '');
+  return stem.length > 0 && !stem.endsWith('/') ? stem : null;
 }
 
-function sharesStemWithAnotherQualifiedTab(
-  tabId: string,
-  siblingTabIds: readonly string[],
-): boolean {
-  const stem = stripMarkdownTabExtension(tabId);
-  if (stem === null) return false;
-  return siblingTabIds.some(
-    (other) => other !== tabId && stripMarkdownTabExtension(other) === stem,
-  );
-}
-
-function canonicalTabId(tabId: string, siblingTabIds: readonly string[] = []): string {
+function canonicalTabId(tabId: string): string {
   const parsed = parseEditorTabId(tabId);
-  if (parsed.kind === 'asset' && isExcalidrawDocFile(parsed.assetPath)) {
+  if (parsed.kind === 'asset' && boardAssetOpensAsDocument(parsed.assetPath)) {
     return docTabId(parsed.assetPath);
   }
-  if (parsed.kind !== 'doc') return tabId;
-  if (sharesStemWithAnotherQualifiedTab(tabId, siblingTabIds)) return tabId;
-  let docName = tabId;
-  let stripped = stripMarkdownTabExtension(docName);
-  while (stripped !== null && stripped.length > 0) {
-    docName = stripped;
-    stripped = stripMarkdownTabExtension(docName);
-  }
-  return docName;
+  return tabId;
 }
 
-function canonicalTabIdList(value: unknown, siblingTabIds: readonly string[]): unknown {
+function canonicalTabIdList(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
-  return value.map((item) =>
-    typeof item === 'string' ? canonicalTabId(item, siblingTabIds) : item,
-  );
-}
-
-function persistedTabIds(panes: readonly unknown[]): string[] {
-  return panes.flatMap((pane) => {
-    if (typeof pane !== 'object' || pane === null) return [];
-    const openTabs = (pane as Record<string, unknown>).openTabs;
-    if (!Array.isArray(openTabs)) return [];
-    return openTabs.filter((tabId): tabId is string => typeof tabId === 'string');
-  });
+  return value.map((item) => (typeof item === 'string' ? canonicalTabId(item) : item));
 }
 
 function repairPersistedTabIds(record: Record<string, unknown>): Record<string, unknown> {
   const repaired: Record<string, unknown> = { ...record };
-  const siblingTabIds = Array.isArray(record.panes) ? persistedTabIds(record.panes) : [];
   if (Array.isArray(record.panes)) {
     repaired.panes = record.panes.map((pane) => {
       if (typeof pane !== 'object' || pane === null) return pane;
       const entry = pane as Record<string, unknown>;
       return {
         ...entry,
-        openTabs: canonicalTabIdList(entry.openTabs, siblingTabIds),
-        pinnedTabIds: canonicalTabIdList(entry.pinnedTabIds, siblingTabIds),
+        openTabs: canonicalTabIdList(entry.openTabs),
+        pinnedTabIds: canonicalTabIdList(entry.pinnedTabIds),
+        textTabIds: canonicalTabIdList(entry.textTabIds),
+        studioTabIds: canonicalTabIdList(entry.studioTabIds),
         activeTabId:
           typeof entry.activeTabId === 'string'
-            ? canonicalTabId(entry.activeTabId, siblingTabIds)
+            ? canonicalTabId(entry.activeTabId)
             : entry.activeTabId,
       };
     });
@@ -137,7 +123,7 @@ function isValidTabId(value: unknown): value is string {
     return false;
   }
   const base = value;
-  if (base.startsWith(FOLDER_TAB_PREFIX)) return base.length > FOLDER_TAB_PREFIX.length;
+  if (base.startsWith(FOLDER_TAB_PREFIX)) return true;
   if (base.startsWith(ASSET_TAB_PREFIX)) return base.length > ASSET_TAB_PREFIX.length;
   if (base.startsWith(SKILL_FILE_TAB_PREFIX)) return parseSkillFileTabBody(base) !== null;
   if (base.startsWith(SKILL_PREVIEW_TAB_PREFIX)) return parseSkillPreviewTabBody(base) !== null;
@@ -238,25 +224,138 @@ export function assetTabId(assetPath: string): string {
   return `${ASSET_TAB_PREFIX}${assetPath}`;
 }
 
-export function tabParts(
-  docName: string,
-  docExt: string,
-): { baseName: string; extension: string; label: string; prefix: string } {
-  const projectSkill = parseProjectSkillContentDocName(docName);
-  if (projectSkill) {
-    const display = skillDisplayName(projectSkill);
-    return { baseName: display, extension: '', label: display, prefix: '' };
+const ITEM_PREFIX = '\u0000item:';
+
+export interface TabItems {
+  readonly byKey: ReadonlyMap<string, string>;
+  readonly byAddress: ReadonlyMap<string, string>;
+}
+
+export function tabItemKey(address: string, itemId: string): string {
+  return `${ITEM_PREFIX}${parseEditorTabId(address).kind}:${itemId}`;
+}
+
+export function listedTabItems(
+  entries: readonly Pick<
+    DocumentListEntry,
+    'kind' | 'path' | 'docName' | 'docId' | 'assetId' | 'folderId'
+  >[],
+): TabItems {
+  const byKey = new Map<string, string>();
+  const byAddress = new Map<string, string>();
+  function add(id: string, address: string) {
+    const key = tabItemKey(address, id);
+    byKey.set(key, address);
+    byAddress.set(address, key);
   }
+  for (const entry of entries) {
+    if (entry.kind === 'document' && entry.docId && entry.docName) {
+      add(entry.docId, docTabId(entry.docName));
+    } else if (entry.kind === 'folder' && entry.folderId !== undefined) {
+      add(entry.folderId, folderTabId(entry.path));
+    } else if (entry.kind === 'asset' && entry.assetId) {
+      add(entry.assetId, canonicalTabId(assetTabId(entry.path)));
+    }
+  }
+  return { byKey, byAddress };
+}
+
+export interface KeyedWorkspace {
+  readonly workspace: EditorWorkspaceState;
+  readonly items: TabItems;
+  readonly mountKeys: ReadonlyMap<string, string>;
+}
+
+function mapPaneTabs<T extends PersistedEditorPane>(pane: T, map: (id: string) => string) {
+  return {
+    ...pane,
+    openTabs: pane.openTabs.map(map),
+    pinnedTabIds: pane.pinnedTabIds.map(map),
+    activeTabId: pane.activeTabId === null ? null : map(pane.activeTabId),
+  };
+}
+
+function mapWorkspaceTabs(
+  workspace: EditorWorkspaceState,
+  map: (id: string) => string,
+): EditorWorkspaceState {
+  return {
+    ...workspace,
+    panes: workspace.panes.map((pane) => ({
+      ...mapPaneTabs(pane, map),
+      previewTabId: pane.previewTabId === null ? null : map(pane.previewTabId),
+    })),
+  };
+}
+
+export function keyWorkspace(
+  workspace: EditorWorkspaceState,
+  known: ReadonlyMap<string, string>,
+  listedKey?: (address: string) => string | undefined,
+  previous?: KeyedWorkspace,
+): KeyedWorkspace {
+  const mountKeys = new Map<string, string>();
+  const byKey = new Map<string, string>();
+  const byAddress = new Map<string, string>();
+  for (const pane of workspace.panes) {
+    for (const address of pane.openTabs) {
+      const key = known.get(address) ?? listedKey?.(address);
+      const previousAddress = key === undefined ? undefined : previous?.items.byKey.get(key);
+      const prior =
+        previousAddress ?? (previous?.items.byAddress.has(address) ? undefined : address);
+      const mount = prior === undefined ? undefined : previous?.mountKeys.get(prior);
+      mountKeys.set(address, mount ?? key ?? randomUUID());
+      if (key === undefined || byKey.has(key)) continue;
+      byKey.set(key, address);
+      byAddress.set(address, key);
+    }
+  }
+  return {
+    workspace: mapWorkspaceTabs(workspace, (address) => byAddress.get(address) ?? address),
+    items: { byKey, byAddress },
+    mountKeys,
+  };
+}
+
+export function addressedWorkspace({ workspace, items }: KeyedWorkspace): EditorWorkspaceState {
+  return mapWorkspaceTabs(workspace, (key) => items.byKey.get(key) ?? key);
+}
+
+export function addressedSession(session: EditorTabSessionState): EditorTabSessionState {
+  const addresses = session.tabAddresses;
+  if (addresses === undefined) return session;
+  const address = (key: string) => (key.startsWith(ITEM_PREFIX) ? addresses[key] : key);
+  return {
+    ...session,
+    panes: session.panes.map((pane) => ({
+      ...mapPaneTabs(pane, address),
+      ...(pane.textTabIds && { textTabIds: pane.textTabIds.map(address) }),
+      ...(pane.studioTabIds && { studioTabIds: pane.studioTabIds.map(address) }),
+    })),
+  };
+}
+
+interface TabParts {
+  baseName: string;
+  extension: string;
+  label: string;
+  prefix: string;
+}
+
+export function brainSkillTabParts(docName: string): TabParts | null {
+  const brainSkill = parseBrainSkillContentDocName(docName);
+  if (brainSkill === null) return null;
+  const display = skillDisplayName(brainSkill);
+  return { baseName: display, extension: '', label: display, prefix: '' };
+}
+
+export function tabParts(docName: string, docExt: string): TabParts {
   const extSkill = parseExternalSkillDocName(docName);
   if (extSkill) {
     const display = extSkill.rel
       ? (extSkill.rel.split('/').pop() ?? extSkill.rel)
       : skillDisplayName(extSkill.name);
     return { baseName: display, extension: '', label: display, prefix: '' };
-  }
-  const template = parseTemplateContentDocName(docName);
-  if (template) {
-    return { baseName: template.name, extension: '', label: template.name, prefix: '' };
   }
   const slash = docName.lastIndexOf('/');
   const baseName = slash < 0 ? docName : docName.slice(slash + 1);
@@ -272,6 +371,60 @@ export function tabParts(
     label,
     prefix: `${docName.slice(0, slash)}/`,
   };
+}
+
+export function documentTabExtension(docName: string, listedExtension: string | undefined): string {
+  return listedExtension ?? (documentEditorKind(docName) === 'markdown' ? '.md' : '');
+}
+
+export function hidesDocumentTabExtension(docExt: string): boolean {
+  return docExt === '' || docExt === '.md' || docExt === '.mdx';
+}
+
+export function getDocumentTabFolderHints(
+  panes: readonly { openTabs: readonly string[] }[],
+  pageMeta: ReadonlyMap<string, { docExt?: string }>,
+  studioDocNames: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const foldersByLabel = new Map<string, Map<string, string>>();
+  for (const pane of panes) {
+    for (const tabId of pane.openTabs) {
+      const tab = parseEditorTabId(tabId);
+      if (
+        tab.kind !== 'doc' ||
+        studioDocNames.has(tab.docName) ||
+        isManagedArtifactDocName(tab.docName)
+      ) {
+        continue;
+      }
+      const { docName } = tab;
+      const docExt = documentTabExtension(docName, pageMeta.get(docName)?.docExt);
+      const parts = tabParts(docName, docExt);
+      const label = hidesDocumentTabExtension(docExt) ? parts.baseName : parts.label;
+      const folders = foldersByLabel.get(label) ?? new Map<string, string>();
+      folders.set(docName, parts.prefix.slice(0, -1));
+      foldersByLabel.set(label, folders);
+    }
+  }
+
+  const hints = new Map<string, string>();
+  for (const folders of foldersByLabel.values()) {
+    if (folders.size < 2) continue;
+    const tabFolders = [...folders];
+    for (const [docName, folder] of tabFolders) {
+      let start = folder.lastIndexOf('/') + 1;
+      while (start > 0) {
+        const suffix = folder.slice(start);
+        const shared = tabFolders.some(
+          ([other, path]) => other !== docName && (path === suffix || path.endsWith(`/${suffix}`)),
+        );
+        if (!shared) break;
+        start = folder.lastIndexOf('/', start - 2) + 1;
+      }
+      hints.set(docName, folder.slice(start));
+    }
+  }
+  return hints;
 }
 
 export function tabIdForNavigationTarget(
@@ -349,6 +502,29 @@ export function docNameForTabId(tabId: string): string | null {
   return tab.kind === 'doc' ? tab.docName : null;
 }
 
+export interface SavedActiveTab {
+  readonly tabId: string;
+  readonly text: boolean;
+  readonly path: DocumentPath | null;
+}
+
+export function savedActiveTab(scope: ScopedStorageScope | undefined): SavedActiveTab | null {
+  const session = addressedSession(readEditorTabSession(editorTabSessionItem(scope)));
+  const pane = session.panes.find((candidate) => candidate.id === session.focusedPaneId);
+  if (pane === undefined || pane.activeTabId === null) return null;
+  const tabId = pane.activeTabId;
+  return {
+    tabId,
+    text: pane.textTabIds?.includes(tabId) ?? false,
+    path: session.activeDocumentPath ?? null,
+  };
+}
+
+export function savedSessionOpensDocument(scope: ScopedStorageScope | undefined): boolean {
+  const tab = savedActiveTab(scope);
+  return tab !== null && docNameForTabId(tab.tabId) !== null;
+}
+
 export type TabSessionRestoreOutcome = 'applied' | 'unread' | 'suppressed';
 
 export function shouldPersistTabSession(
@@ -359,24 +535,12 @@ export function shouldPersistTabSession(
   return restoreOutcome === 'applied' || openTabCount > 0;
 }
 
-export function isSkillDocName(docName: string): boolean {
+export function showsSkillChrome(docName: string, studio: boolean): boolean {
   return (
-    parseProjectSkillBundleDoc(docName) != null ||
+    studio ||
     parseManagedArtifactName(docName)?.kind === 'skill' ||
     parseExternalSkillDocName(docName) != null
   );
-}
-
-const SKILL_BUNDLE_ROOT_PATH = /(?:^|\/)\.[A-Za-z0-9_-]+\/skills\/[^/]+\/.+$/;
-
-export function isSkillBundleShapedPath(docName: string): boolean {
-  if (SKILL_BUNDLE_ROOT_PATH.test(docName)) return true;
-  const known = getKnownProjectSkillDirs();
-  if (known.size === 0) return false;
-  for (let cut = docName.lastIndexOf('/'); cut > 0; cut = docName.lastIndexOf('/', cut - 1)) {
-    if (known.has(docName.slice(0, cut))) return true;
-  }
-  return false;
 }
 
 export function normalizeOpenTabs(value: unknown, limit: number): string[] {
@@ -496,47 +660,126 @@ export function reconcileVisibleTabOrder(
   return next;
 }
 
-export function filterOpenTabsForKnownTargets(
-  tabs: readonly string[],
-  {
+function isListedFilePath(
+  path: string,
+  { assetPaths, filePaths }: Pick<KnownTabTargets, 'assetPaths' | 'filePaths'>,
+): boolean {
+  return (
+    resolveName(assetPaths, path) !== undefined ||
+    (filePaths !== undefined && resolveName(filePaths, path) !== undefined)
+  );
+}
+
+export function listedDocumentForFilePath(
+  path: string,
+  targets: Pick<KnownTabTargets, 'pages' | 'assetPaths' | 'filePaths'>,
+): string | undefined {
+  if (isListedFilePath(path, targets)) return undefined;
+  return resolveName(targets.pages, path);
+}
+
+export type OpenedDocumentKind = 'page' | 'text';
+
+export function openedDocumentKind(docName: string, extension: string): OpenedDocumentKind {
+  return documentEditorKind(docName, extension) === 'markdown' ? 'page' : 'text';
+}
+
+export function textDocumentsTakenByPages(
+  openedAsText: Iterable<string>,
+  listing: Pick<KnownTabTargets, 'assetPaths' | 'filePaths'> & {
+    pageExtensions: ReadonlyMap<string, string>;
+  },
+): ReadonlySet<string> {
+  const taken = new Set<string>();
+  for (const docName of openedAsText) {
+    const extension = listing.pageExtensions.get(docName);
+    if (extension === undefined || openedDocumentKind(docName, extension) !== 'page') continue;
+    if (isListedFilePath(docName, listing)) taken.add(docName);
+  }
+  return taken;
+}
+
+type AddressListing = Pick<KnownTabTargets, 'pages' | 'assetPaths' | 'filePaths'> & {
+  readonly index: DocumentIndex;
+};
+
+function listedStoredFileForAddress(
+  path: DocumentPath,
+  targets: AddressListing,
+): string | undefined {
+  const docName = targets.index.docNameAt(path);
+  if (docName !== undefined && resolveName(targets.pages, docName) !== undefined) return undefined;
+  return (
+    resolveName(targets.assetPaths, path) ??
+    (targets.filePaths === undefined ? undefined : resolveName(targets.filePaths, path))
+  );
+}
+
+function hostOpensListedFileAsDocument(
+  docName: string,
+  listing: Pick<KnownTabTargets, 'assetPaths' | 'filePaths'>,
+): boolean {
+  return brainCapabilities().textDocuments === 'by-name' && isListedTextDocument(listing, docName);
+}
+
+export function storedFilePreviewForAddress(
+  address: DocumentPath,
+  listing: AddressListing,
+): string | undefined {
+  const storedPath = listedStoredFileForAddress(address, listing);
+  return storedPath === undefined || hostOpensListedFileAsDocument(storedPath, listing)
+    ? undefined
+    : storedPath;
+}
+
+export function textDocumentListedAsFileAtAddress(
+  address: DocumentPath,
+  listing: AddressListing,
+): string | undefined {
+  const storedPath = listedStoredFileForAddress(address, listing);
+  return storedPath !== undefined && hostOpensListedFileAsDocument(storedPath, listing)
+    ? storedPath
+    : undefined;
+}
+
+export function reconcileTabWithKnownTargets(
+  tabId: string,
+  targets: KnownTabTargets,
+): string | null {
+  const {
     pages,
     folderPaths,
-    assetPaths,
-    filePaths,
     keepMissingDocName = null,
     keepHashDocName = null,
-    keepFolderPaths = EMPTY_FOLDER_PATHS,
-  }: KnownTabTargets,
-): string[] {
-  return normalizeOpenTabs(tabs, Number.MAX_SAFE_INTEGER).filter((tabId) => {
-    const tab = parseEditorTabId(tabId);
-    if (tab.kind === 'folder') {
-      return (
-        resolveName(folderPaths, tab.folderPath) !== undefined ||
-        keepFolderPaths.has(tab.folderPath)
-      );
-    }
-    if (tab.kind === 'asset') {
-      return (
-        resolveName(assetPaths, tab.assetPath) !== undefined ||
-        (filePaths !== undefined && resolveName(filePaths, tab.assetPath) !== undefined)
-      );
-    }
-    if (tab.kind === 'skill-file') return true;
-    if (tab.kind === 'skill-preview') return true;
-    if (tab.kind === 'doc' && parseProjectSkillBundleDoc(tab.docName)?.kind === 'skill') {
-      return true;
-    }
-    const markdownStem = stripMarkdownTabExtension(tab.docName);
-    return (
-      pages.has(tab.docName) ||
-      (markdownStem !== null && pages.has(markdownStem)) ||
-      isManagedArtifactDocName(tab.docName) ||
-      parseTemplateContentDocName(tab.docName) !== null ||
-      tab.docName === keepMissingDocName ||
-      tab.docName === keepHashDocName
-    );
-  });
+    keepFolderPaths = NO_PATHS,
+    keepAssetPaths = NO_PATHS,
+    storedFileDocNames,
+  } = targets;
+  const tab = parseEditorTabId(tabId);
+  if (tab.kind === 'folder') {
+    return resolveName(folderPaths, tab.folderPath) !== undefined ||
+      keepFolderPaths.has(tab.folderPath)
+      ? tabId
+      : null;
+  }
+  if (tab.kind === 'asset') {
+    if (isListedFilePath(tab.assetPath, targets) || keepAssetPaths.has(tab.assetPath)) return tabId;
+    const docName = resolveName(pages, tab.assetPath);
+    return docName === undefined ? null : docTabId(docName);
+  }
+  if (tab.kind === 'skill-file') return tabId;
+  if (tab.kind === 'skill-preview') return tabId;
+  if (tab.kind === 'doc' && parseBrainSkillBundleDoc(tab.docName)?.kind === 'skill') {
+    return tabId;
+  }
+  if (storedFileDocNames?.has(tab.docName)) return assetTabId(tab.docName);
+  return pages.has(tab.docName) ||
+    isManagedArtifactDocName(tab.docName) ||
+    hostOpensListedFileAsDocument(tab.docName, targets) ||
+    tab.docName === keepMissingDocName ||
+    tab.docName === keepHashDocName
+    ? tabId
+    : null;
 }
 
 export function remapOpenTabs(
@@ -553,13 +796,13 @@ export function remapOpenTabs(
   const bySource = new Map(mappings.map((entry) => [entry.fromDocName, entry.toDocName]));
   const docToAssetBySource = new Map(
     assetMappings.flatMap((entry) => {
-      const sourceDocName = stripMarkdownTabExtension(entry.fromPath);
+      const sourceDocName = pageNameOfRenamedFilePath(entry.fromPath);
       return sourceDocName ? [[sourceDocName, entry.toPath] as const] : [];
     }),
   );
   const assetToDocBySource = new Map(
     assetMappings.flatMap((entry) => {
-      const targetDocName = stripMarkdownTabExtension(entry.toPath);
+      const targetDocName = pageNameOfRenamedFilePath(entry.toPath);
       return targetDocName ? [[entry.fromPath, targetDocName] as const] : [];
     }),
   );
@@ -685,67 +928,93 @@ export function parseEditorTabSessionState(value: unknown): EditorTabSessionStat
   const record = repairPersistedTabIds(value as Record<string, unknown>);
   if (!Array.isArray(record.panes)) return emptyTabSessionState();
   const workspace = parsePersistedEditorWorkspace(record);
+  const addresses = new Map<string, string>();
+  const stored = record.tabAddresses;
+  if (typeof stored === 'object' && stored !== null) {
+    for (const [key, address] of Object.entries(stored)) {
+      if (key.startsWith(ITEM_PREFIX) && isValidTabId(address) && !address.startsWith(ITEM_PREFIX))
+        addresses.set(key, address);
+    }
+  }
+  if (
+    workspace.panes.some((pane) =>
+      pane.openTabs.some((key) => key.startsWith(ITEM_PREFIX) && !addresses.has(key)),
+    )
+  )
+    return emptyTabSessionState();
   return sessionStateFromWorkspace(
     workspace,
     typeof record.updatedAt === 'string' ? record.updatedAt : null,
+    typeof record.activeDocumentPath === 'string' && record.activeDocumentPath !== ''
+      ? storedDocumentPath(record.activeDocumentPath)
+      : undefined,
+    addresses,
   );
 }
 
 function sessionStateFromWorkspace(
   workspace: ReturnType<typeof parsePersistedEditorWorkspace>,
   updatedAt: string | null,
+  activeDocumentPath?: DocumentPath,
+  addresses?: ReadonlyMap<string, string>,
 ): EditorTabSessionState {
   return {
     updatedAt,
+    ...(addresses?.size ? { tabAddresses: Object.fromEntries(addresses) } : {}),
     panes: workspace.panes,
     focusedPaneId: workspace.focusedPaneId,
+    ...(activeDocumentPath === undefined ? {} : { activeDocumentPath }),
   };
 }
 
 export function createEditorTabSessionState(
   workspace: EditorWorkspaceState,
+  recorded: RecordedTabIds,
   now: () => Date = () => new Date(),
+  pathOf: (docName: string) => DocumentPath | undefined = () => undefined,
+  items?: TabItems,
 ): EditorTabSessionState {
-  return sessionStateFromWorkspace(persistEditorWorkspace(workspace), now().toISOString());
+  const key = (address: string) => items?.byAddress.get(address) ?? address;
+  const persisted = persistEditorWorkspace(workspace, {
+    text: new Set([...recorded.text].map(key)),
+    studio: new Set([...recorded.studio].map(key)),
+  });
+  const activeTabId =
+    persisted.panes.find((pane) => pane.id === persisted.focusedPaneId)?.activeTabId ?? null;
+  const activeDocName =
+    activeTabId === null ? null : docNameForTabId(items?.byKey.get(activeTabId) ?? activeTabId);
+  return sessionStateFromWorkspace(
+    persisted,
+    now().toISOString(),
+    activeDocName === null ? undefined : pathOf(activeDocName),
+    items?.byKey,
+  );
 }
 
-export function localTabSessionStorageKey(projectKey: string): string {
-  return `${LOCAL_TAB_SESSION_PREFIX}${projectKey}`;
+// STOP: a note window keeps no tab record. It shares its brain's name with that brain's main window, so its snapshot would overwrite the main window's tabs and panes.
+export function editorTabSessionItem(
+  scope: ScopedStorageScope | undefined,
+  windowKind?: OkDesktopWindowKind,
+): StoredItem | undefined {
+  if (scope === undefined || windowKind === 'note') return undefined;
+  return localItem(EDITOR_TAB_SESSION_BASE, scope);
 }
 
-export function localTabSessionKeyForMode(mode: string | undefined, origin: string): string | null {
-  if (mode === 'editor' || mode === 'note') return null;
-  return localTabSessionStorageKey(origin);
-}
-
-export function readLocalTabSessionState(
-  storage: Pick<Storage, 'getItem'> | null,
-  key: string,
-): EditorTabSessionState {
-  if (!storage) {
-    return emptyTabSessionState();
-  }
+export function readEditorTabSession(item: StoredItem | undefined): EditorTabSessionState {
+  const raw = item?.read() ?? null;
+  if (raw === null) return emptyTabSessionState();
   try {
-    const raw = storage.getItem(key);
-    if (!raw) {
-      return emptyTabSessionState();
-    }
     return parseEditorTabSessionState(JSON.parse(raw));
   } catch (err) {
-    console.warn('[editor-tabs] failed to read local tab session:', err);
+    if (!(err instanceof SyntaxError)) throw err;
+    console.warn('[editor-tabs] the saved tab session is not readable:', err);
     return emptyTabSessionState();
   }
 }
 
-export function writeLocalTabSessionState(
-  storage: Pick<Storage, 'setItem'> | null,
-  key: string,
+export function writeEditorTabSession(
+  item: StoredItem | undefined,
   state: EditorTabSessionState,
 ): void {
-  if (!storage) return;
-  try {
-    storage.setItem(key, JSON.stringify(parseEditorTabSessionState(state)));
-  } catch (err) {
-    console.warn('[editor-tabs] failed to write local tab session:', err);
-  }
+  item?.write(JSON.stringify(parseEditorTabSessionState(state)));
 }

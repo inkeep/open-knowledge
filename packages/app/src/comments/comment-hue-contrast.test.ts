@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMMENT_RESTING_LINE_ALPHA } from '@inkeep/open-knowledge-core/theme/base16';
+import { COMMENT_RESTING_LINE_ALPHA } from '@inkeep/openknowledge-core/theme/base16';
 import { assert, describe, expect, test } from 'vitest';
 
 const GLOBALS_CSS = resolve(dirname(fileURLToPath(import.meta.url)), '../globals.css');

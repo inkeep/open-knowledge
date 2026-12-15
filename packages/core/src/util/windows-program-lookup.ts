@@ -1,5 +1,9 @@
-const PROGRAM_LOOKUP_SWITCH = 'NoDefaultCurrentDirectoryInExePath';
-const SET_BY_OPEN_KNOWLEDGE = 'open-knowledge';
+export const PROGRAM_LOOKUP_SWITCH = 'NoDefaultCurrentDirectoryInExePath';
+export const SET_BY_OPEN_KNOWLEDGE = 'openknowledge';
+const SET_BY_ANY_OPEN_KNOWLEDGE: ReadonlySet<string | undefined> = new Set([
+  SET_BY_OPEN_KNOWLEDGE,
+  'open-knowledge',
+]);
 
 type Environment = Record<string, string | undefined>;
 
@@ -24,7 +28,7 @@ export function withReceivedProgramLookup<Value extends string | undefined>(
 ): Record<string, Value> {
   const received = { ...env };
   for (const name of switchNames(received)) {
-    if (received[name] === SET_BY_OPEN_KNOWLEDGE) delete received[name];
+    if (SET_BY_ANY_OPEN_KNOWLEDGE.has(received[name])) delete received[name];
   }
   return received;
 }

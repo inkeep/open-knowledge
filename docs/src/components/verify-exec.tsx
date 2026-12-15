@@ -1,6 +1,6 @@
 import { CopyPrompt } from '@/components/copy-prompt';
 
-const VERIFY_PROMPT = 'List the first 5 documents you come across in this project.';
+const VERIFY_PROMPT = 'List the first 5 documents you come across in this brain.';
 
 function verifyExpectation(subject: string): string {
   return `${subject} should call the OpenKnowledge \`exec\` tool and respond with some of your documents.`;

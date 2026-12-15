@@ -1,31 +1,35 @@
-import { type DocumentListEntry, DocumentListEntrySchema } from '@inkeep/open-knowledge-core';
+import { type DocumentListEntry, DocumentListEntrySchema } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
-  attributeTreeHiddenAxes,
-  classifyEmptyTree,
   computeAncestors,
   defaultInitialDir,
   filterVisibleEntries,
-  hasOkPathSegment,
+  hasConfigPathSegment,
+  isHiddenByHiddenFilesToggle,
   toFileEntries,
 } from './file-tree-utils';
 
-describe('hasOkPathSegment', () => {
-  test('matches a .ok segment at root and nested depth', () => {
-    expect(hasOkPathSegment('.ok')).toBe(true);
-    expect(hasOkPathSegment('.ok/config.yml')).toBe(true);
-    expect(hasOkPathSegment('notes/.ok/templates/starter')).toBe(true);
+describe('hasConfigPathSegment', () => {
+  test('matches a .openknowledge segment at root and nested depth', () => {
+    expect(hasConfigPathSegment('.openknowledge')).toBe(true);
+    expect(hasConfigPathSegment('.openknowledge/config.yml')).toBe(true);
+    expect(hasConfigPathSegment('notes/.openknowledge/templates/starter')).toBe(true);
   });
 
   test('matches case variants, mirroring the server reserved-path guard', () => {
-    expect(hasOkPathSegment('.OK')).toBe(true);
-    expect(hasOkPathSegment('notes/.Ok/templates')).toBe(true);
+    expect(hasConfigPathSegment('.OPEN-KNOWLEDGE')).toBe(true);
+    expect(hasConfigPathSegment('notes/.Open-Knowledge/templates')).toBe(true);
+  });
+
+  test('keeps the retired .ok name reserved', () => {
+    expect(hasConfigPathSegment('notes/.ok/templates')).toBe(true);
   });
 
   test('does not match lookalike segments or substrings', () => {
-    expect(hasOkPathSegment('notes/.okay/file')).toBe(false);
-    expect(hasOkPathSegment('book/chapter')).toBe(false);
-    expect(hasOkPathSegment('ok/file')).toBe(false);
+    expect(hasConfigPathSegment('notes/.okay/file')).toBe(false);
+    expect(hasConfigPathSegment('notes/.openknowledge-old/file')).toBe(false);
+    expect(hasConfigPathSegment('book/chapter')).toBe(false);
+    expect(hasConfigPathSegment('ok/file')).toBe(false);
   });
 });
 
@@ -108,6 +112,21 @@ describe('filterVisibleEntries', () => {
     ).toEqual([{ kind: 'document', docName: 'brain/visible' }]);
   });
 
+  test('shows disk-only dot entries, the OpenKnowledge folder included, only with hidden files shown', () => {
+    const entries = [
+      { kind: 'document' as const, docName: 'README' },
+      { kind: 'folder' as const, path: '.git', localOnly: true as const },
+      { kind: 'asset' as const, path: '.git/HEAD', localOnly: true as const },
+      { kind: 'folder' as const, path: '.openknowledge', localOnly: true as const },
+      { kind: 'asset' as const, path: '.openknowledge/config.yml', localOnly: true as const },
+    ];
+
+    expect(filterVisibleEntries(entries, { showHiddenFiles: true })).toEqual(entries);
+    expect(filterVisibleEntries(entries, { showHiddenFiles: false })).toEqual([
+      { kind: 'document', docName: 'README' },
+    ]);
+  });
+
   test('hides asset entries when an ancestor segment is dot-prefixed', () => {
     expect(
       filterVisibleEntries([
@@ -136,17 +155,23 @@ describe('filterVisibleEntries', () => {
     expect(filterVisibleEntries(entries, { showHiddenFiles: true })).toEqual(entries);
   });
 
-  test('skill bundle files stay out of the tree even with showHiddenFiles on', () => {
-    const entries = [
-      { kind: 'document' as const, docName: 'README' },
+  test('skill folders and their files list only while hidden files are shown', () => {
+    const readme = { kind: 'document' as const, docName: 'README' };
+    const skillEntries = [
+      { kind: 'folder' as const, path: '.agents/skills/consolidate-notes' },
       { kind: 'document' as const, docName: '.agents/skills/consolidate-notes/SKILL' },
-      { kind: 'document' as const, docName: '.claude/skills/consolidate-notes/references/x' },
-      { kind: 'asset' as const, path: '.codex/skills/consolidate-notes/scripts/run.sh' },
+      { kind: 'folder' as const, path: '.claude/skills/release-notes' },
+      { kind: 'document' as const, docName: '.claude/skills/release-notes/SKILL' },
+      { kind: 'document' as const, docName: '.claude/skills/release-notes/references/x' },
+      { kind: 'asset' as const, path: '.codex/skills/release-notes/scripts/run.sh' },
     ];
-    for (const showHiddenFiles of [false, true])
-      expect(filterVisibleEntries(entries, { showHiddenFiles })).toEqual([
-        { kind: 'document', docName: 'README' },
-      ]);
+    expect(filterVisibleEntries([readme, ...skillEntries], { showHiddenFiles: true })).toEqual([
+      readme,
+      ...skillEntries,
+    ]);
+    expect(filterVisibleEntries([readme, ...skillEntries], { showHiddenFiles: false })).toEqual([
+      readme,
+    ]);
   });
 
   test('returns empty array when every entry is hidden', () => {
@@ -246,116 +271,57 @@ describe('filterVisibleEntries', () => {
   });
 });
 
-describe('filterVisibleEntries — axis composition', () => {
-  type Axes = NonNullable<Parameters<typeof filterVisibleEntries>[1]>;
-  const shows = (
-    entry: { kind?: unknown; docName?: string; path?: string },
-    axes?: Axes,
-  ): boolean => filterVisibleEntries([entry], axes).length === 1;
+describe('filterVisibleEntries — hidden files and configuration folders', () => {
+  const shows = (entry: { docName?: string; path?: string }, showHiddenFiles = false): boolean =>
+    filterVisibleEntries([entry], { showHiddenFiles }).length === 1;
 
-  const visibleDoc = { kind: 'document' as const, docName: 'notes/todo' };
+  const visibleDoc = { kind: 'document' as const, docName: 'notes/todo', docExt: '.md' };
   const visibleAsset = { kind: 'asset' as const, path: 'src/main.rs' };
   const visibleWireFile = { kind: 'file' as const, path: 'LICENSE' };
-  const dotDoc = { kind: 'document' as const, docName: '.scratch/note' };
+  const dotDoc = { kind: 'document' as const, docName: '.scratch/note', docExt: '.md' };
   const dotAsset = { kind: 'asset' as const, path: '.scratch/data.csv' };
   const visibleFolder = { kind: 'folder' as const, path: 'guides' };
   const dotFolder = { kind: 'folder' as const, path: '.scratch' };
 
-  test('visible markdown doc passes every hidden-files × only-markdown cell', () => {
-    expect(shows(visibleDoc, {})).toBe(true);
-    expect(shows(visibleDoc, { showHiddenFiles: true })).toBe(true);
-    expect(shows(visibleDoc, { showOnlyMarkdownFiles: true })).toBe(true);
-    expect(shows(visibleDoc, { showHiddenFiles: true, showOnlyMarkdownFiles: true })).toBe(true);
-  });
-
-  test('visible non-markdown leaf hides under only-markdown regardless of hidden-files', () => {
-    for (const leaf of [visibleAsset, visibleWireFile]) {
-      expect(shows(leaf, {})).toBe(true);
-      expect(shows(leaf, { showHiddenFiles: true })).toBe(true);
-      expect(shows(leaf, { showOnlyMarkdownFiles: true })).toBe(false);
-      expect(shows(leaf, { showHiddenFiles: true, showOnlyMarkdownFiles: true })).toBe(false);
+  test('visible entries of every kind show whatever hidden files says', () => {
+    for (const entry of [visibleDoc, visibleAsset, visibleWireFile, visibleFolder]) {
+      expect(shows(entry)).toBe(true);
+      expect(shows(entry, true)).toBe(true);
     }
   });
 
-  test('dot-path markdown doc follows hidden-files; only-markdown keeps it', () => {
-    expect(shows(dotDoc, {})).toBe(false);
-    expect(shows(dotDoc, { showHiddenFiles: true })).toBe(true);
-    expect(shows(dotDoc, { showOnlyMarkdownFiles: true })).toBe(false);
-    expect(shows(dotDoc, { showHiddenFiles: true, showOnlyMarkdownFiles: true })).toBe(true);
-  });
-
-  test('dot-path non-markdown leaf shows only when hidden-files is on and only-markdown off', () => {
-    expect(shows(dotAsset, {})).toBe(false);
-    expect(shows(dotAsset, { showHiddenFiles: true })).toBe(true);
-    expect(shows(dotAsset, { showOnlyMarkdownFiles: true })).toBe(false);
-    expect(shows(dotAsset, { showHiddenFiles: true, showOnlyMarkdownFiles: true })).toBe(false);
-  });
-
-  test('folders pass the only-markdown axis unconditionally', () => {
-    expect(shows(visibleFolder, {})).toBe(true);
-    expect(shows(visibleFolder, { showHiddenFiles: true })).toBe(true);
-    expect(shows(visibleFolder, { showOnlyMarkdownFiles: true })).toBe(true);
-    expect(shows(visibleFolder, { showHiddenFiles: true, showOnlyMarkdownFiles: true })).toBe(true);
-  });
-
-  test('dot-folder follows hidden-files; its children are judged per their own axes', () => {
-    expect(shows(dotFolder, {})).toBe(false);
-    expect(shows(dotFolder, { showOnlyMarkdownFiles: true })).toBe(false);
-    expect(shows(dotFolder, { showHiddenFiles: true })).toBe(true);
-    const both = { showHiddenFiles: true, showOnlyMarkdownFiles: true };
-    expect(shows(dotFolder, both)).toBe(true);
-    expect(shows(dotDoc, both)).toBe(true);
-    expect(shows(dotAsset, both)).toBe(false);
-  });
-
-  const okRootFolder = { kind: 'folder' as const, path: '.ok' };
-  const okTemplateDoc = { kind: 'document' as const, docName: '.ok/templates/meeting-notes' };
-  const okConfigAsset = { kind: 'asset' as const, path: '.ok/config.yml' };
-  const nestedOkDoc = { kind: 'document' as const, docName: 'docs/.ok/templates/spec' };
-  const dotAncestorOkDoc = { kind: 'document' as const, docName: '.scratch/.ok/wip' };
-
-  test('hidden-files on never reveals .ok entries — show-ok alone governs them', () => {
-    for (const entry of [okRootFolder, okTemplateDoc, okConfigAsset, nestedOkDoc]) {
-      expect(shows(entry, { showHiddenFiles: true })).toBe(false);
+  test('dot-path entries follow hidden files', () => {
+    for (const entry of [dotDoc, dotAsset, dotFolder]) {
+      expect(shows(entry)).toBe(false);
+      expect(shows(entry, true)).toBe(true);
     }
   });
 
-  test('show-ok reveals root and per-folder .ok entries without hidden-files', () => {
-    const okOn = { showOkFolders: true };
-    expect(shows(okRootFolder, okOn)).toBe(true);
-    expect(shows(okTemplateDoc, okOn)).toBe(true);
-    expect(shows(okConfigAsset, okOn)).toBe(true);
-    expect(shows(nestedOkDoc, okOn)).toBe(true);
-    expect(shows(dotDoc, okOn)).toBe(false);
+  test('configuration folders and everything under them never show, even with hidden files on', () => {
+    for (const entry of [
+      { kind: 'folder' as const, path: '.openknowledge' },
+      { kind: 'document' as const, docName: '.openknowledge/templates/meeting-notes' },
+      { kind: 'asset' as const, path: '.openknowledge/config.yml' },
+      { kind: 'document' as const, docName: 'docs/.openknowledge/templates/spec' },
+      { kind: 'document' as const, docName: '.scratch/.openknowledge/wip' },
+      { kind: 'folder' as const, path: '.ok' },
+      { kind: 'document' as const, docName: 'docs/.ok/templates/spec' },
+      { kind: 'folder' as const, path: '.OPEN-KNOWLEDGE' },
+      { kind: 'asset' as const, path: 'docs/.OK/config.yml' },
+    ]) {
+      expect({ entry, defaults: shows(entry), hiddenFiles: shows(entry, true) }).toEqual({
+        entry,
+        defaults: false,
+        hiddenFiles: false,
+      });
+    }
   });
 
-  test('only-markdown composes inside a revealed .ok', () => {
-    const okMd = { showOkFolders: true, showOnlyMarkdownFiles: true };
-    expect(shows(okTemplateDoc, okMd)).toBe(true);
-    expect(shows(okConfigAsset, okMd)).toBe(false);
-    expect(shows(okRootFolder, okMd)).toBe(true);
+  test('empty refs stay rejected with hidden files on', () => {
+    expect(shows({ kind: 'document' as const, docName: '' }, true)).toBe(false);
   });
 
-  test('a dot-segment ancestor above the .ok segment still follows hidden-files', () => {
-    expect(shows(dotAncestorOkDoc, { showOkFolders: true })).toBe(false);
-    expect(shows(dotAncestorOkDoc, { showOkFolders: true, showHiddenFiles: true })).toBe(true);
-  });
-
-  test('.ok entries never appear under default axes', () => {
-    expect(filterVisibleEntries([okRootFolder, okTemplateDoc, nestedOkDoc])).toEqual([]);
-  });
-
-  test('empty refs stay rejected with every axis on', () => {
-    expect(
-      filterVisibleEntries([{ kind: 'document' as const, docName: '' }], {
-        showHiddenFiles: true,
-        showOnlyMarkdownFiles: true,
-        showOkFolders: true,
-      }),
-    ).toEqual([]);
-  });
-
-  test('default axes reproduce the pre-axis filter output exactly', () => {
+  test('defaults keep exactly the visible entries', () => {
     const entries = [
       visibleDoc,
       visibleAsset,
@@ -364,7 +330,7 @@ describe('filterVisibleEntries — axis composition', () => {
       dotDoc,
       dotFolder,
       { kind: 'asset' as const, path: 'opencode.json' },
-      okTemplateDoc,
+      { kind: 'document' as const, docName: '.openknowledge/templates/meeting-notes' },
       { kind: 'document' as const, docName: '' },
     ];
     expect(filterVisibleEntries(entries)).toEqual([
@@ -376,104 +342,31 @@ describe('filterVisibleEntries — axis composition', () => {
   });
 });
 
-describe('attributeTreeHiddenAxes', () => {
-  const none = { hiddenFiles: false, onlyMarkdownFiles: false };
-
-  test('dot-path markdown doc attributes hidden-files at defaults', () => {
-    expect(attributeTreeHiddenAxes({ kind: 'document', docName: '.scratch/note' })).toEqual({
-      hiddenFiles: true,
-      onlyMarkdownFiles: false,
-    });
-  });
-
-  test('dot-path markdown doc attributes nothing once hidden-files is on', () => {
-    expect(
-      attributeTreeHiddenAxes(
-        { kind: 'document', docName: '.scratch/note' },
-        { showHiddenFiles: true },
-      ),
-    ).toEqual(none);
-  });
-
-  test('an open project skill attributes nothing in every axis cell', () => {
+describe('isHiddenByHiddenFilesToggle', () => {
+  test('a dot-path entry is hidden by the toggle until hidden files is on', () => {
     for (const entry of [
-      { kind: 'document' as const, docName: '.agents/skills/consolidate-notes/SKILL' },
-      { kind: 'document' as const, docName: '.claude/skills/ai-sdk/references/gateway' },
-      { kind: 'asset' as const, path: '.codex/skills/ai-sdk/scripts/run.sh' },
+      { kind: 'document' as const, docName: '.scratch/note' },
+      { kind: 'asset' as const, path: '.scratch/data.csv' },
     ]) {
-      for (const showHiddenFiles of [false, true]) {
-        for (const showOnlyMarkdownFiles of [false, true]) {
-          expect(
-            attributeTreeHiddenAxes(entry, { showHiddenFiles, showOnlyMarkdownFiles }),
-          ).toEqual(none);
-        }
-      }
+      expect(isHiddenByHiddenFilesToggle(entry, false)).toBe(true);
+      expect(isHiddenByHiddenFilesToggle(entry, true)).toBe(false);
     }
   });
 
-  test('non-markdown file attributes only-markdown when the toggle is on', () => {
-    expect(
-      attributeTreeHiddenAxes({ kind: 'asset', path: 'data.csv' }, { showOnlyMarkdownFiles: true }),
-    ).toEqual({ hiddenFiles: false, onlyMarkdownFiles: true });
-  });
-
-  test('non-markdown file attributes nothing at defaults', () => {
-    expect(attributeTreeHiddenAxes({ kind: 'asset', path: 'data.csv' })).toEqual(none);
-  });
-
-  test('dot-path non-markdown file attributes both axes; flipping one leaves the other', () => {
-    const entry = { kind: 'asset' as const, path: '.scratch/data.csv' };
-    expect(attributeTreeHiddenAxes(entry, { showOnlyMarkdownFiles: true })).toEqual({
-      hiddenFiles: true,
-      onlyMarkdownFiles: true,
-    });
-    expect(
-      attributeTreeHiddenAxes(entry, { showHiddenFiles: true, showOnlyMarkdownFiles: true }),
-    ).toEqual({ hiddenFiles: false, onlyMarkdownFiles: true });
-    expect(attributeTreeHiddenAxes(entry, { showHiddenFiles: true })).toEqual(none);
-  });
-
-  test('visible markdown doc attributes nothing in every axis cell', () => {
-    const entry = { kind: 'document' as const, docName: 'notes/todo' };
-    for (const showHiddenFiles of [false, true]) {
-      for (const showOnlyMarkdownFiles of [false, true]) {
-        expect(attributeTreeHiddenAxes(entry, { showHiddenFiles, showOnlyMarkdownFiles })).toEqual(
-          none,
-        );
-      }
+  test('entries the toggle cannot reveal are never attributed to it', () => {
+    for (const entry of [
+      { kind: 'document' as const, docName: '.openknowledge/skills/writer/SKILL' },
+      { kind: 'asset' as const, path: 'docs/.openknowledge/config.yml' },
+      { kind: 'document' as const, docName: '__skill__/global/writer' },
+      { kind: 'document' as const, docName: '__template__/.private/meeting-notes' },
+      { kind: 'document' as const, docName: '' },
+    ]) {
+      expect(isHiddenByHiddenFilesToggle(entry, false)).toBe(false);
     }
   });
 
-  test('.ok paths attribute nothing — the O axis alone governs them', () => {
-    for (const ref of ['.ok/skills/writer/SKILL', '.ok/templates/meeting', 'docs/.ok/config.yml']) {
-      expect(attributeTreeHiddenAxes({ kind: 'document', docName: ref })).toEqual(none);
-      expect(
-        attributeTreeHiddenAxes(
-          { kind: 'asset', path: ref },
-          { showHiddenFiles: false, showOnlyMarkdownFiles: true },
-        ),
-      ).toEqual(none);
-    }
-  });
-
-  test('managed-artifact doc names attribute nothing, even with dot segments inside', () => {
-    for (const ref of ['__skill__/global/writer', '__template__/.private/meeting-notes']) {
-      expect(attributeTreeHiddenAxes({ kind: 'document', docName: ref })).toEqual(none);
-      expect(
-        attributeTreeHiddenAxes(
-          { kind: 'document', docName: ref },
-          { showOnlyMarkdownFiles: true },
-        ),
-      ).toEqual(none);
-    }
-  });
-
-  test('empty refs attribute nothing', () => {
-    expect(attributeTreeHiddenAxes({ kind: 'document', docName: '' })).toEqual(none);
-  });
-
-  test('agrees with filterVisibleEntries: axes attributed ⇔ the filter drops the entry', () => {
-    const entries = [
+  test('agrees with filterVisibleEntries for entries the toggle governs', () => {
+    for (const entry of [
       { kind: 'document' as const, docName: 'notes/todo' },
       { kind: 'document' as const, docName: '.scratch/note' },
       { kind: 'asset' as const, path: 'data.csv' },
@@ -482,15 +375,15 @@ describe('attributeTreeHiddenAxes', () => {
       { kind: 'folder' as const, path: 'guides' },
       { kind: 'folder' as const, path: '.scratch' },
       { kind: 'asset' as const, path: 'opencode.json' },
-    ];
-    for (const entry of entries) {
+      { kind: 'folder' as const, path: '.agents/skills/consolidate-notes' },
+      { kind: 'document' as const, docName: '.agents/skills/consolidate-notes/SKILL' },
+      { kind: 'document' as const, docName: '.claude/skills/ai-sdk/references/gateway' },
+      { kind: 'asset' as const, path: '.codex/skills/ai-sdk/scripts/run.sh' },
+    ]) {
       for (const showHiddenFiles of [false, true]) {
-        for (const showOnlyMarkdownFiles of [false, true]) {
-          const axes = { showHiddenFiles, showOnlyMarkdownFiles };
-          const attributed = attributeTreeHiddenAxes(entry, axes);
-          const dropped = filterVisibleEntries([entry], axes).length === 0;
-          expect(attributed.hiddenFiles || attributed.onlyMarkdownFiles).toBe(dropped);
-        }
+        expect(isHiddenByHiddenFilesToggle(entry, showHiddenFiles)).toBe(
+          filterVisibleEntries([entry], { showHiddenFiles }).length === 0,
+        );
       }
     }
   });
@@ -504,6 +397,7 @@ describe('toFileEntries', () => {
       {
         kind: 'document',
         docName: 'brain/note',
+        path: 'brain/note.mdx',
         docExt: '.mdx',
         size: 7,
         modified,
@@ -605,6 +499,105 @@ describe('toFileEntries', () => {
     ]);
   });
 
+  test('carries the listing upload state onto uploading and unfinished assets only', () => {
+    const wire = [
+      {
+        kind: 'asset',
+        path: 'clips/demo.mp4',
+        assetExt: '.mp4',
+        referencedBy: [],
+        state: 'uploading',
+        modified,
+      },
+      {
+        kind: 'asset',
+        path: 'docs/spec.pdf',
+        assetExt: '.pdf',
+        referencedBy: ['notes/spec'],
+        state: 'incomplete',
+        modified,
+      },
+      {
+        kind: 'asset',
+        path: 'images/logo.png',
+        assetExt: '.png',
+        referencedBy: [],
+        size: 9,
+        modified,
+      },
+    ].map((entry) => DocumentListEntrySchema.parse(entry));
+
+    expect(toFileEntries(wire)).toEqual([
+      {
+        kind: 'asset',
+        path: 'clips/demo.mp4',
+        assetExt: '.mp4',
+        mediaKind: null,
+        size: 0,
+        modified,
+        referencedBy: [],
+        uploadState: 'uploading',
+      },
+      {
+        kind: 'asset',
+        path: 'docs/spec.pdf',
+        assetExt: '.pdf',
+        mediaKind: null,
+        size: 0,
+        modified,
+        referencedBy: ['notes/spec'],
+        uploadState: 'incomplete',
+      },
+      {
+        kind: 'asset',
+        path: 'images/logo.png',
+        assetExt: '.png',
+        mediaKind: null,
+        size: 9,
+        modified,
+        referencedBy: [],
+      },
+    ]);
+    expect(toFileEntries(wire)[2]).not.toHaveProperty('uploadState');
+  });
+
+  test('lists an entry of a kind it does not know as a plain file, drops a preview type it does not know, and shows an upload state it does not know as uploading', () => {
+    const wire = [
+      { kind: 'mount', path: 'shared/drive.bin', size: 4, modified },
+      {
+        kind: 'asset',
+        path: 'models/cube.glb',
+        assetExt: '.glb',
+        mediaKind: 'model',
+        referencedBy: [],
+        state: 'scanning',
+        modified,
+      },
+    ].map((entry) => DocumentListEntrySchema.parse(entry));
+
+    expect(toFileEntries(wire)).toEqual([
+      {
+        kind: 'asset',
+        path: 'shared/drive.bin',
+        assetExt: 'bin',
+        mediaKind: null,
+        size: 4,
+        modified,
+        referencedBy: [],
+      },
+      {
+        kind: 'asset',
+        path: 'models/cube.glb',
+        assetExt: '.glb',
+        mediaKind: null,
+        size: 0,
+        modified,
+        referencedBy: [],
+        uploadState: 'uploading',
+      },
+    ]);
+  });
+
   test('skips entries the static type admits but the wire refine forbids', () => {
     const malformed: DocumentListEntry[] = [
       {
@@ -637,61 +630,5 @@ describe('toFileEntries', () => {
       },
     ];
     expect(toFileEntries(malformed)).toEqual([]);
-  });
-});
-
-describe('classifyEmptyTree', () => {
-  test('only-markdown hiding a non-empty root listing classifies filtered-to-zero', () => {
-    expect(
-      classifyEmptyTree({
-        visibility: { showOnlyMarkdownFiles: true },
-        unfilteredRootEntryCount: 3,
-        knownPageCount: 0,
-      }),
-    ).toBe('filtered-to-zero');
-  });
-
-  test('the indexed page set alone marks the project non-empty', () => {
-    expect(
-      classifyEmptyTree({
-        visibility: { showOnlyMarkdownFiles: true },
-        unfilteredRootEntryCount: 0,
-        knownPageCount: 2,
-      }),
-    ).toBe('filtered-to-zero');
-  });
-
-  test('no entries from either signal is true-empty regardless of toggles', () => {
-    expect(
-      classifyEmptyTree({
-        visibility: { showHiddenFiles: true, showOnlyMarkdownFiles: true },
-        unfilteredRootEntryCount: 0,
-        knownPageCount: 0,
-      }),
-    ).toBe('true-empty');
-  });
-
-  test('defaults keep the pre-feature empty state: a dot-only project is true-empty', () => {
-    expect(classifyEmptyTree({ unfilteredRootEntryCount: 4, knownPageCount: 4 })).toBe(
-      'true-empty',
-    );
-  });
-
-  test('reveal-only axes never classify filtered-to-zero', () => {
-    for (const visibility of [{ showHiddenFiles: true }, { showOkFolders: true }]) {
-      expect(
-        classifyEmptyTree({ visibility, unfilteredRootEntryCount: 2, knownPageCount: 0 }),
-      ).toBe('true-empty');
-    }
-  });
-
-  test('hidden-files on does not neutralize the only-markdown classification', () => {
-    expect(
-      classifyEmptyTree({
-        visibility: { showHiddenFiles: true, showOnlyMarkdownFiles: true },
-        unfilteredRootEntryCount: 1,
-        knownPageCount: 0,
-      }),
-    ).toBe('filtered-to-zero');
   });
 });

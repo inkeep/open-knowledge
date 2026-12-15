@@ -40,9 +40,10 @@ describe('buildAppImageHandlerDesktopEntry', () => {
 
 describe('registerAppImageDeepLinks', () => {
   const baseDeps = {
-    platform: 'linux' as NodeJS.Platform,
+    platform: 'linux' as const,
     isPackaged: true,
-    env: { APPIMAGE: '/home/u/OK.AppImage' } as Record<string, string | undefined>,
+    executablePath: '/tmp/.mount_OKAbc123/openknowledge',
+    env: { APPIMAGE: '/home/u/OK.AppImage', APPDIR: '/tmp/.mount_OKAbc123' },
     homeDir: '/home/u',
   };
 
@@ -71,19 +72,34 @@ describe('registerAppImageDeepLinks', () => {
     };
   }
 
-  test('skips off-linux, unpackaged, and non-AppImage launches', async () => {
-    expect(await registerAppImageDeepLinks({ ...baseDeps, platform: 'win32' })).toEqual({
+  test('skips off-linux and unpackaged launches', async () => {
+    const { deps } = collectingDeps();
+    expect(await registerAppImageDeepLinks({ ...deps, platform: 'win32' })).toEqual({
       status: 'skipped',
       reason: 'not-linux',
     });
-    expect(await registerAppImageDeepLinks({ ...baseDeps, isPackaged: false })).toEqual({
+    expect(await registerAppImageDeepLinks({ ...deps, isPackaged: false })).toEqual({
       status: 'skipped',
       reason: 'not-packaged',
     });
-    expect(await registerAppImageDeepLinks({ ...baseDeps, env: {} })).toEqual({
+  });
+
+  test.each([
+    ['no marker', {}],
+    ['a foreign AppImage marker', { APPIMAGE: '/home/u/Other.AppImage' }],
+    [
+      'a foreign AppImage marker and AppDir',
+      { APPIMAGE: '/home/u/Other.AppImage', APPDIR: '/tmp/.mount_OtherXYZ' },
+    ],
+  ])('leaves installed protocol registration alone with %s', async (_case, env) => {
+    const { deps, writes, execs } = collectingDeps();
+    const launch = { ...deps, executablePath: '/opt/OpenKnowledge Cloud/openknowledge-cloud', env };
+    expect(await registerAppImageDeepLinks(launch)).toEqual({
       status: 'skipped',
       reason: 'not-appimage',
     });
+    expect(writes).toEqual([]);
+    expect(execs).toEqual([]);
   });
 
   test('writes the handler entry under ~/.local/share/applications and refreshes xdg', async () => {
@@ -101,8 +117,10 @@ describe('registerAppImageDeepLinks', () => {
 
   test('honors XDG_DATA_HOME over the ~/.local/share default', async () => {
     const { deps, writes } = collectingDeps();
-    deps.env = { ...deps.env, XDG_DATA_HOME: '/custom/data' };
-    await registerAppImageDeepLinks(deps);
+    await registerAppImageDeepLinks({
+      ...deps,
+      env: { ...deps.env, XDG_DATA_HOME: '/custom/data' },
+    });
     expect(writes[0]?.path).toBe(`/custom/data/applications/${APPIMAGE_HANDLER_DESKTOP_NAME}`);
   });
 

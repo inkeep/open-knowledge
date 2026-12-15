@@ -1,8 +1,11 @@
 import type { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import { createServer } from 'node:net';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const slidevLog = vi.hoisted(() => {
   const logger = {
@@ -22,20 +25,25 @@ function slidevWarnRecords(): Record<string, unknown>[] {
   return slidevLog.warn.mock.calls.map(([attrs]) => attrs as Record<string, unknown>);
 }
 
+import { OK_DESKTOP_TERMINAL_ENV } from '@inkeep/openknowledge-core';
+import {
+  excludeWorkingDirectoryFromProgramLookup,
+  isProgramLookupSwitch,
+} from '@inkeep/openknowledge-core/util/windows-program-lookup';
 import {
   okChildEnvOptionsFromProcess,
   okChildPathEntries,
   okManagedBinDirs,
 } from '../shared/ok-child-env.ts';
-import { cliProbeArgs } from './claude-readiness.ts';
-import { validateSpawnPath } from './path-containment.ts';
 import {
   adaptSlidevChild,
   buildSlidevInvocation,
+  bundledCompilerEnv,
   composeSlidevSpawnEnv,
   findFreePort,
   probeSlidevReady,
   type ReadinessProbe,
+  realSpawnSlidev,
   type SlidevProcess,
   type StartSlidevDeps,
   signalSlidevChild,
@@ -121,6 +129,31 @@ function makeDeps(overrides: {
 }
 
 describe('startSlidevServer', () => {
+  it('fails closed and reaps a private child that never reports its listener, without probing another process', async () => {
+    const { deps, proc, probeQueries } = makeDeps({ freePort: 0, probes: [] });
+    deps.portFromProcess = true;
+    expect(await startSlidevServer(deps)).toEqual({ ok: false, reason: 'timeout' });
+    expect(probeQueries).toEqual([]);
+    expect(proc.signals()).toEqual(['SIGKILL']);
+  });
+  it('does not probe or disclose a credential before its owned child reports a bound listener', async () => {
+    let bound: number | undefined;
+    const proc = fakeProcess();
+    Object.defineProperty(proc.proc, 'listenerPort', { get: () => bound });
+    const { deps, probeQueries, spawnCalls } = makeDeps({
+      process: proc,
+      freePort: 0,
+      probes: [{ reachable: true, hasVersionMeta: true }],
+    });
+    deps.portFromProcess = true;
+    deps.delay = async () => {
+      expect(probeQueries).toEqual([]);
+      bound = 45137;
+    };
+    expect(await startSlidevServer(deps)).toEqual({ ok: true, port: 45137, process: proc.proc });
+    expect(spawnCalls).toEqual([0]);
+    expect(probeQueries).toEqual([45137]);
+  });
   it('reports success on the free port once the server serves a slidev deck', async () => {
     const { deps, proc, spawnCalls } = makeDeps({
       freePort: 5137,
@@ -277,62 +310,28 @@ describe('adaptSlidevChild', () => {
 });
 
 describe('buildSlidevInvocation', () => {
-  it('spawns a project-local install directly with the deck path and port', () => {
-    const invocation = buildSlidevInvocation(
-      {
-        source: 'project-local',
-        projectRoot: '/decks/talk',
-        docPath: '/decks/talk/slides.md',
-        shell: '/bin/zsh',
-      },
-      5301,
-      'darwin',
-      [],
-    );
-    expect(invocation).toEqual({
-      mode: 'direct',
-      file: '/decks/talk/node_modules/.bin/slidev',
-      args: ['/decks/talk/slides.md', '--port', '5301'],
-    });
-  });
-
-  it('runs a global install through the login shell so PATH resolves slidev', () => {
-    const invocation = buildSlidevInvocation(
-      {
-        source: 'global',
-        projectRoot: '/decks/talk',
-        docPath: '/decks/talk/slides.md',
-        shell: '/bin/zsh',
-      },
-      5301,
-      'darwin',
-      [],
-    );
-    expect(invocation).toEqual({
-      mode: 'interactive-shell',
-      file: '/bin/zsh',
-      args: ['-l', '-i', '-c', "set +m; slidev '/decks/talk/slides.md' --port 5301"],
-      family: 'posix',
-    });
-  });
-
-  it('single-quote-escapes a deck path so it cannot break out of the shell command', () => {
-    const invocation = buildSlidevInvocation(
-      {
-        source: 'global',
-        projectRoot: undefined,
-        docPath: "/decks/o'brien; rm -rf ~/deck.md",
-        shell: 'zsh',
-      },
-      3000,
-      'darwin',
-      [],
-    );
-    expect(invocation).toEqual({
-      mode: 'interactive-shell',
-      file: 'zsh',
-      args: ['-l', '-i', '-c', "set +m; slidev '/decks/o'\\''brien; rm -rf ~/deck.md' --port 3000"],
-      family: 'posix',
+  it('runs the bundled toolchain without a shell, remote control or public binding', () => {
+    expect(
+      buildSlidevInvocation(
+        {
+          projectRoot: '/owned/cache',
+          docPath: '/owned/cache/deck.md',
+          nodeExecutable: '/owned/electron',
+          runnerScript: '/owned/runner/native-preview.mjs',
+          payloadRoot: '/owned/toolchain',
+        },
+        4300,
+      ),
+    ).toEqual({
+      file: '/owned/electron',
+      args: [
+        '/owned/runner/native-preview.mjs',
+        '/owned/cache/deck.md',
+        '--payload',
+        '/owned/toolchain',
+        '--port',
+        '4300',
+      ],
     });
   });
 });
@@ -344,12 +343,13 @@ describe('findFreePort', () => {
     await new Promise<void>((resolve, reject) => {
       const s = createServer();
       s.once('error', reject);
-      s.listen(port, 'localhost', () => s.close(() => resolve()));
+      s.listen(port, '127.0.0.1', () => s.close(() => resolve()));
     });
   });
 });
 
 describe('probeSlidevReady', () => {
+  const token = 'fixture-compiler-credential';
   const servers: Server[] = [];
   afterEach(async () => {
     await Promise.all(servers.splice(0).map((s) => new Promise<void>((r) => s.close(() => r()))));
@@ -373,204 +373,47 @@ describe('probeSlidevReady', () => {
     const port = await serve(
       '<html><head><meta property="slidev:version" content="52.18.1"></head><body></body></html>',
     );
-    expect(await probeSlidevReady(port)).toEqual({ reachable: true, hasVersionMeta: true });
+    expect(await probeSlidevReady(port, token)).toEqual({ reachable: true, hasVersionMeta: true });
   });
 
   it('reports reachable without the version meta for a 200 that is not slidev', async () => {
     const port = await serve('<html><head><title>not slidev</title></head></html>');
-    expect(await probeSlidevReady(port)).toEqual({ reachable: true, hasVersionMeta: false });
+    expect(await probeSlidevReady(port, token)).toEqual({ reachable: true, hasVersionMeta: false });
+  });
+
+  it('sends the native compiler credential only to the IPv4 compiler, never a sibling IPv6 listener', async () => {
+    const received: string[] = [];
+    const compiler = createHttpServer((req, res) => {
+      received.push(String(req.headers['openknowledge-slidev-compiler']));
+      res.end('<meta property="slidev:version" content="53.0.0">');
+    });
+    servers.push(compiler);
+    await new Promise<void>((resolve) => compiler.listen(0, '127.0.0.1', resolve));
+    const address = compiler.address();
+    if (!address || typeof address === 'string') throw new Error('Missing compiler address');
+    const sibling = createHttpServer(() => {
+      throw new Error('Credential reached IPv6 sibling');
+    });
+    servers.push(sibling);
+    await new Promise<void>((resolve, reject) => {
+      sibling.once('error', reject);
+      sibling.listen({ port: address.port, host: '::1', ipv6Only: true }, resolve);
+    });
+    expect(await probeSlidevReady(address.port, token)).toEqual({
+      reachable: true,
+      hasVersionMeta: true,
+    });
+    expect(received).toEqual([token]);
   });
 
   it('reports not-reachable for a non-200 response (still booting)', async () => {
     const port = await serve('<html>service unavailable</html>', 503);
-    expect(await probeSlidevReady(port)).toEqual({ reachable: false });
+    expect(await probeSlidevReady(port, token)).toEqual({ reachable: false });
   });
 
   it('reports not-reachable when nothing is listening on the port', async () => {
     const port = await findFreePort();
-    expect(await probeSlidevReady(port)).toEqual({ reachable: false });
-  });
-});
-
-describe('buildSlidevInvocation — platform matrix', () => {
-  const deck = '/proj/decks/talk.md';
-
-  it('POSIX project-local spawns the shim directly, no shell', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'project-local', projectRoot: '/proj', docPath: deck, shell: '/bin/zsh' },
-      4300,
-      'linux',
-      [],
-    );
-    expect(inv.mode).toBe('direct');
-    expect(inv.file).toBe('/proj/node_modules/.bin/slidev');
-    expect(inv.args).toEqual([deck, '--port', '4300']);
-  });
-
-  it('Linux global runs the terminal interactive shell and reasserts managed bins afterward', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'global', projectRoot: '/proj', docPath: deck, shell: '/bin/zsh' },
-      4300,
-      'linux',
-      ["/home/o'brien/.ok/bin"],
-    );
-    expect(inv.mode).toBe('interactive-shell');
-    expect(inv.file).toBe('/bin/zsh');
-    expect(inv.args).toEqual([
-      '-i',
-      '-c',
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in an expected command string, not a JS template placeholder
-      "case \":$PATH:\" in *:'/home/o'\\''brien/.ok/bin':*) ;; *) PATH='/home/o'\\''brien/.ok/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; set +m; slidev '/proj/decks/talk.md' --port 4300",
-    ]);
-  });
-
-  it('emits the fish job-control opt-out rather than the POSIX one, so a config.fish that set job control full cannot leak the deck out of the killable group', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'global', projectRoot: '/proj', docPath: deck, shell: '/usr/bin/fish' },
-      4300,
-      'linux',
-      ['/managed/bin'],
-    );
-    expect(inv.args.at(-1)).not.toContain('set +m');
-    expect(
-      inv.args,
-      'without an exact pin, any drift in the fish reassert or opt-out that is not the literal addition of `set +m` lands green here, and the containment oracle that would catch it needs a fish binary on the host',
-    ).toEqual([
-      '-i',
-      '-c',
-      "if not contains '/managed/bin' $PATH; set -gx PATH '/managed/bin' $PATH; end; status job-control none; slidev '/proj/decks/talk.md' --port 4300",
-    ]);
-  });
-
-  it('omits the POSIX job-control opt-out for an unrecognized family, which runs inside a non-interactive exec /bin/sh -c wrapper whenever a managed bin dir resolves', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'global', projectRoot: '/proj', docPath: deck, shell: '/usr/bin/nu' },
-      4300,
-      'linux',
-      ['/managed/bin'],
-    );
-    expect(inv.args.at(-1)).not.toContain('set +m');
-    expect(inv.args.at(-1)).toContain('exec /bin/sh -c ');
-  });
-
-  it('emits no shell wrapper at all for an unrecognized family when no managed bin dir resolves, which is the boundary of the wrapper above', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'global', projectRoot: '/proj', docPath: deck, shell: '/usr/bin/nu' },
-      4300,
-      'linux',
-      [],
-    );
-    expect(inv.args.at(-1)).not.toContain('set +m');
-    expect(inv.args.at(-1)).not.toContain('exec /bin/sh -c ');
-  });
-
-  it('emits the POSIX job-control opt-out so the deck stays in the killable process group', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'global', projectRoot: '/proj', docPath: deck, shell: '/bin/bash' },
-      4300,
-      'linux',
-      ['/managed/bin'],
-    );
-    expect(inv.args.at(-1)).toContain('; set +m; slidev ');
-  });
-
-  it.each([
-    ['posix', '/bin/bash', 'set +m; '],
-    ['fish', '/usr/bin/fish', 'status job-control none; '],
-  ] as const)(
-    'keeps the %s job-control opt-out when no managed bin dir resolves, because it is composed above the empty-dirs early return in commandWithManagedPath',
-    (_family, shell, optOut) => {
-      const inv = buildSlidevInvocation(
-        { source: 'global', projectRoot: '/proj', docPath: deck, shell },
-        4300,
-        'linux',
-        [],
-      );
-      expect(
-        inv.args.at(-1),
-        'hasNoResolvableOkHome is a state this build reaches, so folding the opt-out into the PATH reassert would drop it for exactly the users whose managed bin dir does not resolve, and every other opt-out assertion drives a non-empty dir list',
-      ).toBe(`${optOut}slidev '/proj/decks/talk.md' --port 4300`);
-    },
-  );
-
-  it('composes its launch argv from the same shell-mode source as the presence probe', () => {
-    for (const platform of ['darwin', 'linux'] as const) {
-      const inv = buildSlidevInvocation(
-        { source: 'global', projectRoot: '/proj', docPath: deck, shell: '/bin/bash' },
-        4300,
-        platform,
-        [],
-      );
-      expect(inv.args.slice(0, -2)).toEqual(cliProbeArgs('slidev', platform).slice(0, -2));
-    }
-  });
-
-  it('Windows project-local targets the .cmd shim via cmd.exe', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'project-local', projectRoot: 'C:\\proj', docPath: deck, shell: '' },
-      4300,
-      'win32',
-      [],
-    );
-    expect(inv.mode).toBe('windows-shell');
-    expect(inv.file).toBe('cmd.exe');
-    const cmdline = inv.args[3] ?? '';
-    expect(cmdline).toContain('slidev.cmd');
-    expect(cmdline).toContain('node_modules');
-    expect(cmdline).toContain(deck);
-    expect(inv.verbatim).toBe(true);
-  });
-
-  it('Windows global lets cmd resolve slidev against PATHEXT', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'global', projectRoot: 'C:\\proj', docPath: deck, shell: '' },
-      4300,
-      'win32',
-      [],
-    );
-    expect(inv.mode).toBe('windows-shell');
-    expect(inv.file).toBe('cmd.exe');
-    expect(inv.args.slice(0, 3)).toEqual(['/d', '/s', '/c']);
-    expect(inv.args[3]).toContain('"slidev"');
-  });
-
-  it('never emits POSIX login-shell flags on Windows', () => {
-    for (const source of ['project-local', 'global'] as const) {
-      const inv = buildSlidevInvocation(
-        { source, projectRoot: 'C:\\proj', docPath: deck, shell: '' },
-        4300,
-        'win32',
-        [],
-      );
-      expect(inv.args).not.toContain('-l');
-      expect(inv.args).not.toContain('-i');
-    }
-  });
-});
-
-describe('buildSlidevInvocation — Windows command-line injection', () => {
-  const evil = 'C:\\proj\\decks\\a&calc.exe&b.md';
-
-  it('does not leave a live cmd.exe separator in the command line', () => {
-    const inv = buildSlidevInvocation(
-      { source: 'global', projectRoot: 'C:\\proj', docPath: evil, shell: '' },
-      4300,
-      'win32',
-      [],
-    );
-    expect(inv.args).not.toContain(evil);
-    const cmdline = inv.args[3] ?? '';
-    expect(cmdline.startsWith('"') && cmdline.endsWith('"')).toBe(true);
-    const parsedByCmd = cmdline.slice(1, -1);
-    const unquoted = parsedByCmd.replace(/"[^"]*"/g, '');
-    expect(unquoted).not.toMatch(/[&|<>^]/);
-    expect(parsedByCmd).toContain(`"${evil}"`);
-  });
-
-  it('refuses a deck path carrying characters cmd.exe quoting cannot neutralize', () => {
-    expect(validateSpawnPath('C:\\proj\\%PATH%.md', 'win32')).toBe(false);
-    expect(validateSpawnPath('C:\\proj\\a"b.md', 'win32')).toBe(false);
-    expect(validateSpawnPath('C:\\proj\\Q1 & Q2.md', 'win32')).toBe(true);
+    expect(await probeSlidevReady(port, token)).toEqual({ reachable: false });
   });
 });
 
@@ -583,7 +426,7 @@ describe('signalSlidevChild', () => {
     };
   }
 
-  it('terminates the complete cmd.exe process tree on Windows', async () => {
+  it('terminates the complete compiler process tree on Windows', async () => {
     const { child, kill } = fakeChild();
     const treeKills: number[] = [];
 
@@ -667,7 +510,7 @@ describe('signalSlidevChild', () => {
 describe('composeSlidevSpawnEnv', () => {
   const alwaysDir = () => true;
 
-  it('strips the Electron and GDK markers the terminal strips, so the login shell child sees the same env', () => {
+  it('strips the Electron and GDK markers the terminal strips', () => {
     const env = composeSlidevSpawnEnv(
       {
         PATH: '/usr/bin',
@@ -696,7 +539,7 @@ describe('composeSlidevSpawnEnv', () => {
       { platform: 'linux', home: '/home/alice' },
       () => false,
     );
-    expect(env.OK_DESKTOP_TERMINAL).toBeUndefined();
+    expect(env[OK_DESKTOP_TERMINAL_ENV]).toBeUndefined();
   });
 
   it('leads PATH with the OK-managed bin dir, ahead of the appended tool dirs', () => {
@@ -706,7 +549,7 @@ describe('composeSlidevSpawnEnv', () => {
       alwaysDir,
     );
     const entries = (env.PATH ?? '').split(':');
-    expect(entries[0]).toBe('/Users/alice/.ok/bin');
+    expect(entries[0]).toBe('/Users/alice/.openknowledge/bin');
     expect(entries).toContain('/opt/homebrew/bin');
     expect(entries.indexOf('/usr/bin')).toBeLessThan(entries.indexOf('/opt/homebrew/bin'));
   });
@@ -719,6 +562,30 @@ describe('composeSlidevSpawnEnv', () => {
     );
     expect(env.PATH).toBeUndefined();
     expect((env.Path ?? '').split(';')[0]).toBe('C:\\ok\\resources\\cli\\bin');
+  });
+});
+
+describe('bundledCompilerEnv', () => {
+  it('passes the program lookup switch the app set, and only the keys the compiler is allowed', () => {
+    const appEnv: Record<string, string | undefined> = {
+      Path: 'C:\\Windows\\System32',
+      SystemRoot: 'C:\\Windows',
+      UNRELATED: 'kept out',
+    };
+    excludeWorkingDirectoryFromProgramLookup(appEnv, 'win32');
+    const env = bundledCompilerEnv(appEnv, {
+      compilerToken: 'a'.repeat(64),
+      previewPreset: 'default',
+    });
+    expect(Object.keys(env).filter(isProgramLookupSwitch)).toHaveLength(1);
+    expect(env).toMatchObject({
+      Path: 'C:\\Windows\\System32',
+      SystemRoot: 'C:\\Windows',
+      ELECTRON_RUN_AS_NODE: '1',
+      OK_SLIDEV_COMPILER_TOKEN: 'a'.repeat(64),
+      OK_SLIDEV_PRESET: 'default',
+    });
+    expect(env.UNRELATED).toBeUndefined();
   });
 });
 
@@ -775,6 +642,82 @@ describe('slidevSpawnEnv', () => {
       const dirs = okManagedBinDirs(options);
       expect(dirs).toHaveLength(1);
       expect(okChildPathEntries(slidevSpawnEnv(), options)).toContain(dirs[0]);
+    },
+  );
+});
+
+describe('realSpawnSlidev', () => {
+  const RECORDING_RUNNER = [
+    "import { writeFileSync } from 'node:fs';",
+    "writeFileSync('launch.json', JSON.stringify({ argv: process.argv.slice(1), cwd: process.cwd(), env: process.env }));",
+    "process.stderr.write('compiler failed for ' + process.env.OK_SLIDEV_COMPILER_TOKEN + '\\n');",
+    "process.send({ type: 'ok-slidev-listening/1', port: 54321 }, () => process.disconnect());",
+  ].join('\n');
+  const token = 'c'.repeat(64);
+
+  async function launchRecordingRunner() {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-slidev-runner-')));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const runnerScript = join(root, 'native-preview.mjs');
+    writeFileSync(runnerScript, RECORDING_RUNNER);
+    vi.stubEnv('OK_SLIDEV_UNRELATED_FIXTURE', 'kept out');
+    onTestFinished(() => vi.unstubAllEnvs());
+    const child = realSpawnSlidev(
+      {
+        projectRoot: root,
+        docPath: join(root, 'deck.md'),
+        nodeExecutable: process.execPath,
+        runnerScript,
+        payloadRoot: join(root, 'payload'),
+        compilerToken: token,
+        previewPreset: 'none',
+      },
+      0,
+    );
+    onTestFinished(async () => {
+      if (child.isAlive()) await child.signal('SIGKILL');
+    });
+    const exitCode = await new Promise<number | null>((resolve) => child.onExit(resolve));
+    const launch = JSON.parse(readFileSync(join(root, 'launch.json'), 'utf8')) as {
+      argv: string[];
+      cwd: string;
+      env: Record<string, string | undefined>;
+    };
+    return { root, runnerScript, child, exitCode, launch };
+  }
+
+  it('runs only the managed runner: the bundled executable with the runner script, deck, payload and port, under the compiler environment', async () => {
+    const { root, runnerScript, child, exitCode, launch } = await launchRecordingRunner();
+    expect(exitCode).toBe(0);
+    expect(launch.argv).toEqual([
+      runnerScript,
+      join(root, 'deck.md'),
+      '--payload',
+      join(root, 'payload'),
+      '--port',
+      '0',
+    ]);
+    expect(launch.cwd).toBe(root);
+    expect(launch.env).toMatchObject({
+      ELECTRON_RUN_AS_NODE: '1',
+      OK_SLIDEV_COMPILER_TOKEN: token,
+      OK_SLIDEV_PRESET: 'none',
+    });
+    expect(launch.env.OK_SLIDEV_UNRELATED_FIXTURE).toBeUndefined();
+    await vi.waitFor(() => {
+      expect(child.listenerPort).toBe(54321);
+      expect(child.failureOutput).toContain('compiler failed for <redacted>');
+    });
+    expect(child.failureOutput).not.toContain(token);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'leads the compiler PATH with the OK-managed bin dir',
+    async () => {
+      const { launch } = await launchRecordingRunner();
+      expect((launch.env.PATH ?? '').split(':')[0]).toBe(
+        okManagedBinDirs(okChildEnvOptionsFromProcess())[0],
+      );
     },
   );
 });

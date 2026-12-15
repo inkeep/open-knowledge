@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const CONTEXT_SEPARATOR = '\u0004';
+export const CONTEXT_SEPARATOR = '\u0004';
 
 async function loadLingui(appRoot) {
   const requireFromApp = createRequire(join(appRoot, 'package.json'));
@@ -31,28 +31,32 @@ async function collect(appRoot, files) {
       exclude: anchored(catalogConfig.exclude ?? []),
     })),
   });
-  const messages = await catalog.collect({ files });
+  const messages = await catalog.collect(files === undefined ? {} : { files });
   if (messages === undefined) {
     throw new Error(`lingui could not extract the messages under ${appRoot}`);
   }
+  const appRelative = (file) =>
+    relative(appRoot, resolve(config.rootDir, file)).replaceAll('\\', '/');
   return Object.entries(messages).map(([id, message]) => ({
     id,
     message: message.message,
     context: message.context,
-    origins: [
-      ...new Set(
-        message.origin.map(([file]) =>
-          relative(appRoot, resolve(config.rootDir, file)).replaceAll('\\', '/'),
-        ),
-      ),
-    ],
+    origins: [...new Set(message.origin.map(([file]) => appRelative(file)))],
+    locations: message.origin.map(([file, line]) => ({ file: appRelative(file), line })),
   }));
 }
 
-export function extractedMessages(appRoot, files) {
+function catalogKeys({ id, message, context }) {
+  return [...new Set([id, message ?? id])].map((key) =>
+    context === undefined ? key : `${context}${CONTEXT_SEPARATOR}${key}`,
+  );
+}
+
+export async function extractedMessages(appRoot, files) {
   const fileList = [...files];
-  if (fileList.length === 0) return Promise.resolve([]);
-  return collect(resolve(appRoot), fileList);
+  if (fileList.length === 0) return [];
+  const collected = await collect(resolve(appRoot), fileList);
+  return collected.map(({ id, message, context, origins }) => ({ id, message, context, origins }));
 }
 
 export async function messageOrigins(appRoot, files) {
@@ -62,10 +66,24 @@ export async function messageOrigins(appRoot, files) {
     if (known === undefined) origins.set(key, new Set(paths));
     else for (const path of paths) known.add(path);
   };
-  for (const { id, message, context, origins: paths } of await extractedMessages(appRoot, files)) {
-    for (const key of new Set([id, message ?? id])) {
-      add(context === undefined ? key : `${context}${CONTEXT_SEPARATOR}${key}`, paths);
-    }
+  for (const extracted of await extractedMessages(appRoot, files)) {
+    for (const key of catalogKeys(extracted)) add(key, extracted.origins);
   }
   return origins;
+}
+
+export async function messageLocations(appRoot, files) {
+  const fileList = files === undefined ? undefined : [...files];
+  if (fileList?.length === 0) return new Map();
+  const locations = new Map();
+  for (const extracted of await collect(resolve(appRoot), fileList)) {
+    for (const key of catalogKeys(extracted)) {
+      const known = locations.get(key) ?? new Map();
+      for (const location of extracted.locations) {
+        known.set(`${location.file}:${location.line}`, location);
+      }
+      locations.set(key, known);
+    }
+  }
+  return new Map([...locations].map(([key, known]) => [key, [...known.values()]]));
 }

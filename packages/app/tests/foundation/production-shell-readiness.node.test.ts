@@ -74,8 +74,17 @@ function startup(
   dir: string,
   port: number,
   host: ProductionShellStartup['host'] = '127.0.0.1',
+  lifetimeHistory: ProductionShellStartup['lifetimeHistory'] = () => [],
 ): ProductionShellStartup {
-  return { host, port, contentDir: dir, proc, commandPid: () => proc.pid, startedAt: Date.now() };
+  return {
+    host,
+    port,
+    contentDir: dir,
+    proc,
+    commandPid: () => proc.pid,
+    lifetimeHistory,
+    startedAt: Date.now(),
+  };
 }
 
 describe('production-shell readiness', () => {
@@ -120,10 +129,16 @@ describe('production-shell readiness', () => {
 
   test('a command whose own lock is draining is refused as shutting down', async () => {
     const dir = contentDir();
-    const proc = command(WRITES_LOCK, productionShellLockPath(dir), '0', 'self', 'draining');
+    const started = startup(
+      command(WRITES_LOCK, productionShellLockPath(dir), '0', 'self', 'draining'),
+      dir,
+      50128,
+      '127.0.0.1',
+      () => [{ at: 1, event: 'owner-control:stop' }],
+    );
 
-    await expect(waitForProductionShellEndpoint(startup(proc, dir, 50128), 10_000)).rejects.toThrow(
-      /shutting down before it served 127\.0\.0\.1:50128: the server lock at .* is draining/,
+    await expect(waitForProductionShellEndpoint(started, 10_000)).rejects.toThrow(
+      /shutting down before it served 127\.0\.0\.1:50128: the server lock at .* is draining; diagnostic=.*owner-control:stop/,
     );
   });
 

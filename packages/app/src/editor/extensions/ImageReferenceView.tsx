@@ -1,43 +1,64 @@
-import { normalizeReferenceLabel } from '@inkeep/open-knowledge-core/markdown/reference-label';
-import { normalizeDocRelativeAssetUrl } from '@inkeep/open-knowledge-core/markdown/resolve-image-url';
+import { normalizeReferenceLabel } from '@inkeep/openknowledge-core/markdown/reference-label';
+import { normalizeDocRelativeAssetUrl } from '@inkeep/openknowledge-core/markdown/resolve-image-url';
 import type { NodeViewProps } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeViewWrapper, useEditorState } from '@tiptap/react';
-import Zoom from 'react-medium-image-zoom';
 import { BareImg } from '../components/Image';
 import { getEditorDocName } from './doc-context.ts';
+
+function findImageReferenceDefinition(
+  doc: ProseMirrorNode,
+  identifier: string,
+): ProseMirrorNode | undefined {
+  const normalizedIdentifier = normalizeReferenceLabel(identifier);
+  let definition: ProseMirrorNode | undefined;
+
+  doc.descendants((candidate) => {
+    if (definition !== undefined) return false;
+    if (candidate.type.name !== 'linkRefDef') return;
+    const label = candidate.attrs.label;
+    if (
+      typeof label === 'string' &&
+      typeof candidate.attrs.href === 'string' &&
+      normalizeReferenceLabel(label) === normalizedIdentifier
+    ) {
+      definition = candidate;
+    }
+  });
+
+  return definition;
+}
 
 export function resolveImageReferenceHref(
   doc: ProseMirrorNode,
   identifier: string,
 ): string | undefined {
-  const normalizedIdentifier = normalizeReferenceLabel(identifier);
-  let href: string | undefined;
+  const href = findImageReferenceDefinition(doc, identifier)?.attrs.href;
+  return typeof href === 'string' ? href : undefined;
+}
 
-  doc.descendants((candidate) => {
-    if (href !== undefined) return false;
-    if (candidate.type.name !== 'linkRefDef') return;
-    const label = candidate.attrs.label;
-    const candidateHref = candidate.attrs.href;
-    if (
-      typeof label === 'string' &&
-      typeof candidateHref === 'string' &&
-      normalizeReferenceLabel(label) === normalizedIdentifier
-    ) {
-      href = candidateHref;
-    }
-  });
-
-  return href;
+export function resolveImageReference(
+  doc: ProseMirrorNode,
+  identifier: string,
+): { href: string | undefined; title: string } {
+  const definition = findImageReferenceDefinition(doc, identifier);
+  const href = definition?.attrs.href;
+  const title = definition?.attrs.title;
+  return {
+    href: typeof href === 'string' ? href : undefined,
+    title: typeof title === 'string' ? title : '',
+  };
 }
 
 export interface ImageReferenceLeafProps {
   src?: string;
   alt: string;
+  title?: string;
+  caption?: string;
 }
 
-export function ImageReferenceLeaf({ src, alt }: ImageReferenceLeafProps) {
-  return <BareImg src={src} alt={alt} />;
+export function ImageReferenceLeaf({ src, alt, title, caption }: ImageReferenceLeafProps) {
+  return <BareImg src={src} alt={alt} title={title} caption={caption} />;
 }
 
 export function ImageReferenceView({ node, editor, extension }: NodeViewProps) {
@@ -45,17 +66,13 @@ export function ImageReferenceView({ node, editor, extension }: NodeViewProps) {
   const identifier = typeof rawIdentifier === 'string' ? rawIdentifier : '';
   const rawAlt = node.attrs.alt;
   const rawLabel = node.attrs.label;
-  const alt =
-    typeof rawAlt === 'string' && rawAlt.length > 0
-      ? rawAlt
-      : typeof rawLabel === 'string'
-        ? rawLabel
-        : '';
-  const href = useEditorState({
+  const { href, title } = useEditorState({
     editor,
     selector: ({ editor: currentEditor }) =>
-      resolveImageReferenceHref(currentEditor.state.doc, identifier),
+      resolveImageReference(currentEditor.state.doc, identifier),
   });
+  const authoredAlt = typeof rawAlt === 'string' ? rawAlt : '';
+  const alt = authoredAlt || (typeof rawLabel === 'string' ? rawLabel : '');
   const configuredDocName = (extension.options as { docName?: unknown }).docName;
   const sourceDocName =
     typeof configuredDocName === 'string' && configuredDocName
@@ -69,9 +86,12 @@ export function ImageReferenceView({ node, editor, extension }: NodeViewProps) {
       data-image-reference-view
       data-clipboard-inline-leaf="imageReference"
     >
-      <Zoom wrapElement="span" zoomMargin={20} zoomImg={{ sizes: undefined }}>
-        <ImageReferenceLeaf src={src} alt={alt} />
-      </Zoom>
+      <ImageReferenceLeaf
+        src={src}
+        alt={alt}
+        title={title || undefined}
+        caption={authoredAlt || title}
+      />
     </NodeViewWrapper>
   );
 }

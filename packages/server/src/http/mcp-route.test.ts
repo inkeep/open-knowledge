@@ -1,9 +1,7 @@
-import { createServer, type Server as HttpServer } from 'node:http';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { buildIngressPolicy } from '../ingress-policy.ts';
-import { listenOnLoopback } from '../loopback-rig-test-helpers.ts';
-import type { McpHttpHandler } from '../mcp-http.ts';
-import { createMcpDispatch } from './mcp-route.ts';
+import { describe, expect, test, vi } from 'vitest';
+import { BRAIN_MCP_PAGE_NOT_ADMITTED_REMEDIATION } from '../ingress-policy.ts';
+import { makeCaptureRes, makeSyntheticReq, parseProblem } from '../synthetic-http.test-helper.ts';
+import { createBrainMcpDispatch } from './mcp-route.ts';
 
 const log = {
   error: vi.fn(),
@@ -13,88 +11,25 @@ const log = {
   child: () => log,
 };
 
-let servers: HttpServer[] = [];
+describe('the folder brain MCP route names its loopback-only rule when it refuses an origin', () => {
+  const handle = vi.fn(async () => new Response('reached'));
+  const dispatch = createBrainMcpDispatch(handle, log as never);
 
-afterEach(async () => {
-  const active = servers;
-  servers = [];
-  vi.mocked(log.error).mockClear();
-  await Promise.allSettled(
-    active.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
-  );
-});
-
-async function serveDispatch(handle: McpHttpHandler['handle']): Promise<{ baseUrl: string }> {
-  const dispatch = createMcpDispatch(
-    { handle, close: async () => {} },
-    buildIngressPolicy({}),
-    log as never,
-  );
-  const server = createServer((req, res) => dispatch(req, res));
-  const { baseUrl } = await listenOnLoopback(server);
-  servers.push(server);
-  return { baseUrl };
-}
-
-describe('createMcpDispatch rejected-handle error surface', () => {
-  test('a rejection before any write emits the typed 500 problem+json', async () => {
-    const { baseUrl } = await serveDispatch(async () => {
-      throw new Error('sdk exploded before writing');
+  test.each([
+    { kind: 'another machine', origin: 'http://notes.example.com' },
+    { kind: 'another site', origin: 'https://docs.example.com' },
+  ])('from $kind', ({ origin }) => {
+    const { res, captured } = makeCaptureRes();
+    dispatch(
+      makeSyntheticReq({ method: 'POST', url: '/brain-mcp', host: '127.0.0.1:4000', origin }),
+      res,
+    );
+    expect(captured.status).toBe(403);
+    expect(parseProblem(captured.body)).toMatchObject({
+      type: 'urn:openknowledge:error:invalid-origin',
+      title: 'Origin not allowed.',
+      detail: BRAIN_MCP_PAGE_NOT_ADMITTED_REMEDIATION,
     });
-
-    const res = await fetch(`${baseUrl}/mcp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: AbortSignal.timeout(5_000),
-    });
-
-    expect(res.status).toBe(500);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-    const body = (await res.json()) as { type?: string; status?: number };
-    expect(body.type).toBe('urn:ok:error:internal-server-error');
-    expect(body.status).toBe(500);
-  });
-
-  test('a rejection after a partial write ends the response instead of hanging', async () => {
-    const { baseUrl } = await serveDispatch(async (_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.write('{"partial":');
-      throw new Error('sdk exploded mid-write');
-    });
-
-    const res = await fetch(`${baseUrl}/mcp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: AbortSignal.timeout(5_000),
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe('{"partial":');
-  });
-
-  test('a rejection after the response completed is log-only', async () => {
-    const { baseUrl } = await serveDispatch(async (_req, res) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end('{}');
-      throw new Error('sdk exploded post-response');
-    });
-
-    const res = await fetch(`${baseUrl}/mcp`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-      signal: AbortSignal.timeout(5_000),
-    });
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({});
-    await vi.waitFor(() => {
-      expect(log.error).toHaveBeenCalledWith(
-        expect.objectContaining({ err: expect.any(Error) }),
-        'Unhandled MCP HTTP error',
-      );
-    });
+    expect(handle).not.toHaveBeenCalled();
   });
 });

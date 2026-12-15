@@ -1,7 +1,15 @@
-import { PageHeadingsSuccessSchema, ProblemDetailsSchema } from '@inkeep/open-knowledge-core';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import {
+  agentWriteMd,
+  brainApiUrl,
+  createTestServer,
+  documentIdOf,
+  fetchDocument,
+  fetchDocumentHeadings,
+  type PublicApiErrorBody,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 
@@ -13,67 +21,53 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-const UUID_RE = /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-describe('page-headings envelope (RFC 9457)', () => {
-  test('happy path emits flat success body with application/json', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/page-headings?docName=test-doc`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/json');
-
-    const body = await res.json();
-    const parsed = PageHeadingsSuccessSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.docName).toBe('test-doc');
-      expect(Array.isArray(parsed.data.headings)).toBe(true);
-    }
-    expect((body as Record<string, unknown>).ok).toBeUndefined();
-  });
-
-  test('missing docName query param emits urn:ok:error:invalid-request', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/page-headings`);
-    expect(res.status).toBe(400);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
-      expect(parsed.data.status).toBe(400);
-      if (parsed.data.instance) expect(parsed.data.instance).toMatch(UUID_RE);
-    }
-  });
-
-  test('non-existent docName emits urn:ok:error:doc-not-found', async () => {
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/page-headings?docName=does-not-exist-${crypto.randomUUID().slice(0, 8)}`,
+describe('listDocumentHeadings envelope', () => {
+  test('happy path answers the headings as JSON', async () => {
+    const docName = `headings-${crypto.randomUUID().slice(0, 8)}`;
+    await agentWriteMd(server.port, '# One\n\n## Two\n', { docName, position: 'replace' });
+    const id = await documentIdOf(server.port, `${docName}.md`);
+    await vi.waitFor(
+      async () => {
+        const single = await (await fetchDocument(server.port, id)).json();
+        expect(single).toMatchObject({ id, path: `${docName}.md`, title: 'One' });
+        const res = await fetchDocumentHeadings(server.port, id);
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toMatch(/^application\/json/);
+        expect(await res.json()).toEqual({
+          document: single,
+          items: [
+            { level: 1, text: 'One', slug: 'one' },
+            { level: 2, text: 'Two', slug: 'two' },
+          ],
+          nextCursor: null,
+        });
+      },
+      { timeout: 20_000, interval: 250 },
     );
-    expect(res.status).toBe(404);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:doc-not-found');
-      expect(parsed.data.status).toBe(404);
-    }
   });
 
-  test('method-not-allowed on POST emits problem+json with Allow: GET', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/page-headings`, {
-      method: 'POST',
-    });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+  test.each(['not a document id', '6ca40ab2-81f0-4a30-bec3-906bf6a0e2da'])(
+    'a documentId of %j naming no live document answers NOT_FOUND',
+    async (documentId) => {
+      const res = await fetchDocumentHeadings(server.port, documentId);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        defined: true,
+        code: 'NOT_FOUND',
+        message: 'Document not found',
+        data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+      });
+    },
+  );
 
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
+  test('a POST matches no operation', async () => {
+    const id = await documentIdOf(server.port, 'test-doc.md');
+    const res = await fetch(brainApiUrl(server.port, `documents/${id}/headings`), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('NOT_FOUND');
   });
 });

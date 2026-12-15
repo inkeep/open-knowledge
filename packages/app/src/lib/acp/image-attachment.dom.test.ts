@@ -431,6 +431,69 @@ describe('collectImageFiles', () => {
 });
 
 describe('fileToAttachment — workspace containment (security-critical)', () => {
+  test.each([
+    ['SVG', 'image/svg+xml', [0, 255]],
+    ['BMP', 'image/bmp', [0, 255]],
+    ['HEIC', 'image/heic', [0, 255]],
+    ['ZIP', 'application/zip', [0, 255]],
+    ['DOCX', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', [0, 255]],
+    ['video', 'video/mp4', [0, 255]],
+    ['empty', 'application/octet-stream', []],
+  ])(
+    'Desktop delivers %s by path on a cloud host without a project folder',
+    async (name, type, bytes) => {
+      const outcome = await fileToAttachment(makeFile(new Uint8Array(bytes), name, type), {
+        absPathOf: () => `/Downloads/${name}`,
+        stagePath: async () => `/uploads/draft/${name}`,
+      });
+      expect(outcome).toMatchObject({
+        ok: true,
+        part: {
+          kind: 'path',
+          path: `/uploads/draft/${name}`,
+          name,
+          sizeBytes: bytes.length,
+        },
+      });
+    },
+  );
+
+  test.each(['/project/photo.png'])(
+    'Desktop keeps inline image bytes alongside %s',
+    async (path) => {
+      const outcome = await fileToAttachment(
+        makeFile(new Uint8Array([1, 2, 3]), 'photo.png', 'image/png'),
+        {
+          absPathOf: () => path,
+          workspaceContentDir: '/project',
+          stagePath: async () => 'unused',
+        },
+      );
+      expect(outcome).toEqual({
+        ok: true,
+        part: {
+          kind: 'image',
+          data: 'AQID',
+          mimeType: 'image/png',
+          name: 'photo.png',
+          sizeBytes: 3,
+          path: 'photo.png',
+        },
+      });
+    },
+  );
+
+  test('Desktop resize failure still delivers the original image by path', async () => {
+    const file = makeFile(new Uint8Array(MAX_IMAGE_BYTES + 1), 'photo.png', 'image/png');
+    const outcome = await fileToAttachment(file, {
+      absPathOf: () => '/Downloads/photo.png',
+      stagePath: async () => '/uploads/draft/photo.png',
+    });
+    expect(outcome).toMatchObject({
+      ok: true,
+      part: { kind: 'path', path: '/uploads/draft/photo.png', attachmentKind: 'image' },
+    });
+  });
   const TXT = 'text/plain';
   const makeTxt = (name: string) => makeFile(new Uint8Array([65, 66, 67]), name, TXT);
   const embeddedText = (name: string) => ({
@@ -571,7 +634,7 @@ describe('fileToAttachment — workspace containment (security-critical)', () =>
     if (!outcome.ok) {
       expect(outcome.error).toEqual({ kind: 'not-text', name: 'receipt.pdf', location: 'unknown' });
       expect(describeImageError(outcome.error)).toBe(
-        "receipt.pdf isn't a text file, so it can't be sent with the message. Mention it with @ once it's in your project.",
+        "receipt.pdf isn't a text file, so it can't be sent with the message. Mention it with @ once it's in your brain.",
       );
     }
   });
@@ -593,7 +656,7 @@ describe('fileToAttachment — workspace containment (security-critical)', () =>
         location: 'outside-project',
       });
       expect(describeImageError(outcome.error)).toBe(
-        "receipt.pdf isn't a text file, so it can't be sent with the message. Add it to your project, then mention it with @.",
+        "receipt.pdf isn't a text file, so it can't be sent with the message. Add it to your brain, then mention it with @.",
       );
     }
   });
@@ -649,7 +712,7 @@ describe('describeAttachmentRefusals', () => {
     expect(
       describeAttachmentRefusals([notText('a.pdf', 'unknown'), notText('b.zip', 'unknown')]),
     ).toEqual([
-      "a.pdf and b.zip aren't text files, so they can't be sent with the message. Mention them with @ once they're in your project.",
+      "a.pdf and b.zip aren't text files, so they can't be sent with the message. Mention them with @ once they're in your brain.",
     ]);
   });
 
@@ -667,9 +730,9 @@ describe('describeAttachmentRefusals', () => {
         notText('c.pdf', 'outside-project'),
       ]),
     ).toEqual([
-      `big.log is larger than ${capKb} KB, so it can't be sent with the message. Add it to your project, then mention it with @.`,
-      "a.pdf and c.pdf aren't text files, so they can't be sent with the message. Add them to your project, then mention them with @.",
-      "b.pdf isn't a text file, so it can't be sent with the message. Mention it with @ once it's in your project.",
+      `big.log is larger than ${capKb} KB, so it can't be sent with the message. Add it to your brain, then mention it with @.`,
+      "a.pdf and c.pdf aren't text files, so they can't be sent with the message. Add them to your brain, then mention them with @.",
+      "b.pdf isn't a text file, so it can't be sent with the message. Mention it with @ once it's in your brain.",
     ]);
   });
 
@@ -678,7 +741,7 @@ describe('describeAttachmentRefusals', () => {
       ['a.pdf', 'b.pdf', 'c.pdf'].map((name) => notText(name, 'unknown')),
     );
     expect(message).toBe(
-      "a.pdf, b.pdf, and c.pdf aren't text files, so they can't be sent with the message. Mention them with @ once they're in your project.",
+      "a.pdf, b.pdf, and c.pdf aren't text files, so they can't be sent with the message. Mention them with @ once they're in your brain.",
     );
   });
 
@@ -700,7 +763,7 @@ describe('describeAttachmentRefusals', () => {
       ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf'].map((name) => notText(name, 'unknown')),
     );
     expect(message).toBe(
-      "a.pdf, b.pdf, and 3 others aren't text files, so they can't be sent with the message. Mention them with @ once they're in your project.",
+      "a.pdf, b.pdf, and 3 others aren't text files, so they can't be sent with the message. Mention them with @ once they're in your brain.",
     );
   });
 });

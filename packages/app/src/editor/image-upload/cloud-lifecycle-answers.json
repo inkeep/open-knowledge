@@ -1,0 +1,179 @@
+{
+  "complete": {
+    "status": 200,
+    "keys": [
+      "brainId",
+      "createdAt",
+      "createdBy",
+      "expiresAt",
+      "id",
+      "maxConcurrentParts",
+      "mode",
+      "name",
+      "partCount",
+      "partSize",
+      "partsReceived",
+      "path",
+      "reason",
+      "requestId",
+      "result",
+      "size",
+      "status"
+    ]
+  },
+  "complete-result": {
+    "status": 200,
+    "keys": ["asset", "deduped", "digest", "kind", "storedAssetReason", "storedEtag"]
+  },
+  "complete-result-asset": {
+    "status": 200,
+    "keys": [
+      "assetClass",
+      "assetReason",
+      "brainId",
+      "contentType",
+      "createdAt",
+      "etag",
+      "executable",
+      "id",
+      "kind",
+      "mediaKind",
+      "path",
+      "sha256",
+      "size",
+      "status",
+      "updatedAt"
+    ]
+  },
+  "create": {
+    "status": 201,
+    "keys": [
+      "brainId",
+      "createdAt",
+      "createdBy",
+      "expiresAt",
+      "id",
+      "kind",
+      "maxConcurrentParts",
+      "mode",
+      "name",
+      "pageUrl",
+      "partCount",
+      "partSize",
+      "partsReceived",
+      "path",
+      "reason",
+      "requestId",
+      "result",
+      "size",
+      "status"
+    ]
+  },
+  "create-existing-asset": {
+    "status": 200,
+    "keys": ["asset", "kind", "pageUrl", "requestId", "uploadId"]
+  },
+  "create-existing-asset-asset": {
+    "status": 200,
+    "keys": [
+      "assetClass",
+      "assetReason",
+      "brainId",
+      "contentType",
+      "createdAt",
+      "etag",
+      "executable",
+      "id",
+      "kind",
+      "mediaKind",
+      "path",
+      "sha256",
+      "size",
+      "status",
+      "updatedAt"
+    ]
+  },
+  "delete": {
+    "status": 200,
+    "keys": [
+      "brainId",
+      "createdAt",
+      "createdBy",
+      "expiresAt",
+      "id",
+      "maxConcurrentParts",
+      "mode",
+      "name",
+      "partCount",
+      "partSize",
+      "partsReceived",
+      "path",
+      "reason",
+      "requestId",
+      "result",
+      "size",
+      "status"
+    ]
+  },
+  "end": {
+    "status": 200,
+    "keys": [
+      "brainId",
+      "createdAt",
+      "createdBy",
+      "expiresAt",
+      "id",
+      "maxConcurrentParts",
+      "mode",
+      "name",
+      "partCount",
+      "partSize",
+      "partsReceived",
+      "path",
+      "reason",
+      "requestId",
+      "result",
+      "size",
+      "status"
+    ]
+  },
+  "part": {
+    "status": 200,
+    "keys": ["partNumber", "size"]
+  },
+  "refusal": {
+    "status": 409,
+    "keys": ["code", "data", "defined", "message"],
+    "dataKeys": ["nameReason"]
+  },
+  "request-list": {
+    "status": 200,
+    "keys": ["items", "nextCursor"]
+  },
+  "request-list-empty": {
+    "status": 200,
+    "keys": ["items", "nextCursor"]
+  },
+  "request-list-item": {
+    "status": 200,
+    "keys": [
+      "brainId",
+      "createdAt",
+      "createdBy",
+      "expiresAt",
+      "id",
+      "maxConcurrentParts",
+      "mode",
+      "name",
+      "partCount",
+      "partSize",
+      "partsReceived",
+      "path",
+      "reason",
+      "requestId",
+      "result",
+      "size",
+      "status"
+    ]
+  }
+}

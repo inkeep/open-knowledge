@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import { inspectPiTrustResources } from './pi-trust-resources.ts';
 
 describe('Pi trust dependent resources', () => {
@@ -35,7 +36,13 @@ describe('Pi trust dependent resources', () => {
 
   test('ignores only the bridge and owned skill namespaces in the current project', () => {
     for (const skillRoot of [join(cwd, '.pi', 'skills'), join(cwd, '.agents', 'skills')]) {
-      for (const name of ['open-knowledge', 'open-knowledge-discovery', 'open-knowledge-custom']) {
+      for (const name of [
+        'openknowledge',
+        'openknowledge-write-skill',
+        'open-knowledge',
+        'open-knowledge-discovery',
+        'open-knowledge-custom',
+      ]) {
         mkdirSync(join(skillRoot, name), { recursive: true });
         writeFileSync(join(skillRoot, name, 'keep.txt'), 'owned namespace');
       }
@@ -79,11 +86,13 @@ describe('Pi trust dependent resources', () => {
   test.each(['.pi', '.agents'])(
     'preserves unrelated %s skills without claiming a similar name',
     (dir) => {
-      const path = join(cwd, dir, 'skills', 'open-knowledgeable');
-      mkdirSync(path, { recursive: true });
+      const paths = ['open-knowledgeable', 'openknowledgeable'].map((name) =>
+        join(cwd, dir, 'skills', name),
+      );
+      for (const path of paths) mkdirSync(path, { recursive: true });
       expect(inspectPiTrustResources(cwd, home, bridgePath)).toEqual({
         kind: 'shared',
-        paths: [path],
+        paths,
       });
     },
   );
@@ -136,7 +145,7 @@ describe('Pi trust dependent resources', () => {
       expect(outcome.error).toContain(path);
       expect(outcome.error).toContain('symlink target is missing');
       expect(outcome.error).toContain('restore the target or correct the symlink');
-      expect(outcome.error).not.toContain('permissions');
+      expect(outsideTempDir(outcome.error)).not.toContain('permissions');
     }
   });
 

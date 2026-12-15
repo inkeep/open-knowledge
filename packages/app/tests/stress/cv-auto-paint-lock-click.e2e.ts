@@ -1,7 +1,7 @@
 /**
  * Renderer-survival pin for the `.ok-chunk-wrapper` (`content-visibility: auto`) display-lock
  * site the sibling test leaves unpinned: a click whose hit-tested node has a paint-blocked
- * ancestor kills the renderer. Per-test docName isolation per precedent #20(a).
+ * ancestor kills the renderer. Per-test docName isolation per precedent #e2e-test-conventions(condition-based-waits).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -111,7 +111,7 @@ async function setupTallDoc(page: Page, api: ApiHelpers): Promise<void> {
   const docName = `test-cvauto-${randomUUID().slice(0, 8)}`;
   const { markdown } = generateTallDoc({ blockCount: BLOCK_COUNT });
   await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
 }
@@ -349,4 +349,80 @@ test('PRD-8158: rapid clicks during scroll churn survive cv:auto relevance flips
     report.events.some((e) => e.marker === targetMarker),
     `the staged block "${targetMarker}" never changed cv:auto relevance — the churn did not reach it`,
   ).toBe(true);
+});
+
+test('a rendered block can be skipped after its caret leaves', async ({ page, api }, testInfo) => {
+  await setupTallDoc(page, api);
+  const targetMarker = blockMarker(TARGET_INDEX);
+  const target = page.locator(CHUNK_WRAPPER).filter({ hasText: targetMarker });
+  const targetText = target.getByText(targetMarker, { exact: true });
+  await expect(target).toHaveCount(1);
+  await expect(targetText).toHaveCount(1);
+  await stageTargetForClick(page, targetMarker);
+  await trackLockTransitions(page);
+  await scrollAway(page, 2);
+  const control = await readLockReport(page);
+  expect(control.events.some((event) => event.marker === targetMarker && event.skipped)).toBe(true);
+  expect(
+    await targetText.evaluate((element) =>
+      element.checkVisibility({ contentVisibilityAuto: true }),
+    ),
+  ).toBe(false);
+
+  await stageTargetForClick(page, targetMarker);
+  const point = await pointInsideBlockText(page, targetMarker);
+  expect(await pressAndProbe(page, point.x, point.y)).toBe('alive');
+  await expect(target).toHaveAttribute('data-ok-selection-block', '');
+  await trackLockTransitions(page);
+  const selection = await page.evaluate(() => {
+    const editor = window.__activeEditor;
+    if (editor === null || editor === undefined) throw new Error('The editor is unavailable');
+    const moved = editor.commands.setTextSelection(1);
+    return { moved, block: editor.state.selection.$from.index(0) };
+  });
+  expect(selection).toEqual({ moved: true, block: 0 });
+  await expect(target).not.toHaveAttribute('data-ok-selection-block', '');
+  await expect
+    .poll(() => target.evaluate((element) => getComputedStyle(element).contentVisibility))
+    .toBe('auto');
+  await stageTargetForClick(page, targetMarker);
+  await expect
+    .poll(() =>
+      targetText.evaluate((element) => element.checkVisibility({ contentVisibilityAuto: true })),
+    )
+    .toBe(true);
+
+  await trackLockTransitions(page);
+  const distance = await scrollAway(page, 8);
+  const placement = await target.evaluate((element) => {
+    const scroller = element.closest('[data-testid="editor-scroll-container"]');
+    if (scroller === null) throw new Error('The target scroll container is unavailable');
+    const box = element.getBoundingClientRect();
+    const viewport = scroller.getBoundingClientRect();
+    return {
+      top: box.top,
+      bottom: box.bottom,
+      viewportTop: viewport.top,
+      viewportBottom: viewport.bottom,
+    };
+  });
+  expect(distance).toBeGreaterThan(0);
+  expect(
+    placement.bottom <= placement.viewportTop || placement.top >= placement.viewportBottom,
+  ).toBe(true);
+  await expect
+    .poll(async () => {
+      const report = await readLockReport(page);
+      return report.events.some((event) => event.marker === targetMarker && event.skipped);
+    })
+    .toBe(true);
+  expect(
+    await targetText.evaluate((element) =>
+      element.checkVisibility({ contentVisibilityAuto: true }),
+    ),
+  ).toBe(false);
+  await testInfo.attach('departed-block-skipping', {
+    body: JSON.stringify({ targetMarker, distance, placement, report: await readLockReport(page) }),
+    contentType: 'application/json',
+  });
 });

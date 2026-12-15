@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test, waitForActiveProviderSynced as waitForProvider } from './_helpers';
 
-const sourceToggle = (page: Page) => page.getByRole('radio', { name: 'Markdown source' });
-const visualToggle = (page: Page) => page.getByRole('radio', { name: 'Visual editor' });
+const modeToggle = (page: Page) => page.getByRole('button', { name: 'Markdown editor' });
 
 test.describe('FR-7a: source-mode toggle disabled during disconnect', () => {
   let docName: string;
@@ -11,49 +10,54 @@ test.describe('FR-7a: source-mode toggle disabled during disconnect', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-fr7a-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
   test('connected state: source toggle is interactive', async ({ page }) => {
-    await expect(visualToggle(page)).toBeEnabled();
-    await expect(sourceToggle(page)).toBeEnabled();
+    await expect(modeToggle(page)).toBeEnabled();
   });
 
   test('disconnected state: source toggle becomes disabled', async ({ page }) => {
     await page.evaluate(() => {
-      window.__activeProvider?.disconnect();
+      const provider = window.__activeProvider;
+      if (!provider) throw new Error('Active provider is missing');
+      provider.configuration.websocketProvider.disconnect();
     });
 
-    await expect(sourceToggle(page)).toBeDisabled({ timeout: 15_000 });
-
-    await expect(visualToggle(page)).toBeEnabled();
+    await expect(modeToggle(page)).toBeDisabled({ timeout: 15_000 });
+    await expect(modeToggle(page)).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('reconnect re-enables source toggle without page reload', async ({ page }) => {
-    await expect(sourceToggle(page)).toBeEnabled();
+    await expect(modeToggle(page)).toBeEnabled();
 
     await page.evaluate(() => {
-      window.__activeProvider?.disconnect();
+      const provider = window.__activeProvider;
+      if (!provider) throw new Error('Active provider is missing');
+      provider.configuration.websocketProvider.disconnect();
     });
-    await expect(sourceToggle(page)).toBeDisabled({ timeout: 15_000 });
+    await expect(modeToggle(page)).toBeDisabled({ timeout: 15_000 });
 
     await page.evaluate(() => {
-      window.__activeProvider?.connect();
+      const provider = window.__activeProvider;
+      if (!provider) throw new Error('Active provider is missing');
+      void provider.configuration.websocketProvider.connect();
     });
 
-    await expect(sourceToggle(page)).toBeEnabled({ timeout: 30_000 });
+    await expect(modeToggle(page)).toBeEnabled({ timeout: 30_000 });
   });
 
   test('disconnected state: tooltip text matches spec', async ({ page }) => {
     await page.evaluate(() => {
-      window.__activeProvider?.disconnect();
+      const provider = window.__activeProvider;
+      if (!provider) throw new Error('Active provider is missing');
+      provider.configuration.websocketProvider.disconnect();
     });
-    await expect(sourceToggle(page)).toBeDisabled({ timeout: 15_000 });
+    await expect(modeToggle(page)).toBeDisabled({ timeout: 15_000 });
 
-    const toggleWrapper = sourceToggle(page).locator('..');
-    await toggleWrapper.hover();
+    await modeToggle(page).hover();
 
     const tooltipPattern = /Source mode requires a live connection/i;
     await expect(page.getByRole('tooltip').filter({ hasText: tooltipPattern })).toBeVisible({

@@ -18,7 +18,7 @@ function fires() {
 }
 
 describe(`${RULE} oxlint rule`, () => {
-  test('fires at exactly its 5 hand-built hashes, none on the read forms, by its own code, and on no negative case', () => {
+  test('fires at exactly its 7 hand-built hashes, none on the read forms, by its own code, and on no negative case', () => {
     const found = fires();
     expect(found.map((fire) => fire.position)).toEqual([
       '17:19',
@@ -26,11 +26,14 @@ describe(`${RULE} oxlint rule`, () => {
       '23:19',
       '26:19',
       '33:14',
+      '57:19',
+      '60:19',
     ]);
     for (const fire of found) {
       expect(fire.message).toContain('Raw route-hash construction');
-      expect(fire.message).toContain('hashFromDocName');
+      expect(fire.message).toContain('hashFromDocPath');
       expect(fire.message).toContain('hashFromFolderPath');
+      expect(fire.message).toContain('hashFromThreadId');
       expect(fire.message).toMatch(/https?:\/\/[^\s]+/);
       expect(fire.message).toContain(DOCS);
     }
@@ -47,6 +50,7 @@ describe(`${RULE} oxlint rule`, () => {
         'packages/app/src/**/*.ts',
         'packages/app/src/**/*.tsx',
         '!packages/app/src/lib/doc-hash.ts',
+        '!packages/app/src/lib/app-route.ts',
         '!**/*.test.ts',
         '!**/*.test.tsx',
         FIXTURE,

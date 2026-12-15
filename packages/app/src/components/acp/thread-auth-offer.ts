@@ -2,8 +2,8 @@ import type {
   ThreadAuthMethod,
   ThreadInfo,
   ThreadStatus,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import type { TerminalCli } from '@inkeep/open-knowledge-core/handoff';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import type { TerminalCli } from '@inkeep/openknowledge-core/handoff';
 import { t } from '@lingui/core/macro';
 
 export type ThreadAuthActionKind = 'resume' | 'retry' | 'new-chat' | 'terminal-sign-in';
@@ -13,6 +13,7 @@ export type ThreadAuthOfferWithoutSignIn =
       readonly kind: ThreadAuthActionKind;
       readonly headline: string;
       readonly actionLabel: string;
+      readonly guidance?: string;
     }
   | { readonly kind: 'none'; readonly headline: string; readonly actionLabel: null };
 
@@ -76,11 +77,19 @@ function threadAuthNewChatOffer(agentName: string): ThreadAuthOfferWithoutSignIn
   };
 }
 
-function threadAuthTerminalOffer(agentName: string): ThreadAuthOfferWithoutSignIn {
+function threadAuthTerminalOffer(
+  agentName: string,
+  method?: ThreadAuthMethod,
+): ThreadAuthOfferWithoutSignIn {
   return {
     kind: 'terminal-sign-in',
     headline: t`${agentName} needs you to sign in.`,
     actionLabel: t`Open terminal to sign in`,
+    ...(method?.incompleteClaudeRuntime
+      ? {
+          guidance: t`If the terminal can't find Claude, the Claude adapter installation is incomplete.`,
+        }
+      : {}),
   };
 }
 
@@ -156,12 +165,13 @@ export function threadAuthOffer({
       actionLabel: t`Sign in`,
     };
   }
-  if (terminalAvailable && terminalAuthMethods(authMethods).length > 0) {
-    return threadAuthTerminalOffer(agentName);
+  if (terminalAvailable) {
+    const method = terminalAuthMethods(authMethods)[0];
+    if (method !== undefined) return threadAuthTerminalOffer(agentName, method);
   }
   if (manualAuthMethods(authMethods).length > 0) {
     if (terminalCli != null) return threadAuthTerminalOffer(agentName);
-    return threadAuthHistoryOffer(agentName);
+    return { kind: 'none', headline: t`${agentName} needs you to sign in.`, actionLabel: null };
   }
   return threadAuthOfferWithoutSignInMethods({
     archived: false,

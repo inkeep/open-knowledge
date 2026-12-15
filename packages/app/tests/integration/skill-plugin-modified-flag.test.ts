@@ -1,10 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SkillsListSuccessSchema } from '@inkeep/open-knowledge-core';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, type TestServer } from './test-harness';
+import { cliFetch, createTestServer, recheckLocalFiles, type TestServer } from './test-harness';
 
 let server: TestServer;
 let tmpHome: string;
@@ -33,6 +32,7 @@ beforeAll(async () => {
     join(server.contentDir, '.agents', 'skills', 'probe', 'SKILL.md'),
     skillMd('# Copy, rewritten on the way'),
   );
+  await recheckLocalFiles(server);
 }, HARNESS_BOOT_TIMEOUT_MS);
 afterAll(async () => {
   await server.cleanup();
@@ -40,10 +40,16 @@ afterAll(async () => {
 });
 
 async function listProbe() {
-  const res = await fetch(`${base()}/api/skills`);
+  const res = await cliFetch(`${base()}/v1/brains/local/skills`);
   expect(res.status).toBe(200);
-  const parsed = SkillsListSuccessSchema.parse(await res.json());
-  const entry = parsed.skills.find((s) => s.name === 'probe' && s.scope === 'project');
+  const { items } = (await res.json()) as {
+    items: {
+      name: string;
+      modified: boolean;
+      origin: { source: string; autoUpdate: boolean | null } | null;
+    }[];
+  };
+  const entry = items.find((s) => s.name === 'probe');
   expect(entry).toBeDefined();
   return entry as NonNullable<typeof entry>;
 }
@@ -51,7 +57,7 @@ async function listProbe() {
 test('a fanned-out plugin copy gets the plugin origin and is not Modified on first sight', async () => {
   const entry = await listProbe();
   expect(entry.origin?.source).toContain(join('plugins', 'cache', 'market', 'toolkit'));
-  expect(entry.modified ?? false).toBe(false);
+  expect(entry.modified).toBe(false);
 });
 
 test('editing the copy after first sight flips Modified while the plugin is unchanged', async () => {
@@ -60,6 +66,7 @@ test('editing the copy after first sight flips Modified while the plugin is unch
     join(server.contentDir, '.agents', 'skills', 'probe', 'SKILL.md'),
     skillMd('# Copy, hand-edited afterwards'),
   );
+  await recheckLocalFiles(server);
   const deadline = Date.now() + 5_000;
   let entry = await listProbe();
   while (entry.modified !== true && Date.now() < deadline) {
@@ -67,15 +74,4 @@ test('editing the copy after first sight flips Modified while the plugin is unch
     entry = await listProbe();
   }
   expect(entry.modified).toBe(true);
-});
-
-test('the auto-update toggle persists for a plugin copy with no stored lock entry', async () => {
-  const res = await fetch(`${base()}/api/skill/reimport`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'probe', scope: 'project', setAutoUpdate: true }),
-  });
-  expect(res.status).toBe(200);
-  const entry = await listProbe();
-  expect(entry.origin?.autoUpdate).toBe(true);
 });

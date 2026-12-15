@@ -1,31 +1,15 @@
-import { AwarenessHeartbeat, type HeartbeatTicker } from './awareness-heartbeat';
-
-class WorkerTicker implements HeartbeatTicker {
-  private worker: Worker | null = null;
-
-  start(onTick: () => void): void {
-    if (typeof Worker === 'undefined' || this.worker !== null) return;
-    this.worker = new Worker(new URL('./awareness-heartbeat.worker.ts', import.meta.url), {
-      type: 'module',
-    });
-    this.worker.onmessage = (event: MessageEvent) => {
-      if (event.data === 'tick') onTick();
-    };
-    this.worker.postMessage('start');
-  }
-
-  stop(): void {
-    if (this.worker === null) return;
-    this.worker.postMessage('stop');
-    this.worker.terminate();
-    this.worker = null;
-  }
-}
+import { getCollaborationLiveness } from '@/lib/collaboration-liveness-runtime';
+import { AWARENESS_RENEW_INTERVAL_MS, AwarenessHeartbeat } from './awareness-heartbeat';
+import { WorkerIntervalTicker } from './interval-ticker';
 
 let singleton: AwarenessHeartbeat | null = null;
 
 export function getAwarenessHeartbeat(): AwarenessHeartbeat {
-  if (singleton === null) singleton = new AwarenessHeartbeat(new WorkerTicker());
+  if (singleton === null) {
+    singleton = new AwarenessHeartbeat(new WorkerIntervalTicker(AWARENESS_RENEW_INTERVAL_MS), {
+      shouldRenew: (awareness) => getCollaborationLiveness().shouldRenewAwareness(awareness),
+    });
+  }
   return singleton;
 }
 

@@ -1,0 +1,115 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 4c1c34e..0c2e7a3 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -4192,6 +4192,7 @@ var DecorationSet = function () {
+   function DecorationSet(local, children) {
+     _classCallCheck(this, DecorationSet);
+     this.local = local.length ? local : none;
++    this.hasLocalInline = local.some(InlineType.is);
+     this.children = children.length ? children : none;
+   }
+   return _createClass(DecorationSet, [{
+@@ -4326,6 +4327,7 @@ var DecorationSet = function () {
+           break;
+         }
+       }
++      if (!this.hasLocalInline) return child || empty;
+       var start = offset + 1,
+         end = start + node.content.size;
+       for (var i = 0; i < this.local.length; i++) {
+@@ -4375,7 +4377,14 @@ var DecorationSet = function () {
+   }], [{
+     key: "create",
+     value: function create(doc, decorations) {
+-      return decorations.length ? buildTree(decorations, doc, 0, noSpec) : empty;
++      if (!decorations.length) return empty;
++      var cursor = new FragmentCursor(doc.content);
++      for (var i = 0; i < decorations.length; i++) {
++        var span = decorations[i];
++        if (!(span.type instanceof NodeType) || !span.type.valid(doc, span, cursor))
++          return buildTree(decorations, doc, 0, noSpec);
++      }
++      return new DecorationSet(decorations, none);
+     }
+   }]);
+ }();
+diff --git a/dist/index.js b/dist/index.js
+index cdbc20a..b62adce 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4404,6 +4404,7 @@ class DecorationSet {
+     */
+     constructor(local, children) {
+         this.local = local.length ? local : none;
++        this.hasLocalInline = local.some(InlineType.is);
+         this.children = children.length ? children : none;
+     }
+     /**
+@@ -4412,7 +4413,14 @@ class DecorationSet {
+     you must make a copy if you want need to preserve that.
+     */
+     static create(doc, decorations) {
+-        return decorations.length ? buildTree(decorations, doc, 0, noSpec) : empty;
++        if (!decorations.length) return empty;
++        let cursor = new FragmentCursor(doc.content);
++        for (let i = 0; i < decorations.length; i++) {
++            let span = decorations[i];
++            if (!(span.type instanceof NodeType) || !span.type.valid(doc, span, cursor))
++              return buildTree(decorations, doc, 0, noSpec);
++        }
++        return new DecorationSet(decorations, none);
+     }
+     /**
+     Find all decorations in this set which touch the given range
+@@ -4582,6 +4590,7 @@ class DecorationSet {
+                 break;
+             }
+         }
++        if (!this.hasLocalInline) return child || empty;
+         let start = offset + 1, end = start + node.content.size;
+         for (let i = 0; i < this.local.length; i++) {
+             let dec = this.local[i];
+diff --git a/src/decoration.ts b/src/decoration.ts
+index 9c9dec7..e8dc37f 100644
+--- a/src/decoration.ts
++++ b/src/decoration.ts
+@@ -301,12 +301,14 @@ export interface DecorationSource {
+ export class DecorationSet implements DecorationSource {
+   /// @internal
+   local: readonly Decoration[]
++  private readonly hasLocalInline: boolean
+   /// @internal
+   children: readonly (number | DecorationSet)[]
+ 
+   /// @internal
+   constructor(local: readonly Decoration[], children: readonly (number | DecorationSet)[]) {
+     this.local = local.length ? local : none
++    this.hasLocalInline = local.some(InlineType.is)
+     this.children = children.length ? children : none
+   }
+ 
+@@ -314,7 +316,14 @@ export class DecorationSet implements DecorationSource {
+   /// document. This will consume (modify) the `decorations` array, so
+   /// you must make a copy if you want need to preserve that.
+   static create(doc: Node, decorations: Decoration[]) {
+-    return decorations.length ? buildTree(decorations, doc, 0, noSpec) : empty
++    if (!decorations.length) return empty
++    let cursor = new FragmentCursor(doc.content)
++    for (let i = 0; i < decorations.length; i++) {
++      let span = decorations[i]
++      if (!(span.type instanceof NodeType) || !span.type.valid(doc, span, cursor))
++        return buildTree(decorations, doc, 0, noSpec)
++    }
++    return new DecorationSet(decorations, none)
+   }
+ 
+   /// Find all decorations in this set which touch the given range
+@@ -471,6 +480,7 @@ export class DecorationSet implements DecorationSource {
+         break
+       }
+     }
++    if (!this.hasLocalInline) return child || empty
+     let start = offset + 1, end = start + node.content.size
+     for (let i = 0; i < this.local.length; i++) {
+       let dec = this.local[i]

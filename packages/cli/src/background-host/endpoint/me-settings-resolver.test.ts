@@ -1,0 +1,141 @@
+import type { LocalMySettings } from '@inkeep/openknowledge-core/local-api';
+import {
+  ACCOUNT_SETTINGS,
+  type AccountSettingsList,
+  type SettingsReading,
+} from '@inkeep/openknowledge-core/settings';
+import { describe, expect, test } from 'vitest';
+import { settingsToSendUp } from './me-settings-resolver.ts';
+
+type Entry = {
+  readonly value: unknown;
+  readonly source: string;
+  readonly canChange: boolean;
+  readonly changeBlocked: null;
+};
+
+const defaultOf = (name: string): unknown =>
+  ACCOUNT_SETTINGS.find((entry) => entry.name === name)?.default;
+
+function everyDefault(canChange: boolean): Record<string, Entry> {
+  return Object.fromEntries(
+    ACCOUNT_SETTINGS.map((entry) => [
+      entry.name,
+      { value: entry.default, source: 'default', canChange, changeBlocked: null },
+    ]),
+  );
+}
+
+function account(entries: Record<string, Entry>): SettingsReading<AccountSettingsList> {
+  return { settings: entries } as SettingsReading<AccountSettingsList>;
+}
+
+function here(entries: Record<string, Entry>): LocalMySettings['settings'] {
+  return entries as LocalMySettings['settings'];
+}
+
+const chosen = (value: unknown, canChange = true): Entry => ({
+  value,
+  source: 'chosen',
+  canChange,
+  changeBlocked: null,
+});
+
+describe('what goes up from this computer at a sign-in', () => {
+  test('nothing goes up when this computer has chosen nothing', () => {
+    expect(settingsToSendUp(account(everyDefault(true)), here(everyDefault(true)))).toEqual({});
+  });
+
+  test('a setting this computer chose that the account holds as its default goes up with this computer’s value', () => {
+    expect(
+      settingsToSendUp(
+        account(everyDefault(true)),
+        here({
+          ...everyDefault(true),
+          'appearance.theme': chosen('dark'),
+          'editor.wordWrap': chosen(false),
+        }),
+      ),
+    ).toEqual({ 'appearance.theme': 'dark', 'editor.wordWrap': false });
+  });
+
+  test('a choice here equal to the default still goes up: the source decides, not the value', () => {
+    expect(
+      settingsToSendUp(
+        account(everyDefault(true)),
+        here({
+          ...everyDefault(true),
+          'editor.previewTabs': chosen(defaultOf('editor.previewTabs')),
+        }),
+      ),
+    ).toEqual({ 'editor.previewTabs': defaultOf('editor.previewTabs') });
+  });
+
+  test('a setting the account has chosen is never replaced, whatever this computer holds', () => {
+    expect(
+      settingsToSendUp(
+        account({ ...everyDefault(true), 'appearance.theme': chosen('light') }),
+        here({ ...everyDefault(true), 'appearance.theme': chosen('dark') }),
+      ),
+    ).toEqual({});
+  });
+
+  test.each([
+    ['this computer holds a value it cannot use', 'here'],
+    ['the account holds a value this build cannot use', 'there'],
+  ] as const)('nothing goes up for a setting where %s', (_case, side) => {
+    const unusable: Entry = {
+      value: defaultOf('appearance.language'),
+      source: 'unusable',
+      canChange: true,
+      changeBlocked: null,
+    };
+    const there = {
+      ...everyDefault(true),
+      ...(side === 'there' ? { 'appearance.language': unusable } : {}),
+    };
+    const mine = {
+      ...everyDefault(true),
+      'appearance.language': side === 'here' ? unusable : chosen('fr'),
+    };
+    expect(settingsToSendUp(account(there), here(mine))).toEqual({});
+  });
+
+  test('nothing goes up for a setting only one side answers', () => {
+    const { 'editor.wordWrap': _absent, ...withoutWordWrap } = everyDefault(true);
+    expect(
+      settingsToSendUp(
+        account(withoutWordWrap),
+        here({ ...everyDefault(true), 'editor.wordWrap': chosen(false) }),
+      ),
+    ).toEqual({});
+    expect(settingsToSendUp(account(everyDefault(true)), here(withoutWordWrap))).toEqual({});
+  });
+
+  test('nothing goes up from a settings file here that cannot be parsed, nor to an account whose stored settings cannot be read', () => {
+    expect(settingsToSendUp(account(everyDefault(true)), here(everyDefault(false)))).toEqual({});
+    expect(
+      settingsToSendUp(
+        account(everyDefault(false)),
+        here({ ...everyDefault(true), 'appearance.theme': chosen('dark') }),
+      ),
+    ).toEqual({});
+  });
+
+  test('a colour naming a confirmed theme follows its account id, and a built-in colour goes up', () => {
+    expect(
+      settingsToSendUp(
+        account(everyDefault(true)),
+        here({
+          ...everyDefault(true),
+          'appearance.colorThemeLight': chosen('saved-local-light'),
+          'appearance.colorThemeDark': chosen('dracula'),
+        }),
+        new Map([['saved-local-light', 'saved-account-light']]),
+      ),
+    ).toEqual({
+      'appearance.colorThemeLight': 'saved-account-light',
+      'appearance.colorThemeDark': 'dracula',
+    });
+  });
+});

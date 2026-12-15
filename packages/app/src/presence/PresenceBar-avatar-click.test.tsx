@@ -1,16 +1,11 @@
-import type { AgentPresenceEntry } from '@inkeep/open-knowledge-core';
+import type { AgentPresenceEntry } from '@inkeep/openknowledge-core';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import * as actualDocumentContext from '@/editor/DocumentContext';
+import * as actualUseMentionName from '@/hooks/use-mention-name';
 import type { AgentParticipant } from './use-presence';
 import * as actualUseSyncStatus from './use-sync-status';
-import * as actualUseSyncToasts from './use-sync-toasts';
-
-const openActivityPanelCalls: Array<[string, string | null]> = [];
-const openActivityPanel = (connectionId: string, targetDoc: string | null): void => {
-  openActivityPanelCalls.push([connectionId, targetDoc]);
-};
 
 let currentAgents: AgentParticipant[] = [];
 let crossDocAgents: AgentParticipant[] = [];
@@ -22,11 +17,6 @@ vi.doMock('@/editor/DocumentContext', () => ({
     activeProvider: null,
     activeDocName: mockActiveDocName,
     systemProvider: null,
-    openActivityPanel,
-    docPanelMode: 'doc',
-    docPanelAgentId: null,
-    docPanelExpandSignal: 0,
-    closeActivityPanel: () => {},
   }),
 }));
 
@@ -35,9 +25,9 @@ vi.doMock('./use-sync-status', () => ({
   useSyncStatus: () => ({ state: 'clean' }),
 }));
 
-vi.doMock('./use-sync-toasts', () => ({
-  ...actualUseSyncToasts,
-  useSyncToasts: () => {},
+vi.doMock('@/hooks/use-mention-name', () => ({
+  ...actualUseMentionName,
+  useMentionNames: () => ({ nameOf: () => undefined, deactivated: () => false, pending: false }),
 }));
 
 const { PresenceBar } = await import('./PresenceBar');
@@ -59,14 +49,13 @@ function agent(
 }
 
 afterEach(() => {
-  openActivityPanelCalls.length = 0;
   currentAgents = [];
   crossDocAgents = [];
   mockActiveDocName = null;
 });
 
 describe('PresenceBar avatar click wiring', () => {
-  test('each current-doc agent avatar is a button with the open-panel aria-label', () => {
+  test('each current-doc agent avatar is a button that follows the agent', () => {
     currentAgents = [agent('abc', 'claude', 'notes.md')];
     const html = renderToString(
       <TooltipProvider>
@@ -75,7 +64,8 @@ describe('PresenceBar avatar click wiring', () => {
     );
     expect(html).toContain('data-presence-badge="agent"');
     expect(html).toContain('<button');
-    expect(html).toContain('Open activity panel for Agent-abc');
+    expect(html).toContain('aria-label="Follow Agent-abc"');
+    expect(html).toContain('aria-pressed="false"');
   });
 
   test('each cross-doc agent avatar is also a button (regression guard for D-P9 LOCKED)', () => {
@@ -87,22 +77,20 @@ describe('PresenceBar avatar click wiring', () => {
     );
     expect(html).toContain('data-presence-badge="agent"');
     expect(html).toContain('data-presence-crossdoc="true"');
-    expect(html).toContain('Open activity panel for Agent-zzz, editing other.md');
+    expect(html).toContain('aria-label="Follow Agent-zzz"');
   });
 
-  test('sentinel-only agent with no doc selected renders inert (no dead click target)', () => {
+  test('a connected agent that has not written yet can still be followed', () => {
     crossDocAgents = [agent('idle', 'claude', '(connected)')];
     const html = renderToString(
       <TooltipProvider>
         <PresenceBar current={currentAgents} crossDoc={crossDocAgents} />
       </TooltipProvider>,
     );
-    expect(html).toContain('data-presence-badge="agent"');
-    expect(html).toContain('data-presence-inert="true"');
-    expect(html).not.toContain('<button');
+    expect(html).toContain('aria-label="Follow Agent-idle"');
   });
 
-  test('sentinel agent stays interactive when a doc IS selected (guards the interactive OR)', () => {
+  test('a connected agent can be followed with a document selected', () => {
     mockActiveDocName = 'current.md';
     crossDocAgents = [agent('idle', 'claude', '(connected)')];
     const html = renderToString(
@@ -111,16 +99,16 @@ describe('PresenceBar avatar click wiring', () => {
       </TooltipProvider>,
     );
     expect(html).toContain('<button');
-    expect(html).not.toContain('data-presence-inert');
   });
 
-  test('presence bar renders an overflow chip when current-doc agents exceed the primary limit', () => {
+  test('presence bar renders an overflow chip when current-doc agents exceed the visible limit', () => {
     currentAgents = [
       agent('a', 'claude', 'x.md'),
       agent('b', 'cursor', 'x.md'),
       agent('c', 'windsurf', 'x.md'),
       agent('d', 'openai', 'x.md'),
       agent('e', 'cline', 'x.md'),
+      agent('f', 'github', 'x.md'),
     ];
     const html = renderToString(
       <TooltipProvider>
@@ -128,5 +116,32 @@ describe('PresenceBar avatar click wiring', () => {
       </TooltipProvider>,
     );
     expect(html).toContain('data-slot="presence-overflow"');
+  });
+
+  test('brain participants share one row, open-document participants first, with one overflow chip', () => {
+    mockActiveDocName = 'x.md';
+    currentAgents = [
+      agent('a', 'claude', 'x.md'),
+      agent('b', 'cursor', 'x.md'),
+      agent('c', 'windsurf', 'x.md'),
+    ];
+    crossDocAgents = [
+      agent('d', 'claude', 'y.md'),
+      agent('e', 'cursor', 'y.md'),
+      agent('f', 'openai', 'z.md'),
+      agent('g', 'cline', 'z.md'),
+    ];
+    const html = renderToString(
+      <TooltipProvider>
+        <PresenceBar current={currentAgents} crossDoc={crossDocAgents} />
+      </TooltipProvider>,
+    );
+    const visibleOrder = [...html.matchAll(/Follow Agent-(\w)/g)].map((m) => m[1]);
+    expect(visibleOrder).toEqual(['a', 'b', 'c', 'd']);
+    expect(html.match(/data-slot="presence-overflow"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="3 more participants"');
+    expect(html.lastIndexOf('data-presence-badge')).toBeLessThan(
+      html.indexOf('data-slot="presence-overflow"'),
+    );
   });
 });

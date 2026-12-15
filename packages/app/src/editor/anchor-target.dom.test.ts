@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { cleanup, render } from '@testing-library/react';
 import { createElement, Fragment } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -53,7 +54,7 @@ describe('findAnchorTarget', () => {
       { container: root },
     );
     const mirrorLinkAnchor = (name: string) =>
-      anchorFromHash(hashFromMirrorSource('pricing', name)) ?? '';
+      anchorFromHash(hashFromMirrorSource(storedDocumentPath('pricing.md'), name)) ?? '';
 
     expect(findAnchorTarget(root, mirrorLinkAnchor('plans'))?.textContent).toContain(
       'First source',

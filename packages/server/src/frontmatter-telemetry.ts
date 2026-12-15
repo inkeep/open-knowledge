@@ -1,5 +1,5 @@
 import type { Counter } from '@opentelemetry/api';
-import { getMeter } from './telemetry.ts';
+import { getMeter } from './telemetry-api.ts';
 
 type FrontmatterEditSource = 'source-mode' | 'mcp-write' | 'file-watcher';
 

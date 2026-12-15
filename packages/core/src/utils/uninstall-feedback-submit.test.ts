@@ -14,12 +14,12 @@ interface SeenRequest {
 }
 
 const realFetch = globalThis.fetch;
-const realOriginEnv = process.env.OK_FEEDBACK_INTAKE_ORIGIN;
+const realOriginEnv = process.env.OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN;
 
 afterEach(() => {
   globalThis.fetch = realFetch;
-  if (realOriginEnv === undefined) delete process.env.OK_FEEDBACK_INTAKE_ORIGIN;
-  else process.env.OK_FEEDBACK_INTAKE_ORIGIN = realOriginEnv;
+  if (realOriginEnv === undefined) delete process.env.OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN;
+  else process.env.OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN = realOriginEnv;
 });
 
 function recordRequests(respond: () => Response | Promise<Response>): SeenRequest[] {
@@ -168,7 +168,7 @@ describe('postUninstallFeedback', () => {
   });
 
   test('targets the loopback intake origin the env names', async () => {
-    process.env.OK_FEEDBACK_INTAKE_ORIGIN = 'http://localhost:4321';
+    process.env.OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN = 'http://localhost:4321';
     const seen = recordRequests(() => jsonResponse(200, { reference: 'OK-47' }));
 
     await postUninstallFeedback({ ...HOST_FACTS, reason: 'other' });
@@ -181,7 +181,7 @@ describe('postUninstallFeedback', () => {
     { origin: 'http://feedback.example.com', label: 'plaintext off-box' },
     { origin: 'ftp://localhost:4321', label: 'non-web scheme' },
   ])('refuses to send to an $label origin', async ({ origin }) => {
-    process.env.OK_FEEDBACK_INTAKE_ORIGIN = origin;
+    process.env.OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN = origin;
     const seen = recordRequests(() => jsonResponse(200, { reference: 'OK-48' }));
 
     await expect(postUninstallFeedback({ ...HOST_FACTS, reason: 'other' })).resolves.toEqual({
@@ -192,7 +192,7 @@ describe('postUninstallFeedback', () => {
   });
 
   test('sends to an off-box origin over https', async () => {
-    process.env.OK_FEEDBACK_INTAKE_ORIGIN = 'https://staging.example.com';
+    process.env.OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN = 'https://staging.example.com';
     const seen = recordRequests(() => jsonResponse(200, { reference: 'OK-49' }));
 
     await postUninstallFeedback({ ...HOST_FACTS, reason: 'other' });

@@ -13,6 +13,11 @@ export interface WikiLinkAttrs {
 }
 
 const WIKI_LINK_PATTERN = /^\[\[([^[\]|#]+?)(?:#([^\]|]+?))?(?:\|([^\]]+?))?\]\]/;
+const WIKI_TARGET_SYNTAX_CHARACTERS = /[[\]|#\r\n]/;
+
+export function wikiLinkHoldsTarget(target: string): boolean {
+  return target !== '' && target === target.trim() && !WIKI_TARGET_SYNTAX_CHARACTERS.test(target);
+}
 
 export function normalizeNullableString(value: unknown): string | null {
   if (typeof value !== 'string') return null;

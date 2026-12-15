@@ -1,0 +1,61 @@
+diff --git a/binding.gyp b/binding.gyp
+index 050cd4b665de3001b741733b32996d3202179d34..dc2732691f759fabff8129c2ca84479889f379ee 100644
+--- a/binding.gyp
++++ b/binding.gyp
+@@ -172,7 +172,8 @@
+               "<(py3)",
+               "<(module_root_dir)/scripts/build_xz_with_cmake.py",
+               "<(xz_vendor_dir)",
+-              "<(liblzma_install_dir)"
++              "<(liblzma_install_dir)",
++              "--arch=<(target_arch)"
+             ]
+           }]
+         },
+diff --git a/scripts/build_xz_with_cmake.py b/scripts/build_xz_with_cmake.py
+index cfa751333fa5d928e36d8647ca8417313780b64e..b7a815a49277d5bb510c2421afb2455e5a9ca141 100644
+--- a/scripts/build_xz_with_cmake.py
++++ b/scripts/build_xz_with_cmake.py
+@@ -39,7 +39,7 @@ def get_cmake_generator():
+         # Use Unix Makefiles on Linux/macOS (works with make, ninja, etc.)
+         return "Unix Makefiles"
+ 
+-def configure_cmake(source_dir, build_dir, install_dir, runtime_link="static", enable_threads="no"):
++def configure_cmake(source_dir, build_dir, install_dir, runtime_link="static", enable_threads="no", target_arch=None):
+     """Configure XZ build with CMake"""
+     generator = get_cmake_generator()
+     cmake_args = [
+@@ -76,8 +76,12 @@ def configure_cmake(source_dir, build_dir, install_dir, runtime_link="static", e
+     
+     if system == "Windows":
+         # Use Visual Studio generator for Windows builds (supports -A x64)
+-        cmake_args.extend(['-G', 'Visual Studio 17 2022', '-A', 'x64'])
+-        print("[BUILD] Windows x64 build configuration")
++        windows_arch = {'arm64': 'ARM64', 'x64': 'x64', 'ia32': 'Win32'}[target_arch]
++        windows_generator = os.environ.get('CMAKE_GENERATOR', 'Visual Studio 17 2022')
++        cmake_args.extend(['-G', windows_generator])
++        if windows_generator.startswith('Visual Studio'):
++            cmake_args.extend(['-A', windows_arch])
++        print(f"[BUILD] Windows {target_arch} build configuration")
+     elif system == "Darwin":
+         # macOS specific optimizations
+         cmake_args.extend([
+@@ -303,6 +307,9 @@ Examples:
+     
+     parser.add_argument('source_dir', help='XZ source directory')
+     parser.add_argument('install_dir', help='Installation directory')
++    parser.add_argument('--arch', required=sys.platform == 'win32',
++                       choices=['arm64', 'x64', 'ia32'] if sys.platform == 'win32' else None,
++                       help='Target architecture from node-gyp')
+     parser.add_argument('--verbose', '-v', action='store_true',
+                        help='Verbose output')
+     
+@@ -360,7 +367,7 @@ Examples:
+     # Build process
+     success = (
+         configure_cmake(source_dir, build_dir, install_dir,
+-                       runtime_link, enable_threads) and
++                       runtime_link, enable_threads, args.arch) and
+         build_cmake(build_dir) and
+         install_cmake(build_dir, install_dir) and
+         fix_windows_lib_names(install_dir) and

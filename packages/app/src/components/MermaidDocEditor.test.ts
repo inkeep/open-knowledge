@@ -2,6 +2,10 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
+  replacedOnce,
+  TEXT_BYTES_FIXTURES,
+} from '../../../core/src/text-bytes-oracle.test-helper.ts';
+import {
   acquireMermaidUndoManager,
   MERMAID_DIAGRAM_EDIT_ORIGIN,
   replaceYText,
@@ -99,6 +103,22 @@ describe('replaceYText', () => {
     replaceYText(ytext, 'prefix NEW suffix');
     expect(transactionCount).toBe(1);
     expect(ytext.toString()).toBe('prefix NEW suffix');
+  });
+
+  test('changing 😀 to 😁 stores the whole new emoji', () => {
+    const fixture = TEXT_BYTES_FIXTURES.find((candidate) => candidate.name === 'emoji');
+    if (!fixture) throw new Error('the emoji fixture is missing');
+    const { ytext } = makeYText(fixture.text);
+    const expected = replacedOnce(fixture.text, '😀', '😁');
+    replaceYText(ytext, expected);
+    expect(ytext.toString()).toBe(expected);
+  });
+
+  test('a new emoji that shares only its second half with the old one stores whole', () => {
+    const { ytext } = makeYText('label 😀 end');
+    const expected = replacedOnce('label 😀 end', '😀', '\u{1FA00}');
+    replaceYText(ytext, expected);
+    expect(ytext.toString()).toBe(expected);
   });
 });
 

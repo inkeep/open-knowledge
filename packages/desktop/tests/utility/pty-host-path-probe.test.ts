@@ -119,14 +119,14 @@ function fakeWhereExe(options: {
   };
 }
 
-const PROJECT_DIR = 'C:\\Users\\ok\\projects\\untrusted';
+const BRAIN_DIR = 'C:\\Users\\ok\\projects\\untrusted';
 const KNOWN_INSTALL_PWSH = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe';
 
 describe('the implicit pwsh probe is scoped to PATH', () => {
   test('a pwsh.exe in the working directory is not adopted as the shell', () => {
-    const files = [win32.join(PROJECT_DIR, 'pwsh.exe'), KNOWN_INSTALL_PWSH];
+    const files = [win32.join(BRAIN_DIR, 'pwsh.exe'), KNOWN_INSTALL_PWSH];
     execFileSyncMock.mockImplementation(
-      fakeWhereExe({ files, cwd: PROJECT_DIR, pathEntries: [] }) as never,
+      fakeWhereExe({ files, cwd: BRAIN_DIR, pathEntries: [] }) as never,
     );
 
     const resolution = resolveShellWithDetails(WIN_ENV, {
@@ -134,16 +134,16 @@ describe('the implicit pwsh probe is scoped to PATH', () => {
       shellExists: (path) => files.includes(path),
     });
 
-    expect(resolution.shell).not.toBe(win32.join(PROJECT_DIR, 'pwsh.exe'));
+    expect(resolution.shell).not.toBe(win32.join(BRAIN_DIR, 'pwsh.exe'));
     expect(resolution.shell).toBe(KNOWN_INSTALL_PWSH);
     expect(resolution.rung).toBe('pwsh-known-install');
   });
 
   test('an installed pwsh on PATH wins over a same-named file in the working directory', () => {
     const onPath = 'C:\\tools\\pwsh.exe';
-    const files = [win32.join(PROJECT_DIR, 'pwsh.exe'), onPath];
+    const files = [win32.join(BRAIN_DIR, 'pwsh.exe'), onPath];
     execFileSyncMock.mockImplementation(
-      fakeWhereExe({ files, cwd: PROJECT_DIR, pathEntries: ['C:\\tools'] }) as never,
+      fakeWhereExe({ files, cwd: BRAIN_DIR, pathEntries: ['C:\\tools'] }) as never,
     );
 
     const resolution = resolveShellWithDetails(WIN_ENV, {

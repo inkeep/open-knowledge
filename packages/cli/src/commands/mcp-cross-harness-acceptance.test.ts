@@ -17,14 +17,14 @@ import {
   createTomlConfigEngine,
   setTomlConfigEngineForTesting,
 } from '../native/toml-config-engine.ts';
-import { CHAIN_V2, EDITOR_TARGETS, type EditorId, type EditorMcpTarget } from './editors.ts';
-import { writeEditorMcpConfig } from './init.ts';
+import { CHAIN_V7, EDITOR_TARGETS, type EditorId, type EditorMcpTarget } from './editors.ts';
+import { writeEditorMcpConfig } from './mcp-config-write.ts';
 
-const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V2] };
+const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V7] };
 const OPENCODE_ENTRY = {
   type: 'local',
   enabled: true,
-  command: ['/bin/sh', '-l', '-c', CHAIN_V2],
+  command: ['/bin/sh', '-l', '-c', CHAIN_V7],
 };
 
 function targetForFile(id: EditorId, configPath: string): EditorMcpTarget {
@@ -151,7 +151,7 @@ describe('cross-harness FR1 acceptance matrix', () => {
   }
 
   for (const c of CASES) {
-    it(`${c.id}: only OK's entry changes — everything else is data-identical`, () => {
+    it(`${c.id}: only OpenKnowledge's entry changes — everything else is data-identical`, () => {
       const configPath = tempFile(c.file);
       writeFileSync(configPath, c.fixture);
 
@@ -167,8 +167,8 @@ describe('cross-harness FR1 acceptance matrix', () => {
       const afterData = parseFor(c.id, after);
       const key = EDITOR_TARGETS[c.id].topLevelKey;
       const container = afterData[key] as Record<string, unknown>;
-      expect(container['open-knowledge']).toEqual(c.expectedEntry);
-      delete container['open-knowledge'];
+      expect(container['openknowledge']).toEqual(c.expectedEntry);
+      delete container['openknowledge'];
       expect(afterData).toEqual(beforeData);
 
       expect(readdirSync(dir).some((n) => n.includes('.broken-'))).toBe(false);
@@ -191,7 +191,7 @@ describe('cross-harness FR1 acceptance matrix', () => {
 
     const parsed = parseFor('codex', after);
     expect(parsed.mcp_servers.other).toEqual({ command: 'node' });
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('claude: preserves a leading BOM on a JSON harness', () => {
@@ -206,7 +206,7 @@ describe('cross-harness FR1 acceptance matrix', () => {
     expect(after.charCodeAt(0)).toBe(0xfeff);
     expect(after).toContain('// keep me');
     expect(
-      (parseFor('claude', after).mcpServers as Record<string, unknown>)['open-knowledge'],
+      (parseFor('claude', after).mcpServers as Record<string, unknown>)['openknowledge'],
     ).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 });
@@ -237,7 +237,7 @@ describe('surgical-text-splice counterfactual guard', () => {
     const original = [
       '# codex with an inline OK entry',
       'model = "gpt-5"',
-      'mcp_servers.open-knowledge = { command = "STALE", args = ["old"] }',
+      'mcp_servers.openknowledge = { command = "STALE", args = ["old"] }',
       '',
       '[mcp_servers.linear]',
       'command = "linear-cmd"  # keep',
@@ -253,7 +253,7 @@ describe('surgical-text-splice counterfactual guard', () => {
     if (engine.backend !== 'native') throw new Error('native addon required');
     const parsed = engine.parseToObject(after) as { mcp_servers: Record<string, unknown> };
     expect(after).not.toContain('STALE');
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(parsed.mcp_servers.linear).toEqual({ command: 'linear-cmd' });
   });
 
@@ -281,7 +281,7 @@ describe('surgical-text-splice counterfactual guard', () => {
     expect(parsed.profile).toEqual({ name: 'default' });
     expect(parsed.mcp_servers.linear).toEqual({ command: 'linear-cmd', args: ['--stdio'] });
     expect(parsed.mcp_servers.github).toEqual({ command: 'gh-cmd' });
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 });
 
@@ -315,7 +315,7 @@ describe('pi file-drop write path (whole-file sibling of the entry upserts)', ()
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  function projectDir(): string {
+  function brainDir(): string {
     dir = mkdtempSync(join(tmpdir(), 'ok-acceptance-pi-'));
     return dir;
   }
@@ -337,7 +337,7 @@ describe('pi file-drop write path (whole-file sibling of the entry upserts)', ()
   }
 
   it('drops the managed bridge byte-equal to buildPiExtensionSource, idempotent on re-run', () => {
-    const cwd = projectDir();
+    const cwd = brainDir();
     const first = writePi(cwd);
     expect(first.result.action).toBe('written');
     const bytes = readFileSync(first.projPath, 'utf-8');
@@ -350,7 +350,7 @@ describe('pi file-drop write path (whole-file sibling of the entry upserts)', ()
   });
 
   it('rewrites a stale or foreign file at the managed path (namespace ownership)', () => {
-    const cwd = projectDir();
+    const cwd = brainDir();
     const target = EDITOR_TARGETS.pi;
     const projPath = target.projectConfigPath?.(cwd) as string;
     mkdirSync(dirname(projPath), { recursive: true });
@@ -361,13 +361,13 @@ describe('pi file-drop write path (whole-file sibling of the entry upserts)', ()
   });
 
   it('refuses to write through a symlinked .pi ancestor (project path safety)', () => {
-    const cwd = projectDir();
+    const cwd = brainDir();
     const outside = mkdtempSync(join(tmpdir(), 'ok-acceptance-pi-outside-'));
     try {
       symlinkSync(outside, join(cwd, '.pi'));
       const outcome = writePi(cwd);
       expect(outcome.result.action).toBe('failed');
-      expect(outcome.result.error).toMatch(/outside the project directory|symbolic link/);
+      expect(outcome.result.error).toMatch(/outside the brain folder|symbolic link/);
       expect(readdirSync(outside)).toEqual([]);
     } finally {
       rmSync(outside, { recursive: true, force: true });
@@ -387,12 +387,12 @@ model = "gpt-5"
 [mcp_servers.other]
 command = "other"
 
-[mcp_servers.open-knowledge]
+[mcp_servers.openknowledge]
 command = "/bin/sh"
 args = ["-l", "-c", "${marker}\\nexit 127"]
 startup_timeout_ms = 9000
 
-[mcp_servers.open-knowledge.env]
+[mcp_servers.openknowledge.env]
 KEEP = "${keep}"
 `;
     const v1 = toml('# ok-mcp-v1');

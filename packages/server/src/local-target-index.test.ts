@@ -19,22 +19,21 @@ function createIndex(): LocalTargetIndex {
 
 function createDiskRig(
   overrides: Omit<LocalTargetIndexOptions, 'contentDir' | 'contentFilter'> = {},
-  projectFiles: Record<string, string> = {},
+  brainFiles: Record<string, string> = {},
 ): {
   index: LocalTargetIndex;
   contentDir: string;
   write: (rel: string, md: string) => void;
 } {
-  const projectDir = mkdtempSync(join(tmpdir(), 'ok-lti-'));
-  const contentDir = join(projectDir, 'content');
+  const brainDir = mkdtempSync(join(tmpdir(), 'ok-lti-'));
+  const contentDir = join(brainDir, 'content');
   mkdirSync(contentDir, { recursive: true });
-  for (const [rel, text] of Object.entries(projectFiles))
-    writeFileSync(join(projectDir, rel), text);
-  const contentFilter = createContentFilter({ projectDir, contentDir });
+  for (const [rel, text] of Object.entries(brainFiles)) writeFileSync(join(brainDir, rel), text);
+  const contentFilter = createContentFilter({ projectDir: brainDir, contentDir });
   const index = new LocalTargetIndex({ contentDir, contentFilter, ...overrides });
   cleanups.push(() => {
     index.close();
-    rmSync(projectDir, { recursive: true, force: true });
+    rmSync(brainDir, { recursive: true, force: true });
   });
   const write = (rel: string, md: string): void => {
     const filePath = join(contentDir, rel);
@@ -59,7 +58,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
       targetKind: 'document',
       resolvedTarget: 'target',
       status: 'missing',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
     });
     expect(index.getDocumentDependents('target')).toEqual(['src']);
 
@@ -101,7 +100,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
       targetKind: 'file',
       resolvedTarget: 'assets/report.pdf',
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     });
     expect(index.getFileDependents('assets/report.pdf')).toEqual(['src']);
 
@@ -111,7 +110,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
     expect(index.setFileTarget('assets/report.pdf', false)).toBe(1);
     expect(index.getAssessments('src')[0]).toMatchObject({
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     });
   });
 
@@ -178,7 +177,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
     expect(index.getAssessments('notes/src')[0]).toMatchObject({
       targetKind: 'file',
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolvedTarget: 'photo.png',
     });
 
@@ -194,7 +193,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
     expect(index.setFileTarget('media/photo.png', false)).toBe(1);
     expect(index.getAssessments('notes/src')[0]).toMatchObject({
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolvedTarget: 'photo.png',
     });
   });
@@ -263,7 +262,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
     index.removeSource('target');
     expect(index.getAssessments('src')[0]).toMatchObject({
       status: 'missing',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
     });
   });
 
@@ -287,7 +286,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
     });
   });
 
-  test('a target mutation reassesses exactly its reverse dependents, not the whole project', () => {
+  test('a target mutation reassesses exactly its reverse dependents, not the whole brain', () => {
     const index = createIndex();
     const fanout = 40;
     for (let i = 0; i < fanout; i++) {
@@ -354,7 +353,7 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
     index.setSource('Guide', '# Guide\n');
     expect(index.getAssessments('src')[0]).toMatchObject({
       status: 'fallback',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
       resolutionMethod: 'tolerant',
       resolvedTarget: 'guide',
       fallbackTarget: 'Guide',
@@ -443,13 +442,11 @@ describe('LocalTargetIndex reverse-dependent freshness', () => {
     });
   });
 
-  test('system and config source names are never indexed and create no reverse edges', () => {
+  test('the system document is never indexed and creates no reverse edges', () => {
     const index = createIndex();
     index.setSource('__system__', 'See [x](target).\n');
-    index.setSource('__config__/project', 'See [y](other).\n');
     expect(index.getAssessments('__system__')).toEqual([]);
     expect(index.getDocumentDependents('target')).toEqual([]);
-    expect(index.getDocumentDependents('other')).toEqual([]);
   });
 
   test('external, anchor, and traversal-escaping targets create no false document or file dependents', () => {
@@ -534,7 +531,7 @@ describe('LocalTargetIndex disk lifecycle', () => {
     expect(await rig.index.reconcileDependentFileTargetsFromDisk()).toBe(1);
     expect(rig.index.getAssessments('source')[0]).toMatchObject({
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     });
 
     rig.write('assets/report.pdf', '%PDF-1.4\n');
@@ -648,7 +645,7 @@ describe('LocalTargetIndex across canonically equivalent spellings', () => {
     expect(index.getAssessments('src')[0]).toMatchObject({
       status: 'missing',
       resolvedTarget: linked,
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
     });
   });
 
@@ -668,7 +665,7 @@ describe('LocalTargetIndex across canonically equivalent spellings', () => {
     expect(index.setFileTarget('assets/Rene\u0301.pdf', false)).toBe(1);
     expect(index.getAssessments('src')[0]).toMatchObject({
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolvedTarget: 'assets/Ren\u00e9.pdf',
     });
   });
@@ -724,7 +721,7 @@ describe('LocalTargetIndex across canonically equivalent spellings', () => {
     expect(await rig.index.reconcileDependentFileTargetsFromDisk()).toBe(1);
     expect(rig.index.getAssessments('source')[1]).toMatchObject({
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     });
   });
 });
@@ -732,9 +729,9 @@ describe('LocalTargetIndex across canonically equivalent spellings', () => {
 describe('dotted wiki names that a document can claim (PRD-8896)', () => {
   const SOURCE_MD = 'See [[acp.daemon]], ![[ACP.Daemon]] and [[vault/acp.daemon]].\n';
   const MISSING_ROWS = [
-    ['notes/source', 'acp.daemon', 'file', 'missing', 'no-such-file'],
-    ['notes/source', 'ACP.Daemon', 'file', 'missing', 'no-such-file'],
-    ['notes/source', 'vault/acp.daemon', 'file', 'missing', 'no-such-file'],
+    ['notes/source', 'acp.daemon', 'file', 'missing', 'no_such_asset'],
+    ['notes/source', 'ACP.Daemon', 'file', 'missing', 'no_such_asset'],
+    ['notes/source', 'vault/acp.daemon', 'file', 'missing', 'no_such_asset'],
   ];
 
   function rowsOf(index: LocalTargetIndex): Array<Array<string | null>> {
@@ -854,50 +851,43 @@ describe('file targets that exist but are excluded by ignore rules (PRD-8896)', 
     return index.getAssessments('src').map((a) => [a.resolvedTarget, a.status, a.reason]);
   }
 
-  test('a file on disk under a .gitignore rule reports excluded; missing files stay no-such-file', () => {
+  test('a file on disk under a .gitignore rule reports excluded; missing files stay no_such_asset', () => {
     const rig = createDiskRig({}, { '.gitignore': 'ignored/\n' });
     rig.write('ignored/ig.png', 'png');
     rig.index.setSource('src', IGNORED_SOURCE);
     expect(reasonsOf(rig.index)).toEqual([
       ['ignored/ig.png', 'missing', 'excluded'],
       ['ignored/ig.png', 'missing', 'excluded'],
-      ['ignored/missing.png', 'missing', 'no-such-file'],
-      ['media/missing.png', 'missing', 'no-such-file'],
+      ['ignored/missing.png', 'missing', 'no_such_asset'],
+      ['media/missing.png', 'missing', 'no_such_asset'],
     ]);
   });
 
-  test('a file on disk under a .okignore rule reports excluded', () => {
-    const rig = createDiskRig({}, { '.okignore': 'ignored/\n' });
-    rig.write('ignored/ig.png', 'png');
-    rig.index.setSource('src', '[d](ignored/ig.png)\n');
-    expect(reasonsOf(rig.index)).toEqual([['ignored/ig.png', 'missing', 'excluded']]);
-  });
-
-  test('without a content filter the probe is inert and the file stays no-such-file', () => {
+  test('without a content filter the probe is inert and the file stays no_such_asset', () => {
     const index = createIndex();
     index.setSource('src', '[d](ignored/ig.png)\n');
-    expect(reasonsOf(index)).toEqual([['ignored/ig.png', 'missing', 'no-such-file']]);
+    expect(reasonsOf(index)).toEqual([['ignored/ig.png', 'missing', 'no_such_asset']]);
   });
 
-  test('a built-in exclusion a "!" rule cannot lift stays no-such-file (control)', () => {
+  test('a built-in exclusion a "!" rule cannot lift stays no_such_asset (control)', () => {
     const rig = createDiskRig();
     rig.write('node_modules/pkg/logo.png', 'png');
     rig.write('.env', 'SECRET=1');
     rig.index.setSource('src', '[n](node_modules/pkg/logo.png)\n[s](.env)\n');
     expect(reasonsOf(rig.index)).toEqual([
-      ['node_modules/pkg/logo.png', 'missing', 'no-such-file'],
-      ['.env', 'missing', 'no-such-file'],
+      ['node_modules/pkg/logo.png', 'missing', 'no_such_asset'],
+      ['.env', 'missing', 'no_such_asset'],
     ]);
   });
 
-  test('a file under a built-in skip folder stays no-such-file even when an ignore file also matches it', () => {
-    const rig = createDiskRig({}, { '.okignore': 'build/\noutput/\n' });
+  test('a file under a built-in skip folder stays no_such_asset even when .gitignore also matches it', () => {
+    const rig = createDiskRig({}, { '.gitignore': 'build/\noutput/\n' });
     rig.write('build/diagram.png', 'png');
     rig.write('output/chart.png', 'png');
     rig.index.setSource('src', '[b](build/diagram.png)\n[o](output/chart.png)\n');
     expect(reasonsOf(rig.index)).toEqual([
-      ['build/diagram.png', 'missing', 'no-such-file'],
-      ['output/chart.png', 'missing', 'no-such-file'],
+      ['build/diagram.png', 'missing', 'no_such_asset'],
+      ['output/chart.png', 'missing', 'no_such_asset'],
     ]);
   });
 });

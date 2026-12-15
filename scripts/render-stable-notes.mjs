@@ -5,7 +5,12 @@ import {
   createShippedFixCheck,
   parseReleaseListing,
 } from '../.github/scripts/shipped-fix-containment.mjs';
-import { FIXED_GROUP_ANCHOR, fixedGroupOf, loadChangesets, maxReleaseType } from './changeset-versions.mjs';
+import {
+  FIXED_GROUP_ANCHOR,
+  fixedGroupOf,
+  loadChangesets,
+  maxReleaseType,
+} from './changeset-versions.mjs';
 import {
   gitAt,
   parseVerdicts,

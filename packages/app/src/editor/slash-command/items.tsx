@@ -2,7 +2,7 @@ import {
   collectFootnoteIdentifiers,
   findFootnoteDefinitionInsertPos,
   nextFootnoteIdentifier,
-} from '@inkeep/open-knowledge-core/extensions/footnote-reference';
+} from '@inkeep/openknowledge-core/extensions/footnote-reference';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import type { EditorState } from '@tiptap/pm/state';
@@ -12,6 +12,9 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
   List,
   ListOrdered,
   ListTodo,
@@ -110,6 +113,54 @@ export function getSlashCommandItems(): SlashCommandItem[] {
       },
     },
     {
+      name: 'heading4',
+      label: t`Heading 4`,
+      icon: Heading4,
+      category: 'basic',
+      command: ({ chain }) => chain().toggleHeading({ level: 4 }).run(),
+      aliases: ['h4'],
+      preview: {
+        description: t`Smaller section heading.`,
+        render: () => (
+          <h4 className="text-sm font-semibold">
+            <Trans>Heading 4</Trans>
+          </h4>
+        ),
+      },
+    },
+    {
+      name: 'heading5',
+      label: t`Heading 5`,
+      icon: Heading5,
+      category: 'basic',
+      command: ({ chain }) => chain().toggleHeading({ level: 5 }).run(),
+      aliases: ['h5'],
+      preview: {
+        description: t`Smallest section heading.`,
+        render: () => (
+          <h5 className="text-xs font-semibold">
+            <Trans>Heading 5</Trans>
+          </h5>
+        ),
+      },
+    },
+    {
+      name: 'heading6',
+      label: t`Heading 6`,
+      icon: Heading6,
+      category: 'basic',
+      command: ({ chain }) => chain().toggleHeading({ level: 6 }).run(),
+      aliases: ['h6'],
+      preview: {
+        description: t`Muted section heading.`,
+        render: () => (
+          <h6 className="text-xs font-semibold text-muted-foreground">
+            <Trans>Heading 6</Trans>
+          </h6>
+        ),
+      },
+    },
+    {
       name: 'bulletList',
       label: t`Bullet List`,
       icon: List,
@@ -117,7 +168,7 @@ export function getSlashCommandItems(): SlashCommandItem[] {
       command: ({ chain }) => chain().toggleBulletList().run(),
       aliases: ['ul', 'unordered'],
       preview: {
-        description: t`Unordered list of items.`,
+        description: t`A simple bulleted list.`,
         render: () => (
           <ul className="list-disc pl-5 text-sm leading-7">
             <li>
@@ -202,7 +253,7 @@ export function getSlashCommandItems(): SlashCommandItem[] {
       command: ({ chain }) => chain().toggleCodeBlock({ language: 'js' }).run(),
       aliases: ['code', 'fence'],
       preview: {
-        description: t`Fenced code block with monospace text.`,
+        description: t`A block of code in a monospace font.`,
         render: () => (
           <pre className="rounded-md bg-muted px-2.5 py-2 font-mono text-xs leading-5">
             <code>{'const greeting = "Hello";\nconsole.log(greeting);'}</code>
@@ -253,7 +304,7 @@ export function getSlashCommandItems(): SlashCommandItem[] {
       command: ({ chain }) => chain().setHorizontalRule().run(),
       aliases: ['hr', 'divider', 'rule'],
       preview: {
-        description: t`Horizontal rule that divides sections.`,
+        description: t`A line that divides sections.`,
         render: () => (
           <div className="w-full">
             <p className="mb-2 text-xs text-muted-foreground">
@@ -286,7 +337,7 @@ export function getSlashCommandItems(): SlashCommandItem[] {
       },
       aliases: ['fn', 'ref', '[^'],
       preview: {
-        description: t`Insert a footnote reference + matching definition stub.`,
+        description: t`Add a footnote marker here and its note at the end of the page.`,
         render: () => (
           <p className="text-sm leading-6">
             <Trans>
@@ -333,7 +384,7 @@ export function getSlashCommandItems(): SlashCommandItem[] {
       },
       aliases: ['math', 'latex', 'equation', 'formula', 'katex', 'inlinemath'],
       preview: {
-        description: t`Inline LaTeX math rendered with KaTeX.`,
+        description: t`Math written in LaTeX, inside a line of text.`,
         render: () => (
           <p className="text-sm leading-7">
             <Trans>

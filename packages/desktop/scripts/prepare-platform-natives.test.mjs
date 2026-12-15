@@ -15,6 +15,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { restrictFilePermissions } from '../../../test-support/file-permissions.test-helper.ts';
+import { outsideTempDir } from '../../../test-support/temp-dir.test-helper.ts';
 import {
   extractWithTar,
   installedState,
@@ -24,6 +26,8 @@ import {
 } from './prepare-platform-natives.mjs';
 
 const VERSION = '1.3.0';
+const tarBin =
+  process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 const ARM64 = '@napi-rs/keyring-win32-arm64-msvc';
 const X64 = '@napi-rs/keyring-win32-x64-msvc';
 
@@ -97,8 +101,13 @@ beforeAll(async () => {
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 
 const roots = [];
+const restorePermissions = [];
+const restrict = (path, mode, rights) => {
+  restorePermissions.push(restrictFilePermissions(path, mode, rights));
+};
 afterEach(() => {
   mode = 'ok';
+  for (const restore of restorePermissions.splice(0).reverse()) restore();
   for (const root of roots.splice(0)) {
     chmodSync(join(root, 'node_modules', '@napi-rs'), 0o755);
     rmSync(root, { recursive: true, force: true });
@@ -129,7 +138,7 @@ const run = (root, overrides = {}) => {
     repoRoot: root,
     platform: 'win32',
     registry,
-    extract: extractWithTar('tar'),
+    extract: extractWithTar(tarBin),
     log: (line) => lines.push(line),
     sleepImpl: async () => {},
     ...overrides,
@@ -381,8 +390,8 @@ describe('prepare-platform-natives', () => {
     const root = fixtureRoot();
     const napi = join(root, 'node_modules', '@napi-rs');
     const lockParent = (archivePath, destination) => {
-      extractWithTar('tar')(archivePath, destination);
-      chmodSync(napi, 0o555);
+      extractWithTar(tarBin)(archivePath, destination);
+      restrict(napi, 0o555, ['AppendData']);
     };
     await expect(run(root, { extract: lockParent })).rejects.toThrow(/publish rename failed: E/);
   });
@@ -400,8 +409,12 @@ describe('prepare-platform-natives', () => {
       const napi = join(root, 'node_modules', '@napi-rs');
       const staging = join(napi, `.staging-keyring-win32-arm64-msvc-${process.pid}`);
       const lockParent = (archivePath, destination) => {
-        extractWithTar('tar')(archivePath, destination);
-        chmodSync(napi, 0o555);
+        extractWithTar(tarBin)(archivePath, destination);
+        restrict(napi, 0o555, ['AppendData']);
+        if (process.platform === 'win32') {
+          restrict(join(destination, 'keyring.win32-arm64-msvc.node'), 0o444, ['Delete']);
+          restrict(destination, 0o555, ['DeleteSubdirectoriesAndFiles']);
+        }
       };
       const lines = [];
       await expect(
@@ -426,7 +439,10 @@ describe('prepare-platform-natives', () => {
       const locked = join(leftover, 'locked');
       mkdirSync(locked, { recursive: true });
       writeFileSync(join(locked, 'keyring.win32-arm64-msvc.node'), 'partial');
-      chmodSync(locked, 0o555);
+      restrict(locked, 0o555, ['DeleteSubdirectoriesAndFiles']);
+      if (process.platform === 'win32') {
+        restrict(join(locked, 'keyring.win32-arm64-msvc.node'), 0o444, ['Delete']);
+      }
       let lines;
       try {
         lines = await run(root);
@@ -516,12 +532,14 @@ describe('prepare-platform-natives', () => {
     async () => {
       const root = fixtureRoot();
       await run(root);
-      chmodSync(hostManifest(root), 0o000);
+      restrict(hostManifest(root), 0o000, ['ReadData']);
       const failure = await run(root, { checkOnly: true }).catch((error) => error);
       expect(failure).toBeInstanceOf(NativesError);
       expect(failure.message).toContain(`${X64}@${VERSION} (`);
-      expect(failure.message).toMatch(/EACCES/);
-      expect(failure.message).not.toContain('a link outside the pnpm store or at another version');
+      expect(failure.message).toContain(process.platform === 'win32' ? 'EPERM' : 'EACCES');
+      expect(outsideTempDir(failure.message)).not.toContain(
+        'a link outside the pnpm store or at another version',
+      );
     },
   );
 
@@ -534,7 +552,10 @@ describe('prepare-platform-natives', () => {
         join(arm64Dir(root), 'keyring.win32-arm64-msvc.node'),
         nativeBytes.subarray(0, 100),
       );
-      chmodSync(arm64Dir(root), 0o555);
+      restrict(arm64Dir(root), 0o555, ['DeleteSubdirectoriesAndFiles']);
+      if (process.platform === 'win32') {
+        restrict(join(arm64Dir(root), 'keyring.win32-arm64-msvc.node'), 0o444, ['Delete']);
+      }
       try {
         await expect(run(root)).rejects.toThrow(
           /publish could not remove the previous target: E[A-Z]+/,

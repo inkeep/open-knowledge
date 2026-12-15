@@ -449,7 +449,17 @@ describe('the Release listing', () => {
     writeFileSync(summary, '');
     const run = spawnSync(
       process.execPath,
-      [SCRIPT, '-C', fixture.dir, '--repo', 'inkeep/fixture', '--major', '1', '--candidate', fixture.shas.m2],
+      [
+        SCRIPT,
+        '-C',
+        fixture.dir,
+        '--repo',
+        'inkeep/fixture',
+        '--major',
+        '1',
+        '--candidate',
+        fixture.shas.m2,
+      ],
       {
         encoding: 'utf8',
         env: {
@@ -469,7 +479,9 @@ describe('the Release listing', () => {
   test('a gh killed by a signal is named by its signal, with its stderr', () => {
     const bin = realpathSync(mkdtempSync(join(tmpdir(), 'ok-shipped-fix-killed-gh-')));
     scratch.push(bin);
-    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n', {
+      mode: 0o755,
+    });
     const res = spawnSync(
       process.execPath,
       [
@@ -477,7 +489,11 @@ describe('the Release listing', () => {
         '-e',
         `const { fetchReleaseListing } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); try { fetchReleaseListing('inkeep/fixture'); console.log('no error'); } catch (error) { console.log(error.message); }`,
       ],
-      { cwd: bin, encoding: 'utf8', env: { ...gitCleanEnv(), PATH: `${bin}${delimiter}${process.env.PATH}` } },
+      {
+        cwd: bin,
+        encoding: 'utf8',
+        env: { ...gitCleanEnv(), PATH: `${bin}${delimiter}${process.env.PATH}` },
+      },
     );
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout.trim()).toBe(
@@ -622,8 +638,12 @@ describe('an asset repair of a stable that is already published', () => {
     expect(repair.stdout).toContain(
       '::notice::v1.1.0 already has a published Release; this repair may update assets and release metadata',
     );
-    expect(repair.stdout).toContain('dispatch desktop-release-published to release consumers for reconciliation');
-    expect(repair.stdout).toContain('without explicitly requesting Latest or dispatching npm publication');
+    expect(repair.stdout).toContain(
+      'dispatch desktop-release-published to release consumers for reconciliation',
+    );
+    expect(repair.stdout).toContain(
+      'without explicitly requesting Latest or dispatching npm publication',
+    );
     expect(repair.stdout).not.toContain('::error::');
     expect(repair.summary).toContain('### Shipped-fix containment: v1.1.0 not checked');
   });
@@ -701,7 +721,10 @@ describe('a v0 maintenance line and a v1 line in one repository', () => {
   beforeAll(() => {
     const repo = makeRepo();
     const { commit, git } = repo;
-    const split = commit({ files: { 'a.txt': 'a0\n', 'b.txt': 'b0\n' }, message: 'Last shared stable (#80)' });
+    const split = commit({
+      files: { 'a.txt': 'a0\n', 'b.txt': 'b0\n' },
+      message: 'Last shared stable (#80)',
+    });
     git(['tag', 'v0.89.22']);
     commit({ files: { 'a.txt': 'a1\n' }, message: 'feat: v1 work (#100)' });
     git(['tag', 'v1.0.0']);
@@ -733,24 +756,29 @@ describe('a v0 maintenance line and a v1 line in one repository', () => {
   });
 
   test('within the v0 line it still refuses a candidate that lacks a v0 fix', () => {
-    const verdict = check().evaluate(lines.split);
+    const verdict = check({ major: 0 }).evaluate(lines.split);
     expect(verdict.ok).toBe(false);
     expect(prs(verdict)).toEqual(['90']);
     expect(verdict.uncovered[0].stables).toEqual(['v0.89.23']);
   });
 
   test('a candidate that names no release tag takes the major the tree declares, unless the caller names one', () => {
-    expect(check().evaluate(lines.v0Head).ok).toBe(true);
-    expect(check().publishedStableTags()).toEqual(['v0.89.22', 'v0.89.23']);
-    const asV1 = check({ major: 1 }).evaluate(lines.v0Head);
+    expect(check().evaluate(lines.v1Head).ok).toBe(true);
+    expect(check().publishedStableTags()).toEqual(['v1.0.0']);
+    const asV1 = check().evaluate(lines.v0Head);
     expect(asV1.ok).toBe(false);
     expect(prs(asV1)).toEqual(['100']);
-    expect(check({ major: 1 }).publishedStableTags()).toEqual(['v1.0.0']);
+    expect(check({ major: 0 }).evaluate(lines.v0Head).ok).toBe(true);
+    expect(check({ major: 0 }).publishedStableTags()).toEqual(['v0.89.22', 'v0.89.23']);
   });
 
   test('a published repair of a v0 stable is recognised while v1 stables exist', () => {
     expect(
-      publishedRepairExemption({ candidate: 'refs/tags/v0.89.23', tag: 'v0.89.23', check: check({ major: 1 }) }),
+      publishedRepairExemption({
+        candidate: 'refs/tags/v0.89.23',
+        tag: 'v0.89.23',
+        check: check({ major: 1 }),
+      }),
     ).toBe(true);
   });
 
@@ -765,6 +793,8 @@ describe('a v0 maintenance line and a v1 line in one repository', () => {
       { encoding: 'utf8', env: { ...gitCleanEnv(), GITHUB_STEP_SUMMARY: join(dir, 'summary') } },
     );
     expect(run.status, run.stderr).toBe(0);
-    expect(run.stdout).toContain('Checked 1 published stable Release, 0 of them not ancestors of it');
+    expect(run.stdout).toContain(
+      'Checked 1 published stable Release, 0 of them not ancestors of it',
+    );
   });
 });

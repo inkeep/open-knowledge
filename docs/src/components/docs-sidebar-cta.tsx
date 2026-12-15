@@ -1,3 +1,6 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import { DownloadSplitButton } from '@/components/download-split-button';
 import { GitHubIcon } from '@/components/icons/github';
 import { MarketingButton } from '@/components/marketing-button';
@@ -9,7 +12,27 @@ const compactStars = new Intl.NumberFormat('en-US', {
 });
 const fullStars = new Intl.NumberFormat('en-US');
 
-export function DocsSidebarCta({ stars }: { stars: number | null }) {
+export function DocsSidebarCta({ stars: initialStars }: { stars: number | null }) {
+  const [freshStars, setFreshStars] = useState<number | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/github-stars', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result: { stars?: unknown } | null) => {
+        const count = result?.stars;
+        if (
+          !controller.signal.aborted &&
+          typeof count === 'number' &&
+          Number.isSafeInteger(count) &&
+          count >= 0
+        ) {
+          setFreshStars(count);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const stars = freshStars ?? initialStars;
   return (
     <div className="flex gap-2">
       <DownloadSplitButton cta="docs-sidebar" variant="compact" className="min-w-0 flex-1" />

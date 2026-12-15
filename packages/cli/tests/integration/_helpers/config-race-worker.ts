@@ -39,7 +39,7 @@ try {
   });
   const [{ EDITOR_TARGETS }, { writeEditorMcpConfig }] = await Promise.all([
     import('../../../src/commands/editors.ts'),
-    import('../../../src/commands/init.ts'),
+    import('../../../src/commands/mcp-config-write.ts'),
   ]).finally(() => observer.deregister());
   const target = {
     ...EDITOR_TARGETS.cursor,

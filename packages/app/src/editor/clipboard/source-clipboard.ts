@@ -1,19 +1,19 @@
 /**
  * Source-view clipboard extension — `EditorView.domEventHandlers` for copy, cut, and paste per
- * precedent #19(c). This is the only view where DOM-level override is acceptable (WYSIWYG uses PM's
- * hooks instead per precedent #19(b)).
+ * precedent #mdast-canonical-clipboard(source-dom-event-handlers).
  */
 
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { htmlToMdast, mdastToMarkdown } from '@inkeep/open-knowledge-core/markdown/html-to-mdast';
+import { projectToLf } from '@inkeep/openknowledge-core/bridge';
+import { htmlToMdast, mdastToMarkdown } from '@inkeep/openknowledge-core/markdown/html-to-mdast';
 import {
   ChunkedInsertError,
   chunkedYTextInsert,
-} from '@inkeep/open-knowledge-core/utils/chunked-insert';
+} from '@inkeep/openknowledge-core/utils/chunked-insert';
 import { t } from '@lingui/core/macro';
-import { toast } from 'sonner';
 import * as Y from 'yjs';
+import { toast } from '@/lib/toast';
 import { requestPreviewTabPromotion } from '../preview-tab-promotion.ts';
 import { type ClipboardSource, detectSource } from './detect-source.ts';
 import {
@@ -25,6 +25,7 @@ import {
   logSourceDetected,
 } from './instrument.ts';
 import { isMarkdown } from './is-markdown.ts';
+import { refuseLocalRenderUrls, transferCarriesLocalRenderUrl } from './local-render-transfer.ts';
 import { installShiftTracker, pasteShiftHeld } from './shift-tracker.ts';
 
 const SOURCE_PASTE_ORIGIN = Object.freeze({
@@ -32,6 +33,8 @@ const SOURCE_PASTE_ORIGIN = Object.freeze({
   skipStoreHooks: false,
   context: Object.freeze({ origin: 'source-paste' as const }),
 });
+
+const UNDO_TRACKED_LOCAL_ORIGIN = null;
 
 export interface SourceClipboardDeps {
   ydoc: Y.Doc;
@@ -45,6 +48,7 @@ export function createSourceClipboardExtension(deps: SourceClipboardDeps): Exten
     copy: (event: ClipboardEvent, view: EditorView) => handleCopyOrCut(event, view, 'copy'),
     cut: (event: ClipboardEvent, view: EditorView) => handleCopyOrCut(event, view, 'cut'),
     paste: (event: ClipboardEvent, view: EditorView) => handlePaste(event, view, deps),
+    drop: (event: DragEvent) => handleDrop(event),
   });
 }
 
@@ -107,6 +111,7 @@ export function handlePaste(
 ): boolean {
   const dt = event.clipboardData;
   if (!dt || dt.types.length === 0) return false;
+  if (refusedForLocalRenderUrl(event, dt)) return true;
 
   const start = performance.now();
   const source = detectSource(dt);
@@ -173,6 +178,17 @@ export function handlePaste(
   return false;
 }
 
+export function handleDrop(event: DragEvent): boolean {
+  return event.dataTransfer !== null && refusedForLocalRenderUrl(event, event.dataTransfer);
+}
+
+function refusedForLocalRenderUrl(event: Event, transfer: DataTransfer): boolean {
+  if (!transferCarriesLocalRenderUrl(transfer)) return false;
+  event.preventDefault();
+  refuseLocalRenderUrls();
+  return true;
+}
+
 const SOURCE_MODE_HTML_WRAPPER_RE =
   /<pre\b(?=[^>]*\bclass\s*=\s*["'][^"']*\bmdx-component\b[^"']*["'])[^>]*>\s*<code\b/i;
 
@@ -227,21 +243,81 @@ function tryBranchDHtml(
     return true;
   }
 
+  void pasteChunkedIntoSource({ view, deps, from, to, markdown, html, source });
+  return true;
+}
+
+export interface SourcePasteView {
+  readonly state: {
+    readonly doc: { readonly length: number };
+    sliceDoc(from?: number, to?: number): string;
+  };
+  dispatch(spec: {
+    changes: { from: number; to: number; insert: string };
+    userEvent?: string;
+  }): void;
+}
+
+export interface ChunkedSourcePasteChunking {
+  thresholdBytes?: number;
+  chunkSizeBytes?: number;
+  yieldFn?: () => Promise<void>;
+}
+
+export interface ChunkedSourcePaste {
+  view: SourcePasteView;
+  deps: SourceClipboardDeps;
+  from: number;
+  to: number;
+  markdown: string;
+  html: string;
+  source: ClipboardSource;
+  chunking?: ChunkedSourcePasteChunking;
+}
+
+export function pasteChunkedIntoSource(paste: ChunkedSourcePaste): Promise<void> {
+  const { view, deps, from, to, markdown, html, source, chunking } = paste;
+  const raw = deps.ytext.toString();
+  const projection = projectToLf(raw);
+  const rawStart = projection.toRawOffset(from);
   const restoreText = from === to ? '' : view.state.sliceDoc(from, to);
+  const restoreRaw = from === to ? '' : raw.slice(rawStart, projection.toRawOffset(to));
   if (from !== to) {
     view.dispatch({ changes: { from, to, insert: '' }, userEvent: 'input.paste' });
   }
   requestPreviewTabPromotion(deps.docName);
-  const anchorIndex = from;
-  const relPos = Y.createRelativePositionFromTypeIndex(deps.ytext, anchorIndex);
+  const start = Y.createRelativePositionFromTypeIndex(deps.ytext, rawStart, -1);
+  const runs: WrittenRun[] = [];
+  let pending: { client: number; clock: number; logical: number } | null = null;
 
   const resolveOffset = (logical: number): number => {
-    const abs = Y.createAbsolutePositionFromRelativePosition(relPos, deps.ydoc);
-    if (abs == null) return logical;
-    return abs.index + (logical - anchorIndex);
+    if (pending) {
+      runs.push({
+        client: pending.client,
+        clock: pending.clock,
+        length: logical - pending.logical,
+      });
+    }
+    const last = runs.at(-1);
+    const after = last
+      ? new Y.RelativePosition(
+          null,
+          null,
+          Y.createID(last.client, last.clock + last.length - 1),
+          -1,
+        )
+      : start;
+    const index = resolvePasteIndex(after, deps.ydoc);
+    pending = {
+      client: deps.ydoc.clientID,
+      clock: Y.getState(deps.ydoc.store, deps.ydoc.clientID),
+      logical,
+    };
+    return index;
   };
 
-  void chunkedYTextInsert(deps.ydoc, deps.ytext, anchorIndex, markdown, {
+  return chunkedYTextInsert(deps.ydoc, deps.ytext, rawStart, markdown, {
+    ...chunking,
     resolveOffset,
     origin: SOURCE_PASTE_ORIGIN,
   }).catch((err) => {
@@ -250,41 +326,101 @@ function tryBranchDHtml(
       source,
       html,
       restoreText,
-      anchorIndex,
-      anchorRelPos: relPos,
-      ydoc: deps.ydoc,
+      anchorIndex: from,
+      writes: { ydoc: deps.ydoc, ytext: deps.ytext, start, runs, restoreRaw },
       err,
     });
   });
-  return true;
+}
+
+interface WrittenRun {
+  readonly client: number;
+  readonly clock: number;
+  readonly length: number;
+}
+
+interface ChunkedPasteWrites {
+  readonly ydoc: Y.Doc;
+  readonly ytext: Y.Text;
+  readonly start: Y.RelativePosition;
+  readonly runs: readonly WrittenRun[];
+  readonly restoreRaw: string;
 }
 
 export interface ChunkedInsertFailureContext {
-  view: EditorView;
+  view: SourcePasteView;
   source: ClipboardSource;
   html: string;
   restoreText: string;
   anchorIndex: number;
-  anchorRelPos?: Y.RelativePosition;
-  ydoc?: Y.Doc;
+  writes?: ChunkedPasteWrites;
   err: unknown;
 }
 
+interface RawRange {
+  from: number;
+  to: number;
+}
+
+function survivingRawRanges(writes: ChunkedPasteWrites): RawRange[] {
+  const ranges: RawRange[] = [];
+  let index = 0;
+  for (let item = writes.ytext._start; item !== null; item = item.right) {
+    if (item.deleted || !item.countable) continue;
+    const { client, clock } = item.id;
+    for (const run of writes.runs) {
+      if (run.client !== client) continue;
+      const lo = Math.max(clock, run.clock);
+      const hi = Math.min(clock + item.length, run.clock + run.length);
+      if (lo >= hi) continue;
+      const from = index + lo - clock;
+      const to = index + hi - clock;
+      const previous = ranges.at(-1);
+      if (previous && previous.to === from) previous.to = to;
+      else ranges.push({ from, to });
+    }
+    index += item.length;
+  }
+  return ranges;
+}
+
+function resolvePasteIndex(position: Y.RelativePosition, ydoc: Y.Doc): number {
+  const abs = Y.createAbsolutePositionFromRelativePosition(position, ydoc);
+  if (abs == null) throw new Error('chunked paste lost its write position');
+  return abs.index;
+}
+
+function rollBackWrites(writes: ChunkedPasteWrites): void {
+  const { ydoc, ytext, restoreRaw } = writes;
+  const pasted = survivingRawRanges(writes).reverse();
+  ydoc.transact(() => {
+    for (const range of pasted) ytext.delete(range.from, range.to - range.from);
+  }, SOURCE_PASTE_ORIGIN);
+  if (restoreRaw.length > 0) {
+    ydoc.transact(() => {
+      ytext.insert(resolvePasteIndex(writes.start, ydoc), restoreRaw);
+    }, UNDO_TRACKED_LOCAL_ORIGIN);
+  }
+}
+
 export function handleChunkedInsertFailure(ctx: ChunkedInsertFailureContext): void {
-  const { view, source, html, restoreText, anchorIndex, anchorRelPos, ydoc, err } = ctx;
+  const { view, source, html, restoreText, anchorIndex, writes, err } = ctx;
 
   type RestoreOutcome = 'restored' | 'restore-failed' | 'no-restore-needed';
   let restoreOutcome: RestoreOutcome = 'no-restore-needed';
   if (err instanceof ChunkedInsertError && err.bytesWritten > 0) {
-    const absStart =
-      anchorRelPos && ydoc
-        ? (Y.createAbsolutePositionFromRelativePosition(anchorRelPos, ydoc)?.index ?? anchorIndex)
-        : anchorIndex;
-    const deleteEnd = Math.min(absStart + err.bytesWritten, view.state.doc.length);
     try {
-      view.dispatch({
-        changes: { from: absStart, to: deleteEnd, insert: restoreText },
-      });
+      if (writes) {
+        rollBackWrites(writes);
+      } else {
+        view.dispatch({
+          changes: {
+            from: anchorIndex,
+            to: Math.min(anchorIndex + err.bytesWritten, view.state.doc.length),
+            insert: restoreText,
+          },
+        });
+      }
       restoreOutcome = restoreText.length > 0 ? 'restored' : 'no-restore-needed';
     } catch (restoreErr) {
       console.warn('[clipboard] partial-chunk rollback dispatch failed', restoreErr);
@@ -318,9 +454,10 @@ export function handleChunkedInsertFailure(ctx: ChunkedInsertFailureContext): vo
     });
     const chunksCompleted = err.chunksCompleted;
     const totalChunks = err.totalChunks;
-    toast.error(
-      t`Paste was incomplete — ${chunksCompleted} of ${totalChunks} chunks landed.${restoreSuffix}`,
-    );
+    toast.show({
+      title: t`Paste was incomplete — ${chunksCompleted} of ${totalChunks} chunks landed.${restoreSuffix}`,
+      tone: 'error',
+    });
     return;
   }
   logConversionFail({
@@ -332,5 +469,5 @@ export function handleChunkedInsertFailure(ctx: ChunkedInsertFailureContext): vo
     errorClass: classifyError(err),
     htmlBytes: html.length,
   });
-  toast.error(t`Paste failed.${restoreSuffix}`);
+  toast.show({ title: t`Paste failed.${restoreSuffix}`, tone: 'error' });
 }

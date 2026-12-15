@@ -1,50 +1,129 @@
 #!/usr/bin/env -S npx tsx
 
+import { Buffer } from 'node:buffer';
 import { setTimeout as wait } from 'node:timers/promises';
 import { HocuspocusProvider } from '@hocuspocus/provider';
+import { ServerInfoSuccessSchema } from '@inkeep/openknowledge-core';
+import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import * as Y from 'yjs';
+import { fetchBrainListing } from '../brain-listing.test-helper';
+import { writeDocumentAt } from '../write-document.test-helper.ts';
 import { generateMarkdown } from './synthetic';
 
 const BASE = process.env.STRESS_BASE_URL ?? 'http://localhost:5173';
 const WS_URL = `${BASE.replace('http', 'ws')}/collab`;
+const BRAIN_API = `${BASE}/v1/brains/local`;
 
 interface Tier {
   name: string;
-  lines: number;
+  lines: number | 'largest-under-open-limit';
   timeout: number;
 }
+
+const LARGEST_TIER: Tier = {
+  name: 'largest-under-open-limit',
+  lines: 'largest-under-open-limit',
+  timeout: 60_000,
+};
 
 const TIERS: Tier[] = [
   { name: 'small-realistic', lines: 500, timeout: 15_000 },
   { name: 'medium-realistic', lines: 2000, timeout: 30_000 },
-  { name: 'large-realistic', lines: 10000, timeout: 60_000 },
+  LARGEST_TIER,
 ];
+
+const OPEN_LIMIT_SHARE = 0.9;
+const S3_WRITES = 5;
+const S5_WRITES = 5;
+
+let pageBudgetBytes = 0;
+
+async function readPageBudgetBytes(): Promise<number> {
+  const res = await fetch(`${BASE}/api/server-info`);
+  if (!res.ok) throw new Error(`server-info failed: ${res.status}`);
+  const limit = ServerInfoSuccessSchema.parse(await res.json()).documentCreation
+    ?.editorOpenByteLimit;
+  if (typeof limit !== 'number')
+    throw new Error('server-info advertises no documentCreation.editorOpenByteLimit');
+  return Math.floor(limit * OPEN_LIMIT_SHARE);
+}
+
+function pageBytes(writes: readonly string[]): number {
+  return writes.reduce((total, write) => total + Buffer.byteLength(write, 'utf8') + 2, 0);
+}
+
+function linesFor(tier: Tier, writesAt: (lines: number) => readonly string[]): number {
+  if (tier.lines !== 'largest-under-open-limit') return tier.lines;
+  const fits = (lines: number) => pageBytes(writesAt(lines)) <= pageBudgetBytes;
+  if (!fits(1)) throw new Error(`a one-line page exceeds the ${pageBudgetBytes}-byte budget`);
+  let low = 1;
+  let high = 2;
+  while (fits(high)) {
+    low = high;
+    high *= 2;
+  }
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (fits(mid)) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
+function s1Writes(lines: number): [string] {
+  return [generateMarkdown(lines)];
+}
+
+function s3Writes(lines: number): string[] {
+  const content = generateMarkdown(lines);
+  return Array.from({ length: S3_WRITES }, (_, i) => `${content}\n\n## API Write ${i + 1}\n`);
+}
+
+function s5Writes(lines: number): string[] {
+  const content = generateMarkdown(lines);
+  return Array.from({ length: S5_WRITES }, (_, i) => `${content}\n\n## Rapid API Write ${i + 1}\n`);
+}
+
+function s8Writes(lines: number): [string] {
+  return [generateMarkdown(lines, { unicode: true })];
+}
 
 async function resetServer(): Promise<void> {
   const res = await fetch(`${BASE}/api/test-reset`, { method: 'POST' });
   if (!res.ok) throw new Error(`test-reset failed: ${res.status}`);
 }
 
-async function agentWriteMd(markdown: string, docName = 'test-doc'): Promise<void> {
-  const res = await fetch(`${BASE}/api/agent-write-md`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ markdown, docName }),
-  });
-  if (!res.ok) throw new Error(`agent-write-md failed: ${res.status}`);
+async function agentWriteMd(
+  markdown: string,
+  agentId = 'stress-api',
+  docName = 'test-doc',
+): Promise<string> {
+  const res = await writeDocumentAt(
+    BRAIN_API,
+    `${docName}.md`,
+    { content: markdown, mode: 'append' },
+    { headers: { [SESSION_ID_HEADER]: agentId, [SESSION_NAME_HEADER]: agentId } },
+  );
+  if (!res.ok) throw new Error(`documents.write failed: ${res.status} ${await res.text()}`);
+  const { sessionId } = (await res.json()) as { sessionId?: unknown };
+  if (typeof sessionId !== 'string') throw new Error('documents.write answered no sessionId');
+  return sessionId;
 }
 
-async function agentUndo(
-  connectionId: string,
-  docName = 'test-doc',
-  scope: 'last' | 'session' = 'last',
-): Promise<{ ok: boolean }> {
-  const res = await fetch(`${BASE}/api/agent-undo`, {
+async function agentUndo(sessionId: string, docName = 'test-doc'): Promise<void> {
+  const lookup = await fetch(
+    `${BRAIN_API}/documents/lookup?${new URLSearchParams({ path: `${docName}.md` })}`,
+    { headers: { 'openknowledge-connection-type': 'browser' } },
+  );
+  if (!lookup.ok)
+    throw new Error(`documents.lookup failed: ${lookup.status} ${await lookup.text()}`);
+  const { id } = (await lookup.json()) as { id: string };
+  const res = await fetch(`${BRAIN_API}/documents/${encodeURIComponent(id)}/undo`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ connectionId, docName, scope }),
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId }),
   });
-  return res.ok ? { ok: true } : { ok: false };
+  if (!res.ok) throw new Error(`documents.undo failed: ${res.status} ${await res.text()}`);
 }
 
 function createProvider(): { provider: HocuspocusProvider; doc: Y.Doc; destroy: () => void } {
@@ -54,6 +133,7 @@ function createProvider(): { provider: HocuspocusProvider; doc: Y.Doc; destroy: 
     name: 'test-doc',
     document: doc,
     connect: true,
+    token: JSON.stringify({ clientConnectionType: 'browser' }),
   });
 
   return {
@@ -125,7 +205,8 @@ async function runScenario(
 }
 
 async function runS1(tier: Tier, doc: Y.Doc): Promise<void> {
-  const content = generateMarkdown(tier.lines);
+  const lines = linesFor(tier, s1Writes);
+  const [content] = s1Writes(lines);
   await agentWriteMd(content);
   await wait(2000);
 
@@ -134,23 +215,21 @@ async function runS1(tier: Tier, doc: Y.Doc): Promise<void> {
   if (!text.includes('Section 1')) {
     throw new Error('Y.Text does not contain expected content after agent write');
   }
-  if (text.length < tier.lines * 10) {
-    throw new Error(`Y.Text too short: ${text.length} chars (expected >= ${tier.lines * 10})`);
+  if (text.length < lines * 10) {
+    throw new Error(`Y.Text too short: ${text.length} chars (expected >= ${lines * 10})`);
   }
 }
 
 async function runS3(tier: Tier, doc: Y.Doc): Promise<void> {
-  const N = tier.lines >= 10000 ? 3 : 5;
-  const connectionId = 'agent-stress-s3';
+  let session = '';
 
-  for (let i = 0; i < N; i++) {
-    const content = generateMarkdown(tier.lines);
-    await agentWriteMd(`${content}\n\n## API Write ${i + 1}\n`);
+  for (const write of s3Writes(linesFor(tier, s3Writes))) {
+    session = await agentWriteMd(write, 'agent-stress-s3');
     await wait(1000);
   }
 
-  for (let i = 0; i < N; i++) {
-    await agentUndo(connectionId, 'test-doc', 'last');
+  for (let i = 0; i < S3_WRITES; i++) {
+    await agentUndo(session, 'test-doc');
     await wait(500);
   }
 
@@ -162,9 +241,8 @@ async function runS3(tier: Tier, doc: Y.Doc): Promise<void> {
 }
 
 async function runS5(tier: Tier, doc: Y.Doc): Promise<void> {
-  for (let i = 0; i < 5; i++) {
-    const content = generateMarkdown(tier.lines);
-    await agentWriteMd(`${content}\n\n## Rapid API Write ${i + 1}\n`);
+  for (const write of s5Writes(linesFor(tier, s5Writes))) {
+    await agentWriteMd(write);
     await wait(100);
   }
 
@@ -178,7 +256,7 @@ async function runS5(tier: Tier, doc: Y.Doc): Promise<void> {
 }
 
 async function runS8(tier: Tier, doc: Y.Doc): Promise<void> {
-  const content = generateMarkdown(tier.lines, { unicode: true });
+  const [content] = s8Writes(linesFor(tier, s8Writes));
   await agentWriteMd(content);
   await wait(2000);
 
@@ -195,10 +273,23 @@ async function main(): Promise<void> {
   console.log(`[stress-api] WebSocket URL: ${WS_URL}\n`);
 
   try {
-    await fetch(`${BASE}/api/document`);
+    await fetchBrainListing(BASE, { limit: 1 });
   } catch {
     console.error('[stress-api] ERROR: Dev server not reachable. Run `pnpm dev` first.');
     process.exit(1);
+  }
+
+  pageBudgetBytes = await readPageBudgetBytes();
+  for (const [scenario, writesAt] of [
+    ['S1-propagation', s1Writes],
+    ['S3-undo-chain', s3Writes],
+    ['S5-rapid-writes', s5Writes],
+    ['S8-unicode', s8Writes],
+  ] as const) {
+    const lines = linesFor(LARGEST_TIER, writesAt);
+    console.log(
+      `[stress-api] ${scenario} largest-under-open-limit: ${lines} lines per write, ${pageBytes(writesAt(lines))} page bytes of a ${pageBudgetBytes}-byte budget`,
+    );
   }
 
   for (const tier of TIERS) {

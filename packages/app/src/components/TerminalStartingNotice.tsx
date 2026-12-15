@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 

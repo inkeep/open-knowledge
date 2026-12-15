@@ -10,7 +10,7 @@ const SHORT_FIRST =
   'Then help build AI-powered features across the whole application surface and beyond.';
 
 const ABBREVIATED =
-  'Use the CLI (e.g. ok start) before anything else. Then open the editor and begin.';
+  'Use the CLI (e.g. open-knowledge start) before anything else. Then open the editor and begin.';
 
 const STRADDLING =
   'Use when triaging a ticket in Linear that arrives as a linear.app/inkeep/issue/PRD-8017 URL. ' +
@@ -82,7 +82,9 @@ describe('getSkillReferenceItems', () => {
   });
 
   test('an abbreviation period does not end the sentence', () => {
-    expect(blurbOf('abbreviated')).toBe('Use the CLI (e.g. ok start) before anything else…');
+    expect(blurbOf('abbreviated')).toBe(
+      'Use the CLI (e.g. open-knowledge start) before anything else…',
+    );
   });
 
   test('a sentence with no terminator is cut on a word boundary', () => {

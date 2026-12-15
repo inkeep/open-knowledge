@@ -1,4 +1,4 @@
-import { checkProbeCoverage, type ProbeWorkItem } from '@inkeep/open-knowledge-core';
+import { checkProbeCoverage, type ProbeWorkItem } from '@inkeep/openknowledge-core';
 import { describe, expect, it } from 'vitest';
 import {
   collectDesktopHostSnapshot,
@@ -45,6 +45,14 @@ describe('detection', () => {
 });
 
 describe('the host snapshot', () => {
+  it('includes the CLI command rows', async () => {
+    expect(
+      (await collectDesktopHostSnapshot({ resolve: answersEverything })).probes.satisfiers[
+        'claude/cli/user/cli-route'
+      ],
+    ).toEqual({ state: 'absent' });
+  });
+
   it('answers satisfiers through the resolver it was given', async () => {
     const { probes } = await collectDesktopHostSnapshot({
       resolve: answersEverything,
@@ -92,5 +100,38 @@ describe('with no project open', () => {
       probeEditorPresence: async () => NOTHING_ON_THIS_MACHINE,
     });
     expect(probes.satisfiers['claude/mcp/user/config-entry']).toEqual({ state: 'absent' });
+  });
+});
+
+describe('a project kept in its store, with no folder on this computer', () => {
+  const storeSnapshot = () =>
+    collectDesktopHostSnapshot({
+      resolve: answersEverything,
+      probeEditorPresence: async () => NOTHING_ON_THIS_MACHINE,
+      projectStore: true,
+    });
+
+  it('marks every project MCP server not applicable and says the project lives in its store', async () => {
+    const snapshot = await storeSnapshot();
+    const projectMcp = Object.entries(snapshot.probes.satisfiers).filter(([id]) =>
+      /\/mcp\/project\//.test(id),
+    );
+    expect(projectMcp.length).toBeGreaterThan(0);
+    for (const [, probe] of projectMcp) expect(probe).toEqual({ state: 'structural-na' });
+    expect(snapshot.projectStore).toBe(true);
+  });
+
+  it('asks about no project skill and still answers user-global rows', async () => {
+    const { probes } = await storeSnapshot();
+    expect(probes.satisfiers['codex/skill/project/skill-bundle-copy']).toBeUndefined();
+    expect(probes.satisfiers['claude/mcp/user/config-entry']).toEqual({ state: 'absent' });
+  });
+
+  it('is not marked for a project with a folder', async () => {
+    const snapshot = await collectDesktopHostSnapshot({ resolve: answersEverything });
+    expect(snapshot.projectStore).toBeUndefined();
+    expect(snapshot.probes.satisfiers['claude/mcp/project/config-entry']).toEqual({
+      state: 'absent',
+    });
   });
 });

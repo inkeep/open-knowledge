@@ -12,5 +12,5 @@ export function hoistRefDefs(src: string): string {
     }
   }
 
-  return defs.length > 0 ? `${defs.join('\n')}\n\n` : '';
+  return defs.length > 0 ? `${defs.join('\n\n')}\n\n` : '';
 }

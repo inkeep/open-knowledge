@@ -1,9 +1,13 @@
-import type { TerminalCli } from '@inkeep/open-knowledge-core/handoff';
+import type { TerminalCli } from '@inkeep/openknowledge-core/handoff';
 import { createContext, type ReactNode, use } from 'react';
 import type { HandoffDispatchInput } from './useHandoffDispatch';
 
 export interface TerminalLaunchContextValue {
-  readonly launchInTerminal: (input: HandoffDispatchInput, cli: TerminalCli) => void;
+  readonly launchInTerminal: (
+    input: HandoffDispatchInput,
+    cli: TerminalCli,
+    onSettled?: (started: boolean) => void,
+  ) => void;
   readonly installedClis: Partial<Record<TerminalCli, boolean>>;
 }
 

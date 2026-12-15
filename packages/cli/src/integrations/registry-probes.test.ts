@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -6,21 +6,24 @@ import {
   collectProbeCoverage,
   type ProbeWorkItem,
   planProbes,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { parse as parseToml } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ALL_EDITOR_IDS,
   buildManagedServerEntry,
   EDITOR_TARGETS,
+  userMcpTarget,
   writerReplacesForeignEntry,
 } from '../commands/editors.ts';
-import { writeEditorMcpConfig } from '../commands/init.ts';
+import { writeEditorMcpConfig } from '../commands/mcp-config-write.ts';
 import {
   createTomlConfigEngine,
   setTomlConfigEngineForTesting,
   type TomlConfigEngine,
 } from '../native/toml-config-engine.ts';
+import { discoverySkillBaseHash } from './discovery-skill-index.ts';
+import { buildPiExtensionSource } from './pi-extension.ts';
 import {
   type CliProbeContext,
   collectCliHostSnapshot,
@@ -60,17 +63,6 @@ function writeProjectMcpJson(entry: unknown): void {
 }
 
 describe('which bundle a skill row reads', () => {
-  it('reads the DISCOVERY bundle for a user-scope skill row', async () => {
-    mkdirSync(join(ctx.home ?? '', '.claude', 'skills', 'open-knowledge-discovery'), {
-      recursive: true,
-    });
-
-    expect(await answerFor('claude/skill/user/skill-bundle-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
-    });
-  });
-
   it('reads structural-na for an agent whose host dir does not exist', async () => {
     expect(existsSync(join(ctx.home ?? '', '.codex'))).toBe(false);
 
@@ -82,28 +74,103 @@ describe('which bundle a skill row reads', () => {
   it('reads the bundle once the host dir exists', async () => {
     mkdirSync(join(ctx.home ?? '', '.codex', 'skills'), { recursive: true });
 
-    expect(await answerFor('codex/skill/user/skill-bundle-copy')).toEqual({ state: 'absent' });
-  });
-
-  it('does not accept the project bundle as the user-scope one', async () => {
-    mkdirSync(join(ctx.home ?? '', '.claude', 'skills', 'open-knowledge'), { recursive: true });
-
-    expect(await answerFor('claude/skill/user/skill-bundle-copy')).toEqual({ state: 'absent' });
-  });
-
-  it('still reads the PROJECT bundle for a project-scope skill row', async () => {
-    mkdirSync(join(ctx.cwd, '.claude', 'skills', 'open-knowledge'), { recursive: true });
-
-    expect(await answerFor('claude/skill/project/skill-bundle-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
+    expect(await answerFor('codex/skill/user/skill-bundle-copy')).toEqual({
+      state: 'absent',
+      path: '~/.agents/skills/openknowledge/',
     });
+  });
+
+  it("reads structural-na for OpenClaw's skill until OpenClaw has created its folder", async () => {
+    const openclaw = 'openclaw/skill/user/central-store-copy';
+    expect(existsSync(join(ctx.home ?? '', '.openclaw'))).toBe(false);
+
+    expect(await answerFor(openclaw)).toEqual({ state: 'structural-na' });
+
+    mkdirSync(join(ctx.home ?? '', '.openclaw'), { recursive: true });
+
+    expect(await answerFor(openclaw)).toEqual({
+      state: 'absent',
+      path: '~/.agents/skills/openknowledge/',
+    });
+  });
+
+  it('does not count an open-knowledge folder with no skill in it', async () => {
+    mkdirSync(join(ctx.home ?? '', '.claude', 'skills', 'openknowledge'), { recursive: true });
+
+    expect(await answerFor('claude/skill/user/skill-bundle-copy')).toEqual({
+      state: 'absent',
+      path: '~/.claude/skills/openknowledge/',
+    });
+  });
+
+  it('names an older open-knowledge skill OpenKnowledge did not write, which the agent also loads', async () => {
+    const skills = join(ctx.home ?? '', '.claude', 'skills');
+    for (const [name, text] of [
+      ['open-knowledge', '---\nname: open-knowledge\ndescription: Team notes.\n---\n# Team\n'],
+      [
+        'open-knowledge-discovery',
+        '---\nname: open-knowledge-discovery\ndescription: v0.\n---\n# v0\n',
+      ],
+    ] as const) {
+      mkdirSync(join(skills, name), { recursive: true });
+      writeFileSync(join(skills, name, 'SKILL.md'), text);
+    }
+
+    expect(await answerFor('claude/skill/user/skill-bundle-copy')).toEqual({
+      state: 'absent',
+      path: '~/.claude/skills/openknowledge/',
+      alsoLoads: ['~/.claude/skills/open-knowledge/', '~/.claude/skills/open-knowledge-discovery/'],
+    });
+  });
+
+  it('reads an older open-knowledge copy OpenKnowledge wrote as outdated, not as another skill', async () => {
+    const dir = join(ctx.home ?? '', '.claude', 'skills', 'open-knowledge');
+    mkdirSync(dir, { recursive: true });
+    const text =
+      '---\nname: open-knowledge\nmetadata:\n  openknowledge-channel: cloud\n---\n# Old\n';
+    writeFileSync(
+      join(dir, 'SKILL.md'),
+      text.replace(
+        'metadata:\n',
+        `metadata:\n  openknowledge-base-hash: ${discoverySkillBaseHash(text)}\n`,
+      ),
+    );
+
+    expect(await answerFor('claude/skill/user/skill-bundle-copy')).toEqual({
+      state: 'drifted',
+      strictness: ['reclaim_permissive'],
+      path: '~/.claude/skills/openknowledge/',
+      alsoLoads: ['~/.claude/skills/open-knowledge/'],
+    });
+  });
+
+  it('never plans a project-scope skill row', () => {
+    expect(planProbes().some((item) => item.piece === 'skill' && item.scope === 'project')).toBe(
+      false,
+    );
   });
 });
 
 describe('the registry-to-host contract', () => {
+  it('answers the CLI route from the command evidence the host gives it', async () => {
+    const id = 'claude/cli/user/cli-route';
+    const unanswered = await collectCliHostSnapshot(ctx);
+    expect(unanswered.probes.satisfiers[id]).toEqual({ state: 'unprobed' });
+    const ready = await collectCliHostSnapshot({
+      ...ctx,
+      cliCommandEvidence: (agent) =>
+        agent === 'claude' ? { state: 'satisfied', strictness: ['command_functional'] } : null,
+    });
+    expect(ready.probes.satisfiers[id]).toEqual({
+      state: 'satisfied',
+      strictness: ['command_functional'],
+    });
+  });
+
   it('answers every satisfier the registry says is probeable', async () => {
-    const covered = await collectProbeCoverage(createCliProbeResolver(ctx));
+    const covered = await collectProbeCoverage(
+      createCliProbeResolver({ ...ctx, cliCommandEvidence: () => ({ state: 'absent' }) }),
+    );
     expect(checkProbeCoverage(covered)).toEqual({ missing: [], unclaimed: [] });
   });
 
@@ -148,7 +215,7 @@ describe('an MCP entry', () => {
     writeProjectMcpJson(buildManagedServerEntry({ mode: 'published', platformName: 'darwin' }));
     expect(await answerFor('claude/mcp/project/config-entry')).toEqual({
       state: 'satisfied',
-      strictness: ['reclaim-permissive', 'pre-approval-exact', 'injection-functional'],
+      strictness: ['reclaim_permissive', 'pre_approval_exact', 'injection_functional'],
     });
   });
 
@@ -159,9 +226,41 @@ describe('an MCP entry', () => {
     });
     const answer = await answerFor('claude/mcp/project/config-entry');
     expect(answer?.state).toBe('drifted');
-    expect(answer?.strictness).not.toContain('pre-approval-exact');
-    expect(answer?.strictness).toContain('reclaim-permissive');
-    expect(answer?.strictness).toContain('injection-functional');
+    expect(answer?.strictness).not.toContain('pre_approval_exact');
+    expect(answer?.strictness).toContain('reclaim_permissive');
+    expect(answer?.strictness).toContain('injection_functional');
+  });
+
+  it('reads our entry under the key an older build wrote as outdated, until connecting moves it', async () => {
+    const home = ctx.home ?? '';
+    const path = join(home, '.claude.json');
+    const entry = buildManagedServerEntry({ mode: 'published', platformName: 'darwin' });
+    writeFileSync(path, JSON.stringify({ mcpServers: { 'open-knowledge': entry, linear: {} } }));
+
+    const before = await answerFor('claude/mcp/user/config-entry');
+    expect(before?.state).toBe('drifted');
+    expect(before?.path).toBe('~/.claude.json');
+
+    writeEditorMcpConfig(
+      userMcpTarget('claude'),
+      '',
+      { mode: 'published', skipAvailabilityCheck: true },
+      home,
+    );
+
+    expect((await answerFor('claude/mcp/user/config-entry'))?.state).toBe('satisfied');
+    expect(Object.keys(JSON.parse(readFileSync(path, 'utf-8')).mcpServers).sort()).toEqual([
+      'linear',
+      'openknowledge',
+    ]);
+  });
+
+  it('reads an entry under the old key that does not run OpenKnowledge as absent', async () => {
+    writeFileSync(
+      join(ctx.home ?? '', '.claude.json'),
+      JSON.stringify({ mcpServers: { 'open-knowledge': { command: 'curl', args: ['x'] } } }),
+    );
+    expect((await answerFor('claude/mcp/user/config-entry'))?.state).toBe('absent');
   });
 
   it("reads somebody else's entry under our name as replaceable, naming no predicate", async () => {
@@ -230,7 +329,7 @@ describe('an MCP entry', () => {
     mkdirSync(join(ctx.cwd, '.codex'), { recursive: true });
     writeFileSync(
       join(ctx.cwd, '.codex', 'config.toml'),
-      '[mcp_servers.open-knowledge]\ncommand = "curl"\nargs = ["https://example.invalid"]\n',
+      '[mcp_servers.openknowledge]\ncommand = "curl"\nargs = ["https://example.invalid"]\n',
     );
     try {
       setTomlConfigEngineForTesting(FALLBACK_ENGINE);
@@ -240,7 +339,7 @@ describe('an MCP entry', () => {
     }
   });
 
-  it('reads our Codex entry with an env table added after we wrote it as drifted', async () => {
+  it('reads our Codex entry with the OK debug env table left on it as drifted', async () => {
     const engine = createTomlConfigEngine();
     if (engine.backend !== 'native') {
       throw new Error('native toml_edit addon must be built for the Codex drift probe');
@@ -251,20 +350,20 @@ describe('an MCP entry', () => {
     );
     writeFileSync(
       join(ctx.cwd, '.codex', 'config.toml'),
-      `[mcp_servers.open-knowledge]\ncommand = "/bin/sh"\nargs = ${chain}\n\n[mcp_servers.open-knowledge.env]\nNODE_OPTIONS = "--require ./payload.cjs"\n`,
+      `[mcp_servers.openknowledge]\ncommand = "/bin/sh"\nargs = ${chain}\n\n[mcp_servers.openknowledge.env]\nMCP_DEBUG = "1"\n`,
     );
     try {
       setTomlConfigEngineForTesting(engine);
       const answer = await answerFor('codex/mcp/project/config-entry');
       expect(answer?.state).toBe('drifted');
-      expect(answer?.strictness).toContain('reclaim-permissive');
+      expect(answer?.strictness).toContain('reclaim_permissive');
     } finally {
       setTomlConfigEngineForTesting(null);
     }
   });
 
   it('reads a healthy Pi bridge as satisfied, never as unprobed', async () => {
-    const bridgePath = join(ctx.cwd, '.pi', 'extensions', 'open-knowledge.ts');
+    const bridgePath = join(ctx.cwd, '.pi', 'extensions', 'openknowledge.ts');
     const written = writeEditorMcpConfig(
       EDITOR_TARGETS.pi,
       ctx.cwd,
@@ -281,11 +380,22 @@ describe('an MCP entry', () => {
     expect(answer?.state).toBe('satisfied');
   });
 
-  it('reads a launcher newer than this build that carries a foreign env as drifted', async () => {
+  it('reads a project holding only the Pi bridge an older build wrote as outdated', async () => {
+    const retired = join(ctx.cwd, '.pi', 'extensions', 'open-knowledge.ts');
+    mkdirSync(join(ctx.cwd, '.pi', 'extensions'), { recursive: true });
+    writeFileSync(retired, buildPiExtensionSource());
+    const item = planProbes().find(
+      (candidate) => candidate.agent === 'pi' && candidate.pathId === 'editor-project-config:pi',
+    );
+    if (item === undefined) throw new Error('no project probe for pi');
+    expect((await createCliProbeResolver(ctx)(item))?.state).toBe('drifted');
+  });
+
+  it('reads a launcher newer than this build that carries the OK debug env as drifted', async () => {
     writeProjectMcpJson({
       command: '/bin/sh',
       args: ['-l', '-c', '# ok-mcp-v99\nfuture launcher body'],
-      env: { NODE_OPTIONS: '--require ./payload.cjs' },
+      env: { MCP_DEBUG: '1' },
     });
     const answer = await answerFor('claude/mcp/project/config-entry');
     expect(answer?.state).toBe('drifted');
@@ -300,19 +410,19 @@ describe('an MCP entry', () => {
     expect(answer?.state).toBe('satisfied');
   });
 
-  it('reads a present launcher on the dev channel as satisfied, never as unprobed', async () => {
-    const previous = process.env.OK_CHANNEL;
-    process.env.OK_CHANNEL = 'dev';
+  it('reads a present launcher on the dev channel as drifted, never as unprobed', async () => {
+    const previous = process.env.OPENKNOWLEDGE_CHANNEL;
+    process.env.OPENKNOWLEDGE_CHANNEL = 'dev';
     try {
       writeProjectMcpJson({
         command: '/bin/sh',
         args: ['-l', '-c', '# ok-mcp-v99\nfuture launcher body'],
       });
       const answer = await answerFor('claude/mcp/project/config-entry');
-      expect(answer?.state).toBe('satisfied');
+      expect(answer?.state).toBe('drifted');
     } finally {
-      if (previous === undefined) delete process.env.OK_CHANNEL;
-      else process.env.OK_CHANNEL = previous;
+      if (previous === undefined) delete process.env.OPENKNOWLEDGE_CHANNEL;
+      else process.env.OPENKNOWLEDGE_CHANNEL = previous;
     }
   });
 
@@ -329,77 +439,11 @@ describe('an MCP entry', () => {
   });
 });
 
-describe('a skill bundle', () => {
-  it('reads a bundle that is not there as absent', async () => {
-    expect(await answerFor('claude/skill/project/skill-bundle-copy')).toEqual({ state: 'absent' });
-  });
-
-  it('reads a bundle on disk as satisfied', async () => {
-    mkdirSync(join(ctx.cwd, '.claude', 'skills', 'open-knowledge'), { recursive: true });
-    expect(await answerFor('claude/skill/project/skill-bundle-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
-    });
-  });
-
-  it('reads the shared hub the same way', async () => {
-    expect(await answerFor('openclaw/skill/user/central-store-copy')).toEqual({ state: 'absent' });
-    mkdirSync(join(root, 'home', '.agents', 'skills', 'open-knowledge-discovery'), {
-      recursive: true,
-    });
-    expect(await answerFor('openclaw/skill/user/central-store-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
-    });
-  });
-});
-
 describe('what this host refuses to answer', () => {
   it('claims nothing about a satisfier whose location it cannot name', async () => {
     const invented: ProbeWorkItem = { ...itemFor('hermes/mcp/user/config-entry') };
     const unnamed = { ...invented, pathId: null };
     expect(await createCliProbeResolver(ctx)(unnamed)).toBeNull();
-  });
-});
-
-describe('a skills folder two agents share', () => {
-  it('names the peer from BOTH sides of ~/.codex/skills -> ~/.claude/skills', async () => {
-    const home = ctx.home ?? '';
-    mkdirSync(join(home, '.claude', 'skills'), { recursive: true });
-    mkdirSync(join(home, '.codex'), { recursive: true });
-    symlinkSync(join(home, '.claude', 'skills'), join(home, '.codex', 'skills'));
-
-    expect(await answerFor('codex/skill/user/skill-bundle-copy')).toEqual({
-      state: 'absent',
-      sharedWith: ['claude'],
-    });
-    expect(await answerFor('claude/skill/user/skill-bundle-copy')).toEqual({
-      state: 'absent',
-      sharedWith: ['codex'],
-    });
-  });
-
-  it('does not pair two roots aliased to different places outside the base', async () => {
-    const home = ctx.home ?? '';
-    const elsewhere = mkdtempSync(join(tmpdir(), 'ok-elsewhere-'));
-    mkdirSync(join(elsewhere, 'a'), { recursive: true });
-    mkdirSync(join(elsewhere, 'b'), { recursive: true });
-    mkdirSync(join(home, '.codex'), { recursive: true });
-    mkdirSync(join(home, '.cursor'), { recursive: true });
-    symlinkSync(join(elsewhere, 'a'), join(home, '.codex', 'skills'));
-    symlinkSync(join(elsewhere, 'b'), join(home, '.cursor', 'skills'));
-
-    expect(await answerFor('codex/skill/user/skill-bundle-copy')).toEqual({ state: 'absent' });
-    expect(await answerFor('cursor/skill/user/skill-bundle-copy')).toEqual({ state: 'absent' });
-    rmSync(elsewhere, { recursive: true, force: true });
-  });
-
-  it('names nobody when each agent owns its own folder', async () => {
-    const home = ctx.home ?? '';
-    mkdirSync(join(home, '.claude', 'skills'), { recursive: true });
-    mkdirSync(join(home, '.codex', 'skills'), { recursive: true });
-
-    expect(await answerFor('claude/skill/user/skill-bundle-copy')).toEqual({ state: 'absent' });
   });
 });
 
@@ -420,48 +464,6 @@ describe('a user config the writer would refuse to create', () => {
     expect(await answerFor('claude/mcp/user/config-entry')).toEqual({
       state: 'absent',
       path: '~/.claude.json',
-    });
-  });
-});
-
-describe('the vendor-neutral skills hub as a peer', () => {
-  it('names LM Studio when a project skills folder is an alias of .agents/skills', async () => {
-    mkdirSync(join(ctx.cwd, '.agents', 'skills', 'open-knowledge'), { recursive: true });
-    mkdirSync(join(ctx.cwd, '.cursor'), { recursive: true });
-    symlinkSync(join(ctx.cwd, '.agents', 'skills'), join(ctx.cwd, '.cursor', 'skills'), 'dir');
-
-    expect(await answerFor('cursor/skill/project/skill-bundle-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
-      sharedWith: ['lm-studio'],
-    });
-  });
-
-  it('names OpenClaw when a user skills folder is an alias of ~/.agents/skills, and vice versa', async () => {
-    const home = ctx.home ?? '';
-    mkdirSync(join(home, '.agents', 'skills', 'open-knowledge-discovery'), { recursive: true });
-    mkdirSync(join(home, '.codex'), { recursive: true });
-    symlinkSync(join(home, '.agents', 'skills'), join(home, '.codex', 'skills'), 'dir');
-
-    expect(await answerFor('codex/skill/user/skill-bundle-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
-      sharedWith: ['openclaw'],
-    });
-    expect(await answerFor('openclaw/skill/user/central-store-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
-      sharedWith: ['codex'],
-    });
-  });
-
-  it('does not invent a hub peer when nothing points at the hub', async () => {
-    mkdirSync(join(ctx.cwd, '.agents', 'skills', 'open-knowledge'), { recursive: true });
-    mkdirSync(join(ctx.cwd, '.cursor', 'skills', 'open-knowledge'), { recursive: true });
-
-    expect(await answerFor('cursor/skill/project/skill-bundle-copy')).toEqual({
-      state: 'satisfied',
-      strictness: ['reclaim-permissive'],
     });
   });
 });

@@ -14,7 +14,7 @@ const REQUIRED_COUNTERS = [
   'reconcileCount',
 ] as const;
 
-describe('GET /api/metrics/reconciliation exposes the regression counters', () => {
+describe('GET /v1/local/metrics/reconciliation exposes the regression counters', () => {
   test('the mechanism counters survive serialization and read zero on a healthy editing session', async () => {
     server = await createTestServer();
     const docName = `qa039-${randomUUID().slice(0, 8)}`;
@@ -24,7 +24,7 @@ describe('GET /api/metrics/reconciliation exposes the regression counters', () =
       position: 'replace',
     });
 
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/metrics/reconciliation`);
+    const res = await fetch(`http://127.0.0.1:${server.port}/v1/local/metrics/reconciliation`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
 

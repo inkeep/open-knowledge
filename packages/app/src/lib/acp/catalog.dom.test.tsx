@@ -1,8 +1,17 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { queryClient } from '@/lib/data/query-client';
+import { setBrainRuntime } from '@/lib/runtime-profile';
+import {
+  __resetServerCapabilitiesStoreForTests,
+  setAdvertisedServerCapabilities,
+} from '@/lib/server-capabilities-store';
 import type { AgentCatalog } from './catalog';
-import { useAgentCatalogQuery, useHydrateRegisteredAgentMeta } from './catalog';
+import {
+  useAgentCatalogEnabled,
+  useAgentCatalogQuery,
+  useHydrateRegisteredAgentMeta,
+} from './catalog';
 import {
   getDefaultRegisteredAgent,
   registerAgent,
@@ -46,31 +55,31 @@ function CatalogObserver({ enabled }: { enabled: boolean }) {
 }
 
 beforeEach(() => {
+  setBrainRuntime(false);
   localStorage.clear();
   reloadRegisteredAgentsFromStorage();
-  globalThis.fetch = vi.fn(async () => ({
-    ok: true,
-    json: async () => catalog,
-  })) as unknown as typeof fetch;
+  globalThis.fetch = vi.fn(async () => Response.json(catalog)) as unknown as typeof fetch;
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  delete (window as { okDesktop?: unknown }).okDesktop;
+  __resetServerCapabilitiesStoreForTests();
+});
 
 describe('useAgentCatalogQuery', () => {
   test('a failed catalog read is logged once however many instances observe the shared query', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    globalThis.fetch = vi.fn(async () => ({
-      ok: false,
-      status: 503,
-      json: async () => ({}),
-    })) as unknown as typeof fetch;
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    globalThis.fetch = vi.fn(
+      async () => new Response('{}', { status: 500 }),
+    ) as unknown as typeof fetch;
 
     render(
-      <QueryClientProvider client={client}>
+      <>
         <CatalogObserver enabled />
         <CatalogObserver enabled={false} />
-      </QueryClientProvider>,
+      </>,
     );
 
     await waitFor(() => expect(consoleError).toHaveBeenCalled());
@@ -88,15 +97,47 @@ describe('useHydrateRegisteredAgentMeta', () => {
     registerAgent({ source: 'registry', id: 'claude-acp', name: 'Claude' });
     expect(getDefaultRegisteredAgent()?.iconUrl).toBeUndefined();
 
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <Harness />
-      </QueryClientProvider>,
-    );
+    render(<Harness />);
 
     await waitFor(() =>
       expect(getDefaultRegisteredAgent()?.iconUrl).toBe('https://registry.example/claude.svg'),
     );
+  });
+});
+
+describe('useAgentCatalogEnabled', () => {
+  function installDesktop(mcpLauncher: 'cloud'): void {
+    (window as { okDesktop?: unknown }).okDesktop = {
+      config: { mcpLauncher },
+      agents: { endpoint: async () => ({ brainId: null, endpoint: null }) },
+    };
+  }
+
+  test('a local project fetches the catalog', () => {
+    expect(renderHook(() => useAgentCatalogEnabled()).result.current).toBe(true);
+  });
+
+  test('a cloud project in the Cloud desktop app fetches the catalog with no lab choice', () => {
+    installDesktop('cloud');
+    setBrainRuntime(true);
+    expect(renderHook(() => useAgentCatalogEnabled()).result.current).toBe(true);
+  });
+
+  test('a store-backed folder whose server runs agents fetches the catalog', () => {
+    setBrainRuntime(true);
+    setAdvertisedServerCapabilities({ agentThreads: true });
+    expect(renderHook(() => useAgentCatalogEnabled()).result.current).toBe(true);
+  });
+
+  test('a standard server that runs no agents does not fetch the catalog', () => {
+    setBrainRuntime(false);
+    setAdvertisedServerCapabilities({ agentThreads: false });
+    expect(renderHook(() => useAgentCatalogEnabled()).result.current).toBe(false);
+  });
+
+  test('a cloud project in the browser does not fetch the catalog', () => {
+    setBrainRuntime(true);
+    setAdvertisedServerCapabilities({ agentThreads: false });
+    expect(renderHook(() => useAgentCatalogEnabled()).result.current).toBe(false);
   });
 });

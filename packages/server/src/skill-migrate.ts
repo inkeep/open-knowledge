@@ -5,17 +5,19 @@ import {
   EDITOR_PROJECT_SKILL_ROOT,
   EDITOR_USER_SKILL_ROOT,
   type EditorId,
+  OPENKNOWLEDGE_DIR,
   SKILL_NAME_REGEX,
-  skillRootActivationPath,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   parseSkillDir,
   SKILL_CANONICAL_PRECEDENCE,
   type SkillHostId,
-} from '@inkeep/open-knowledge-core/skills-catalog';
+} from '@inkeep/openknowledge-core/skills-catalog';
 import { tracedCpSync, tracedMkdirSync, tracedRenameSync, tracedRmSync } from './fs-traced.ts';
 import { removeSkillInstall } from './installed-skills-marker.ts';
 import { getLogger } from './logger.ts';
+import { copyManagedSkillDir } from './managed-skill-copy.ts';
 import { INTERNAL_BUNDLE_SKILL_NAMES } from './skill-bundles.ts';
 import { inspectSkillPathEntry } from './skill-path-entry.ts';
 import { readSkillPlacements } from './skill-placements.ts';
@@ -44,10 +46,6 @@ function rootsByPrecedence(
 const HOST_ROOTS_BY_PRECEDENCE = rootsByPrecedence(EDITOR_PROJECT_SKILL_ROOT);
 
 export const USER_HOST_ROOTS_BY_PRECEDENCE = rootsByPrecedence(EDITOR_USER_SKILL_ROOT);
-
-function hostRootExists(base: string, skillsRoot: string): boolean {
-  return existsSync(resolve(base, skillRootActivationPath(skillsRoot)));
-}
 
 function moveDir(from: string, to: string): void {
   tracedMkdirSync(dirname(to), { recursive: true });
@@ -99,9 +97,9 @@ export function genuineInPlaceNames(
 ): Set<string> {
   let storeReal: string;
   try {
-    storeReal = realpathSync(resolve(base, '.ok', 'skills'));
+    storeReal = realpathSync(resolve(brainStateRoot(base), OPENKNOWLEDGE_DIR, 'skills'));
   } catch {
-    storeReal = resolve(base, '.ok', 'skills');
+    storeReal = resolve(brainStateRoot(base), OPENKNOWLEDGE_DIR, 'skills');
   }
   return new Set(
     entries
@@ -122,7 +120,7 @@ export async function migrateStoreSkillsInPlace(opts: {
   inPlaceNames?: () => Promise<ReadonlySet<string>>;
   hostRoots?: ReadonlyArray<{ host: SkillHostId; root: string }>;
 }): Promise<StoreMigrationResult> {
-  const { projectDir, skillsRoot } = opts;
+  const { projectDir: brainDir, skillsRoot } = opts;
   let inPlaceNames: Promise<ReadonlySet<string>> | undefined;
   const isInPlaceName = async (name: string): Promise<boolean> => {
     inPlaceNames ??= opts.inPlaceNames?.() ?? Promise.resolve(new Set<string>());
@@ -138,9 +136,10 @@ export async function migrateStoreSkillsInPlace(opts: {
     return result;
   }
 
-  const storeRootRel = relative(projectDir, skillsRoot).split(sep).join('/');
+  const skillsRootEscapes = hostSkillsRootEscapes(brainDir, skillsRoot);
+  const storeRootRel = relative(brainDir, skillsRoot).split(sep).join('/');
   const recordedPlacementRoots = new Set<string>();
-  for (const [name, placements] of Object.entries(readSkillPlacements(projectDir))) {
+  for (const [name, placements] of Object.entries(readSkillPlacements(brainDir))) {
     for (const placement of placements) {
       if (placement.path.split('/').slice(0, -1).join('/') === storeRootRel) {
         recordedPlacementRoots.add(name);
@@ -161,18 +160,22 @@ export async function migrateStoreSkillsInPlace(opts: {
       }
       const storeDir = resolve(skillsRoot, name);
       if (!existsSync(join(storeDir, 'SKILL.md'))) continue;
+      if (skillsRootEscapes || hostSkillsRootEscapes(brainDir, storeDir)) {
+        result.skipped.push({ name, reason: 'source-outside-base' });
+        continue;
+      }
       const storeHash = parseSkillDir(storeDir)?.contentHash;
       if (storeHash === undefined) continue;
       const storeDirReal = realpathSync(storeDir);
 
       const states = hostRootsByPrecedence
         .map(({ host, root }) => {
-          const hostRoot = resolve(projectDir, root);
+          const hostRoot = resolve(brainDir, root);
           return {
             host,
             root,
             path: join(hostRoot, name),
-            escapes: hostSkillsRootEscapes(projectDir, hostRoot),
+            escapes: hostSkillsRootEscapes(brainDir, hostRoot),
             state: classifyHostEntry(join(hostRoot, name), storeDirReal, storeHash),
           };
         })
@@ -180,7 +183,7 @@ export async function migrateStoreSkillsInPlace(opts: {
 
       const target =
         states.find((s) => s.state.kind === 'store-link' || s.state.kind === 'same-copy') ??
-        states.find((s) => hostRootExists(projectDir, s.root));
+        states.find((s) => s.host === 'agents');
       if (!target) {
         result.skipped.push({ name, reason: 'no-usable-target' });
         continue;
@@ -205,10 +208,10 @@ export async function migrateStoreSkillsInPlace(opts: {
       for (const s of states) {
         if (s === target || s.state.kind !== 'store-link') continue;
         tracedRmSync(s.path, { recursive: true, force: true });
-        tracedCpSync(target.path, s.path, { recursive: true });
+        copyManagedSkillDir({ source: target.path, destination: s.path });
       }
 
-      await removeSkillInstall(projectDir, name);
+      await removeSkillInstall(brainDir, name);
 
       result.migrated.push({ name, to: `${target.root}/${name}` });
       logger.info({ skill: name, to: `${target.root}/${name}` }, 'migrated store skill in place');

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { posix } from 'node:path';
+import { appImagePathForExecutable } from './install-shape.ts';
 
 export const APPIMAGE_HANDLER_DESKTOP_NAME = 'openknowledge-url-handler.desktop';
 
@@ -31,6 +32,7 @@ export type AppImageRegistrationResult =
 export interface AppImageRegistrationDeps {
   platform: NodeJS.Platform;
   isPackaged: boolean;
+  executablePath: string;
   env: Record<string, string | undefined>;
   homeDir: string;
   writeFileImpl?: typeof writeFile;
@@ -42,18 +44,18 @@ export interface AppImageRegistrationDeps {
 export async function registerAppImageDeepLinks(
   deps: AppImageRegistrationDeps,
 ): Promise<AppImageRegistrationResult> {
-  const { platform, isPackaged, env, homeDir } = deps;
+  const { platform, isPackaged, executablePath, env, homeDir } = deps;
   if (platform !== 'linux') return { status: 'skipped', reason: 'not-linux' };
   if (!isPackaged) return { status: 'skipped', reason: 'not-packaged' };
-  const appImagePath = env.APPIMAGE;
+  const appImagePath = appImagePathForExecutable(executablePath, env);
   if (!appImagePath) return { status: 'skipped', reason: 'not-appimage' };
   if (!homeDir) return { status: 'skipped', reason: 'no-home' };
 
   const applicationsDir =
     env.XDG_DATA_HOME && env.XDG_DATA_HOME.length > 0
-      ? join(env.XDG_DATA_HOME, 'applications')
-      : join(homeDir, '.local', 'share', 'applications');
-  const desktopFilePath = join(applicationsDir, APPIMAGE_HANDLER_DESKTOP_NAME);
+      ? posix.join(env.XDG_DATA_HOME, 'applications')
+      : posix.join(homeDir, '.local', 'share', 'applications');
+  const desktopFilePath = posix.join(applicationsDir, APPIMAGE_HANDLER_DESKTOP_NAME);
 
   const writeFileFn = deps.writeFileImpl ?? writeFile;
   const mkdirFn = deps.mkdirImpl ?? mkdir;

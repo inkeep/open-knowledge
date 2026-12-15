@@ -1,19 +1,19 @@
+import { useSyncExternalStore } from 'react';
 import {
   addSchemaIncompatibilityNotice,
   attachUpdateSubscribers,
+  type ReadyUpdate,
   type UpdateNotice,
 } from '@/components/UpdateNotices.shared';
-import { isSubscribeCombinedEligible, subscribeCardStore } from '@/lib/subscribe-card-store';
-import {
-  getV1UpgradeState,
-  shouldShowV1CornerToast,
-  subscribeV1UpgradeState,
-} from '@/lib/v1-upgrade-store';
+import { createHostCount } from '@/lib/host-count';
 
 let notices: UpdateNotice[] = [];
 const listeners = new Set<() => void>();
 let attached = false;
-let detachSubscribers: (() => void) | null = null;
+// precedent #project-scope-as-one-unit app-wide: the update this app has downloaded belongs to the app, not to the open project.
+let readyUpdate: ReadyUpdate | null = null;
+// precedent #project-scope-as-one-unit app-wide: counts mounted update-notice toasters, which unmount with their window's app header.
+const noticeToastHosts = createHostCount<null>();
 
 function notify(): void {
   for (const l of listeners) l();
@@ -49,28 +49,43 @@ export function subscribeToNotices(listener: () => void): () => void {
   };
 }
 
+function setReadyUpdate(next: ReadyUpdate | null): void {
+  readyUpdate = next;
+  notify();
+}
+
+export function hostUpdateNoticeToasts(): () => void {
+  return noticeToastHosts.host(null);
+}
+
+function subscribeToReadyUpdate(listener: () => void): () => void {
+  const stopNotices = subscribeToNotices(listener);
+  const stopHosts = noticeToastHosts.subscribe(listener);
+  return () => {
+    stopNotices();
+    stopHosts();
+  };
+}
+
+function readRelaunchableUpdate(): ReadyUpdate | null {
+  return noticeToastHosts.hosted(null) ? readyUpdate : null;
+}
+
+export function useReadyUpdate(): ReadyUpdate | null {
+  return useSyncExternalStore(
+    subscribeToReadyUpdate,
+    readRelaunchableUpdate,
+    readRelaunchableUpdate,
+  );
+}
+
 export function installUpdateNoticesBridge(): void {
   if (attached) return;
   if (typeof window === 'undefined') return;
   const bridge = window.okDesktop;
   if (!bridge) return;
   attached = true;
-  detachSubscribers = attachUpdateSubscribers(
-    bridge,
-    addNotice,
-    dismissNotice,
-    undefined,
-    {
-      isEligible: (version) =>
-        isSubscribeCombinedEligible(subscribeCardStore.getSnapshot(), version),
-      onShown: (version) => subscribeCardStore.recordShown(version),
-    },
-    undefined,
-    {
-      isUp: () => shouldShowV1CornerToast(getV1UpgradeState().snapshot),
-      subscribe: subscribeV1UpgradeState,
-    },
-  );
+  attachUpdateSubscribers(bridge, addNotice, dismissNotice, undefined, setReadyUpdate);
   bridge.state.query().then(
     (snapshot) => {
       if (snapshot.schemaIncompatibility) {
@@ -86,12 +101,4 @@ export function installUpdateNoticesBridge(): void {
       console.warn('[update-notices-store] bridge.state.query() failed', err);
     },
   );
-}
-
-export function resetUpdateNoticesStoreForTests(): void {
-  detachSubscribers?.();
-  detachSubscribers = null;
-  attached = false;
-  notices = [];
-  listeners.clear();
 }

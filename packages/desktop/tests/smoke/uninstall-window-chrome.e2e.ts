@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { expectCaptureHomeMatchesProcess } from './_helpers/capture-home.test-helper';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { launchDesktopInHome } from './_helpers/launch-in-home';
+import { waitForWindowByMode } from './_helpers/launch-readiness';
 import { expect, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
@@ -56,7 +57,7 @@ test.describe('uninstall renderer chrome smoke', () => {
     await expectCaptureHomeMatchesProcess(app);
 
     await app.firstWindow({ timeout: 20_000 });
-    const editorWindow = await findWindowByPath(app, '/index.html');
+    const mainWindow = await waitForWindowByMode(app, 'main');
     const uninstallWindow = await findWindowByPath(app, '/uninstall.html');
 
     const faceStatuses = await uninstallWindow.evaluate(async (family) => {
@@ -74,11 +75,11 @@ test.describe('uninstall renderer chrome smoke', () => {
     );
     expect(rendererIsDark).toBe(mainWantsDark);
 
-    await editorWindow.emulateMedia({ colorScheme: mainWantsDark ? 'dark' : 'light' });
+    await mainWindow.emulateMedia({ colorScheme: mainWantsDark ? 'dark' : 'light' });
     await expect
-      .poll(() => editorWindow.evaluate(() => document.documentElement.classList.contains('dark')))
+      .poll(() => mainWindow.evaluate(() => document.documentElement.classList.contains('dark')))
       .toBe(mainWantsDark);
-    await editorWindow.evaluate(async () => {
+    await mainWindow.evaluate(async () => {
       await Promise.all(
         document.documentElement.getAnimations().map((animation) => animation.finished),
       );
@@ -97,7 +98,7 @@ test.describe('uninstall renderer chrome smoke', () => {
         return { token, color };
       });
     const uninstallPrimary = await readPrimary(uninstallWindow);
-    const editorPrimary = await readPrimary(editorWindow);
+    const editorPrimary = await readPrimary(mainWindow);
     expect(uninstallPrimary.token).not.toBe('');
     expect(editorPrimary.token).not.toBe('');
     expect(uninstallPrimary.color).toBe(editorPrimary.color);

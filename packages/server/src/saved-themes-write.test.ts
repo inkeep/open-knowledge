@@ -11,9 +11,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { BASE16_SLOTS, type Base16Scheme, base16ToYaml } from '@inkeep/open-knowledge-core';
+import { BASE16_SLOTS, type Base16Scheme, base16ToYaml } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { savedThemesDir, scanSavedThemes } from './saved-themes-store.ts';
+import { scannedThemes } from './saved-themes-store.test-helper.ts';
+import { savedThemesDir } from './saved-themes-store.ts';
 import { deleteSavedTheme, saveSavedTheme, updateSavedTheme } from './saved-themes-write.ts';
 
 let home: string;
@@ -50,7 +51,7 @@ function storeLockPath(baseDir: string): string {
 }
 
 async function withContendedStoreLock<T>(fn: () => Promise<T>): Promise<T> {
-  const lockDir = join(home, '.ok');
+  const lockDir = join(home, '.openknowledge');
   mkdirSync(lockDir, { recursive: true });
   const lockPath = storeLockPath(lockDir);
   writeFileSync(lockPath, '', { flag: 'wx', mode: 0o600 });
@@ -155,7 +156,7 @@ describe('saveSavedTheme', () => {
       id: 'saved-johns-theme',
       filename: 'johns-theme.yaml',
     });
-    const [entry] = scanSavedThemes({ homedirOverride: home }).entries;
+    const [entry] = scannedThemes({ homedirOverride: home }).entries;
     expect(entry).toMatchObject({
       ok: true,
       id: 'saved-johns-theme',
@@ -182,7 +183,7 @@ describe('saveSavedTheme', () => {
       homedirOverride: home,
     });
 
-    const [entry] = scanSavedThemes({ homedirOverride: home }).entries;
+    const [entry] = scannedThemes({ homedirOverride: home }).entries;
     expect(entry).toMatchObject({ ok: true, id: 'saved-aurora', filename: 'aurora.yaml' });
     if (entry?.ok) {
       expect(entry.scheme.name).toBe('Aurora');
@@ -247,29 +248,22 @@ describe('saveSavedTheme', () => {
     expect(storeFiles()).toEqual(['ocean.YAML']);
   });
 
-  test('never overwrites an uppercase-stem file when saving its lowercase identity', async () => {
+  test('an uppercase-stem file holds its lowercase identity on every filesystem and is never overwritten', async () => {
     const dir = savedThemesDir(home);
     mkdirSync(dir, { recursive: true });
     const uppercasePath = join(dir, 'Ocean.yaml');
-    const lowercasePath = join(dir, 'ocean.yaml');
     const original = base16ToYaml(scheme('Uppercase stem'));
     writeFileSync(uppercasePath, original);
-    const aliasesOnThisFilesystem = existsSync(lowercasePath);
 
     const result = await saveSavedTheme({
-      name: 'ocean',
+      name: 'Ocean',
       scheme: scheme('Lowercase stem'),
       homedirOverride: home,
     });
 
+    expect(result).toEqual({ ok: false, code: 'name-taken', heldWithoutId: ['Ocean.yaml'] });
     expect(readFileSync(uppercasePath, 'utf-8')).toBe(original);
-    if (aliasesOnThisFilesystem) {
-      expect(result).toEqual({ ok: false, code: 'name-taken' });
-      expect(storeFiles()).toEqual(['Ocean.yaml']);
-    } else {
-      expect(result).toEqual({ ok: true, id: 'saved-ocean', filename: 'ocean.yaml' });
-      expect(storeFiles()).toEqual(['Ocean.yaml', 'ocean.yaml']);
-    }
+    expect(storeFiles()).toEqual(['Ocean.yaml']);
   });
 
   test('a dangling symlink still claims its filename and is never overwritten', async () => {
@@ -339,7 +333,7 @@ describe('updateSavedTheme', () => {
 
     expect(result).toEqual({ ok: true, id: 'saved-midnight', filename: 'midnight.yaml' });
     expect(storeFiles()).toEqual(['midnight.yaml']);
-    const [entry] = scanSavedThemes({ homedirOverride: home }).entries;
+    const [entry] = scannedThemes({ homedirOverride: home }).entries;
     expect(entry).toMatchObject({
       ok: true,
       id: 'saved-midnight',
@@ -476,7 +470,7 @@ describe('deleteSavedTheme', () => {
       scheme: scheme('Gone'),
     });
     expect(storeFiles()).toEqual([]);
-    expect(readdirSync(join(home, '.ok'))).toEqual(['themes']);
+    expect(readdirSync(join(home, '.openknowledge'))).toEqual(['themes']);
   });
 
   test('resolves and removes a hand-dropped .yml file', async () => {
@@ -563,7 +557,7 @@ describe('deleteSavedTheme', () => {
 
     expect(result).toEqual({ ok: true, existed: false });
     expect(existsSync(savedThemesDir(home))).toBe(false);
-    expect(readdirSync(join(home, '.ok'))).toEqual([]);
+    expect(readdirSync(join(home, '.openknowledge'))).toEqual([]);
   });
 
   test('a malformed id is refused with a distinct code', async () => {
@@ -578,6 +572,6 @@ describe('deleteSavedTheme', () => {
   test('save then delete returns the store to empty', async () => {
     await saveSavedTheme({ name: 'ephemeral', scheme: scheme('Ephemeral'), homedirOverride: home });
     await deleteSavedTheme({ id: 'saved-ephemeral', homedirOverride: home });
-    expect(scanSavedThemes({ homedirOverride: home }).entries).toEqual([]);
+    expect(scannedThemes({ homedirOverride: home }).entries).toEqual([]);
   });
 });

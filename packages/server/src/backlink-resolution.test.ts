@@ -1,15 +1,19 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { LOCAL_DIR, OK_DIR, skillLiveDocName } from '@inkeep/open-knowledge-core';
+import { LOCAL_DIR, OPENKNOWLEDGE_DIR, skillLiveDocName } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test } from 'vitest';
 import { BacklinkIndex } from './backlink-index.ts';
+import { SNAPSHOT_VERSION } from './link-graph-index.ts';
 
 const roots: string[] = [];
 function createIndex(): { index: BacklinkIndex; projectDir: string } {
-  const projectDir = mkdtempSync(join(tmpdir(), 'ok-resolved-links-'));
-  roots.push(projectDir);
-  return { index: new BacklinkIndex({ projectDir, contentDir: projectDir }), projectDir };
+  const brainDir = mkdtempSync(join(tmpdir(), 'ok-resolved-links-'));
+  roots.push(brainDir);
+  return {
+    index: new BacklinkIndex({ projectDir: brainDir, contentDir: brainDir }),
+    projectDir: brainDir,
+  };
 }
 
 afterEach(() => {
@@ -44,7 +48,13 @@ describe('resolved document relationships', () => {
     expect(index.getBacklinks('beta')).toEqual([]);
     expect(index.getForwardLinks('source')).toEqual(['notes/beta']);
     expect(index.getForwardLinkEntries('source')).toEqual([
-      { kind: 'doc', target: 'notes/beta', anchor: 'intro', snippet: 'See beta#intro and Beta.' },
+      {
+        kind: 'doc',
+        target: 'notes/beta',
+        resolved: true,
+        anchor: 'intro',
+        snippet: 'See beta#intro and Beta.',
+      },
     ]);
     expect(index.getOrphans(['notes/beta', 'source', 'second'], 'incoming')).toEqual([
       'second',
@@ -80,10 +90,10 @@ describe('resolved document relationships', () => {
   });
 
   test('same-source wiki and literal keys keep separate identities before and after warm snapshot reconciliation', async () => {
-    const { index, projectDir } = createIndex();
-    mkdirSync(join(projectDir, 'notes'));
-    writeFileSync(join(projectDir, 'notes/beta.md'), '# Beta');
-    writeFileSync(join(projectDir, 'source.md'), '[[beta#intro]] and [literal](/beta.md#literal)');
+    const { index, projectDir: brainDir } = createIndex();
+    mkdirSync(join(brainDir, 'notes'));
+    writeFileSync(join(brainDir, 'notes/beta.md'), '# Beta');
+    writeFileSync(join(brainDir, 'source.md'), '[[beta#intro]] and [literal](/beta.md#literal)');
     await index.rebuildFromDisk();
     const verify = (current: BacklinkIndex) => {
       expect(current.getForwardLinkEntries('source')).toEqual([
@@ -101,7 +111,7 @@ describe('resolved document relationships', () => {
     };
     verify(index);
     await index.saveToDisk();
-    const reloaded = new BacklinkIndex({ projectDir, contentDir: projectDir });
+    const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir: brainDir });
     expect(await reloaded.loadFromDisk()).toBe(true);
     const diff = await reloaded.reconcileWithDisk();
     expect(diff).toMatchObject({
@@ -120,8 +130,8 @@ describe('resolved document relationships', () => {
   });
 
   test('warm snapshot reconciliation preserves forward links, dead links and later fuzzy winners', async () => {
-    const { index, projectDir } = createIndex();
-    mkdirSync(join(projectDir, 'notes'));
+    const { index, projectDir: brainDir } = createIndex();
+    mkdirSync(join(brainDir, 'notes'));
     const docs = {
       'notes/beta': '# Beta',
       jsx: '<Mirror src="beta" anchor="intro" />',
@@ -130,14 +140,14 @@ describe('resolved document relationships', () => {
       mixed: '[[beta#intro]] and [literal](/beta.md#literal)',
     };
     for (const [name, body] of Object.entries(docs))
-      writeFileSync(join(projectDir, `${name}.md`), body);
+      writeFileSync(join(brainDir, `${name}.md`), body);
     await index.rebuildFromDisk();
     const expected = Object.fromEntries(
       Object.keys(docs).map((name) => [name, index.getForwardLinkEntries(name)]),
     );
     const expectedDead = index.getDeadLinks(Object.keys(docs));
     await index.saveToDisk();
-    const reloaded = new BacklinkIndex({ projectDir, contentDir: projectDir });
+    const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir: brainDir });
     expect(await reloaded.loadFromDisk()).toBe(true);
     expect(await reloaded.reconcileWithDisk()).toMatchObject({
       added: 0,
@@ -186,14 +196,14 @@ describe('resolved document relationships', () => {
       ['[[beta]]', ['notes/beta']],
       ['[[beta]]\n[literal](/beta.md)', ['beta', 'notes/beta']],
     ] as const) {
-      const { index, projectDir } = createIndex();
+      const { index, projectDir: brainDir } = createIndex();
       index.updateDocumentFromMarkdown('notes/beta', '# Beta');
       index.updateDocumentFromMarkdown('source', body);
       expect(index.getForwardLinks('source')).toEqual(expectedTargets);
       await index.saveToDisk();
       snapshots.push(
         readFileSync(
-          join(projectDir, OK_DIR, LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
+          join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
           'utf8',
         ),
       );
@@ -211,7 +221,13 @@ describe('resolved document relationships', () => {
     expect(index.getBacklinks('notes/beta')).toEqual([]);
     expect(index.getBacklinkCount('notes/gamma')).toBe(1);
     expect(index.getForwardLinkEntries('source')).toEqual([
-      { kind: 'doc', target: 'notes/gamma', anchor: 'next', snippet: 'GAMMA.md#next' },
+      {
+        kind: 'doc',
+        target: 'notes/gamma',
+        resolved: true,
+        anchor: 'next',
+        snippet: 'GAMMA.md#next',
+      },
     ]);
     expect(index.getOrphans(['notes/beta', 'notes/gamma'], 'incoming')).toEqual(['notes/beta']);
     expect(index.getHubs()).toEqual([{ docName: 'notes/gamma', count: 1 }]);
@@ -342,13 +358,13 @@ describe('resolved document relationships', () => {
   });
 
   test('versioned raw-key snapshots query and reconcile without changing their persisted keys', async () => {
-    const { index, projectDir } = createIndex();
-    const cache = join(projectDir, OK_DIR, LOCAL_DIR, 'cache/main/backlinks.json');
+    const { index, projectDir: brainDir } = createIndex();
+    const cache = join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache/main/backlinks.json');
     mkdirSync(dirname(cache), { recursive: true });
     writeFileSync(
       cache,
       JSON.stringify({
-        version: 4,
+        version: SNAPSHOT_VERSION,
         backward: {
           beta: [{ source: 'source', anchor: 'intro', snippet: 'See Beta', sourceForm: 'wiki' }],
         },
@@ -365,12 +381,12 @@ describe('resolved document relationships', () => {
     expect(index.getForwardLinks('source')).toEqual(['notes/beta']);
     await index.saveToDisk();
     const saved = JSON.parse(readFileSync(cache, 'utf8'));
-    expect(saved.version).toBe(4);
+    expect(saved.version).toBe(SNAPSHOT_VERSION);
     expect(saved.forward.source).toEqual(['beta']);
     expect(Object.keys(saved.backward)).toEqual(['beta']);
-    mkdirSync(join(projectDir, 'notes'));
-    writeFileSync(join(projectDir, 'notes/beta.md'), '# Beta');
-    writeFileSync(join(projectDir, 'source.md'), '[[BETA.md#changed]]');
+    mkdirSync(join(brainDir, 'notes'));
+    writeFileSync(join(brainDir, 'notes/beta.md'), '# Beta');
+    writeFileSync(join(brainDir, 'source.md'), '[[BETA.md#changed]]');
     await index.reconcileWithDisk();
     expect(index.getBacklinks('notes/beta')).toEqual([
       { source: 'source', anchor: 'changed', snippet: 'BETA.md#changed' },

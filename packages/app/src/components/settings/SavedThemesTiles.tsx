@@ -1,12 +1,12 @@
 import {
   deriveSavedThemeName,
   parseSavedThemeId,
-} from '@inkeep/open-knowledge-core/theme/theme-plugins';
+} from '@inkeep/openknowledge-core/theme/theme-plugins';
+import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
-import { TriangleAlert } from 'lucide-react';
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { renderEntityName } from '@/components/entity-name';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
   DialogBody,
@@ -15,18 +15,20 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+} from '@/components/ui/base-dialog';
+import { Field, FieldError, FieldLabel } from '@/components/ui/base-field';
 import { Input } from '@/components/ui/input';
 import {
   base16ToTokens,
   type ColorTheme,
   type ColorThemeSelection,
   type ColorThemeSelectionInput,
+  DEFAULT_CUSTOM_SCHEME,
   resolveColorThemeSelection,
-  resolveCustomScheme,
 } from '@/lib/color-themes';
-import { useSavedThemes } from '@/lib/saved-themes-client';
+import { renderLocalizedMessage } from '@/lib/render-localized-message';
+import { type SaveSavedThemeResult, useSavedThemes } from '@/lib/saved-themes-client';
+import { toast } from '@/lib/toast';
 import { ColorThemePicker, type ColorThemePickerProps } from './ColorThemePicker';
 
 interface SavedThemesTilesProps
@@ -48,13 +50,13 @@ const DELETE_UNDO_DURATION_MS = 12_000;
 export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: SavedThemesTilesProps) {
   const { t } = useLingui();
   const {
+    canSaveThemes,
     themes,
     warnings,
-    truncated,
     loadError,
     refresh,
     deleteTheme,
-    restoreTheme: restoreSavedTheme,
+    createTheme: createSavedTheme,
     editingThemeId,
     themeEditorOpen,
     selectThemeToEdit,
@@ -70,64 +72,87 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
     void refresh();
   }, [refresh]);
   const selection = resolveColorThemeSelection(appearance, themes);
-  const createIdentity = deriveSavedThemeName(createName);
-  const galleryThemes = themes.filter((theme) => theme.id !== 'custom');
   const deletableThemes = themes.flatMap((theme) => {
     const parsed = parseSavedThemeId(theme.id);
     if (!parsed.ok || !theme.scheme) return [];
     return [{ id: theme.id, stem: parsed.stem, label: theme.label, scheme: theme.scheme }];
   });
 
-  async function restoreTheme(theme: (typeof deletableThemes)[number] & { filename: string }) {
-    const result = await restoreSavedTheme({
-      id: theme.id,
-      name: theme.scheme.name,
-      stem: theme.stem,
-      scheme: { ...theme.scheme, palette: { ...theme.scheme.palette } },
-      extension: theme.filename.endsWith('.yml') ? '.yml' : '.yaml',
-    });
+  async function restoreTheme(
+    theme: { label: string },
+    restore: () => Promise<SaveSavedThemeResult>,
+  ) {
+    const result = await restore();
     if (result.ok) {
       await refresh();
-      toast.success(t`Restored ${theme.label}.`);
+      toast.show({
+        title: renderLocalizedMessage(msg({ message: 'Restored {0}.' }), {
+          0: renderEntityName(theme.label),
+        }),
+        tone: 'success',
+      });
       return;
     }
+    if (result.reason === 'superseded') return;
     if (result.reason === 'name-taken') {
-      toast.error(t`Couldn’t restore ${theme.label}. That name is already in use.`);
+      toast.show({
+        title: renderLocalizedMessage(
+          msg({ message: 'Couldn’t restore {0}. That name is already in use.' }),
+          { 0: renderEntityName(theme.label) },
+        ),
+        tone: 'error',
+      });
       return;
     }
-    toast.error(t`Couldn’t restore ${theme.label}. Try again.`);
+    toast.show({
+      title: renderLocalizedMessage(msg({ message: 'Couldn’t restore {0}. Try again.' }), {
+        0: renderEntityName(theme.label),
+      }),
+      tone: 'error',
+    });
   }
 
   async function removeTheme(id: string): Promise<boolean> {
     const theme = deletableThemes.find((candidate) => candidate.id === id);
     if (!theme) {
-      toast.error(t`Couldn’t delete this theme. Refresh and try again.`);
+      toast.show({ title: t`Couldn’t delete this theme. Refresh and try again.`, tone: 'error' });
       return false;
     }
 
     const result = await deleteTheme(theme.id);
     if (!result.ok) {
-      toast.error(t`Couldn’t delete ${theme.label}. Try again.`);
+      if (result.reason === 'unexpected')
+        toast.show({
+          title: renderLocalizedMessage(msg({ message: 'Couldn’t delete {0}. Try again.' }), {
+            0: renderEntityName(theme.label),
+          }),
+          tone: 'error',
+        });
       return false;
     }
 
     if (editingThemeId === theme.id) selectThemeToEdit(null);
     await refresh();
     if (!result.existed) {
-      toast(t`${theme.label} was already deleted.`);
+      toast.show({
+        title: renderLocalizedMessage(msg({ message: '{0} was already deleted.' }), {
+          0: renderEntityName(theme.label),
+        }),
+      });
       return true;
     }
-    const deletedTheme = {
-      ...theme,
-      filename: result.filename,
-      label: result.scheme.name,
-      scheme: result.scheme,
-    };
-    toast(t`Deleted ${deletedTheme.label}.`, {
-      duration: DELETE_UNDO_DURATION_MS,
-      action: {
-        label: t`Undo`,
-        onClick: () => restoreTheme(deletedTheme),
+    const deletedTheme = { label: result.scheme.name };
+    toast.show({
+      title: renderLocalizedMessage(msg({ message: 'Deleted {0}.' }), {
+        0: renderEntityName(deletedTheme.label),
+      }),
+      lifetime: { kind: 'timed', ms: DELETE_UNDO_DURATION_MS },
+      actions: {
+        main: {
+          kind: 'act',
+          label: t`Undo`,
+          onSelect: () => restoreTheme(deletedTheme, result.restore),
+        },
       },
     });
     return true;
@@ -146,7 +171,7 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
 
     const activeSlot = pickerProps.slotMode ?? 'light';
     const activeTheme = themes.find((theme) => theme.id === selection[activeSlot]);
-    const seed = activeTheme?.scheme ?? resolveCustomScheme(pickerProps.customSeed);
+    const seed = activeTheme?.scheme ?? DEFAULT_CUSTOM_SCHEME;
     const scheme = {
       name: derived.name,
       variant: seed.variant,
@@ -155,18 +180,20 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
 
     setCreateError(null);
     setIsCreating(true);
-    const result = await restoreSavedTheme({
-      id: derived.id,
-      name: derived.name,
-      scheme,
-    });
+    const result = await createSavedTheme({ name: derived.name, scheme });
+    if (!result.ok && result.reason === 'superseded') {
+      setIsCreating(false);
+      return;
+    }
     if (!result.ok) {
       setCreateError(
         result.reason === 'name-taken'
           ? t`A saved theme already uses this name.`
           : result.reason === 'name-invalid'
             ? t`Enter a valid theme name.`
-            : t`Couldn’t create this theme. Try again.`,
+            : result.reason === 'limit-reached'
+              ? t`You have the most saved themes an account can keep. Delete one before creating another.`
+              : t`Couldn’t create this theme. Try again.`,
       );
       setIsCreating(false);
       createNameRef.current?.focus();
@@ -189,57 +216,15 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
   }
 
   const unavailableThemes = warnings.map((warning) => {
-    let problem: string;
-    switch (warning.code) {
-      case 'unparseable':
-        problem = t`Invalid YAML`;
-        break;
-      case 'not-a-scheme':
-        problem = t`Not a base16 theme`;
-        break;
-      case 'missing-slots':
-        problem = t`Missing palette colors`;
-        break;
-      case 'bad-hex':
-        problem = t`Invalid color value`;
-        break;
-      case 'empty':
-        problem = t`Missing theme name`;
-        break;
-      case 'too-long':
-        problem = t`Theme name is too long`;
-        break;
-      case 'invalid-chars':
-        problem = t`Theme name has unsupported characters`;
-        break;
-      case 'unsupported-extension-case':
-        problem = t`Use a lowercase .yaml or .yml extension`;
-        break;
-      case 'duplicate-identity':
-        problem = t`Multiple files use this theme name`;
-        break;
-      case 'symlink':
-        problem = t`Linked theme files aren’t supported`;
-        break;
-      case 'not-regular-file':
-        problem = t`This isn’t a regular theme file`;
-        break;
-      case 'file-too-large':
-        problem = t`This theme file is too large`;
-        break;
-      case 'read-failed':
-        problem = t`This theme file couldn’t be read`;
-        break;
-      default:
-        problem = t`Couldn’t read this theme (${warning.code})`;
-    }
+    const parsed = parseSavedThemeId(warning.id);
     return {
-      key: warning.filename,
-      label: warning.filename,
-      problem,
-      detail: warning.conflictingFilenames
-        ? t`Conflicting files: ${warning.conflictingFilenames.join(', ')}.`
-        : t`This theme can’t be used until the file is fixed.`,
+      key: warning.id,
+      label: parsed.ok ? parsed.stem : warning.id,
+      problem:
+        warning.reason === 'unreadable'
+          ? t`This theme couldn’t be read`
+          : t`This isn’t a usable base16 theme`,
+      detail: t`This theme can’t be used until it is fixed.`,
     };
   });
   return (
@@ -255,18 +240,10 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
           </Button>
         </div>
       ) : null}
-      <div role="status">
-        {truncated ? (
-          <div className="flex items-start gap-2 rounded-md border border-warning/30 px-3 py-2 text-sm text-foreground">
-            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-            <span>{t`Some saved themes aren’t shown because the theme folder exceeds the scan limit.`}</span>
-          </div>
-        ) : null}
-      </div>
       <ColorThemePicker
         {...pickerProps}
         selection={selection}
-        themes={galleryThemes}
+        themes={themes}
         unavailableThemes={unavailableThemes}
         editControl={{
           themeIds: themes
@@ -279,7 +256,7 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
           themeIds: deletableThemes.map((theme) => theme.id),
           onDelete: removeTheme,
         }}
-        createControl={{ onCreate: () => setCreateOpen(true) }}
+        createControl={canSaveThemes ? { onCreate: () => setCreateOpen(true) } : undefined}
         createTileRef={createTileRef}
         onAssign={(slot, id) => onAssign(slot, id, selection, themes)}
       />
@@ -290,15 +267,12 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
         }}
       >
         <DialogContent
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
+          finalFocus={() => {
             const pendingId = pendingEditThemeIdRef.current;
-            if (pendingId === null) {
-              createTileRef.current?.focus();
-              return;
-            }
+            if (pendingId === null) return createTileRef.current;
             pendingEditThemeIdRef.current = null;
             selectThemeToEdit(pendingId);
+            return false;
           }}
         >
           <DialogHeader className="gap-2">
@@ -307,7 +281,7 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
           </DialogHeader>
           <DialogBody>
             <form id="create-saved-theme-form" noValidate onSubmit={createTheme}>
-              <Field data-invalid={createError !== null}>
+              <Field invalid={createError !== null}>
                 <FieldLabel htmlFor="create-saved-theme-name">{t`Theme name`}</FieldLabel>
                 <Input
                   ref={createNameRef}
@@ -318,23 +292,16 @@ export function SavedThemesTiles({ appearance, onAssign, ...pickerProps }: Saved
                   required
                   readOnly={isCreating}
                   aria-invalid={createError !== null}
-                  aria-describedby={
-                    createError
-                      ? 'create-saved-theme-help create-saved-theme-error'
-                      : 'create-saved-theme-help'
-                  }
+                  aria-describedby={createError ? 'create-saved-theme-error' : undefined}
                   onChange={(event) => {
                     setCreateName(event.target.value);
                     if (createError) setCreateError(null);
                   }}
                 />
-                <FieldDescription id="create-saved-theme-help" className="font-mono">
-                  {createIdentity.ok
-                    ? t`ID: ${createIdentity.stem}`
-                    : t`We’ll create a safe theme ID from this name.`}
-                </FieldDescription>
                 {createError ? (
-                  <FieldError id="create-saved-theme-error">{createError}</FieldError>
+                  <FieldError match id="create-saved-theme-error">
+                    {createError}
+                  </FieldError>
                 ) : null}
               </Field>
             </form>

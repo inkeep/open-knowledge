@@ -1,7 +1,14 @@
-import { ProblemDetailsSchema, SearchSuccessSchema } from '@inkeep/open-knowledge-core';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { SearchSuccessSchema } from '@inkeep/openknowledge-core';
+import { BRAIN_SEARCH_QUERY_MAX_LENGTH } from '@inkeep/openknowledge-core/public-api-values';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import {
+  brainApiUrl,
+  createTestServer,
+  type PublicApiErrorBody,
+  searchBrain,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 
@@ -13,68 +20,37 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('search envelope (RFC 9457)', () => {
-  test('GET happy path emits flat success body with application/json', async () => {
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/search?query=${encodeURIComponent('hello')}`,
+describe('searchBrain envelope', () => {
+  test('happy path answers the search result as JSON', async () => {
+    const res = await vi.waitFor(
+      async () => {
+        const answered = await searchBrain(server.port, { query: 'hello' });
+        expect(answered.status).toBe(200);
+        return answered;
+      },
+      { timeout: 15_000, interval: 100 },
     );
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(res.headers.get('content-type')).toMatch(/^application\/json/);
 
-    const body = await res.json();
-    const parsed = SearchSuccessSchema.safeParse(body);
+    const parsed = SearchSuccessSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.query).toBe('hello');
-      expect(Array.isArray(parsed.data.results)).toBe(true);
-    }
-    expect((body as Record<string, unknown>).ok).toBeUndefined();
+    if (parsed.success) expect(parsed.data.items).toEqual(expect.any(Array));
   });
 
-  test('POST happy path emits flat success body with application/json', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/search`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: 'hello' }),
-    });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/json');
-
-    const body = await res.json();
-    const parsed = SearchSuccessSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.query).toBe('hello');
-    }
-    expect((body as Record<string, unknown>).ok).toBeUndefined();
-  });
-
-  test('GET with overly-long query emits urn:ok:error:invalid-request', async () => {
-    const longQuery = 'x'.repeat(300);
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/search?query=${encodeURIComponent(longQuery)}`,
-    );
+  test.each([
+    ['an over-long query', { query: 'x'.repeat(BRAIN_SEARCH_QUERY_MAX_LENGTH + 1) }],
+    ['a blank query', { query: '   ' }],
+    ['a limit above 100', { query: 'hello', limit: 101 }],
+    ['an unknown key', { query: 'hello', extra: true }],
+  ])('%s is refused with BAD_REQUEST', async (_label, body) => {
+    const res = await searchBrain(server.port, body);
     expect(res.status).toBe(400);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
-    }
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('BAD_REQUEST');
   });
 
-  test('method-not-allowed on PATCH emits problem+json with Allow: GET, POST', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/search`, { method: 'PATCH' });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET, POST');
-
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
+  test.each(['GET', 'POST', 'PATCH'])('a %s matches no operation', async (method) => {
+    const res = await fetch(brainApiUrl(server.port, 'search'), { method });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('NOT_FOUND');
   });
 });

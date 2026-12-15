@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { symlinkRow } from '@/lib/brain-listing.test-helper';
 import { countEntries } from './EmptyEditorState';
 
 describe('countEntries() — onboarding gate', () => {
@@ -18,6 +19,16 @@ describe('countEntries() — onboarding gate', () => {
         { kind: 'asset', path: 'images/logo.png' },
       ]),
     ).toBe(1);
+  });
+
+  test('skips link entries, which are neither a document nor a folder', () => {
+    expect(
+      countEntries([
+        { kind: 'document', docName: 'INDEX' },
+        { kind: 'folder', path: 'docs' },
+        symlinkRow('notes', 'docs'),
+      ]),
+    ).toBe(2);
   });
 
   test('skips dotfile-prefixed top-level entries', () => {
@@ -64,7 +75,7 @@ describe('countEntries() — onboarding gate', () => {
         { kind: 'document', docName: 'INDEX' },
         { kind: 'folder', path: 'brain' },
         { kind: 'document', docName: '.scratch/wip' },
-        { kind: 'document', docName: '.ok/skills/research/SKILL' },
+        { kind: 'document', docName: '.openknowledge/skills/research/SKILL' },
       ]),
     ).toBe(2);
   });

@@ -1,27 +1,26 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SkillInstallSuccessSchema } from '@inkeep/open-knowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, type TestServer } from './test-harness';
+import { brainApiUrl, cliFetch, createTestServer, type TestServer } from './test-harness';
 
 let server: TestServer;
 let tmpHome: string;
-const base = () => `http://127.0.0.1:${server.port}`;
 
-const put = (scope: string, name: string, description: string) =>
-  fetch(`${base()}/api/skill`, {
+interface Written {
+  skill: { description: string | null; unservableReason: string | null };
+  warnings: Array<{ code: string }>;
+}
+
+const put = (name: string, description: string) =>
+  cliFetch(brainApiUrl(server.port, `skills/${name}`), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scope, name, frontmatter: { name, description }, body: '# x' }),
+    body: JSON.stringify({ frontmatter: { name, description }, body: '# x' }),
   });
-const install = (scope: string, name: string, targets: string[]) =>
-  fetch(`${base()}/api/skill/install`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scope, name, targets }),
-  });
+const moveToAgents = (name: string) =>
+  cliFetch(brainApiUrl(server.port, `skills/${name}/move-to-agents`), { method: 'POST' });
 
 beforeAll(async () => {
   tmpHome = mkdtempSync(join(tmpdir(), 'ok-install-emptydesc-home-'));
@@ -32,27 +31,26 @@ afterAll(async () => {
   rmSync(tmpHome, { recursive: true, force: true });
 });
 
-describe('install with an empty description (PRD-7596)', () => {
-  test('installs with a no-description warning instead of a hard error', async () => {
-    expect((await put('project', 'nodesc', '')).status).toBe(200);
-    const res = await install('project', 'nodesc', ['claude']);
-    expect(res.status).toBe(200);
-    const parsed = SkillInstallSuccessSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (!parsed.success) return;
-    expect(parsed.data.hosts).toContain('claude');
-    expect(parsed.data.warningCodes).toContain('no-description');
+describe('a skill with an empty description (PRD-7596)', () => {
+  test('is written and moved, and lists as unservable, instead of a hard error', async () => {
+    const written = await put('nodesc', '');
+    expect(written.status).toBe(201);
+    const { skill } = (await written.json()) as Written;
+    expect(skill.description).toBeNull();
+    expect(skill.unservableReason).toBe('description_missing');
+    const moved = await moveToAgents('nodesc');
+    expect(moved.status).toBe(200);
+    expect(((await moved.json()) as { path: string }).path).toBe('.agents/skills/nodesc/SKILL.md');
   });
 
-  test('re-installing an already-installed target is a clean no-op success', async () => {
-    expect((await put('project', 'withdesc', 'A real description.')).status).toBe(200);
-    expect((await install('project', 'withdesc', ['claude'])).status).toBe(200);
-    const again = await install('project', 'withdesc', ['claude']);
+  test('moving a skill already in .agents/skills is a clean no-op success', async () => {
+    expect((await put('withdesc', 'A real description.')).status).toBe(201);
+    const first = await moveToAgents('withdesc');
+    expect(first.status).toBe(200);
+    const again = await moveToAgents('withdesc');
     expect(again.status).toBe(200);
-    const parsed = SkillInstallSuccessSchema.safeParse(await again.json());
-    expect(parsed.success).toBe(true);
-    if (!parsed.success) return;
-    expect(parsed.data.hosts).toContain('claude');
-    expect(parsed.data.warningCodes).not.toContain('no-description');
+    const unchanged = await again.json();
+    expect(unchanged).toMatchObject({ moved: false });
+    expect(unchanged).not.toHaveProperty('warnings');
   });
 });

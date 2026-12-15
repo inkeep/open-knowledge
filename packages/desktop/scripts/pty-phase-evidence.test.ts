@@ -59,6 +59,7 @@ test('the retained artifact attributes a controlled host delay without inferring
       clock += SHELL_LOOKUP_DELAY_MS;
       return true;
     },
+    pathProbe: () => null,
     spawn: () => pty,
   });
   receive({
@@ -68,7 +69,6 @@ test('the retained artifact attributes a controlled host delay without inferring
       cwd: 'C:\\project',
       cols: 80,
       rows: 24,
-      shell: 'C:\\Windows\\System32\\cmd.exe',
     },
   });
   const destination = preservePtyEvidence({
@@ -142,6 +142,7 @@ test('the retained summary measures the wait from native spawn to first output a
       },
     },
     shellExists: () => true,
+    pathProbe: () => null,
     spawn: () => pty,
   });
   receive({
@@ -151,7 +152,6 @@ test('the retained summary measures the wait from native spawn to first output a
       cwd: 'C:\\project',
       cols: 80,
       rows: 24,
-      shell: 'C:\\Windows\\System32\\cmd.exe',
     },
   });
   clock += SPAWN_TO_OUTPUT_DELAY_MS;

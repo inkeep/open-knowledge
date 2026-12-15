@@ -1,89 +1,15 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import {
   describeDesktopLanguage,
-  readStoredLanguagePreference,
-  readStoredUserPreferences,
-  resolveDesktopLocale,
   resolveDesktopLocaleForPushed,
   resolveDesktopLocaleFrom,
 } from '../../src/main/boot-locale.ts';
 
-let home = '';
-
-function writeUserConfig(body: string): void {
-  mkdirSync(join(home, '.ok'), { recursive: true });
-  writeFileSync(join(home, '.ok', 'global.yml'), body, 'utf8');
-}
-
-beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'ok-boot-locale-'));
-});
-
-describe('readStoredUserPreferences', () => {
-  test('reads language and theme from one user config snapshot', () => {
-    writeUserConfig('appearance:\n  language: es\n  theme: light\n');
-    expect(readStoredUserPreferences(home)).toEqual({ language: 'es', theme: 'light' });
-  });
-
-  test('defaults missing and invalid themes to system', () => {
-    expect(readStoredUserPreferences(home).theme).toBe('system');
-    writeUserConfig('appearance:\n  theme: ultraviolet\n');
-    expect(readStoredUserPreferences(home).theme).toBe('system');
-  });
-});
-
-afterEach(() => {
-  rmSync(home, { recursive: true, force: true });
-});
-
-describe('readStoredLanguagePreference', () => {
-  test('reads appearance.language out of the user config', () => {
-    writeUserConfig('appearance:\n  language: zh-Hant\n');
-    expect(readStoredLanguagePreference(home)).toBe('zh-Hant');
-  });
-
-  test('preserves the system sentinel rather than resolving it', () => {
-    writeUserConfig('appearance:\n  language: system\n');
-    expect(readStoredLanguagePreference(home)).toBe('system');
-  });
-
-  test('reads system when no config file exists at all', () => {
-    expect(readStoredLanguagePreference(home)).toBe('system');
-  });
-
-  test('reads system when the config is unparseable, and leaves the file alone', () => {
-    const body = ':::not yaml at all\n  - [\n';
-    writeUserConfig(body);
-    expect(readStoredLanguagePreference(home)).toBe('system');
-    expect(readFileSync(join(home, '.ok', 'global.yml'), 'utf8')).toBe(body);
-    expect(readdirSync(join(home, '.ok'))).toEqual(['global.yml']);
-  });
-
-  test('says so when the config is unreadable', () => {
-    const said: string[] = [];
-    writeUserConfig(':::not yaml at all\n  - [\n');
-    expect(readStoredLanguagePreference(home, (message) => said.push(message))).toBe('system');
-    expect(said).not.toEqual([]);
-    expect(said.join('\n')).toContain(join(home, '.ok', 'global.yml'));
-  });
-
-  test('stays quiet when the config is fine', () => {
-    const said: string[] = [];
-    writeUserConfig('appearance:\n  language: es\n');
-    expect(readStoredLanguagePreference(home, (message) => said.push(message))).toBe('es');
-    expect(said).toEqual([]);
-  });
-});
-
-describe('resolveDesktopLocale', () => {
+describe('locale resolution from main’s held preference', () => {
   test('a stored choice wins over the OS languages', () => {
-    writeUserConfig('appearance:\n  language: es\n');
+    const preference = 'es' as const;
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['fr-FR'],
         env: {},
       }),
@@ -91,62 +17,49 @@ describe('resolveDesktopLocale', () => {
   });
 
   test('the system sentinel follows the OS preferred-language list', () => {
-    writeUserConfig('appearance:\n  language: system\n');
+    const preference = 'system' as const;
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['zh-TW', 'en-US'],
         env: {},
       }),
     ).toBe('zh-Hant');
   });
 
-  test('an unset preference behaves like the system sentinel', () => {
+  test('OPENKNOWLEDGE_LANG outranks both the stored choice and the OS', () => {
+    const preference = 'es' as const;
     expect(
-      resolveDesktopLocale({
-        homedir: home,
-        preferredSystemLanguages: () => ['es-MX'],
-        env: {},
-      }),
-    ).toBe('es');
-  });
-
-  test('OK_LANG outranks both the stored choice and the OS', () => {
-    writeUserConfig('appearance:\n  language: es\n');
-    expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['fr-FR'],
-        env: { OK_LANG: 'zh-Hant' },
+        env: { OPENKNOWLEDGE_LANG: 'zh-Hant' },
       }),
     ).toBe('zh-Hant');
   });
 
-  test('OK_LANG reaches an enumerated locale the picker does not offer', () => {
+  test('OPENKNOWLEDGE_LANG reaches an enumerated locale the picker does not offer', () => {
+    const preference = 'system';
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => [],
-        env: { OK_LANG: 'bn' },
+        env: { OPENKNOWLEDGE_LANG: 'bn' },
       }),
     ).toBe('bn');
   });
 
-  test('a garbage OK_LANG falls through instead of throwing', () => {
-    writeUserConfig('appearance:\n  language: es\n');
+  test('a garbage OPENKNOWLEDGE_LANG falls through instead of throwing', () => {
+    const preference = 'es' as const;
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['fr-FR'],
-        env: { OK_LANG: 'zh_TW.UTF-8' },
+        env: { OPENKNOWLEDGE_LANG: 'zh_TW.UTF-8' },
       }),
     ).toBe('es');
   });
 
   test('falls back to English when nothing matches', () => {
+    const preference = 'system';
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['ja-JP'],
         env: {},
       }),
@@ -154,9 +67,9 @@ describe('resolveDesktopLocale', () => {
   });
 
   test('an OS language whose layout is unfinished is not guessed into', () => {
+    const preference = 'system';
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['ar-EG'],
         env: {},
       }),
@@ -164,19 +77,17 @@ describe('resolveDesktopLocale', () => {
   });
 
   test('but asking for that language by name still reaches it', () => {
-    writeUserConfig('appearance:\n  language: ar\n');
+    const preference = 'ar' as const;
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['en-US'],
         env: {},
       }),
     ).toBe('ar');
     expect(
-      resolveDesktopLocale({
-        homedir: home,
+      resolveDesktopLocaleForPushed(preference, {
         preferredSystemLanguages: () => ['en-US'],
-        env: { OK_LANG: 'ur' },
+        env: { OPENKNOWLEDGE_LANG: 'ur' },
       }),
     ).toBe('ur');
   });
@@ -229,20 +140,17 @@ describe('resolveDesktopLocaleFrom', () => {
 });
 
 describe('resolveDesktopLocaleForPushed', () => {
-  test('answers with the pushed preference while disk still holds the previous one', () => {
-    writeUserConfig('appearance:\n  language: zh-Hans\n');
-    const deps = { preferredSystemLanguages: () => ['en-US'], env: {} as NodeJS.ProcessEnv };
+  test('answers with the main process’s held preference', () => {
+    const deps = { preferredSystemLanguages: () => ['en-US'], env: {} };
 
-    expect(resolveDesktopLocale({ homedir: home, ...deps })).toBe('zh-Hans');
     expect(resolveDesktopLocaleForPushed('es', deps)).toBe('es');
   });
 
   test('keeps the system sentinel following the OS rather than freezing a tag', () => {
-    writeUserConfig('appearance:\n  language: es\n');
     expect(
       resolveDesktopLocaleForPushed('system', {
         preferredSystemLanguages: () => ['zh-TW'],
-        env: {} as NodeJS.ProcessEnv,
+        env: {},
       }),
     ).toBe('zh-Hant');
   });
@@ -251,7 +159,7 @@ describe('resolveDesktopLocaleForPushed', () => {
     expect(
       resolveDesktopLocaleForPushed('es', {
         preferredSystemLanguages: () => ['en-US'],
-        env: { OK_LANG: 'fr' } as NodeJS.ProcessEnv,
+        env: { OPENKNOWLEDGE_LANG: 'fr' },
       }),
     ).toBe('fr');
   });
@@ -261,13 +169,13 @@ describe('describeDesktopLanguage', () => {
   const OS_LIST = ['en-US'];
   const deps = {
     preferredSystemLanguages: () => OS_LIST,
-    env: {} as NodeJS.ProcessEnv,
+    env: {},
   };
 
-  test('reports the stored choice unresolved, beside what it resolved to', () => {
-    writeUserConfig('appearance:\n  language: zh-Hant\n');
+  test('reports the held choice unresolved, beside what it resolved to', () => {
+    const preference = 'zh-Hant' as const;
 
-    expect(describeDesktopLanguage({ homedir: home, pushedPreference: null, ...deps })).toEqual({
+    expect(describeDesktopLanguage({ preference, ...deps })).toEqual({
       preference: 'zh-Hant',
       locale: 'zh-Hant',
       source: 'explicit',
@@ -277,10 +185,9 @@ describe('describeDesktopLanguage', () => {
 
   test('a system preference carries the resolved locale and the list it matched', () => {
     const language = describeDesktopLanguage({
-      homedir: home,
-      pushedPreference: null,
+      preference: 'system',
       preferredSystemLanguages: () => ['es-ES', 'en-US'],
-      env: {} as NodeJS.ProcessEnv,
+      env: {},
     });
 
     expect(language.preference).toBe('system');
@@ -289,12 +196,9 @@ describe('describeDesktopLanguage', () => {
     expect(language.systemLanguages).toEqual(['es-ES', 'en-US']);
   });
 
-  test('prefers the pushed preference over the value still on disk', () => {
-    writeUserConfig('appearance:\n  language: zh-Hans\n');
-
+  test('reports the main process’s current preference', () => {
     const language = describeDesktopLanguage({
-      homedir: home,
-      pushedPreference: 'fr',
+      preference: 'fr',
       ...deps,
     });
 
@@ -303,28 +207,16 @@ describe('describeDesktopLanguage', () => {
   });
 
   test('an override is named as the tier that decided, keeping the stored choice visible', () => {
-    writeUserConfig('appearance:\n  language: es\n');
+    const preference = 'es' as const;
 
     const language = describeDesktopLanguage({
-      homedir: home,
-      pushedPreference: null,
+      preference,
       preferredSystemLanguages: () => OS_LIST,
-      env: { OK_LANG: 'fr' } as NodeJS.ProcessEnv,
+      env: { OPENKNOWLEDGE_LANG: 'fr' },
     });
 
     expect(language.locale).toBe('fr');
     expect(language.source).toBe('override');
     expect(language.preference).toBe('es');
-  });
-
-  test('a corrupt user config degrades to system rather than throwing', () => {
-    writeUserConfig('appearance: [not\n  valid: yaml\n');
-
-    expect(() =>
-      describeDesktopLanguage({ homedir: home, pushedPreference: null, ...deps }),
-    ).not.toThrow();
-    expect(
-      describeDesktopLanguage({ homedir: home, pushedPreference: null, ...deps }).preference,
-    ).toBe('system');
   });
 });

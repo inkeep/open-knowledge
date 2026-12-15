@@ -18,11 +18,11 @@ export interface DockRevealSteps {
   triggerReveal: () => Promise<void>;
 }
 
-export function dockRevealProbe(args: readonly ['arm', string]): DockRevealSample;
-export function dockRevealProbe(args: readonly ['poll', string]): DockRevealSample | false;
-export function dockRevealProbe([mode, panelId]: readonly ['arm' | 'poll', string]):
-  | DockRevealSample
-  | false {
+interface DockRevealWindow extends Window {
+  dockRevealWatch?: Promise<number | null>;
+}
+
+export function dockRevealProbe([panelId, ceilingMs]: readonly [string, number]): DockRevealSample {
   const isRevealed = (element: Element | null): boolean => {
     if (element === null) return false;
     if (!element.checkVisibility()) return false;
@@ -31,8 +31,39 @@ export function dockRevealProbe([mode, panelId]: readonly ['arm' | 'poll', strin
     return box.width > 0 && box.height > 0;
   };
   const revealed = isRevealed(document.getElementById(panelId));
-  if (mode === 'poll' && !revealed) return false;
-  return { at: performance.now(), revealed };
+  const at = performance.now();
+  if (revealed) return { at, revealed };
+
+  const deadline = at + ceilingMs;
+  const { promise, resolve, reject } = Promise.withResolvers<number | null>();
+  const stop = () => {
+    clearTimeout(timeout);
+    cancelAnimationFrame(frame);
+  };
+  const timeout = setTimeout(() => {
+    stop();
+    resolve(null);
+  }, ceilingMs);
+  const sampleFrame = () => {
+    try {
+      const visible = isRevealed(document.getElementById(panelId));
+      const stamp = performance.now();
+      if (stamp >= deadline || visible) {
+        stop();
+        resolve(stamp < deadline ? stamp : null);
+        return;
+      }
+      frame = requestAnimationFrame(sampleFrame);
+    } catch (error) {
+      stop();
+      reject(error);
+    }
+  };
+  let frame = requestAnimationFrame(sampleFrame);
+  const renderer: DockRevealWindow = window;
+  void promise.catch(() => {});
+  renderer.dockRevealWatch = promise;
+  return { at, revealed };
 }
 
 export function readDockRevealElapsed(armedAt: number, stampedAt: number): DockRevealReading {
@@ -87,43 +118,37 @@ export async function measureDockRevealMs({
   return reading.elapsedMs;
 }
 
-export async function armDockRevealProbe(page: Page, panelId: string): Promise<DockRevealSample> {
-  const sample = await page.evaluate(dockRevealProbe, ['arm', panelId] as const);
-  if (sample === false) {
-    throw new Error(
-      `dock reveal probe returned no arm sample for #${panelId}; arm mode always returns one, so the renderer ran a different probe than this module ships`,
-    );
+export async function armDockRevealProbe(
+  page: Pick<Page, 'evaluate'>,
+  panelId: string,
+  ceilingMs: number,
+): Promise<DockRevealSample> {
+  if (!Number.isFinite(ceilingMs) || ceilingMs <= 0) {
+    throw new Error(`armDockRevealProbe needs a finite positive ceiling; received ${ceilingMs}`);
   }
-  return sample;
+  return page.evaluate(dockRevealProbe, [panelId, ceilingMs] as const);
+}
+
+export function takeDockRevealWatch(): Promise<number | null> | undefined {
+  const renderer: DockRevealWindow = window;
+  const watch = renderer.dockRevealWatch;
+  delete renderer.dockRevealWatch;
+  return watch;
 }
 
 export async function watchForDockReveal(
-  page: Page,
+  readFromEditorWindow: (script: string) => Promise<unknown>,
   panelId: string,
   ceilingMs: number,
 ): Promise<number> {
-  if (!(ceilingMs > 0)) {
+  const stamp = await readFromEditorWindow(`(${takeDockRevealWatch.toString()})()`);
+  if (stamp === null) {
     throw new Error(
-      `watchForDockReveal needs a positive ceiling; received ${ceilingMs}. ` +
-        `waitForFunction({ timeout: 0 }) waits without a deadline and fails as an unattributable test timeout.`,
+      `terminal dock reveal watch on #${panelId} ended without a stamp inside its ${ceilingMs} ms ceiling`,
     );
   }
-  const handle = await page
-    .waitForFunction(dockRevealProbe, ['poll', panelId] as const, {
-      polling: 'raf',
-      timeout: ceilingMs,
-    })
-    .catch((cause: unknown): never => {
-      throw new Error(
-        `terminal dock reveal watch on #${panelId} ended without a stamp inside its ${ceilingMs} ms ceiling`,
-        { cause },
-      );
-    });
-  const sample = await handle.jsonValue();
-  if (sample === false) {
-    throw new Error(
-      `dock reveal poll resolved on a falsy sample for #${panelId}; waitForFunction resolves only on a truthy result, so the renderer ran a different probe than this module ships`,
-    );
+  if (typeof stamp !== 'number') {
+    throw new Error(`terminal dock reveal watch on #${panelId} has no readable renderer record`);
   }
-  return sample.at;
+  return stamp;
 }

@@ -2,26 +2,31 @@ import {
   type AgentId,
   agentIdForHandoffTarget,
   KNOWN_HANDOFF_TARGETS,
-} from '@inkeep/open-knowledge-core/agent-registry';
-import type { HandoffOutcome, HandoffTarget } from '@inkeep/open-knowledge-core/handoff';
+} from '@inkeep/openknowledge-core/agent-registry';
+import type { HandoffOutcome, HandoffTarget } from '@inkeep/openknowledge-core/handoff';
 import { useLingui } from '@lingui/react/macro';
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
 import {
   type AgentConnection,
   type ApplyConnections,
-  ConfigureConnectionDialog,
   connectionsFromSnapshot,
-  hasPairedConnectionRows,
   intentsForParts,
 } from '@/components/settings/AgentConnectionDialogs';
-import { deriveRowConnectionStatus } from '@/components/settings/agent-connection-status';
+import {
+  cliRouteReachable,
+  deriveRowConnectionStatus,
+} from '@/components/settings/agent-connection-status';
+import { connectionsAccessOf } from '@/components/settings/agent-connections-read-state';
 import {
   type ApplyAgentConnectionsResult,
   applyAgentConnectionIntents,
 } from '@/lib/agent-connections';
-import { loadBoolPref, saveBoolPref } from '@/lib/bool-pref';
+import { deepActiveElement } from '@/lib/focus-return';
 import { recordHandoff } from '@/lib/handoff/telemetry';
-import { scopedStorageKey } from '@/lib/storage-scope';
+import { dontAskAgainOnThisComputerLabel } from '@/lib/platform-labels';
+import { toast } from '@/lib/toast';
+import { useSetting } from '@/settings/root/use-setting';
+import { ConnectToolDialog } from '@/settings/sections/ConnectToolDialog';
 import type { HandoffDispatchOptions } from './useHandoffDispatch';
 
 type RawHandoffDispatch = () => Promise<HandoffOutcome>;
@@ -29,7 +34,6 @@ type RawHandoffDispatch = () => Promise<HandoffOutcome>;
 interface PendingHandoff {
   readonly id: number;
   readonly target: HandoffTarget;
-  readonly projectDir: string;
   readonly rawDispatch: RawHandoffDispatch;
   readonly returnFocus: HTMLElement | null;
   readonly restoreFocus: (() => void) | undefined;
@@ -54,6 +58,7 @@ type GateState =
       readonly kind: 'setup';
       readonly pending: PendingHandoff;
       readonly connection: AgentConnection;
+      readonly cliReachable: boolean;
     };
 
 interface ExternalHandoffGateDispatchOptions extends HandoffDispatchOptions {
@@ -69,13 +74,16 @@ interface ExternalHandoffGateValue {
 }
 
 const ExternalHandoffGateContext = createContext<ExternalHandoffGateValue | null>(null);
-const DISMISSED_SETUP_KEY = 'ok-external-handoff-setup-dismissed-v1';
 const CHECK_STATUS_DELAY_MS = 250;
 const CHECK_DEADLINE_MS = 10_000;
 
 type ExternalReadiness =
   | { readonly kind: 'ready' }
-  | { readonly kind: 'setup'; readonly connection: AgentConnection }
+  | {
+      readonly kind: 'setup';
+      readonly connection: AgentConnection;
+      readonly cliReachable: boolean;
+    }
   | {
       readonly kind: 'unknown';
       readonly cause:
@@ -148,53 +156,27 @@ function externalReadiness(
   agentId: AgentId,
   result: ApplyAgentConnectionsResult,
 ): ExternalReadiness {
-  if (result.unavailable === true)
+  if (connectionsAccessOf(result) !== 'manage')
     return { kind: 'unknown', cause: 'unavailable', detail: result.error };
   if (!result.ok) return { kind: 'unknown', cause: 'read-failed', detail: result.error };
-  if (result.snapshot === null) return { kind: 'unknown', cause: 'missing-snapshot' };
+  const { snapshot } = result;
+  if (snapshot === null) return { kind: 'unknown', cause: 'missing-snapshot' };
   const status = deriveRowConnectionStatus({
     agentId,
     mode: 'external',
-    snapshot: result.snapshot,
+    snapshot,
     detected: true,
   });
   if (status === 'connected') return { kind: 'ready' };
   if (status !== 'not-connected')
     return { kind: 'unknown', cause: 'unknown-status', detail: status };
 
-  const connection = connectionsFromSnapshot(result.snapshot, {
+  const connection = connectionsFromSnapshot(snapshot, {
     forceDetected: [agentId],
   }).find((entry) => entry.id === agentId);
   return connection === undefined
     ? { kind: 'unknown', cause: 'missing-row' }
-    : { kind: 'setup', connection };
-}
-
-function activeHTMLElement(): HTMLElement | null {
-  if (typeof document === 'undefined') return null;
-  let active = document.activeElement;
-  while (active instanceof HTMLElement) {
-    const nested = active.shadowRoot?.activeElement;
-    if (!(nested instanceof HTMLElement)) break;
-    active = nested;
-  }
-  return active instanceof HTMLElement ? active : null;
-}
-
-function setupPreferenceKey(target: HandoffTarget, projectDir: string): string {
-  return `${scopedStorageKey(DISMISSED_SETUP_KEY, projectDir)}:${target}`;
-}
-
-export function setupPromptDismissed(target: HandoffTarget, projectDir: string): boolean {
-  return loadBoolPref(setupPreferenceKey(target, projectDir));
-}
-
-export function setSetupPromptDismissed(
-  target: HandoffTarget,
-  projectDir: string,
-  dismissed: boolean,
-): void {
-  saveBoolPref(setupPreferenceKey(target, projectDir), dismissed);
+    : { kind: 'setup', connection, cliReachable: cliRouteReachable(agentId, snapshot) };
 }
 
 export function ExternalHandoffGateProvider({
@@ -205,6 +187,12 @@ export function ExternalHandoffGateProvider({
   applyConnections?: ApplyConnections;
 }) {
   const { t } = useLingui();
+  const skipSetupPrompt = useSetting('agents.skipSetupPrompt', {
+    setting: t`Setup prompts`,
+    completionNotice: 'feature',
+  });
+  const notSaved = () =>
+    toast.show({ title: t`Your change was not saved. Try again in a moment.`, tone: 'error' });
   const [state, setState] = useState<GateState>({ kind: 'idle' });
   const [rememberSkip, setRememberSkip] = useState(false);
   const activeRef = useRef<PendingHandoff | null>(null);
@@ -244,7 +232,7 @@ export function ExternalHandoffGateProvider({
   }
 
   function refreshReturnFocus(pending: PendingHandoff): PendingHandoff {
-    const activeElement = activeHTMLElement();
+    const activeElement = deepActiveElement();
     if (activeElement === null || activeElement === document.body || !activeElement.isConnected) {
       return pending;
     }
@@ -292,6 +280,7 @@ export function ExternalHandoffGateProvider({
       kind: 'setup',
       pending: refreshReturnFocus(pending),
       connection: readiness.connection,
+      cliReachable: readiness.cliReachable,
     });
   }
 
@@ -311,11 +300,10 @@ export function ExternalHandoffGateProvider({
       return Promise.resolve({ ok: false, reason: 'not-installed' });
     }
     return new Promise<HandoffOutcome>((resolve, reject) => {
-      const activeElement = activeHTMLElement();
+      const activeElement = deepActiveElement();
       const pending: PendingHandoff = {
         id,
         target,
-        projectDir: options.projectDir,
         rawDispatch,
         returnFocus: activeElement?.tagName === 'BODY' ? null : activeElement,
         restoreFocus: options.restoreFocus,
@@ -328,7 +316,7 @@ export function ExternalHandoffGateProvider({
         },
       };
       activeRef.current = pending;
-      if (setupPromptDismissed(target, options.projectDir)) {
+      if (skipSetupPrompt.value.includes(target)) {
         runReady(pending);
         return;
       }
@@ -356,6 +344,7 @@ export function ExternalHandoffGateProvider({
 
   const setupState = state.kind === 'setup' ? state : null;
   const handoffLabel = setupState?.connection.label ?? '';
+  const platform = globalThis.window?.okDesktop?.platform;
   const checkingLabel =
     state.kind === 'checking'
       ? (KNOWN_HANDOFF_TARGETS.find((target) => target.id === state.target)?.displayName ??
@@ -369,50 +358,52 @@ export function ExternalHandoffGateProvider({
         <div
           role="status"
           aria-live="polite"
+          data-read-state="checking"
           className="pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full border border-border bg-background px-4 py-2 text-sm text-foreground shadow-md"
         >
           {t`Checking connection to ${checkingLabel}…`}
         </div>
       ) : null}
       {setupState !== null ? (
-        <ConfigureConnectionDialog
+        <ConnectToolDialog
           key={setupState.pending.id}
           connection={setupState.connection}
-          paired={hasPairedConnectionRows(setupState.connection.id)}
           open
           onOpenChange={(open) => {
             if (!open) cancel(setupState.pending);
           }}
-          onCloseAutoFocus={(event) => {
+          finalFocus={() => {
             const returnFocus = setupState.pending.returnFocus;
-            if (returnFocus?.isConnected === true) {
-              event.preventDefault();
-              returnFocus.focus();
-            } else if (setupState.pending.restoreFocus !== undefined) {
-              event.preventDefault();
-              setupState.pending.restoreFocus();
-            }
+            if (returnFocus?.isConnected === true) return returnFocus;
+            if (setupState.pending.restoreFocus === undefined) return true;
+            setupState.pending.restoreFocus();
+            return false;
           }}
-          validateSave={(parts) =>
-            parts.projectMcp || parts.globalMcp
-              ? null
-              : t`To save this setup, turn on Project MCP server or Global MCP server.`
-          }
+          validateSave={(parts) => {
+            if (parts.projectMcp || parts.globalMcp) return null;
+            if (!setupState.cliReachable) return t`To save this setup, turn on Global MCP server.`;
+            if (parts.discoverySkill) return null;
+            return t`To save this setup, turn on Skill or Global MCP server.`;
+          }}
           alternateAction={{
             label: t`Open ${handoffLabel}`,
             onClick: () => {
               if (rememberSkip) {
-                setSetupPromptDismissed(
-                  setupState.pending.target,
-                  setupState.pending.projectDir,
-                  true,
+                const saving = skipSetupPrompt.set(
+                  [...skipSetupPrompt.value, setupState.pending.target],
+                  {
+                    onFailed: (error) => {
+                      if (error.failure.kind !== 'superseded') notSaved();
+                    },
+                  },
                 );
+                if (!saving) notSaved();
               }
               runReady(setupState.pending);
             },
             preference: {
               checked: rememberSkip,
-              label: t`Don't ask again when opening this app without setup in this project`,
+              label: dontAskAgainOnThisComputerLabel(platform, handoffLabel),
               onCheckedChange: setRememberSkip,
             },
           }}

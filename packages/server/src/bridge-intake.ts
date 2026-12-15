@@ -1,19 +1,23 @@
 /**
- * The three sibling write-side primitives for the Y.Text-is-truth contract (precedent #38):
+ * The three sibling write-side primitives for the Y.Text-is-truth contract (precedent #ytext-is-truth):
  * `composeAndWriteRawBody`, `replaceRawBody` and `deriveFragmentFromYtext`, each owning one
  * paired-write semantics. No primitive calls `doc.transact()`; the caller wraps.
  */
-import {
-  applyFastDiff,
-  composeWithDerivedBody,
-  stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+import { applyFastDiff } from '@inkeep/openknowledge-core/bridge/apply-diff';
+import { parsedBodyOf } from '@inkeep/openknowledge-core/bridge/doc-boundary-space';
+import { parseWithFallback } from '@inkeep/openknowledge-core/markdown';
 import type { JSONContent } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
+import { deriveAppendedTail, rememberDerivedSource } from './bridge-appended-tail.ts';
+import { withPreservedFragmentOnlyState } from './bridge-fragment-only-state.ts';
 import type { DeriveLossDetectOptions } from './bridge-loss-detector.ts';
 import { mdManager, schema } from './md-manager.ts';
-import { withSpanSync } from './telemetry.ts';
+import { getLogger } from './runtime-logger.ts';
+import { type AgentWriteContext, isStagingRequest } from './storage/providers.ts';
+import { setActiveSpanAttributes, withSpanSync } from './telemetry-api.ts';
+
+const log = getLogger('bridge-derive-loss');
 
 interface EmbedResolverContext {
   resolveEmbed: (basename: string, sourcePath: string) => string | null;
@@ -33,15 +37,29 @@ function parseBodyWithPrecompute(
   rawContent: string,
   embedResolver: EmbedResolverArg,
   precomputed: PrecomputedParse | undefined,
-): JSONContent {
-  const { body } = stripFrontmatter(rawContent);
+): { parsedJson: JSONContent; strict: boolean | undefined } {
   if (precomputed !== undefined && precomputed.rawContent === rawContent) {
-    return precomputed.parsedJson;
+    return { parsedJson: precomputed.parsedJson, strict: undefined };
   }
+  const body = parsedBodyOf(rawContent);
   return withSpanSync(
     'md.parseWithFallback',
     { attributes: { 'body.bytes': body.length, 'doc.name': document.guid } },
-    () => mdManager.parseWithFallback(body, buildParseOpts(embedResolver)),
+    () => {
+      const parseOpts = buildParseOpts(embedResolver);
+      let strict = true;
+      const parsedJson = parseWithFallback(body, {
+        parse: (markdown) => {
+          try {
+            return mdManager.parse(markdown, parseOpts);
+          } catch (error) {
+            strict = false;
+            throw error;
+          }
+        },
+      });
+      return { parsedJson, strict };
+    },
   );
 }
 
@@ -70,26 +88,63 @@ function reportPairedDeriveLoss(
   pendingBody: string,
   parsedJson: JSONContent,
   xmlFragment: Y.XmlFragment,
-  restoreFrontmatter: string,
   parseOpts: ReturnType<typeof buildParseOpts>,
 ): void {
   const rebuiltBody = serializeFragmentBody(xmlFragment);
   const ytextDerivedBody = mdManager.serialize(parsedJson);
-  const { body: baselineRawBody } = stripFrontmatter(detect.baselineFullMd);
-  const baselineBody = mdManager.serialize(mdManager.parseWithFallback(baselineRawBody, parseOpts));
+  const baselineBody = mdManager.serialize(
+    mdManager.parseWithFallback(parsedBodyOf(detect.baselineFullMd), parseOpts),
+  );
   detect.report({
     pendingBody,
     baselineBody,
     ytextDerivedBody,
     rebuiltBody,
-    restorePayload: composeWithDerivedBody(restoreFrontmatter, pendingBody).md,
   });
+}
+
+export function observeAppliedDeriveLoss<T>(
+  docName: string,
+  document: Y.Doc,
+  report: DeriveLossDetectOptions['report'],
+  embedResolver: EmbedResolverArg,
+  apply: () => T,
+): T {
+  const xmlFragment = document.getXmlFragment('default');
+  const baselineFullMd = document.getText('source').toString();
+  let pendingBody: string;
+  try {
+    pendingBody = serializeFragmentBody(xmlFragment);
+  } catch (error) {
+    log.warn(
+      { 'doc.name': docName, err: error },
+      'Derive-loss detection could not read the open document before a committed publish, so the publish goes ahead unchecked',
+    );
+    return apply();
+  }
+  const result = apply();
+  try {
+    const parseOpts = buildParseOpts(embedResolver);
+    reportPairedDeriveLoss(
+      { report, baselineFullMd },
+      pendingBody,
+      mdManager.parseWithFallback(parsedBodyOf(document.getText('source').toString()), parseOpts),
+      xmlFragment,
+      parseOpts,
+    );
+  } catch (error) {
+    log.warn(
+      { 'doc.name': docName, err: error },
+      'Derive-loss detection failed after a committed publish was applied, so the publish stands unchecked',
+    );
+  }
+  return result;
 }
 
 /**
  * Applies raw composed bytes to Y.Text via an incremental line-aligned diff and derives
  * XmlFragment via parse. Must run inside an outer `doc.transact(..., origin)` block for atomicity
- * and the per-session frozen origin identity (precedent #24).
+ * and the per-session frozen origin identity (precedent #per-session-actor-identity).
  */
 export type ComposeWriteSurface =
   | 'agent'
@@ -105,6 +160,8 @@ export function composeAndWriteRawBody(
   embedResolver?: EmbedResolverArg,
   precomputed?: PrecomputedParse,
   detect?: DeriveLossDetectOptions,
+  liveDocument?: Y.Doc,
+  write?: AgentWriteContext,
 ): void {
   withSpanSync(
     'bridge.composeAndWriteRawBody',
@@ -119,31 +176,58 @@ export function composeAndWriteRawBody(
       const xmlFragment = document.getXmlFragment('default');
       const ytext = document.getText('source');
       const currentYText = ytext.toString();
+      const remembering =
+        precomputed === undefined && detect === undefined ? liveDocument : undefined;
 
-      const parsedJson = parseBodyWithPrecompute(document, rawContent, embedResolver, precomputed);
+      if (
+        remembering !== undefined &&
+        deriveAppendedTail(
+          document,
+          remembering,
+          currentYText,
+          rawContent,
+          buildParseOpts(embedResolver),
+          write && ((stateGrowth) => write.admit(rawContent, stateGrowth)),
+        )
+      ) {
+        setActiveSpanAttributes({ 'bridge.derive': 'appended-tail' });
+        return;
+      }
+      write?.admit(rawContent, 'unbounded');
+
+      const { parsedJson, strict } = parseBodyWithPrecompute(
+        document,
+        rawContent,
+        embedResolver,
+        precomputed,
+      );
       const pmNode = schema.nodeFromJSON(parsedJson);
 
       const pendingBody = detect ? serializeFragmentBody(xmlFragment) : undefined;
+
+      const derivedNode = withPreservedFragmentOnlyState(xmlFragment, schema, pmNode);
 
       if (currentYText !== rawContent) {
         applyFastDiff(ytext, currentYText, rawContent);
       }
 
       const meta = { mapping: new Map(), isOMark: new Map() };
-      updateYFragment(document, xmlFragment, pmNode, meta);
+      updateYFragment(document, xmlFragment, derivedNode, meta);
+      if (remembering !== undefined && strict !== undefined) {
+        rememberDerivedSource(remembering, rawContent, strict);
+      }
 
       if (detect && pendingBody !== undefined) {
-        const { frontmatter: restoreFrontmatter } = stripFrontmatter(detect.baselineFullMd);
         reportPairedDeriveLoss(
           detect,
           pendingBody,
           parsedJson,
           xmlFragment,
-          restoreFrontmatter,
           buildParseOpts(embedResolver),
         );
       }
     },
+    isStagingRequest,
   );
 }
 
@@ -166,10 +250,17 @@ export function replaceRawBody(
       const xmlFragment = document.getXmlFragment('default');
       const ytext = document.getText('source');
 
-      const parsedJson = parseBodyWithPrecompute(document, rawContent, embedResolver, precomputed);
+      const { parsedJson } = parseBodyWithPrecompute(
+        document,
+        rawContent,
+        embedResolver,
+        precomputed,
+      );
       const pmNode = schema.nodeFromJSON(parsedJson);
 
       const pendingBody = detect ? serializeFragmentBody(xmlFragment) : undefined;
+
+      const derivedNode = withPreservedFragmentOnlyState(xmlFragment, schema, pmNode);
 
       const currentText = ytext.toString();
       if (currentText !== rawContent) {
@@ -178,16 +269,14 @@ export function replaceRawBody(
       }
 
       const meta = { mapping: new Map(), isOMark: new Map() };
-      updateYFragment(document, xmlFragment, pmNode, meta);
+      updateYFragment(document, xmlFragment, derivedNode, meta);
 
       if (detect && pendingBody !== undefined) {
-        const { frontmatter: restoreFrontmatter } = stripFrontmatter(detect.baselineFullMd);
         reportPairedDeriveLoss(
           detect,
           pendingBody,
           parsedJson,
           xmlFragment,
-          restoreFrontmatter,
           buildParseOpts(embedResolver),
         );
       }
@@ -197,7 +286,7 @@ export function replaceRawBody(
 
 /**
  * Pre-state contract: `Y.UndoManager.undo()` has already mutated ytext to the post-undo bytes
- * (those bytes ARE the user's intended post-undo source form per Y.Text-is-truth, precedent #38).
+ * (those bytes ARE the user's intended post-undo source form per Y.Text-is-truth, precedent #ytext-is-truth).
  */
 export function deriveFragmentFromYtext(
   document: Y.Doc,
@@ -208,33 +297,18 @@ export function deriveFragmentFromYtext(
   const ytext = document.getText('source');
 
   const fullMd = ytext.toString();
-  const { frontmatter, body } = stripFrontmatter(fullMd);
   const parseOpts = buildParseOpts(embedResolver);
-  const parsedJson = mdManager.parseWithFallback(body, parseOpts);
+  const parsedJson = mdManager.parseWithFallback(parsedBodyOf(fullMd), parseOpts);
   const pmNode = schema.nodeFromJSON(parsedJson);
 
-  const pendingBody = detect
-    ? mdManager.serialize(yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON())
-    : undefined;
+  const pendingBody = detect ? serializeFragmentBody(xmlFragment) : undefined;
+
+  const derivedNode = withPreservedFragmentOnlyState(xmlFragment, schema, pmNode);
 
   const meta = { mapping: new Map(), isOMark: new Map() };
-  updateYFragment(document, xmlFragment, pmNode, meta);
+  updateYFragment(document, xmlFragment, derivedNode, meta);
 
   if (detect && pendingBody !== undefined) {
-    const rebuiltBody = mdManager.serialize(
-      yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON(),
-    );
-    const ytextDerivedBody = mdManager.serialize(parsedJson as JSONContent);
-    const { body: baselineRawBody } = stripFrontmatter(detect.baselineFullMd);
-    const baselineBody = mdManager.serialize(
-      mdManager.parseWithFallback(baselineRawBody, parseOpts),
-    );
-    detect.report({
-      pendingBody,
-      baselineBody,
-      ytextDerivedBody,
-      rebuiltBody,
-      restorePayload: composeWithDerivedBody(frontmatter, pendingBody).md,
-    });
+    reportPairedDeriveLoss(detect, pendingBody, parsedJson, xmlFragment, parseOpts);
   }
 }

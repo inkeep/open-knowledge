@@ -1,6 +1,9 @@
-import { classifyMarkdownHref } from '@inkeep/open-knowledge-core';
+import { classifyMarkdownHref } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import { resolveLinkMarkAssetActivation } from './internal-link';
+import {
+  resolveLinkMarkAssetActivation,
+  resolveStoredAssetActivation,
+} from '../markdown-link-destination';
 
 const DOC = 'notes/readme';
 
@@ -20,7 +23,7 @@ describe('resolveLinkMarkAssetActivation', () => {
       url: '/media/100%20done.png',
       ext: 'png',
       literal: true,
-      projectRelPath: 'media/100%20done.png',
+      brainRelPath: 'media/100%20done.png',
     });
   });
 
@@ -28,7 +31,7 @@ describe('resolveLinkMarkAssetActivation', () => {
     const activation = activate('/media/100%20done.png', 'wikiembed');
     expect(activation.kind).toBe('asset');
     if (activation.kind !== 'asset') return;
-    expect(activation.projectRelPath).not.toBe('media/100 done.png');
+    expect(activation.brainRelPath).not.toBe('media/100 done.png');
     expect(activation.literal).toBe(true);
   });
 
@@ -38,7 +41,7 @@ describe('resolveLinkMarkAssetActivation', () => {
       url: './media/100%20done.png',
       ext: 'png',
       literal: false,
-      projectRelPath: 'notes/media/100 done.png',
+      brainRelPath: 'notes/media/100 done.png',
     });
   });
 
@@ -46,8 +49,8 @@ describe('resolveLinkMarkAssetActivation', () => {
     const activation = activate('100%20done.png', 'wikiembed');
     expect(activation.kind).toBe('asset');
     if (activation.kind !== 'asset') return;
-    expect(activation.projectRelPath).toBe('notes/100%20done.png');
-    expect(activation.projectRelPath).not.toBe('notes/100 done.png');
+    expect(activation.brainRelPath).toBe('notes/100%20done.png');
+    expect(activation.brainRelPath).not.toBe('notes/100 done.png');
   });
 
   test('a doc link is not an asset activation', () => {
@@ -57,5 +60,26 @@ describe('resolveLinkMarkAssetActivation', () => {
 
   test('a path-escaping asset href is refused rather than dispatched', () => {
     expect(activate('../../../etc/passwd.png', undefined)).toEqual({ kind: 'refused' });
+  });
+});
+
+describe('a link to a stored file whose name ends in a space', () => {
+  test('activates the stored file under its exact name', () => {
+    const activation = activate('drop-shot.png ', undefined);
+    expect(activation).toEqual({
+      kind: 'asset',
+      url: 'drop-shot.png ',
+      ext: 'png',
+      literal: false,
+      brainRelPath: 'notes/drop-shot.png ',
+    });
+    if (activation.kind !== 'asset') return;
+    const stored = resolveStoredAssetActivation(activation, DOC, {
+      pages: new Set(),
+      folderPaths: new Set(),
+      assetPaths: new Set(['notes/drop-shot.png ']),
+      pagesBySlug: new Map(),
+    });
+    expect(stored).toMatchObject({ brainRelPath: 'notes/drop-shot.png ', ext: 'png' });
   });
 });

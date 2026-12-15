@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { runningAsRoot } from '../../../test-support/capabilities.test-helper.ts';
+import { outsideTempDir } from '../../../test-support/temp-dir.test-helper.ts';
 import {
   COMMIT_SUBJECT_MAX_LEN,
   composeCommitSubject,
-  formatCheckpointBodyLine,
   formatCheckpointSubject,
   formatImportSubject,
   formatOkActor,
@@ -24,14 +24,11 @@ import {
   MalformedGitPointerError,
   OK_GENERATOR_WRITER_ID,
   type OkActorEntry,
-  parseCheckpoint,
   parseContributors,
   parseOkActor,
-  parseOkActors,
   parseWriterId,
-  readContributors,
+  resolveBrainIdentity,
   resolveGitDir,
-  resolveProjectIdentity,
   resolveShadowDir,
 } from './shadow-repo-layout.ts';
 
@@ -176,6 +173,18 @@ describe('parseContributors', () => {
     expect(result[0]?.id).toBe('agent-a');
     expect(result[0]?.summaries).toBeUndefined();
   });
+
+  test('tolerates sibling ok-checkpoint-v1 lines', () => {
+    const body = [
+      'checkpoint: some label',
+      '',
+      'ok-contributors: {"id":"human-a","name":"Alice","docs":["a.md"]}',
+      'ok-checkpoint-v1: {"kind":"bridge-merge-loss","docName":"x.md","size":10,"metadata":{"lostSubstrings":["x"]}}',
+      'ok-contributors: {"id":"human-b","name":"Bob","docs":["b.md"]}',
+    ].join('\n');
+
+    expect(parseContributors(body).map((c) => c.id)).toEqual(['human-a', 'human-b']);
+  });
 });
 
 describe('parseWriterId (D34 taxonomy)', () => {
@@ -184,6 +193,37 @@ describe('parseWriterId (D34 taxonomy)', () => {
     expect(p.classification).toBe('agent');
     expect(p.isAgent).toBe(true);
     expect(p.id).toBe('agent-claude-code-7x');
+  });
+
+  test('a bare control-plane id is a principal', () => {
+    expect(parseWriterId('usr_7km2xp9qa4ls')).toEqual({
+      id: 'usr_7km2xp9qa4ls',
+      classification: 'principal',
+      isAgent: false,
+    });
+  });
+
+  test('a retired cloud id is not classified as a current principal', () => {
+    for (const id of ['Mk8GCB6Cy0cyNENx5L2N9Zdg0kBd2iCZ', '3f2504e0-4f89-41d3-9a0c-0305e82c3301']) {
+      expect(parseWriterId(id)).toEqual({ id, classification: 'unknown', isAgent: null });
+    }
+  });
+
+  test('a machine-local id is a principal', () => {
+    expect(parseWriterId('local-3f2504e0-4f89-41d3-9a0c-0305e82c3301')).toEqual({
+      id: 'local-3f2504e0-4f89-41d3-9a0c-0305e82c3301',
+      classification: 'principal',
+      isAgent: false,
+    });
+  });
+
+  test('near misses of the new principal shapes stay unknown', () => {
+    expect(parseWriterId('7Km2xP9Qa4L').classification).toBe('unknown');
+    expect(parseWriterId('usr_7km2xp9qa4lsx').classification).toBe('unknown');
+    expect(parseWriterId('local-usr_7km2xp9qa4ls').classification).toBe('unknown');
+    expect(parseWriterId('local-3F2504E0-4F89-41D3-9A0C-0305E82C3301').classification).toBe(
+      'unknown',
+    );
   });
 
   test('principal-<id> → principal classification, isAgent false', () => {
@@ -289,40 +329,40 @@ describe('getWipRefPattern', () => {
 
 describe('resolveGitDir', () => {
   test('returns .git path when .git is a directory', () => {
-    const project = resolve(tmp, 'project');
-    mkdirSync(resolve(project, '.git'), { recursive: true });
-    expect(resolveGitDir(project)).toBe(resolve(project, '.git'));
+    const brain = resolve(tmp, 'project');
+    mkdirSync(resolve(brain, '.git'), { recursive: true });
+    expect(resolveGitDir(brain)).toBe(resolve(brain, '.git'));
   });
 
   test('resolves worktree pointer when .git is a file with valid gitdir:', () => {
-    const project = resolve(tmp, 'worktree');
+    const brain = resolve(tmp, 'worktree');
     const realGitDir = resolve(tmp, 'real-git');
-    mkdirSync(project, { recursive: true });
+    mkdirSync(brain, { recursive: true });
     mkdirSync(realGitDir, { recursive: true });
-    writeFileSync(resolve(project, '.git'), `gitdir: ${realGitDir}\n`);
-    expect(resolveGitDir(project)).toBe(realGitDir);
+    writeFileSync(resolve(brain, '.git'), `gitdir: ${realGitDir}\n`);
+    expect(resolveGitDir(brain)).toBe(realGitDir);
   });
 
   test('returns null when .git is absent', () => {
-    const project = resolve(tmp, 'no-git');
-    mkdirSync(project, { recursive: true });
-    expect(resolveGitDir(project)).toBeNull();
+    const brain = resolve(tmp, 'no-git');
+    mkdirSync(brain, { recursive: true });
+    expect(resolveGitDir(brain)).toBeNull();
   });
 
   test('returns null when .git is a file without gitdir: prefix', () => {
-    const project = resolve(tmp, 'malformed');
-    mkdirSync(project, { recursive: true });
-    writeFileSync(resolve(project, '.git'), 'not a gitdir pointer\n');
-    expect(resolveGitDir(project)).toBeNull();
+    const brain = resolve(tmp, 'malformed');
+    mkdirSync(brain, { recursive: true });
+    writeFileSync(resolve(brain, '.git'), 'not a gitdir pointer\n');
+    expect(resolveGitDir(brain)).toBeNull();
   });
 
   test('resolves a relative gitdir: pointer against the project root', () => {
-    const project = resolve(tmp, 'relative-wt');
+    const brain = resolve(tmp, 'relative-wt');
     const realGitDir = resolve(tmp, 'real-git-relative');
-    mkdirSync(project, { recursive: true });
+    mkdirSync(brain, { recursive: true });
     mkdirSync(realGitDir, { recursive: true });
-    writeFileSync(resolve(project, '.git'), 'gitdir: ../real-git-relative\n');
-    expect(resolveGitDir(project)).toBe(realGitDir);
+    writeFileSync(resolve(brain, '.git'), 'gitdir: ../real-git-relative\n');
+    expect(resolveGitDir(brain)).toBe(realGitDir);
   });
 
   test('subfolder of repo: resolves ancestor .git directory', () => {
@@ -336,34 +376,34 @@ describe('resolveGitDir', () => {
 
 describe('resolveShadowDir', () => {
   test('main worktree: returns <projectRoot>/.git/ok bit-identical to legacy', () => {
-    const project = resolve(tmp, 'project');
-    mkdirSync(resolve(project, '.git'), { recursive: true });
-    expect(resolveShadowDir(project)).toBe(resolve(project, '.git/ok'));
+    const brain = resolve(tmp, 'project');
+    mkdirSync(resolve(brain, '.git'), { recursive: true });
+    expect(resolveShadowDir(brain)).toBe(resolve(brain, '.git/ok'));
   });
 
   test('linked worktree: appends ok to the resolved gitdir', () => {
-    const project = resolve(tmp, 'wt');
+    const brain = resolve(tmp, 'wt');
     const adminDir = resolve(tmp, 'real-git/worktrees/wt');
-    mkdirSync(project, { recursive: true });
+    mkdirSync(brain, { recursive: true });
     mkdirSync(adminDir, { recursive: true });
-    writeFileSync(resolve(project, '.git'), `gitdir: ${adminDir}\n`);
-    expect(resolveShadowDir(project)).toBe(resolve(adminDir, 'ok'));
+    writeFileSync(resolve(brain, '.git'), `gitdir: ${adminDir}\n`);
+    expect(resolveShadowDir(brain)).toBe(resolve(adminDir, 'ok'));
   });
 
   test('throws MalformedGitPointerError when pointer references a missing admin dir', () => {
-    const project = resolve(tmp, 'stale');
-    mkdirSync(project, { recursive: true });
+    const brain = resolve(tmp, 'stale');
+    mkdirSync(brain, { recursive: true });
     const missingTarget = resolve(tmp, 'gone-admin');
-    writeFileSync(resolve(project, '.git'), `gitdir: ${missingTarget}\n`);
+    writeFileSync(resolve(brain, '.git'), `gitdir: ${missingTarget}\n`);
     let caught: unknown;
     try {
-      resolveShadowDir(project);
+      resolveShadowDir(brain);
     } catch (err) {
       caught = err;
     }
     expect(caught).toBeInstanceOf(MalformedGitPointerError);
     const e = caught as MalformedGitPointerError;
-    expect(e.gitPointerPath).toBe(resolve(project, '.git'));
+    expect(e.gitPointerPath).toBe(resolve(brain, '.git'));
     expect(e.resolvedTarget).toBe(missingTarget);
     expect(e.message).toContain(missingTarget);
     expect(e.message).toContain('git worktree prune');
@@ -389,27 +429,27 @@ describe('resolveShadowDir', () => {
   });
 
   test('throws MalformedGitPointerError when .git is a file without a valid gitdir: line', () => {
-    const project = resolve(tmp, 'garbage-pointer');
-    mkdirSync(project, { recursive: true });
-    writeFileSync(resolve(project, '.git'), 'not a gitdir pointer\n');
+    const brain = resolve(tmp, 'garbage-pointer');
+    mkdirSync(brain, { recursive: true });
+    writeFileSync(resolve(brain, '.git'), 'not a gitdir pointer\n');
     let caught: unknown;
     try {
-      resolveShadowDir(project);
+      resolveShadowDir(brain);
     } catch (err) {
       caught = err;
     }
     expect(caught).toBeInstanceOf(MalformedGitPointerError);
     const e = caught as MalformedGitPointerError;
-    expect(e.gitPointerPath).toBe(resolve(project, '.git'));
+    expect(e.gitPointerPath).toBe(resolve(brain, '.git'));
     expect(e.resolvedTarget).toBe('');
     expect(e.message).toContain('git worktree prune');
   });
 
   test('threads the underlying readFileSync error as `cause` when the .git pointer is unreadable', (ctx) => {
     ctx.skip(runningAsRoot, 'root bypasses the chmod refusal this test induces');
-    const project = resolve(tmp, 'unreadable');
-    mkdirSync(project, { recursive: true });
-    const gitPath = resolve(project, '.git');
+    const brain = resolve(tmp, 'unreadable');
+    mkdirSync(brain, { recursive: true });
+    const gitPath = resolve(brain, '.git');
     writeFileSync(gitPath, 'gitdir: /tmp/whatever\n');
     chmodSync(gitPath, 0o000);
     let stillReadable = false;
@@ -423,7 +463,7 @@ describe('resolveShadowDir', () => {
     }
     let caught: unknown;
     try {
-      resolveShadowDir(project);
+      resolveShadowDir(brain);
     } catch (err) {
       caught = err;
     } finally {
@@ -438,53 +478,53 @@ describe('resolveShadowDir', () => {
 
   test('throws GitDirAccessError (not MalformedGitPointerError) when statSync fails with non-ENOENT', (ctx) => {
     ctx.skip(runningAsRoot, 'root bypasses the chmod refusal this test induces');
-    const project = resolve(tmp, 'unstattable');
-    mkdirSync(project, { recursive: true });
-    writeFileSync(resolve(project, '.git'), 'gitdir: /tmp/whatever\n');
-    chmodSync(project, 0o000);
+    const brain = resolve(tmp, 'unstattable');
+    mkdirSync(brain, { recursive: true });
+    writeFileSync(resolve(brain, '.git'), 'gitdir: /tmp/whatever\n');
+    chmodSync(brain, 0o000);
     let stillStattable = false;
     try {
-      readFileSync(resolve(project, '.git'), 'utf-8');
+      readFileSync(resolve(brain, '.git'), 'utf-8');
       stillStattable = true;
     } catch {}
     if (stillStattable) {
-      chmodSync(project, 0o755);
+      chmodSync(brain, 0o755);
       return;
     }
     let caught: unknown;
     try {
-      resolveShadowDir(project);
+      resolveShadowDir(brain);
     } catch (err) {
       caught = err;
     } finally {
-      chmodSync(project, 0o755);
+      chmodSync(brain, 0o755);
     }
     expect(caught).toBeInstanceOf(GitDirAccessError);
     expect(caught).not.toBeInstanceOf(MalformedGitPointerError);
     const e = caught as GitDirAccessError & { cause?: unknown };
-    expect(e.gitPath).toBe(resolve(project, '.git'));
+    expect(e.gitPath).toBe(resolve(brain, '.git'));
     expect(e.cause).toBeDefined();
     const causeCode = (e.cause as NodeJS.ErrnoException | undefined)?.code;
     expect(['EACCES', 'EPERM']).toContain(causeCode);
     expect(e.message).toContain('Check filesystem permissions');
-    expect(e.message).not.toContain('git worktree prune');
+    expect(outsideTempDir(e.message)).not.toContain('git worktree prune');
     expect(e.message).toContain(`(${causeCode})`);
   });
 
   test('falls through to legacy <projectRoot>/.git/ok when .git is truly absent', () => {
-    const project = resolve(tmp, 'no-git');
-    mkdirSync(project, { recursive: true });
-    expect(resolveShadowDir(project)).toBe(resolve(project, '.git/ok'));
+    const brain = resolve(tmp, 'no-git');
+    mkdirSync(brain, { recursive: true });
+    expect(resolveShadowDir(brain)).toBe(resolve(brain, '.git/ok'));
   });
 
   test('does not throw on a healthy .git file pointing at an existing populated admin dir', () => {
-    const project = resolve(tmp, 'healthy-wt');
+    const brain = resolve(tmp, 'healthy-wt');
     const adminDir = resolve(tmp, 'real-git/worktrees/healthy-wt');
-    mkdirSync(project, { recursive: true });
+    mkdirSync(brain, { recursive: true });
     mkdirSync(adminDir, { recursive: true });
     writeFileSync(resolve(adminDir, 'HEAD'), 'ref: refs/heads/main\n');
-    writeFileSync(resolve(project, '.git'), `gitdir: ${adminDir}\n`);
-    expect(() => resolveShadowDir(project)).not.toThrow();
+    writeFileSync(resolve(brain, '.git'), `gitdir: ${adminDir}\n`);
+    expect(() => resolveShadowDir(brain)).not.toThrow();
   });
 
   test('subfolder of repo with directory .git at ancestor: shadow lives under ancestor with ok-<slug>', () => {
@@ -555,9 +595,9 @@ describe('resolveShadowDir', () => {
   });
 
   test('walk-up still legacy-fallthroughs when no ancestor .git is found within bound', () => {
-    const project = resolve(tmp, 'orphan/deep/nest');
-    mkdirSync(project, { recursive: true });
-    expect(resolveShadowDir(project)).toBe(resolve(project, '.git/ok'));
+    const brain = resolve(tmp, 'orphan/deep/nest');
+    mkdirSync(brain, { recursive: true });
+    expect(resolveShadowDir(brain)).toBe(resolve(brain, '.git/ok'));
   });
 });
 describe('resolveShadowDir sub-path keys are injective', () => {
@@ -602,12 +642,12 @@ describe('resolveShadowDir sub-path keys are injective', () => {
   });
 
   test('ASCII-safe sub-paths keep the exact key they had before', () => {
-    const repo = makeRepo('my-notes_v2.0', 'public/open-knowledge');
+    const repo = makeRepo('my-notes_v2.0', 'public/openknowledge');
     expect(resolveShadowDir(resolve(repo, 'my-notes_v2.0'))).toBe(
       resolve(repo, '.git/ok-my-notes_v2.0'),
     );
-    expect(resolveShadowDir(resolve(repo, 'public/open-knowledge'))).toBe(
-      resolve(repo, '.git/ok-public-open-knowledge'),
+    expect(resolveShadowDir(resolve(repo, 'public/openknowledge'))).toBe(
+      resolve(repo, '.git/ok-public-openknowledge'),
     );
   });
 
@@ -690,68 +730,68 @@ describe('getShadowRepoPath', () => {
   });
 
   test('always resolves to <projectRoot>/.git/ok/', () => {
-    const project = resolve(tmp, 'project');
-    mkdirSync(resolve(project, '.git/ok'), { recursive: true });
-    writeFileSync(resolve(project, '.git/ok/HEAD'), 'ref: refs/heads/main\n');
-    expect(getShadowRepoPath(project)).toBe(resolve(project, '.git/ok'));
+    const brain = resolve(tmp, 'project');
+    mkdirSync(resolve(brain, '.git/ok'), { recursive: true });
+    writeFileSync(resolve(brain, '.git/ok/HEAD'), 'ref: refs/heads/main\n');
+    expect(getShadowRepoPath(brain)).toBe(resolve(brain, '.git/ok'));
   });
 
   test('never returns legacy .git/openknowledge/ path (single-mode layout)', () => {
-    const project = resolve(tmp, 'project');
-    mkdirSync(resolve(project, '.git/openknowledge'), { recursive: true });
-    writeFileSync(resolve(project, '.git/openknowledge/HEAD'), 'ref: refs/heads/main\n');
-    expect(getShadowRepoPath(project)).toBe(null);
+    const brain = resolve(tmp, 'project');
+    mkdirSync(resolve(brain, '.git/openknowledge'), { recursive: true });
+    writeFileSync(resolve(brain, '.git/openknowledge/HEAD'), 'ref: refs/heads/main\n');
+    expect(getShadowRepoPath(brain)).toBe(null);
   });
 
   test('never returns .openknowledge/ (standalone path deleted)', () => {
-    const project = resolve(tmp, 'project');
-    mkdirSync(resolve(project, '.openknowledge'), { recursive: true });
-    writeFileSync(resolve(project, '.openknowledge/HEAD'), 'ref: refs/heads/main\n');
-    expect(getShadowRepoPath(project)).toBe(null);
+    const brain = resolve(tmp, 'project');
+    mkdirSync(resolve(brain, '.openknowledge'), { recursive: true });
+    writeFileSync(resolve(brain, '.openknowledge/HEAD'), 'ref: refs/heads/main\n');
+    expect(getShadowRepoPath(brain)).toBe(null);
   });
 
   test('returns null when .git/ok exists but HEAD is missing', () => {
-    const project = resolve(tmp, 'project');
-    mkdirSync(resolve(project, '.git/ok'), { recursive: true });
-    expect(getShadowRepoPath(project)).toBe(null);
+    const brain = resolve(tmp, 'project');
+    mkdirSync(resolve(brain, '.git/ok'), { recursive: true });
+    expect(getShadowRepoPath(brain)).toBe(null);
   });
 
   test('returns null on stale .git pointer instead of throwing — preserves string|null contract', () => {
-    const project = resolve(tmp, 'stale-probe');
-    mkdirSync(project, { recursive: true });
-    writeFileSync(resolve(project, '.git'), `gitdir: ${resolve(tmp, 'gone')}\n`);
-    expect(() => resolveShadowDir(project)).toThrow(MalformedGitPointerError);
-    expect(getShadowRepoPath(project)).toBe(null);
+    const brain = resolve(tmp, 'stale-probe');
+    mkdirSync(brain, { recursive: true });
+    writeFileSync(resolve(brain, '.git'), `gitdir: ${resolve(tmp, 'gone')}\n`);
+    expect(() => resolveShadowDir(brain)).toThrow(MalformedGitPointerError);
+    expect(getShadowRepoPath(brain)).toBe(null);
   });
 
   test('returns null when .git is a file with malformed pointer text — preserves string|null contract', () => {
-    const project = resolve(tmp, 'garbage-probe');
-    mkdirSync(project, { recursive: true });
-    writeFileSync(resolve(project, '.git'), 'not a gitdir pointer\n');
-    expect(() => resolveShadowDir(project)).toThrow(MalformedGitPointerError);
-    expect(getShadowRepoPath(project)).toBe(null);
+    const brain = resolve(tmp, 'garbage-probe');
+    mkdirSync(brain, { recursive: true });
+    writeFileSync(resolve(brain, '.git'), 'not a gitdir pointer\n');
+    expect(() => resolveShadowDir(brain)).toThrow(MalformedGitPointerError);
+    expect(getShadowRepoPath(brain)).toBe(null);
   });
 
   test('swallows GitDirAccessError, returns null — preserves string|null contract on EACCES', (ctx) => {
     ctx.skip(runningAsRoot, 'root bypasses the chmod refusal this test induces');
-    const project = resolve(tmp, 'eaccess-probe');
-    mkdirSync(project, { recursive: true });
-    writeFileSync(resolve(project, '.git'), 'gitdir: /tmp/whatever\n');
-    chmodSync(project, 0o000);
+    const brain = resolve(tmp, 'eaccess-probe');
+    mkdirSync(brain, { recursive: true });
+    writeFileSync(resolve(brain, '.git'), 'gitdir: /tmp/whatever\n');
+    chmodSync(brain, 0o000);
     let stillStattable = false;
     try {
-      readFileSync(resolve(project, '.git'), 'utf-8');
+      readFileSync(resolve(brain, '.git'), 'utf-8');
       stillStattable = true;
     } catch {}
     if (stillStattable) {
-      chmodSync(project, 0o755);
+      chmodSync(brain, 0o755);
       return;
     }
     try {
-      expect(() => resolveShadowDir(project)).toThrow(GitDirAccessError);
-      expect(getShadowRepoPath(project)).toBe(null);
+      expect(() => resolveShadowDir(brain)).toThrow(GitDirAccessError);
+      expect(getShadowRepoPath(brain)).toBe(null);
     } finally {
-      chmodSync(project, 0o755);
+      chmodSync(brain, 0o755);
     }
   });
 });
@@ -789,167 +829,6 @@ describe('GitDirAccessError', () => {
     expect(err.message).toContain('/tmp/proj/.git');
     expect(err.message).not.toContain('(undefined)');
     expect((err as { cause?: unknown }).cause).toBeUndefined();
-  });
-});
-
-describe('parseCheckpoint / formatCheckpointBodyLine (bridge-correctness SPEC §6 R7d)', () => {
-  test('round-trips bridge-merge-loss with enriched docName + size', () => {
-    const line = formatCheckpointBodyLine({
-      kind: 'bridge-merge-loss',
-      docName: 'notes/foo.md',
-      size: 1234,
-      metadata: { lostSubstrings: ['a', 'b', 'c'] },
-    });
-    const body = `checkpoint: X\n\n${line}`;
-    const parsed = parseCheckpoint(body);
-    expect(parsed?.kind).toBe('bridge-merge-loss');
-    if (parsed?.kind === 'bridge-merge-loss') {
-      expect(parsed.metadata.lostSubstrings).toEqual(['a', 'b', 'c']);
-      expect(parsed.docName).toBe('notes/foo.md');
-      expect(parsed.size).toBe(1234);
-    }
-  });
-
-  test('round-trips external-change-rescue with enriched docName + size', () => {
-    const line = formatCheckpointBodyLine({
-      kind: 'external-change-rescue',
-      docName: 'root.md',
-      size: 42,
-      metadata: { incomingDiskSha: 'deadbeef' },
-    });
-    const body = `checkpoint: Y\n\n${line}`;
-    const parsed = parseCheckpoint(body);
-    expect(parsed?.kind).toBe('external-change-rescue');
-    if (parsed?.kind === 'external-change-rescue') {
-      expect(parsed.metadata.incomingDiskSha).toBe('deadbeef');
-      expect(parsed.docName).toBe('root.md');
-      expect(parsed.size).toBe(42);
-    }
-  });
-
-  test('round-trips producer-guard-loss with its construct locator', () => {
-    const line = formatCheckpointBodyLine({
-      kind: 'producer-guard-loss',
-      docName: 'notes/table.md',
-      size: 128,
-      metadata: { construct: 'jsxComponent,tableCell' },
-    });
-    const body = `checkpoint: Before producer-guard content-loss\n\n${line}`;
-    const parsed = parseCheckpoint(body);
-    expect(parsed?.kind).toBe('producer-guard-loss');
-    if (parsed?.kind === 'producer-guard-loss') {
-      expect(parsed.metadata.construct).toBe('jsxComponent,tableCell');
-      expect(parsed.docName).toBe('notes/table.md');
-      expect(parsed.size).toBe(128);
-    }
-  });
-
-  test('producer-guard-loss with a non-string construct is rejected (unknown-shape fallback)', () => {
-    const body =
-      'checkpoint: X\n\nok-checkpoint-v1: {"kind":"producer-guard-loss","metadata":{"construct":5}}';
-    expect(parseCheckpoint(body)).toBe(null);
-  });
-
-  test('backward-compat: pre-enrichment body without docName/size returns nulls', () => {
-    const legacyLine =
-      'ok-checkpoint-v1: {"kind":"external-change-rescue","metadata":{"incomingDiskSha":"abc"}}';
-    const body = `checkpoint: Legacy\n\n${legacyLine}`;
-    const parsed = parseCheckpoint(body);
-    expect(parsed?.kind).toBe('external-change-rescue');
-    if (parsed?.kind === 'external-change-rescue') {
-      expect(parsed.docName).toBe(null);
-      expect(parsed.size).toBe(null);
-    }
-  });
-
-  test('returns null for empty body', () => {
-    expect(parseCheckpoint('')).toBe(null);
-  });
-
-  test('returns null for body without the ok-checkpoint-v1 prefix', () => {
-    expect(parseCheckpoint('checkpoint: Save Version\n\nok-contributors: {...}')).toBe(null);
-  });
-
-  test('returns null for malformed JSON', () => {
-    expect(parseCheckpoint('\nok-checkpoint-v1: {not json')).toBe(null);
-  });
-
-  test('returns null for unknown kind', () => {
-    expect(parseCheckpoint('\nok-checkpoint-v1: {"kind":"something-else","metadata":{}}')).toBe(
-      null,
-    );
-  });
-
-  test('returns null when metadata shape does not match kind', () => {
-    expect(
-      parseCheckpoint('\nok-checkpoint-v1: {"kind":"bridge-merge-loss","metadata":{"other":"x"}}'),
-    ).toBe(null);
-  });
-
-  test('parseContributors tolerates sibling ok-checkpoint-v1 lines (Q7)', () => {
-    const body = [
-      'checkpoint: some label',
-      '',
-      'ok-contributors: {"id":"human-a","name":"Alice","docs":["a.md"]}',
-      'ok-checkpoint-v1: {"kind":"bridge-merge-loss","docName":"x.md","size":10,"metadata":{"lostSubstrings":["x"]}}',
-      'ok-contributors: {"id":"human-b","name":"Bob","docs":["b.md"]}',
-    ].join('\n');
-
-    const contributors = parseContributors(body);
-    expect(contributors.map((c) => c.id)).toEqual(['human-a', 'human-b']);
-
-    const checkpoint = parseCheckpoint(body);
-    expect(checkpoint?.kind).toBe('bridge-merge-loss');
-  });
-
-  test('round-trips auto-consolidation with foldedRefs + trigger', () => {
-    const line = formatCheckpointBodyLine({
-      kind: 'auto-consolidation',
-      docName: null,
-      size: null,
-      metadata: { foldedRefs: 7, trigger: 'dead-chain' },
-    });
-    const body = `checkpoint: Consolidated 7 inactive sessions\n\n${line}`;
-    const parsed = parseCheckpoint(body);
-    expect(parsed?.kind).toBe('auto-consolidation');
-    if (parsed?.kind === 'auto-consolidation') {
-      expect(parsed.metadata.foldedRefs).toBe(7);
-      expect(parsed.metadata.trigger).toBe('dead-chain');
-    }
-  });
-
-  test('auto-consolidation: malformed metadata returns null (foldedRefs/trigger required)', () => {
-    expect(
-      parseCheckpoint(
-        '\nok-checkpoint-v1: {"kind":"auto-consolidation","metadata":{"foldedRefs":3}}',
-      ),
-    ).toBe(null);
-    expect(
-      parseCheckpoint(
-        '\nok-checkpoint-v1: {"kind":"auto-consolidation","metadata":{"trigger":"boot"}}',
-      ),
-    ).toBe(null);
-  });
-
-  test('auto-consolidation: trigger parses as a bare string (forward-compat with new triggers)', () => {
-    const parsed = parseCheckpoint(
-      '\nok-checkpoint-v1: {"kind":"auto-consolidation","metadata":{"foldedRefs":1,"trigger":"some-future-trigger"}}',
-    );
-    expect(parsed?.kind).toBe('auto-consolidation');
-    if (parsed?.kind === 'auto-consolidation') {
-      expect(parsed.metadata.trigger).toBe('some-future-trigger');
-    }
-  });
-
-  test('D22: a reader lacking the auto-consolidation branch treats it as untyped (null)', () => {
-    const line = formatCheckpointBodyLine({
-      kind: 'auto-consolidation',
-      docName: null,
-      size: null,
-      metadata: { foldedRefs: 2, trigger: 'boot' },
-    });
-    expect(line.startsWith('ok-checkpoint-v1: ')).toBe(true);
-    expect(JSON.parse(line.slice('ok-checkpoint-v1: '.length)).kind).toBe('auto-consolidation');
   });
 });
 
@@ -1336,19 +1215,6 @@ describe('OkActorEntry previous_paths field (timeline rename-history mitigation)
     expect(parsed?.previous_paths).toBeUndefined();
   });
 
-  test('parseOkActors carries previous_paths on each writer', () => {
-    const body = [
-      'rename: articles/x -> essays/x',
-      '',
-      'ok-actor: {"v":1,"writer_id":"agent-alice","display_name":"Alice","docs":["essays/x.md"],"previous_paths":[{"from":"articles/x","to":"essays/x"}]}',
-      'ok-actor: {"v":1,"writer_id":"agent-bob","display_name":"Bob","docs":["essays/y.md"],"previous_paths":[{"from":"articles/y","to":"essays/y"}]}',
-    ].join('\n');
-    const actors = parseOkActors(body);
-    expect(actors).toHaveLength(2);
-    expect(actors[0]?.previous_paths).toEqual([{ from: 'articles/x', to: 'essays/x' }]);
-    expect(actors[1]?.previous_paths).toEqual([{ from: 'articles/y', to: 'essays/y' }]);
-  });
-
   test('byte-identity: format(parse(legacyBody)) === legacyBody for a corpus of pre-spec lines', () => {
     const corpus = [
       'ok-actor: {"v":1,"writer_id":"agent-conn-abc123","principal":null,"agent_session":"conn-abc123","agent_type":"claude-3-5-sonnet","client_name":"claude-code","client_version":"1.0.0","label":"My agent","display_name":"Claude (abc1)","color_seed":"conn-abc123","docs":["notes.md","ideas.md"]}',
@@ -1377,102 +1243,6 @@ describe('OkActorEntry previous_paths field (timeline rename-history mitigation)
     expect(parsed).not.toBeNull();
     const relined = formatOkActor(parsed as OkActorEntry);
     expect(relined).toBe(line);
-  });
-});
-
-describe('parseOkActors (plural — multi-writer L2 drain)', () => {
-  test('empty body → []', () => {
-    expect(parseOkActors('')).toEqual([]);
-  });
-
-  test('returns every ok-actor line, in file order', () => {
-    const body = [
-      'wip: notes.md (2 edits)',
-      '',
-      'ok-actor: {"v":1,"writer_id":"agent-alice","display_name":"Alice","docs":["a.md"],"summaries":["Alice note"]}',
-      'ok-actor: {"v":1,"writer_id":"agent-bob","display_name":"Bob","docs":["b.md"],"summaries":["Bob note"]}',
-    ].join('\n');
-    const actors = parseOkActors(body);
-    expect(actors).toHaveLength(2);
-    expect(actors[0]?.writer_id).toBe('agent-alice');
-    expect(actors[1]?.writer_id).toBe('agent-bob');
-  });
-
-  test('skips malformed lines silently, keeps valid ones', () => {
-    const body = [
-      'ok-actor: {not json}',
-      'ok-actor: {"v":1,"writer_id":"agent-ok","display_name":"Good","docs":[]}',
-      'ok-actor: {"v":0,"display_name":"wrong-version","docs":[]}',
-    ].join('\n');
-    const actors = parseOkActors(body);
-    expect(actors).toHaveLength(1);
-    expect(actors[0]?.writer_id).toBe('agent-ok');
-  });
-
-  test('no ok-actor lines → []', () => {
-    const body = 'wip: foo\n\nok-contributors: {"id":"x","name":"X","docs":[]}';
-    expect(parseOkActors(body)).toEqual([]);
-  });
-});
-
-describe('readContributors (dispatcher: prefers ok-actor, falls back to ok-contributors)', () => {
-  test('modern commit with only ok-actor: → projects to ShadowContributor[]', () => {
-    const body = [
-      'wip: a.md — added design',
-      '',
-      'ok-actor: {"v":1,"writer_id":"agent-claude","principal":null,"agent_session":"claude","agent_type":"claude","display_name":"Claude","color_seed":"claude","docs":["a.md"],"summaries":["added design"]}',
-    ].join('\n');
-    const contributors = readContributors(body);
-    expect(contributors).toHaveLength(1);
-    expect(contributors[0]?.id).toBe('agent-claude');
-    expect(contributors[0]?.name).toBe('Claude');
-    expect(contributors[0]?.colorSeed).toBe('claude');
-    expect(contributors[0]?.docs).toEqual(['a.md']);
-    expect(contributors[0]?.summaries).toEqual(['added design']);
-  });
-
-  test('legacy commit with only ok-contributors: → falls back to parseContributors', () => {
-    const body = [
-      'wip: legacy.md',
-      '',
-      'ok-contributors: {"v":1,"id":"agent-legacy","name":"Legacy","colorSeed":"seed","docs":["legacy.md"],"summaries":["pre-consolidation note"]}',
-    ].join('\n');
-    const contributors = readContributors(body);
-    expect(contributors).toHaveLength(1);
-    expect(contributors[0]?.id).toBe('agent-legacy');
-    expect(contributors[0]?.summaries).toEqual(['pre-consolidation note']);
-  });
-
-  test('transitional commit with BOTH lines → ok-actor wins (no double-counting)', () => {
-    const body = [
-      'wip: both.md',
-      '',
-      'ok-contributors: {"v":1,"id":"agent-stale","name":"Stale","colorSeed":"x","docs":["both.md"]}',
-      'ok-actor: {"v":1,"writer_id":"agent-fresh","display_name":"Fresh","color_seed":"y","docs":["both.md"]}',
-    ].join('\n');
-    const contributors = readContributors(body);
-    expect(contributors).toHaveLength(1);
-    expect(contributors[0]?.id).toBe('agent-fresh');
-  });
-
-  test('multi-writer modern commit → one ShadowContributor per ok-actor line', () => {
-    const body = [
-      'wip: shared.md',
-      '',
-      'ok-actor: {"v":1,"writer_id":"agent-a","display_name":"A","docs":["x.md"]}',
-      'ok-actor: {"v":1,"writer_id":"file-system","display_name":"File System","docs":["y.md"]}',
-    ].join('\n');
-    const contributors = readContributors(body);
-    expect(contributors).toHaveLength(2);
-    expect(contributors.map((c) => c.id).sort()).toEqual(['agent-a', 'file-system']);
-  });
-
-  test('empty body → []', () => {
-    expect(readContributors('')).toEqual([]);
-  });
-
-  test('body with neither prefix → []', () => {
-    expect(readContributors('wip: test\n\njust a plain body')).toEqual([]);
   });
 });
 
@@ -1630,7 +1400,7 @@ describe('composeCommitSubject — line-terminator stripping (commit-injection g
   });
 });
 
-describe('resolveProjectIdentity', () => {
+describe('resolveBrainIdentity', () => {
   test('re-anchors a linked worktree onto its main-worktree root', () => {
     const main = resolve(tmp, 'main');
     const adminDir = resolve(main, '.git', 'worktrees', 'wt');
@@ -1640,19 +1410,19 @@ describe('resolveProjectIdentity', () => {
     mkdirSync(wt, { recursive: true });
     writeFileSync(resolve(wt, '.git'), `gitdir: ${adminDir}\n`);
 
-    expect(resolveProjectIdentity(wt)).toBe(main);
+    expect(resolveBrainIdentity(wt)).toBe(main);
   });
 
   test('leaves a main worktree (real `.git` dir) unchanged', () => {
     const main = resolve(tmp, 'main');
     mkdirSync(resolve(main, '.git'), { recursive: true });
-    expect(resolveProjectIdentity(main)).toBe(main);
+    expect(resolveBrainIdentity(main)).toBe(main);
   });
 
   test('leaves a non-git dir unchanged', () => {
     const plain = resolve(tmp, 'plain');
     mkdirSync(plain, { recursive: true });
-    expect(resolveProjectIdentity(plain)).toBe(plain);
+    expect(resolveBrainIdentity(plain)).toBe(plain);
   });
 
   test('degrades to the raw worktree path when commondir is unreadable', () => {
@@ -1662,7 +1432,7 @@ describe('resolveProjectIdentity', () => {
     const wt = resolve(tmp, 'wt');
     mkdirSync(wt, { recursive: true });
     writeFileSync(resolve(wt, '.git'), `gitdir: ${adminDir}\n`);
-    expect(resolveProjectIdentity(wt)).toBe(wt);
+    expect(resolveBrainIdentity(wt)).toBe(wt);
   });
 });
 

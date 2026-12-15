@@ -31,8 +31,8 @@ export interface SkillIdentityGroup<T extends SkillOccurrence = SkillOccurrence>
   readonly isFork: boolean;
 }
 
-function precedenceRank(editor: SkillHostId): number {
-  const i = SKILL_CANONICAL_PRECEDENCE.indexOf(editor);
+export function skillHostPrecedenceRank(host: SkillHostId): number {
+  const i = SKILL_CANONICAL_PRECEDENCE.indexOf(host);
   return i === -1 ? SKILL_CANONICAL_PRECEDENCE.length : i;
 }
 
@@ -68,7 +68,7 @@ export function groupSkillsByIdentity<T extends SkillOccurrence>(
       if (real !== 0) return real;
       const p = Number(b.preferredSource === true) - Number(a.preferredSource === true);
       if (p !== 0) return p;
-      const r = precedenceRank(a.editor) - precedenceRank(b.editor);
+      const r = skillHostPrecedenceRank(a.editor) - skillHostPrecedenceRank(b.editor);
       return r !== 0 ? r : a.editor.localeCompare(b.editor);
     });
     const canonical = sorted[0];

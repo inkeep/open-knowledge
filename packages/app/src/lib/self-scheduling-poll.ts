@@ -10,7 +10,7 @@ export interface SelfSchedulingPollOptions {
 }
 
 export interface SelfSchedulingPoll {
-  start(): void;
+  start(initialDelayMs?: number): void;
   resume(): void;
   stop(): void;
 }
@@ -63,10 +63,11 @@ export function createSelfSchedulingPoll(opts: SelfSchedulingPollOptions): SelfS
   }
 
   return {
-    start() {
+    start(initialDelayMs = 0) {
       if (stopped || started) return;
       started = true;
-      void tick();
+      if (initialDelayMs > 0) scheduleNext(initialDelayMs);
+      else void tick();
     },
     resume() {
       if (stopped) return;

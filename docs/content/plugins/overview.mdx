@@ -1,33 +1,21 @@
 ---
 title: Overview
 icon: LuBookOpen
-description: Optional capabilities that ship with OpenKnowledge, most of them off until you turn them on. Linters, OKF portability, themes, and presentations.
+description: Optional capabilities that ship with OpenKnowledge and stay off until you turn them on.
 ---
 
-A plugin is an optional capability that ships with OpenKnowledge. Most stay off until you turn them on (Themes is the exception: it ships enabled). Each one belongs to a scope, and the scope decides who else gets it:
-
-- **Project plugins** are saved to the project's `config.yml`. Commit it and every collaborator gets the same setting.
-- **User plugins** are personal to your device. They live in your user config and are never committed.
-
-Turning one on gives it its own page in the settings sidebar, under **Plugins**.
+A plugin is an optional capability that ships with OpenKnowledge. It stays off until you turn it on. A plugin switch applies to every brain you open on this device. Slidev is the only one, and only the desktop app offers it.
 
 ## Turning a plugin on
 
-Open Settings. There is one manage page per scope:
-
-- **This project ▸ Plugins**
-- **User ▸ Plugins**
+Open desktop **Settings**, then choose **Plugins** under **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux.
 
 Flip the switch. Open editors react live; there is no restart and no Save button.
 
 ## What ships today
 
-| Plugin | Scope | What it does |
-| --- | --- | --- |
-| [markdownlint](/docs/advanced/content-rules/markdownlint) | Project | Flags markdown style problems as you write — hard tabs, heading increments, list markers, and the rest of the standard rule set. |
-| [Frontmatter schemas](/docs/advanced/content-rules/frontmatter) | Project | Validates document frontmatter against standard JSON Schema files. |
-| [OKF](/docs/plugins/okf) | Project | Checks portability to Open Knowledge Format v0.2, recommends agent guidance, and can maintain generated indexes. Beta. |
-| [Slidev](/docs/plugins/slidev) | User | Presents a document as a slide deck in its own window. Desktop only; needs the Slidev CLI installed separately. Beta. |
-| [Themes](/docs/plugins/themes) | User | A personal color-theme picker: one palette per light mode and one per dark, built-in or your own base16 schemes. |
+| Plugin | What it does |
+| --- | --- |
+| [Slidev](/docs/plugins/slidev) | Previews a document as a slide deck and presents it in its own window. Desktop only. Turning the plugin on downloads Slidev, with no sign-in needed. Beta. |
 
-markdownlint, Frontmatter schemas, and OKF all use the **content rules** layer. What they have in common — where problems appear, the Problems panel, `ok lint`, agent advisories — is on the [content rules overview](/docs/advanced/content-rules/overview).
+[Color themes](/docs/plugins/themes) are not a plugin you turn on: they are always available, with no switch. Pick a palette for light mode and one for dark under **Change color themes**, below the Theme cards.

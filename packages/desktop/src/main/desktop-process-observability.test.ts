@@ -13,6 +13,7 @@ interface TestWindow extends ObservedBrowserWindow {
   emit(
     event: 'closed' | 'show' | 'hide' | 'minimize' | 'restore' | 'unresponsive' | 'responsive',
   ): void;
+  sendInput(type: string): void;
   setState(
     state: Partial<{
       destroyed: boolean;
@@ -40,12 +41,16 @@ function makeWindow(input: {
   let crashed = false;
   let loading = false;
   let rendererPid = input.rendererPid;
+  const inputListeners: Array<(event: unknown, sent: { type: string }) => void> = [];
   const contents = {
     id: input.contentsId,
     getOSProcessId: () => rendererPid,
     isCrashed: () => crashed,
     isDestroyed: () => destroyed,
     isLoading: () => loading,
+    on: (_event: 'input-event', listener: (event: unknown, sent: { type: string }) => void) => {
+      inputListeners.push(listener);
+    },
   };
   return {
     get id() {
@@ -70,6 +75,9 @@ function makeWindow(input: {
     emit: (event) => {
       for (const listener of listeners.get(event) ?? []) listener();
     },
+    sendInput: (type) => {
+      for (const listener of inputListeners) listener({}, { type });
+    },
     setState: (state) => {
       destroyed = state.destroyed ?? destroyed;
       visible = state.visible ?? visible;
@@ -80,6 +88,8 @@ function makeWindow(input: {
     },
   };
 }
+
+const PAGE_LOADED = { contentsId: 11, contentsType: 'window' } as const;
 
 function processMetric(input: {
   pid: number;
@@ -201,11 +211,43 @@ describe('desktop process observability', () => {
     });
 
     rig.advance(1_000);
-    rig.observability.sampleNow('renderer-ready');
+    rig.observability.sampleNow('renderer-ready', { contentsId: 23, contentsType: 'remote' });
     expect(rig.info[2]).toMatchObject({
       event: 'desktop-process-observability.sample',
       trigger: 'renderer-ready',
+      loaded: { contentsId: 23, contentsType: 'remote' },
       capturedAt: '2026-09-22T19:26:01.000Z',
+    });
+  });
+
+  test('counts the clicks and key presses Electron sends to each window, apart from pointer movement', () => {
+    const rig = harness();
+    const window = rig.windows[0];
+    if (!window) throw new Error('missing test window');
+    rig.observability.observeWindow(window);
+    rig.observability.start();
+    expect(rig.info.at(-1)).toMatchObject({
+      windows: [{ windowId: 7, inputSent: { mouseDowns: 0, keyDowns: 0, lastSentAt: null } }],
+    });
+
+    rig.advance(2_000);
+    window.sendInput('mouseMove');
+    window.sendInput('mouseDown');
+    window.sendInput('mouseUp');
+    rig.advance(1_000);
+    window.sendInput('rawKeyDown');
+    window.sendInput('char');
+    window.sendInput('keyUp');
+    window.sendInput('mouseWheel');
+    window.emit('unresponsive');
+
+    const hung = rig.warn.find((line) => line.action === 'unresponsive');
+    expect(hung).toMatchObject({
+      inputSent: { mouseDowns: 1, keyDowns: 1, lastSentAt: '2026-09-22T19:25:03.000Z' },
+    });
+    expect(rig.info.at(-1)).toMatchObject({
+      trigger: 'renderer-unresponsive',
+      windows: [{ inputSent: { mouseDowns: 1, keyDowns: 1 } }],
     });
   });
 
@@ -333,7 +375,7 @@ describe('desktop process observability', () => {
     window.setState({ rendererPid: 0 });
     rig.observability.observeWindow(window);
     window.setState({ rendererPid: 200 });
-    rig.observability.sampleNow('renderer-ready');
+    rig.observability.sampleNow('renderer-ready', PAGE_LOADED);
     window.setState({ destroyed: true });
 
     expect(() => window.emit('closed')).not.toThrow();
@@ -357,15 +399,15 @@ describe('desktop process observability', () => {
     rig.observability.start();
 
     window.setState({ crashed: true, rendererPid: 0 });
-    rig.observability.sampleNow('renderer-ready');
+    rig.observability.sampleNow('renderer-ready', PAGE_LOADED);
     window.setState({ loading: true, crashed: false });
-    rig.observability.sampleNow('renderer-ready');
+    rig.observability.sampleNow('renderer-ready', PAGE_LOADED);
     window.setState({ loading: false });
-    rig.observability.sampleNow('renderer-ready');
+    rig.observability.sampleNow('renderer-ready', PAGE_LOADED);
     window.setState({ crashed: true });
-    rig.observability.sampleNow('renderer-ready');
+    rig.observability.sampleNow('renderer-ready', PAGE_LOADED);
     window.setState({ destroyed: true });
-    rig.observability.sampleNow('renderer-ready');
+    rig.observability.sampleNow('renderer-ready', PAGE_LOADED);
 
     const samples = rig.info.filter(
       (line) => line.event === 'desktop-process-observability.sample',
@@ -486,7 +528,7 @@ describe('desktop process observability', () => {
     readSystemMemory = () => {
       throw new Error('sysinfo unavailable');
     };
-    observability.sampleNow('renderer-ready');
+    observability.sampleNow('renderer-ready', PAGE_LOADED);
 
     expect(info[0]).toMatchObject({
       event: 'desktop-process-observability.sample',

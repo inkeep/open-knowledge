@@ -25,9 +25,8 @@ export const CHROME_SURFACES = [
     label: 'Preferences, where the language picker lives',
     why: 'The one screen a reader of this language is guaranteed to have visited, since it is where they chose the language.',
     files: [
-      'src/components/settings/LanguageSelect.tsx',
-      'src/components/settings/settings-fields.ts',
-      'src/components/settings/field-controls.tsx',
+      'src/settings/sections/AccountPreferencesSection.tsx',
+      'src/components/theme-mode-options.ts',
     ],
   },
   {
@@ -52,7 +51,11 @@ export const CHROME_SURFACES = [
   {
     label: 'Settings',
     why: 'Where a user goes when something is wrong, which is the worst moment to meet unclear copy.',
-    files: ['src/components/settings/SettingsDialogShell.tsx'],
+    files: [
+      'src/cloud-web/ShellSettingsNav.tsx',
+      'src/cloud-web/settings-sections.ts',
+      'src/components/settings/settings-section-labels.ts',
+    ],
   },
 ];
 

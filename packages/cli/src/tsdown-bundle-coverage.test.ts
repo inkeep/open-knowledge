@@ -9,7 +9,7 @@ const cliPkg = JSON.parse(readFileSync(resolve(cliRoot, 'package.json'), 'utf8')
   dependencies: Record<string, string>;
 };
 const declaredDeps = Object.keys(cliPkg.dependencies).sort();
-const nativeDeps = ['@parcel/watcher', '@napi-rs/keyring', '@inkeep/open-knowledge-native-config'];
+const nativeDeps = ['better-sqlite3', '@parcel/watcher', '@napi-rs/keyring'];
 const fileTypeClosure = [
   '@borewit/text-codec',
   '@tokenizer/inflate',
@@ -60,6 +60,7 @@ describe('tsdown alwaysBundle covers every cli runtime dep', () => {
     expect(declaredDeps.length).toBeGreaterThan(0);
     expect(cliConfig).toHaveLength(2);
     expect(buildFor('cli').entry).toHaveProperty('parse-worker');
+    expect(buildFor('cli').entry).toHaveProperty('imported-folder-check-worker');
     expect(buildFor('index').entry).not.toHaveProperty('cli');
   });
 

@@ -1,9 +1,8 @@
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
 import {
   getWikiLinkText,
   normalizeNullableString,
-} from '@inkeep/open-knowledge-core/extensions/wiki-link';
-import { resolveWikiLinkTarget } from '@inkeep/open-knowledge-core/utils/wiki-link-resolve';
+} from '@inkeep/openknowledge-core/extensions/wiki-link';
+import { resolveWikiLinkTarget } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/core';
 import { posToDOMRect } from '@tiptap/core';
@@ -13,43 +12,60 @@ import {
   FileImage,
   FolderOpen,
   Globe,
+  Lock,
   Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useFileLinkAccess } from '@/cloud-web/use-file-link-access';
+import {
+  HeldTooltipLabel,
+  heldControlProps,
+  useWriteHoldNotice,
+} from '@/components/BrainOpenStatus';
+import { CopyButton } from '@/components/copy/CopyButton';
 import { Spinner } from '@/components/ui/spinner';
+import { useDocumentAccess } from '@/editor/document-access';
+import { wikiTargetDocumentNames } from '@/lib/document-by-name';
+import { listWikiLinkTargetHeadings } from '@/lib/document-versions-client';
+import { useLocalSingleFileHost } from '@/lib/local-single-file-host';
 import { InteractionPropPanel } from '../../components/InteractionPropPanel';
 import { resolveLinkTargetIntent } from '../../components/link-target-intent';
 import { usePageList } from '../../components/PageListContext';
-import { Button } from '../../components/ui/button';
+import { Button } from '../../components/ui/base-button';
 import {
   Dialog,
   DialogBody,
-  DialogClose,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../../components/ui/dialog';
+} from '../../components/ui/base-dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/base-tooltip';
 import { Input } from '../../components/ui/input';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
-import { type CreatePageSeed, createPageFromSeedAndUpdate } from '../../lib/create-page';
-import { hashFromAssetPath, hashFromDocName } from '../../lib/doc-hash';
-import { dispatchExternalLinkClick } from '../../lib/external-link';
-import { cn } from '../../lib/utils';
-import { handleChipLinkClick, toInternalHashHref } from '../internal-link-helpers';
+import { getBrainScopeGeneration } from '../../lib/brain-scope';
 import {
-  type LinkPathSuggestion,
-  LinkPathSuggestionInput,
-  preventLinkPathSuggestionDialogDismiss,
-} from '../link-path-suggestions';
+  type CreatePageSeed,
+  createPageFromSeedAndUpdate,
+  showCreatePageFailure,
+  writeCreatedPageHash,
+} from '../../lib/create-page';
+import { hashFromAssetPath, hashFromDocPath } from '../../lib/doc-hash';
+import { cn } from '../../lib/utils';
+import {
+  type ChipLinkNavigation,
+  chipLinkActivation,
+  toInternalHashHref,
+} from '../internal-link-helpers';
+import { type LinkPathSuggestion, LinkPathSuggestionInput } from '../link-path-suggestions';
+import { CloudPagePreview } from '../link-preview/CloudPagePreview';
 import { InternalDocPreviewCard } from '../link-preview/InternalDocPreviewCard.tsx';
 import { useInternalDocPreview } from '../link-preview/use-internal-doc-preview.ts';
 import { isSafeNavigationUrl } from '../safe-navigation-url';
-import { CopyButton } from './LinkPropPanelCopy';
+import { isInMissingLinkBubbleMenu, showCreatePageControl } from './missing-wiki-link-bubble-menu';
 import { useHeadings } from './use-headings';
 import {
   getWikiLinkResolutionCandidates,
@@ -93,7 +109,11 @@ function EditWikiLinkDialog({
 
   const editAssetPath = resolveWikiLinkAssetTarget(editTarget, assetPaths, filePaths);
   const isEditTargetResolved = isResolvedWikiLinkTarget(editTarget, pages, assetPaths, filePaths);
-  const headings = useHeadings(editTarget, isEditTargetResolved && !editAssetPath && open);
+  const headings = useHeadings(
+    editTarget,
+    isEditTargetResolved && !editAssetPath && open,
+    listWikiLinkTargetHeadings,
+  );
 
   const prevOpenRef = useRef(false);
   useEffect(() => {
@@ -138,13 +158,7 @@ function EditWikiLinkDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="sm:max-w-xl"
-        data-ok-layer-spawned=""
-        onPointerDownOutside={preventLinkPathSuggestionDialogDismiss}
-        onFocusOutside={preventLinkPathSuggestionDialogDismiss}
-        onInteractOutside={preventLinkPathSuggestionDialogDismiss}
-      >
+      <DialogContent className="sm:max-w-xl" data-ok-layer-spawned="">
         <DialogHeader>
           <DialogTitle>
             <Trans>Edit wiki link</Trans>
@@ -240,11 +254,9 @@ function EditWikiLinkDialog({
         </DialogBody>
 
         <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">
-              <Trans>Cancel</Trans>
-            </Button>
-          </DialogClose>
+          <DialogCancel>
+            <Trans>Cancel</Trans>
+          </DialogCancel>
           <Button onClick={handleSave} disabled={!editTarget.trim()}>
             <Trans>Save</Trans>
           </Button>
@@ -256,12 +268,19 @@ function EditWikiLinkDialog({
 
 interface WikiLinkPropPanelProps {
   editor: Editor;
+  nodeId: string;
   getPos: () => number | undefined;
   onClose: () => void;
-  onNavigate: (newTab: boolean) => boolean;
+  onNavigate: ChipLinkNavigation;
 }
 
-export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiLinkPropPanelProps) {
+export function WikiLinkPropPanel({
+  editor,
+  nodeId,
+  getPos,
+  onClose,
+  onNavigate,
+}: WikiLinkPropPanelProps) {
   const pos = getPos();
   const node = pos != null ? editor.state.doc.nodeAt(pos) : null;
   const target = String(node?.attrs.target ?? '');
@@ -279,6 +298,8 @@ export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiL
     pagesByBasename,
     loading,
   } = usePageList();
+  const singleFileHost = useLocalSingleFileHost();
+  const browserNoteId = useId();
   const classifiedTarget = resolveWikiLinkTarget(target, anchor, {
     pages,
     pagesBySlug,
@@ -305,6 +326,11 @@ export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiL
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const { t } = useLingui();
+  const readOnly = !useDocumentAccess().canEdit;
+  const hold = useWriteHoldNotice('edit');
+  const fileLink = useFileLinkAccess(
+    externalTarget || assetPath || !target ? null : wikiTargetDocumentNames(target),
+  );
 
   const resolvedDocPreview = useInternalDocPreview({
     docName:
@@ -370,34 +396,41 @@ export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiL
     const seed = missingCreateSeed();
     if (!seed || isCreating) return;
     setIsCreating(true);
+    const createStartedInScopeGeneration = getBrainScopeGeneration();
     try {
       await createPageFromSeedAndUpdate(seed, {
         addPage,
-        onCreated(docName) {
+        onCreated(docName, requestedPath) {
           updateMissingLinkTarget(docName);
-          window.location.hash = hashFromDocName(docName);
+          writeCreatedPageHash(docName, requestedPath, createStartedInScopeGeneration);
           onClose();
         },
       });
       setIsCreating(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t`Failed to create page`);
+      showCreatePageFailure(err);
       setIsCreating(false);
     }
   }
 
   const isAsset = !externalTarget && !loading && assetPath !== null;
   const isResolved =
-    !externalTarget &&
-    !loading &&
-    linkIntent?.kind === 'navigate' &&
-    linkIntent.displayState === 'resolved';
+    fileLink?.kind === 'open' ||
+    (fileLink === null &&
+      !externalTarget &&
+      !loading &&
+      linkIntent?.kind === 'navigate' &&
+      linkIntent.displayState === 'resolved');
   const isFolder =
+    fileLink === null &&
     !externalTarget &&
     !loading &&
     linkIntent?.kind === 'navigate' &&
     linkIntent.displayState === 'folder';
-  const isUnresolved = !externalTarget && !loading && !assetPath && linkIntent?.kind === 'create';
+  const isMissing =
+    fileLink === null && !externalTarget && !loading && !assetPath && linkIntent?.kind === 'create';
+  const isUnresolved = isMissing && singleFileHost === null;
+  const isFileBesideNote = isMissing && singleFileHost !== null;
 
   const isExternalLink = !!externalTarget;
   const linkHref = externalTarget
@@ -406,18 +439,42 @@ export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiL
       : null
     : isAsset && assetPath
       ? hashFromAssetPath(assetPath)
-      : isResolved && linkIntent?.kind === 'navigate'
-        ? toInternalHashHref({ docName: linkIntent.hashDocName, anchor })
-        : null;
-  const externalHref = isExternalLink ? linkHref : null;
-  const navigable = !loading && linkHref !== null && (isExternalLink || isAsset || isResolved);
+      : fileLink?.kind === 'open'
+        ? fileLink.path === null
+          ? null
+          : hashFromDocPath(fileLink.path, anchor)
+        : isResolved && linkIntent?.kind === 'navigate'
+          ? toInternalHashHref({ docName: linkIntent.hashDocName, anchor })
+          : isFileBesideNote
+            ? toInternalHashHref({ docName: target, anchor })
+            : null;
+  const opensAsset = isAsset && singleFileHost !== 'browser';
+  const opensFileBesideNote = isFileBesideNote && singleFileHost === 'desktop';
+  const chipHref = linkHref ?? (opensFileBesideNote ? target : null);
+  const navigable =
+    !loading &&
+    chipHref !== null &&
+    (isExternalLink || opensAsset || opensFileBesideNote || isResolved);
+  const showsBrowserNote = singleFileHost === 'browser' && (isFileBesideNote || isAsset);
 
   let stateLabel: { icon: React.ReactNode; text: string; className: string };
-  if (loading) {
+  if (loading || fileLink?.kind === 'checking') {
     stateLabel = {
       icon: <Spinner className="size-3.5 shrink-0" aria-hidden="true" />,
       text: t`Loading`,
       className: 'text-muted-foreground/80',
+    };
+  } else if (fileLink?.kind === 'no-access') {
+    stateLabel = {
+      icon: <Lock className="size-3.5 shrink-0" aria-hidden="true" />,
+      text: t`You don't have access to this page.`,
+      className: 'text-muted-foreground',
+    };
+  } else if (fileLink?.kind === 'could-not-check') {
+    stateLabel = {
+      icon: <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />,
+      text: t`Couldn't check this link.`,
+      className: 'text-muted-foreground',
     };
   } else if (externalTarget) {
     stateLabel = {
@@ -443,7 +500,7 @@ export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiL
       text: t`Page not found`,
       className: 'text-destructive',
     };
-  } else if (isResolved) {
+  } else if (isResolved || isFileBesideNote) {
     stateLabel = {
       icon: <File className="size-3.5 shrink-0" aria-hidden="true" />,
       text: t`Wiki link`,
@@ -482,24 +539,27 @@ export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiL
   const iconNode = (
     <span className={cn('flex shrink-0', stateLabel.className)}>{stateLabel.icon}</span>
   );
-  const iconElement = isUnresolved ? (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="flex shrink-0" data-slot="wiki-link-prop-panel-icon-trigger">
+  const iconElement =
+    isUnresolved || isFileBesideNote ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={<span className="flex shrink-0" data-slot="wiki-link-prop-panel-icon-trigger" />}
+        >
           {iconNode}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{stateLabel.text}</TooltipContent>
-    </Tooltip>
-  ) : (
-    iconNode
-  );
+        </TooltipTrigger>
+        <TooltipContent>{stateLabel.text}</TooltipContent>
+      </Tooltip>
+    ) : (
+      iconNode
+    );
 
   return (
     <>
       <InteractionPropPanel
         kind="wiki-link"
+        belongsToPanel={(element) => isInMissingLinkBubbleMenu(editor, nodeId, element)}
         ariaLabel={`${stateLabel.text}: ${displayText}`}
+        ariaDescribedBy={showsBrowserNote ? browserNoteId : undefined}
         onDeactivate={onClose}
         triggerReference={triggerReference}
         className="w-96"
@@ -508,90 +568,136 @@ export function WikiLinkPropPanel({ editor, getPos, onClose, onNavigate }: WikiL
           {iconElement}
           <div className="min-w-0 flex-1">
             <Tooltip>
-              <TooltipTrigger asChild>
-                {navigable ? (
-                  <a
-                    href={linkHref ?? undefined}
-                    {...(isExternalLink ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                    onClick={(e) => handleChipLinkClick(e, onNavigate, onClose)}
-                    onAuxClick={(e) => {
-                      if (e.button === 1 && externalHref)
-                        dispatchExternalLinkClick(e, externalHref);
-                    }}
-                    data-slot="wiki-link-prop-panel-text"
-                    className="block truncate text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
-                  >
-                    {displayText}
-                  </a>
-                ) : (
-                  <span
-                    data-slot="wiki-link-prop-panel-text"
-                    className={cn(
-                      'block truncate text-sm font-medium',
-                      isUnresolved ? 'text-muted-foreground' : 'text-foreground',
-                    )}
-                  >
-                    {displayText}
-                  </span>
-                )}
-              </TooltipTrigger>
+              <TooltipTrigger
+                render={
+                  navigable ? (
+                    <a
+                      href={chipHref ?? undefined}
+                      {...(isExternalLink ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                      {...chipLinkActivation(onNavigate, onClose)}
+                      data-slot="wiki-link-prop-panel-text"
+                      className="block truncate text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
+                    >
+                      {displayText}
+                    </a>
+                  ) : (
+                    <span
+                      data-slot="wiki-link-prop-panel-text"
+                      className={cn(
+                        'block truncate text-sm font-medium',
+                        isUnresolved ? 'text-muted-foreground' : 'text-foreground',
+                      )}
+                    >
+                      {displayText}
+                    </span>
+                  )
+                }
+              />
               <TooltipContent className="max-w-80 break-all">{displayText}</TooltipContent>
             </Tooltip>
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5">
-            {isUnresolved ? (
+            {isUnresolved && !readOnly ? (
               <Button
                 type="button"
                 size="sm"
                 variant="link"
+                ref={(element) =>
+                  element ? showCreatePageControl(editor, { nodeId, element, getPos }) : undefined
+                }
+                {...heldControlProps(hold)}
                 disabled={isCreating}
-                onClick={() => void handleCreatePage()}
+                onClick={() => {
+                  if (hold === null) void handleCreatePage();
+                }}
                 data-slot="wiki-link-prop-panel-create"
-                className="flex items-center text-foreground"
+                className="flex items-center text-foreground aria-disabled:opacity-50"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
                 {isCreating ? <Trans>Creating...</Trans> : <Trans>Create page</Trans>}
               </Button>
             ) : null}
-            <Tooltip disableHoverableContent>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t`Edit`}
-                  onClick={() => setEditDialogOpen(true)}
-                  data-slot="wiki-link-prop-panel-edit"
+            {readOnly ? null : (
+              <Tooltip disableHoverablePopup>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t`Edit`}
+                      {...heldControlProps(hold)}
+                      onClick={() => {
+                        if (hold === null) setEditDialogOpen(true);
+                      }}
+                      data-slot="wiki-link-prop-panel-edit"
+                      className="aria-disabled:opacity-50"
+                    />
+                  }
                 >
                   <Pencil className="size-3.5" aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <Trans>Edit</Trans>
-              </TooltipContent>
-            </Tooltip>
-            <CopyButton copyContent={copyContent} />
-            <Tooltip disableHoverableContent>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t`Remove`}
-                  onClick={handleRemove}
-                  data-slot="wiki-link-prop-panel-remove"
+                </TooltipTrigger>
+                <TooltipContent>
+                  <HeldTooltipLabel hold={hold}>
+                    <Trans>Edit</Trans>
+                  </HeldTooltipLabel>
+                </TooltipContent>
+              </Tooltip>
+            )}
+            <CopyButton text={copyContent} label={t`Copy link`} size="icon-sm" />
+            {readOnly ? null : (
+              <Tooltip disableHoverablePopup>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t`Remove`}
+                      {...heldControlProps(hold)}
+                      onClick={() => {
+                        if (hold === null) handleRemove();
+                      }}
+                      data-slot="wiki-link-prop-panel-remove"
+                      className="aria-disabled:opacity-50"
+                    />
+                  }
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <Trans>Remove</Trans>
-              </TooltipContent>
-            </Tooltip>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <HeldTooltipLabel hold={hold}>
+                    <Trans>Remove</Trans>
+                  </HeldTooltipLabel>
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
         </div>
 
+        {fileLink?.kind === 'no-access' ? (
+          <p className="mt-1 text-sm text-muted-foreground">{stateLabel.text}</p>
+        ) : null}
+        {fileLink?.kind === 'could-not-check' ? (
+          <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+            <p>{stateLabel.text}</p>
+            <Button type="button" variant="outline" size="sm" onClick={fileLink.retry}>
+              <Trans>Try again</Trans>
+            </Button>
+          </div>
+        ) : null}
+        {showsBrowserNote ? (
+          <p id={browserNoteId} className="mt-1 text-sm text-muted-foreground">
+            <Trans>This link won't open in the browser.</Trans>
+          </p>
+        ) : null}
+        {hold !== null && !readOnly ? (
+          <p id={hold.reasonId} className="mt-1 text-sm text-muted-foreground">
+            {hold.reason}
+          </p>
+        ) : null}
+        {externalTarget ? <CloudPagePreview key={nodeId} href={externalTarget.url} /> : null}
         {resolvedDocPreview ? <InternalDocPreviewCard preview={resolvedDocPreview} /> : null}
       </InteractionPropPanel>
 

@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
 import { Children, type ReactNode } from 'react';
 import { FileEntryPathIcon } from '@/components/file-entry-icon';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import { cn } from '@/lib/utils';
 
 function chipBasename(path: string): string {

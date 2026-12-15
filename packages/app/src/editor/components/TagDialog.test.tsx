@@ -1,5 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
+import { tagDocEntryOf } from '../../components/command-palette-tag-search.ts';
 import { TagDialogBody } from './TagDialog.tsx';
 
 describe('TagDialogBody', () => {
@@ -49,9 +50,19 @@ describe('TagDialogBody', () => {
         fetchState={{
           kind: 'ready',
           docs: [
-            { docName: 'alpha', title: 'Alpha title', snippet: null },
-            { docName: 'beta', title: 'beta', snippet: null },
-          ],
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              path: 'alpha.md',
+              title: 'Alpha title',
+              matchingTags: ['proj'],
+            },
+            {
+              id: '00000000-0000-4000-8000-000000000002',
+              path: 'beta.mdx',
+              title: 'beta',
+              matchingTags: [],
+            },
+          ].map(tagDocEntryOf),
         }}
         tag="proj"
         onSelectDoc={() => {}}
@@ -60,6 +71,10 @@ describe('TagDialogBody', () => {
     expect(html).toContain('Alpha title');
     expect(html).toContain('alpha');
     expect(html).toContain('beta');
+    expect(html).not.toContain('alpha.md');
+    expect(html).not.toContain('beta.mdx');
+    expect(html.match(/data-testid="tag-dialog-row-match"/g)?.length).toBe(1);
+    expect(html).toContain('data-tag="proj"');
     const rowMatches = html.match(/data-testid="tag-dialog-row"/g);
     expect(rowMatches).not.toBeNull();
     expect(rowMatches?.length).toBe(2);

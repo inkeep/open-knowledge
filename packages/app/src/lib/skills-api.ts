@@ -1,95 +1,192 @@
+import {
+  externalSkillLiveDocName,
+  skillScopeNameOf,
+  stripMdExt,
+} from '@inkeep/openknowledge-core/constants/cc1';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import type {
-  SeedInstallPackSkillSuccess,
-  SkillFolderLinkPreview,
+  ProblemType,
   SkillFrontmatter,
-  SkillInstallWarningCode,
+  SkillGetSuccess,
+  SkillInstallSuccess,
   SkillMoveFailureOutcome,
   SkillScope,
   SkillsImportBulkSuccess,
   SkillsListEntry,
   SkillsReimportBulkSuccess,
-} from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/schemas/api';
 import {
   interpretSkillMoveFailure,
   isSkillMoveRetainedDestinationCode,
   normalizeApiWarnings,
-  SkillFolderLinkPreviewSchema,
+  SkillFileGetSuccessSchema,
+  SkillOriginSchema,
+  SkillPluginIdentitySchema,
+  SkillsListEntrySchema,
   SkillsListSuccessSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/schemas/api';
+import { SkillUserTargetEditorSchema } from '@inkeep/openknowledge-core/skill-targets/schema';
+import type { SkillCompanionBytes } from '@inkeep/openknowledge-core/skills-catalog/companion-bytes';
 import type {
+  CatalogSkill,
   SkillDetail,
   SkillDiscover,
   SkillPreview,
   SkillRefResolution,
   SkillsInstalledSuccess,
   SkillsSearchSuccess,
-} from '@inkeep/open-knowledge-core/skills-catalog/schema';
-import { t } from '@lingui/core/macro';
-import { toast } from 'sonner';
-import { emitSkillScopeMoved, emitSkillsChanged } from '@/lib/documents-events';
-import { parseApiError } from '@/lib/parse-api-error';
+} from '@inkeep/openknowledge-core/skills-catalog/schema';
+import {
+  isReservedSkillName,
+  type SkillUnservableReason,
+} from '@inkeep/openknowledge-core/skills-catalog/served-skill';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg, t } from '@lingui/core/macro';
+import { createElement, Fragment, type ReactElement } from 'react';
+import { z } from 'zod';
+import { renderEntityName, renderFilePath } from '@/components/entity-name';
+import {
+  type BrainSkillOperation,
+  callBrainSkills,
+  callDeviceSkills,
+  readSkillRegistry,
+  type SkillFileAttempt,
+} from '@/lib/brain-api-fetch';
+import { BrainApiUnavailableError, callBrainApi, connectBrainApi } from '@/lib/brain-api-support';
+import { cloudActionOfflineCopy, isCloudBrain } from '@/lib/cloud-connection-copy';
+import { cloudLoadErrorMessage, isCloudNetworkError } from '@/lib/cloud-network-error';
+import { deviceSkills } from '@/lib/device-skills';
+import { emitSkillsChanged } from '@/lib/documents-events';
+import { resolveErrorMessage } from '@/lib/error-state';
+import { nextPageQuery, readEveryPage } from '@/lib/list-pages';
+import { connectLocalApi } from '@/lib/local-api-client';
+import { messageText, namedMessage } from '@/lib/named-message';
+import { appliedBeforeFailing, isNameTakenRefusal, parseApiError } from '@/lib/parse-api-error';
+import {
+  type BrainRequestScope,
+  type ScopeCut,
+  scopeCutOf,
+  sendWithinScope,
+  takeBrainRequestScope,
+} from '@/lib/public-api-client';
+import {
+  brainOpenRefusalTitle,
+  publicApiCall,
+  thrownWriteMayHaveApplied,
+  writeOutcomeUnknown,
+} from '@/lib/public-api-failure';
+import { clientOutdatedGuidance } from '@/lib/public-api-guidance';
+import { renderLocalizedMessage } from '@/lib/render-localized-message';
+import { statusMayClearByWaiting } from '@/lib/server-info-read';
+import { hasServerSkillMoves } from '@/lib/server-skill-moves';
+import { skillScopeLabel } from '@/lib/skill-scope';
+import { skillUnservableReasonText } from '@/lib/skill-unservable-reason';
+import {
+  readSkillUpload,
+  type SkillUploadBundle,
+  type SkillUploadRefusal,
+} from '@/lib/skill-upload-bundle';
+import { isNoticeActive, type ToastId, toast, toastId } from '@/lib/toast';
+
+const recordedOrNull = <T extends z.ZodType>(schema: T) =>
+  schema.nullish().transform((value) => value ?? null);
+
+export const SkillsListResponseSchema = z.object({
+  ...SkillsListSuccessSchema.shape,
+  skills: z.array(
+    z.object({
+      ...SkillsListEntrySchema.shape,
+      unservableReason: z
+        .custom<SkillUnservableReason>((value) => typeof value === 'string' && value !== '')
+        .optional(),
+      origin: z
+        .object({
+          ...SkillOriginSchema.shape,
+          publisher: recordedOrNull(z.string()),
+          skill: recordedOrNull(z.string()),
+          autoUpdate: recordedOrNull(z.boolean()),
+        })
+        .optional(),
+      plugin: z
+        .object({ ...SkillPluginIdentitySchema.shape, url: recordedOrNull(z.string()) })
+        .optional(),
+    }),
+  ),
+});
+
+interface SkillsCall {
+  readonly query?: Readonly<Record<string, string>>;
+  readonly body?: Record<string, unknown>;
+  readonly signal?: AbortSignal;
+  readonly requestScope?: BrainRequestScope;
+}
+
+function callSkills(
+  operation: BrainSkillOperation,
+  scope: SkillScope | undefined,
+  { query, body, signal, requestScope }: SkillsCall = {},
+): Promise<Response> {
+  return scope === 'global'
+    ? callDeviceSkills(operation, { query, body, signal })
+    : callBrainSkills(operation, { query, body, signal, scope: requestScope });
+}
 
 async function readErrorBody(res: Response): Promise<string> {
   const body = (await res.json().catch(() => null)) as unknown;
   return parseApiError(body) ?? `HTTP ${res.status}`;
 }
 
-type WriteResult<T> = ({ ok: true } & T) | { ok: false; error: string };
+function skillLinkRefusalText(problem: unknown): string | undefined {
+  switch (readField(problem, 'linkRefusal')) {
+    case 'outside_brain':
+    case 'absolute_target':
+      return t`A link can only point to something inside this brain.`;
+    case 'loop':
+    case 'into_own_ancestor':
+      return t`That link would loop back on itself.`;
+    case 'name_taken':
+      return t`Something else already has that name in this folder.`;
+    default:
+      return undefined;
+  }
+}
 
-async function getJson<T extends object>(
-  url: string,
-  signal?: AbortSignal,
-): Promise<WriteResult<T>> {
+type WriteResult<T> =
+  | ({ ok: true } & T)
+  | { ok: false; error: string; committed?: boolean; cut?: ScopeCut };
+
+function cutOf(error: unknown): { cut?: ScopeCut } {
+  const cut = scopeCutOf(error);
+  return cut === null ? {} : { cut };
+}
+
+function localServerMissing(): { ok: false; error: string } {
+  return { ok: false, error: t`This action is unavailable on this server` };
+}
+
+function connectLocalSkills(scope?: BrainRequestScope) {
+  return connectLocalApi({
+    validation: 'except-outputs',
+    ...(scope === undefined ? {} : { scope }),
+  });
+}
+
+async function getJson<T extends object>(response: Promise<Response>): Promise<WriteResult<T>> {
   try {
-    const res = await fetch(url, signal ? { signal } : undefined);
+    const res = await response;
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
     const body = (await res.json()) as T;
     return { ok: true, ...body };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-async function sendJson<T extends object>(
-  url: string,
-  method: 'POST' | 'PUT' | 'DELETE',
-  body?: unknown,
-): Promise<WriteResult<T>> {
-  try {
-    const res = await fetch(url, {
-      method,
-      ...(body === undefined
-        ? {}
-        : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const payload = (await res.json().catch(() => null)) as T | null;
-    return { ok: true, ...((payload ?? {}) as T) };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: cloudLoadErrorMessage(err, String(err)) };
   }
 }
 
 export async function searchSkills(query: string): Promise<WriteResult<SkillsSearchSuccess>> {
   const q = query.trim();
-  if (q.length < 2) return { ok: true, results: [], backend: 'skills.sh', degraded: false };
-  return getJson<SkillsSearchSuccess>(`/api/skills/search?q=${encodeURIComponent(q)}`);
-}
-
-export async function installPackSkill(
-  packId: string,
-): Promise<WriteResult<SeedInstallPackSkillSuccess>> {
-  const result = await sendJson<SeedInstallPackSkillSuccess>(
-    '/api/seed/install-pack-skill',
-    'POST',
-    { packId },
-  );
-  if (result.ok) emitSkillsChanged();
-  return result;
-}
-
-export async function fetchPopularSkills(): Promise<WriteResult<SkillsSearchSuccess>> {
-  return getJson<SkillsSearchSuccess>('/api/skills/popular?limit=24');
+  if (q.length < 2) return { ok: true, items: [], backend: 'skills.sh', degraded: false };
+  return getJson<SkillsSearchSuccess>(readSkillRegistry('search', { q }));
 }
 
 export async function listSkills(
@@ -97,12 +194,11 @@ export async function listSkills(
   signal?: AbortSignal,
 ): Promise<{ ok: true; skills: SkillsListEntry[] } | { ok: false; error: string }> {
   const res = await getJson<Record<string, unknown>>(
-    scope ? `/api/skills?scope=${scope}` : '/api/skills',
-    signal,
+    callSkills('list', scope, { query: scope ? { scope } : undefined, signal }),
   );
   if (!res.ok) return res;
   const { ok: _envelope, ...body } = res;
-  const parsed = SkillsListSuccessSchema.safeParse(body);
+  const parsed = SkillsListResponseSchema.safeParse(body);
   return parsed.success
     ? { ok: true, skills: parsed.data.skills }
     : { ok: false, error: t`The skills list did not match its schema.` };
@@ -112,83 +208,252 @@ export async function fetchSkillDetail(input: {
   source: string;
   name: string;
 }): Promise<WriteResult<SkillDetail>> {
-  const params = new URLSearchParams({ source: input.source, name: input.name });
-  return getJson<SkillDetail>(`/api/skills/detail?${params.toString()}`);
+  return getJson<SkillDetail>(
+    readSkillRegistry('card', { source: input.source, name: input.name }),
+  );
 }
 
 export async function fetchSkillPreview(
   input: { source: string; name: string },
   signal?: AbortSignal,
 ): Promise<WriteResult<SkillPreview>> {
-  const params = new URLSearchParams({ source: input.source, name: input.name });
-  return getJson<SkillPreview>(`/api/skills/preview?${params.toString()}`, signal);
+  if (input.source.startsWith('/') || /^[A-Za-z]:[\\/]/.test(input.source))
+    return { ok: false, error: t`This action is unavailable on this server` };
+  return getJson<SkillPreview>(
+    readSkillRegistry('content', { source: input.source, name: input.name }, signal),
+  );
+}
+
+export async function fetchDetectedSkillPreview(
+  input: { scope: SkillScope; source: string },
+  signal?: AbortSignal,
+): Promise<WriteResult<SkillPreview>> {
+  try {
+    const detected =
+      input.scope === 'global'
+        ? deviceSkills()?.detected
+        : hasServerSkillMoves()
+          ? (await connectLocalSkills())?.skills.detected
+          : undefined;
+    if (detected == null) return { ok: false, error: t`This action is unavailable on this server` };
+    const options = signal ? { signal } : {};
+    const { items } = await readEveryPage((cursor) =>
+      detected.list(nextPageQuery(cursor), options),
+    );
+    const item = items.find((skill) => skill.path === input.source);
+    if (item === undefined) {
+      const device = input.scope === 'global' ? deviceSkills() : null;
+      const listed =
+        device == null
+          ? undefined
+          : await readEveryPage((cursor) => device.list(nextPageQuery(cursor), options));
+      const copy = listed?.items
+        .flatMap((skill) => skill.forks.map((fork) => ({ name: skill.name, fork })))
+        .find(({ fork }) => fork.path === input.source);
+      if (copy === undefined) return { ok: false, error: t`This skill is no longer detected.` };
+      const file = await detected.files.get({ skillPath: input.source, path: 'SKILL.md' }, options);
+      return {
+        ok: true,
+        name: copy.name,
+        description: copy.fork.description ?? '',
+        skillMd: file.text ?? '',
+        files: [],
+      };
+    }
+    const [skillMd, ...files] = await Promise.all(
+      ['SKILL.md', ...item.filePaths.filter((path) => path !== 'SKILL.md')].map((path) =>
+        detected.files.get({ skillPath: item.path, path }, options),
+      ),
+    );
+    return {
+      ok: true,
+      name: item.name,
+      description: item.description,
+      skillMd: skillMd?.text ?? '',
+      files: files.map((file) => ({ relPath: file.path, content: file.text })),
+      ...(item.plugin === null
+        ? {}
+        : {
+            plugin: {
+              provider: item.plugin.provider,
+              plugin: item.plugin.name,
+              version: null,
+              marketplace: item.plugin.marketplace,
+              repositoryUrl: item.plugin.url,
+            },
+          }),
+    };
+  } catch (err) {
+    return { ok: false, error: cloudLoadErrorMessage(err, String(err)) };
+  }
+}
+
+export async function resolveGlobalSkillFork(input: {
+  name: string;
+  keep: string;
+}): Promise<WriteResult<{ warnings: string[] }>> {
+  const device = deviceSkills();
+  const editor = SkillUserTargetEditorSchema.safeParse(input.keep);
+  if (device === null || (input.keep !== 'agents' && !editor.success))
+    return { ok: false, error: t`This action is unavailable on this server` };
+  try {
+    const { warnings = [] } = await device.resolveFork({
+      name: input.name,
+      keep: editor.success ? editor.data : 'agents',
+    });
+    emitSkillsChanged();
+    return { ok: true, warnings: warnings.map((warning) => warning.detail) };
+  } catch (err) {
+    return { ok: false, error: resolveErrorMessage(err, String(err)) };
+  }
+}
+
+export async function fetchInstalledSkillPreview(
+  input: { scope: SkillScope; name: string },
+  signal?: AbortSignal,
+): Promise<WriteResult<SkillPreview>> {
+  const [detail, skillMd] = await Promise.all([
+    getJson<SkillGetSuccess>(
+      callSkills('get', input.scope, { query: { name: input.name, scope: input.scope }, signal }),
+    ),
+    getSkillFile({ ...input, path: 'SKILL.md', signal }),
+  ]);
+  if (!detail.ok) return detail;
+  if (!skillMd.ok) return { ok: false, error: skillMd.error };
+  return {
+    ok: true,
+    name: detail.skill.name,
+    description: detail.skill.frontmatter.description || null,
+    skillMd: skillMd.text,
+    files: (detail.skill.files ?? []).map((file) => ({ relPath: file.path, content: file.text })),
+  };
 }
 
 export async function resolveSkillRef(
   input: { ref: string; scope: SkillScope; from: string },
   signal?: AbortSignal,
 ): Promise<WriteResult<SkillRefResolution>> {
-  const params = new URLSearchParams({
-    ref: input.ref,
-    scope: input.scope,
-    from: input.from,
-  });
-  return getJson<SkillRefResolution>(`/api/skills/resolve-ref?${params.toString()}`, signal);
-}
-
-export async function fetchPublisherSkills(
-  source: string,
-): Promise<WriteResult<SkillsSearchSuccess>> {
-  return getJson<SkillsSearchSuccess>(`/api/skills/publisher?source=${encodeURIComponent(source)}`);
+  const resolveIn = (scope: SkillScope) =>
+    getJson<SkillRefResolution>(callSkills('resolveRef', scope, { query: { ...input }, signal }));
+  if (input.scope === 'global') {
+    const global = await resolveIn('global');
+    if (!global.ok || global.kind !== 'none') return global;
+  }
+  return resolveIn('project');
 }
 
 export async function discoverSkillsInSource(
   source: string,
   signal?: AbortSignal,
 ): Promise<WriteResult<SkillDiscover>> {
-  return getJson<SkillDiscover>(
-    `/api/skills/discover?source=${encodeURIComponent(source)}`,
-    signal,
-  );
+  return getJson<SkillDiscover>(readSkillRegistry('discover', { source }, signal));
+}
+
+type DetectedSkill = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof deviceSkills>>['detected']['list']>
+>['items'][number];
+
+function detectedCatalogSkill(item: DetectedSkill, scope: SkillScope): CatalogSkill {
+  return {
+    name: item.name,
+    description: item.description ?? '',
+    files: {
+      skillMd: `${item.path}/SKILL.md`,
+      scripts: [],
+      references: item.filePaths
+        .filter((file) => file !== 'SKILL.md')
+        .map((file) => `${item.path}/${file}`),
+    },
+    sourceHarness: item.hosts[0] ?? '',
+    sourceHarnesses: item.hosts,
+    home: item.path,
+    provenance: {
+      scope: scope === 'global' ? 'user' : 'project',
+      ...(item.plugin === null
+        ? {}
+        : {
+            plugin: item.plugin.name,
+            marketplace: item.plugin.marketplace,
+            pluginProvider: item.plugin.provider,
+            ...(item.plugin.url === null ? {} : { repositoryUrl: item.plugin.url }),
+          }),
+    },
+    inert: { commands: false, hooks: false, mcp: false },
+    ...(scope === 'project' && item.outsideBrain ? { outsideProject: true } : {}),
+  };
+}
+
+async function listBrainDetectedSkills(): Promise<CatalogSkill[]> {
+  const api = await connectLocalSkills();
+  if (api === undefined) return [];
+  try {
+    const { items } = await readEveryPage((cursor) =>
+      api.skills.detected.list(nextPageQuery(cursor)),
+    );
+    return items.map((item) => detectedCatalogSkill(item, 'project'));
+  } catch (err) {
+    console.warn('[skills] the brain detected skills could not be listed:', err);
+    return [];
+  }
 }
 
 export async function listDetectedSkills(): Promise<WriteResult<SkillsInstalledSuccess>> {
-  return getJson<SkillsInstalledSuccess>('/api/skills/installed');
+  const device = deviceSkills();
+  try {
+    const [brain, global] = await Promise.all([
+      listBrainDetectedSkills(),
+      device === null
+        ? { items: [] }
+        : readEveryPage((cursor) => device.detected.list(nextPageQuery(cursor))),
+    ]);
+    return {
+      ok: true,
+      skills: [...brain, ...global.items.map((item) => detectedCatalogSkill(item, 'global'))],
+      packs: [],
+    };
+  } catch (err) {
+    return { ok: false, error: cloudLoadErrorMessage(err, String(err)) };
+  }
 }
+
+export type EditExternalSkillResult =
+  | { ok: true; docName: string }
+  | { ok: false; error: string; excludedFromProject?: true };
 
 export async function editExternalSkill(input: {
   name: string;
   home: string;
-}): Promise<WriteResult<{ docName: string }>> {
+}): Promise<EditExternalSkillResult> {
   try {
-    const res = await fetch('/api/skill/edit-external', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const body = (await res.json().catch(() => null)) as { docName?: unknown } | null;
-    if (!body || typeof body.docName !== 'string') {
+    const api = await connectLocalSkills();
+    if (api === undefined) return localServerMissing();
+    const opened = await api.skills.openExternal({ name: input.name, path: input.home });
+    const path = readField(opened, 'path');
+    const id = readField(opened, 'id');
+    if (typeof path !== 'string' || (id !== null && typeof id !== 'string')) {
       return { ok: false, error: t`Server returned a malformed response.` };
     }
-    return { ok: true, docName: body.docName };
+    return {
+      ok: true,
+      docName: id === null ? externalSkillLiveDocName(input.name) : stripMdExt(path),
+    };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    const error = resolveErrorMessage(err, String(err));
+    return classifyPublicApiError(err).cause === 'EXCLUDED_FROM_BRAIN'
+      ? { ok: false, error, excludedFromProject: true }
+      : { ok: false, error };
   }
 }
 
 export async function saveSkill(input: {
   scope: SkillScope;
   name: string;
+  host?: string;
   frontmatter: SkillFrontmatter;
   body: string;
 }): Promise<WriteResult<{ created: boolean; warnings: string[]; path?: string }>> {
   try {
-    const res = await fetch('/api/skill', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
+    const res = await callSkills('update', input.scope, { body: input });
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
     const payload = (await res.json().catch(() => null)) as {
       created?: boolean;
@@ -203,39 +468,46 @@ export async function saveSkill(input: {
       ...(typeof payload?.path === 'string' ? { path: payload.path } : {}),
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: resolveErrorMessage(err, String(err)) };
   }
 }
 
-export async function importSkill(input: {
-  source: string;
-  skill?: string;
-  scope?: SkillScope;
-  install?: boolean;
-  marketplace?: boolean;
-}): Promise<
+export async function importSkill(
+  input: {
+    source: string;
+    skill?: string;
+    scope?: SkillScope;
+    install?: boolean;
+    files?: readonly { path: string; text: string }[];
+    companions?: readonly SkillCompanionBytes[];
+    replace?: boolean;
+  },
+  requestScope?: BrainRequestScope,
+): Promise<
   | {
       ok: true;
       name: string;
       path?: string;
       alreadyImported: boolean;
-      collisionRenamedFrom?: string;
       warnings: string[];
     }
-  | { ok: false; error: string; skills?: string[] }
+  | { ok: false; error: string; status?: number; skills?: string[] }
 > {
   try {
-    const res = await fetch('/api/skill/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
+    const res = await callSkills('import', input.scope, { body: input, requestScope });
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as {
         title?: unknown;
         detail?: unknown;
       } | null;
-      const error = parseApiError(body) ?? `HTTP ${res.status}`;
+      const invalid =
+        /^Invalid skill bundle\. (\S+)$/.exec(String(body?.title ?? ''))?.[1] ??
+        (body?.title === 'Invalid skill bundle.' ? body.detail : undefined);
+      const reasonText =
+        typeof invalid === 'string' ? skillUnservableReasonText(invalid) : undefined;
+      const error = reasonText
+        ? t`Invalid skill bundle: ${reasonText}`
+        : (parseApiError(body) ?? `HTTP ${res.status}`);
       const skills =
         typeof body?.detail === 'string' && /multiple skills/i.test(String(body?.title ?? ''))
           ? String(body.detail)
@@ -243,13 +515,12 @@ export async function importSkill(input: {
               .map((s) => s.trim())
               .filter(Boolean)
           : undefined;
-      return skills ? { ok: false, error, skills } : { ok: false, error };
+      return { ok: false, error, status: res.status, ...(skills ? { skills } : {}) };
     }
     const payload = (await res.json().catch(() => null)) as {
       name?: string;
       path?: string;
       alreadyImported?: boolean;
-      collisionRenamedFrom?: string;
       warnings?: string[];
     } | null;
     if (!payload || typeof payload.name !== 'string') {
@@ -263,27 +534,24 @@ export async function importSkill(input: {
         ? { path: payload.path }
         : {}),
       alreadyImported: payload?.alreadyImported ?? false,
-      collisionRenamedFrom: payload?.collisionRenamedFrom,
       warnings: payload?.warnings ?? [],
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: resolveErrorMessage(err, String(err)) };
   }
 }
 
-export async function importSkillsBulk(input: {
-  source: string;
-  skills: string[];
-  scope: SkillScope;
-  install?: boolean;
-  marketplace?: boolean;
-}): Promise<WriteResult<SkillsImportBulkSuccess>> {
+export async function importSkillsBulk(
+  input: {
+    source: string;
+    skills: string[];
+    scope: SkillScope;
+    install?: boolean;
+  },
+  requestScope?: BrainRequestScope,
+): Promise<WriteResult<SkillsImportBulkSuccess>> {
   try {
-    const res = await fetch('/api/skills/import-bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
+    const res = await callSkills('importEach', input.scope, { body: input, requestScope });
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
     const payload = (await res.json().catch(() => null)) as SkillsImportBulkSuccess | null;
     if (!payload || !Array.isArray(payload.results)) {
@@ -292,47 +560,53 @@ export async function importSkillsBulk(input: {
     emitSkillsChanged();
     return { ok: true, ...payload };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: resolveErrorMessage(err, String(err)) };
   }
 }
 
+const UPLOAD_REFUSAL_TEXT = {
+  empty: () => t`No files uploaded.`,
+  invalid_archive: () => t`Invalid or unsafe archive.`,
+  too_large: () => t`The upload exceeds the size limits.`,
+  unsafe_path: () => t`Unsafe file path in upload.`,
+  no_skill: () => t`No SKILL.md found in the upload.`,
+  multiple_skills: () => t`Upload contains multiple skills; upload one at a time.`,
+  invalid_name: () => t`Invalid skill name.`,
+} satisfies Record<SkillUploadRefusal, () => string>;
+
 export async function uploadSkill(
-  formData: FormData,
+  files: readonly File[],
   scope: SkillScope,
 ): Promise<
   WriteResult<{
     name: string;
     alreadyImported: boolean;
-    collisionRenamedFrom?: string;
     warnings: string[];
   }>
 > {
+  let bundle: SkillUploadBundle;
   try {
-    const res = await fetch(`/api/skill-upload?scope=${encodeURIComponent(scope)}`, {
-      method: 'POST',
-      body: formData,
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const payload = (await res.json().catch(() => null)) as {
-      name?: string;
-      alreadyImported?: boolean;
-      collisionRenamedFrom?: string;
-      warnings?: string[];
-    } | null;
-    if (!payload || typeof payload.name !== 'string') {
-      return { ok: false, error: t`Server returned a malformed upload response.` };
-    }
-    emitSkillsChanged();
-    return {
-      ok: true,
-      name: payload.name,
-      alreadyImported: payload?.alreadyImported ?? false,
-      collisionRenamedFrom: payload?.collisionRenamedFrom,
-      warnings: payload?.warnings ?? [],
-    };
+    bundle = await readSkillUpload(files);
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: resolveErrorMessage(err, String(err)) };
   }
+  if (!bundle.ok) return { ok: false, error: UPLOAD_REFUSAL_TEXT[bundle.reason]() };
+  const { name, label } = bundle;
+  const imported = await importSkill({
+    source: `upload:${label}`,
+    skill: name,
+    scope,
+    files: bundle.files,
+    ...(bundle.companions.length > 0 ? { companions: bundle.companions } : {}),
+  });
+  if (imported.ok) return imported;
+  return {
+    ok: false,
+    error:
+      imported.status === 409 && scope !== 'global'
+        ? t`A skill named ${name} already exists in this brain. Delete it in the Skills sidebar, or rename the skill in the bundle and upload again.`
+        : imported.error,
+  };
 }
 
 function nextCopyName(base: string, existing: ReadonlySet<string>): string {
@@ -348,18 +622,18 @@ function nextCopyName(base: string, existing: ReadonlySet<string>): string {
 export async function duplicateSkill(input: {
   scope: SkillScope;
   name: string;
+  host?: string;
   existingNames: ReadonlySet<string>;
 }): Promise<WriteResult<{ name: string }>> {
   try {
     const toName = nextCopyName(input.name, input.existingNames);
-    const res = await fetch('/api/skill/duplicate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const res = await callSkills('duplicate', input.scope, {
+      body: {
         scope: input.scope,
         name: input.name,
+        ...(input.host === undefined ? {} : { host: input.host }),
         toName,
-      }),
+      },
     });
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
     const payload = (await res.json().catch(() => null)) as { name?: unknown } | null;
@@ -369,36 +643,61 @@ export async function duplicateSkill(input: {
     emitSkillsChanged();
     return { ok: true, name: payload.name };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: resolveErrorMessage(err, String(err)) };
   }
 }
 
 export type MoveSkillScopeResult =
-  | { ok: true; scope: SkillScope; path?: string; droppedLocations: string[] }
+  | {
+      ok: true;
+      scope: SkillScope;
+      path?: string;
+      droppedLocations: string[];
+      warnings?: string[];
+    }
   | {
       ok: false;
       error: string;
       outcome: SkillMoveFailureOutcome;
       droppedLocations: string[];
+      cut?: ScopeCut;
     };
 
-function skillMoveRetainedToastId(toScope: SkillScope, name: string): string {
-  return `skill-move-retained:${toScope}:${name}`;
+export function skillMoveMayHaveApplied(result: MoveSkillScopeResult): boolean {
+  if (result.ok) return false;
+  if (result.cut === 'in-flight') return true;
+  const { outcome } = result;
+  if (outcome.kind === 'coherent' && outcome.moveState === 'partially_applied') return true;
+  if (result.cut === 'not-sent') return false;
+  return !(outcome.kind === 'coherent' && outcome.moveState === 'nothing_written');
 }
 
-function skillMoveRetainedBatchToastId(toScope: SkillScope): string {
-  return `skill-move-retained-batch:${toScope}`;
+function skillMoveRetainedToastId(toScope: SkillScope, name: string): ToastId {
+  return toastId(`skill-move-retained:${toScope}:${name}`);
 }
 
-const outstandingRetainedNames = new Map<SkillScope, Set<string>>();
+function skillMoveRetainedBatchToastId(toScope: SkillScope): ToastId {
+  return toastId(`skill-move-retained-batch:${toScope}`);
+}
+
+interface RetainedBatch {
+  readonly destinations: Map<string, 'redundant' | 'uncertain'>;
+  readonly title: ReactElement;
+}
+
+const retainedBatches = new Map<SkillScope, RetainedBatch>();
 
 function clearSkillMoveRetained(scope: SkillScope, name: string): void {
-  toast.dismiss(skillMoveRetainedToastId(scope, name));
-  const outstanding = outstandingRetainedNames.get(scope);
-  if (outstanding === undefined || !outstanding.delete(name)) return;
-  if (outstanding.size > 0) return;
-  outstandingRetainedNames.delete(scope);
-  toast.dismiss(skillMoveRetainedBatchToastId(scope));
+  toast.clear(skillMoveRetainedToastId(scope, name));
+  const batch = retainedBatches.get(scope);
+  if (!batch?.destinations.delete(name)) return;
+  const id = skillMoveRetainedBatchToastId(scope);
+  if (batch.destinations.size === 0) {
+    retainedBatches.delete(scope);
+    toast.clear(id);
+  } else if (isNoticeActive(id)) {
+    toast.show(retainedBatchNotice(scope, batch));
+  }
 }
 
 function skillMoveRetentionClass(
@@ -412,45 +711,84 @@ function skillMoveRetentionClass(
   return outcome.sourceState === 'intact' ? 'redundant' : 'uncertain';
 }
 
+interface RetainedSkillMoveNotice {
+  readonly description: ReactElement;
+  readonly id: ToastId;
+  readonly lifetime: { readonly kind: 'until-closed' };
+}
+
 export function skillMoveRetainedCopyToast(input: {
   outcome: SkillMoveFailureOutcome;
   name: string;
   toScope: SkillScope;
-  scopeLabel: string;
-}): { description: string; id: string; duration: number } | undefined {
-  const { outcome, name, toScope, scopeLabel } = input;
+}): RetainedSkillMoveNotice | undefined {
+  const { outcome, name, toScope } = input;
   const retention = skillMoveRetentionClass(outcome);
   if (retention === 'none') return undefined;
   const id = skillMoveRetainedToastId(toScope, name);
+  const scopeLabel = renderLocalizedMessage(skillScopeLabel[toScope]);
+  const skillName = renderEntityName(name);
   if (outcome.kind === 'unverified') {
-    const names = name;
+    const names = skillName;
     return {
-      description: t`A copy may remain in ${scopeLabel} for: ${names}. Don't delete anything there before comparing it with the original: it may hold the only copy of files a failed move already removed.`,
+      description: renderLocalizedMessage(
+        msg({
+          message:
+            "A copy may remain in {scopeLabel} for: {names}. Don't delete anything there before comparing it with the original: it may hold the only copy of files a failed move already removed.",
+        }),
+        { scopeLabel, names },
+      ),
       id,
-      duration: Infinity,
+      lifetime: { kind: 'until-closed' },
     };
   }
   if (outcome.retentionLedger !== undefined) {
     return {
-      description: t`Something named "${name}" is already in ${scopeLabel}, and the server couldn't confirm what it is. An earlier failed move may have kept it there on purpose: compare it with the original before you delete or replace it.`,
+      description: renderLocalizedMessage(
+        msg({
+          message:
+            "Something named {name} is already in {scopeLabel}, and the server couldn't confirm what it is. An earlier failed move may have kept it there on purpose: compare it with the original before you delete or replace it.",
+        }),
+        { name: skillName, scopeLabel },
+      ),
       id,
-      duration: Infinity,
+      lifetime: { kind: 'until-closed' },
     };
   }
   const description =
     retention === 'redundant'
-      ? t`The copy of "${name}" kept in ${scopeLabel} is a redundant duplicate: the original was verified unchanged. Remove that copy, then retry the move.`
-      : t`A copy of "${name}" was kept in ${scopeLabel} on purpose. Don't delete it before comparing it with the original: it may hold the only copy of files the failed move already removed.`;
-  return { description, id, duration: Infinity };
+      ? renderLocalizedMessage(
+          msg({
+            message:
+              'The copy of {name} kept in {scopeLabel} is a redundant duplicate: the original was verified unchanged. Remove that copy, then retry the move.',
+          }),
+          { name: skillName, scopeLabel },
+        )
+      : renderLocalizedMessage(
+          msg({
+            message:
+              "A copy of {name} was kept in {scopeLabel} on purpose. Don't delete it before comparing it with the original: it may hold the only copy of files the failed move already removed.",
+          }),
+          { name: skillName, scopeLabel },
+        );
+  return { description, id, lifetime: { kind: 'until-closed' } };
 }
 
 const RETAINED_NAMES_SHOWN = 3;
 
-function retainedNamesText(names: readonly string[]): string {
-  if (names.length <= RETAINED_NAMES_SHOWN) return names.join(', ');
-  const shown = names.slice(0, RETAINED_NAMES_SHOWN).join(', ');
+function retainedNamesText(names: readonly string[]) {
+  const shown = createElement(
+    Fragment,
+    null,
+    names
+      .slice(0, RETAINED_NAMES_SHOWN)
+      .map((name, index) =>
+        createElement(Fragment, { key: name }, index === 0 ? null : ', ', renderEntityName(name)),
+      ),
+  );
+  if (names.length <= RETAINED_NAMES_SHOWN) return shown;
   const more = names.length - RETAINED_NAMES_SHOWN;
-  return t`${shown} and ${more} more`;
+  return renderLocalizedMessage(msg({ message: '{shown} and {more} more' }), { shown, more });
 }
 
 export function skillMoveRetainedBatchToast(input: {
@@ -458,30 +796,82 @@ export function skillMoveRetainedBatchToast(input: {
   moved: number;
   total: number;
   toScope: SkillScope;
-  scopeLabel: string;
-}): { title: string; description: string; id: string; duration: number } | undefined {
-  const { failures, moved, total, toScope, scopeLabel } = input;
-  const retained = failures
-    .map((failure) => ({ name: failure.name, retention: skillMoveRetentionClass(failure.outcome) }))
-    .filter((failure) => failure.retention !== 'none');
-  if (retained.length === 0) return undefined;
-  outstandingRetainedNames.set(toScope, new Set(retained.map((failure) => failure.name)));
-  const names = retainedNamesText(retained.map((failure) => failure.name));
-  const description = retained.some((failure) => failure.retention === 'uncertain')
-    ? t`A copy may remain in ${scopeLabel} for: ${names}. Don't delete anything there before comparing it with the original: it may hold the only copy of files a failed move already removed.`
-    : t`A redundant copy was kept in ${scopeLabel} for: ${names}. Each original was verified unchanged, so remove those copies and retry the move.`;
+}) {
+  const { failures, moved, total, toScope } = input;
+  const destinations: RetainedBatch['destinations'] = new Map();
+  for (const { name, outcome } of failures) {
+    const retention = skillMoveRetentionClass(outcome);
+    if (retention !== 'none' && destinations.get(name) !== 'uncertain')
+      destinations.set(name, retention);
+  }
+  if (destinations.size === 0) return undefined;
+  const title = renderLocalizedMessage(
+    msg({ message: 'Moved {moved} of {total} skills to {scopeLabel}' }),
+    { moved, total, scopeLabel: renderLocalizedMessage(skillScopeLabel[toScope]) },
+  );
+  const batch = { title, destinations };
+  retainedBatches.set(toScope, batch);
+  return retainedBatchNotice(toScope, batch);
+}
+
+function retainedBatchNotice(toScope: SkillScope, { title, destinations }: RetainedBatch) {
+  const scopeLabel = renderLocalizedMessage(skillScopeLabel[toScope]);
+  const names = retainedNamesText([...destinations.keys()]);
+  const description = [...destinations.values()].includes('uncertain')
+    ? renderLocalizedMessage(
+        msg({
+          message:
+            "A copy may remain in {scopeLabel} for: {names}. Don't delete anything there before comparing it with the original: it may hold the only copy of files a failed move already removed.",
+        }),
+        { scopeLabel, names },
+      )
+    : renderLocalizedMessage(
+        msg({
+          message:
+            'A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move.',
+        }),
+        { scopeLabel, names },
+      );
   return {
-    title: t`Moved ${moved} of ${total} skills to ${scopeLabel}`,
+    title,
     description,
+    tone: 'warning',
     id: skillMoveRetainedBatchToastId(toScope),
-    duration: Infinity,
-  };
+    lifetime: { kind: 'until-closed' },
+  } as const;
 }
 
 function readField(body: unknown, key: string): unknown {
   return body === null || typeof body !== 'object'
     ? undefined
     : (body as Record<string, unknown>)[key];
+}
+
+const RESERVED_NAME_PROBLEM = 'urn:openknowledge:error:reserved-doc-name' satisfies ProblemType;
+const CLIENT_OUTDATED_PROBLEM = 'urn:openknowledge:error:client-outdated' satisfies ProblemType;
+
+function writeRefusalDescription(status: number, problem: unknown): string | undefined {
+  const type = readField(problem, 'type');
+  if (type === CLIENT_OUTDATED_PROBLEM) return clientOutdatedGuidance();
+  if (status === 403 && type === 'urn:openknowledge:error:forbidden')
+    return t`You don't have permission to change skills here.`;
+  const opening = brainOpenRefusalTitle(problem);
+  if (opening !== undefined) return opening;
+  if (readField(problem, 'retryable') === false) return undefined;
+  if (statusMayClearByWaiting(status)) return t`Try again.`;
+  return undefined;
+}
+
+function unansweredWrite(err: unknown): string {
+  if (err instanceof Error && err.cause instanceof BrainApiUnavailableError)
+    return cloudActionOfflineCopy();
+  return isCloudNetworkError(err) ? cloudActionOfflineCopy() : t`Try again.`;
+}
+
+function firstRenamedFolder(problem: unknown): string | undefined {
+  const renamed = readField(problem, 'renamedPaths') ?? readField(problem, 'renamed');
+  const folder = Array.isArray(renamed) ? readField(renamed[0], 'toPath') : undefined;
+  return typeof folder === 'string' ? folder : undefined;
 }
 
 function parseDroppedLocations(body: unknown): string[] {
@@ -491,75 +881,117 @@ function parseDroppedLocations(body: unknown): string[] {
     : [];
 }
 
-export async function moveSkillScope(input: {
-  name: string;
-  fromScope: SkillScope;
-  toScope: SkillScope;
-}): Promise<MoveSkillScopeResult> {
+function moveCopyRemoved(err: unknown): unknown {
+  const sent = readField(readField(err, 'data'), 'copyRemoved');
+  if (sent !== undefined) return sent;
+  const failure = classifyPublicApiError(err);
+  return failure.source === 'api' && failure.defined && failure.status < 500 ? true : undefined;
+}
+
+async function moveDeviceSkillScope(
+  name: string,
+  fromScope: SkillScope,
+  toScope: SkillScope,
+  requestScope: BrainRequestScope,
+): Promise<MoveSkillScopeResult> {
+  const device = deviceSkills();
+  const { brain } = requestScope;
+  if (device === null || brain === null || brain.kind === 'lone-file')
+    return { ...localServerMissing(), outcome: { kind: 'coherent' }, droppedLocations: [] };
+  const { brainId } = brain.brain;
+  const place = (scope: SkillScope) =>
+    scope === 'global' ? ({ kind: 'global' } as const) : ({ kind: 'brain', brainId } as const);
+  try {
+    const { skill, warnings = [] } = await sendWithinScope(requestScope, null, (signal) =>
+      device.moveScope({ name, from: place(fromScope), to: place(toScope) }, { signal }),
+    );
+    return {
+      ok: true,
+      scope: toScope,
+      ...(toScope === 'project' ? { path: skill.path.replace(/\/SKILL\.md$/, '') } : {}),
+      droppedLocations: [],
+      ...(warnings.length > 0 ? { warnings: warnings.map(({ detail }) => detail) } : {}),
+    };
+  } catch (err) {
+    const copyRemoved = moveCopyRemoved(err);
+    const displayName = escapeNameForDisplay(name);
+    const error = resolveErrorMessage(err, String(err));
+    return {
+      ...cutOf(err),
+      ok: false,
+      error:
+        copyRemoved === false
+          ? t`The move may be partially applied. Check both places for ${displayName}. ${error}`
+          : error,
+      outcome: {
+        kind: 'coherent',
+        ...(typeof copyRemoved === 'boolean'
+          ? { moveState: copyRemoved ? 'nothing_written' : 'partially_applied' }
+          : {}),
+      },
+      droppedLocations: [],
+    };
+  }
+}
+
+export async function moveSkillScope(
+  input: {
+    name: string;
+    fromScope: SkillScope;
+    toScope: SkillScope;
+  },
+  requestScope: BrainRequestScope = takeBrainRequestScope(),
+): Promise<MoveSkillScopeResult> {
   const { name, fromScope, toScope } = input;
   if (fromScope === toScope) return { ok: true, scope: toScope, droppedLocations: [] };
-  try {
-    const res = await fetch('/api/skill/move-scope', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name, fromScope, toScope }),
-    });
-    const payload = (await res.json().catch(() => null)) as unknown;
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: parseApiError(payload) ?? `HTTP ${res.status}`,
-        outcome: interpretSkillMoveFailure(payload),
-        droppedLocations: parseDroppedLocations(payload),
-      };
+  if (!hasServerSkillMoves()) {
+    try {
+      const moved = await moveDeviceSkillScope(name, fromScope, toScope, requestScope);
+      if (moved.ok) clearSkillMoveRetained(toScope, name);
+      return moved;
+    } finally {
+      emitSkillsChanged();
     }
+  }
+  try {
+    const api = await connectLocalSkills(requestScope);
+    if (api === undefined) {
+      return { ...localServerMissing(), outcome: { kind: 'coherent' }, droppedLocations: [] };
+    }
+    const payload: unknown = await api.skills.moveScope({
+      name,
+      fromScope: skillScopeNameOf(fromScope),
+      toScope: skillScopeNameOf(toScope),
+    });
     const path = readField(payload, 'path');
-    emitSkillScopeMoved({ name, fromScope, toScope });
+    const sent = readField(payload, 'warnings');
+    const warnings = normalizeApiWarnings(
+      Array.isArray(sent) ? sent.map((warning) => readField(warning, 'detail')) : sent,
+    );
     clearSkillMoveRetained(toScope, name);
     return {
       ok: true,
       scope: toScope,
       ...(typeof path === 'string' ? { path } : {}),
       droppedLocations: parseDroppedLocations(payload),
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
   } catch (err) {
+    const failure = readField(err, 'data');
+    const detail = readField(failure, 'detail');
+    const message = resolveErrorMessage(err, String(err));
     return {
+      ...cutOf(err),
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
-      outcome: { kind: 'coherent' },
-      droppedLocations: [],
+      error:
+        typeof detail === 'string' && detail.length > 0 && !/^[A-Z][A-Z0-9_]*$/.test(detail)
+          ? `${message} ${detail}`
+          : message,
+      outcome: interpretSkillMoveFailure(failure),
+      droppedLocations: parseDroppedLocations(failure),
     };
   } finally {
     emitSkillsChanged();
-  }
-}
-
-export async function trackSkillInGit(input: {
-  name: string;
-  scope: SkillScope;
-  apply?: boolean;
-}): Promise<WriteResult<{ line: string; gitignorePath: string; applied: boolean }>> {
-  try {
-    const res = await fetch('/api/skill/track-in-git', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const payload = (await res.json().catch(() => null)) as {
-      line?: string;
-      gitignorePath?: string;
-      applied?: boolean;
-    } | null;
-    if (input.apply === true) emitSkillsChanged();
-    return {
-      ok: true,
-      line: payload?.line ?? '',
-      gitignorePath: payload?.gitignorePath ?? '.gitignore',
-      applied: payload?.applied === true,
-    };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
@@ -567,40 +999,91 @@ export async function moveSkill(input: {
   scope: SkillScope;
   fromName: string;
   toName: string;
+  host?: string;
   frontmatter?: SkillFrontmatter;
   body?: string;
-}): Promise<WriteResult<{ committed: boolean; to?: string }>> {
+}): Promise<
+  | { ok: true; outcome: 'renamed'; committed: boolean; warnings: string[]; to?: string }
+  | { ok: true; outcome: 'unfinished'; noticeTitle: ReactElement; warnings: string[]; to?: string }
+  | { ok: false; error: string; noticeTitle: ReactElement; noticeDescription?: string }
+> {
+  const reservedDestination =
+    (input.scope === 'global' || isCloudBrain()) && isReservedSkillName(input.toName);
+  const outcome = (descriptor: MessageDescriptor, description?: string) => {
+    const message = namedMessage(descriptor, { oldName: input.fromName, newName: input.toName });
+    const title = messageText(message);
+    return {
+      ok: false as const,
+      error: description === undefined ? title : `${title} ${description}`,
+      noticeTitle: message.rich,
+      ...(description === undefined ? {} : { noticeDescription: description }),
+    };
+  };
+  const refused = (reason?: string) =>
+    outcome(msg({ message: "Couldn't rename {oldName} to {newName}." }), reason);
   try {
-    const res = await fetch('/api/skill', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const payload = (await res.json().catch(() => null)) as {
-      committed?: boolean;
-      to?: string;
-    } | null;
+    const res = await callSkills('move', input.scope, { body: input });
+    if (!res.ok) {
+      const problem: unknown = await res.json().catch(() => null);
+      if (readField(problem, 'committed') === true) {
+        const kept = readField(problem, 'kept') ?? readField(problem, 'stranded');
+        if (Array.isArray(kept) && kept.length > 0)
+          return outcome(
+            msg({
+              message:
+                'Only some copies of {oldName} were renamed to {newName}. The others kept the old name.',
+            }),
+          );
+        emitSkillsChanged();
+        const to = firstRenamedFolder(problem);
+        return {
+          ok: true,
+          outcome: 'unfinished',
+          warnings: normalizeApiWarnings(readField(problem, 'warnings')),
+          ...(to === undefined ? {} : { to }),
+          noticeTitle: renderLocalizedMessage(
+            input.scope === 'global'
+              ? msg({ message: "Renamed {oldName} to {newName}. Couldn't update {path}." })
+              : msg({
+                  message: "{oldName} was renamed to {newName}, but a later step didn't finish.",
+                }),
+            {
+              oldName: renderEntityName(input.fromName),
+              newName: renderEntityName(input.toName),
+              path: renderFilePath('SKILL.md'),
+            },
+          ),
+        };
+      }
+      if (res.status === 409 && isNameTakenRefusal(problem))
+        return outcome(
+          msg({
+            message: 'The name {newName} is already taken, so choose another name for {oldName}.',
+          }),
+        );
+      const type = readField(problem, 'type');
+      if (
+        type === RESERVED_NAME_PROBLEM ||
+        (res.status === 400 &&
+          type === 'urn:openknowledge:error:invalid-request' &&
+          reservedDestination)
+      )
+        return refused(t`That name is reserved. Choose another.`);
+      return refused(writeRefusalDescription(res.status, problem));
+    }
+    const payload: unknown = await res.json().catch(() => null);
+    const to = readField(payload, 'to');
     emitSkillsChanged();
     return {
       ok: true,
-      committed: payload?.committed ?? false,
-      ...(typeof payload?.to === 'string' ? { to: payload.to } : {}),
+      outcome: 'renamed',
+      committed: readField(payload, 'committed') === true,
+      warnings: normalizeApiWarnings(readField(payload, 'warnings')),
+      ...(typeof to === 'string' ? { to } : {}),
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-export async function getSkillCurrentPath(scope: SkillScope, name: string): Promise<string | null> {
-  try {
-    const params = new URLSearchParams({ name, scope });
-    const res = await fetch(`/api/skill?${params.toString()}`);
-    if (!res.ok) return null;
-    const detail = (await res.json().catch(() => null)) as { skill?: { path?: string } } | null;
-    return typeof detail?.skill?.path === 'string' ? detail.skill.path : null;
-  } catch {
-    return null;
+    console.warn('[skill-rename] the rename request failed', err);
+    return refused(unansweredWrite(err));
   }
 }
 
@@ -608,10 +1091,13 @@ export async function deleteSkill(
   scope: SkillScope,
   name: string,
   host?: string,
+  requestScope?: BrainRequestScope,
 ): Promise<WriteResult<{ existed: boolean; warnings: string[] }>> {
   try {
-    const qs = `?name=${encodeURIComponent(name)}&scope=${encodeURIComponent(scope)}${host ? `&host=${encodeURIComponent(host)}` : ''}`;
-    const res = await fetch(`/api/skill${qs}`, { method: 'DELETE' });
+    const res = await callSkills('delete', scope, {
+      query: { name, scope, ...(host ? { host } : {}) },
+      requestScope,
+    });
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
     const payload = (await res.json().catch(() => null)) as { existed?: boolean } | null;
     emitSkillsChanged();
@@ -622,65 +1108,104 @@ export async function deleteSkill(
       warnings: normalizeApiWarnings(readField(payload, 'warnings')),
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: resolveErrorMessage(err, String(err)), ...cutOf(err) };
   }
 }
 
-export async function resolveSkillFork(input: {
-  scope: SkillScope;
-  name: string;
-  editor: string;
-  action: 'align' | 'make-source' | 'rename';
-  toName?: string;
-}): Promise<WriteResult<Record<never, never>>> {
-  const res = await sendJson('/api/skill/install', 'POST', {
-    scope: input.scope,
-    name: input.name,
-    fork: {
-      editor: input.editor,
-      action: input.action,
-      ...(input.toName !== undefined ? { toName: input.toName } : {}),
-    },
-  });
-  if (!res.ok) return res;
-  emitSkillsChanged();
-  return { ok: true };
+function unsentSkillWrite(attempt: SkillFileAttempt | undefined) {
+  return attempt !== undefined && attempt.retry === undefined ? { unsent: true as const } : {};
 }
 
-export async function writeSkillFile(input: {
-  scope: SkillScope;
-  name: string;
-  path: string;
-  content: string;
-}): Promise<WriteResult<{ path: string }>> {
+function skillFileWriteFailure(error: unknown, attempt: SkillFileAttempt | undefined) {
+  return {
+    ok: false as const,
+    error: resolveErrorMessage(error, String(error)),
+    ...(classifyPublicApiError(error).source === 'client'
+      ? { unsent: true as const }
+      : unsentSkillWrite(attempt)),
+  };
+}
+
+type SkillFileWriteResult<T> =
+  | ({ ok: true } & T)
+  | {
+      ok: false;
+      error: string;
+      noticeDescription?: string;
+      conflict?: true;
+      exists?: true;
+      unsent?: true;
+    };
+
+export async function writeSkillFile(
+  input: {
+    fileAttempt?: SkillFileAttempt;
+    scope: SkillScope;
+    name: string;
+    path: string;
+    host?: string;
+    content: string;
+    base?: string;
+    createOnly?: true;
+  },
+  requestScope?: BrainRequestScope,
+): Promise<SkillFileWriteResult<{ path: string }>> {
   try {
-    const res = await fetch('/api/skill-file', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const payload = (await res.json().catch(() => null)) as { path?: string } | null;
+    const res = await callSkills('filePut', input.scope, { body: input, requestScope });
+    if (!res.ok) {
+      const problem: unknown = await res.json().catch(() => null);
+      const conflict =
+        res.status === 409 &&
+        readField(problem, 'type') === 'urn:openknowledge:error:concurrent-operation';
+      const exists =
+        res.status === 409 &&
+        readField(problem, 'type') === 'urn:openknowledge:error:doc-already-exists';
+      const description = input.createOnly
+        ? writeRefusalDescription(res.status, problem)
+        : undefined;
+      return {
+        ok: false,
+        error: skillLinkRefusalText(problem) ?? parseApiError(problem) ?? `HTTP ${res.status}`,
+        ...unsentSkillWrite(input.fileAttempt),
+        ...(description === undefined ? {} : { noticeDescription: description }),
+        ...(conflict ? { conflict: true as const } : {}),
+        ...(exists ? { exists: true as const } : {}),
+      };
+    }
+    const payload = (await res.json().catch(() => null)) as {
+      path?: string;
+    } | null;
     emitSkillsChanged();
-    return { ok: true, path: payload?.path ?? input.path };
+    return {
+      ok: true,
+      path: payload?.path ?? input.path,
+    };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ...skillFileWriteFailure(err, input.fileAttempt),
+      ...(input.createOnly ? { noticeDescription: unansweredWrite(err) } : {}),
+    };
   }
 }
 
 export async function renameSkillFile(input: {
+  fileAttempt?: SkillFileAttempt;
   scope: SkillScope;
   name: string;
+  host?: string;
   from: string;
   to: string;
-}): Promise<WriteResult<{ from: string; to: string; fromDocName?: string; toDocName?: string }>> {
+}): Promise<
+  SkillFileWriteResult<{ from: string; to: string; fromDocName?: string; toDocName?: string }>
+> {
   try {
-    const res = await fetch('/api/skill-file/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
+    const res = await callSkills('fileMove', input.scope, { body: input });
+    if (!res.ok)
+      return {
+        ok: false,
+        error: await readErrorBody(res),
+        ...unsentSkillWrite(input.fileAttempt),
+      };
     const payload = (await res.json().catch(() => null)) as {
       from?: string;
       to?: string;
@@ -696,7 +1221,7 @@ export async function renameSkillFile(input: {
       ...(payload?.toDocName !== undefined ? { toDocName: payload.toDocName } : {}),
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return skillFileWriteFailure(err, input.fileAttempt);
   }
 }
 
@@ -704,25 +1229,53 @@ export async function deleteSkillFile(input: {
   scope: SkillScope;
   name: string;
   path: string;
-}): Promise<WriteResult<{ existed: boolean }>> {
+  host?: string;
+}): Promise<{ ok: true; existed: boolean } | { ok: false; error: string; unconfirmed: boolean }> {
   try {
-    const params = new URLSearchParams({
-      scope: input.scope,
-      name: input.name,
-      path: input.path,
+    const res = await callSkills('fileDelete', input.scope, {
+      query: {
+        scope: input.scope,
+        name: input.name,
+        path: input.path,
+        ...(input.host !== undefined ? { host: input.host } : {}),
+      },
     });
-    const res = await fetch(`/api/skill-file?${params.toString()}`, { method: 'DELETE' });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
+    if (!res.ok) {
+      const problem: unknown = await res.json().catch(() => null);
+      if (appliedBeforeFailing(problem)) {
+        emitSkillsChanged();
+        return { ok: true, existed: true };
+      }
+      return {
+        ok: false,
+        error: parseApiError(problem) ?? `HTTP ${res.status}`,
+        unconfirmed: writeOutcomeUnknown(res),
+      };
+    }
     const payload = (await res.json().catch(() => null)) as { existed?: boolean } | null;
     emitSkillsChanged();
     return { ok: true, existed: payload?.existed ?? false };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      error: resolveErrorMessage(err, String(err)),
+      unconfirmed: thrownWriteMayHaveApplied(err),
+    };
   }
 }
 
+export type StoredSkillFile = { readonly assetPath: string };
+
+const StoredSkillCompanionSchema = z.object(SkillFileGetSuccessSchema.shape.asset.unwrap().shape);
+
+function storedSkillFileOf(downloadPath: string): StoredSkillFile {
+  return {
+    assetPath: downloadPath.replace(/^\/+/, '').split('/').map(decodeURIComponent).join('/'),
+  };
+}
+
 type SkillFileReadResult =
-  | { ok: true; text: string }
+  | { ok: true; text: string; revision?: string; storedFile?: StoredSkillFile }
   | { ok: false; status?: number; error: string };
 
 async function getSkillFile(input: {
@@ -733,23 +1286,111 @@ async function getSkillFile(input: {
   signal?: AbortSignal;
 }): Promise<SkillFileReadResult> {
   try {
-    const params = new URLSearchParams({
-      name: input.name,
-      scope: input.scope,
-      path: input.path,
-      ...(input.host ? { host: input.host } : {}),
+    const res = await callSkills('fileGet', input.scope, {
+      query: {
+        name: input.name,
+        scope: input.scope,
+        path: input.path,
+        ...(input.host ? { host: input.host } : {}),
+      },
+      signal: input.signal,
     });
-    const res = await fetch(`/api/skill-file?${params.toString()}`, { signal: input.signal });
     if (!res.ok) {
       return { ok: false, status: res.status, error: await readErrorBody(res) };
     }
-    const detail = (await res.json().catch(() => null)) as { text?: unknown } | null;
+    const detail = (await res.json().catch(() => null)) as {
+      text?: unknown;
+      revision?: unknown;
+      asset?: unknown;
+    } | null;
     if (typeof detail?.text !== 'string') {
       return { ok: false, status: res.status, error: `HTTP ${res.status}` };
     }
-    return { ok: true, text: detail.text };
+    const parsed =
+      detail.asset !== undefined && detail.text === ''
+        ? StoredSkillCompanionSchema.safeParse(detail.asset)
+        : null;
+    if (parsed?.success === false) {
+      return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+    }
+    const companion = parsed?.data.size === 0 ? null : parsed;
+    return {
+      ok: true,
+      text: detail.text,
+      ...(typeof detail.revision === 'string' ? { revision: detail.revision } : {}),
+      ...(companion === null ? {} : { storedFile: storedSkillFileOf(companion.data.downloadPath) }),
+    };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: cloudLoadErrorMessage(err, String(err)) };
+  }
+}
+
+export type SkillMarkdownPathResolution =
+  | { kind: 'path'; path: string }
+  | { kind: 'missing' }
+  | { kind: 'unavailable' };
+
+export async function resolveSkillMarkdownPath(input: {
+  scope: SkillScope;
+  name: string;
+  stem: string;
+  host?: string;
+}): Promise<SkillMarkdownPathResolution> {
+  const probe = (path: string) =>
+    getSkillFile({
+      scope: input.scope,
+      name: input.name,
+      path,
+      ...(input.host ? { host: input.host } : {}),
+    });
+  for (const path of [`${input.stem}.md`, `${input.stem}.mdx`]) {
+    const result = await probe(path);
+    if (result.ok) return { kind: 'path', path };
+    if (result.status !== 404) return { kind: 'unavailable' };
+  }
+  return { kind: 'missing' };
+}
+
+export type SkillFileCheck =
+  | { readonly kind: 'unchanged' }
+  | { readonly kind: 'changed'; readonly text: string; readonly revision?: string }
+  | { readonly kind: 'failed'; readonly status?: number };
+
+export async function checkSkillFileText(
+  input: {
+    scope: SkillScope;
+    name: string;
+    path: string;
+    host?: string;
+  },
+  revision: string | undefined,
+  signal: AbortSignal,
+): Promise<SkillFileCheck> {
+  try {
+    const res = await callSkills('fileGet', input.scope, {
+      query: {
+        name: input.name,
+        scope: input.scope,
+        path: input.path,
+        ...(input.host ? { host: input.host } : {}),
+        ...(revision === undefined ? {} : { revision }),
+      },
+      signal,
+    });
+    if (res.status === 204) return { kind: 'unchanged' };
+    if (!res.ok) return { kind: 'failed', status: res.status };
+    const detail = (await res.json().catch(() => null)) as {
+      text?: unknown;
+      revision?: unknown;
+    } | null;
+    if (typeof detail?.text !== 'string') return { kind: 'failed', status: res.status };
+    return {
+      kind: 'changed',
+      text: detail.text,
+      ...(typeof detail.revision === 'string' ? { revision: detail.revision } : {}),
+    };
+  } catch {
+    return { kind: 'failed' };
   }
 }
 
@@ -761,37 +1402,106 @@ export function loadSkillFileText(
     host?: string;
   },
   signal?: AbortSignal,
-): Promise<{ ok: true; text: string } | { ok: false; status?: number }> {
+): Promise<
+  | { ok: true; text: string; revision?: string; storedFile?: StoredSkillFile }
+  | { ok: false; status?: number; message?: string }
+> {
   return getSkillFile({ ...input, signal }).then((result) =>
-    result.ok ? { ok: true, text: result.text } : { ok: false, status: result.status },
+    result.ok
+      ? {
+          ok: true,
+          text: result.text,
+          ...(result.revision === undefined ? {} : { revision: result.revision }),
+          ...(result.storedFile === undefined ? {} : { storedFile: result.storedFile }),
+        }
+      : {
+          ok: false,
+          status: result.status,
+          ...(isCloudNetworkError(result.error) ? { message: result.error } : {}),
+        },
   );
 }
 
-export async function installSkill(input: {
-  scope: SkillScope;
-  name: string;
-  targets?: string[];
-  linkMode?: boolean;
-}): Promise<
-  WriteResult<{
-    hosts: string[];
-    scripts: boolean;
-    warnings: string[];
-    warningCodes: SkillInstallWarningCode[];
-  }>
+export type SkillInstallRefusalReason =
+  | 'name-taken'
+  | 'folder-linked'
+  | 'changed'
+  | 'forbidden'
+  | 'forked';
+
+function installRefusalReason(
+  status: number,
+  problem: unknown,
+): SkillInstallRefusalReason | undefined {
+  if (status === 403) return 'forbidden';
+  const type = readField(problem, 'type');
+  if (
+    typeof readField(problem, 'unlink') === 'string' ||
+    readField(problem, 'detail') === 'AGENTS_FOLDER_LINKED' ||
+    (status === 409 && type === 'urn:openknowledge:error:store-refused')
+  )
+    return 'folder-linked';
+  if (status === 409 && type === 'urn:openknowledge:error:concurrent-operation') return 'changed';
+  if (readField(problem, 'linkRefusal') === 'forked_copy') return 'forked';
+  if (
+    type === 'urn:openknowledge:error:doc-already-exists' ||
+    readField(problem, 'linkRefusal') === 'name_taken'
+  )
+    return 'name-taken';
+  return undefined;
+}
+
+export async function installSkill(
+  input: {
+    scope: SkillScope;
+    name: string;
+    host?: string;
+    targets?: string[];
+    source?: 'agents';
+  },
+  requestScope?: BrainRequestScope,
+): Promise<
+  | {
+      ok: true;
+      hosts: string[];
+      scripts: boolean;
+      warnings: string[];
+      warningCodes: SkillInstallSuccess['warningCodes'];
+    }
+  | {
+      ok: false;
+      error: string;
+      detail?: string;
+      reason?: SkillInstallRefusalReason;
+      outcome?: 'committed' | 'unknown';
+      cut?: ScopeCut;
+    }
 > {
   try {
-    const res = await fetch('/api/skill/install', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
+    const res = await callSkills('moveToAgents', input.scope, { body: input, requestScope });
+    if (!res.ok) {
+      const problem = (await res.json().catch(() => null)) as unknown;
+      const outcome =
+        readField(problem, 'committed') === true
+          ? 'committed'
+          : res.status === 500
+            ? 'unknown'
+            : undefined;
+      if (outcome !== undefined) emitSkillsChanged();
+      const detail = readField(problem, 'detail');
+      return {
+        ok: false,
+        error: skillLinkRefusalText(problem) ?? parseApiError(problem) ?? `HTTP ${res.status}`,
+        ...(typeof detail === 'string' && detail.includes(' ') ? { detail } : {}),
+        reason: installRefusalReason(res.status, problem),
+        ...(outcome === undefined ? {} : { outcome }),
+      };
+    }
     const payload = (await res.json().catch(() => null)) as {
       hosts?: string[];
       scripts?: boolean;
       warnings?: string[];
-      warningCodes?: SkillInstallWarningCode[];
+      warningCodes?: SkillInstallSuccess['warningCodes'];
     } | null;
     emitSkillsChanged();
     return {
@@ -802,153 +1512,39 @@ export async function installSkill(input: {
       warningCodes: payload?.warningCodes ?? [],
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    const error = resolveErrorMessage(err, String(err));
+    return { ok: false, error, ...cutOf(err) };
   }
 }
 
-export async function placeSkill(input: {
-  scope: SkillScope;
-  name: string;
-  dir: string;
-  mode: 'copy' | 'link';
-}): Promise<WriteResult<{ placedAt: string }>> {
-  try {
-    const res = await fetch('/api/skill/install', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        scope: input.scope,
-        name: input.name,
-        place: { dir: input.dir, mode: input.mode },
-      }),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const body = (await res.json().catch(() => null)) as { placedAt?: string } | null;
-    emitSkillsChanged();
-    return { ok: true, placedAt: body?.placedAt ?? input.dir };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
+const REIMPORT_SKILL = publicApiCall((api) => api.brains.skills.reimport);
+const SKILL_UPSTREAM = publicApiCall((api) => api.brains.skills.upstream.get);
+const REVERT_SKILL = publicApiCall((api) => api.brains.skills.revert);
+
+export async function skillUpdateAvailable(name: string): Promise<boolean> {
+  const brain = await connectBrainApi('except-outputs');
+  const upstream = await callBrainApi(SKILL_UPSTREAM, brain, (get, brainId) =>
+    get({ brainId, name }),
+  );
+  return upstream.updateAvailable;
 }
 
-export async function unplaceSkill(input: {
-  scope: SkillScope;
-  name: string;
-  path: string;
-}): Promise<WriteResult<Record<never, never>>> {
-  const res = await sendJson('/api/skill/install', 'POST', {
-    scope: input.scope,
-    name: input.name,
-    unplace: { path: input.path },
-  });
-  if (!res.ok) return res;
+export async function reimportSkill(input: { name: string }) {
+  const brain = await connectBrainApi('except-outputs');
+  const result = await callBrainApi(REIMPORT_SKILL, brain, (reimport, brainId) =>
+    reimport({ brainId, ...input }),
+  );
   emitSkillsChanged();
-  return { ok: true };
+  return result;
 }
 
-export async function setSkillSource(input: {
-  scope: SkillScope;
-  name: string;
-  target: string;
-}): Promise<WriteResult<Record<never, never>>> {
-  const res = await sendJson('/api/skill/install', 'POST', {
-    scope: input.scope,
-    name: input.name,
-    setSource: input.target,
-  });
-  if (!res.ok) return res;
+export async function revertSkill(input: { name: string }) {
+  const brain = await connectBrainApi('except-outputs');
+  const result = await callBrainApi(REVERT_SKILL, brain, (revert, brainId) =>
+    revert({ brainId, ...input }),
+  );
   emitSkillsChanged();
-  return { ok: true };
-}
-
-export async function convertSkillLocation(input: {
-  scope: SkillScope;
-  name: string;
-  target: string;
-  mode: 'copy' | 'link';
-}): Promise<WriteResult<Record<never, never>>> {
-  const res = await sendJson('/api/skill/install', 'POST', {
-    scope: input.scope,
-    name: input.name,
-    convert: { target: input.target, mode: input.mode },
-  });
-  if (!res.ok) return res;
-  emitSkillsChanged();
-  return { ok: true };
-}
-
-export async function putSkillFolderAction(action: {
-  scope: SkillScope;
-  root: string;
-  action: 'link' | 'unlink' | 'add-root';
-  target?: string;
-  exclude?: string[];
-  preview?: boolean;
-}): Promise<{ ok: true; preview?: SkillFolderLinkPreview } | { ok: false; error: string }> {
-  try {
-    const res = await fetch('/api/skill-targets', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderAction: action }),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    if (!action.preview) return { ok: true };
-    const payload: unknown = await res.json().catch(() => null);
-    const preview =
-      typeof payload === 'object' && payload !== null && 'preview' in payload
-        ? payload.preview
-        : undefined;
-    const parsed = SkillFolderLinkPreviewSchema.safeParse(preview);
-    if (!parsed.success) return { ok: false, error: t`Server returned a malformed response.` };
-    return { ok: true, preview: parsed.data };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-export async function reimportSkill(input: {
-  name: string;
-  scope: SkillScope;
-  dryRun?: boolean;
-  setAutoUpdate?: boolean;
-}): Promise<
-  WriteResult<{
-    updated: boolean;
-    source: string;
-    localBody?: string;
-    upstreamBody?: string;
-    gitTracked?: boolean;
-    warnings: string[];
-  }>
-> {
-  try {
-    const res = await fetch('/api/skill/reimport', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const payload = (await res.json().catch(() => null)) as {
-      updated?: boolean;
-      source?: string;
-      localBody?: string;
-      upstreamBody?: string;
-      gitTracked?: boolean;
-      warnings?: string[];
-    } | null;
-    if (!input.dryRun) emitSkillsChanged();
-    return {
-      ok: true,
-      updated: payload?.updated ?? false,
-      source: payload?.source ?? '',
-      localBody: payload?.localBody,
-      upstreamBody: payload?.upstreamBody,
-      ...(payload?.gitTracked !== undefined ? { gitTracked: payload.gitTracked } : {}),
-      warnings: payload?.warnings ?? [],
-    };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
+  return result;
 }
 
 export async function reimportSkillsBulk(input: {
@@ -956,11 +1552,7 @@ export async function reimportSkillsBulk(input: {
   scope: SkillScope;
 }): Promise<WriteResult<SkillsReimportBulkSuccess>> {
   try {
-    const res = await fetch('/api/skills/reimport-bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
+    const res = await callSkills('reimportEach', input.scope, { body: input });
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
     const payload = (await res.json().catch(() => null)) as SkillsReimportBulkSuccess | null;
     if (!payload || !Array.isArray(payload.results)) {
@@ -969,29 +1561,6 @@ export async function reimportSkillsBulk(input: {
     emitSkillsChanged();
     return { ok: true, ...payload };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-export async function revertSkill(input: {
-  name: string;
-}): Promise<WriteResult<{ warnings: string[] }>> {
-  try {
-    const res = await fetch('/api/skill/revert', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
-    const payload = (await res.json().catch(() => null)) as {
-      warnings?: string[];
-    } | null;
-    emitSkillsChanged();
-    return {
-      ok: true,
-      warnings: payload?.warnings ?? [],
-    };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: resolveErrorMessage(err, String(err)) };
   }
 }

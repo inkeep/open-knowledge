@@ -10,17 +10,7 @@ import {
   scanRootArgv,
 } from './single-file-dispatch.ts';
 
-const SUBCOMMANDS = new Set([
-  'start',
-  'init',
-  'mcp',
-  'ui',
-  'open',
-  'ps',
-  'status',
-  'stop',
-  'clean',
-]);
+const SUBCOMMANDS = new Set(['start', 'init', 'mcp', 'ui', 'preview', 'history']);
 
 function isFileishWith(existing: Set<string>): (t: string) => boolean {
   return (t) => hasMarkdownExtension(t) || existing.has(t);
@@ -71,15 +61,6 @@ describe('decideSingleFileTarget', () => {
     expect(decideSingleFileTarget(['start'], opts(['start']))).toBeNull();
   });
 
-  test('`ok open <file>` (fileish 2nd operand) routes to single-file open of that file', () => {
-    expect(decideSingleFileTarget(['open', 'notes.md'], opts())).toBe('notes.md');
-    expect(decideSingleFileTarget(['open', './start'], opts(['./start']))).toBe('./start');
-  });
-
-  test('`ok open <ext-less doc>` is left to the existing `ok open` subcommand', () => {
-    expect(decideSingleFileTarget(['open', 'specs/foo/SPEC'], opts())).toBeNull();
-  });
-
   test('no operand → passthrough', () => {
     expect(decideSingleFileTarget([], opts())).toBeNull();
   });
@@ -118,7 +99,7 @@ describe('isFileishTarget (fs-backed predicate)', () => {
     expect(isFileishTarget(join(dir, 'note.md'), 'note.md')).toBe(true);
   });
 
-  test('an existing DIRECTORY is NOT fileish — so `ok open <folder>` falls through to the open command', () => {
+  test('an existing DIRECTORY is NOT fileish — so `open-knowledge open <folder>` falls through to the open command', () => {
     expect(isFileishTarget(join(dir, 'a-folder'), 'a-folder')).toBe(false);
   });
 
@@ -127,91 +108,99 @@ describe('isFileishTarget (fs-backed predicate)', () => {
   });
 });
 
-describe('--project override matrix', () => {
+describe('brain root override matrix', () => {
   const ROOT = '/abs/project';
-  const combos: Array<{ name: string; argv: string[]; fileTarget: string | null }> = [
+  const combos = (
+    flag: string,
+  ): Array<{ name: string; argv: string[]; fileTarget: string | null }> => [
     {
-      name: 'space syntax, flag before target, with extension',
-      argv: ['open', '--project', ROOT, 'notes.md'],
+      name: `${flag} space syntax, flag before target, with extension`,
+      argv: [flag, ROOT, 'notes.md'],
       fileTarget: '/base/notes.md',
     },
     {
-      name: 'space syntax, flag after target, with extension',
-      argv: ['open', 'notes.md', '--project', ROOT],
+      name: `${flag} space syntax, flag after target, with extension`,
+      argv: ['notes.md', flag, ROOT],
       fileTarget: '/base/notes.md',
     },
     {
-      name: 'equals syntax, flag before target, with extension',
-      argv: ['open', `--project=${ROOT}`, 'notes.md'],
+      name: `${flag} equals syntax, flag before target, with extension`,
+      argv: [`${flag}=${ROOT}`, 'notes.md'],
       fileTarget: '/base/notes.md',
     },
     {
-      name: 'equals syntax, flag after target, with extension',
-      argv: ['open', 'notes.md', `--project=${ROOT}`],
+      name: `${flag} equals syntax, flag after target, with extension`,
+      argv: ['notes.md', `${flag}=${ROOT}`],
       fileTarget: '/base/notes.md',
     },
     {
-      name: 'space syntax, flag before target, no extension',
-      argv: ['open', '--project', ROOT, 'notes'],
+      name: `${flag} space syntax, flag before target, no extension`,
+      argv: [flag, ROOT, 'notes'],
       fileTarget: null,
     },
     {
-      name: 'space syntax, flag after target, no extension',
-      argv: ['open', 'notes', '--project', ROOT],
+      name: `${flag} space syntax, flag after target, no extension`,
+      argv: ['notes', flag, ROOT],
       fileTarget: null,
     },
     {
-      name: 'equals syntax, flag before target, no extension',
-      argv: ['open', `--project=${ROOT}`, 'notes'],
+      name: `${flag} equals syntax, flag before target, no extension`,
+      argv: [`${flag}=${ROOT}`, 'notes'],
       fileTarget: null,
     },
     {
-      name: 'equals syntax, flag after target, no extension',
-      argv: ['open', 'notes', `--project=${ROOT}`],
+      name: `${flag} equals syntax, flag after target, no extension`,
+      argv: ['notes', `${flag}=${ROOT}`],
       fileTarget: null,
     },
   ];
-
-  for (const combo of combos) {
-    test(`${combo.name} → project root is carried, never an operand`, () => {
-      const scanned = scanRootArgv(combo.argv);
-      expect(scanned.project).toBe(ROOT);
-      expect(scanned.operands).not.toContain(ROOT);
-
-      const dispatch = resolveRootDispatch(combo.argv, {
-        knownSubcommands: SUBCOMMANDS,
-        cwd: '/base',
-        isFileish: (_abs, token) => hasMarkdownExtension(token),
-        resolvePath: (base, token) => (token.startsWith('/') ? token : `${base}/${token}`),
-      });
-
-      if (combo.fileTarget === null) {
-        expect(dispatch).toBeNull();
-        expect(scanned.operands).toEqual(['open', 'notes']);
-      } else {
-        expect(dispatch).toEqual({ absPath: combo.fileTarget, projectRoot: ROOT });
-      }
-    });
-  }
-
-  test('a bare `ok <file> --project <dir>` carries the override too', () => {
-    const dispatch = resolveRootDispatch(['notes.md', '--project', ROOT], {
+  const dispatchOf = (argv: string[]) =>
+    resolveRootDispatch(argv, {
       knownSubcommands: SUBCOMMANDS,
       cwd: '/base',
       isFileish: (_abs, token) => hasMarkdownExtension(token),
       resolvePath: (base, token) => (token.startsWith('/') ? token : `${base}/${token}`),
     });
-    expect(dispatch).toEqual({ absPath: '/base/notes.md', projectRoot: ROOT });
-  });
 
-  test('no override → null project root (ancestor walk decides)', () => {
+  for (const combo of combos('--brain')) {
+    test(`${combo.name} → brain root is carried, never an operand`, () => {
+      const scanned = scanRootArgv(combo.argv);
+      expect(scanned.brain).toBe(ROOT);
+      expect(scanned.operands).not.toContain(ROOT);
+
+      const dispatch = dispatchOf(combo.argv);
+
+      if (combo.fileTarget === null) {
+        expect(dispatch).toBeNull();
+        expect(scanned.operands).toEqual(['notes']);
+      } else {
+        expect(dispatch).toEqual({ absPath: combo.fileTarget, brainRoot: ROOT });
+      }
+    });
+  }
+
+  test('no override → null brain root (ancestor walk decides)', () => {
     const dispatch = resolveRootDispatch(['notes.md'], {
       knownSubcommands: SUBCOMMANDS,
       cwd: '/base',
       isFileish: (_abs, token) => hasMarkdownExtension(token),
       resolvePath: (base, token) => (token.startsWith('/') ? token : `${base}/${token}`),
     });
-    expect(dispatch).toEqual({ absPath: '/base/notes.md', projectRoot: null });
+    expect(dispatch).toEqual({ absPath: '/base/notes.md', brainRoot: null });
+  });
+
+  test('an option the file launcher does not know leaves argv to the command parser', () => {
+    for (const argv of [
+      ['notes.md', '--project', ROOT],
+      ['notes.md', `--project=${ROOT}`],
+      ['--project', 'draft.md', 'notes.md'],
+      ['--project', 'notes.md', 'exec', 'pwd'],
+      ['notes.md', '--colour'],
+    ])
+      expect(dispatchOf(argv), argv.join(' ')).toBeNull();
+    expect(
+      dispatchOf(['--no-color', '--log-level', 'debug', 'notes.md', `--brain=${ROOT}`]),
+    ).toEqual({ absPath: '/base/notes.md', brainRoot: ROOT });
   });
 
   test('--scope value is not mistaken for an operand', () => {

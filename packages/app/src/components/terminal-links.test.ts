@@ -1,4 +1,6 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
+import { documentIndexOf } from '../editor/document-index';
 import type { PageListCacheSnapshot } from '../editor/page-list-cache';
 import {
   classifyTarget,
@@ -8,8 +10,15 @@ import {
   isKnownInSnapshot,
   resolveTerminalPath,
   terminalBufferRange,
-  toProjectRelative,
+  toBrainRelative,
 } from './terminal-links';
+
+function listed(entries: Record<string, string>) {
+  return documentIndexOf(
+    new Map(Object.entries(entries).map(([docName, path]) => [docName, storedDocumentPath(path)])),
+    true,
+  );
+}
 
 function snapshot(partial: Partial<PageListCacheSnapshot> = {}): PageListCacheSnapshot {
   return {
@@ -104,62 +113,62 @@ describe('detectPathCandidates', () => {
   });
 });
 
-describe('toProjectRelative', () => {
+describe('toBrainRelative', () => {
   const root = '/Users/me/project';
 
   test('passes through a clean relative path', () => {
-    expect(toProjectRelative('src/foo.ts', root)).toBe('src/foo.ts');
+    expect(toBrainRelative('src/foo.ts', root)).toBe('src/foo.ts');
   });
 
   test('strips a leading ./', () => {
-    expect(toProjectRelative('./src/foo.ts', root)).toBe('src/foo.ts');
+    expect(toBrainRelative('./src/foo.ts', root)).toBe('src/foo.ts');
   });
 
-  test('makes an in-project absolute path project-relative', () => {
-    expect(toProjectRelative('/Users/me/project/docs/a.md', root)).toBe('docs/a.md');
+  test('makes an in-brain absolute path brain-relative', () => {
+    expect(toBrainRelative('/Users/me/project/docs/a.md', root)).toBe('docs/a.md');
   });
 
-  test('rejects an absolute path outside the project', () => {
-    expect(toProjectRelative('/etc/passwd', root)).toBeNull();
-    expect(toProjectRelative('/Users/me/other/a.md', root)).toBeNull();
+  test('rejects an absolute path outside the brain', () => {
+    expect(toBrainRelative('/etc/passwd', root)).toBeNull();
+    expect(toBrainRelative('/Users/me/other/a.md', root)).toBeNull();
   });
 
-  test('rejects the project root itself', () => {
-    expect(toProjectRelative(root, root)).toBeNull();
+  test('rejects the brain root itself', () => {
+    expect(toBrainRelative(root, root)).toBeNull();
   });
 
   test('rejects any parent-escape', () => {
-    expect(toProjectRelative('../secrets.md', root)).toBeNull();
-    expect(toProjectRelative('a/../../b.md', root)).toBeNull();
+    expect(toBrainRelative('../secrets.md', root)).toBeNull();
+    expect(toBrainRelative('a/../../b.md', root)).toBeNull();
   });
 
-  test('tolerates a trailing slash on the project root', () => {
-    expect(toProjectRelative('src/a.ts', '/Users/me/project/')).toBe('src/a.ts');
+  test('tolerates a trailing slash on the brain root', () => {
+    expect(toBrainRelative('src/a.ts', '/Users/me/project/')).toBe('src/a.ts');
   });
 
   test('collapses redundant separators and current-dir segments', () => {
-    expect(toProjectRelative('a//./b.md', root)).toBe('a/b.md');
+    expect(toBrainRelative('a//./b.md', root)).toBe('a/b.md');
   });
 });
 
 describe('resolveTerminalPath', () => {
   const root = '/Users/me/project';
 
-  test('an in-project relative path resolves in-project', () => {
+  test('an in-brain relative path resolves in-brain', () => {
     expect(resolveTerminalPath('src/a.ts', root)).toEqual({
       kind: 'in-project',
       relPath: 'src/a.ts',
     });
   });
 
-  test('an in-project absolute path resolves in-project (made relative)', () => {
+  test('an in-brain absolute path resolves in-brain (made relative)', () => {
     expect(resolveTerminalPath('/Users/me/project/docs/a.md', root)).toEqual({
       kind: 'in-project',
       relPath: 'docs/a.md',
     });
   });
 
-  test('an out-of-project absolute path resolves external', () => {
+  test('an out-of-brain absolute path resolves external', () => {
     expect(resolveTerminalPath('/tmp/out/x.pdf', root)).toEqual({
       kind: 'external',
       absPath: '/tmp/out/x.pdf',
@@ -170,7 +179,7 @@ describe('resolveTerminalPath', () => {
     });
   });
 
-  test('the project root itself is not routable', () => {
+  test('the brain root itself is not routable', () => {
     expect(resolveTerminalPath(root, root)).toBeNull();
   });
 
@@ -185,9 +194,17 @@ describe('classifyTarget', () => {
     expect(classifyTarget('notes/a.mdx', false, null)).toBe('doc');
   });
 
-  test('a docName known to the cache classifies as a doc', () => {
-    const snap = snapshot({ pages: new Set(['guides/setup']) });
-    expect(classifyTarget('guides/setup', false, snap)).toBe('doc');
+  test('a path the document index lists classifies as a doc', () => {
+    const snap = snapshot({ documentIndex: listed({ 'tool.py': 'tool.py' }) });
+    expect(classifyTarget('tool.py', false, snap)).toBe('doc');
+  });
+
+  test('a listed page name without its extension is not a doc path', () => {
+    const snap = snapshot({
+      pages: new Set(['guides/setup']),
+      documentIndex: listed({ 'guides/setup': 'guides/setup.md' }),
+    });
+    expect(classifyTarget('guides/setup', false, snap)).toBe('asset');
   });
 
   test('trailing slash or a known folder classifies as a folder', () => {
@@ -206,6 +223,7 @@ describe('isKnownInSnapshot', () => {
   test('resolves docs, assets, files, and folders from the cache without a probe', () => {
     const snap = snapshot({
       pages: new Set(['guides/setup']),
+      documentIndex: listed({ 'guides/setup': 'guides/setup.md' }),
       folderPaths: new Set(['packages']),
       assetPaths: new Set(['img/logo.png']),
       filePaths: new Set(['data/x.csv']),
@@ -214,6 +232,7 @@ describe('isKnownInSnapshot', () => {
     expect(isKnownInSnapshot('img/logo.png', false, snap)).toBe(true);
     expect(isKnownInSnapshot('data/x.csv', false, snap)).toBe(true);
     expect(isKnownInSnapshot('packages', true, snap)).toBe(true);
+    expect(isKnownInSnapshot('guides/setup', false, snap)).toBe(false);
     expect(isKnownInSnapshot('unknown/thing.txt', false, snap)).toBe(false);
   });
 

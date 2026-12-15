@@ -1,18 +1,21 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { OkDesktopWindowKind } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { BrowserWindow } from 'electron';
 import type { WaterfallPhase } from '../../../src/main/startup-waterfall.ts';
 import {
   BOOT_HEARTBEAT_EVENTS,
   DESKTOP_BOOT_EVENT,
-  DESKTOP_OPEN_PROJECT_FAILED_EVENT,
+  DESKTOP_OPEN_BRAIN_FAILED_EVENT,
   isBootHeartbeatEvent,
   SPAWN_WAIT_HEARTBEAT_MS,
   type StartupMarkLine,
   startupMarkLine,
   UTILITY_INIT_HARD_CAP_MS,
 } from '../../../src/shared/boot-narration.ts';
-import { smokeDesktopProduct } from './desktop-product.ts';
-import type { DesktopLaunchMode } from './launch-desktop';
+import { smokeUserHomeDir } from './app-product.ts';
+import type { DesktopLaunchMode, DesktopTarget } from './desktop-target.ts';
+import type { SettleBudget } from './settled-reading';
 
 export const DECLARED_UTILITY_BUDGET_CEILING_MS = UTILITY_INIT_HARD_CAP_MS;
 
@@ -79,8 +82,8 @@ export interface BootLogSnapshot {
   tail: string;
 }
 
-export function bootLogDirFor(home: string): string {
-  return join(home, smokeDesktopProduct().userHomeDirName, 'logs');
+export function bootLogDirFor(home: string, target?: DesktopTarget): string {
+  return join(smokeUserHomeDir(home, target), 'logs');
 }
 
 function emptyBootLog(dir: string, unreadableReason?: string): BootLogSnapshot {
@@ -106,11 +109,15 @@ function parseEvent(line: string): string | undefined {
   return undefined;
 }
 
-export function readBootLog(home: string): BootLogSnapshot {
-  const dir = bootLogDirFor(home);
+export function readBootLog(
+  home: string,
+  filePrefix = 'desktop.',
+  target?: DesktopTarget,
+): BootLogSnapshot {
+  const dir = bootLogDirFor(home, target);
   let names: string[];
   try {
-    names = readdirSync(dir).filter((n) => n.startsWith('desktop.') && n.endsWith('.log'));
+    names = readdirSync(dir).filter((n) => n.startsWith(filePrefix) && n.endsWith('.log'));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     return emptyBootLog(dir, code === undefined || code === 'ENOENT' ? undefined : code);
@@ -162,6 +169,7 @@ export interface BootLogGapSummary {
   maxGapAfterPhase: string | undefined;
   openStageMs: number;
   beatsSeen: number;
+  outOfOrderLines: number;
   lastBeatPhase?: string;
   bootComplete: boolean;
   phases: string[];
@@ -245,7 +253,7 @@ function openDeclaredPhaseStart(launch: readonly string[]): number {
     const line = launch[i];
     if (line === undefined) continue;
     const event = parseEvent(line);
-    if (event === DECLARED_PHASE_CLOSED_EVENT || event === DESKTOP_OPEN_PROJECT_FAILED_EVENT)
+    if (event === DECLARED_PHASE_CLOSED_EVENT || event === DESKTOP_OPEN_BRAIN_FAILED_EVENT)
       return -1;
   }
   return openedAt;
@@ -330,16 +338,28 @@ function parseLastPhase(line: string): string | undefined {
   return undefined;
 }
 
+interface StampedLine {
+  at: number;
+  event: string | undefined;
+  beat: boolean;
+  lastPhase: string | undefined;
+}
+
 export function bootLogGapSummary(all: readonly string[]): BootLogGapSummary {
   const lines = bootPrefix(all);
-  const stamped = lines
-    .map((line) => ({
-      at: parseTime(line),
-      event: parseEvent(line),
-      beat: isBootHeartbeatEvent(parseEvent(line) ?? ''),
-      lastPhase: parseLastPhase(line),
-    }))
-    .filter((entry) => entry.at !== undefined);
+  const narrated = lines.flatMap((line): StampedLine[] => {
+    const at = parseTime(line);
+    if (at === undefined) return [];
+    const event = parseEvent(line);
+    return [
+      { at, event, beat: isBootHeartbeatEvent(event ?? ''), lastPhase: parseLastPhase(line) },
+    ];
+  });
+  const outOfOrderLines = narrated.filter((entry, i) => {
+    const before = narrated[i - 1];
+    return before !== undefined && entry.at < before.at;
+  }).length;
+  const stamped = narrated.toSorted((a, b) => a.at - b.at);
   const phases = stamped.filter((entry) => !entry.beat);
   let maxGapMs = 0;
   let maxGapAfterPhase: string | undefined;
@@ -347,7 +367,7 @@ export function bootLogGapSummary(all: readonly string[]): BootLogGapSummary {
     const prev = phases[i - 1];
     const cur = phases[i];
     if (prev === undefined || cur === undefined) continue;
-    const gap = (cur.at as number) - (prev.at as number);
+    const gap = cur.at - prev.at;
     if (gap > maxGapMs) {
       maxGapMs = gap;
       maxGapAfterPhase = prev.event;
@@ -375,6 +395,7 @@ export function bootLogGapSummary(all: readonly string[]): BootLogGapSummary {
     maxGapAfterPhase,
     openStageMs,
     beatsSeen,
+    outOfOrderLines,
     ...(lastBeatPhase === undefined ? {} : { lastBeatPhase }),
     bootComplete: hasBootCompleted(lines),
     phases: phases.map((s) => s.event).filter((e): e is string => e !== undefined),
@@ -524,6 +545,7 @@ export function formatBootGapLine(line: BootGapLine): string {
     `maxGapMs=${line.summary.maxGapMs}`,
     `openStageMs=${line.summary.openStageMs}`,
     `beatsSeen=${line.summary.beatsSeen}`,
+    `outOfOrderLines=${line.summary.outOfOrderLines}`,
     `lineCount=${line.summary.lineCount}`,
     `bootComplete=${line.summary.bootComplete}`,
     `afterPhase=${JSON.stringify(line.summary.maxGapAfterPhase ?? '')}`,
@@ -540,6 +562,7 @@ interface RendererObservation {
 }
 
 export interface ReadySignalOptions<T> {
+  budget?: SettleBudget;
   probe: () => Promise<T | undefined>;
   home: string;
   what: string;
@@ -691,7 +714,14 @@ export async function waitForReadySignal<T>(options: ReadySignalOptions<T>): Pro
   const now = options.now ?? (() => Date.now());
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const readLog = options.readLog ?? readBootLog;
-  const startDeadline = options.startDeadline ?? startTimerDeadline;
+  const armDeadline = options.startDeadline ?? startTimerDeadline;
+  const budget = options.budget;
+  let sharedDeadlineAt: number | undefined;
+  const startDeadline = (ms: number) => {
+    const duration = budget === undefined ? ms : Math.min(ms, budget.remainingMs());
+    if (budget !== undefined) sharedDeadlineAt = now() + duration;
+    return armDeadline(duration);
+  };
 
   const startedAt = now();
   let lastProgressAt = startedAt;
@@ -718,7 +748,7 @@ export async function waitForReadySignal<T>(options: ReadySignalOptions<T>): Pro
   let deadline = startDeadline(capMs);
   let capReached = armCapReached(deadline);
   let armedCapMs = capMs;
-  options.onDeadlineArmed?.(startedAt + armedCapMs);
+  options.onDeadlineArmed?.(sharedDeadlineAt ?? startedAt + armedCapMs);
   let grantedBudget: DeclaredPhaseBudget | undefined;
   let derivedDeadlineAt: number | undefined;
   let probePendingAtGiveUp = false;
@@ -767,7 +797,7 @@ export async function waitForReadySignal<T>(options: ReadySignalOptions<T>): Pro
             armedCapMs = capMs;
             deadline = startDeadline(Math.max(startedAt + armedCapMs - now(), 0));
             capReached = armCapReached(deadline);
-            options.onDeadlineArmed?.(startedAt + armedCapMs);
+            options.onDeadlineArmed?.(sharedDeadlineAt ?? startedAt + armedCapMs);
           }
           options.onNewLaunch?.();
         }
@@ -838,7 +868,7 @@ export async function waitForReadySignal<T>(options: ReadySignalOptions<T>): Pro
         options.onCapExtended?.(armedCapMs);
         deadline = startDeadline(Math.max(startedAt + armedCapMs - now(), 0));
         capReached = armCapReached(deadline);
-        options.onDeadlineArmed?.(startedAt + armedCapMs);
+        options.onDeadlineArmed?.(sharedDeadlineAt ?? startedAt + armedCapMs);
       }
 
       const probeError: ProbeErrorSummary | undefined =
@@ -890,35 +920,37 @@ export async function waitForReadySignal<T>(options: ReadySignalOptions<T>): Pro
   }
 }
 
-export type WindowMode = 'editor' | 'navigator' | 'terminal' | 'note';
-
-interface ModeProbePageCore {
+interface KindProbePageCore {
   evaluate(fn: () => string | undefined): Promise<string | undefined>;
 }
 
-interface ConsoleObservingPage extends ModeProbePageCore {
+interface ConsoleObservingPage extends KindProbePageCore {
   on(event: 'console', listener: () => void): unknown;
   off(event: 'console', listener: () => void): unknown;
 }
 
-type ModeProbePage = ConsoleObservingPage | (ModeProbePageCore & { on?: never; off?: never });
+type KindProbePage = ConsoleObservingPage | (KindProbePageCore & { on?: never; off?: never });
 
-function observesConsole(page: ModeProbePage): page is ConsoleObservingPage {
+function observesConsole(page: KindProbePage): page is ConsoleObservingPage {
   return typeof page.on === 'function';
 }
 
-interface ModeProbeApp<TPage> {
+interface KindProbeApp<TPage> {
   windows(): TPage[];
+  browserWindow?(page: TPage): Promise<{
+    evaluate(fn: (window: BrowserWindow) => Promise<unknown>): Promise<unknown>;
+    dispose(): Promise<void>;
+  }>;
 }
 
-type ModeProbeResult =
-  | { kind: 'mode'; value: string | undefined }
+type KindProbeResult =
+  | { kind: 'window-kind'; value: string | undefined }
   | { kind: 'error'; error: Error };
 
-interface ModeProbeState {
+interface KindProbeState {
   pending: boolean;
-  result: ModeProbeResult | undefined;
-  lastMode: string | undefined;
+  result: KindProbeResult | undefined;
+  lastKind: string | undefined;
   observation: RendererObservation | undefined;
   detachConsole: (() => void) | undefined;
 }
@@ -1007,6 +1039,7 @@ export function launchHomeFor(app: object): string {
 }
 
 export interface WaitForWindowOptions {
+  budget?: SettleBudget;
   home?: string;
   liveness?: ReadyLiveness;
   stallMs?: number;
@@ -1014,25 +1047,38 @@ export interface WaitForWindowOptions {
   pollMs?: number;
 }
 
-function evaluateWindowMode(page: ModeProbePage): Promise<string | undefined> {
-  return page.evaluate(
-    () => (window as { okDesktop?: { config?: { mode?: string } } }).okDesktop?.config?.mode,
-  );
+function evaluateWindowKind<TPage extends KindProbePage>(
+  app: KindProbeApp<TPage>,
+  page: TPage,
+): Promise<string | undefined> {
+  if (!app.browserWindow) return page.evaluate(() => window.okDesktop?.windowKind);
+  return app.browserWindow(page).then(async (handle) => {
+    try {
+      const kind = await handle.evaluate((win) =>
+        win.webContents.executeJavaScript('window.okDesktop?.windowKind'),
+      );
+      return typeof kind === 'string' ? kind : undefined;
+    } finally {
+      void handle.dispose().catch((error: unknown) => {
+        console.warn('[smoke-test] could not release window kind probe handle', error);
+      });
+    }
+  });
 }
 
-export async function waitForWindowByMode<TPage extends ModeProbePage>(
-  app: ModeProbeApp<TPage>,
-  mode: WindowMode,
+export async function waitForWindowByMode<TPage extends KindProbePage>(
+  app: KindProbeApp<TPage>,
+  kind: OkDesktopWindowKind,
   options: WaitForWindowOptions = {},
 ): Promise<TPage> {
   const home = options.home ?? launchHomeFor(app);
-  const what = `${mode} window`;
+  const what = `${kind} window`;
   const capMs = options.capMs ?? BOOT_LOG_CAP_MS;
   let decidingCapMs = capMs;
   let declaredGrantMs: number | undefined;
   let rendererActivityMs: number | undefined;
   const startedAt = Date.now();
-  const probeStates = new Map<TPage, ModeProbeState>();
+  const probeStates = new Map<TPage, KindProbeState>();
   let rendererSequence = 0;
   let rendererDeadlineAt = -Infinity;
   let pendingProbeCount = 0;
@@ -1049,6 +1095,7 @@ export async function waitForWindowByMode<TPage extends ModeProbePage>(
   };
   try {
     const found = await waitForReadySignal<TPage>({
+      ...(options.budget === undefined ? {} : { budget: options.budget }),
       home,
       what,
       ...(options.liveness !== undefined ? { liveness: options.liveness } : {}),
@@ -1082,7 +1129,7 @@ export async function waitForWindowByMode<TPage extends ModeProbePage>(
         removeMissingPages(app.windows());
         let latest: RendererObservation | undefined;
         for (const state of probeStates.values()) {
-          if (state.lastMode !== undefined && state.lastMode !== mode) continue;
+          if (state.lastKind !== undefined && state.lastKind !== kind) continue;
           if (
             state.observation !== undefined &&
             (latest === undefined || state.observation.sequence > latest.sequence)
@@ -1101,7 +1148,7 @@ export async function waitForWindowByMode<TPage extends ModeProbePage>(
             state = {
               pending: false,
               result: undefined,
-              lastMode: undefined,
+              lastKind: undefined,
               observation: undefined,
               detachConsole: undefined,
             };
@@ -1125,12 +1172,12 @@ export async function waitForWindowByMode<TPage extends ModeProbePage>(
           state.pending = true;
           pendingProbeCount += 1;
           try {
-            void evaluateWindowMode(page).then(
+            void evaluateWindowKind(app, page).then(
               (value) => {
                 state.pending = false;
                 pendingProbeCount -= 1;
-                if (value !== undefined) state.lastMode = value;
-                state.result = { kind: 'mode', value };
+                if (value !== undefined) state.lastKind = value;
+                state.result = { kind: 'window-kind', value };
               },
               (error: unknown) => {
                 state.pending = false;
@@ -1159,9 +1206,9 @@ export async function waitForWindowByMode<TPage extends ModeProbePage>(
           const result = state?.result;
           if (state === undefined || result === undefined) continue;
           state.result = undefined;
-          if (result.kind === 'mode') {
+          if (result.kind === 'window-kind') {
             readCleanly = true;
-            if (result.value === mode) return page;
+            if (result.value === kind) return page;
           } else {
             lastError = result.error;
           }

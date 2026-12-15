@@ -6,6 +6,40 @@ const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const REQUIRED_CONDITIONS = ['types', 'default'];
 
+const ASSET_CONDITIONS = ['@inkeep/source', 'default'];
+
+const ASSET_EXTENSION = /\.(css|woff)$/;
+
+export function isAssetSubpath(subpath) {
+  return ASSET_EXTENSION.test(subpath);
+}
+
+function conditionKeys(node) {
+  return node !== null && typeof node === 'object' && !Array.isArray(node) ? Object.keys(node) : [];
+}
+
+function assetSubpathErrors(subpath, node) {
+  const conditions = conditionKeys(node);
+  if (conditions.join('\0') !== ASSET_CONDITIONS.join('\0')) {
+    return [
+      `exports["${subpath}"] declares conditions ${conditions.map((condition) => `"${condition}"`).join(', ')}, but an asset subpath declares exactly "@inkeep/source" and "default"`,
+    ];
+  }
+  const extension = ASSET_EXTENSION.exec(subpath)?.[1];
+  const source = node['@inkeep/source'];
+  if (
+    typeof source !== 'string' ||
+    source !== node.default ||
+    !source.startsWith('./src/') ||
+    !source.endsWith(`.${extension}`)
+  ) {
+    return [
+      `exports["${subpath}"] must point "@inkeep/source" and "default" at one .${extension} file under ./src/`,
+    ];
+  }
+  return [];
+}
+
 export class ExportsTargetsError extends Error {}
 
 const RELATIVE_IMPORT = /\bfrom\s*["'](\.\.?\/[^"']+)["']|\bimport\s*["'](\.\.?\/[^"']+)["']/g;
@@ -53,8 +87,11 @@ export function validateExportsTargets(exportsMap, fileExists, readTarget) {
   if (subpaths.length === 0) errors.push('package.json exports map is empty');
 
   for (const [subpath, node] of subpaths) {
-    const conditions =
-      node !== null && typeof node === 'object' && !Array.isArray(node) ? Object.keys(node) : [];
+    if (isAssetSubpath(subpath)) {
+      errors.push(...assetSubpathErrors(subpath, node));
+      continue;
+    }
+    const conditions = conditionKeys(node);
     for (const required of REQUIRED_CONDITIONS) {
       if (!conditions.includes(required)) {
         errors.push(`exports["${subpath}"] declares no "${required}" condition`);

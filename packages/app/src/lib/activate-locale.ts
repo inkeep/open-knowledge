@@ -1,5 +1,5 @@
-import type { SupportedLocale } from '@inkeep/open-knowledge-core/i18n/locales';
-import { FALLBACK_LOCALE } from '@inkeep/open-knowledge-core/i18n/resolve-locale';
+import type { SupportedLocale } from '@inkeep/openknowledge-core/i18n/locales';
+import { FALLBACK_LOCALE } from '@inkeep/openknowledge-core/i18n/resolve-locale';
 import type { Messages } from '@lingui/core';
 import { i18n } from './i18n';
 
@@ -19,6 +19,7 @@ const CATALOG_LOADERS: Record<SupportedLocale, CatalogLoader> = {
   ur: () => import('@/locales/ur/messages.json'),
   ko: () => import('@/locales/ko/messages.json'),
   pl: () => import('@/locales/pl/messages.json'),
+  ru: () => import('@/locales/ru/messages.json'),
 };
 
 const loadedLocales = new Set<SupportedLocale>([FALLBACK_LOCALE]);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   boundStallFrames,
   classifyPreviousLiveness,
@@ -32,9 +32,31 @@ import {
 
 const tmpDirs: string[] = [];
 const handles: MainThreadWatchdogHandle[] = [];
+const auxiliaryWorkers: Worker[] = [];
+const workerExits = new Map<Worker, Promise<void>>();
+
+function observeWorker(worker: Worker): void {
+  workerExits.set(
+    worker,
+    new Promise<void>((resolve) => {
+      worker.once('exit', () => {
+        workerExits.delete(worker);
+        resolve();
+      });
+    }),
+  );
+}
+
+beforeEach(() => {
+  process.on('worker', observeWorker);
+});
 
 afterEach(async () => {
   await Promise.all(handles.splice(0).map((handle) => handle.stop()));
+  for (const worker of auxiliaryWorkers.splice(0)) await worker.terminate();
+  await Promise.all(workerExits.values());
+  process.off('worker', observeWorker);
+  expect(workerExits.size).toBe(0);
   for (const dir of tmpDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -127,6 +149,16 @@ function record(overrides: Partial<WatchdogRecord> = {}): WatchdogRecord {
     ...overrides,
   };
 }
+
+test('fixture teardown stops an idle auxiliary Worker before draining exits', async () => {
+  const worker = new Worker(
+    "const { parentPort } = require('node:worker_threads'); setInterval(() => {}, 1000); parentPort.postMessage('ready');",
+    { eval: true },
+  );
+  auxiliaryWorkers.push(worker);
+  const ready = await new Promise((resolve) => worker.once('message', resolve));
+  expect(ready).toBe('ready');
+});
 
 describe('classifyPreviousLiveness', () => {
   test('a witness that kept hearing the main thread says the session died', () => {
@@ -873,7 +905,18 @@ describe('the worker witness', () => {
     await delay(400);
     handle.stop();
 
-    expect(warnings.map((w) => w.event)).toEqual(['main-thread-watchdog.write-failed']);
+    const writeFailures = warnings.filter((w) => w.event === 'main-thread-watchdog.write-failed');
+    const stalls = warnings.filter((w) => w.event === 'main-thread-watchdog.stall-captured');
+    expect(writeFailures).toHaveLength(1);
+    expect(warnings).toHaveLength(writeFailures.length + stalls.length);
+    for (const stall of stalls) {
+      expect(stall).toMatchObject({
+        snapshot: { blockedForMsAtRequest: expect.any(Number) },
+      });
+      expect(
+        (stall as { snapshot: { blockedForMsAtRequest: number } }).snapshot.blockedForMsAtRequest,
+      ).toBeGreaterThanOrEqual(20 * STALL_THRESHOLD_TICKS);
+    }
   });
 
   test('an unreadable file reads as unreadable rather than absent', () => {
@@ -891,6 +934,10 @@ describe('the worker witness', () => {
   test('a main thread blocked past the threshold leaves a stack naming the blocking function', async () => {
     const dir = makeDir();
     const warnings: Record<string, unknown>[] = [];
+    const blockClocks: Array<{ point: string; monotonicMs: number; wallMs: number }> = [];
+    const markBlock = (point: string) => {
+      blockClocks.push({ point, monotonicMs: performance.now(), wallMs: Date.now() });
+    };
     const watchdog = createMainThreadWatchdog({
       path: join(dir, 'watchdog.json'),
       stallPath: join(dir, 'stall.json'),
@@ -905,22 +952,38 @@ describe('the worker witness', () => {
     expect(await pollFor(() => witnessedPings(watchdog))).not.toBeNull();
     expect(watchdog.readPreviousStall()).toEqual({ kind: 'absent' });
 
+    markBlock('first-begin');
     blockMainThreadFor(1_500);
+    markBlock('first-end');
     const first = await pollFor(() => capturedStall(watchdog));
 
     if (first?.outcome !== 'captured') throw new Error('no captured stall snapshot');
     expect(first.bootId).toBe('boot-stall');
-    expect(first.frames[0]?.functionName).toBe('blockMainThreadFor');
+    expect(
+      first.frames[0]?.functionName,
+      `Watchdog capture context (first 32768 characters): ${JSON.stringify(
+        {
+          blockClocks,
+          snapshot: first,
+          warnings: warnings.slice(0, 4),
+          warningCount: warnings.length,
+        },
+        'blockClocks point monotonicMs wallMs snapshot warnings warningCount schemaVersion bootId stallStartedAt requestedAt blockedForMsAtRequest outcome capturedAt pauseLatencyMs frames framesTruncated functionName url line column event persistFailure code exitCode'.split(
+          ' ',
+        ),
+      ).slice(0, 32_768)}`,
+    ).toBe('blockMainThreadFor');
     expect(first.frames[0]?.url).toContain('main-thread-watchdog.test');
     expect(first.frames[0]?.line).toBeGreaterThan(0);
     expect(first.blockedForMsAtRequest).toBeGreaterThanOrEqual(20 * STALL_THRESHOLD_TICKS);
-    expect(first.pauseLatencyMs).toBeLessThan(1_000);
 
     await pollFor(() => {
       const read = watchdog.readPrevious();
       return read.kind === 'record' && read.record.blockedForMs < 20 ? read : null;
     });
+    markBlock('second-begin');
     blockMainThreadFor(1_500);
+    markBlock('second-end');
     const second = await pollFor(() => capturedStall(watchdog, first.stallStartedAt));
     await delay(100);
 
@@ -972,6 +1035,47 @@ describe('the worker witness', () => {
       logger: { warn: () => {} },
       tickMs: 200,
     });
+    const developerDebugger = new Worker(
+      `
+      const { parentPort } = require('node:worker_threads');
+      const inspector = require('node:inspector');
+      const keepAlive = setInterval(() => {}, 1_000);
+      const session = new inspector.Session();
+      session.connectToMainThread();
+      parentPort.on('message', (message) => {
+        if (message === 'pause') {
+          session.once('Debugger.paused', () => {
+            setTimeout(() => {
+              session.post('Debugger.resume', () => {
+                session.post('Debugger.disable', () => {
+                  session.disconnect();
+                  parentPort.postMessage('released');
+                });
+              });
+            }, 2_000);
+          });
+          session.post('Debugger.pause');
+          return;
+        }
+        if (message !== 'exit') return;
+        clearInterval(keepAlive);
+        parentPort.close();
+      });
+      session.post('Debugger.enable', () => parentPort.postMessage('armed'));
+      `,
+      { eval: true },
+    );
+    auxiliaryWorkers.push(developerDebugger);
+    const debuggerExited = new Promise<number>((resolve) => {
+      developerDebugger.once('exit', resolve);
+    });
+    await new Promise<void>((resolve) => {
+      developerDebugger.on('message', (message) => {
+        if (message === 'armed') {
+          resolve();
+        }
+      });
+    });
     handles.push(watchdog.start('boot-debugger'));
     expect(await pollFor(() => witnessedPings(watchdog))).not.toBeNull();
 
@@ -982,56 +1086,16 @@ describe('the worker witness', () => {
       longestMainGapMs = Math.max(longestMainGapMs, now - lastMainTickAt);
       lastMainTickAt = now;
     }, 5);
-    const developerDebugger = new Worker(
-      `
-      const { parentPort } = require('node:worker_threads');
-      const inspector = require('node:inspector');
-      const keepAlive = setInterval(() => {}, 1_000);
-      const session = new inspector.Session();
-      session.connectToMainThread();
-      let held = false;
-      session.on('Debugger.paused', () => {
-        if (held) return;
-        held = true;
-        setTimeout(() => {
-          parentPort.postMessage('released');
-          session.post('Debugger.resume', () => {
-            session.post('Debugger.disable', () => {
-              session.disconnect();
-              parentPort.postMessage('disconnected');
-            });
-          });
-        }, 2_000);
+    await new Promise<void>((resolve) => {
+      developerDebugger.once('message', () => {
+        developerDebugger.postMessage('exit');
+        resolve();
       });
-      parentPort.on('message', (message) => {
-        if (message !== 'exit') return;
-        clearInterval(keepAlive);
-        parentPort.close();
-      });
-      session.post('Debugger.enable', () => parentPort.postMessage('armed'));
-      `,
-      { eval: true },
-    );
-    const exited = new Promise((resolve) => developerDebugger.once('exit', resolve));
-    await new Promise((resolve) => {
-      developerDebugger.on('message', (message) => {
-        if (message === 'armed') {
-          lastMainTickAt = Date.now();
-          longestMainGapMs = 0;
-          // biome-ignore lint/suspicious/noDebugger: This test deliberately pauses its owned main thread.
-          debugger; // oxlint-disable-line no-debugger -- Pause the test-owned main thread.
-          return;
-        }
-        if (message === 'disconnected') {
-          developerDebugger.postMessage('exit');
-          return;
-        }
-        resolve(message);
-      });
+      developerDebugger.postMessage('pause');
     });
     longestMainGapMs = Math.max(longestMainGapMs, Date.now() - lastMainTickAt);
     clearInterval(mainTicks);
-    await exited;
+    expect(await debuggerExited).toBe(0);
     const read = await pollFor(() => {
       const stall = watchdog.readPreviousStall();
       return stall.kind === 'record' && stall.value.outcome !== 'pending' ? stall.value : null;

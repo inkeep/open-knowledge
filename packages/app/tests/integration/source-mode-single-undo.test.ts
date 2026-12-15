@@ -1,7 +1,6 @@
 import { undoDepth } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
-import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { installDomGlobals } from '../../src/editor/walk-currency-test-harness';
 import {
@@ -37,14 +36,12 @@ function mount(wiring: SourceUndoWiring, seed = ''): Rig {
   const doc = new Y.Doc();
   const ytext = doc.getText('source');
   if (seed) ytext.insert(0, seed);
-  const awareness = new Awareness(doc);
   const parent = globalThis.document.createElement('div');
   globalThis.document.body.appendChild(parent);
-  const { view, destroy } = mountSourceUndoEditor({ ytext, awareness, wiring, parent });
+  const { view, destroy } = mountSourceUndoEditor({ ytext, wiring, parent });
   cleanups.push(() => {
     destroy();
     parent.remove();
-    awareness.destroy();
     doc.destroy();
   });
   return { doc, ytext, view };

@@ -41,24 +41,16 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
   test.beforeEach(async ({ page, api }) => {
     docName = `test-fr2-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
   test('QA-001 standalone relative-path image paragraph emits block source-fallback', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: '![chart](./Q3-sales.png)\n\nSurrounding prose.\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, '![chart](./Q3-sales.png)\n\nSurrounding prose.\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![chart](./Q3-sales.png)');
     }).toPass({ timeout: 5_000 });
@@ -77,17 +69,12 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
 
   test('portable-URL image that fails to load pastes as a plain <img> (no error-state residue)', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: '![remote](https://invalid.invalid/missing.png)\n\nSurrounding prose.\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(
+      docName,
+      '![remote](https://invalid.invalid/missing.png)\n\nSurrounding prose.\n',
+    );
     await expect(async () => {
       expect(await getYText(page)).toContain('https://invalid.invalid/missing.png');
     }).toPass({ timeout: 5_000 });
@@ -106,17 +93,9 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
 
   test('QA-005 inline image in paragraph emits inline source-fallback (D16 paragraph-content rule)', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: 'Some prose with an ![alt](./x.jpg) image.\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, 'Some prose with an ![alt](./x.jpg) image.\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![alt](./x.jpg)');
     }).toPass({ timeout: 5_000 });
@@ -133,17 +112,9 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
 
   test('QA-005b inline image adjacent to marks resolves the image range and keeps the marks', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: 'Lead **bold ![alt](./y.png) tail** end.\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, 'Lead **bold ![alt](./y.png) tail** end.\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![alt](./y.png)');
     }).toPass({ timeout: 5_000 });
@@ -163,22 +134,16 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
 
   test('QA-009 all-portable selection: walker passes through unchanged (regression check)', async ({
     page,
-    baseURL,
+    api,
   }) => {
     const warns: string[] = [];
     page.on('console', (msg) => {
       if (['warning', 'warn', 'log'].includes(msg.type())) warns.push(msg.text());
     });
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown:
-          '![public](https://example.com/x.jpg)\n\n[click](https://acme.com)\n\n[[OtherDoc]]\n\n[jump](#section)\n\n[mail](mailto:foo@bar.com)\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(
+      docName,
+      '![public](https://example.com/x.jpg)\n\n[click](https://acme.com)\n\n[[OtherDoc]]\n\n[jump](#section)\n\n[mail](mailto:foo@bar.com)\n',
+    );
     await expect(async () => {
       expect(await getYText(page)).toContain('https://example.com/x.jpg');
     }).toPass({ timeout: 5_000 });
@@ -196,14 +161,10 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
 
   test('QA-010 text/plain canonical markdown emission unchanged (regression)', async ({
     page,
-    baseURL,
+    api,
   }) => {
     const seedMarkdown = '# H\n\n- a\n- b\n\n![chart](./local.png)\n';
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown: seedMarkdown, position: 'replace' }),
-    });
+    await api.replaceDoc(docName, seedMarkdown);
     await expect(async () => {
       expect(await getYText(page)).toContain('![chart](./local.png)');
     }).toPass({ timeout: 5_000 });
@@ -217,11 +178,10 @@ test.describe('FR-2 walker URL classifier — WYSIWYG cross-app source-fallback'
   });
 });
 
-test.describe('FR-13 sister tiebreak — Source→Source OK→OK paste byte-identical', () => {
+test.describe('FR-13 sister tiebreak — Source→Source OpenKnowledge→OpenKnowledge paste byte-identical', () => {
   test('QA-004 Source-mode round-trip preserves bytes via text/plain (sister of FR-13)', async ({
     page,
     api,
-    baseURL,
   }) => {
     const seedMarkdown = '# H1\n\n- a\n- b\n\n![alt](./local.jpg)\n\n[[OtherDoc#Section]]\n';
     const sourceDocName = `test-q4-src-${randomUUID().slice(0, 8)}`;
@@ -229,20 +189,13 @@ test.describe('FR-13 sister tiebreak — Source→Source OK→OK paste byte-iden
     await api.createPage(`${sourceDocName}.md`);
     await api.createPage(`${targetDocName}.md`);
 
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName: sourceDocName,
-        markdown: seedMarkdown,
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(sourceDocName, seedMarkdown);
 
-    await page.goto(`/#/${sourceDocName}`);
+    await page.goto(`/#/${sourceDocName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.getByRole('radio', { name: /Markdown source/i }).click({ timeout: 10_000 });
+    const modeToggle = page.getByRole('button', { name: 'Markdown editor' });
+    await modeToggle.click({ timeout: 10_000 });
     await page.waitForSelector('.cm-content');
     await expect(page.locator('.cm-content')).toContainText('OtherDoc#Section', {
       timeout: 5_000,
@@ -255,9 +208,12 @@ test.describe('FR-13 sister tiebreak — Source→Source OK→OK paste byte-iden
     expect(captured.html).toContain('<pre class="mdx-component">');
     expect(captured.html).toContain('[[OtherDoc#Section]]');
 
-    await page.goto(`/#/${targetDocName}`);
+    await page.goto(`/#/${targetDocName}.md`);
     await waitForProvider(page);
-    await page.getByRole('radio', { name: /Markdown source/i }).click({ timeout: 10_000 });
+    await expect(modeToggle).toBeVisible();
+    if ((await modeToggle.getAttribute('aria-pressed')) === 'false') {
+      await modeToggle.click({ timeout: 10_000 });
+    }
     await page.waitForSelector('.cm-content');
     await page.click('.cm-content');
 
@@ -285,11 +241,10 @@ test.describe('FR-6 / FR-7 partial-failure mid-walk continuation', () => {
   test('QA-029 mixed selection (well-formed + malformed) processes per-element', async ({
     page,
     api,
-    baseURL,
   }) => {
     const docName = `test-q29-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -297,15 +252,7 @@ test.describe('FR-6 / FR-7 partial-failure mid-walk continuation', () => {
     page.on('console', (msg) => {
       if (['warning', 'warn', 'log'].includes(msg.type())) warns.push(msg.text());
     });
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: '![first](./a.jpg)\n\nProse paragraph.\n\n![third](./b.jpg)\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, '![first](./a.jpg)\n\nProse paragraph.\n\n![third](./b.jpg)\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![first](./a.jpg)');
     }).toPass({ timeout: 5_000 });
@@ -328,23 +275,14 @@ test.describe('container-nested leaf — descriptor boundary (over-climb regress
   test('block relative-URL image inside a Callout emits the image source-fallback, not the whole Callout source', async ({
     page,
     api,
-    baseURL,
   }) => {
     const docName = `test-container-desc-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: '<Callout type="note">\n\n![shot](./shot.png)\n\n</Callout>\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, '<Callout type="note">\n\n![shot](./shot.png)\n\n</Callout>\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('![shot](./shot.png)');
     }).toPass({ timeout: 5_000 });
@@ -383,11 +321,10 @@ test.describe('NFR Performance — walker post-pass under typical selections', (
   test('QA-040 50-element non-portable selection emits no clipboard-slow-op', async ({
     page,
     api,
-    baseURL,
   }) => {
     const docName = `test-q40-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -395,11 +332,7 @@ test.describe('NFR Performance — walker post-pass under typical selections', (
     for (let i = 0; i < 50; i++) lines.push(`![img${i}](./img-${i}.jpg)`);
     const markdown = `${lines.join('\n\n')}\n`;
 
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown, position: 'replace' }),
-    });
+    await api.replaceDoc(docName, markdown);
     await expect(async () => {
       expect(await getYText(page)).toContain('![img0](./img-0.jpg)');
       expect(await getYText(page)).toContain('![img49](./img-49.jpg)');

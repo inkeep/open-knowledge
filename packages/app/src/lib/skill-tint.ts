@@ -1,9 +1,9 @@
 export const SKILL_TINTS = [
   'from-chart-5/10 to-identity-4/10',
   'from-chart-2/10 to-chart-1/10',
-  'from-chart-4/10 to-chart-1/10',
+  'from-decorative-accent/10 to-chart-1/10',
   'from-chart-3/10 to-chart-5/10',
-  'from-chart-1/10 to-chart-4/10',
+  'from-chart-1/10 to-decorative-accent/10',
   'from-chart-2/10 to-chart-3/10',
 ] as const;
 

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import YAML from 'yaml';
 import {
   collectViolations,
   compareVersions,
@@ -135,12 +136,9 @@ describe('parsePackagePatterns / expandPackagePattern', () => {
     const listedEntries = afterHeader
       .slice(0, blockEnd === -1 ? afterHeader.length : blockEnd)
       .filter((line) => line.trim().startsWith('-'));
-    const nestedMembersOnDisk = ['packages/md-conformance/md-audit'].filter((member) =>
-      fs.existsSync(path.join(root, member, 'package.json')),
-    );
 
     expect(unparsed).toEqual([]);
-    expect(patterns).toEqual(['packages/*', 'docs', ...nestedMembersOnDisk]);
+    expect(patterns).toEqual(YAML.parse(yamlText).packages);
     expect(patterns).toHaveLength(listedEntries.length);
     expect(expandPackagePattern(root, 'packages/*')?.length).toBe(
       fs.readdirSync(path.join(root, 'packages')).length,
@@ -286,7 +284,7 @@ describe('findFloorViolations', () => {
 
   it('reads a workspace member devDependency, which is installed unlike a third party one', () => {
     const member = {
-      name: '@inkeep/open-knowledge-app',
+      name: '@inkeep/openknowledge-app',
       version: '0.67.0',
       devDependencies: { '@tiptap/starter-kit': '^3.23.0' },
     };
@@ -358,8 +356,8 @@ describe('workspaceManifests', () => {
   it('reads the workspace root alongside the members', () => {
     const yamlText = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
     const names = [...workspaceManifests(root, yamlText, refuse, refuse)].map((m) => m.name);
-    expect(names).toContain('open-knowledge');
-    expect(names).toContain('@inkeep/open-knowledge-app');
+    expect(names).toContain('openknowledge');
+    expect(names).toContain('@inkeep/openknowledge-app');
   });
 
   it('reports an empty corpus even though the root always parses', () => {
@@ -369,7 +367,7 @@ describe('workspaceManifests', () => {
         empty.push(p),
       ),
     ];
-    expect(yielded.map((m) => m.name)).toEqual(['open-knowledge']);
+    expect(yielded.map((m) => m.name)).toEqual(['openknowledge']);
     expect(empty).toEqual(['the packages: block itself']);
   });
 
@@ -395,7 +393,7 @@ describe('workspaceManifests', () => {
       (m) => m.name,
     );
     expect(empty).toEqual(['workspaces/*']);
-    expect(names).toContain('@inkeep/open-knowledge-docs');
+    expect(names).toContain('@inkeep/openknowledge-docs');
   });
 });
 

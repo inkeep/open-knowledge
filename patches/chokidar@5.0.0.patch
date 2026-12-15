@@ -1,0 +1,31 @@
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -578,18 +578,18 @@
+             actionPath.count++;
+             return false;
+         }
+-        // eslint-disable-next-line prefer-const
+-        let timeoutObject;
++        const release = () => {
++            if (action.get(path) === thr)
++                action.delete(path);
++            clearTimeout(timeoutObject);
++        };
+         const clear = () => {
+-            const item = action.get(path);
+-            const count = item ? item.count : 0;
+-            action.delete(path);
+-            clearTimeout(timeoutObject);
+-            if (item)
+-                clearTimeout(item.timeoutObject);
++            const count = thr.count;
++            thr.count = 0;
++            release();
+             return count;
+         };
+-        timeoutObject = setTimeout(clear, timeout);
++        const timeoutObject = setTimeout(release, timeout);
+         const thr = { timeoutObject, clear, count: 0 };
+         action.set(path, thr);
+         return thr;

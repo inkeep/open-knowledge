@@ -40,8 +40,8 @@ describe('working avatar morph clock', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   test('every subscriber starts its own cycle at zero', () => {

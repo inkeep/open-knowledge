@@ -1,68 +1,30 @@
 import { Trans } from '@lingui/react/macro';
 import { Settings } from 'lucide-react';
-import { type FC, useEffect, useRef } from 'react';
-import { preloadSettingsOnIntent } from '@/components/settings/SettingsDialogBodyLazy';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { openSettings } from '@/lib/use-settings-route';
+import { Button } from '@/components/ui/base-button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 
-const PREFETCH_INTENT_DELAY_MS = 50;
-
-export const SettingsButton: FC = () => {
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const schedulePreload = () => {
-    if (timerRef.current !== null) return;
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      preloadSettingsOnIntent();
-    }, PREFETCH_INTENT_DELAY_MS);
-  };
-
-  const cancelPreload = () => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  const handleClick = () => {
-    cancelPreload();
-    openSettings();
-  };
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current);
-      }
-    },
-    [],
-  );
-
+export function SettingsButton({ onOpen }: { onOpen: () => void }) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 hover:bg-accent text-muted-foreground"
-          data-testid="header-settings-button"
-          onMouseEnter={schedulePreload}
-          onMouseLeave={cancelPreload}
-          onFocus={schedulePreload}
-          onBlur={cancelPreload}
-          onClick={handleClick}
-        >
-          <Settings className="size-4" />
-          <span className="sr-only">
-            <Trans>Settings</Trans>
-          </span>
-        </Button>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 hover:bg-accent text-muted-foreground pointer-coarse:size-10"
+            data-testid="header-settings-button"
+            onClick={onOpen}
+          />
+        }
+      >
+        <Settings className="size-4" />
+        <span className="sr-only">
+          <Trans>Settings</Trans>
+        </span>
       </TooltipTrigger>
       <TooltipContent>
         <Trans>Settings</Trans>
       </TooltipContent>
     </Tooltip>
   );
-};
+}

@@ -14,8 +14,7 @@ describe('AppState M3 fields — defaults', () => {
 describe('parseAppState M3 fields — coercion', () => {
   test('accepts a fully-populated M3 blob', () => {
     const raw = {
-      recentProjects: [],
-      lastOpenedProject: null,
+      recentBrains: [],
       versionPendingInstall: '0.3.1',
       lastSeenVersion: '0.3.0',
       lastSuccessfulCheckAt: '2026-04-21T12:00:00.000Z',
@@ -31,46 +30,37 @@ describe('parseAppState M3 fields — coercion', () => {
 
   test('attemptedInstall: round-trips a string, coerces non-string + absent to null', () => {
     expect(
-      parseAppState({ recentProjects: [], attemptedInstall: '0.16.0-beta.3' })?.attemptedInstall,
+      parseAppState({ recentBrains: [], attemptedInstall: '0.16.0-beta.3' })?.attemptedInstall,
     ).toBe('0.16.0-beta.3');
-    expect(
-      parseAppState({ recentProjects: [], attemptedInstall: 42 })?.attemptedInstall,
-    ).toBeNull();
-    expect(parseAppState({ recentProjects: [] })?.attemptedInstall).toBeNull();
+    expect(parseAppState({ recentBrains: [], attemptedInstall: 42 })?.attemptedInstall).toBeNull();
+    expect(parseAppState({ recentBrains: [] })?.attemptedInstall).toBeNull();
   });
 
   test('attemptedInstallSurfacedCount: defaults to 0, round-trips a non-negative integer, coerces junk to 0', () => {
     expect(emptyState().attemptedInstallSurfacedCount).toBe(0);
     expect(
-      parseAppState({ recentProjects: [], attemptedInstallSurfacedCount: 2 })
+      parseAppState({ recentBrains: [], attemptedInstallSurfacedCount: 2 })
         ?.attemptedInstallSurfacedCount,
     ).toBe(2);
-    expect(parseAppState({ recentProjects: [] })?.attemptedInstallSurfacedCount).toBe(0);
+    expect(parseAppState({ recentBrains: [] })?.attemptedInstallSurfacedCount).toBe(0);
     expect(
-      parseAppState({ recentProjects: [], attemptedInstallSurfacedCount: -3 })
+      parseAppState({ recentBrains: [], attemptedInstallSurfacedCount: -3 })
         ?.attemptedInstallSurfacedCount,
     ).toBe(0);
     expect(
-      parseAppState({ recentProjects: [], attemptedInstallSurfacedCount: 1.5 })
+      parseAppState({ recentBrains: [], attemptedInstallSurfacedCount: 1.5 })
         ?.attemptedInstallSurfacedCount,
     ).toBe(0);
     expect(
-      parseAppState({ recentProjects: [], attemptedInstallSurfacedCount: '2' })
+      parseAppState({ recentBrains: [], attemptedInstallSurfacedCount: '2' })
         ?.attemptedInstallSurfacedCount,
     ).toBe(0);
   });
 
   test('M1-forward-compat: pre-M3 blob without M3 keys returns valid state with defaults', () => {
-    const raw = {
-      recentProjects: [
-        { path: '/tmp/m1-project', name: 'm1-project', lastOpenedAt: '2026-02-01T00:00:00Z' },
-      ],
-      lastOpenedProject: '/tmp/m1-project',
-    };
+    const raw = { recentBrains: [] };
     const parsed = parseAppState(raw);
     expect(parsed).not.toBeNull();
-    expect(parsed?.recentProjects.length).toBe(1);
-    expect(parsed?.lastOpenedProject).toBe('/tmp/m1-project');
     expect(parsed?.versionPendingInstall).toBeNull();
     expect(parsed?.lastSeenVersion).toBeNull();
     expect(parsed?.lastSuccessfulCheckAt).toBeNull();
@@ -79,8 +69,7 @@ describe('parseAppState M3 fields — coercion', () => {
 
   test('coerces malformed M3 field types to defaults', () => {
     const raw = {
-      recentProjects: [],
-      lastOpenedProject: null,
+      recentBrains: [],
       versionPendingInstall: 42,
       lastSeenVersion: { major: 0, minor: 3 },
       lastSuccessfulCheckAt: true,
@@ -105,8 +94,7 @@ describe('parseAppState M3 fields — coercion', () => {
     ];
     for (const { input, expected } of variants) {
       const parsed = parseAppState({
-        recentProjects: [],
-        lastOpenedProject: null,
+        recentBrains: [],
         stuckHintShown: input,
       });
       expect(parsed?.stuckHintShown).toBe(expected);

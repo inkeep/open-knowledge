@@ -1,125 +1,154 @@
-import { HocuspocusProvider } from '@hocuspocus/provider';
-import { useQueryClient } from '@tanstack/react-query';
+import { CLOUD_AUTH_ERROR } from '@inkeep/openknowledge-core/cloud-request-headers';
+import { DerivedViewChannelSchema } from '@inkeep/openknowledge-core/schemas/cc1';
 import { useEffect, useRef } from 'react';
 import * as Y from 'yjs';
 import { useDocumentContext } from '@/editor/DocumentContext';
-import { emitLintConfigChanged } from '@/editor/lint-config-client';
+import { tabSessionId } from '@/editor/tab-identity';
+import { raiseAgentReplyBanner } from '@/lib/agent-reply-banners';
+import { buildAuthToken } from '@/lib/auth-token';
+import { recheckBrainAccess } from '@/lib/brain-admission';
+import { getBrowserBrainPrincipal } from '@/lib/brain-capabilities';
+import { brainOpenStateOf, setBrainOpenState } from '@/lib/brain-open-store';
+import { registerBrainSessionRestore, reportBrainAccountChanged } from '@/lib/brain-session-ended';
 import { dispatchCC1Stateless, SYSTEM_DOC_NAME } from '@/lib/cc1';
-import { emitConfigIgnoreNestedError } from '@/lib/config-ignore-nested-error-events';
-import { emitConfigValidationRejected } from '@/lib/config-validation-events';
+import { invalidateChannelResources } from '@/lib/data/resource';
+import { createDerivedViewSignalThrottle } from '@/lib/derived-view-signal-throttle';
 import {
   emitDocPersisted,
   emitDocumentsChanged,
   subscribeToDocumentsChanged,
 } from '@/lib/documents-events';
+import { setFolderSync } from '@/lib/folder-sync-store';
+import {
+  createCollaborationProvider,
+  manageCollaborationProvider,
+} from '@/lib/managed-collaboration-provider';
+import { noteServerContentChanged } from '@/lib/server-content-changes';
 import { createSyncedReconnectGate } from '@/lib/server-info-refresh';
+import { bindSystemChannel } from '@/lib/system-channel-liveness';
 
 export function SystemDocSubscriber() {
-  const queryClient = useQueryClient();
   const {
     collabUrl,
+    collaborationSession,
     setSystemProvider,
     updateServerInstanceId,
-    onBranchSwitched,
-    observeBranch,
     observeDiskAck,
     refreshServerInfo,
   } = useDocumentContext();
 
   const handlersRef = useRef({
     updateServerInstanceId,
-    onBranchSwitched,
-    observeBranch,
     observeDiskAck,
     refreshServerInfo,
   });
   useEffect(() => {
     handlersRef.current = {
       updateServerInstanceId,
-      onBranchSwitched,
-      observeBranch,
       observeDiskAck,
       refreshServerInfo,
     };
   });
 
   useEffect(() => {
-    if (collabUrl === null) return;
+    if (collabUrl === null || collaborationSession === null) return;
     const doc = new Y.Doc();
-    /*
-     * STOP: this provider must stay token-less. It is the only channel by
-     * which a live client learns that the server rotated its instance id,
-     * and it can only be that channel because it carries no epoch claim for
-     * the server to reject. Giving it a claim-bearing token makes it fail
-     * authentication after every restart; it has no `authenticationFailed`
-     * handler and this effect does not re-run, so `refreshServerInfo` would
-     * never fire and the pool would never learn the new epoch — turning an
-     * intermittent single-doc stall into a deterministic total one.
-     */
-    const provider = new HocuspocusProvider({
-      url: collabUrl,
-      name: SYSTEM_DOC_NAME,
-      document: doc,
-      onStateless: ({ payload }: { payload: string }) => {
-        dispatchCC1Stateless(payload, {
-          onServerInfo: (info) => {
-            handlersRef.current.updateServerInstanceId(info.serverInstanceId);
-            if (info.currentBranch !== undefined) {
-              void handlersRef.current.observeBranch(info.currentBranch);
-            }
-          },
-          onBranchSwitched: (p) => {
-            void handlersRef.current.onBranchSwitched(p.branch);
-          },
-          onDiskAck: (p) => {
-            handlersRef.current.observeDiskAck(p.docName, p.sv);
-            emitDocPersisted(p.docName);
-          },
-          onDerivedView: (p) => {
-            emitDocumentsChanged([p.ch]);
-          },
-          onConfigValidationRejected: (p) => {
-            emitConfigValidationRejected(p);
-          },
-          onConfigIgnoreNestedError: (p) => {
-            emitConfigIgnoreNestedError(p);
-          },
-          onUnknown: (raw) => {
-            console.warn('[CC1] Unparseable stateless payload, skipping:', raw.slice(0, 100));
-          },
-        });
+    const principal = getBrowserBrainPrincipal();
+    let accountMismatch = false;
+    const derivedViews = createDerivedViewSignalThrottle(emitDocumentsChanged);
+    const provider = createCollaborationProvider(
+      {
+        name: SYSTEM_DOC_NAME,
+        document: doc,
+        token: buildAuthToken(
+          null,
+          principal === null ? null : { principalId: principal.id, tabSessionId },
+          null,
+        ),
+        onAuthenticationFailed: ({ reason }) => {
+          if (reason !== CLOUD_AUTH_ERROR.principalMismatch) return;
+          accountMismatch = true;
+          collaborationSession.detach(provider);
+          reportBrainAccountChanged('collaboration');
+        },
+        onStateless: ({ payload }: { payload: string }) => {
+          dispatchCC1Stateless(payload, {
+            onServerInfo: (info) => {
+              setBrainOpenState(brainOpenStateOf(info.projectOpen));
+              setFolderSync(info.folderSync);
+              handlersRef.current.updateServerInstanceId(info.serverInstanceId);
+            },
+            onDiskAck: (p) => {
+              handlersRef.current.observeDiskAck(p.docName, p.sv);
+              emitDocPersisted(p.docName);
+            },
+            onDerivedView: (p) => {
+              if (p.ch === 'project-authorization')
+                void recheckBrainAccess('authorization-changed');
+              derivedViews.signal(p.ch, p.dirs);
+            },
+            onAgentReply: (reply) => {
+              const notifications = window.okDesktop?.notifications;
+              if (notifications === undefined) return;
+              raiseAgentReplyBanner(reply, { notifications, isFocused: () => document.hasFocus() });
+            },
+            onContent: (content) => {
+              noteServerContentChanged(content.docs);
+            },
+            onBrainOpen: (brainOpen) => {
+              setBrainOpenState(brainOpenStateOf(brainOpen));
+            },
+            onUnreadableBrainOpen: (raw) => {
+              console.warn(
+                '[CC1] Unreadable project-open phase, reading the project as open:',
+                raw.slice(0, 100),
+              );
+            },
+            onUnreadableFolderSync: (raw) => {
+              console.warn(
+                '[CC1] Unreadable folder sync state, showing no folder sync state:',
+                raw.slice(0, 100),
+              );
+            },
+            onUnknown: (raw) => {
+              console.warn('[CC1] Unparseable stateless payload, skipping:', raw.slice(0, 100));
+            },
+          });
+        },
+        onClose: ({ event }) => {
+          console.warn('[CC1] __system__ connection closed:', event.code, event.reason);
+        },
+        onDisconnect: () => {
+          console.warn('[CC1] __system__ disconnected - derived views may be stale');
+        },
       },
-      onClose: ({ event }) => {
-        console.warn('[CC1] __system__ connection closed:', event.code, event.reason);
-      },
-      onDisconnect: () => {
-        console.warn('[CC1] __system__ disconnected - derived views may be stale');
-      },
-    });
+      collaborationSession,
+    );
 
+    manageCollaborationProvider(provider, { connectedWhileHidden: true });
+    const unregisterRestore = registerBrainSessionRestore(() => {
+      if (!accountMismatch) return;
+      accountMismatch = false;
+      collaborationSession.attach(provider);
+    });
     const unsubscribe = subscribeToDocumentsChanged((channels) => {
-      if (
-        channels.includes('files') ||
-        channels.includes('backlinks') ||
-        channels.includes('local-targets')
-      ) {
-        void queryClient.invalidateQueries({ queryKey: ['backlinks'] });
-        void queryClient.invalidateQueries({ queryKey: ['forward-links'] });
-      }
-      if (channels.includes('files') || channels.includes('graph')) {
-        void queryClient.invalidateQueries({ queryKey: ['orphans'] });
-        void queryClient.invalidateQueries({ queryKey: ['hubs'] });
-      }
-      if (channels.includes('lint-config')) {
-        emitLintConfigChanged();
-      }
+      invalidateChannelResources(channels);
     });
 
     const onReconnectSynced = createSyncedReconnectGate(() => {
       void handlersRef.current.refreshServerInfo();
     });
+    const systemChannel = bindSystemChannel(() => provider.synced);
+    provider.on('disconnect', () => systemChannel.lost());
+    let resyncedBefore = false;
     provider.on('synced', () => {
-      emitDocumentsChanged(['files', 'backlinks', 'graph', 'local-targets', 'sync-status']);
+      systemChannel.live();
+      emitDocumentsChanged(
+        [...DerivedViewChannelSchema.options],
+        resyncedBefore ? { reconnect: true } : undefined,
+      );
+      void recheckBrainAccess(resyncedBefore ? 'immediate' : 'passive');
+      resyncedBefore = true;
       onReconnectSynced();
     });
 
@@ -141,13 +170,16 @@ export function SystemDocSubscriber() {
     setSystemProvider(provider);
 
     return () => {
+      derivedViews.dispose();
+      unregisterRestore();
       unsubscribe();
       provider.awareness?.off('change', handleAwarenessChange);
       setSystemProvider(null);
+      systemChannel.release();
       provider.destroy();
       doc.destroy();
     };
-  }, [queryClient, collabUrl, setSystemProvider]);
+  }, [collabUrl, collaborationSession, setSystemProvider]);
 
   return null;
 }

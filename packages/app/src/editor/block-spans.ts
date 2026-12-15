@@ -1,5 +1,6 @@
-import { stripFrontmatter } from '@inkeep/open-knowledge-core/extensions/frontmatter';
-import type { MarkdownManager } from '@inkeep/open-knowledge-core/markdown';
+import { splitFmBoundarySlot } from '@inkeep/openknowledge-core/bridge/doc-boundary-space';
+import { stripFrontmatter } from '@inkeep/openknowledge-core/extensions/frontmatter';
+import { type MarkdownManager, splitDocumentHeadBom } from '@inkeep/openknowledge-core/markdown';
 import type { Node as PmNode } from '@tiptap/pm/model';
 
 export interface SourceBlockSpans {
@@ -12,6 +13,14 @@ export interface SourceBlock {
   end: number;
   kind: string;
   text: string;
+  textSegments: SourceTextSegment[];
+}
+
+interface SourceTextSegment {
+  sourceStart: number;
+  sourceEnd: number;
+  textStart: number;
+  textEnd: number;
 }
 
 export function canonicalBlockKind(typeName: string): string {
@@ -34,6 +43,9 @@ export function canonicalBlockKind(typeName: string): string {
     case 'htmlBlock':
     case 'html':
       return 'html';
+    case 'linkRefDef':
+    case 'definition':
+      return 'definition';
     default:
       return typeName;
   }
@@ -48,18 +60,68 @@ function mdastText(node: unknown): string {
   return '';
 }
 
+function mdastTextSegments(node: unknown, source: string, bodyOffset: number): SourceTextSegment[] {
+  const segments: SourceTextSegment[] = [];
+  let textOffset = 0;
+
+  function visit(value: unknown): void {
+    if (typeof value !== 'object' || value === null) return;
+    const record = value as Record<string, unknown>;
+    if (typeof record.value === 'string') {
+      const leaf = record.value;
+      const supported =
+        record.type === 'text' || record.type === 'inlineCode' || record.type === 'code';
+      const position = record.position as
+        | { start?: { offset?: number }; end?: { offset?: number } }
+        | undefined;
+      const start = position?.start?.offset;
+      const end = position?.end?.offset;
+      let sourceStart: number | null = null;
+      if (supported && typeof start === 'number' && typeof end === 'number') {
+        if (end - start === leaf.length) {
+          sourceStart = bodyOffset + start;
+        } else {
+          const syntax = source.slice(bodyOffset + start, bodyOffset + end);
+          const relativeStart = syntax.indexOf(leaf);
+          if (relativeStart >= 0) sourceStart = bodyOffset + start + relativeStart;
+        }
+      }
+      if (sourceStart !== null) {
+        segments.push({
+          sourceStart,
+          sourceEnd: sourceStart + leaf.length,
+          textStart: textOffset,
+          textEnd: textOffset + leaf.length,
+        });
+      }
+      textOffset += leaf.length;
+      return;
+    }
+    if (Array.isArray(record.children)) {
+      for (const child of record.children) visit(child);
+    }
+  }
+
+  visit(node);
+  return segments;
+}
+
 export function computeSourceBlocks(
   source: string,
   md: MarkdownManager,
 ): { blocks: SourceBlock[]; fmLineCount: number } {
-  const { frontmatter, body } = stripFrontmatter(source);
+  const { frontmatter, body: afterFrontmatter } = stripFrontmatter(source);
+  const { slot, body } = splitFmBoundarySlot(frontmatter, afterFrontmatter);
   const fmLineCount = frontmatter === '' ? 0 : frontmatter.split('\n').length - 1;
+  const bodyLineOffset = fmLineCount + (slot === '' ? 0 : 1);
+  const bodyOffset = source.length - splitDocumentHeadBom(body).source.length;
   try {
     const blocks = md.parseToEditorMdast(body).children.map((child) => ({
-      start: (child.position?.start.line ?? Number.POSITIVE_INFINITY) + fmLineCount,
-      end: (child.position?.end.line ?? Number.NEGATIVE_INFINITY) + fmLineCount,
+      start: (child.position?.start.line ?? Number.POSITIVE_INFINITY) + bodyLineOffset,
+      end: (child.position?.end.line ?? Number.NEGATIVE_INFINITY) + bodyLineOffset,
       kind: canonicalBlockKind(child.type),
       text: mdastText(child),
+      textSegments: mdastTextSegments(child, source, bodyOffset),
     }));
     return { blocks, fmLineCount };
   } catch {

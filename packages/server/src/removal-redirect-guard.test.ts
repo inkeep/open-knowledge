@@ -84,11 +84,6 @@ describe('runRemovalRedirectGuard', () => {
     expect(getMetrics().authDocDeletedCount).toBe(0);
   });
 
-  test('config docs short-circuit at entry', async () => {
-    const thrown = await harness.run('__config__/project');
-    expect(thrown).toBeNull();
-  });
-
   test('recreation collision (G5) admits — cache invalidated by create-page upstream', async () => {
     writeFileSync(join(harness.contentDir, 'foo.md'), '# foo');
     harness.cache.setRenamed('foo', 'bar');

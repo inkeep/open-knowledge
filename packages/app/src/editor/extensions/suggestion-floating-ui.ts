@@ -7,6 +7,7 @@ import {
   deriveEditorShiftOptions,
   deriveEditorSizeOptions,
   editorRegionWidthPx,
+  selectionRegionAnchor,
 } from '@/editor/utils/editor-visible-region';
 
 export interface SuggestionPositionState {
@@ -46,7 +47,8 @@ function buildMiddleware(popup: HTMLDivElement, editor: Editor | undefined) {
   if (!editor) {
     return [offset(SUGGESTION_ANCHOR_GAP_PX), flip(), shift({ padding: 8 }), size(applySize)];
   }
-  const clipOptions = deriveEditorClipOptions(editor);
+  const anchor = selectionRegionAnchor(editor);
+  const clipOptions = deriveEditorClipOptions(editor, anchor);
   const capWidth = deriveEditorSizeOptions(editor);
   return [
     offset(SUGGESTION_ANCHOR_GAP_PX),
@@ -63,7 +65,7 @@ function buildMiddleware(popup: HTMLDivElement, editor: Editor | undefined) {
         },
       };
     }),
-    shift(deriveEditorShiftOptions(editor)),
+    shift(deriveEditorShiftOptions(editor, anchor)),
   ];
 }
 
@@ -73,14 +75,16 @@ function applyColumnCount(popup: HTMLDivElement, regionWidth: number | null): vo
 }
 
 export type SuggestionPopupLabel =
+  | 'document-mention'
   | 'composer-mention'
   | 'composer-slash'
+  | 'mention-correction'
   | 'slash-command'
   | 'tag-suggestion'
   | 'wiki-link-suggestion';
 
 export function createSuggestionPopup(
-  getCurrentProps: () => SuggestionProps<unknown> | null,
+  getCurrentProps: () => Pick<SuggestionProps<unknown>, 'clientRect' | 'editor'> | null,
   label: SuggestionPopupLabel,
   { clipToEditorPane = false }: { clipToEditorPane?: boolean } = {},
 ): {

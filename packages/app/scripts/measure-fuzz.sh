@@ -10,14 +10,8 @@ Usage: bash scripts/measure-fuzz.sh --context "<why>" [options]
 
 Ad-hoc sampling wrapper for tests/stress/bridge-convergence.fuzz.test.ts. Samples
 the architectural CRDT residual rate across a seed budget and appends one JSONL
-record to specs/2026-04-16-bridge-correctness/evidence/residual-measurements.jsonl.
-The git history of that file IS the trend record — no CI automation flags rate
-drift (accepted cost per NG6 in specs/2026-04-19-ci-signal-quality/SPEC.md).
-
-Every specs/ path in this message lives in Inkeep's internal tree and is absent
-from the open-source repository. The script creates the evidence directory it
-writes to, so a clone without them still measures; only the schema notes and the
-trend history are unavailable.
+record to residual-measurements.jsonl. The script creates the log directory
+and prints the path as logFile. CI does not check the trend.
 
 Required:
   --context "..."     Free-text annotation for the record's context field. This
@@ -32,8 +26,8 @@ Optional:
   -h, --help          Show this message.
 
 Examples:
-  bash scripts/measure-fuzz.sh --seeds 1000 --context "pre-PR-218 baseline"
-  bash scripts/measure-fuzz.sh --seed-replay 1776559905522 --context "reproduce PR #206 failing seed"
+  bash scripts/measure-fuzz.sh --seeds 1000 --context "before changing the bridge"
+  bash scripts/measure-fuzz.sh --seed-replay 1776559905522 --context "replay a failing seed"
   pnpm run measure:fuzz --seeds 100 --context "investigate fuzz rate shift"
 
 Output:
@@ -47,8 +41,6 @@ Output:
   non-zero runner exit.
 
 Record shape:
-  Field-by-field contract in
-  specs/2026-04-16-bridge-correctness/evidence/residual-measurements-SCHEMA.md.
   extra.outcome is "pass" (RESULT emitted, seedsFailed 0, runner exit 0) or
   "fail" (RESULT emitted, seedsFailed >= 1); nothing else is ever appended.
   extra.failClasses carries one {seed, class} entry per failing seed.
@@ -66,7 +58,7 @@ Exit codes:
       append nothing)
 
 Query patterns over the evidence log:
-  LOG=specs/2026-04-16-bridge-correctness/evidence/residual-measurements.jsonl
+  Set LOG to the logFile path printed after the run.
 
   7-day rolling average rate:
     jq -s 'sort_by(.timestamp) | map(select(.timestamp > (now - 7*86400 | todate))) | [.[].rate] | add/length' "$LOG"
@@ -100,7 +92,7 @@ done
 
 if [[ -z "$CONTEXT" ]]; then
   echo "error: --context is required (free-text annotation for JSONL record)" >&2
-  echo "example: --context 'pre-PR-218 baseline'" >&2
+  echo "example: --context 'before changing the bridge'" >&2
   exit 2
 fi
 

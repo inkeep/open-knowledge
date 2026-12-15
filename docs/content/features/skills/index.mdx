@@ -6,7 +6,7 @@ sidebarTitle: Overview
 footer: false
 ---
 
-A **skill** tells an AI tool when and how to do a task. Write one beside your notes, then choose the tools that use it.
+A **skill** tells an AI tool when and how to do a task. Write one beside your notes, and every AI tool connected to your brain can use it.
 
 ```html preview
 <section class="skill-flow" aria-label="How one skill works across your AI tools">
@@ -24,14 +24,14 @@ A **skill** tells an AI tool when and how to do a task. Write one beside your no
     </article>
     <div class="connector" aria-hidden="true"><span></span><b>→</b></div>
     <div class="tools">
-      <div class="recipe-label">YOUR CHOSEN TOOLS</div>
+      <div class="recipe-label">YOUR AI TOOLS</div>
       <div class="tool"><span>Claude Code</span><span class="status">Reads <b>meeting-notes</b></span></div>
       <div class="tool"><span>Cursor</span><span class="status">Reads <b>meeting-notes</b></span></div>
       <div class="tool"><span>Codex</span><span class="status">Reads <b>meeting-notes</b></span></div>
-      <p class="more">And the other tools you install it in.</p>
+      <p class="more">And any other tool connected to your brain.</p>
     </div>
   </div>
-  <p class="caption">Change the skill once. The tools you selected read the updated instructions.</p>
+  <p class="caption">Change the skill once. Every tool reads the updated instructions.</p>
 </section>
 <style>
 .skill-flow{padding:24px;background:linear-gradient(135deg,var(--accent-soft),transparent 65%)}
@@ -93,14 +93,14 @@ You edit it in the same editor as your docs. There is no publish step.
   <Card title="Write a skill" href="/docs/features/skills/write-a-skill">
     Turn a task you repeat into instructions your AI can follow, by hand or with an agent.
   </Card>
-  <Card title="Find and install skills" href="/docs/features/skills/find-and-install">
-    Browse the catalog, preview a skill, and choose the tools that get it.
+  <Card title="Find and add skills" href="/docs/features/skills/find-and-install">
+    Browse the catalog, preview a skill, and add it to your brain or Global skills.
   </Card>
-  <Card title="Symlink skills" href="/docs/features/skills/symlink-skills">
-    Point one tool's skills folder at another so both read the same skills.
+  <Card title="Link skills into a tool's folder" href="/docs/features/skills/symlink-skills">
+    For a tool such as Claude Code that reads only its own skills folder.
   </Card>
   <Card title="Skills OpenKnowledge ships" href="/docs/features/skills/built-in-skills">
-    What each built-in skill does, and how to install or remove it.
+    What each built-in skill does, and where to add or remove it.
   </Card>
 </Cards>
 
@@ -125,24 +125,34 @@ Nothing is pushed onto anyone. Each person picks the skills they want and how up
   </Card>
 </Cards>
 
-## Project or global?
+## Brain or global?
 
-Every skill lives in one of two scopes. You pick when you create or import it, and its menu can move it later.
+Every skill lives in one of two scopes. You pick when you create or add it, and in the desktop app its menu can move it later. The web app shows the current brain's skills only.
 
 | Choose | When you want |
 | --- | --- |
-| **Project** | Instructions tied to this knowledge base, such as how to write its meeting notes. Commit the skill's folder to share it through git. |
-| **Global** | Personal instructions available across projects on this machine, such as your writing style. These are not shared through git. |
+| **Brain** | Instructions tied to this knowledge base, such as how to write its meeting notes. Commit the skill's folder to share it through git. |
+| **Global** | Personal instructions available across brains on this machine, such as your writing style. These are not shared through git. |
 
 Moving between scopes starts a new history.
 
 ## Where to find Skills Studio
 
-**Skills Studio** sits at the bottom of the file sidebar. **Settings → Skills Studio** holds the built-in skills and shared folders.
+**Skills Studio** sits at the bottom of the file sidebar, on the web and in the desktop app. On the web it lists the current brain's skills; the desktop app also lists your Global skills.
 
-<Image src="/images/skills-studio/skills-dock.png" alt="The Skills Studio dock in the file sidebar, listing project skills above global ones." width={1600} height={1446} />
 
-Skills already in your AI tools appear there on their own, read and versioned where they live.
+Skills already in your AI tools appear there on their own, read and versioned where they live. Each row shows the icon of every agent folder that holds the skill. The **?** in the dock header explains how agents reach this brain's skills.
+
+In the desktop app and in OpenKnowledge Cloud in the browser, a skill's folder also shows in the file sidebar when **Hidden files** is on in its tree view options. Its `SKILL.md` opens there as a plain page with every file action. Open it from Skills Studio to find its skill controls in that pane's page actions, or under **More actions** when space is tight. For an imported skill, these can include **Update** and **Revert**. The status bar of the focused page shows the skill's source and marks local edits as **Modified**. The **Properties** panel shows the skill's fields.
+
+## Where skills live
+
+New skills and skills you add land in `.agents/skills` (Global: `~/.agents/skills`), the one folder OpenKnowledge creates. A skill whose folder is in another tool's skills folder, such as `.claude/skills`, stays editable where it is.
+
+- **Move to .agents** moves such a skill's folder into `.agents/skills` and leaves a link at its old path, so the tool that read it there still does. When identical copies sit in `.agents/skills` and another folder, it turns the other copy into a link.
+- **Delete** removes the skill. The dialog names the other agent folders that lose it.
+
+OpenKnowledge makes no other links into tools' folders. Agents reach a brain's skills over MCP and the `openknowledge` command (`openknowledge-beta` in OpenKnowledge Beta, `openknowledge-cloud` in OpenKnowledge Cloud); see [Agents connected over MCP](/docs/features/skills/cloud-brains#agents-connected-over-mcp). To have a tool read a skill from its own folder, see [Link skills into a tool's folder](/docs/features/skills/symlink-skills).
 
 ## See also
 

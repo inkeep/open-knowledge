@@ -1,0 +1,108 @@
+import { assert, expect, test } from 'vitest';
+import nextConfig from '../next.config.ts';
+
+const pageSuffixes = ['', '/', '.md', '.mdx', '.html.md'];
+
+assert(nextConfig.redirects);
+const redirects = await nextConfig.redirects();
+const bySource = new Map(redirects.map((rule) => [rule.source, rule]));
+
+test('each source has a single redirect', () => {
+  expect(bySource.size).toBe(redirects.length);
+});
+
+test('only established docs destinations are permanent during the migration', () => {
+  const permanent = redirects.filter((rule) => rule.permanent).map((rule) => rule.source);
+  expect(permanent.sort()).toEqual([
+    '/docs/features/skills/manage-and-share',
+    '/docs/features/skills/manage-and-share/',
+    '/docs/get-started/install',
+    '/docs/get-started/install/',
+    '/docs/get-started/obsidian',
+    '/docs/get-started/obsidian/',
+  ]);
+});
+
+test.each([
+  ['features/cloud-projects', 'features/cloud-brains'],
+  ['features/skills/cloud-projects', 'features/skills/cloud-brains'],
+  ['reference/what-open-knowledge-writes', 'reference/what-openknowledge-writes'],
+])('temporarily redirects renamed page %s and its Markdown versions', (from, to) => {
+  for (const suffix of pageSuffixes) {
+    const source = `/docs/${from}${suffix}`;
+    expect(bySource.get(source), source).toMatchObject({
+      destination: `/docs/${to}${suffix === '/' ? '' : suffix}`,
+      permanent: false,
+    });
+  }
+});
+
+test.each([
+  'ai-tools/agent-guide',
+  'ai-tools/agent-memory',
+  'ai-tools/cli',
+  'ai-tools/connect-mcp',
+  'ai-tools/mcp-tools',
+  'app/comments',
+  'app/edit-pages',
+  'app/folder-sync',
+  'app/version-history',
+  'get-started/desktop-app',
+  'get-started/sign-up',
+  'help/security-and-privacy',
+  'help/troubleshooting',
+  'index',
+  'migrate/notion',
+  'migrate/v0-to-v1',
+  'teams/plans-and-billing',
+  'teams/share-a-page',
+  'teams/workspaces-and-members',
+  'errors',
+  'warnings',
+])('temporarily forwards the HTML and Markdown versions of %s', (slug) => {
+  const htmlPath = slug === 'index' ? '' : slug;
+  for (const suffix of pageSuffixes) {
+    const source = `/docs/${slug}${suffix}`;
+    const path = suffix.startsWith('.') ? slug + suffix : htmlPath;
+    expect(bySource.get(source), source).toMatchObject({
+      destination: `https://docs.openknowledge.com/${path}`,
+      permanent: false,
+    });
+  }
+});
+
+test.each([
+  ['self-hosting/methods/npm', 'reference/cli'],
+  ['self-hosting/methods/cli', 'reference/cli'],
+  ['remote-control/methods/cli', 'reference/cli'],
+  ['deploy/connecting-agents', 'reference/mcp'],
+  ['self-hosting/connecting-agents', 'reference/mcp'],
+  ['remote-control/connecting-agents', 'reference/mcp'],
+])('%s goes to the same page as the source it replaced', (from, to) => {
+  for (const suffix of ['', '/']) {
+    const source = `/docs/${from}${suffix}`;
+    expect(bySource.get(source)?.destination, source).toBe(`/docs/${to}`);
+  }
+});
+
+test.each([
+  ['remote-control/methods/cli', 'reference/cli'],
+  ['remote-control/connecting-agents', 'reference/mcp'],
+])('the Markdown versions of %s go to the Markdown versions of its new page', (from, to) => {
+  for (const suffix of ['.md', '.mdx', '.html.md']) {
+    const source = `/docs/${from}${suffix}`;
+    expect(bySource.get(source), source).toMatchObject({
+      destination: `/docs/${to}${suffix}`,
+      permanent: false,
+    });
+  }
+});
+
+test('remote-control pages with their own destination match before the section catch-all', () => {
+  const catchAll = redirects.findIndex((rule) => rule.source === '/docs/remote-control/:path*');
+  const specific = redirects.flatMap((rule, index) =>
+    rule.source.startsWith('/docs/remote-control/') && rule !== redirects[catchAll] ? [index] : [],
+  );
+  expect(specific.length).toBeGreaterThan(0);
+  expect(Math.max(...specific)).toBeLessThan(catchAll);
+});

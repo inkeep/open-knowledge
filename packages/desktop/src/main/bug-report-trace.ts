@@ -1,4 +1,4 @@
-import { getTracer } from '@inkeep/open-knowledge-server';
+import { getTracer } from '@inkeep/openknowledge-server';
 import {
   type Context,
   propagation,

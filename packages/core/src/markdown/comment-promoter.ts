@@ -1,7 +1,8 @@
 import type { Nodes, Paragraph, PhrasingContent, Root, RootContent, Text } from 'mdast';
-import { SKIP, visit } from 'unist-util-visit';
+import type { Position } from 'unist';
 import type { VFile } from 'vfile';
 import type { CommentBlockMdast, CommentMdast } from './mdast-augmentation.ts';
+import { SKIP, visitMdast, visitMdastNodes } from './mdast-visit.ts';
 import {
   deriveFragmentPosition,
   escapedValueOffsets,
@@ -18,7 +19,7 @@ export function commentPromoterPlugin() {
     const source = typeof file.value === 'string' ? file.value : '';
     handleBlockCommentsAtRoot(tree, source);
 
-    visit(tree, 'text', (node: Text, index, parent) => {
+    visitMdast(tree, 'text', (node: Text, index, parent) => {
       if (parent === undefined || index === undefined || index === null) return;
 
       const value = node.value;
@@ -167,7 +168,7 @@ function handleBlockCommentsAtRoot(tree: Root, source: string): void {
             ],
             data: { sourceForm: 'percent', sourceLayout: 'block' },
           };
-          children.splice(i, 1, block as unknown as RootContent);
+          children.splice(i, 1, positioned(block, child.position) as unknown as RootContent);
           i += 1;
           continue;
         }
@@ -188,7 +189,7 @@ function handleBlockCommentsAtRoot(tree: Root, source: string): void {
             ],
             data: { sourceForm: 'html', sourceLayout: 'inline' },
           };
-          children.splice(i, 1, block as unknown as RootContent);
+          children.splice(i, 1, positioned(block, child.position) as unknown as RootContent);
           i += 1;
           continue;
         }
@@ -201,7 +202,7 @@ function handleBlockCommentsAtRoot(tree: Root, source: string): void {
           children: [strippedHtml],
           data: { sourceForm: 'html', sourceLayout: 'inline' },
         };
-        children.splice(i, 1, block as unknown as RootContent);
+        children.splice(i, 1, positioned(block, child.position) as unknown as RootContent);
         i += 1;
         continue;
       }
@@ -213,7 +214,7 @@ function handleBlockCommentsAtRoot(tree: Root, source: string): void {
           children: [strippedPercent],
           data: { sourceForm: 'percent', sourceLayout: 'inline' },
         };
-        children.splice(i, 1, block as unknown as RootContent);
+        children.splice(i, 1, positioned(block, child.position) as unknown as RootContent);
         i += 1;
         continue;
       }
@@ -233,7 +234,11 @@ function handleBlockCommentsAtRoot(tree: Root, source: string): void {
           children: inner as Nodes[],
           data: { sourceForm: 'percent', sourceLayout: 'block' },
         };
-        children.splice(i, j - i + 1, block as unknown as RootContent);
+        children.splice(
+          i,
+          j - i + 1,
+          positioned(block, spanPosition(child, children[j])) as unknown as RootContent,
+        );
         i += 1;
         continue;
       }
@@ -241,6 +246,17 @@ function handleBlockCommentsAtRoot(tree: Root, source: string): void {
 
     i += 1;
   }
+}
+
+function positioned(block: CommentBlockMdast, position: Position | undefined): CommentBlockMdast {
+  if (position !== undefined) block.position = position;
+  return block;
+}
+
+function spanPosition(first: RootContent, last: RootContent): Position | undefined {
+  const start = first.position?.start;
+  const end = last.position?.end;
+  return start === undefined || end === undefined ? undefined : { start, end };
 }
 
 function runEscaped(node: Text, valueOffset: number, length: number): boolean {
@@ -396,7 +412,7 @@ function isFenceOnlyParagraph(p: Paragraph): boolean {
 function promoteSpanningInlineComments(tree: Root, source: string): void {
   if (source.indexOf('%%') === -1 && source.indexOf('<!--') === -1) return;
 
-  visit(tree, (node) => {
+  visitMdastNodes(tree, (node) => {
     if (!SPANNING_PARENT_TYPES.has(node.type)) return;
     const children = (node as { children?: PhrasingContent[] }).children;
     if (children === undefined || children.length < 2) return;

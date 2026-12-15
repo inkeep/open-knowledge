@@ -6,12 +6,13 @@ import {
   type InstallState,
   TERMINAL_CLI_IDS,
   TERMINAL_CLIS,
-} from '@inkeep/open-knowledge-core/handoff';
+} from '@inkeep/openknowledge-core/handoff';
 import { t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowUpRight, SlidersHorizontal, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { RegisteredAgentIcon } from '@/components/acp/RegisteredAgentIcon';
+import { useAgentSettingsOpener } from '@/components/settings/use-cloud-settings-surface';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -20,7 +21,7 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-} from '@/components/ui/dropdown-menu.tsx';
+} from '@/components/ui/base-dropdown-menu';
 import { useIsEmbedded } from '@/hooks/use-is-embedded';
 import {
   isDesktopTargetEnabled,
@@ -30,7 +31,6 @@ import {
 import { useEnabledOverrides } from '@/lib/acp/enabled-agents';
 import { useRegisteredAgents } from '@/lib/acp/registered-agents';
 import { VISIBLE_TARGETS } from '@/lib/handoff/targets';
-import { openAgentSettings } from '@/lib/use-settings-route';
 import { DesktopAppName } from './agent-launcher-labels';
 import { TargetIcon } from './OpenInAgentMenuItem';
 import { useTerminalLaunch } from './TerminalLaunchContext';
@@ -66,6 +66,7 @@ export function OpenInAgentContextSubmenu(props: OpenInAgentContextSubmenuProps)
   const terminalLaunch = useTerminalLaunch();
   const registeredAgents = useRegisteredAgents();
   const overrides = useEnabledOverrides();
+  const configureAgents = useAgentSettingsOpener();
   if (isEmbedded) return null;
   const { input, installStates, dispatch, onBeforeLaunch, restoreFocus } = props;
   const inputMissing = input === null;
@@ -85,6 +86,14 @@ export function OpenInAgentContextSubmenu(props: OpenInAgentContextSubmenuProps)
   const showDesktopSection = enabledTargets.length > 0;
   const showTerminalSection = terminalLaunch !== null && terminalClis.length > 0;
   const showThreadSection = enabledRegisteredAgents.length > 0;
+  if (
+    configureAgents === undefined &&
+    !showThreadSection &&
+    !showTerminalSection &&
+    !showDesktopSection
+  ) {
+    return null;
+  }
 
   return (
     <DropdownMenuSub>
@@ -103,7 +112,7 @@ export function OpenInAgentContextSubmenu(props: OpenInAgentContextSubmenuProps)
               return (
                 <DropdownMenuItem
                   key={`${agent.source}:${agent.id}`}
-                  onSelect={() => {
+                  onClick={() => {
                     if (input === null) return;
                     onBeforeLaunch?.();
                     startAgentThreadForInput(input, {
@@ -143,7 +152,7 @@ export function OpenInAgentContextSubmenu(props: OpenInAgentContextSubmenuProps)
               return (
                 <DropdownMenuItem
                   key={cli}
-                  onSelect={() => {
+                  onClick={() => {
                     if (input === null) return;
                     onBeforeLaunch?.();
                     terminalLaunch.launchInTerminal(input, cli);
@@ -182,7 +191,7 @@ export function OpenInAgentContextSubmenu(props: OpenInAgentContextSubmenuProps)
                   <DropdownMenuItem
                     key={target.id}
                     disabled={!enabled}
-                    onSelect={() => {
+                    onClick={() => {
                       if (!input) return;
                       onBeforeLaunch?.();
                       if (installStates[target.id]?.installed !== true) {
@@ -212,15 +221,19 @@ export function OpenInAgentContextSubmenu(props: OpenInAgentContextSubmenuProps)
             </DropdownMenuGroup>
           </>
         ) : null}
-        {showThreadSection || showTerminalSection || showDesktopSection ? (
-          <DropdownMenuSeparator />
-        ) : null}
-        <DropdownMenuItem onSelect={openAgentSettings} data-testid="file-tree-open-in-settings">
-          <SlidersHorizontal aria-hidden="true" />
-          <span className="flex-1">
-            <Trans>Configure agents</Trans>
-          </span>
-        </DropdownMenuItem>
+        {configureAgents === undefined ? null : (
+          <>
+            {showThreadSection || showTerminalSection || showDesktopSection ? (
+              <DropdownMenuSeparator />
+            ) : null}
+            <DropdownMenuItem onClick={configureAgents} data-testid="file-tree-open-in-settings">
+              <SlidersHorizontal aria-hidden="true" />
+              <span className="flex-1">
+                <Trans>Configure agents</Trans>
+              </span>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );

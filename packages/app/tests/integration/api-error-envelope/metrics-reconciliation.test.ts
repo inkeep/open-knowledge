@@ -1,7 +1,4 @@
-import {
-  MetricsReconciliationSuccessSchema,
-  ProblemDetailsSchema,
-} from '@inkeep/open-knowledge-core';
+import { MetricsReconciliationSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import { createTestServer, type TestServer } from '../test-harness';
@@ -16,9 +13,13 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('metrics-reconciliation envelope (RFC 9457)', () => {
+function route(): string {
+  return `http://127.0.0.1:${server.port}/v1/local/metrics/reconciliation`;
+}
+
+describe('metrics-reconciliation /v1 envelope', () => {
   test('happy path emits flat success body with application/json', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/metrics/reconciliation`);
+    const res = await fetch(route());
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
 
@@ -28,17 +29,16 @@ describe('metrics-reconciliation envelope (RFC 9457)', () => {
     expect(typeof (body as Record<string, unknown>).reconcileCount).toBe('number');
   });
 
-  test('method-not-allowed on POST emits problem+json with Allow: GET', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/metrics/reconciliation`, {
-      method: 'POST',
+  test('POST has no procedure and emits the 404 route-not-found envelope', async () => {
+    const res = await fetch(route(), { method: 'POST' });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(res.headers.get('allow')).toBeNull();
+    expect(await res.json()).toEqual({
+      defined: false,
+      code: 'NOT_FOUND',
+      message: 'Route not found',
+      data: { type: 'urn:openknowledge:error:not-found' },
     });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
-
-    const parsed = ProblemDetailsSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
   });
 });

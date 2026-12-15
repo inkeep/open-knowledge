@@ -1,23 +1,18 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { extname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { Transform, type TransformCallback } from 'node:stream';
-import { getLocalDir } from './config/paths.ts';
-import { tracedLinkSync, tracedMkdirSync, tracedUnlinkSync } from './fs-traced.ts';
-
+import { tracedUnlinkSync } from './fs-traced.ts';
 import { getLogger } from './logger.ts';
-import { UploadWriteError } from './upload-errors.ts';
 
 const log = getLogger('upload-streaming');
 
 export class HashingPassThrough extends Transform {
   private readonly hash = createHash('sha256');
-  private bytes = 0;
   private digested = false;
 
   _transform(chunk: Buffer, _enc: BufferEncoding, cb: TransformCallback) {
     this.hash.update(chunk);
-    this.bytes += chunk.length;
     cb(null, chunk);
   }
 
@@ -28,68 +23,12 @@ export class HashingPassThrough extends Transform {
     this.digested = true;
     return this.hash.digest('hex');
   }
-
-  byteLength(): number {
-    return this.bytes;
-  }
-}
-
-export function tmpUploadDir(projectDir: string): string {
-  return resolve(getLocalDir(projectDir), 'tmp');
-}
-
-export function mintTempUploadPath(projectDir: string): string {
-  const dir = tmpUploadDir(projectDir);
-  tracedMkdirSync(dir, { recursive: true });
-  return resolve(dir, `upload-${randomUUID()}`);
-}
-
-export function linkTempToFinalWithCollisionRetry(
-  tempPath: string,
-  destDir: string,
-  sanitized: string,
-): string {
-  const ext = extname(sanitized);
-  const stem = sanitized.slice(0, sanitized.length - ext.length);
-  const candidates = [sanitized, ...Array.from({ length: 99 }, (_, i) => `${stem}-${i + 1}${ext}`)];
-
-  for (const name of candidates) {
-    const destPath = resolve(destDir, name);
-    try {
-      tracedLinkSync(tempPath, destPath);
-      try {
-        tracedUnlinkSync(tempPath);
-      } catch {}
-      return name;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === 'EEXIST') continue;
-
-      try {
-        tracedUnlinkSync(tempPath);
-      } catch {}
-
-      if (code === 'ENOSPC' || code === 'EDQUOT') {
-        throw new UploadWriteError('urn:ok:error:storage-full', err);
-      }
-      if (code === 'EROFS' || code === 'EACCES' || code === 'EPERM') {
-        throw new UploadWriteError('urn:ok:error:storage-readonly', err);
-      }
-      throw new UploadWriteError('urn:ok:error:storage-error', err);
-    }
-  }
-
-  try {
-    tracedUnlinkSync(tempPath);
-  } catch {}
-  throw new UploadWriteError('urn:ok:error:collision-exhaustion');
 }
 
 export function cleanupOrphanUploadTempfiles(
-  projectDir: string,
+  dir: string,
   { ageMs = 24 * 60 * 60 * 1000 }: { ageMs?: number } = {},
 ): { scanned: number; deleted: number; errors: number } {
-  const dir = tmpUploadDir(projectDir);
   const result = { scanned: 0, deleted: 0, errors: 0 };
 
   if (!existsSync(dir)) {

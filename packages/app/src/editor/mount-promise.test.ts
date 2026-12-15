@@ -1,4 +1,4 @@
-/** Mirrors precedent #18(d) sync-promise.test.ts shape. */
+/** Mirrors precedent #activity-suspense-use-promise(module-promise-cache) sync-promise.test.ts shape. */
 
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import type { Editor } from '@tiptap/core';

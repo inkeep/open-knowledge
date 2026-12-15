@@ -1,10 +1,10 @@
 import { useLingui } from '@lingui/react/macro';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
+import { Button } from '@/components/ui/base-button';
+import { ButtonGroup } from '@/components/ui/base-button-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Kbd } from '@/components/ui/kbd';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatShortcut, formatShortcutLabel } from '@/lib/keyboard-shortcuts';
 import { emitLocalMenuAction } from '@/lib/local-menu-action-bus';
 
@@ -56,34 +56,38 @@ export function NavigationHistoryControls() {
       data-testid="navigation-history-controls"
     >
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            aria-label={t`Back`}
-            className="[-webkit-app-region:no-drag]"
-            disabled={!canGoBack}
-            onClick={() => emitLocalMenuAction('navigate-back')}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <ArrowLeft aria-hidden="true" />
-          </Button>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={t`Back`}
+              className="[-webkit-app-region:no-drag]"
+              disabled={!canGoBack}
+              onClick={() => emitLocalMenuAction('navigate-back')}
+              size="icon-sm"
+              variant="ghost"
+            />
+          }
+        >
+          <ArrowLeft aria-hidden="true" />
         </TooltipTrigger>
         <TooltipContent>
           <span>{t`Back`}</span> <Kbd aria-label={backShortcutLabel}>{backShortcut}</Kbd>
         </TooltipContent>
       </Tooltip>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            aria-label={t`Forward`}
-            className="[-webkit-app-region:no-drag]"
-            disabled={!canGoForward}
-            onClick={() => emitLocalMenuAction('navigate-forward')}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <ArrowRight aria-hidden="true" />
-          </Button>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={t`Forward`}
+              className="[-webkit-app-region:no-drag]"
+              disabled={!canGoForward}
+              onClick={() => emitLocalMenuAction('navigate-forward')}
+              size="icon-sm"
+              variant="ghost"
+            />
+          }
+        >
+          <ArrowRight aria-hidden="true" />
         </TooltipTrigger>
         <TooltipContent>
           <span>{t`Forward`}</span> <Kbd aria-label={forwardShortcutLabel}>{forwardShortcut}</Kbd>

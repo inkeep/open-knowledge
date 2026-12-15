@@ -1,6 +1,6 @@
 /**
- * SelectionStatePlugin — the canonical block-selection state store (Precedent #31). The discipline
- * of one typed meta key per origin category extends Precedent #1 (typed transaction origins).
+ * SelectionStatePlugin — the canonical block-selection state store (Precedent #selection-as-plugin-state). The discipline
+ * of one typed meta key per origin category extends Precedent #typed-transaction-origins (typed transaction origins).
  */
 
 import { type Editor, Extension } from '@tiptap/core';
@@ -27,7 +27,7 @@ export interface BlockSelection {
 }
 
 /**
- * Note on Precedent #1: that precedent governs Y.Doc transaction origins (typed
+ * Note on Precedent #typed-transaction-origins: that precedent governs Y.Doc transaction origins (typed
  * `LocalTransactionOrigin` objects, identity-matched).
  */
 export const SELECTION_ORIGIN_META_KEY = 'selectionStatePlugin/origin';

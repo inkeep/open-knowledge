@@ -1,0 +1,21 @@
+{
+  "packages/app/src/cloud-web/shell-sidebar-preference.ts": 2,
+  "packages/app/src/components/blob-run/ok-blob-runner-logic.ts": 2,
+  "packages/app/src/components/properties-collapsed-store.ts": 1,
+  "packages/app/src/components/welcome/pending-email-code.ts": 3,
+  "packages/app/src/editor/components/PropPanel.tsx": 4,
+  "packages/app/src/editor/use-editor-mode.ts": 3,
+  "packages/app/src/lib/acp/registered-agents.ts": 3,
+  "packages/app/src/lib/cloud-diagnostics-storage.ts": 1,
+  "packages/app/src/lib/data/resource.ts": 2,
+  "packages/app/src/lib/doc-panel-width-store.ts": 3,
+  "packages/app/src/lib/dock-arrangement-store.ts": 1,
+  "packages/app/src/lib/dock-session-persistence.ts": 2,
+  "packages/app/src/lib/new-doc-intent.ts": 5,
+  "packages/app/src/lib/sidebar-pin-store.ts": 2,
+  "packages/app/src/lib/sidebar-side-store.ts": 3,
+  "packages/app/src/lib/terminal-new-tab-store.ts": 4,
+  "packages/app/src/lib/unified-agent-store.ts": 2,
+  "packages/app/src/lib/use-apply-config-language.ts": 3,
+  "packages/app/src/notifications/inbox-unread-preference.ts": 4
+}

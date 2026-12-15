@@ -26,6 +26,9 @@ test('renders the verified checklist with the app removal step still pending', (
   expect(screen.getByRole('heading', { name: 'OpenKnowledge files were removed' })).toBeDefined();
   const items = screen.getAllByRole('listitem');
   expect(items.map((item) => item.textContent?.includes('Done.'))).toEqual([true, true, false]);
+  expect(items[0]?.textContent).toContain(
+    'Markdown files, SQLite brains and authored skills were left untouched.',
+  );
   expect(items[2]?.textContent).toContain('To do.');
 });
 

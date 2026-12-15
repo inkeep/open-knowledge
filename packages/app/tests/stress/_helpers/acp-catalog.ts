@@ -1,9 +1,14 @@
-import type { AgentCatalog, CatalogAgent } from '@/lib/acp/catalog';
+import type { CatalogAgent } from '@/lib/acp/agent-source';
+import type { AgentCatalog } from '@/lib/acp/catalog';
 
 const DEFAULT_AGENT: CatalogAgent = {
   id: 'catalog-agent',
   name: 'Catalog Agent',
   version: '1.0.0',
+  description: null,
+  license: null,
+  iconUrl: null,
+  website: null,
   source: 'registry',
   supported: true,
   featured: false,

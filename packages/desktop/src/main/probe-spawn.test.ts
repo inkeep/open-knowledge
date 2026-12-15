@@ -1,9 +1,13 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { TERMINAL_CLI_IDS, TERMINAL_CLIS } from '@inkeep/open-knowledge-core';
+import {
+  OK_DESKTOP_TERMINAL_ENV,
+  TERMINAL_CLI_IDS,
+  TERMINAL_CLIS,
+} from '@inkeep/openknowledge-core';
 import {
   afterAll,
   beforeAll,
@@ -67,7 +71,6 @@ function compositionRecords(): Record<string, unknown>[] {
     .filter((attrs) => 'verdict' in attrs);
 }
 
-const SLIDEV_BIN = 'slidev';
 const TERMINAL_CLI_BINS = TERMINAL_CLI_IDS.map((cli) => TERMINAL_CLIS[cli].bin);
 const FIXTURE_ONLY_BIN = `ok-probe-spawn-fixture-${randomUUID()}`;
 
@@ -86,7 +89,7 @@ describe('probeSpawnArgs', () => {
     expect(args.slice(0, -1)).toEqual(['-i', '-c']);
     expect(args.at(-1)).toBe(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in an expected command string, not a JS template placeholder
-      "case \":$PATH:\" in *:'/home/o'\\''brien/.ok/bin':*) ;; *) PATH='/home/o'\\''brien/.ok/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; command -v codex",
+      "case \"$PATH\" in '/home/o'\\''brien/.openknowledge/bin'|'/home/o'\\''brien/.openknowledge/bin':*) ;; *) PATH='/home/o'\\''brien/.openknowledge/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; command -v codex",
     );
   });
 
@@ -95,20 +98,18 @@ describe('probeSpawnArgs', () => {
     expect(
       probeSpawnArgs('/usr/bin/fish', ['-i', '-c', 'command -v codex'], options).args.at(-1),
     ).toBe(
-      "if not contains '/home/o\\'brien/.ok/bin' $PATH; set -gx PATH '/home/o\\'brien/.ok/bin' $PATH; end; command -v codex",
+      "begin; set -l __ok_path; for __ok_entry in $PATH; if not contains -- $__ok_entry '/home/o\\'brien/.openknowledge/bin'; set -a __ok_path $__ok_entry; end; end; set -gx PATH '/home/o\\'brien/.openknowledge/bin' $__ok_path; end; command -v codex",
     );
   });
 
   test('delegates unknown shell families to a POSIX command shell', () => {
-    for (const shell of ['/usr/bin/nu', '/bin/tcsh']) {
-      const { args, family } = probeSpawnArgs(shell, ['-i', '-c', 'command -v codex'], {
-        platform: 'linux',
-        home: '/home/alice',
-      });
-      expect(family).toBe('fallback');
-      expect(args.at(-1)).toContain('exec /bin/sh -c');
-      expect(args.at(-1)).toContain('command -v codex');
-    }
+    const { args, family } = probeSpawnArgs('/usr/bin/nu', ['-i', '-c', 'command -v codex'], {
+      platform: 'linux',
+      home: '/home/alice',
+    });
+    expect(family).toBe('fallback');
+    expect(args.at(-1)).toContain('exec /bin/sh -c');
+    expect(args.at(-1)).toContain('command -v codex');
   });
 
   test('leaves Windows and non-command argv unchanged', () => {
@@ -318,7 +319,7 @@ describe('realProbeSpawn win32 spawn-site placement', () => {
   test('keeps the spawn site itself un-detached when the stubbed platform is win32', () => {
     withPlatform('win32', () => {
       spawnMock.mockClear();
-      const child = realProbeSpawn('/bin/sh', ['--version']);
+      const child = realProbeSpawn(process.execPath, ['--version']);
       child.onError(() => {});
       try {
         expect(
@@ -344,7 +345,7 @@ describe('realProbeSpawn win32 spawn-site placement', () => {
     withPlatform('win32', () => {
       const groupKill = vi.spyOn(process, 'kill').mockImplementation(() => true);
       spawnMock.mockClear();
-      const child = realProbeSpawn('/bin/sh', ['-c', 'sleep 5']);
+      const child = realProbeSpawn(process.execPath, ['-e', 'setTimeout(() => {}, 5_000)']);
       try {
         const { spawned } = onlySpawnedProbe();
         const childKill = vi.spyOn(spawned, 'kill');
@@ -372,7 +373,7 @@ describe.skipIf(process.platform === 'win32')('the production CLI-presence probe
   beforeAll(() => {
     scratchHome = createScratchHomeWithOkBin({
       prefix: 'ok-probe-spawn-',
-      bins: [SLIDEV_BIN, ...TERMINAL_CLI_BINS, FIXTURE_ONLY_BIN],
+      bins: [...TERMINAL_CLI_BINS, FIXTURE_ONLY_BIN],
     });
     previousHome = process.env.HOME;
     previousPath = process.env.PATH;
@@ -417,10 +418,10 @@ describe.skipIf(process.platform === 'win32')('the production CLI-presence probe
   });
 
   test('does not mark the probe child as the OK Desktop terminal', () => {
-    expect(okProbeSpawnEnv().OK_DESKTOP_TERMINAL).toBeUndefined();
+    expect(okProbeSpawnEnv()[OK_DESKTOP_TERMINAL_ENV]).toBeUndefined();
   });
 
-  test('resolves a ~/.ok/bin CLI that the bare app environment cannot reach', async () => {
+  test('resolves a ~/.openknowledge/bin CLI that the bare app environment cannot reach', async () => {
     expect(await probeThroughProductionAdapter(FIXTURE_ONLY_BIN)).toBe(0);
   });
 
@@ -444,13 +445,70 @@ describe.skipIf(process.platform === 'win32')('the production CLI-presence probe
   });
 });
 
+describe.skipIf(process.platform === 'win32')(
+  'the production CLI-presence probe adapter through a csh-family login shell, with a bang in the home path',
+  () => {
+    let scratchHome: string;
+    let previousHome: string | undefined;
+    let previousPath: string | undefined;
+
+    beforeAll(() => {
+      scratchHome = createScratchHomeWithOkBin({
+        prefix: 'ok-probe-spawn-a!b-',
+        bins: [FIXTURE_ONLY_BIN],
+      });
+      previousHome = process.env.HOME;
+      previousPath = process.env.PATH;
+      process.env.HOME = scratchHome;
+      process.env.PATH = MINIMAL_PARENT_PATH;
+    });
+
+    afterAll(() => {
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+      if (previousPath === undefined) delete process.env.PATH;
+      else process.env.PATH = previousPath;
+      rmSync(scratchHome, { recursive: true, force: true });
+    });
+
+    function probeThroughProductionAdapter(shell: string, bin: string): Promise<number | null> {
+      return runLoginShellProbe(
+        realProbeSpawn,
+        shell,
+        realProbeTimers,
+        undefined,
+        cliProbeArgs(bin, process.platform),
+      );
+    }
+
+    test.for(['/bin/tcsh', '/bin/csh'])(
+      'finds a CLI in the managed bin dir through %s',
+      async (shell, ctx) => {
+        ctx.skip(!existsSync(shell), `${shell} is not installed`);
+        expect(scratchHome).toContain('!');
+        expect(await probeThroughProductionAdapter(shell, FIXTURE_ONLY_BIN)).toBe(0);
+      },
+    );
+
+    test.for(['/bin/tcsh', '/bin/csh'])(
+      'reports a CLI that is in no bin dir as absent through %s',
+      async (shell, ctx) => {
+        ctx.skip(!existsSync(shell), `${shell} is not installed`);
+        expect(
+          await probeThroughProductionAdapter(shell, `ok-probe-spawn-absent-${randomUUID()}`),
+        ).toBe(1);
+      },
+    );
+  },
+);
+
 const WIN_CLI_BIN = 'C:\\Program Files\\Open Knowledge\\resources\\cli\\bin';
 
 describe('probeEnvVerdict', () => {
   test('reports inherited when the app PATH already carries the OK-managed bin dir', () => {
     expect(
       probeEnvVerdict(
-        { PATH: '/Users/alice/.ok/bin:/usr/bin' },
+        { PATH: '/Users/alice/.openknowledge/bin:/usr/bin' },
         { platform: 'darwin', home: '/Users/alice' },
       ),
     ).toBe('inherited');
@@ -485,7 +543,7 @@ describe('probeEnvVerdict', () => {
       [{ Path: 'C:\\Windows' }, { platform: 'win32' as const }],
       [{ PATH: '/usr/bin' }, { platform: 'darwin' as const, home: '/Users/alice' }],
       [
-        { PATH: '/Users/alice/.ok/bin:/usr/bin' },
+        { PATH: '/Users/alice/.openknowledge/bin:/usr/bin' },
         { platform: 'darwin' as const, home: '/Users/alice' },
       ],
     ] as const) {

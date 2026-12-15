@@ -1,0 +1,108 @@
+import { z } from 'zod';
+import { responseEnum } from '../public-api/response-enum.ts';
+import { closedResponseUnion } from '../public-api/response-union.ts';
+
+export const FOLDER_SYNC_MAX_REPOSITORIES = 64;
+
+const FOLDER_SYNC_PAUSE_KINDS = [
+  'lock_unreadable',
+  'mismatch',
+  'detached',
+  'ref_missing',
+  'repository_changed',
+  'git_removed',
+  'busy',
+  'unreadable',
+  'submodule',
+] as const;
+export type FolderSyncPauseKind = (typeof FOLDER_SYNC_PAUSE_KINDS)[number];
+
+const FolderSyncPauseKindSchema = responseEnum(FOLDER_SYNC_PAUSE_KINDS, {
+  description:
+    'Why sync paused.\n\n- `lock_unreadable` means the saved branch setting is unreadable.\n- `mismatch` means another branch is checked out.\n- `detached` means no branch is checked out.\n- `ref_missing` means the saved branch no longer exists.\n- `repository_changed` means a different repository replaced the original.\n- `git_removed` means the repository was removed during the pause.\n- `busy` means a Git operation is running.\n- `unreadable` means Git metadata is unreadable.\n- `submodule` means the folder contains a Git submodule.',
+});
+
+const repositoryPath = z.string().meta({
+  description: 'Repository path relative to the brain folder. Empty for the brain folder itself.',
+});
+const lockedBranch = z.string().min(1).nullable().meta({
+  description: 'Branch selected for sync, or `null` if none is locked.',
+});
+const checkedOutBranch = z.string().min(1).nullable().meta({
+  description: 'Current Git branch, or `null` if none is checked out.',
+});
+
+export const FolderSyncRepositorySchema = z
+  .object({
+    path: repositoryPath,
+    lockedBranch,
+    checkedOutBranch,
+  })
+  .meta({ id: 'LocalFolderSyncRepository' });
+export type FolderSyncRepository = z.infer<typeof FolderSyncRepositorySchema>;
+
+export const FolderSyncPauseSchema = z
+  .object({
+    kind: FolderSyncPauseKindSchema,
+    path: repositoryPath,
+    lockedBranch,
+    checkedOutBranch,
+  })
+  .meta({ id: 'LocalFolderSyncPause' });
+export type FolderSyncPause = z.infer<typeof FolderSyncPauseSchema>;
+export type KnownFolderSyncPause = z.input<typeof FolderSyncPauseSchema>;
+
+const KNOWN_PAUSE_KINDS = new Set<string>(FOLDER_SYNC_PAUSE_KINDS);
+
+export function isKnownFolderSyncPause(pause: FolderSyncPause): pause is KnownFolderSyncPause {
+  return KNOWN_PAUSE_KINDS.has(pause.kind);
+}
+
+const repositories = z.array(FolderSyncRepositorySchema).max(FOLDER_SYNC_MAX_REPOSITORIES).meta({
+  id: 'FolderSyncRepositories',
+  description: 'Git repositories in the brain folder, sorted by path.',
+});
+
+export const FOLDER_SYNC_ACTIONS = ['switch', 'resume'] as const;
+export type FolderSyncAction = (typeof FOLDER_SYNC_ACTIONS)[number];
+
+export const FolderSyncSchema = closedResponseUnion(
+  z.discriminatedUnion('kind', [
+    z
+      .object({
+        kind: z.literal('syncing'),
+        repositories,
+      })
+      .meta({
+        id: 'LocalSyncingFolderSync',
+        description: 'The folder and its Git repositories are syncing with the cloud.',
+      }),
+    z
+      .object({
+        kind: z.literal('paused'),
+        repositories,
+        pauses: z
+          .array(FolderSyncPauseSchema)
+          .min(1)
+          .max(FOLDER_SYNC_MAX_REPOSITORIES)
+          .meta({ description: 'Why folder sync is paused, one entry per cause.' }),
+        action: responseEnum(FOLDER_SYNC_ACTIONS, {
+          description:
+            'Use `switch` to sync the branch currently checked out in each repository. Use `resume` to continue syncing after removing a repository.',
+        })
+          .nullable()
+          .meta({
+            description:
+              'Available recovery action, or `null` if you need to resolve an issue in Git first, such as a detached HEAD or a merge in progress.',
+          }),
+      })
+      .meta({
+        id: 'LocalPausedFolderSync',
+        description:
+          'Sync is paused. Check `pauses` for the causes and `action` for the next step.',
+      }),
+  ]),
+  { id: 'LocalFolderSync' },
+);
+export type FolderSync = z.infer<typeof FolderSyncSchema>;
+export type KnownFolderSync = z.input<typeof FolderSyncSchema>;

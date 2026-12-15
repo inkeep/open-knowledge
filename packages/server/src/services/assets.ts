@@ -1,56 +1,79 @@
-import { createHash } from 'node:crypto';
 import {
+  type BigIntStats,
   closeSync,
   createReadStream,
-  existsSync,
   openSync,
   readSync,
   realpathSync,
   statSync,
-  unlinkSync,
 } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
-import { extname, relative, resolve } from 'node:path';
+import { dirname, extname, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import {
-  ASSET_EXTENSIONS,
-  type AttachmentFolderPathVariableIssue,
-  attachmentFolderForDocument,
-  attachmentFolderPathVariableIssue,
-  BESIDE_DOCUMENT_ATTACHMENT_FOLDER_PATH,
-  DEFAULT_ATTACHMENT_FOLDER_PATH,
-  DEFAULT_DEDUP_MODE,
-  INLINE_RENDERABLE_EXTENSIONS,
-  isValidAttachmentFolderPath,
-  normalizeAttachmentFolderPath,
-} from '@inkeep/open-knowledge-core';
+import { ASSET_EXTENSIONS, INLINE_RENDERABLE_EXTENSIONS } from '@inkeep/openknowledge-core';
+import type { ReadFileHead } from '@inkeep/openknowledge-core/secret-paths';
+import { filesystemIdentity, statMtimeMs } from '@inkeep/openknowledge-core/server';
+import type { UploadIntake, UploadPlacement } from '@inkeep/openknowledge-core/uploads';
 import { fileTypeFromBuffer } from 'file-type';
 import { toContentRelativePath } from '../asset-references.ts';
-import { isReservedProjectStatePath } from '../content/managed-doc-enum.ts';
+import type { BrainOpenRefusal } from '../brain-open-refusal.ts';
+import { isReservedBrainStatePath } from '../content/managed-doc-enum.ts';
+import { secretFileHeadAt } from '../content-filter.ts';
 import { isWithinContentDir } from '../content-path.ts';
-import { sanitizeFilename } from '../filename-sanitize.ts';
+import type { DiskEvent } from '../file-watcher.ts';
+import type { FolderSyncPausedError } from '../folder-sync-pause.ts';
 import {
   assertNoSymlinkEscape,
   canonicalRelPathForNewTarget,
   isAlreadyExistsError,
+  isClientPathErrno,
   isContainmentRejection,
 } from '../fs-safety.ts';
-import { tracedMkdirSync } from '../fs-traced.ts';
+import { normalizeFsPath, tracedCreateWriteStream, tracedMkdirSync } from '../fs-traced.ts';
 import { errnoCode } from '../http/handler-utils.ts';
 import { getLogger } from '../logger.ts';
-import { toPosix } from '../path-utils.ts';
-import { classifyUploadErrno, UploadWriteError, type UploadWriteReason } from '../upload-errors.ts';
-import { linkTempToFinalWithCollisionRetry } from '../upload-streaming.ts';
+import { toContentSeparators, toPosix } from '../path-utils.ts';
+import {
+  type AssetNameRefusalReason,
+  assetCollisionCandidates,
+  assetNameShapeRefusalOf,
+  type CloudAssetNameProposal,
+  foldAssetName,
+  type HostNameRules,
+  hostNameRulesOf,
+  proposeCloudAssetName,
+  resolveUploadPlacement,
+  sanitizeFilename,
+  takesPasteName,
+} from '../storage/asset-naming-policy.ts';
+import type {
+  AssetDuplicateCriteria,
+  AssetPutRefusal,
+  AssetStore,
+  RestartableAssetSource,
+} from '../storage/providers.ts';
+import {
+  findSymlinkedPath,
+  type SymlinkFinder,
+  symlinkedPathMessage,
+} from '../symlinked-path-refusal.ts';
+import { classifyUploadErrno, type UploadWriteReason } from '../upload-errors.ts';
+import {
+  mintTempUploadPath,
+  UPLOAD_STAGING_CLEANUP,
+  unlinkStagedQuiet,
+} from '../upload-staging.ts';
+import { fromWebReadable, toWebReadable } from '../web-stream.ts';
 import {
   type AssetDisposition,
+  ATTACHMENT_ONLY_CONTENT_TYPE,
+  ATTACHMENT_ONLY_DISPOSITION,
   assetContentTypeForPath,
   classifyAssetDisposition,
 } from './asset-classification.ts';
+import { nextAvailableDuplicateAssetPath, splitContentPath } from './duplicate-name.ts';
 
 interface ServableAsset extends AssetDisposition {
-  canonicalPath: string;
   relativePath: string;
-  size: number;
   contentType: string;
 }
 
@@ -58,13 +81,9 @@ type ServeResolution =
   | { ok: true; asset: ServableAsset }
   | {
       ok: false;
-      reason: 'missing-path' | 'unsupported-type' | 'not-found' | 'invalid-path';
+      reason: 'missing-path' | 'not-found' | 'invalid-path';
       cause?: unknown;
     };
-
-type TextResolution =
-  | { ok: true; canonicalPath: string; size: number }
-  | { ok: false; reason: 'missing-path' | 'not-found' | 'invalid-path'; cause?: unknown };
 
 interface StoreUploadInput {
   tempPath: string;
@@ -72,71 +91,96 @@ interface StoreUploadInput {
   byteLength: number;
   filename: string;
   parentDocName: string;
-  placement: 'configured-attachments' | 'parent-dir' | undefined;
+  placement: UploadPlacement | undefined;
+  folder?: string;
+  intake?: Extract<UploadIntake, 'clipboard_paste'> | undefined;
+  exact?: boolean;
+  reservedNames?: readonly string[];
 }
 
-export class AttachmentFolderPathConfigError extends Error {
-  readonly reasons: readonly string[];
-  constructor(reasons: readonly string[]) {
-    super(`Invalid content.attachmentFolderPath in project config: ${reasons.join('; ')}`);
-    this.reasons = reasons;
-    this.name = 'AttachmentFolderPathConfigError';
-  }
+interface ReplaceUploadInput {
+  readonly tempPath: string;
+  readonly sha: string;
+  readonly byteLength: number;
+  readonly path: string;
+  readonly expectedSha256: string;
 }
+
+type ReplaceUploadOutcome =
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly kind: 'changed' }
+  | Extract<
+      StoreUploadOutcome,
+      { kind: 'write-failed' | 'dest-validation-error' | 'folder-paused' | 'not-admitted' }
+    >;
 
 type StoreUploadOutcome =
   | { ok: true; src: string; path: string; deduped: boolean; mime: string | null }
-  | { ok: false; kind: 'config-error'; cause: unknown }
-  | { ok: false; kind: 'invalid-attachment-folder'; issue?: AttachmentFolderPathVariableIssue }
   | { ok: false; kind: 'path-escape'; cause?: unknown }
   | { ok: false; kind: 'dest-validation-error'; cause: unknown; destDir: string }
   | { ok: false; kind: 'reserved-destination'; destDir: string }
+  | { ok: false; kind: 'symlinked-destination'; message: string }
   | { ok: false; kind: 'mkdir-failed'; reason: UploadWriteReason; cause: unknown }
+  | { ok: false; kind: 'name-refused'; reason: AssetNameRefusalReason }
+  | { ok: false; kind: 'name-taken'; path: string }
   | {
       ok: false;
       kind: 'write-failed';
       reason: UploadWriteReason;
-      cause: unknown;
       filename: string;
-    };
+    }
+  | { ok: false; kind: 'not-admitted'; refusal: BrainOpenRefusal }
+  | { ok: false; kind: 'folder-paused'; refusal: FolderSyncPausedError };
+
+type AssetDeletePolicyRefusal = 'not-found' | 'type-mismatch' | 'invalid-path' | 'storage-error';
+
+type AssetDeleteOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: AssetDeletePolicyRefusal };
+
+type AssetDuplicateRefusal =
+  | 'not-found'
+  | 'type-mismatch'
+  | 'destination-excluded'
+  | 'invalid-path'
+  | 'storage-full'
+  | 'storage-readonly'
+  | 'storage-error';
+
+type AssetDuplicateOutcome =
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly reason: AssetDuplicateRefusal };
+
+type CreatedFileIndexEvent = Omit<Extract<DiskEvent, { kind: 'file-create' }>, 'kind'>;
 
 export interface AssetService {
   resolveServableAsset(requestedPath: string | null): ServeResolution;
-  resolveTextAsset(requestedPath: string | null): TextResolution;
   storeUpload(input: StoreUploadInput): Promise<StoreUploadOutcome>;
+  replaceUpload(input: ReplaceUploadInput): Promise<ReplaceUploadOutcome>;
+  deleteAsset(
+    relativePath: string,
+    retire?: (relativePath: string) => Promise<void>,
+  ): Promise<AssetDeleteOutcome>;
+  duplicateAsset(relativePath: string): Promise<AssetDuplicateOutcome>;
 }
 
 export interface AssetServiceDeps {
   contentDir: string;
+  uploadStagingDir: string;
+  getAssetStore: () => AssetStore;
   assertContentPath?: (path: string) => void;
   isPathIgnored?: (relativePath: string) => boolean;
-  getAttachmentFolderPath?: () => string;
+  isPathWithheldFromReads: (relativePath: string, readHead?: ReadFileHead) => boolean;
+  getAttachmentFolderPath: () => Promise<string>;
   resolveTrackedFile?: (relativePath: string) => string | undefined;
+  mutateFileIndexFileCreate?: (event: CreatedFileIndexEvent) => void;
+  hostNameRules?: HostNameRules;
+  findSymlink?: SymlinkFinder;
 }
 
 type CanonicalResolution =
-  | { ok: true; canonicalPath: string; relativePath: string; size: number }
+  | { ok: true; relativePath: string }
   | { ok: false; reason: 'not-found' | 'invalid-path'; cause?: unknown };
-
-function isServableAssetType(path: string): boolean {
-  return (
-    assetContentTypeForPath(path) !== null &&
-    ASSET_EXTENSIONS.has(extname(path).slice(1).toLowerCase())
-  );
-}
-
-const GENERIC_PASTE_NAMES = /^(image\.(png|jpe?g|gif|webp)|Clipboard.*|Untitled.*)$/i;
-
-export function resolveUploadDestDir(
-  parentDocName: string,
-  attachmentFolderPath: string,
-  resolvedContentDir: string,
-): string {
-  return resolve(
-    resolvedContentDir,
-    attachmentFolderForDocument(attachmentFolderPath, parentDocName),
-  );
-}
 
 function readTempFileHead(path: string, n: number): Buffer {
   const fd = openSync(path, 'r');
@@ -149,68 +193,94 @@ function readTempFileHead(path: string, n: number): Buffer {
   }
 }
 
-const MAX_DEDUP_SCAN_CANDIDATES = 1000;
+const PUT_REFUSAL_TO_UPLOAD_REASON = {
+  'invalid-path': 'urn:openknowledge:error:storage-error',
+  'too-large': 'urn:openknowledge:error:payload-too-large',
+  'rate-limited': 'urn:openknowledge:error:rate-limited',
+  'content-mismatch': 'urn:openknowledge:error:content-mismatch',
+  'storage-full': 'urn:openknowledge:error:storage-full',
+  'storage-readonly': 'urn:openknowledge:error:storage-readonly',
+  'storage-error': 'urn:openknowledge:error:storage-error',
+} as const satisfies Record<Exclude<AssetPutRefusal, 'exists'>, UploadWriteReason>;
 
-async function streamingHashFile(path: string): Promise<string> {
-  const hash = createHash('sha256');
-  await pipeline(createReadStream(path), hash);
-  return hash.digest('hex');
+const PUT_REFUSAL_TO_DUPLICATE_REFUSAL = {
+  'invalid-path': 'invalid-path',
+  'too-large': 'storage-error',
+  'rate-limited': 'storage-error',
+  'content-mismatch': 'storage-error',
+  'storage-full': 'storage-full',
+  'storage-readonly': 'storage-readonly',
+  'storage-error': 'storage-error',
+} as const satisfies Record<Exclude<AssetPutRefusal, 'exists'>, AssetDuplicateRefusal>;
+
+type SuffixWalkResult =
+  | { readonly ok: true; readonly name: string }
+  | { readonly ok: false; readonly reason: UploadWriteReason };
+
+function joinContentRelative(dir: string, name: string): string {
+  return dir === '' ? name : `${dir}/${name}`;
 }
 
-async function findDuplicateAsset(
-  destDir: string,
-  sha: string,
-  expectedSize: number,
-): Promise<string | null> {
-  let entries: string[];
-  try {
-    entries = await readdir(destDir);
-  } catch {
-    return null;
+export function proposeUploadName(naming: CloudAssetNameProposal): string {
+  return takesPasteName(naming) ? proposeCloudAssetName(naming) : sanitizeFilename(naming.filename);
+}
+
+export function firstFreeUploadName(
+  proposed: string,
+  listed: readonly string[] | null | undefined,
+): string | undefined {
+  const takenFolds = new Set((listed ?? []).map(foldAssetName));
+  return assetCollisionCandidates(proposed).find(
+    (candidate) => !takenFolds.has(foldAssetName(candidate)),
+  );
+}
+
+export function occupantAtExactName(
+  exactName: string,
+  listed: readonly string[] | null | undefined,
+): string | undefined {
+  if (listed === null || listed === undefined) return exactName;
+  if (listed.includes(exactName)) return exactName;
+  const fold = foldAssetName(exactName);
+  return listed.find((name) => foldAssetName(name) === fold);
+}
+
+async function holdsSameBytes(
+  store: AssetStore,
+  path: string,
+  claim: AssetDuplicateCriteria,
+): Promise<boolean> {
+  if (store.readSha256 === undefined) return false;
+  if ((await store.head(path))?.byteLength !== claim.byteLength) return false;
+  return (await store.readSha256(path)) === claim.sha256;
+}
+
+/** @lintignore Consumed only by assets.type-tests.ts, which knip treats as an unused file. */
+export async function putAssetWithSuffixWalk(
+  store: AssetStore,
+  dirRelativePath: string,
+  sanitized: string,
+  source: RestartableAssetSource,
+): Promise<SuffixWalkResult> {
+  for (const name of assetCollisionCandidates(sanitized)) {
+    const outcome = await store.put(joinContentRelative(dirRelativePath, name), source);
+    if (outcome.ok) return { ok: true, name };
+    if (outcome.reason === 'exists') continue;
+    return { ok: false, reason: PUT_REFUSAL_TO_UPLOAD_REASON[outcome.reason] };
   }
-  const log = getLogger('upload');
-  let scanned = 0;
-  for (const entry of entries) {
-    const ext = extname(entry).slice(1).toLowerCase();
-    if (!ASSET_EXTENSIONS.has(ext)) continue;
-    const fullPath = resolve(destDir, entry);
-    let entryStat: Awaited<ReturnType<typeof stat>>;
-    try {
-      entryStat = await stat(fullPath);
-    } catch {
-      continue;
-    }
-    if (!entryStat.isFile() || entryStat.size !== expectedSize) continue;
-    scanned++;
-    if (scanned > MAX_DEDUP_SCAN_CANDIDATES) {
-      log.warn(
-        {
-          event: 'upload-dedup-skip',
-          reason: 'scan-cap-exceeded',
-          destDir,
-          scanned: MAX_DEDUP_SCAN_CANDIDATES,
-          expectedSize,
-        },
-        `[upload-dedup] candidate scan exceeded ${MAX_DEDUP_SCAN_CANDIDATES} same-size siblings — degrading to no-dedup for this upload`,
-      );
-      return null;
-    }
-    let candidateSha: string;
-    try {
-      candidateSha = await streamingHashFile(fullPath);
-    } catch (err) {
-      const code = errnoCode(err);
-      if (code !== 'ENOENT') {
-        log.warn(
-          { event: 'upload-dedup-skip', reason: 'read-failed', code, entry },
-          '[upload-dedup] skipped candidate — read failed',
-        );
-      }
-      continue;
-    }
-    if (candidateSha === sha) return entry;
-  }
-  return null;
+  return { ok: false, reason: 'urn:openknowledge:error:collision-exhaustion' };
+}
+
+async function putAssetAtExactName(
+  store: AssetStore,
+  dirRelativePath: string,
+  name: string,
+  source: RestartableAssetSource,
+): Promise<SuffixWalkResult | { readonly ok: false; readonly reason: 'name-taken' }> {
+  const outcome = await store.put(joinContentRelative(dirRelativePath, name), source);
+  if (outcome.ok) return { ok: true, name };
+  if (outcome.reason === 'exists') return { ok: false, reason: 'name-taken' };
+  return { ok: false, reason: PUT_REFUSAL_TO_UPLOAD_REASON[outcome.reason] };
 }
 
 export function createAssetService(deps: AssetServiceDeps): AssetService {
@@ -237,16 +307,16 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
       return { ok: false, reason: 'not-found' };
     }
     const relativePath = toContentRelativePath(resolvedContentDir, canonicalPath);
-    if (relativePath !== assetPath.split('\\').join('/')) {
+    if (relativePath !== toContentSeparators(assetPath)) {
       return { ok: false, reason: 'invalid-path' };
     }
-    return { ok: true, canonicalPath, relativePath, size: stat.size };
+    return { ok: true, relativePath };
   }
 
   function resolveExactOrTracked(assetPath: string): CanonicalResolution {
     const exact = resolveCanonical(assetPath);
     if (exact.ok || exact.reason !== 'not-found') return exact;
-    const requested = assetPath.split('\\').join('/');
+    const requested = toPosix(assetPath);
     const tracked = deps.resolveTrackedFile?.(requested);
     if (tracked === undefined || tracked === requested || deps.isPathIgnored?.(tracked)) {
       return exact;
@@ -256,38 +326,27 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
   }
 
   async function storeUpload(input: StoreUploadInput): Promise<StoreUploadOutcome> {
-    const { tempPath, sha, byteLength, filename, parentDocName, placement } = input;
+    const { tempPath, sha, byteLength, filename, parentDocName, placement, folder } = input;
+    const { intake, exact, reservedNames } = input;
 
     const cleanupTempfile = () => {
-      if (existsSync(tempPath)) {
-        try {
-          unlinkSync(tempPath);
-        } catch {}
-      }
+      unlinkStagedQuiet(tempPath, UPLOAD_STAGING_CLEANUP);
     };
 
     const resolvedContentDir = resolve(deps.contentDir);
-    let rawAttachmentFolderPath: string;
-    try {
-      rawAttachmentFolderPath =
-        placement === 'parent-dir'
-          ? BESIDE_DOCUMENT_ATTACHMENT_FOLDER_PATH
-          : (deps.getAttachmentFolderPath?.() ?? DEFAULT_ATTACHMENT_FOLDER_PATH);
-    } catch (err) {
+    const placedFolder = await resolveUploadPlacement(
+      {
+        folder,
+        parentDocName,
+        placement,
+      },
+      deps.getAttachmentFolderPath,
+    );
+    if (placedFolder === undefined) {
       cleanupTempfile();
-      return { ok: false, kind: 'config-error', cause: err };
+      return { ok: false, kind: 'path-escape' };
     }
-    if (!isValidAttachmentFolderPath(rawAttachmentFolderPath)) {
-      cleanupTempfile();
-      return { ok: false, kind: 'invalid-attachment-folder' };
-    }
-    const variableIssue = attachmentFolderPathVariableIssue(rawAttachmentFolderPath);
-    if (variableIssue) {
-      cleanupTempfile();
-      return { ok: false, kind: 'invalid-attachment-folder', issue: variableIssue };
-    }
-    const attachmentFolderPath = normalizeAttachmentFolderPath(rawAttachmentFolderPath);
-    const destDir = resolveUploadDestDir(parentDocName, attachmentFolderPath, resolvedContentDir);
+    const destDir = resolve(resolvedContentDir, placedFolder);
     if (!isWithinContentDir(destDir, resolvedContentDir)) {
       cleanupTempfile();
       return { ok: false, kind: 'path-escape' };
@@ -302,12 +361,23 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
       }
       return { ok: false, kind: 'dest-validation-error', cause: err, destDir };
     }
+    const linked = findSymlinkedPath(deps.findSymlink, [
+      toContentSeparators(relative(resolvedContentDir, destDir)),
+    ]);
+    if (linked !== undefined) {
+      cleanupTempfile();
+      return {
+        ok: false,
+        kind: 'symlinked-destination',
+        message: symlinkedPathMessage(linked, 'destination'),
+      };
+    }
     const canonicalDestRel = canonicalRelPathForNewTarget(
       destDir,
       resolvedContentDir,
       getLogger('upload'),
     );
-    if (isReservedProjectStatePath(canonicalDestRel)) {
+    if (isReservedBrainStatePath(canonicalDestRel)) {
       cleanupTempfile();
       return { ok: false, kind: 'reserved-destination', destDir };
     }
@@ -334,7 +404,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
         cleanupTempfile();
         return { ok: false, kind: 'path-escape' };
       }
-      if (isReservedProjectStatePath(toPosix(relative(realContentDir, realDestDir)))) {
+      if (isReservedBrainStatePath(toPosix(relative(realContentDir, realDestDir)))) {
         cleanupTempfile();
         return { ok: false, kind: 'reserved-destination', destDir };
       }
@@ -356,7 +426,7 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
      * STOP: this fallback is LOAD-BEARING — SVG must render via
      * <img>, never inline DOM. Do not remove without a compensating guard.
      */
-    if (!detectedMime) {
+    if (!detectedMime || (detectedMime === 'application/xml' && detectedExt === 'xml')) {
       const headText = head.subarray(0, 256).toString('utf-8').replace(/^﻿/, '').trimStart();
       if (
         headText.startsWith('<svg') ||
@@ -367,101 +437,325 @@ export function createAssetService(deps: AssetServiceDeps): AssetService {
       }
     }
 
-    if (DEFAULT_DEDUP_MODE === 'same-dir') {
-      const existing = await findDuplicateAsset(destDir, sha, byteLength);
-      if (existing) {
-        try {
-          deps.assertContentPath?.(resolve(destDir, existing));
-        } catch (cause) {
-          cleanupTempfile();
-          return { ok: false, kind: 'dest-validation-error', cause, destDir };
-        }
-        cleanupTempfile();
-        const relPath = toPosix(relative(deps.contentDir, resolve(destDir, existing)));
-        return {
-          ok: true,
-          src: existing,
-          path: relPath,
-          deduped: true,
-          mime: detectedMime ?? null,
-        };
+    const store = deps.getAssetStore();
+    const destDirRelative = toContentSeparators(relative(resolvedContentDir, destDir));
+    const naming = { filename, sniffedExt: detectedExt, intake, now: new Date() };
+    const proposed = proposeUploadName(naming);
+    const shapeRefusal = assetNameShapeRefusalOf(
+      proposed,
+      deps.hostNameRules ?? hostNameRulesOf(process.platform),
+    );
+    if (shapeRefusal !== undefined) {
+      cleanupTempfile();
+      return { ok: false, kind: 'name-refused', reason: shapeRefusal };
+    }
+    const listed = await store.listNames?.(destDirRelative);
+
+    const exactOccupant = takesPasteName(naming)
+      ? undefined
+      : occupantAtExactName(proposed, listed);
+    if (
+      exactOccupant !== undefined &&
+      (await holdsSameBytes(store, joinContentRelative(destDirRelative, exactOccupant), {
+        byteLength,
+        sha256: sha,
+      }))
+    ) {
+      cleanupTempfile();
+      const occupantPath = resolve(destDir, exactOccupant);
+      try {
+        deps.assertContentPath?.(occupantPath);
+      } catch (cause) {
+        return { ok: false, kind: 'dest-validation-error', cause, destDir };
       }
+      return {
+        ok: true,
+        src: exactOccupant,
+        path: toContentSeparators(relative(deps.contentDir, occupantPath)),
+        deduped: true,
+        mime: detectedMime ?? null,
+      };
     }
 
-    let finalFilename: string;
-    const isGenericPaste = !filename || filename === 'upload' || GENERIC_PASTE_NAMES.test(filename);
-    if (isGenericPaste) {
-      const now = new Date();
-      const ts = now
-        .toISOString()
-        .replace(/[-:T]/g, '')
-        .slice(0, 14)
-        .replace(/(\d{8})(\d{6})/, '$1-$2');
-      const fallbackExt = filename ? extname(filename).slice(1) : '';
-      const ext = detectedExt ?? fallbackExt ?? '';
-      finalFilename = ext === '' ? `pasted-${ts}` : `pasted-${ts}.${ext}`;
-    } else {
-      finalFilename = sanitizeFilename(filename);
+    if (exact === true && exactOccupant !== undefined && listed !== null && listed !== undefined) {
+      cleanupTempfile();
+      return {
+        ok: false,
+        kind: 'name-taken',
+        path: joinContentRelative(destDirRelative, exactOccupant),
+      };
     }
+
+    const finalFilename =
+      exact === true
+        ? proposed
+        : (firstFreeUploadName(proposed, [...(listed ?? []), ...(reservedNames ?? [])]) ??
+          proposed);
 
     try {
       deps.assertContentPath?.(resolve(destDir, finalFilename));
-      const destFilename = linkTempToFinalWithCollisionRetry(tempPath, destDir, finalFilename);
-      const relPath = toPosix(relative(deps.contentDir, resolve(destDir, destFilename)));
-      return {
-        ok: true,
-        src: destFilename,
-        path: relPath,
-        deduped: false,
-        mime: detectedMime ?? null,
-      };
-    } catch (e) {
+    } catch (cause) {
       cleanupTempfile();
-      const reason: UploadWriteReason =
-        e instanceof UploadWriteError ? e.reason : 'urn:ok:error:storage-error';
-      return { ok: false, kind: 'write-failed', reason, cause: e, filename: finalFilename };
+      return { ok: false, kind: 'dest-validation-error', cause, destDir };
+    }
+
+    const source: RestartableAssetSource = {
+      kind: 'restartable',
+      byteLength,
+      contentType:
+        detectedMime ?? assetContentTypeForPath(finalFilename) ?? 'application/octet-stream',
+      sha256: sha,
+      tempPath,
+      openStream: () => toWebReadable(createReadStream(tempPath)),
+    };
+
+    const placed =
+      exact === true
+        ? await putAssetAtExactName(store, destDirRelative, finalFilename, source)
+        : await putAssetWithSuffixWalk(store, destDirRelative, finalFilename, source);
+    cleanupTempfile();
+    if (!placed.ok && placed.reason === 'name-taken') {
+      return {
+        ok: false,
+        kind: 'name-taken',
+        path: joinContentRelative(destDirRelative, finalFilename),
+      };
+    }
+    if (!placed.ok) {
+      return { ok: false, kind: 'write-failed', reason: placed.reason, filename: finalFilename };
+    }
+    const relPath = toContentSeparators(relative(deps.contentDir, resolve(destDir, placed.name)));
+    return {
+      ok: true,
+      src: placed.name,
+      path: relPath,
+      deduped: false,
+      mime: detectedMime ?? null,
+    };
+  }
+
+  function refineAbsentAsset(relativePath: string): AssetDeletePolicyRefusal {
+    const resolvedContentDir = resolve(deps.contentDir);
+    const absolute = resolve(resolvedContentDir, relativePath);
+    if (!isWithinContentDir(absolute, resolvedContentDir)) return 'invalid-path';
+    try {
+      assertNoSymlinkEscape(absolute, resolvedContentDir);
+    } catch (err) {
+      if (isContainmentRejection(err)) return 'invalid-path';
+      if (isClientPathErrno(err)) return 'not-found';
+      return 'storage-error';
+    }
+    try {
+      return statSync(absolute).isFile() ? 'not-found' : 'type-mismatch';
+    } catch (err) {
+      const code = errnoCode(err);
+      if (code === 'ENOENT') return 'not-found';
+      getLogger('upload').warn(
+        { event: 'asset.delete.stat-failed', code, path: normalizeFsPath(absolute) },
+        '[asset-delete] the target could not be read — answering storage-error',
+      );
+      return 'storage-error';
     }
   }
 
+  async function deleteAsset(
+    relativePath: string,
+    retire?: (relativePath: string) => Promise<void>,
+  ): Promise<AssetDeleteOutcome> {
+    const store = deps.getAssetStore();
+    if ((await store.head(relativePath)) === null) {
+      return { ok: false, reason: refineAbsentAsset(relativePath) };
+    }
+    if (retire) {
+      await retire(relativePath);
+      return { ok: true };
+    }
+    const outcome = await store.delete(relativePath);
+    return outcome.ok ? { ok: true } : { ok: false, reason: outcome.reason };
+  }
+
+  function refineDuplicateSource(sourcePath: string): AssetDuplicateRefusal {
+    const refined = refineAbsentAsset(sourcePath);
+    return refined === 'invalid-path' ? 'not-found' : refined;
+  }
+
+  async function placeDuplicate(
+    store: AssetStore,
+    sourcePath: string,
+    source: RestartableAssetSource,
+  ): Promise<AssetDuplicateOutcome> {
+    const listed = await store.listNames?.(splitContentPath(sourcePath).parent);
+    const takenFolds = new Set((listed ?? []).map(foldAssetName));
+    const foldOf = (candidate: string) => foldAssetName(splitContentPath(candidate).basename);
+    const isTaken = (candidate: string) => takenFolds.has(foldOf(candidate));
+    for (;;) {
+      const candidate = nextAvailableDuplicateAssetPath(sourcePath, isTaken);
+      if (deps.isPathIgnored?.(candidate)) return { ok: false, reason: 'destination-excluded' };
+      try {
+        deps.assertContentPath?.(resolve(deps.contentDir, candidate));
+      } catch (err) {
+        if (isContainmentRejection(err)) return { ok: false, reason: 'invalid-path' };
+        throw err;
+      }
+      const placed = await store.put(candidate, source);
+      if (placed.ok) return { ok: true, path: candidate };
+      if (placed.reason !== 'exists') {
+        return { ok: false, reason: PUT_REFUSAL_TO_DUPLICATE_REFUSAL[placed.reason] };
+      }
+      takenFolds.add(foldOf(candidate));
+    }
+  }
+
+  function indexCreatedFile(relativePath: string): void {
+    if (deps.mutateFileIndexFileCreate === undefined) return;
+    const path = resolve(deps.contentDir, relativePath);
+    let stats: BigIntStats;
+    try {
+      stats = statSync(path, { bigint: true });
+    } catch (err) {
+      getLogger('upload').warn(
+        {
+          event: 'asset.duplicate.index-stat-failed',
+          code: errnoCode(err),
+          path: normalizeFsPath(path),
+        },
+        '[asset-duplicate] the copy could not be read back, so the file watcher indexes it',
+      );
+      return;
+    }
+    deps.mutateFileIndexFileCreate({
+      path,
+      relativePath,
+      size: Number(stats.size),
+      modifiedTs: statMtimeMs(stats),
+      inode: filesystemIdentity(stats),
+    });
+  }
+
+  async function duplicateAsset(relativePath: string): Promise<AssetDuplicateOutcome> {
+    const sourcePath = toContentSeparators(relativePath);
+    if (deps.isPathIgnored?.(sourcePath)) return { ok: false, reason: 'not-found' };
+    const store = deps.getAssetStore();
+    const staged = mintTempUploadPath(deps.uploadStagingDir);
+    try {
+      const read = await store.get(sourcePath);
+      if (!read.ok) {
+        return {
+          ok: false,
+          reason:
+            read.reason === 'storage-error' ? 'storage-error' : refineDuplicateSource(sourcePath),
+        };
+      }
+      if (
+        foldAssetName(read.path) !== foldAssetName(sourcePath) ||
+        deps.isPathIgnored?.(read.path)
+      ) {
+        try {
+          await read.stream.cancel();
+        } catch (err) {
+          getLogger('upload').warn(
+            { event: 'asset.duplicate.stream-cancel-failed', err },
+            '[asset-duplicate] releasing an unused asset stream failed',
+          );
+        }
+        return { ok: false, reason: 'not-found' };
+      }
+      await pipeline(fromWebReadable(read.stream), tracedCreateWriteStream(staged));
+      const placed = await placeDuplicate(store, sourcePath, {
+        kind: 'restartable',
+        byteLength: read.byteLength,
+        contentType: assetContentTypeForPath(sourcePath) ?? 'application/octet-stream',
+        openStream: () => toWebReadable(createReadStream(staged)),
+      });
+      if (placed.ok) indexCreatedFile(placed.path);
+      return placed;
+    } finally {
+      unlinkStagedQuiet(staged, UPLOAD_STAGING_CLEANUP);
+    }
+  }
+
+  async function replaceUpload(input: ReplaceUploadInput): Promise<ReplaceUploadOutcome> {
+    const store = deps.getAssetStore();
+    const target = resolve(deps.contentDir, input.path);
+    try {
+      deps.assertContentPath?.(target);
+    } catch (cause) {
+      unlinkStagedQuiet(input.tempPath, UPLOAD_STAGING_CLEANUP);
+      return { ok: false, kind: 'dest-validation-error', cause, destDir: dirname(target) };
+    }
+    const outcome =
+      store.replace === undefined
+        ? ({ ok: false, reason: 'storage-error' } as const)
+        : await store.replace(
+            input.path,
+            {
+              kind: 'restartable',
+              byteLength: input.byteLength,
+              contentType: assetContentTypeForPath(input.path) ?? 'application/octet-stream',
+              sha256: input.sha,
+              tempPath: input.tempPath,
+              openStream: () => toWebReadable(createReadStream(input.tempPath)),
+            },
+            input.expectedSha256,
+          );
+    unlinkStagedQuiet(input.tempPath, UPLOAD_STAGING_CLEANUP);
+    if (outcome.ok) return { ok: true, path: input.path };
+    if (outcome.reason === 'changed') return { ok: false, kind: 'changed' };
+    return {
+      ok: false,
+      kind: 'write-failed',
+      filename: input.path,
+      reason:
+        outcome.reason === 'exists'
+          ? 'urn:openknowledge:error:storage-error'
+          : PUT_REFUSAL_TO_UPLOAD_REASON[outcome.reason],
+    };
+  }
+
   return {
+    replaceUpload,
     resolveServableAsset(requestedPath) {
       if (!requestedPath || requestedPath.includes('\0')) {
         return { ok: false, reason: 'missing-path' };
       }
-      if (!isServableAssetType(requestedPath)) {
-        return { ok: false, reason: 'unsupported-type' };
-      }
       const core = resolveExactOrTracked(requestedPath);
       if (!core.ok) return core;
-      if (deps.isPathIgnored?.(core.relativePath)) {
-        return { ok: false, reason: 'not-found' };
-      }
       const contentType = assetContentTypeForPath(core.relativePath);
       const ext = extname(core.relativePath).slice(1).toLowerCase();
-      if (!contentType || !ASSET_EXTENSIONS.has(ext)) {
-        return { ok: false, reason: 'unsupported-type' };
+      const servedAsAsset = contentType !== null && ASSET_EXTENSIONS.has(ext);
+      if (
+        deps.isPathIgnored?.(core.relativePath) ||
+        deps.isPathWithheldFromReads(
+          core.relativePath,
+          servedAsAsset ? secretFileHeadAt(deps.contentDir, core.relativePath) : undefined,
+        )
+      ) {
+        return { ok: false, reason: 'not-found' };
+      }
+      if (!servedAsAsset) {
+        return {
+          ok: true,
+          asset: {
+            relativePath: core.relativePath,
+            contentType: ATTACHMENT_ONLY_CONTENT_TYPE,
+            ...ATTACHMENT_ONLY_DISPOSITION,
+          },
+        };
       }
       return {
         ok: true,
         asset: {
-          canonicalPath: core.canonicalPath,
           relativePath: core.relativePath,
-          size: core.size,
           contentType,
           ...classifyAssetDisposition(ext, INLINE_RENDERABLE_EXTENSIONS),
         },
       };
     },
 
-    resolveTextAsset(requestedPath) {
-      if (!requestedPath || requestedPath.includes('\0')) {
-        return { ok: false, reason: 'missing-path' };
-      }
-      const core = resolveExactOrTracked(requestedPath);
-      if (!core.ok) return core;
-      return { ok: true, canonicalPath: core.canonicalPath, size: core.size };
-    },
-
     storeUpload,
+
+    deleteAsset,
+
+    duplicateAsset,
   };
 }

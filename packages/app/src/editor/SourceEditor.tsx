@@ -1,55 +1,71 @@
-import { indentWithTab } from '@codemirror/commands';
 import { search } from '@codemirror/search';
-import { Compartment, EditorSelection, EditorState, StateEffect } from '@codemirror/state';
-import { placeholder as cmPlaceholder, EditorView, keymap } from '@codemirror/view';
-import type { HocuspocusProvider } from '@hocuspocus/provider';
 import {
-  DEFAULT_LINTER_CONFIG,
-  type PersistedLinterConfig,
-  toEffectiveBase,
-} from '@inkeep/open-knowledge-core/markdown/lint';
+  Compartment,
+  EditorSelection,
+  EditorState,
+  StateEffect,
+  Transaction,
+} from '@codemirror/state';
+import { placeholder as cmPlaceholder, EditorView, ViewPlugin } from '@codemirror/view';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useLingui } from '@lingui/react/macro';
 import { useTheme } from 'next-themes';
 import { useEffect, useRef, useState } from 'react';
-import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import * as Y from 'yjs';
 import {
   OUTLINE_NAV_BREADCRUMB,
   OUTLINE_NAV_EVENT,
   type OutlineNavDetail,
 } from '@/components/OutlinePanel';
-import { LINT_NAV_EVENT, type LintNavDetail } from '@/components/ProblemsPanel';
+import { markdownSourceCollab } from '@/components/text-source-collab';
 import {
   createNestedCMExtensions,
   darkTheme,
   lightTheme,
 } from '@/editor/extensions/nested-cm-extensions';
 import type { RawMdxNavDetail } from '@/editor/extensions/raw-mdx-nav-event';
-import { useConfigContext } from '@/lib/config-provider';
+import { LINT_NAV_EVENT, type LintNavDetail } from '@/editor/lint-nav';
+import { currentDocumentIndex } from '@/editor/page-list-cache';
+import { currentRoute, subscribeRoute } from '@/lib/app-route';
 import { emitDiagnosticBreadcrumb } from '@/lib/diagnostic-breadcrumb';
-import { editorToolbarOverlapPx } from '@/lib/editor-toolbar-overlap';
+import { anchorFromHash, docNameFromHash } from '@/lib/doc-hash';
 import { claimNoteWindowInitialFocus } from '@/lib/note-window-focus';
-import { createSourceClipboardExtension } from './clipboard/index.ts';
+import { useSettingValue } from '@/settings/root/use-setting';
+import { publishedAskComposerHeightPx } from './ask-composer-inset';
+import { createSourceClipboardExtension } from './clipboard/source-clipboard.ts';
 import {
   codeMirrorContentAttributes,
   relabelCodeMirrorContent,
 } from './code-mirror-content-attributes';
+import { useDocumentAccess } from './document-access';
+import { SLIDE_DECK_EDITOR_SELECTOR } from './document-scrollports';
 import { type CmCacheEntry, mountCmEditor, parkCmEditor } from './editor-cache';
+import { fullPageCmCommands } from './full-page-cm-commands';
 import { registerFullPageCmView, unregisterFullPageCmView } from './full-page-cm-views';
-import { useDocLintConfig } from './lint-config-client';
-import { startSourceLanding } from './mode-switch-landing';
+import { markHumanPresenceActivity } from './human-presence-activity';
 import { getMountId } from './mount-id-registry';
 import { markUserTyping } from './observers';
 import { landingFlashSource } from './plugins/landing-flash-source';
-import { isUserIntentCmUpdate, requestPreviewTabPromotion } from './preview-tab-promotion';
+import { requestPreviewTabPromotion } from './preview-tab-promotion';
+import {
+  isReadOnlyDocumentProvider,
+  isReceivingReadOnlyDocumentUpdate,
+} from './read-only-document';
+import { claimRenameFocus, finishRenameFocus } from './rename-focus-intent';
 import { claimScrollerForNavigation, runScrollNavigation } from './scroll-restore-coordination';
-import { publishSelectionContext, selectionSnapshotFromSource } from './selection-context';
+import {
+  markSelectionContextPending,
+  publishSelectionContext,
+  selectionSnapshotFromSource,
+} from './selection-context';
 import {
   publishSelectionStats,
   SELECTION_STATS_DEBOUNCE_MS,
   selectionStatsFromSource,
 } from './selection-stats';
+import { applySidebarDropSlideDeck, createSidebarDropSourceExtension } from './sidebar-drop-source';
 import { createSkillPathLinksSourceExtension } from './skill-path-links-source';
+import { sourceEditOperationRecorder } from './source-diagnostic-edit-operations';
 import {
   clearPendingSourceNavigation,
   consumePendingSourceNavigation,
@@ -57,17 +73,87 @@ import {
 } from './source-editor-navigation';
 import { sourceHeadingLines } from './source-heading-lines';
 import { sourceLineDirection } from './source-line-direction';
-import { createLocalTargetDiagnosticsExtension } from './source-lint/local-target-diagnostics';
-import { createMarkdownLintExtension } from './source-lint/markdown-lint-source';
+import { startSourceLanding } from './source-mode-landing';
 import { sourceModeSetup } from './source-mode-setup';
 import { createSourcePolishExtension } from './source-polish';
+import { applySourceReadOnly, sourceReadOnly } from './source-read-only';
 import {
   createSourceUndoFlipExtension,
   setSourceViewUndoFlipActive,
 } from './source-undo-mode-flip';
+import { isUserIntentCmUpdate } from './source-user-intent';
 import { attachTypingBurstDetector } from './typing-burst-detector';
 
 const noScrollEffect = StateEffect.define<null>();
+
+const sourceScrollMargins = ViewPlugin.define(
+  (view) => {
+    const doc = view.contentDOM.ownerDocument;
+    let listeners: AbortController | null = null;
+    let move: MouseEvent | null = null;
+    function reset() {
+      listeners?.abort();
+      listeners = null;
+      move = null;
+    }
+    return {
+      start(event: MouseEvent) {
+        reset();
+        if (event.button !== 0 || view.dom.closest(SLIDE_DECK_EDITOR_SELECTOR)) return;
+        listeners = new AbortController();
+        const options = { capture: true, passive: true, signal: listeners.signal };
+        doc.addEventListener(
+          'mousemove',
+          (e) => {
+            if (e.buttons & 1) move = e;
+            else reset();
+          },
+          options,
+        );
+        doc.addEventListener(
+          'mouseup',
+          (e) => {
+            if (e.button === 0) reset();
+          },
+          options,
+        );
+        doc.addEventListener(
+          'pointercancel',
+          (e) => {
+            if (e.pointerType === 'mouse') reset();
+          },
+          options,
+        );
+        view.contentDOM.addEventListener('dragstart', reset, options);
+        doc.defaultView?.addEventListener('blur', reset, { signal: listeners.signal });
+      },
+      duringDragMove: () => move?.currentTarget === doc,
+      revealTarget() {
+        move = null;
+      },
+      reset,
+      destroy: reset,
+    };
+  },
+  {
+    provide: (plugin) => [
+      EditorView.mouseSelectionStyle.of((view, event) => {
+        view.plugin(plugin)?.start(event);
+        return null;
+      }),
+      EditorView.scrollHandler.of((view) => {
+        view.plugin(plugin)?.revealTarget();
+        return false;
+      }),
+      EditorView.scrollMargins.of((view) => ({
+        bottom:
+          view.dom.closest(SLIDE_DECK_EDITOR_SELECTOR) || view.plugin(plugin)?.duringDragMove()
+            ? 0
+            : publishedAskComposerHeightPx(),
+      })),
+    ],
+  },
+);
 
 interface SourceEditorProps {
   docName: string;
@@ -75,9 +161,12 @@ interface SourceEditorProps {
   provider: HocuspocusProvider;
   placeholder?: string;
   isSourceModeActive: boolean;
+  isSlideDeck: boolean;
+  canClaimRenameFocus?: boolean;
 }
 
 function cleanupSourceEditorEntry(docName: string, entry: CmCacheEntry): void {
+  entry.view.plugin(sourceScrollMargins)?.reset();
   try {
     setSourceViewUndoFlipActive(entry.view, false);
   } finally {
@@ -162,7 +251,11 @@ export function SourceEditor({
   provider,
   placeholder,
   isSourceModeActive,
+  isSlideDeck,
+  canClaimRenameFocus = false,
 }: SourceEditorProps) {
+  const fileView = isReadOnlyDocumentProvider(provider);
+  const readOnly = !useDocumentAccess(provider).canEdit;
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const [mountError, setMountError] = useState<Error | null>(null);
@@ -170,19 +263,11 @@ export function SourceEditor({
   const { resolvedTheme } = useTheme();
   const { t } = useLingui();
   const contentLabel = t`Markdown source`;
-  const { merged } = useConfigContext();
   const sourceModeActiveRef = useRef(isSourceModeActive);
-  const wordWrap = merged?.editor?.wordWrap ?? true;
-  const { data: lintConfigData } = useDocLintConfig(docName);
-  const linterConfig =
-    lintConfigData?.effective ??
-    (merged?.contentRules
-      ? toEffectiveBase(merged.contentRules as unknown as PersistedLinterConfig)
-      : DEFAULT_LINTER_CONFIG);
-  const linterConfigKey = JSON.stringify(linterConfig);
+  const wordWrap = useSettingValue('editor.wordWrap');
 
   const cmEntryRef = useRef<CmCacheEntry | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ytext and provider are the remount keys; docName is fixed for the lifetime of a mounted SourceEditor, and theme, wrap, placeholder, content label and lint config reconfigure the live view through compartments
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ytext and provider are the remount keys; docName is fixed for the lifetime of a mounted SourceEditor, and read-only, slide-deck, theme, wrap, placeholder and content label update the live view through a state field or compartments
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -211,11 +296,21 @@ export function SourceEditor({
             const themeCompartment = new Compartment();
             const wordWrapCompartment = new Compartment();
             const placeholderCompartment = new Compartment();
-            const lintCompartment = new Compartment();
             const state = EditorState.create({
               doc: ytext.toString(),
               extensions: [
+                sourceReadOnly.init(() => readOnly),
+                EditorState.transactionFilter.of((transaction) =>
+                  transaction.startState.field(sourceReadOnly) &&
+                  transaction.docChanged &&
+                  (fileView
+                    ? !isReceivingReadOnlyDocumentUpdate(provider)
+                    : transaction.annotation(Transaction.userEvent) !== undefined)
+                    ? []
+                    : transaction,
+                ),
                 codeMirrorContentAttributes(contentLabel),
+                sourceScrollMargins,
                 sourceModeSetup,
                 sourceLineDirection,
                 search({
@@ -224,9 +319,7 @@ export function SourceEditor({
                       ? EditorView.scrollIntoView(range, { y: 'start' })
                       : noScrollEffect.of(null),
                 }),
-                keymap.of([indentWithTab]),
-                yCollab(ytext, provider.awareness, { undoManager }),
-                keymap.of(yUndoManagerKeymap),
+                markdownSourceCollab(ytext, undoManager),
                 createSourceUndoFlipExtension({ docName: resolvedDocName, ytext, undoManager }),
                 ...createNestedCMExtensions({
                   themeCompartment,
@@ -239,15 +332,22 @@ export function SourceEditor({
                 createSourcePolishExtension(),
                 createSkillPathLinksSourceExtension(resolvedDocName),
                 landingFlashSource(),
-                lintCompartment.of(createMarkdownLintExtension(linterConfig, docName)),
-                createLocalTargetDiagnosticsExtension(docName),
                 sourceClipboard,
+                createSidebarDropSourceExtension({
+                  docName: resolvedDocName,
+                  undoManager,
+                  slideDeck: isSlideDeck,
+                }),
+                sourceEditOperationRecorder(resolvedDocName),
                 EditorView.updateListener.of((update) => {
                   if (!isUserIntentCmUpdate(update)) return;
                   requestPreviewTabPromotion(resolvedDocName);
                 }),
                 EditorView.updateListener.of((update) => {
                   if (!update.selectionSet && !update.docChanged) return;
+                  if (update.selectionSet && sourceModeActiveRef.current) {
+                    markHumanPresenceActivity(resolvedDocName);
+                  }
                   if (selectionStatsTimer !== null) clearTimeout(selectionStatsTimer);
                   selectionStatsTimer = setTimeout(() => {
                     selectionStatsTimer = null;
@@ -262,6 +362,9 @@ export function SourceEditor({
                       selectionSnapshotFromSource(update.view, resolvedDocName),
                     );
                   }, SELECTION_STATS_DEBOUNCE_MS);
+                  markSelectionContextPending(resolvedDocName, 'source', () =>
+                    selectionSnapshotFromSource(update.view, resolvedDocName),
+                  );
                 }),
                 placeholderCompartment.of(cmPlaceholder(placeholder ?? '')),
                 EditorView.theme({
@@ -269,7 +372,6 @@ export function SourceEditor({
                     height: '100%',
                   },
                 }),
-                EditorView.scrollMargins.of(() => ({ top: editorToolbarOverlapPx() })),
               ],
             });
             const view = new EditorView({ state, parent: el });
@@ -293,7 +395,6 @@ export function SourceEditor({
               themeCompartment,
               wordWrapCompartment,
               placeholderCompartment,
-              lintCompartment,
             };
           } catch (err) {
             undoManager.destroy();
@@ -304,7 +405,7 @@ export function SourceEditor({
       cmEntryRef.current = entry;
       viewRef.current = entry.view;
       setSourceViewUndoFlipActive(entry.view, isSourceModeActive);
-      registerFullPageCmView(docName, entry.view, 'sourceEditor');
+      registerFullPageCmView(docName, entry.view, 'sourceEditor', fullPageCmCommands);
       if (claimNoteWindowInitialFocus()) entry.view.focus();
     } catch (err) {
       console.error('[SourceEditor] mountCmEditor failed', err);
@@ -323,9 +424,29 @@ export function SourceEditor({
   }, [ytext, provider]);
 
   useEffect(() => {
+    const view = viewRef.current;
+    if (view) applySourceReadOnly(view, readOnly);
+  }, [readOnly]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view) applySidebarDropSlideDeck(view, isSlideDeck);
+  }, [isSlideDeck]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view?.dom.isConnected) return;
+    claimRenameFocus(docName, 'source', canClaimRenameFocus, view, view.contentDOM, true, () =>
+      view.focus(),
+    );
+    if (canClaimRenameFocus) finishRenameFocus(view, view.contentDOM);
+  }, [docName, canClaimRenameFocus]);
+
+  useEffect(() => {
     sourceModeActiveRef.current = isSourceModeActive;
     const view = viewRef.current;
     if (!view) return;
+    if (!isSourceModeActive) view.plugin(sourceScrollMargins)?.reset();
     setSourceViewUndoFlipActive(view, isSourceModeActive);
   }, [isSourceModeActive]);
 
@@ -390,22 +511,13 @@ export function SourceEditor({
     relabelCodeMirrorContent(entry.view, contentLabel);
   }, [contentLabel]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: linterConfig is keyed by linterConfigKey
   useEffect(() => {
-    const entry = cmEntryRef.current;
-    if (!entry) return;
-    entry.view.dispatch({
-      effects: entry.lintCompartment.reconfigure(
-        createMarkdownLintExtension(linterConfig, docName),
-      ),
-    });
-  }, [linterConfigKey]);
-
-  useEffect(() => {
+    let handledHash: string | null = null;
     function onNav(e: Event) {
       const detail = (e as CustomEvent<OutlineNavDetail>).detail;
       if (!detail || detail.docName !== docName || detail.mode !== 'source' || !isSourceModeActive)
         return;
+      handledHash = currentRoute();
       const view = viewRef.current;
       if (!view) {
         emitDiagnosticBreadcrumb(OUTLINE_NAV_BREADCRUMB, {
@@ -420,8 +532,43 @@ export function SourceEditor({
       clearPendingSourceNavigation(docName);
     }
     window.addEventListener(OUTLINE_NAV_EVENT, onNav);
-    return () => window.removeEventListener(OUTLINE_NAV_EVENT, onNav);
-  }, [docName, isSourceModeActive]);
+    function onHashChange() {
+      const hash = currentRoute();
+      if (handledHash === hash) return;
+      if (!isSourceModeActive || docNameFromHash(hash, currentDocumentIndex()) !== docName) return;
+      const view = viewRef.current;
+      const slug = anchorFromHash(hash);
+      if (!view || !slug) return;
+      const index = sourceHeadingLines(view.state.doc).findIndex(
+        (heading) => heading.slug === slug,
+      );
+      if (index < 0) return;
+      handledHash = hash;
+      applyOutlineNavigation(
+        view,
+        { docName, index, slug, occurrence: 0, mode: 'source' },
+        docName,
+      );
+    }
+    let disposed = false;
+    const onSourceChange = () =>
+      queueMicrotask(() => {
+        if (!disposed) onHashChange();
+      });
+    if (peekPendingSourceNavigation(docName)) {
+      handledHash = currentRoute();
+    } else {
+      onHashChange();
+    }
+    ytext.observe(onSourceChange);
+    const unsubscribeRoute = subscribeRoute(onHashChange);
+    return () => {
+      disposed = true;
+      ytext.unobserve(onSourceChange);
+      window.removeEventListener(OUTLINE_NAV_EVENT, onNav);
+      unsubscribeRoute();
+    };
+  }, [docName, isSourceModeActive, ytext]);
 
   useEffect(() => {
     function onLintNav(e: Event) {
@@ -448,7 +595,9 @@ export function SourceEditor({
 
     if (pendingNavigation.kind !== 'selection-offset') {
       consumePendingSourceNavigation(docName);
-      if (pendingNavigation.kind === 'outline') {
+      if (pendingNavigation.kind === 'focus') {
+        view.focus();
+      } else if (pendingNavigation.kind === 'outline') {
         if (applyOutlineNavigation(view, pendingNavigation.detail, docName)) {
           pendingNavigation.detail.onNavigated?.(view.contentDOM);
         }

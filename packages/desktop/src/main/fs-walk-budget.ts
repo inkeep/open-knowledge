@@ -62,10 +62,7 @@ export function createBootBudgetDirSizeProbe(
     try {
       return { exceedsCap: await walkExceedsCap(dir, cap, { descendSymlinks: false }) };
     } catch (err) {
-      getLogger('project').warn(
-        { err },
-        'project admission size probe failed, treating as over cap',
-      );
+      getLogger('brain').warn({ err }, 'project admission size probe failed, treating as over cap');
       return { exceedsCap: true };
     }
   };

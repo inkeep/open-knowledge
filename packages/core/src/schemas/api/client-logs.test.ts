@@ -9,7 +9,7 @@ describe('ClientLogsRequestSchema', () => {
   test('accepts a valid batch with structured + plain entries', () => {
     const result = ClientLogsRequestSchema.safeParse({
       entries: [
-        { level: 'warn', message: 'plain', ts: 1 },
+        { level: 'warn', message: 'plain', loggedAt: '2026-12-04T00:00:00.001Z' },
         {
           level: 'info',
           message: '{"event":"x"}',

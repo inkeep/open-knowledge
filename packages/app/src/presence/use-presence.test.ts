@@ -12,6 +12,7 @@ function makeHuman(
   principalId?: string,
   name = 'Alice',
   color = '#fff',
+  lastActiveAt = 0,
 ): HumanParticipant {
   return {
     kind: 'human',
@@ -25,6 +26,8 @@ function makeHuman(
     },
     mode: 'wysiwyg',
     tabCount: 1,
+    currentDoc: 'doc.md',
+    lastActiveAt,
   };
 }
 
@@ -42,6 +45,18 @@ describe('dedupeHumansByPrincipalId', () => {
     expect(result.length).toBe(1);
     expect(result[0].clientId).toBe(10);
     expect(result[0].user.name).toBe('Alice');
+  });
+
+  test('selects the most recently active tab for a deduplicated person', () => {
+    const input = [
+      makeHuman(10, 'pid-1', 'Alice', '#fff', 100),
+      makeHuman(20, 'pid-1', 'Alice', '#fff', 200),
+    ];
+    const result = dedupeHumansByPrincipalId(input);
+    expect(result).toHaveLength(1);
+    expect(result[0].clientId).toBe(20);
+    expect(result[0].lastActiveAt).toBe(200);
+    expect(result[0].tabCount).toBe(2);
   });
 
   test('three entries with same principalId collapse to tabCount === 3', () => {
@@ -122,6 +137,8 @@ function makeParticipantHuman(clientId: number, tabCount: number): Participant {
     user: { type: 'human', name: 'Alice', color: '#fff', tabId: `tab-${clientId}` },
     mode: 'wysiwyg',
     tabCount,
+    currentDoc: 'doc.md',
+    lastActiveAt: 0,
   };
 }
 
@@ -150,6 +167,14 @@ describe('participantsEqual', () => {
     const a = [makeParticipantHuman(1, 1)];
     const b = [makeParticipantHuman(2, 1)];
     expect(participantsEqual(a, b)).toBe(false);
+  });
+
+  test('returns false when a reconnected tab brings a new picture', () => {
+    const before = makeParticipantHuman(1, 1);
+    const after = makeParticipantHuman(1, 1);
+    if (after.kind !== 'human') throw new Error('Expected a person');
+    after.user = { ...after.user, image: 'https://images.example/alice.png' };
+    expect(participantsEqual([before], [after])).toBe(false);
   });
 });
 

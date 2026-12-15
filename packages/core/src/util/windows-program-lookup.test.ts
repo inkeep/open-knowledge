@@ -61,6 +61,16 @@ describe('withReceivedProgramLookup', () => {
       expect(withReceivedProgramLookup(second)).toEqual(first);
     }
   });
+
+  test('gives a child no switch when this build or one from before the openknowledge rename set it', () => {
+    for (const value of ['openknowledge', 'open-knowledge']) {
+      for (const name of [SWITCH, SWITCH.toUpperCase()]) {
+        expect(withReceivedProgramLookup({ Path: 'C:\\Windows', [name]: value })).toEqual({
+          Path: 'C:\\Windows',
+        });
+      }
+    }
+  });
 });
 
 describe('isProgramLookupSwitch', () => {

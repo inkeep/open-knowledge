@@ -15,8 +15,8 @@ import {
   type ReportSidecar,
   ReportSidecarSchema,
   type ReportSidecarState,
-} from '@inkeep/open-knowledge-core';
-import { atomicWriteFile } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core';
+import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
 import { type ParsedNode, parseDocument } from 'yaml';
 import {
   type BugReportSendSidecarHooks,
@@ -27,7 +27,7 @@ import {
   MAX_UNSENT_REPORT_COUNT,
   type SidecarSendOutcome,
 } from './ipc/bug-report.ts';
-import { isPathWithinProject } from './path-containment.ts';
+import { isPathWithinBrain } from './path-containment.ts';
 
 export interface SidecarLogger {
   warn: (data: unknown, message: string) => void;
@@ -270,7 +270,7 @@ function toListRow(dir: string, scanned: ScannedReport): OkBugReportListRow {
           ? 'generated'
           : 'unknown';
   const degraded = (scanned.sidecarPresent && s === null) || state === 'unknown';
-  const projectSlug = s?.projectSlug ?? null;
+  const brainSlug = s?.projectSlug ?? null;
   const reference = s?.reference ?? scanned.sentMarker?.reference;
   return {
     id: scanned.id,
@@ -280,8 +280,8 @@ function toListRow(dir: string, scanned: ScannedReport): OkBugReportListRow {
     zipBytes: scanned.zipBytes,
     zipDeleted: s?.zipDeleted ?? !scanned.zipExists,
     zipExists: scanned.zipExists,
-    systemWide: s?.systemWide ?? projectSlug === null,
-    projectSlug,
+    systemWide: s?.systemWide ?? brainSlug === null,
+    projectSlug: brainSlug,
     ...(reference !== undefined ? { reference } : {}),
     ...(s?.lastError !== undefined ? { lastError: s.lastError } : {}),
     ...(s?.note !== undefined ? { note: s.note } : {}),
@@ -316,11 +316,11 @@ export async function listReports(
 async function resolveContainedId(dir: string, id: string): Promise<string | null> {
   if (!isReportIdShape(id)) return null;
   const zipPath = zipPathForId(dir, id);
-  if (!isPathWithinProject(zipPath, dir, process.platform)) return null;
+  if (!isPathWithinBrain(zipPath, dir, process.platform)) return null;
   try {
     const canonicalRoot = await realpath(dir);
     const canonicalDir = await realpath(dirname(zipPath));
-    if (!isPathWithinProject(join(canonicalDir, id), canonicalRoot, process.platform)) return null;
+    if (!isPathWithinBrain(join(canonicalDir, id), canonicalRoot, process.platform)) return null;
   } catch {
     return null;
   }

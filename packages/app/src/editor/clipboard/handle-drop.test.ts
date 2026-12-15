@@ -1,19 +1,16 @@
-import * as actualHtmlToMdast from '@inkeep/open-knowledge-core/markdown/html-to-mdast';
-import * as actualSonner from 'sonner';
+import * as actualHtmlToMdast from '@inkeep/openknowledge-core/markdown/html-to-mdast';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createServedBindingLog } from '@/test-utils/served-binding.test-helper';
 
 const servedCore = createServedBindingLog();
 
-vi.doMock('@inkeep/open-knowledge-core/markdown/html-to-mdast', () => {
-  return servedCore.serve('@inkeep/open-knowledge-core/markdown/html-to-mdast', {
+vi.doMock('@inkeep/openknowledge-core/markdown/html-to-mdast', () => {
+  return servedCore.serve('@inkeep/openknowledge-core/markdown/html-to-mdast', {
     ...actualHtmlToMdast,
     htmlToMdast: vi.fn((_html: string) => ({ type: 'root', children: [] })),
     mdastToMarkdown: vi.fn((_tree: unknown) => '**bold**'),
   });
 });
-
-vi.doMock('sonner', () => ({ ...actualSonner, toast: { error: vi.fn(() => {}) } }));
 
 let createHandleDrop: typeof import('./handle-paste.ts').createHandleDrop;
 beforeAll(async () => {
@@ -361,7 +358,7 @@ describe('WYSIWYG drop dispatcher — core replacement liveness', () => {
     expect(md.parse).toHaveBeenCalledWith('**bold**');
     for (const member of ['htmlToMdast', 'mdastToMarkdown']) {
       expect(
-        servedCore.readersOf('@inkeep/open-knowledge-core/markdown/html-to-mdast', member, since),
+        servedCore.readersOf('@inkeep/openknowledge-core/markdown/html-to-mdast', member, since),
       ).toEqual(['editor/clipboard/handle-paste.ts']);
     }
   });

@@ -2,8 +2,8 @@
 ; electron-builder.yml). Two jobs, both per-user / elevation-free (D1
 ; one-click per-user install):
 ;
-;   1. CLI-on-PATH (D10): append "$INSTDIR\resources\cli\bin" (ok.cmd /
-;      ok.ps1 wrappers) to the USER Path value (HKCU\Environment) at
+;   1. CLI-on-PATH (D10): append "$INSTDIR\resources\cli\bin" (openknowledge.cmd /
+;      openknowledge.ps1 wrappers) to the USER Path value (HKCU\Environment) at
 ;      install, remove it at uninstall. Idempotent — silent update
 ;      re-installs run customInstall again and must not accumulate
 ;      duplicates. WM_SETTINGCHANGE broadcast so new shells pick it up

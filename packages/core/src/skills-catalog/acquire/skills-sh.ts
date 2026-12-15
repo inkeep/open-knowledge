@@ -1,6 +1,12 @@
 import { parseSkillsShSearch } from '../search.ts';
 import { parseSkillsShCatalogSource } from '../source-fields.ts';
-import { parseSkillsShSource, parseSource, SkillFetchError, type SourceSpec } from './fetch.ts';
+import { SkillFetchError, SkillRegistryUnreachableError } from './errors.ts';
+import {
+  parseSkillsShSource,
+  parseSkillsShWebsiteSource,
+  parseSource,
+  type SourceSpec,
+} from './source-spec.ts';
 
 interface FetchResponseLike {
   ok: boolean;
@@ -17,27 +23,12 @@ export interface ResolvedSkillsShImportSource {
   spec: SourceSpec;
 }
 
-export interface SkillsShWebsiteSource {
-  readonly hostname: string;
-  readonly skill?: string;
-}
-
 function normalizeSkillLookup(s: string): string {
   return s.trim().toLowerCase();
 }
 
 function skillSearchIdSlug(id: string): string {
   return id.split('/').filter(Boolean).pop() ?? id;
-}
-
-export function parseSkillsShWebsiteSource(rawSource: string): SkillsShWebsiteSource | null {
-  const directSource = parseSkillsShCatalogSource(rawSource.trim());
-  if (directSource?.kind === 'site') return { hostname: directSource.hostname };
-
-  const ref = parseSkillsShSource(rawSource);
-  if (!ref) return null;
-  const pageSource = parseSkillsShCatalogSource(ref.owner);
-  return pageSource?.kind === 'site' ? { hostname: pageSource.hostname, skill: ref.skill } : null;
 }
 
 export async function resolveSkillsShImportSource(
@@ -81,11 +72,12 @@ export async function resolveSkillsShImportSource(
       `https://skills.sh/api/search?q=${encodeURIComponent(query)}&limit=30`,
       { signal: AbortSignal.timeout(opts.timeoutMs ?? 8000) },
     );
-    if (!r.ok) throw new SkillFetchError(`skills.sh lookup failed with HTTP ${r.status}`);
+    if (!r.ok)
+      throw new SkillRegistryUnreachableError(`skills.sh lookup failed with HTTP ${r.status}`);
     payload = await r.json();
   } catch (e) {
     if (e instanceof SkillFetchError) throw e;
-    throw new SkillFetchError(
+    throw new SkillRegistryUnreachableError(
       `skills.sh lookup failed: ${e instanceof Error ? e.message : String(e)}`,
     );
   }

@@ -4,9 +4,15 @@ export function toPosix(p: string): string {
   return p.replace(/\\/g, '/');
 }
 
+export const BACKSLASH_IS_PATH_SEPARATOR = process.platform === 'win32';
+
+export function toContentSeparators(p: string): string {
+  return BACKSLASH_IS_PATH_SEPARATOR ? toPosix(p) : p;
+}
+
 export function isWithinDir(child: string, parent: string): boolean {
-  const c = toPosix(child);
-  const p = toPosix(parent);
+  const c = toContentSeparators(child);
+  const p = toContentSeparators(parent);
   return c === p || c.startsWith(`${p}/`);
 }
 

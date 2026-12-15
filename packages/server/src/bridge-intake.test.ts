@@ -1,18 +1,20 @@
 /**
  * Unit tests for the three sibling write-side primitives in `bridge-intake.ts` — the shared
- * substrate of the Y.Text-is-truth contract (precedent #38).
+ * substrate of the Y.Text-is-truth contract (precedent #ytext-is-truth).
  */
 
-import { normalizeBridge, stripFrontmatter } from '@inkeep/open-knowledge-core';
+import { normalizeBridge, stripFrontmatter } from '@inkeep/openknowledge-core';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { ROLLBACK_ORIGIN } from './api-extension.ts';
+import { ROLLBACK_ORIGIN } from './brain-history.ts';
 import {
   composeAndWriteRawBody,
   deriveFragmentFromYtext,
+  observeAppliedDeriveLoss,
   replaceRawBody,
 } from './bridge-intake.ts';
+import { type DeriveLossObservation, detectPairedIntakeLoss } from './bridge-loss-detector.ts';
 import { FILE_WATCHER_ORIGIN } from './external-change.ts';
 import { mdManager, schema } from './md-manager.ts';
 
@@ -474,5 +476,118 @@ describe('deriveFragmentFromYtext — primitive contract', () => {
     }, FILE_WATCHER_ORIGIN);
 
     expect(doc.getText('source').toString()).toBe(seed);
+  });
+});
+
+describe('observeAppliedDeriveLoss', () => {
+  function seeded(md: string): Y.Doc {
+    const doc = new Y.Doc();
+    doc.transact(() => {
+      composeAndWriteRawBody(doc, md, 'agent');
+    }, FILE_WATCHER_ORIGIN);
+    return doc;
+  }
+
+  function committedRewrite(from: Y.Doc, md: string): Uint8Array {
+    const canonical = new Y.Doc();
+    Y.applyUpdate(canonical, Y.encodeStateAsUpdate(from));
+    const before = Y.encodeStateVector(canonical);
+    canonical.transact(() => {
+      composeAndWriteRawBody(canonical, md, 'file-watcher');
+    }, FILE_WATCHER_ORIGIN);
+    return Y.encodeStateAsUpdate(canonical, before);
+  }
+
+  function typeIntoFragment(doc: Y.Doc, text: string): void {
+    const paragraph = doc.getXmlFragment('default').get(1) as Y.XmlElement;
+    const run = paragraph.get(0) as Y.XmlText;
+    doc.transact(() => {
+      run.insert(run.length, text);
+    }, 'wysiwyg-echo');
+  }
+
+  function observe(doc: Y.Doc, update: Uint8Array): DeriveLossObservation[] {
+    const reports: DeriveLossObservation[] = [];
+    observeAppliedDeriveLoss(
+      'guide',
+      doc,
+      (observation) => reports.push(observation),
+      undefined,
+      () => Y.applyUpdate(doc, update),
+    );
+    return reports;
+  }
+
+  test('a committed rewrite over a fragment-only keystroke reports the keystroke as lost', () => {
+    const live = seeded('---\ntitle: Guide\n---\n# Guide\n\nalpha\n');
+    const update = committedRewrite(live, '---\ntitle: Guide\n---\n# Guide\n\nbeta\n');
+    typeIntoFragment(live, ' pending words');
+    expect(live.getText('source').toString()).not.toContain('pending words');
+
+    const [observation] = observe(live, update);
+
+    expect(live.getText('source').toString()).toContain('beta');
+    expect(observation).toBeDefined();
+    expect(detectPairedIntakeLoss(observation as DeriveLossObservation)).toContain(
+      'alpha pending words',
+    );
+  });
+
+  test('a committed rewrite over a converged document reports nothing lost', () => {
+    const live = seeded('# Guide\n\nalpha\n');
+    const update = committedRewrite(live, '# Guide\n\nbeta\n');
+
+    const [observation] = observe(live, update);
+
+    expect(detectPairedIntakeLoss(observation as DeriveLossObservation)).toEqual([]);
+  });
+
+  test('returns what the apply returns', () => {
+    const live = seeded('# Guide\n\nalpha\n');
+    expect(
+      observeAppliedDeriveLoss(
+        'guide',
+        live,
+        () => {},
+        undefined,
+        () => 'applied',
+      ),
+    ).toBe('applied');
+  });
+
+  test('a fragment the serializer rejects before the apply still lets the apply run and return', () => {
+    const live = seeded('# Guide\n\nalpha\n');
+    live.getXmlFragment('default').insert(0, [new Y.XmlText('loose text at the root')]);
+    const reports: DeriveLossObservation[] = [];
+
+    const result = observeAppliedDeriveLoss(
+      'guide',
+      live,
+      (observation) => reports.push(observation),
+      undefined,
+      () => 'applied',
+    );
+
+    expect(result).toBe('applied');
+    expect(reports).toEqual([]);
+  });
+
+  test('a fragment the serializer rejects after the apply keeps what the apply returned', () => {
+    const live = seeded('# Guide\n\nalpha\n');
+    const reports: DeriveLossObservation[] = [];
+
+    const result = observeAppliedDeriveLoss(
+      'guide',
+      live,
+      (observation) => reports.push(observation),
+      undefined,
+      () => {
+        live.getXmlFragment('default').insert(0, [new Y.XmlText('loose text at the root')]);
+        return 'applied';
+      },
+    );
+
+    expect(result).toBe('applied');
+    expect(reports).toEqual([]);
   });
 });

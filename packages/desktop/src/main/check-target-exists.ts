@@ -3,12 +3,12 @@ import { isAbsolute, join, resolve, sep } from 'node:path';
 
 export type CheckTargetExistsResult = 'exists' | 'missing' | 'unreadable';
 
-function isSafeProjectPath(projectPath: string): boolean {
-  if (typeof projectPath !== 'string') return false;
-  if (projectPath.length === 0) return false;
-  if (projectPath.includes('\0')) return false;
-  if (!isAbsolute(projectPath)) return false;
-  if (resolve(projectPath) !== projectPath) return false;
+function isSafeBrainPath(brainPath: string): boolean {
+  if (typeof brainPath !== 'string') return false;
+  if (brainPath.length === 0) return false;
+  if (brainPath.includes('\0')) return false;
+  if (!isAbsolute(brainPath)) return false;
+  if (resolve(brainPath) !== brainPath) return false;
   return true;
 }
 
@@ -24,23 +24,23 @@ function isSafeTargetPath(path: string): boolean {
   return true;
 }
 
-function joinContained(projectPath: string, path: string): string | null {
-  const joined = resolve(join(projectPath, path));
-  const projectResolved = resolve(projectPath);
-  const projectWithSep = projectResolved.endsWith(sep) ? projectResolved : projectResolved + sep;
-  if (joined === projectResolved) return joined;
-  if (!joined.startsWith(projectWithSep)) return null;
+function joinContained(brainPath: string, path: string): string | null {
+  const joined = resolve(join(brainPath, path));
+  const brainResolved = resolve(brainPath);
+  const brainWithSep = brainResolved.endsWith(sep) ? brainResolved : brainResolved + sep;
+  if (joined === brainResolved) return joined;
+  if (!joined.startsWith(brainWithSep)) return null;
   return joined;
 }
 
 export function checkTargetExists(
-  projectPath: string,
+  brainPath: string,
   kind: 'doc' | 'folder',
   path: string,
 ): CheckTargetExistsResult {
-  if (!isSafeProjectPath(projectPath)) return 'unreadable';
+  if (!isSafeBrainPath(brainPath)) return 'unreadable';
   if (!isSafeTargetPath(path)) return 'unreadable';
-  const fullPath = joinContained(projectPath, path);
+  const fullPath = joinContained(brainPath, path);
   if (fullPath === null) return 'unreadable';
   let stat: ReturnType<typeof statSync>;
   try {
@@ -59,70 +59,4 @@ export function checkTargetExists(
   const matches = kind === 'folder' ? stat.isDirectory() : stat.isFile();
   if (!matches) return 'missing';
   return 'exists';
-}
-
-export function checkProjectDirExists(projectPath: string): CheckTargetExistsResult {
-  if (!isSafeProjectPath(projectPath)) return 'unreadable';
-  let stat: ReturnType<typeof statSync>;
-  try {
-    stat = statSync(projectPath);
-  } catch (err) {
-    if (
-      typeof err === 'object' &&
-      err !== null &&
-      'code' in err &&
-      (err as { code?: unknown }).code === 'ENOENT'
-    ) {
-      return 'missing';
-    }
-    return 'unreadable';
-  }
-  return stat.isDirectory() ? 'exists' : 'missing';
-}
-
-export function computeShareTargetMissing(
-  probe: (projectPath: string, kind: 'doc' | 'folder', path: string) => CheckTargetExistsResult,
-  projectPath: string,
-  target: { kind: 'doc' | 'folder'; path: string },
-): boolean {
-  if (target.kind === 'folder' && target.path === '') return false;
-  return probe(projectPath, target.kind, target.path) === 'missing';
-}
-
-type ShareProbeLogger = { warn(obj: object, msg: string): void };
-
-export function resolveShareProbeRoot(
-  projectPath: string,
-  readContentDir: (projectPath: string) => string,
-  log?: ShareProbeLogger,
-): string {
-  if (!isSafeProjectPath(projectPath)) return projectPath;
-  try {
-    const candidate = resolve(projectPath, readContentDir(projectPath));
-    const projectWithSep = projectPath.endsWith(sep) ? projectPath : projectPath + sep;
-    return candidate === projectPath || candidate.startsWith(projectWithSep)
-      ? candidate
-      : projectPath;
-  } catch (err) {
-    log?.warn(
-      { errorKind: err instanceof Error ? err.name : typeof err },
-      '[receive] content.dir resolution failed — probing the project root',
-    );
-    return projectPath;
-  }
-}
-
-export function resolveTargetProbeCoordinate(
-  projectPath: string,
-  target: { kind: 'doc' | 'folder'; path: string; repositoryPath?: string },
-  readContentDir: (projectPath: string) => string,
-  log?: ShareProbeLogger,
-): { root: string; target: { kind: 'doc' | 'folder'; path: string } } {
-  if (target.repositoryPath !== undefined) {
-    return { root: projectPath, target: { kind: target.kind, path: target.repositoryPath } };
-  }
-  return {
-    root: resolveShareProbeRoot(projectPath, readContentDir, log),
-    target: { kind: target.kind, path: target.path },
-  };
 }

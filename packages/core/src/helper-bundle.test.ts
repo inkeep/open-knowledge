@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { DESKTOP_PRODUCTS, PACKAGED_DESKTOP_PRODUCT_NAMES } from './constants/product.ts';
+import {
+  CLOUD_DESKTOP,
+  DESKTOP_PRODUCTS,
+  PACKAGED_DESKTOP_PRODUCT_NAMES,
+} from './constants/product.ts';
 import {
   HELPER_BUNDLE_NAME,
   HELPER_EXECUTABLE_NAME,
@@ -39,4 +43,11 @@ describe('resolveHelperBundleBinary', () => {
       );
     },
   );
+
+  test('names the Cloud helper after the Cloud product, as packaging does', () => {
+    const app = `/Applications/${CLOUD_DESKTOP.productName}.app`;
+    expect(resolveHelperBundleBinary(`${app}/Contents/MacOS/${CLOUD_DESKTOP.productName}`)).toBe(
+      `${app}/Contents/Frameworks/${CLOUD_DESKTOP.productName} Server.app/Contents/MacOS/${CLOUD_DESKTOP.productName} Helper`,
+    );
+  });
 });

@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix as pathPosix } from 'node:path';
-import { resolveHelperBundleBinary } from '@inkeep/open-knowledge-core/helper-bundle';
+import { resolveHelperBundleBinary } from '@inkeep/openknowledge-core/helper-bundle';
 
 export const HELPER_PROBE_TIMEOUT_MS = 10_000;
 

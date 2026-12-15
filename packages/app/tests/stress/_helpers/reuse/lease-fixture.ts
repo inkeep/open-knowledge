@@ -13,6 +13,7 @@ import {
 } from '../fixtures.ts';
 import { workerServingKind } from '../prebuilt/prebuilt-serving.ts';
 import { APP_PACKAGE_ROOT } from '../seed-key.ts';
+import { servedHostMismatch } from '../served-host.ts';
 import { checkCollabSync } from '../server-process.ts';
 import { declareSetupNonResult } from '../setup-non-result.ts';
 import {
@@ -69,7 +70,7 @@ async function requestTestReset(server: WorkerServer, query: string): Promise<un
   return response.json();
 }
 
-async function resetLeasedSlot(server: WorkerServer): Promise<void> {
+export async function resetLeasedSlot(server: WorkerServer): Promise<void> {
   await resetContentToFixtureBaseline(server.baseURL, server.contentDir);
   await resetFixtureFolders(server.baseURL, server.contentDir);
   for (const docName of REQUIRED_FIXTURE_DOC_NAMES) {
@@ -85,10 +86,23 @@ async function resetLeasedSlot(server: WorkerServer): Promise<void> {
   await checkCollabSync(server.port, WORKER_SERVER_BUDGET_RESERVES.collabSync);
 }
 
+function runningTestInfo(): TestInfo | undefined {
+  try {
+    return test.info();
+  } catch {
+    return undefined;
+  }
+}
+
+function declareSetupNonResultInTest(reason: string): void {
+  const info = runningTestInfo();
+  if (info !== undefined) declareSetupNonResult(info, reason);
+}
+
 function abortedRunRefusal(slot: number, detail: string): Error {
-  const reason = `server reuse refused slot ${slot}: ${detail}, so this invocation gives no further verdicts`;
-  declareSetupNonResult(test.info(), reason);
-  return new Error(reason);
+  const message = `server reuse refused slot ${slot}: ${detail}, so this invocation gives no further verdicts`;
+  declareSetupNonResultInTest(message);
+  return new Error(message);
 }
 
 function invocationConfig(workerInfo: WorkerInfo): string {
@@ -183,6 +197,18 @@ export async function leaseWorkerServer(
       baseURL: outcome.baseURL,
       contentDir: outcome.contentDir,
     };
+    const mismatch = servedHostMismatch({ ...process.env, ...workerServerEnv }, server.contentDir);
+    if (mismatch !== undefined) {
+      const discarded = await client.release(outcome.token, true, SUPERVISOR_CALL_MS).then(
+        () => 'so it was discarded',
+        (releaseError: unknown) =>
+          `and the supervisor did not confirm discarding it (${describe(releaseError)}), so closing this connection discards it`,
+      );
+      client.close();
+      const reason = `slot ${slot}: the leased server failed its host check, ${discarded}: ${mismatch}`;
+      declareSetupNonResultInTest(reason);
+      throw new Error(reason);
+    }
     try {
       if (outcome.launched) {
         const overhead = openBudgetPhase(

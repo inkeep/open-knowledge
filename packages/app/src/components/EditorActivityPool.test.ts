@@ -1,10 +1,12 @@
-import { SYSTEM_DOC_NAME } from '@inkeep/open-knowledge-core';
+import { SYSTEM_DOC_NAME } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
+import { renderedMessageText } from '@/test-utils/rendered-message.test-helper';
 import {
   ACTIVITY_MOUNT_LIMIT,
   computeActivityMountList,
   computeEditorMountGate,
   computeEffectiveSourceMode,
+  computeIsNewDoc,
   EditorActivityPool,
   getServerRestartRecoveryView,
   LARGE_DOC_CHAR_THRESHOLD,
@@ -53,8 +55,8 @@ describe('getServerRestartRecoveryView', () => {
 
     expect(view?.kind).toBe('recovering');
     expect(view?.title).toBe('Reconnecting after server restart');
-    expect(view?.summary).toContain('Untitled');
-    expect(view?.summary).not.toMatch(/connection|took too long/i);
+    expect(renderedMessageText(view?.summary)).toContain('Untitled');
+    expect(renderedMessageText(view?.summary)).not.toMatch(/connection|took too long/i);
   });
 
   test('failed active doc gets a targeted reload recovery surface', () => {
@@ -68,7 +70,7 @@ describe('getServerRestartRecoveryView', () => {
 
     expect(view?.kind).toBe('failed');
     expect(view?.title).toBe("Couldn't reconnect after server restart");
-    expect(view?.summary).toMatch(/cleared in time/i);
+    expect(renderedMessageText(view?.summary)).toMatch(/cleared in time/i);
     expect(view && 'actionLabel' in view ? view.actionLabel : null).toBe('Reload');
   });
 
@@ -238,7 +240,7 @@ describe('LARGE_DOC_CHAR_THRESHOLD', () => {
 });
 
 describe('computeEditorMountGate — small doc (below threshold)', () => {
-  test('pre-mounts both regardless of mode or visit history (precedent #18(b) default)', () => {
+  test('pre-mounts both regardless of mode or visit history (precedent #activity-suspense-use-promise(warm-activity-cold-suspense) default)', () => {
     const small = 5583;
     const cases = [
       { isSourceMode: false, visitedSource: false, visitedVisual: true },
@@ -486,6 +488,32 @@ describe('computeEffectiveSourceMode — hidden-entry mode freeze', () => {
   test('a hidden entry whose frozen mode matches the global mode is unaffected', () => {
     expect(computeEffectiveSourceMode(false, true, true)).toBe(true);
     expect(computeEffectiveSourceMode(false, false, false)).toBe(false);
+  });
+});
+
+describe('computeIsNewDoc — create-mode affordance gate', () => {
+  test('a doc absent from every surface is a new doc (create-mode draft)', () => {
+    expect(computeIsNewDoc({ docName: 'brand-new/idea', pages: new Set(), loading: false })).toBe(
+      true,
+    );
+  });
+
+  test('a doc present in the page index is not new', () => {
+    expect(
+      computeIsNewDoc({ docName: 'notes/real', pages: new Set(['notes/real']), loading: false }),
+    ).toBe(false);
+  });
+
+  test('nothing is new while the page list is still loading', () => {
+    expect(computeIsNewDoc({ docName: 'brand-new/idea', pages: new Set(), loading: true })).toBe(
+      false,
+    );
+  });
+
+  test('a managed-artifact doc absent from pages is not new (global skill)', () => {
+    expect(
+      computeIsNewDoc({ docName: '__skill__/global/foo', pages: new Set(), loading: false }),
+    ).toBe(false);
   });
 });
 

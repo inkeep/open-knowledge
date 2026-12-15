@@ -1,39 +1,21 @@
-import { describe, expect, test, vi } from 'vitest';
+import {
+  CLOUD_WEB_SHELL_META_CONTENT,
+  LAUNCHER_SHELL_META_CONTENT,
+  LAUNCHER_SHELL_META_NAME,
+} from '@inkeep/openknowledge-core/launcher-shell';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createBranchStore } from './current-branch-store';
-
-function makeEventStub(): {
-  subscribeToEvent: (cb: (branch: string | null) => void) => () => void;
-  emit: (branch: string | null) => void;
-} {
-  let callback: ((branch: string | null) => void) | null = null;
-  return {
-    subscribeToEvent: (cb) => {
-      callback = cb;
-      return () => {
-        callback = null;
-      };
-    },
-    emit: (branch) => callback?.(branch),
-  };
-}
 
 describe('createBranchStore', () => {
   test('initial snapshot is null before any subscription', () => {
-    const events = makeEventStub();
-    const store = createBranchStore({
-      fetchBranch: () => Promise.resolve('main'),
-      subscribeToEvent: events.subscribeToEvent,
-    });
+    const store = createBranchStore(() => Promise.resolve('main'));
     expect(store.getSnapshot()).toBeNull();
   });
 
-  test('first subscribe triggers exactly one bootstrap fetch', async () => {
-    const events = makeEventStub();
+  test('first subscribe triggers exactly one read and notifies listeners of its answer', async () => {
     const fetchBranch = vi.fn(() => Promise.resolve('main'));
-    const store = createBranchStore({ fetchBranch, subscribeToEvent: events.subscribeToEvent });
-
+    const store = createBranchStore(fetchBranch);
     const listener = vi.fn(() => {});
-    store.subscribe(listener);
     store.subscribe(listener);
     store.subscribe(listener);
     await Promise.resolve();
@@ -41,66 +23,138 @@ describe('createBranchStore', () => {
 
     expect(fetchBranch).toHaveBeenCalledTimes(1);
     expect(store.getSnapshot()).toBe('main');
-  });
-
-  test('event emission updates snapshot and notifies listeners', () => {
-    const events = makeEventStub();
-    const store = createBranchStore({
-      fetchBranch: () => Promise.resolve(null),
-      subscribeToEvent: events.subscribeToEvent,
-    });
-    const listener = vi.fn(() => {});
-    store.subscribe(listener);
-
-    events.emit('feature-x');
-    expect(store.getSnapshot()).toBe('feature-x');
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  test('duplicate-value emission does not notify (equality dedupe)', () => {
-    const events = makeEventStub();
-    const store = createBranchStore({
-      fetchBranch: () => Promise.resolve(null),
-      subscribeToEvent: events.subscribeToEvent,
-    });
-    const listener = vi.fn(() => {});
-    store.subscribe(listener);
-
-    events.emit('main');
-    events.emit('main');
-    events.emit('main');
-    expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  test('unsubscribe stops notifications', () => {
-    const events = makeEventStub();
-    const store = createBranchStore({
-      fetchBranch: () => Promise.resolve(null),
-      subscribeToEvent: events.subscribeToEvent,
-    });
-    const listener = vi.fn(() => {});
-    const unsub = store.subscribe(listener);
-
-    events.emit('first');
-    unsub();
-    events.emit('second');
-
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(store.getSnapshot()).toBe('second');
-  });
-
-  test('bootstrap fetch rejection is swallowed; later event still wins', async () => {
-    const events = makeEventStub();
-    const store = createBranchStore({
-      fetchBranch: () => Promise.reject(new Error('network down')),
-      subscribeToEvent: events.subscribeToEvent,
-    });
+  test('a failed read leaves the branch unknown', async () => {
+    const store = createBranchStore(() => Promise.reject(new Error('network down')));
     store.subscribe(() => {});
     await Promise.resolve();
     await Promise.resolve();
-
     expect(store.getSnapshot()).toBeNull();
-    events.emit('main');
+  });
+
+  test('a reset drops a reply still in flight and reads again on the next subscribe', async () => {
+    const replies: Array<(branch: string) => void> = [];
+    const store = createBranchStore(() => {
+      const { promise, resolve } = Promise.withResolvers<string>();
+      replies.push(resolve);
+      return promise;
+    });
+    store.subscribe(() => {});
+    store.reset();
+    replies[0]?.('stale');
+    await Promise.resolve();
+    expect(store.getSnapshot()).toBeNull();
+
+    store.subscribe(() => {});
+    replies[1]?.('main');
+    await Promise.resolve();
     expect(store.getSnapshot()).toBe('main');
+  });
+});
+
+describe('the page branch store', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  interface PageShape {
+    readonly shellMarker?: string;
+    readonly pathname?: string;
+    readonly desktopWindow?: 'showing-no-brain' | 'showing-a-local-brain';
+    readonly settingUpBrain?: string;
+  }
+
+  async function requestsOnFirstSubscribe({
+    shellMarker,
+    pathname = '/welcome',
+    desktopWindow,
+    settingUpBrain,
+  }: PageShape = {}): Promise<string[]> {
+    const requested: string[] = [];
+    vi.stubGlobal('window', {
+      ...(desktopWindow === undefined ? {} : { okDesktop: {} }),
+      location: { pathname },
+      document: {
+        querySelector: (selector: string) =>
+          shellMarker !== undefined && selector === `meta[name="${LAUNCHER_SHELL_META_NAME}"]`
+            ? { getAttribute: () => shellMarker }
+            : null,
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        requested.push(url);
+        return new Response(null, { status: 404 });
+      }),
+    );
+    vi.resetModules();
+    const { initializeBrainScope, brainScopeFromPath } = await import('./brain-scope');
+    initializeBrainScope(brainScopeFromPath(pathname));
+    if (desktopWindow === 'showing-a-local-brain') {
+      const { parseDeviceBrainId } = await import('@inkeep/openknowledge-core/names');
+      const { enterListedBrain } = await import('@/lib/shown-brain-listing.test-helper');
+      const brainId = parseDeviceBrainId('12345678-1234-4234-8234-123456789012');
+      if (brainId === undefined) throw new Error('the fixture brain id did not parse');
+      enterListedBrain({
+        brain: { host: 'device', brainId },
+        server: 'http://localhost:5200',
+        name: 'repo',
+        folder: '/Users/andrew/repo',
+      });
+    }
+    const { presentPendingBrain } = await import('./pending-brain-presentation');
+    presentPendingBrain(settingUpBrain ?? null);
+    const { subscribeToBranch } = await import('./current-branch-store');
+    subscribeToBranch(() => {})();
+    await Promise.resolve();
+    return requested;
+  }
+
+  test('a Cloud launcher page asks no brain server for its branch', async () => {
+    expect(await requestsOnFirstSubscribe({ shellMarker: LAUNCHER_SHELL_META_CONTENT })).toEqual(
+      [],
+    );
+  });
+
+  test('a Cloud workspace home, which has no brain behind it, asks nothing for its branch', async () => {
+    expect(
+      await requestsOnFirstSubscribe({
+        shellMarker: CLOUD_WEB_SHELL_META_CONTENT,
+        pathname: '/acme',
+      }),
+    ).toEqual([]);
+  });
+
+  test('a Cloud brain page asks its brain for the branch', async () => {
+    expect(
+      await requestsOnFirstSubscribe({
+        shellMarker: CLOUD_WEB_SHELL_META_CONTENT,
+        pathname: '/acme/handbook/',
+      }),
+    ).toEqual(['/api/server-info']);
+  });
+
+  test('a page served by a local brain server asks it for the branch', async () => {
+    expect(await requestsOnFirstSubscribe()).toEqual(['/api/server-info']);
+  });
+
+  test('a brain still being set up is not asked for its branch', async () => {
+    expect(await requestsOnFirstSubscribe({ settingUpBrain: 'brain-being-set-up' })).toEqual([]);
+  });
+
+  test('a desktop window showing no brain, which has no brain service, asks nothing for its branch', async () => {
+    expect(await requestsOnFirstSubscribe({ desktopWindow: 'showing-no-brain' })).toEqual([]);
+  });
+
+  test('a desktop window showing a local brain asks its brain service for the branch', async () => {
+    expect(await requestsOnFirstSubscribe({ desktopWindow: 'showing-a-local-brain' })).toEqual([
+      '/api/server-info',
+    ]);
   });
 });

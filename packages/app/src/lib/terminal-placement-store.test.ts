@@ -1,4 +1,4 @@
-import { DEFAULT_TERMINAL_PLACEMENT } from '@inkeep/open-knowledge-core/terminal-layout';
+import { DEFAULT_TERMINAL_PLACEMENT } from '@inkeep/openknowledge-core/terminal-layout';
 import { describe, expect, test } from 'vitest';
 import {
   readTerminalPlacement,

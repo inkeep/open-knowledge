@@ -1,0 +1,1 @@
+export const ASSET_TEXT_MAX_BYTES = 1_048_576;

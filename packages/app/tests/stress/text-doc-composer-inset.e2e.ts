@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acpCatalogBody, expect, test } from './_helpers';
 
@@ -11,8 +11,16 @@ const COMPOSER_CARD = `${COMPOSER} > div`;
 
 const LINE_COUNT = 400;
 
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+});
+
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/acp/catalog', (route) => route.fulfill({ json: acpCatalogBody([]) }));
+  await page.route('**/v1/local/agents/catalog', (route) =>
+    route.fulfill({ json: acpCatalogBody([]) }),
+  );
 });
 test.describe('editable text doc reserves the Ask AI composer height', () => {
   test('the last line of a code file scrolls clear of the composer card', async ({
@@ -27,6 +35,7 @@ test.describe('editable text doc reserves the Ask AI composer height', () => {
     )
       .concat(lastLine)
       .join('\n');
+    ownedContentPaths.push(join(workerServer.contentDir, docName));
     writeFileSync(join(workerServer.contentDir, docName), `${body}\n`, 'utf-8');
 
     await page.goto(`/#/${docName}`);

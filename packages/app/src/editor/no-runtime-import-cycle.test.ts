@@ -9,7 +9,7 @@ const APP_DIR = dirname(APP_SRC);
 const LIB_DIR = join(APP_SRC, 'lib') + sep;
 const EDITOR_DIR = join(APP_SRC, 'editor') + sep;
 const DOCUMENT_CONTEXT = join(APP_SRC, 'editor', 'DocumentContext.tsx');
-const CONFIG_PROVIDER = join(APP_SRC, 'lib', 'config-provider.tsx');
+const COLLABORATION_SESSION = join(APP_SRC, 'lib', 'collaboration-session.ts');
 
 const isTestLike = (p: string) => /\.(test|test-helper)\.[cm]?tsx?$/.test(p) || p.endsWith('.d.ts');
 
@@ -167,11 +167,11 @@ const buildReport = (): string => {
 describe('editor module graph layering', () => {
   test('static import-graph analyser sees both sides of the lib/ ↔ editor/ boundary', () => {
     expect(fileSet.has(DOCUMENT_CONTEXT)).toBe(true);
-    expect(fileSet.has(CONFIG_PROVIDER)).toBe(true);
+    expect(fileSet.has(COLLABORATION_SESSION)).toBe(true);
     expect([...fileSet].filter((p) => p.startsWith(EDITOR_DIR)).length).toBeGreaterThan(10);
     expect([...fileSet].filter((p) => p.startsWith(LIB_DIR)).length).toBeGreaterThan(10);
     expect(adjacency.get(DOCUMENT_CONTEXT)?.size ?? 0).toBeGreaterThan(0);
-    expect(adjacency.get(CONFIG_PROVIDER)?.size ?? 0).toBeGreaterThan(0);
+    expect(adjacency.get(COLLABORATION_SESSION)?.size ?? 0).toBeGreaterThan(0);
   });
 
   test('no runtime (value-import) cycle crosses the lib/ ↔ editor/ boundary', () => {

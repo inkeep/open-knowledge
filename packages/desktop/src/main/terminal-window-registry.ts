@@ -1,7 +1,11 @@
+import type { AgentWindowBrain } from './agents/agent-brain.ts';
+import type { TerminalRoot } from './brain-folder.ts';
+import type { TerminalCreateFolders } from './terminal-manager.ts';
+
 export interface TerminalWindowContext {
-  readonly projectRoot: string | null;
-  readonly collabUrl?: string;
-  readonly apiOrigin?: string;
+  readonly root: TerminalRoot;
+  readonly projectName: string;
+  readonly brain?: AgentWindowBrain;
 }
 
 const terminalWindows = new Map<number, TerminalWindowContext>();
@@ -18,12 +22,15 @@ export function unregisterTerminalWindow(windowId: number): void {
   terminalWindows.delete(windowId);
 }
 
-export function resolvePtyProjectRoot(args: {
-  readonly editorProjectPath: string | null;
-  readonly terminalWindow: TerminalWindowContext | undefined;
-  readonly homedir: string;
-}): string | null {
-  if (args.editorProjectPath) return args.editorProjectPath;
-  if (args.terminalWindow) return args.terminalWindow.projectRoot ?? args.homedir;
-  return null;
+export function terminalWindowBrainFolder(windowId: number): string | null {
+  const root = terminalWindows.get(windowId)?.root;
+  return root?.kind === 'brain-folder' ? root.folder : null;
+}
+
+export function terminalCreateFolders(
+  root: TerminalRoot,
+  cwd: string | undefined,
+): TerminalCreateFolders {
+  if (root.kind === 'home') return { projectRoot: null, cwd: cwd ?? root.folder };
+  return cwd === undefined ? { projectRoot: root.folder } : { projectRoot: root.folder, cwd };
 }

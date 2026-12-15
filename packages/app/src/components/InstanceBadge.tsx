@@ -1,8 +1,8 @@
 import { useLingui } from '@lingui/react/macro';
 import { GitBranch } from 'lucide-react';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { cn } from '@/lib/utils';
-import { Badge } from './ui/badge';
+import { Badge } from './ui/base-badge';
 
 const UNKNOWN_APP_VERSION = '0.0.0';
 
@@ -27,26 +27,28 @@ export function InstanceBadge({ className, compact = false }: InstanceBadgeProps
     : t`App instance: ${label}`;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge
-          variant="secondary"
-          tabIndex={0}
-          data-testid="instance-badge"
-          className={cn(
-            'cursor-default select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            className,
-          )}
+      <TooltipTrigger
+        render={
+          <Badge
+            variant="secondary"
+            tabIndex={0}
+            data-testid="instance-badge"
+            className={cn(
+              'cursor-default select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              className,
+            )}
+          />
+        }
+      >
+        {compact ? <GitBranch aria-hidden="true" /> : null}
+        <span
+          aria-hidden="true"
+          data-instance-badge-label=""
+          className={cn('max-w-40 truncate', compact && 'sr-only')}
         >
-          {compact ? <GitBranch aria-hidden="true" /> : null}
-          <span
-            aria-hidden="true"
-            data-instance-badge-label=""
-            className={cn('max-w-40 truncate', compact && 'sr-only')}
-          >
-            {label}
-          </span>
-          <span className="sr-only">{accessibleName}</span>
-        </Badge>
+          {label}
+        </span>
+        <span className="sr-only">{accessibleName}</span>
       </TooltipTrigger>
       <TooltipContent>{description}</TooltipContent>
     </Tooltip>

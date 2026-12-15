@@ -30,6 +30,10 @@ const CASES = [
     seed: '<Callout type="note" title="a > b">\nFirst line.\n</Callout>\n\nAfter.\n',
   },
   {
+    name: 'a Callout that holds an unknown component',
+    seed: '<Callout type="note">\nFirst line.\n\n<UnknownWidget foo="bar" />\n</Callout>\n\nAfter.\n',
+  },
+  {
     name: 'a Callout that holds another Callout',
     seed: '<Callout type="note">\nOuter.\n\n<Callout type="tip">\nInner.\n</Callout>\n</Callout>\n\nAfter.\n',
   },
@@ -57,7 +61,7 @@ for (const { name, seed } of CASES) {
     await api.createPage(`${docName}.md`);
     await api.testReset(docName);
     await api.replaceDoc(docName, seed);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     await expect(page.locator(CALLOUT).first()).toBeVisible();
     expect(await readSource(page), 'opening the document changed its bytes').toBe(seed);
@@ -84,7 +88,7 @@ test('a body edit before a Properties edit survives the prop edit', async ({ pag
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
   await api.replaceDoc(docName, seed);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
 
   await page.locator(CALLOUT).locator('p', { hasText: 'First line.' }).click();

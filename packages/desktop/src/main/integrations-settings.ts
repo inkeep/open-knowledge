@@ -3,7 +3,7 @@ import {
   EMPTY_DETECTION_SNAPSHOT,
   EMPTY_PROBE_SNAPSHOT,
   TERMINAL_CLI_IDS,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import type {
   AgentIntegrationsApplyRequest,
@@ -44,11 +44,23 @@ export interface IntegrationsCliSurface {
   recordUserSkillDecision?(enabled: boolean): void;
   userSkillPresentAnywhere(): boolean;
   writeUserSkill(editorId: McpWiringEditorId): {
-    action: 'written' | 'overwritten' | 'skipped-unsupported' | 'failed';
+    action:
+      | 'written'
+      | 'overwritten'
+      | 'skipped-unsupported'
+      | 'skipped-present'
+      | 'skipped-foreign'
+      | 'failed';
     error?: string;
   };
   removeUserSkill(editorId: McpWiringEditorId): {
-    action: 'removed' | 'not-present' | 'skipped-unsupported' | 'failed';
+    action:
+      | 'removed'
+      | 'not-present'
+      | 'skipped-unsupported'
+      | 'skipped-foreign'
+      | 'kept-changed'
+      | 'failed';
     error?: string;
   };
   writeUserMcpConfigs(opts: { editors: McpWiringEditorId[]; home?: string }): Promise<
@@ -68,7 +80,7 @@ export interface IntegrationsCliSurface {
 }
 
 export interface IntegrationsPathSurface {
-  computeStatus(): IntegrationsPathStatus;
+  computeStatus(): IntegrationsPathStatus | Promise<IntegrationsPathStatus>;
   install(): Promise<{ ok: true } | { ok: false; error: string }>;
   uninstall(): Promise<{ ok: true } | { ok: false; error: string }>;
 }
@@ -150,6 +162,7 @@ export function detectedEditorsFromProbes(probes: EditorPresenceProbes): Set<Mcp
   if (scheme('codex')) detected.add('codex' as McpWiringEditorId);
   if (scheme('cursor')) detected.add('cursor' as McpWiringEditorId);
   if (scheme('lm-studio')) detected.add('lm-studio' as McpWiringEditorId);
+  if (scheme('copilot')) detected.add('copilot' as McpWiringEditorId);
   return detected;
 }
 
@@ -227,12 +240,12 @@ export function registerIntegrationsSettings(
   async function computeStatus(): Promise<IntegrationsStatus> {
     let pathStatus: IntegrationsPathStatus;
     try {
-      pathStatus = path.computeStatus();
+      pathStatus = await path.computeStatus();
     } catch (err) {
       logger.warn('path status failed', {
         err,
       });
-      pathStatus = { shellDetected: false, rcFilesToTouch: [], installed: false };
+      pathStatus = { shellDetected: false, rcFilesToTouch: [], state: 'not-installed' };
     }
     let skillStatuses: IntegrationsSkillStatus[];
     try {
@@ -263,6 +276,7 @@ export function registerIntegrationsSettings(
       configured: true,
       configuredAt: marker.configured === true ? marker.configuredAt : nowDate().toISOString(),
       editors: installed,
+      ...(marker.firstRunVersion === undefined ? {} : { firstRunVersion: marker.firstRunVersion }),
     };
     try {
       writeMcpStatusMarker(home, next, fs);

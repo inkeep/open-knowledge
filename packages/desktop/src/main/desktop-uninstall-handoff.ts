@@ -216,7 +216,7 @@ Open the cleanup log for details. You can reopen OpenKnowledge to try again." 'C
 
 show_success() {
   printf '%s\\n' 'Cleanup result: succeeded' >> "$LOG"
-  show_result 'OpenKnowledge files were removed' 'OpenKnowledge’s settings and integrations were removed. Your markdown content and authored skills were kept.
+  show_result 'OpenKnowledge files were removed' 'OpenKnowledge’s settings and integrations were removed. Your markdown content, SQLite brains and authored skills were kept.
 
 Move OpenKnowledge.app to the Trash to remove the app itself.' 'Reveal in Finder'
 }

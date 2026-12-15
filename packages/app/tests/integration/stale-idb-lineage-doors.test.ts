@@ -7,7 +7,8 @@ import {
   createClientPersistence,
   UNKNOWN_BRANCH_SENTINEL,
 } from '../../src/editor/client-persistence';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import { localBrainScope } from '../../src/editor/stored-names.test-helper';
 import {
   awaitFileWatcherIndexed,
   createTestServer,
@@ -42,6 +43,7 @@ function countOccurrences(haystack: string, needle: string): number {
 async function readPersistedYtext(docName: string, serverInstanceId: string): Promise<string> {
   const doc = new Y.Doc();
   const persistence = createClientPersistence({
+    storageScope: localBrainScope(),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId,
     docName,
@@ -54,23 +56,6 @@ async function readPersistedYtext(docName: string, serverInstanceId: string): Pr
     await persistence.destroy();
     doc.destroy();
   }
-}
-
-function makeStubStorage(): {
-  stub: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-  store: Map<string, string>;
-} {
-  const store = new Map<string, string>();
-  const stub = {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      store.set(k, v);
-    },
-    removeItem: (k: string) => {
-      store.delete(k);
-    },
-  };
-  return { stub, store };
 }
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -91,9 +76,7 @@ describe('client-persisted state meets a re-seeded doc lineage (deferred-attach 
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
-    const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
-      storage: makeStubStorage().stub,
-    });
+    const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
     const serverInstanceId = await seedPoolServerInstanceId(server, pool);
 
@@ -116,7 +99,11 @@ describe('client-persisted state meets a re-seeded doc lineage (deferred-attach 
     pool.close(docName);
 
     rmSync(filePath);
-    await pollUntil(() => getServerState(server, docName) === null, 20_000, 100);
+    await pollUntil(
+      () => getServerState(server, docName) === null && server.readLineage(docName) === undefined,
+      20_000,
+      100,
+    );
     writeFileSync(filePath, FIXTURE_V2, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
@@ -172,9 +159,8 @@ describe('client-persisted state meets a re-seeded doc lineage (fresh-pool rejoi
     await awaitFileWatcherIndexed(server, docName);
 
     const wsUrl = `ws://127.0.0.1:${server.port}/collab`;
-    const { stub: sharedStorage } = makeStubStorage();
 
-    const poolA = new ProviderPool(3, wsUrl, { storage: sharedStorage });
+    const poolA = new ProviderPool(3, wsUrl);
     cleanups.push(() => poolA.dispose());
     const serverInstanceId = await seedPoolServerInstanceId(server, poolA);
     poolA.open(docName);
@@ -196,11 +182,15 @@ describe('client-persisted state meets a re-seeded doc lineage (fresh-pool rejoi
     poolA.dispose();
 
     rmSync(filePath);
-    await pollUntil(() => getServerState(server, docName) === null, 20_000, 100);
+    await pollUntil(
+      () => getServerState(server, docName) === null && server.readLineage(docName) === undefined,
+      20_000,
+      100,
+    );
     writeFileSync(filePath, FIXTURE_V2, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
-    const poolB = new ProviderPool(3, wsUrl, { storage: sharedStorage });
+    const poolB = new ProviderPool(3, wsUrl);
     cleanups.push(() => poolB.dispose());
     await seedPoolServerInstanceId(server, poolB);
     poolB.open(docName);

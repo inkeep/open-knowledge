@@ -73,7 +73,7 @@ function readSource(page: Page): Promise<string> {
 }
 
 async function openSeededDoc(page: Page, docName: string): Promise<void> {
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(

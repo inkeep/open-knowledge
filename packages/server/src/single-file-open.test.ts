@@ -10,16 +10,19 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { brainSettingsFile } from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, test } from 'vitest';
+import { createContentFilter } from './content-filter.ts';
 import {
-  createEphemeralProjectDir,
-  EPHEMERAL_PROJECT_DIR_PREFIX,
+  createEphemeralBrainDir,
+  EPHEMERAL_BRAIN_DIR_PREFIX,
   prepareSingleFileOpen,
+  SingleFileBrainOverrideError,
   SingleFileNotAFileError,
   SingleFileNotFoundError,
   SingleFileNotMarkdownError,
-  SingleFileProjectOverrideError,
-  seedEphemeralProjectDir,
+  seedEphemeralBrainDir,
+  singleFileSessionFolder,
 } from './single-file-open.ts';
 
 const cleanups: string[] = [];
@@ -28,9 +31,9 @@ function tmp(prefix: string): string {
   cleanups.push(dir);
   return dir;
 }
-function makeProject(root: string, contentDir = '.'): void {
-  mkdirSync(join(root, '.ok'), { recursive: true });
-  writeFileSync(join(root, '.ok', 'config.yml'), `content:\n  dir: ${contentDir}\n`, 'utf-8');
+function makeBrain(root: string): void {
+  mkdirSync(join(root, '.openknowledge'), { recursive: true });
+  writeFileSync(join(root, '.openknowledge', 'config.yml'), '', 'utf-8');
 }
 
 afterEach(() => {
@@ -46,12 +49,38 @@ describe('prepareSingleFileOpen', () => {
     if (plan.mode !== 'ephemeral') throw new Error('unreachable');
     expect(plan.contentDir).toBe(dir);
     expect(plan.singleDocRelPath).toBe('notes.md');
+    expect(plan.path).toBe('notes.md');
     expect(plan.canonicalFilePath).toBe(join(dir, 'notes.md'));
   });
 
-  test('file inside a project → project mode focused on the ext-less doc', () => {
+  test('case-insensitive spelling keeps the on-disk file admitted to the single-file server', ({
+    skip,
+  }) => {
+    const dir = tmp('sfo-case-');
+    const storedPath = join(dir, 'CaseFile.md');
+    const handedPath = join(dir, 'casefile.md');
+    writeFileSync(storedPath, '# Case file\n');
+    if (!existsSync(handedPath)) {
+      skip('the test volume distinguishes filename case');
+      return;
+    }
+
+    const plan = prepareSingleFileOpen(handedPath);
+    if (plan.mode !== 'ephemeral') throw new Error('expected ephemeral mode');
+    const filter = createContentFilter({
+      projectDir: dir,
+      contentDir: dir,
+      singleDocRelPath: plan.singleDocRelPath,
+    });
+
+    expect(plan.canonicalFilePath).toBe(realpathSync.native(handedPath));
+    expect(plan.singleDocRelPath).toBe('CaseFile.md');
+    expect(filter.isExcluded('CaseFile.md')).toBe(false);
+  });
+
+  test('file inside a brain → brain mode focused on the ext-less doc', () => {
     const root = tmp('sfo-proj-');
-    makeProject(root);
+    makeBrain(root);
     mkdirSync(join(root, 'sub'), { recursive: true });
     writeFileSync(join(root, 'sub', 'spec.md'), '# Spec\n');
     const plan = prepareSingleFileOpen(join(root, 'sub', 'spec.md'));
@@ -59,22 +88,12 @@ describe('prepareSingleFileOpen', () => {
     if (plan.mode !== 'project') throw new Error('unreachable');
     expect(plan.projectRoot).toBe(root);
     expect(plan.docName).toBe('sub/spec');
+    expect(plan.path).toBe('sub/spec.md');
   });
 
-  test('project with content.dir=docs → docName relative to the content dir', () => {
-    const root = tmp('sfo-proj-docs-');
-    makeProject(root, 'docs');
-    mkdirSync(join(root, 'docs', 'guides'), { recursive: true });
-    writeFileSync(join(root, 'docs', 'guides', 'intro.md'), '# Intro\n');
-    const plan = prepareSingleFileOpen(join(root, 'docs', 'guides', 'intro.md'));
-    if (plan.mode !== 'project') throw new Error('expected project mode');
-    expect(plan.projectRoot).toBe(root);
-    expect(plan.docName).toBe('guides/intro');
-  });
-
-  test('symlink whose realpath is inside a project → project mode (realpath before detection)', () => {
+  test('symlink whose realpath is inside a brain → brain mode (realpath before detection)', () => {
     const root = tmp('sfo-real-proj-');
-    makeProject(root);
+    makeBrain(root);
     mkdirSync(join(root, 'sub'), { recursive: true });
     writeFileSync(join(root, 'sub', 'notes.md'), '# Notes\n');
 
@@ -116,16 +135,19 @@ describe('prepareSingleFileOpen', () => {
     const dir = tmp('sfo-dir-');
     mkdirSync(join(dir, 'weird.md'));
     expect(() => prepareSingleFileOpen(join(dir, 'weird.md'))).toThrow(SingleFileNotAFileError);
+    expect(() => prepareSingleFileOpen(join(dir, 'weird.md'))).toThrow(
+      '`openknowledge <file>` opens a single markdown file.',
+    );
   });
 });
 
-describe('prepareSingleFileOpen with an explicit project root', () => {
+describe('prepareSingleFileOpen with an explicit brain root', () => {
   test('honors the named root and skips the ancestor walk', () => {
     const outer = tmp('sfo-outer-');
-    makeProject(outer);
+    makeBrain(outer);
     const inner = join(outer, 'nested');
     mkdirSync(inner, { recursive: true });
-    makeProject(inner);
+    makeBrain(inner);
     writeFileSync(join(inner, 'notes.md'), '# Notes\n');
 
     const walked = prepareSingleFileOpen(join(inner, 'notes.md'));
@@ -136,42 +158,33 @@ describe('prepareSingleFileOpen with an explicit project root', () => {
     if (overridden.mode !== 'project') throw new Error('expected project mode');
     expect(overridden.projectRoot).toBe(outer);
     expect(overridden.docName).toBe('nested/notes');
+    expect(overridden.path).toBe('nested/notes.md');
   });
 
-  test('an override that is not a project root fails loudly', () => {
+  test('an override that is not a brain root fails loudly', () => {
     const root = tmp('sfo-ovr-notproj-');
-    makeProject(root);
+    makeBrain(root);
     writeFileSync(join(root, 'notes.md'), '# Notes\n');
     const bare = tmp('sfo-ovr-bare-');
     expect(() => prepareSingleFileOpen(join(root, 'notes.md'), { projectRoot: bare })).toThrow(
-      SingleFileProjectOverrideError,
+      SingleFileBrainOverrideError,
     );
   });
 
   test('an override that does not contain the file fails loudly', () => {
     const root = tmp('sfo-ovr-elsewhere-');
-    makeProject(root);
+    makeBrain(root);
     const other = tmp('sfo-ovr-other-');
-    makeProject(other);
+    makeBrain(other);
     writeFileSync(join(other, 'notes.md'), '# Notes\n');
     expect(() => prepareSingleFileOpen(join(other, 'notes.md'), { projectRoot: root })).toThrow(
-      /not inside that project/,
+      /not inside that brain/,
     );
-  });
-
-  test('the override respects content.dir', () => {
-    const root = tmp('sfo-ovr-contentdir-');
-    makeProject(root, 'docs');
-    mkdirSync(join(root, 'docs'), { recursive: true });
-    writeFileSync(join(root, 'docs', 'intro.md'), '# Intro\n');
-    const plan = prepareSingleFileOpen(join(root, 'docs', 'intro.md'), { projectRoot: root });
-    if (plan.mode !== 'project') throw new Error('expected project mode');
-    expect(plan.docName).toBe('intro');
   });
 
   test('realpath still runs before the override is applied', () => {
     const root = tmp('sfo-ovr-symlink-');
-    makeProject(root);
+    makeBrain(root);
     writeFileSync(join(root, 'real.md'), '# Real\n');
     const linkDir = tmp('sfo-ovr-link-');
     symlinkSync(join(root, 'real.md'), join(linkDir, 'alias.md'));
@@ -180,33 +193,61 @@ describe('prepareSingleFileOpen with an explicit project root', () => {
     expect(plan.canonicalFilePath).toBe(join(root, 'real.md'));
     expect(plan.docName).toBe('real');
   });
-});
 
-describe('createEphemeralProjectDir', () => {
-  test('synthesizes a throwaway projectDir with a valid .ok/config.yml + .gitignore', () => {
-    const contentDir = tmp('sfo-content-');
-    const projectDir = createEphemeralProjectDir(contentDir);
-    cleanups.push(projectDir);
+  test('a root typed in another letter case still holds a file inside it', ({ skip }) => {
+    const parent = tmp('sfo-ovr-case-');
+    const storedRoot = join(parent, 'Brain');
+    const handedRoot = join(parent, 'brain');
+    mkdirSync(storedRoot);
+    makeBrain(storedRoot);
+    writeFileSync(join(storedRoot, 'Notes.md'), '# Notes\n');
+    if (!existsSync(handedRoot)) {
+      skip('the test volume distinguishes filename case');
+      return;
+    }
 
-    expect(existsSync(join(projectDir, '.ok', 'config.yml'))).toBe(true);
-    expect(existsSync(join(projectDir, '.ok', '.gitignore'))).toBe(true);
-    const cfg = readFileSync(join(projectDir, '.ok', 'config.yml'), 'utf-8');
-    expect(cfg).toContain(JSON.stringify(contentDir));
-    expect(basename(projectDir).startsWith(EPHEMERAL_PROJECT_DIR_PREFIX)).toBe(true);
-    expect(projectDir).not.toBe(contentDir);
+    const plan = prepareSingleFileOpen(join(handedRoot, 'notes.md'), { projectRoot: handedRoot });
+    if (plan.mode !== 'project') throw new Error('expected project mode');
+    expect(plan.projectRoot).toBe(storedRoot);
+    expect(plan.docName).toBe('Notes');
+    expect(plan.canonicalFilePath).toBe(join(storedRoot, 'Notes.md'));
   });
 });
 
-describe('seedEphemeralProjectDir', () => {
-  test('seeds .ok/config.yml + .gitignore into an existing dir and returns it', () => {
+describe('createEphemeralBrainDir', () => {
+  test('synthesizes a throwaway projectDir with a valid .openknowledge/config.yml + .gitignore', () => {
+    const contentDir = tmp('sfo-content-');
+    const brainDir = createEphemeralBrainDir(contentDir);
+    cleanups.push(brainDir);
+
+    expect(existsSync(join(brainDir, '.openknowledge', 'config.yml'))).toBe(true);
+    expect(existsSync(join(brainDir, '.openknowledge', '.gitignore'))).toBe(true);
+    expect(singleFileSessionFolder(brainDir)).toBe(contentDir);
+    expect(basename(brainDir).startsWith(EPHEMERAL_BRAIN_DIR_PREFIX)).toBe(true);
+    expect(brainDir).not.toBe(contentDir);
+  });
+});
+
+describe('seedEphemeralBrainDir', () => {
+  test('seeds .openknowledge/config.yml + .gitignore into an existing dir and returns it', () => {
     const contentDir = tmp('sfo-content-');
     const bareDir = tmp('sfo-bare-');
-    const returned = seedEphemeralProjectDir(bareDir, contentDir);
+    const returned = seedEphemeralBrainDir(bareDir, contentDir);
     expect(returned).toBe(bareDir);
-    expect(existsSync(join(bareDir, '.ok', 'config.yml'))).toBe(true);
-    expect(existsSync(join(bareDir, '.ok', '.gitignore'))).toBe(true);
-    expect(readFileSync(join(bareDir, '.ok', 'config.yml'), 'utf-8')).toContain(
-      JSON.stringify(contentDir),
+    expect(existsSync(join(bareDir, '.openknowledge', 'config.yml'))).toBe(true);
+    expect(existsSync(join(bareDir, '.openknowledge', '.gitignore'))).toBe(true);
+    expect(singleFileSessionFolder(bareDir)).toBe(contentDir);
+    expect(readFileSync(join(bareDir, '.openknowledge', 'config.yml'), 'utf-8')).toContain(
+      '`openknowledge <file>`',
     );
+  });
+
+  test('seeds a valid session config that reports broken links at off', async () => {
+    const sessionDir = tmp('sfo-session-');
+    seedEphemeralBrainDir(sessionDir, tmp('sfo-content-'));
+    expect(await brainSettingsFile(sessionDir).load(['validation.links'])).toEqual({
+      kind: 'stored',
+      values: { 'validation.links': 'off' },
+    });
   });
 });

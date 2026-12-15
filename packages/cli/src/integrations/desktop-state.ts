@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { currentDesktopProduct } from '@inkeep/open-knowledge-core';
+import { currentDesktopProduct } from '@inkeep/openknowledge-core/constants/product';
 import {
   type AppSupportOptions,
   pathApiForPlatform,
@@ -43,27 +43,28 @@ export function desktopUpdaterCacheDir(options: AppSupportOptions = {}): string 
   return pathApi.join(base, `${currentDesktopProduct().packageName.replaceAll('/', '')}-updater`);
 }
 
-export interface DesktopRecentProject {
+export interface DesktopRecentBrain {
   path: string;
   name: string;
 }
 
-function parseRecentProjects(raw: unknown): DesktopRecentProject[] | null {
+function parseRecentBrains(raw: unknown): DesktopRecentBrain[] | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const recentRaw = (raw as Record<string, unknown>).recentProjects;
+  const state = raw as Record<string, unknown>;
+  const recentRaw = Array.isArray(state.recentBrains) ? state.recentBrains : state.recentProjects;
   if (!Array.isArray(recentRaw)) return null;
-  const projects: DesktopRecentProject[] = [];
+  const brains: DesktopRecentBrain[] = [];
   for (const entry of recentRaw) {
     if (typeof entry !== 'object' || entry === null) continue;
     const item = entry as Record<string, unknown>;
     if (typeof item.path === 'string' && typeof item.name === 'string') {
-      projects.push({ path: item.path, name: item.name });
+      brains.push({ path: item.path, name: item.name });
     }
   }
-  return projects;
+  return brains;
 }
 
-export function readDesktopRecentProjects(userDataDir: string): DesktopRecentProject[] {
+export function readDesktopRecentBrains(userDataDir: string): DesktopRecentBrain[] {
   const stateFile = join(userDataDir, 'state.json');
   if (!existsSync(stateFile)) return [];
   let parsed: unknown;
@@ -72,14 +73,14 @@ export function readDesktopRecentProjects(userDataDir: string): DesktopRecentPro
   } catch {
     return [];
   }
-  return parseRecentProjects(parsed) ?? [];
+  return parseRecentBrains(parsed) ?? [];
 }
 
 export function stateDirIsOurs(userDataDir: string): boolean {
   const stateFile = join(userDataDir, 'state.json');
   if (!existsSync(stateFile)) return false;
   try {
-    return parseRecentProjects(JSON.parse(readFileSync(stateFile, 'utf-8'))) !== null;
+    return parseRecentBrains(JSON.parse(readFileSync(stateFile, 'utf-8'))) !== null;
   } catch {
     return false;
   }

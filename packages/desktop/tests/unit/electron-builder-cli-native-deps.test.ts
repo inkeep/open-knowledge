@@ -21,11 +21,7 @@ function shippedViaParcelStaging(pkg: string): boolean {
   );
 }
 
-const EXPECTED_NEVER_BUNDLE = [
-  '@parcel/watcher',
-  '@napi-rs/keyring',
-  '@inkeep/open-knowledge-native-config',
-] as const;
+const EXPECTED_NEVER_BUNDLE = ['@parcel/watcher', '@napi-rs/keyring'] as const;
 
 function readNeverBundle(): string[] {
   if (!existsSync(tsdownConfig)) {
@@ -64,6 +60,7 @@ function readExtraResourceTargets(platform?: 'mac' | 'win' | 'linux'): string[] 
 type ExtraResourceRule = { from?: string; to?: string; filter?: string[] | string };
 
 type BuilderConfig = {
+  files?: string[];
   extraResources?: ExtraResourceRule[];
   mac?: { extraResources?: ExtraResourceRule[] };
   win?: { extraResources?: ExtraResourceRule[] };
@@ -96,6 +93,14 @@ function asFilterList(filter: string[] | string | undefined): string[] {
 describe('bundled CLI can resolve tsdown neverBundle native addons', () => {
   const neverBundle = readNeverBundle();
   const targets = readExtraResourceTargets();
+
+  test('omits unused Node SQLite prebuilds from every Electron package', () => {
+    const config = parse(readFileSync(builderYml, 'utf8')) as BuilderConfig;
+    expect(
+      config.files,
+      'The staged Electron binding owns SQLite execution; upstream Node prebuilds exceed the Linux ABI floor.',
+    ).toContain('!**/node_modules/better-sqlite3/prebuilds/**');
+  });
 
   test('neverBundle list + electron-builder.yml parsed (premise check)', () => {
     expect(existsSync(builderYml)).toBe(true);
@@ -147,13 +152,25 @@ describe('bundled CLI can resolve tsdown neverBundle native addons', () => {
   });
 });
 
-describe('per-platform ok CLI wrapper ships to cli/bin', () => {
-  test('mac + linux ship a cli/bin/ok.sh; win ships ok.cmd + ok.ps1', () => {
+describe('per-platform openknowledge CLI wrapper ships to cli/bin', () => {
+  test('mac + linux ship a cli/bin/ok.sh; win ships openknowledge.cmd + openknowledge.ps1', () => {
     expect(readExtraResourceTargets('mac')).toContain('cli/bin/ok.sh');
     expect(readExtraResourceTargets('linux')).toContain('cli/bin/ok.sh');
     const win = readExtraResourceTargets('win');
-    expect(win).toContain('cli/bin/ok.cmd');
-    expect(win).toContain('cli/bin/ok.ps1');
+    expect(win).toContain('cli/bin/openknowledge.cmd');
+    expect(win).toContain('cli/bin/openknowledge.ps1');
+    expect(win).not.toContain('cli/bin/ok.cmd');
+    expect(win).not.toContain('cli/bin/ok.ps1');
+  });
+
+  test('win ships each openknowledge wrapper from its own ok source', () => {
+    const win = readExtraResources('win');
+    expect(win.find((r) => r.to === 'cli/bin/openknowledge.cmd')?.from).toBe(
+      'resources/cli/bin/ok.cmd',
+    );
+    expect(win.find((r) => r.to === 'cli/bin/openknowledge.ps1')?.from).toBe(
+      'resources/cli/bin/ok.ps1',
+    );
   });
 
   test('the linux cli/bin/ok.sh sources the linux-layout wrapper, not the .app one', () => {
@@ -167,11 +184,11 @@ describe('per-platform ok CLI wrapper ships to cli/bin', () => {
   });
 });
 
-describe('@inkeep/open-knowledge-native-config ships its napi loader + platform binary', () => {
-  const NATIVE_CONFIG = '@inkeep/open-knowledge-native-config';
+describe('@inkeep/openknowledge-native-config ships its napi loader + platform binary', () => {
+  const NATIVE_CONFIG = '@inkeep/openknowledge-native-config';
   const nativeConfigDir = resolve(desktopRoot, '..', 'native-config');
 
-  test('an extraResources rule copies the addon into cli/node_modules shipping loader AND binary', () => {
+  test('an extraResources rule copies the addon loader into cli/node_modules', () => {
     const rule = readExtraResources().find((r) => r.to === `cli/node_modules/${NATIVE_CONFIG}`);
     expect(
       rule,
@@ -179,13 +196,7 @@ describe('@inkeep/open-knowledge-native-config ships its napi loader + platform 
         'cli/node_modules. The bundled CLI cannot resolve the toml_edit addon from ' +
         'cli/dist/ → the Codex TOML write degrades to a non-destructive decline.',
     ).toBeDefined();
-    const filter = asFilterList(rule?.filter);
-    expect(filter).toContain('index.js');
-    expect(
-      filter.includes('*.node'),
-      `The ${NATIVE_CONFIG} extraResources filter must include '*.node' — without the ` +
-        "platform binary the loader is shipped but require('./<binary>.node') throws.",
-    ).toBe(true);
+    expect(asFilterList(rule?.filter)).toContain('index.js');
   });
 
   test('the addon source dir exists at the extraResources `from` path', () => {
@@ -210,10 +221,10 @@ describe('@inkeep/open-knowledge-native-config ships its napi loader + platform 
   });
 });
 
-describe('@inkeep/open-knowledge-native-config ships bundled in cli/dist/native', () => {
+describe('@inkeep/openknowledge-native-config ships bundled in cli/dist/native', () => {
   const cliDist = resolve(desktopRoot, '..', 'cli', 'dist');
 
-  test('the cli/dist extraResources rule does not filter out the native bundle', () => {
+  test('the cli/dist extraResources rule does not filter out the native loader or other files the CLI loads', () => {
     const rule = readExtraResources().find((r) => r.to === 'cli/dist');
     expect(
       rule,
@@ -225,7 +236,7 @@ describe('@inkeep/open-knowledge-native-config ships bundled in cli/dist/native'
     for (const excluded of ['!**/*.node', '!**/*.js', '!**/package.json', '!**/native/**']) {
       expect(
         filter.includes(excluded),
-        `the cli/dist filter must not exclude '${excluded}' — it would strip the bundled addon.`,
+        `the cli/dist filter must not exclude '${excluded}' — it would strip files the bundled CLI loads.`,
       ).toBe(false);
     }
   });

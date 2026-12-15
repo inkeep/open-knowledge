@@ -4,11 +4,16 @@ import { sleep } from '../utils/sleep.ts';
 export interface WithFileLockOptions {
   timeoutMs?: number;
   retryIntervalMs?: number;
+  staleThresholdMs?: number;
   onWarn?: (message: string, context: Record<string, unknown>) => void;
 }
 
+export const FILE_LOCK_TIMEOUT_CODE = 'LOCK_TIMEOUT';
+
+export const FILE_LOCK_DEFAULT_TIMEOUT_MS = 5_000;
+
 export class FileLockTimeoutError extends Error {
-  readonly code = 'LOCK_TIMEOUT';
+  readonly code = FILE_LOCK_TIMEOUT_CODE;
   readonly lockPath: string;
   readonly timeoutMs: number;
   constructor(lockPath: string, timeoutMs: number) {
@@ -24,9 +29,9 @@ export async function withFileLock<T>(
   fn: () => Promise<T>,
   opts: WithFileLockOptions = {},
 ): Promise<T> {
-  const timeoutMs = opts.timeoutMs ?? 5_000;
+  const timeoutMs = opts.timeoutMs ?? FILE_LOCK_DEFAULT_TIMEOUT_MS;
   const retryIntervalMs = opts.retryIntervalMs ?? 25;
-  const staleThresholdMs = timeoutMs * 2;
+  const staleThresholdMs = opts.staleThresholdMs ?? timeoutMs * 2;
   const deadline = Date.now() + timeoutMs;
   let firstAttempt = true;
 
@@ -94,9 +99,9 @@ export function withFileLockSync<T>(
   fn: () => T,
   opts: WithFileLockOptions = {},
 ): T {
-  const timeoutMs = opts.timeoutMs ?? 5_000;
+  const timeoutMs = opts.timeoutMs ?? FILE_LOCK_DEFAULT_TIMEOUT_MS;
   const retryIntervalMs = opts.retryIntervalMs ?? 25;
-  const staleThresholdMs = timeoutMs * 2;
+  const staleThresholdMs = opts.staleThresholdMs ?? timeoutMs * 2;
   const deadline = Date.now() + timeoutMs;
   let firstAttempt = true;
 

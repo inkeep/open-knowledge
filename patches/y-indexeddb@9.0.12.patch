@@ -1,8 +1,43 @@
 diff --git a/src/y-indexeddb.js b/src/y-indexeddb.js
-index 07f4fbb6da0b0b0621b5696370aabf230f7293a8..1100d7720756275e7f5a2305644b94524668be09 100644
+index 07f4fbb6da0b0b0621b5696370aabf230f7293a8..1029adb339fdab7985f695cc233fec0230b3de9a 100644
 --- a/src/y-indexeddb.js
 +++ b/src/y-indexeddb.js
-@@ -84,7 +84,10 @@ export class IndexeddbPersistence extends Observable {
+@@ -36,13 +36,22 @@ export const fetchUpdates = (idbPersistence, beforeApplyUpdatesCallback = () =>
+ export const storeState = (idbPersistence, forceStore = true) =>
+   fetchUpdates(idbPersistence)
+     .then(updatesStore => {
+-      if (forceStore || idbPersistence._dbsize >= PREFERRED_TRIM_SIZE) {
++      if (!idbPersistence._destroyed && (forceStore || idbPersistence._dbsize >= PREFERRED_TRIM_SIZE)) {
+         idb.addAutoKey(updatesStore, Y.encodeStateAsUpdate(idbPersistence.doc))
+           .then(() => idb.del(updatesStore, idb.createIDBKeyRangeUpperBound(idbPersistence._dbref, true)))
+           .then(() => idb.count(updatesStore).then(cnt => { idbPersistence._dbsize = cnt }))
+       }
+     })
+ 
++/**
++ * @param {any} err
++ */
++const warnWriteFailedOnce = err => {
++  if (globalThis.__okYdbWriteWarned) return
++  globalThis.__okYdbWriteWarned = true
++  console.warn(JSON.stringify({ event: 'ok-ydb-write-failed', cause: err?.name ?? 'unknown', message: err?.message ?? String(err) }))
++}
++
+ /**
+  * @param {string} name
+  */
+@@ -77,21 +86,27 @@ export class IndexeddbPersistence extends Observable {
+     /**
+      * @type {Promise<IndexeddbPersistence>}
+      */
+-    this.whenSynced = promise.create(resolve => this.on('synced', () => resolve(this)))
++    this.whenSynced = promise.create((resolve, reject) => {
++      this.on('synced', () => resolve(this))
++      this._rejectWhenSynced = reject
++    })
+ 
+     this._db.then(db => {
+       this.db = db
        /**
         * @param {IDBObjectStore} updatesStore
         */
@@ -14,21 +49,54 @@ index 07f4fbb6da0b0b0621b5696370aabf230f7293a8..1100d7720756275e7f5a2305644b9452
        const afterApplyUpdatesCallback = () => {
          if (this._destroyed) return this
          this.synced = true
-@@ -107,7 +110,16 @@ export class IndexeddbPersistence extends Observable {
+         this.emit('synced', [this])
+       }
+-      fetchUpdates(this, beforeApplyUpdatesCallback, afterApplyUpdatesCallback)
+-    })
++      return fetchUpdates(this, beforeApplyUpdatesCallback, afterApplyUpdatesCallback)
++    }).catch(error => this._rejectWhenSynced(error))
+     /**
+      * Timeout in ms untill data is merged and persisted in idb.
+      */
+@@ -106,16 +121,26 @@ export class IndexeddbPersistence extends Observable {
+      */
      this._storeUpdate = (update, origin) => {
        if (this.db && origin !== this) {
-         const [updatesStore] = idb.transact(/** @type {IDBDatabase} */ (this.db), [updatesStoreName])
+-        const [updatesStore] = idb.transact(/** @type {IDBDatabase} */ (this.db), [updatesStoreName])
 -        idb.addAutoKey(updatesStore, update)
-+        idb.addAutoKey(updatesStore, update).catch(err => {
-+          // Persistence write failures (quota, transaction-aborted, DB-closed)
-+          // are not fatal — the Y.Doc remains the source of truth in memory and
-+          // sync continues via WebSocket. Warn once per session so a sustained
-+          // failure (e.g. quota exhaustion) doesn't flood the console at every
-+          // keystroke debounce.
-+          if (globalThis.__okYdbWriteWarned) return
-+          globalThis.__okYdbWriteWarned = true
-+          console.warn(JSON.stringify({ event: 'ok-ydb-write-failed', cause: err?.name ?? 'unknown', message: err?.message ?? String(err) }))
-+        })
++        let updatesStore
++        try {
++          [updatesStore] = idb.transact(/** @type {IDBDatabase} */ (this.db), [updatesStoreName])
++        } catch (err) {
++          warnWriteFailedOnce(err)
++          return
++        }
++        idb.addAutoKey(updatesStore, update).catch(warnWriteFailedOnce)
          if (++this._dbsize >= PREFERRED_TRIM_SIZE) {
            // debounce store call
            if (this._storeTimeoutId !== null) {
+             clearTimeout(this._storeTimeoutId)
+           }
+           this._storeTimeoutId = setTimeout(() => {
+-            storeState(this, false)
+             this._storeTimeoutId = null
++            try {
++              storeState(this, false)
++            } catch (err) {
++              warnWriteFailedOnce(err)
++            }
+           }, this._storeTimeout)
+         }
+       }
+@@ -132,9 +157,10 @@ export class IndexeddbPersistence extends Observable {
+     this.doc.off('update', this._storeUpdate)
+     this.doc.off('destroy', this.destroy)
+     this._destroyed = true
++    this._rejectWhenSynced(new Error('[y-indexeddb] destroyed before synced'))
+     return this._db.then(db => {
+       db.close()
+-    })
++    }, () => {})
+   }
+ 
+   /**

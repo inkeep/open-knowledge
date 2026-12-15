@@ -7,14 +7,22 @@ import {
   emitLocalMenuAction,
 } from '@/lib/local-menu-action-bus';
 import { installPointerPositionTracker } from '@/lib/pointer-position';
+import { setReportBugPrefill, takeReportBugPrefill } from '@/lib/report-bug-prefill';
 import { ReportBugMenuTrigger } from './ReportBugMenuTrigger';
 
 vi.mock('./ReportBugDialog', () => ({
-  ReportBugDialog: ({ capture }: { capture: BugReportCapture | null }) =>
+  ReportBugDialog: ({
+    capture,
+    prefill,
+  }: {
+    capture: BugReportCapture | null;
+    prefill?: string;
+  }) =>
     capture !== null ? (
       <div
         aria-label="Report a bug"
         data-pointer-marked={String(capture.pointerMarked)}
+        data-prefill={prefill ?? ''}
         role="dialog"
       />
     ) : null,
@@ -75,6 +83,7 @@ describe('ReportBugMenuTrigger', () => {
   afterEach(() => {
     cleanup();
     __resetLocalMenuActionBusForTests();
+    takeReportBugPrefill();
     stopPointerTracking?.();
     stopPointerTracking = undefined;
     Object.defineProperty(window, 'okDesktop', {
@@ -168,6 +177,26 @@ describe('ReportBugMenuTrigger', () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     expect(screen.getByRole('dialog').dataset.pointerMarked).toBe('true');
     expect(log.calls).toBe(1);
+  });
+
+  test('a pending prefill seeds the dialog and is consumed once', async () => {
+    render(<ReportBugMenuTrigger />);
+    setReportBugPrefill('Cloud sync incident abc-123');
+
+    fireMenuAction('report-bug');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.dataset.prefill).toBe('Cloud sync incident abc-123');
+    expect(takeReportBugPrefill()).toBeNull();
+  });
+
+  test('a report opened without a prefill carries none', async () => {
+    render(<ReportBugMenuTrigger />);
+
+    fireMenuAction('report-bug');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.dataset.prefill).toBe('');
   });
 
   test('unsubscribes from the bus on unmount', async () => {

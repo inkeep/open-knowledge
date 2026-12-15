@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { type DiscoverBrainResult, discoverBrain } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { type DiscoverProjectResult, discoverProject } from './folder-admission.ts';
 import { createBootBudgetDirSizeProbe } from './fs-walk-budget.ts';
 
 const ANCESTOR_SIZE_CAP = 100;
@@ -26,8 +26,8 @@ function seedManagedAncestorWithLinkedBulk(bulkFileCount: number): string {
   const picked = resolve(ancestor, 'sub');
   mkdirSync(bulk, { recursive: true });
   mkdirSync(picked, { recursive: true });
-  mkdirSync(resolve(ancestor, '.ok'), { recursive: true });
-  writeFileSync(resolve(ancestor, '.ok/config.yml'), '$schema: x\n');
+  mkdirSync(resolve(ancestor, '.openknowledge'), { recursive: true });
+  writeFileSync(resolve(ancestor, '.openknowledge/config.yml'), '$schema: x\n');
   for (let i = 0; i < bulkFileCount; i += 1) {
     writeFileSync(join(bulk, `f${i}.md`), '# x');
   }
@@ -45,23 +45,22 @@ function seedManagedAncestorWithRealBulk(bulkFileCount: number): string {
   const picked = resolve(ancestor, 'sub');
   mkdirSync(bulk, { recursive: true });
   mkdirSync(picked, { recursive: true });
-  mkdirSync(resolve(ancestor, '.ok'), { recursive: true });
-  writeFileSync(resolve(ancestor, '.ok/config.yml'), '$schema: x\n');
+  mkdirSync(resolve(ancestor, '.openknowledge'), { recursive: true });
+  writeFileSync(resolve(ancestor, '.openknowledge/config.yml'), '$schema: x\n');
   for (let i = 0; i < bulkFileCount; i += 1) {
     writeFileSync(join(bulk, `f${i}.md`), '# x');
   }
   return picked;
 }
 
-async function discoverWithRealSizeProbe(picked: string): Promise<DiscoverProjectResult> {
-  return discoverProject(picked, {
+async function discoverWithRealSizeProbe(picked: string): Promise<DiscoverBrainResult> {
+  return discoverBrain(picked, {
     homeDir: fakeHome,
-    gitTopLevel: async () => null,
     dirSizeProbe: createBootBudgetDirSizeProbe(ANCESTOR_SIZE_CAP),
   });
 }
 
-describe('discoverProject — the ancestor size probe counts real directories only', () => {
+describe('discoverBrain — the ancestor size probe counts real directories only', () => {
   test('ancestor whose bulk hides behind a directory symlink still promotes silently', async () => {
     const picked = seedManagedAncestorWithLinkedBulk(ANCESTOR_SIZE_CAP + 50);
 

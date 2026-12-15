@@ -2,14 +2,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import {
+  attachSystemDocSubscriber,
+  refreshServerInfoAndAwaitMismatch,
+} from './renderer-harness.test-helper';
 import {
   agentWriteMd,
-  attachSystemDocSubscriber,
   createRestartableServer,
   pollDiskContentStable,
   pollUntil,
-  refreshServerInfoAndAwaitMismatch,
   seedPoolServerInstanceId,
 } from './test-harness';
 
@@ -26,8 +28,6 @@ afterEach(async () => {
 describe('T11: Mid-drain server restart', () => {
   test('content written shortly before crash survives restart; attribution may be forfeit', async () => {
     let server = await createRestartableServer({
-      gitEnabled: true,
-      commitDebounceMs: 2000,
       debounce: 100,
       maxDebounce: 300,
     });

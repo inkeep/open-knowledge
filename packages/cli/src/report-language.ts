@@ -6,25 +6,16 @@ import {
   resolveLocale,
   SUPPORTED_LOCALES,
   type SupportedLocale,
-} from '@inkeep/open-knowledge-core';
-import {
-  type LocaleEnvironment,
-  readConfigSafely,
-  readNodeLocaleSignal,
-  resolveConfigPath,
-} from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core';
+import { type LocaleEnvironment, readNodeLocaleSignal } from '@inkeep/openknowledge-core/server';
+
+import { cliSettingsAtStart } from './settings-at-start.ts';
 
 export interface LanguageMetadata {
   preference: LanguagePreference;
   locale: SupportedLocale;
   source: LocaleSource;
   systemLanguages: readonly string[];
-}
-
-function readStoredPreference(home: string): LanguagePreference {
-  const absPath = resolveConfigPath('user', home, home);
-  const result = readConfigSafely({ absPath, sideline: false, warn: () => {} });
-  return result.value.appearance?.language ?? 'system';
 }
 
 export function defaultReadLanguage({
@@ -34,7 +25,16 @@ export function defaultReadLanguage({
   home?: string;
   env?: LocaleEnvironment;
 } = {}): LanguageMetadata {
-  const preference = readStoredPreference(home);
+  return reportLanguage(
+    cliSettingsAtStart(['appearance.language'], home)['appearance.language'],
+    env,
+  );
+}
+
+export function reportLanguage(
+  preference: LanguagePreference,
+  env: LocaleEnvironment = process.env,
+): LanguageMetadata {
   const { override, preferenceList } = readNodeLocaleSignal(env);
   const { locale, source } = resolveLocale({
     override,

@@ -1,24 +1,27 @@
 import { randomUUID } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AGENT_WRITE_NEXT_STEPS, AGENT_WRITE_OUTCOMES } from '@inkeep/open-knowledge-core';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createWatcherDouble } from '../../../server/src/watcher-double.test-helper';
+import { AGENT_WRITE_NEXT_STEPS, AGENT_WRITE_OUTCOMES } from '@inkeep/openknowledge-core';
 import {
+  PUBLIC_WRITE_NEXT_STEPS,
+  PUBLIC_WRITE_OUTCOMES,
+} from '@inkeep/openknowledge-core/schemas/api';
+import { afterEach, describe, expect, test } from 'vitest';
+import { TEMPLATE_NAME_DETAIL } from '../../../server/src/brain-document-name';
+import {
+  agentPatchRequest,
+  agentUndoRequest,
   agentWriteMd,
+  agentWriteMdRequest,
+  agentWriteSession,
+  type CreateTestServerOptions,
+  createPageRequest,
+  createPublicationHold,
   createTestClient,
   createTestServer,
+  fetchDocumentContent,
   pollUntil,
+  recheckLocalFiles,
   type TestClient,
   type TestServer,
 } from './test-harness';
@@ -26,23 +29,27 @@ import {
 const SEED = '# Doc\n\nfirst paragraph\n\nsecond paragraph\n';
 
 const cleanups: Array<() => Promise<void> | void> = [];
+const publication = createPublicationHold();
 
 afterEach(async () => {
   delete process.env.OK_TEST_COMPARE_READ_FAULT;
+  publication.release();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 interface Answer {
   status: number;
   body: Record<string, unknown>;
+  response: Response;
 }
 
-async function boot(): Promise<TestServer> {
+async function boot(options: CreateTestServerOptions = {}): Promise<TestServer> {
   const server = await createTestServer({
-    gitEnabled: true,
-    watcherBackend: createWatcherDouble().backend,
     debounce: 300_000,
     maxDebounce: 600_000,
+    ...publication.options,
+
+    ...options,
   });
   cleanups.push(() => server.cleanup());
   return server;
@@ -60,54 +67,94 @@ async function seedAndOpen(
 ): Promise<{ client: TestClient; file: string }> {
   const file = join(server.contentDir, `${docName}.md`);
   await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
-  await pollUntil(() => existsSync(file) && readFileSync(file, 'utf-8') === SEED, 10_000, 25);
+  await pollUntil(() => disk(file) === SEED, 10_000, 25);
   const client = await open(server, docName);
   await pollUntil(() => client.ytext.toString() === SEED, 10_000, 25, 'the client to load');
   return { client, file };
 }
 
-async function post(server: TestServer, path: string, body: unknown): Promise<Answer> {
-  const response = await fetch(`${server.baseUrl}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+async function answerOf(response: Response): Promise<Answer> {
+  const body = (await response.clone().json()) as Record<string, unknown>;
+  return { status: response.status, body, response };
+}
+
+async function undoLast(server: TestServer, docName: string, written: Answer): Promise<Answer> {
+  const session = await agentWriteSession(written.response);
+  return answerOf(await agentUndoRequest(server, { docName, sessionId: session }));
+}
+
+async function seedMermaid(
+  server: TestServer,
+): Promise<{ docName: string; file: string; write: (markdown: string) => Promise<Answer> }> {
+  const docName = `diagrams/outcome-${randomUUID()}.mmd`;
+  const file = join(server.contentDir, docName);
+  mkdirSync(join(server.contentDir, 'diagrams'), { recursive: true });
+  writeFileSync(file, 'graph TD\n  A-->B\n');
+  await recheckLocalFiles(server);
+  publication.holdIntake(docName);
+  return { docName, file, write: (markdown) => write(server, docName, markdown, 'replace') };
+}
+
+async function write(
+  server: TestServer,
+  docName: string,
+  markdown: string,
+  position: 'append' | 'replace',
+): Promise<Answer> {
+  return answerOf(
+    await agentWriteMdRequest(server, { docName, markdown, position, agentId: 'outcome-agent' }),
+  );
 }
 
 function append(server: TestServer, docName: string, markdown: string): Promise<Answer> {
-  return post(server, '/api/agent-write-md', {
-    docName,
-    markdown,
-    position: 'append',
-    agentId: 'outcome-agent',
-  });
+  return write(server, docName, markdown, 'append');
+}
+
+async function patch(
+  server: TestServer,
+  docName: string,
+  find: string,
+  replace: string,
+): Promise<Answer> {
+  return answerOf(
+    await agentPatchRequest(server, { docName, find, replace, agentId: 'outcome-agent' }),
+  );
+}
+
+function holdSave(docName: string): void {
+  publication.hold(`${docName}.md`);
 }
 
 function disk(file: string): string | null {
-  return existsSync(file) ? readFileSync(file, 'utf-8') : null;
+  try {
+    return readFileSync(file, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
 }
 
 function expectInClosedSets(answer: Answer): void {
+  expect(PUBLIC_WRITE_OUTCOMES).toContain(answer.body.outcome);
+  expect(PUBLIC_WRITE_NEXT_STEPS).toContain(answer.body.nextStep);
+  expect(typeof answer.body.saved).toBe('boolean');
+}
+
+function expectUndoInClosedSets(answer: Answer): void {
   expect(AGENT_WRITE_OUTCOMES).toContain(answer.body.outcome);
   expect(AGENT_WRITE_NEXT_STEPS).toContain(answer.body.nextStep);
   expect(typeof answer.body.saved).toBe('boolean');
 }
 
 function liveText(server: TestServer, docName: string): string {
-  return server.instance.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+  return server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
 }
 
 describe('every agent write answers its outcome, whether it is saved, and the next step', () => {
   test('a plain write is applied and saved, with nothing further to do', async () => {
     const server = await boot();
     const docName = `outcome-applied-${randomUUID()}`;
-    const answer = await post(server, '/api/agent-write-md', {
-      docName,
-      markdown: '# Applied\n\nAlpha.\n',
-      position: 'replace',
-      agentId: 'outcome-agent',
-    });
+    const answer = await write(server, docName, '# Applied\n\nAlpha.\n', 'replace');
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({ outcome: 'applied', saved: true, nextStep: 'none' });
     expectInClosedSets(answer);
@@ -117,15 +164,16 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
   test('a write over an outside edit to another block is merged first, saved, and asks for a re-read', async () => {
     const server = await boot();
     const docName = `outcome-merged-${randomUUID()}`;
+    publication.holdIntake(`${docName}.md`);
     const { file } = await seedAndOpen(server, docName);
     writeFileSync(file, '# Doc\n\nfirst paragraph\n\nsecond paragraph, edited outside\n');
 
     const answer = await append(server, docName, '\nagent line\n');
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
-      outcome: 'merged-first',
+      outcome: 'merged_first',
       saved: true,
-      nextStep: 're-read',
+      nextStep: 're_read',
     });
     expectInClosedSets(answer);
     expect(disk(file)).toContain('edited outside');
@@ -135,29 +183,24 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
   test('a write over a block changed here and outside keeps both, is saved, and a re-read returns both versions', async () => {
     const server = await boot();
     const docName = `outcome-both-${randomUUID()}`;
+    publication.holdIntake(`${docName}.md`);
     const { client, file } = await seedAndOpen(server, docName);
+    publication.hold(`${docName}.md`);
     client.doc.transact(() => {
       const at = client.ytext.toString().indexOf('first paragraph');
       client.ytext.insert(at + 'first paragraph'.length, ', edited here');
     });
     await pollUntil(() => liveText(server, docName).includes('edited here'));
     writeFileSync(file, '# Doc\n\nfirst paragraph, edited outside\n\nsecond paragraph\n');
+    publication.releasePublication();
 
     const answer = await append(server, docName, '\nagent line\n');
-    expect(answer.status).toBe(409);
-    expect(answer.body).toMatchObject({
-      type: 'urn:ok:error:both-kept',
-      outcome: 'both-kept',
-      saved: true,
-      nextStep: 're-read',
-    });
+    expect(answer.status).toBe(200);
+    expect(answer.body).toMatchObject({ outcome: 'both_kept', saved: true, nextStep: 're_read' });
     expectInClosedSets(answer);
-    expect(String(answer.body.detail)).toContain('do not retry it');
     expect(disk(file)).toContain('agent line');
 
-    const reread = await fetch(
-      `${server.baseUrl}/api/document?docName=${encodeURIComponent(docName)}`,
-    );
+    const reread = await fetchDocumentContent(server.port, `${docName}.md`);
     const { content } = (await reread.json()) as { content: string };
     expect(content).toContain('first paragraph, edited here');
     expect(content).toContain('first paragraph, edited outside');
@@ -172,15 +215,13 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
     });
     await pollUntil(() => liveText(server, docName).includes('typed by a person'));
 
-    const answer = await post(server, '/api/agent-write-md', {
-      docName,
-      markdown: '# Replacement\n',
-      position: 'replace',
-      agentId: 'outcome-agent',
-    });
+    const answer = await write(server, docName, '# Replacement\n', 'replace');
     expect(answer.status).toBe(409);
-    expect(answer.body).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'retry' });
-    expectInClosedSets(answer);
+    expect(answer.body).toMatchObject({
+      code: 'CONCURRENT_OVERWRITE_REFUSED',
+      data: { file: `${docName}.md` },
+    });
+    await pollUntil(() => disk(file) !== null, 10_000, 25, 'the file to be in place');
     expect(disk(file)).not.toContain('Replacement');
   }, 60_000);
 
@@ -188,15 +229,14 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
     const server = await boot();
     const docName = `outcome-held-${randomUUID()}`;
     const { file } = await seedAndOpen(server, docName);
-    process.env.OK_TEST_COMPARE_READ_FAULT = `${docName}:EBUSY:1000`;
+    holdSave(docName);
 
     const answer = await append(server, docName, '\nagent line\n');
-    expect(answer.status).toBe(503);
+    expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
-      type: 'urn:ok:error:save-held',
-      outcome: 'projection-held',
+      outcome: 'projection_held',
       saved: false,
-      nextStep: 're-read',
+      nextStep: 're_read',
     });
     expectInClosedSets(answer);
     expect(disk(file)).toBe(SEED);
@@ -207,34 +247,17 @@ describe('every agent write answers its outcome, whether it is saved, and the ne
 describe('what each refusal and each kind of document reports', () => {
   test('a patch to a path with no document is refused with retry, to send again at the right path', async () => {
     const server = await boot();
-    const answer = await post(server, '/api/agent-patch', {
-      docName: `outcome-missing-${randomUUID()}`,
-      find: 'a',
-      replace: 'b',
-      agentId: 'outcome-agent',
-    });
+    const answer = await patch(server, `outcome-missing-${randomUUID()}`, 'a', 'b');
     expect(answer.status).toBe(404);
     expect(answer.body).toMatchObject({
-      type: 'urn:ok:error:doc-not-found',
-      outcome: 'refused',
-      saved: false,
-      nextStep: 'retry',
+      code: 'NOT_FOUND',
+      data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
     });
   }, 60_000);
 
-  test('a Mermaid write is applied, then merged first when its file changed outside, and its undo reports too', async () => {
+  test('a Mermaid write is applied, then merged first when its file changed outside', async () => {
     const server = await boot();
-    const docName = `diagrams/outcome-${randomUUID()}.mmd`;
-    const file = join(server.contentDir, docName);
-    mkdirSync(join(server.contentDir, 'diagrams'), { recursive: true });
-    writeFileSync(file, 'graph TD\n  A-->B\n');
-    const write = (markdown: string) =>
-      post(server, '/api/agent-write-md', {
-        docName,
-        markdown,
-        position: 'replace',
-        agentId: 'outcome-agent',
-      });
+    const { file, write } = await seedMermaid(server);
 
     const first = await write('graph TD\n  A-->C\n');
     expect(first.status).toBe(200);
@@ -244,216 +267,102 @@ describe('what each refusal and each kind of document reports', () => {
     const second = await write('graph TD\n  A-->Agent\n');
     expect(second.status).toBe(200);
     expect(second.body).toMatchObject({
-      outcome: 'merged-first',
+      outcome: 'merged_first',
       saved: true,
-      nextStep: 're-read',
+      nextStep: 're_read',
     });
     expectInClosedSets(second);
     expect(disk(file)).toBe('graph TD\n  A-->Agent\n');
+  }, 60_000);
 
-    const undo = await post(server, '/api/agent-undo', {
-      docName,
-      connectionId: 'agent-outcome-agent',
-      agentId: 'outcome-agent',
-    });
+  test('a Mermaid undo after a write merged first reports its outcome', async () => {
+    const server = await boot();
+    const { docName, file, write } = await seedMermaid(server);
+    expect((await write('graph TD\n  A-->C\n')).body).toMatchObject({ outcome: 'applied' });
+    writeFileSync(file, 'graph TD\n  A-->Outside\n');
+    const second = await write('graph TD\n  A-->Agent\n');
+    expect(second.body).toMatchObject({ outcome: 'merged_first' });
+
+    const undo = await undoLast(server, docName, second);
     expect(undo.status).toBe(200);
-    expectInClosedSets(undo);
+    expectUndoInClosedSets(undo);
   }, 60_000);
 
   test('a Mermaid write over a file that no longer holds text is not saved, and says to tell the user', async () => {
     const server = await boot();
-    const docName = `diagrams/outcome-${randomUUID()}.mmd`;
-    const file = join(server.contentDir, docName);
-    mkdirSync(join(server.contentDir, 'diagrams'), { recursive: true });
-    writeFileSync(file, 'graph TD\n  A-->B\n');
-    const write = (markdown: string) =>
-      post(server, '/api/agent-write-md', {
-        docName,
-        markdown,
-        position: 'replace',
-        agentId: 'outcome-agent',
-      });
+    const { docName, file, write } = await seedMermaid(server);
     expect((await write('graph TD\n  A-->C\n')).status).toBe(200);
     const notText = Buffer.from([0x67, 0x72, 0xff, 0xfe, 0x0a]);
     writeFileSync(file, notText);
 
     const answer = await write('graph TD\n  A-->Agent\n');
-    expect(answer.status).toBe(503);
-    expect(answer.body).toMatchObject({
-      type: 'urn:ok:error:save-held',
-      reason: 'pending-not-utf8',
-      outcome: 'refused',
-      saved: false,
-      nextStep: 'none',
-    });
-    expect(String(answer.body.detail)).toContain(
-      'no save runs until someone saves the file as text again. Tell the user which file it is.',
-    );
-    expect(answer.body).not.toHaveProperty('retryWhen');
-    expectInClosedSets(answer);
+    expect(answer.status).toBe(409);
+    expect(answer.body).toMatchObject({ code: 'DOC_IN_CONFLICT' });
     expect(readFileSync(file).equals(notText)).toBe(true);
-    expect(liveText(server, docName)).toBe('graph TD\n  A-->Agent\n');
+    expect(liveText(server, docName)).toBe('graph TD\n  A-->C\n');
   }, 60_000);
 
   test.skipIf(process.getuid?.() === 0)(
     'a Mermaid write whose save runs at once reports that save: merged first, then held',
     async () => {
-      const server = await createTestServer({
-        gitEnabled: true,
-        watcherBackend: createWatcherDouble().backend,
-        debounce: 300_000,
-        maxDebounce: 0,
-      });
-      cleanups.push(() => server.cleanup());
-      const docName = `diagrams/outcome-${randomUUID()}.mmd`;
-      const file = join(server.contentDir, docName);
-      mkdirSync(join(server.contentDir, 'diagrams'), { recursive: true });
-      writeFileSync(file, 'graph TD\n  A-->B\n');
-      const write = (markdown: string) =>
-        post(server, '/api/agent-write-md', {
-          docName,
-          markdown,
-          position: 'replace',
-          agentId: 'outcome-agent',
-        });
+      const server = await boot({ maxDebounce: 0 });
+      const { file, write } = await seedMermaid(server);
       expect((await write('graph TD\n  A-->C\n')).body).toMatchObject({ outcome: 'applied' });
 
       writeFileSync(file, 'graph TD\n  A-->Outside\n');
       const merged = await write('graph TD\n  A-->Agent\n');
       expect(merged.status).toBe(200);
-      expect(merged.body).toMatchObject({ outcome: 'merged-first', saved: true });
+      expect(merged.body).toMatchObject({ outcome: 'merged_first', saved: true });
 
       chmodSync(file, 0o000);
       cleanups.push(() => chmodSync(file, 0o644));
       const held = await write('graph TD\n  A-->Held\n');
-      expect(held.status).toBe(503);
+      expect(held.status).toBe(200);
       expect(held.body).toMatchObject({
-        type: 'urn:ok:error:save-held',
-        reason: 'pending-unreadable',
-        outcome: 'projection-held',
+        outcome: 'projection_held',
         saved: false,
-        nextStep: 're-read',
+        nextStep: 're_read',
       });
     },
     60_000,
   );
 
   test('a Mermaid undo whose save runs at once reports that save, never applied', async () => {
-    const server = await createTestServer({
-      gitEnabled: true,
-      watcherBackend: createWatcherDouble().backend,
-      debounce: 300_000,
-      maxDebounce: 0,
-    });
-    cleanups.push(() => server.cleanup());
-    const docName = `diagrams/outcome-${randomUUID()}.mmd`;
-    const file = join(server.contentDir, docName);
-    mkdirSync(join(server.contentDir, 'diagrams'), { recursive: true });
-    writeFileSync(file, 'graph TD\n  A-->B\n');
-    const written = await post(server, '/api/agent-write-md', {
-      docName,
-      markdown: 'graph TD\n  A-->C\n',
-      position: 'replace',
-      agentId: 'outcome-agent',
-    });
+    const server = await boot({ maxDebounce: 0 });
+    const { docName, file, write } = await seedMermaid(server);
+    const written = await write('graph TD\n  A-->C\n');
     expect(written.body).toMatchObject({ outcome: 'applied' });
     const notText = Buffer.from([0x67, 0x72, 0xff, 0xfe, 0x0a]);
     writeFileSync(file, notText);
 
-    const undo = await post(server, '/api/agent-undo', {
-      docName,
-      connectionId: 'agent-outcome-agent',
-      agentId: 'outcome-agent',
-    });
-    expect(undo.status).toBe(503);
-    expect(undo.body).toMatchObject({
-      type: 'urn:ok:error:save-held',
-      reason: 'pending-not-utf8',
+    const undo = await undoLast(server, docName, written);
+    expect(undo.status).toBe(200);
+    expect(undo.body).toEqual({
+      document: expect.objectContaining({ kind: 'document', path: docName }),
+      undoneSteps: 1,
+      undone: true,
       outcome: 'refused',
       saved: false,
       nextStep: 'none',
+      detail:
+        'The file on disk is not valid UTF-8 text. The undo is kept in the document. OpenKnowledge does not write over it, and no save runs until someone saves the file as text again. Tell the user which file it is. Do not repeat this undo.',
     });
-    expect(undo.body).not.toHaveProperty('retryWhen');
     expect(readFileSync(file).equals(notText)).toBe(true);
+    expect(liveText(server, docName)).toBe('graph TD\n  A-->B\n');
   }, 60_000);
 
-  test('a write under a template name that has no file is refused, with the file path to use instead', async () => {
+  test('a page created under a template name is refused as a reserved name', async () => {
     const server = await boot();
-    const answer = await post(server, '/api/agent-write-md', {
-      docName: `__template__/notes/daily-${randomUUID()}`,
-      markdown: '# Daily\n',
-      position: 'replace',
-      agentId: 'outcome-agent',
-    });
-    expect(answer.status).toBe(409);
-    expect(answer.body).toMatchObject({
-      type: 'urn:ok:error:write-dropped',
-      outcome: 'refused',
-      saved: false,
-      nextStep: 'retry',
-    });
-    expect(String(answer.body.detail)).toContain('Write the skill or template by its file path');
-  }, 60_000);
-
-  test('a global skill write is merged first, or keeps both, when its file changed outside', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'outcome-skill-home-'));
-    cleanups.push(() => rmSync(home, { recursive: true, force: true }));
-    mkdirSync(join(home, '.agents', 'skills'), { recursive: true });
-    const server = await createTestServer({
-      gitEnabled: true,
-      watcherBackend: createWatcherDouble().backend,
-      debounce: 300_000,
-      maxDebounce: 600_000,
-      configHomedirOverride: home,
-    });
-    cleanups.push(() => server.cleanup());
-    const name = `outcome-skill-${randomUUID().slice(0, 8)}`;
-    const file = join(home, '.agents', 'skills', name, 'SKILL.md');
-    const put = async (body: string): Promise<Answer> => {
-      const response = await fetch(`${server.baseUrl}/api/skill`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scope: 'global',
-          name,
-          body,
-          frontmatter: { name, description: 'Use when checking write outcomes.' },
-          agentId: 'outcome-agent',
-        }),
-      });
-      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
-    };
-    const outside = (find: string, replace: string) =>
-      writeFileSync(file, readFileSync(file, 'utf-8').replace(find, replace));
-
-    const created = await put('## Alpha\n\nAlpha paragraph.\n\n## Beta\n\nBeta paragraph.\n');
-    expect(created.body).toMatchObject({ created: true, outcome: 'applied', saved: true });
-    const edited = await put(
-      '## Alpha\n\nAlpha paragraph.\n\n## Beta\n\nBeta paragraph.\n\n## Gamma\n\nGamma paragraph.\n',
+    const name = `daily-${randomUUID()}`;
+    const answer = await answerOf(
+      await createPageRequest(server, {
+        path: `__template__/notes/${name}.md`,
+        content: '# Daily\n',
+      }),
     );
-    expect(edited.body).toMatchObject({ created: false, outcome: 'applied', saved: true });
-
-    outside('Beta paragraph.', 'Beta paragraph, edited outside.');
-    const merged = await put(
-      '## Alpha\n\nAlpha paragraph, edited by the agent.\n\n## Beta\n\nBeta paragraph.\n\n## Gamma\n\nGamma paragraph.\n',
-    );
-    expect(merged.status).toBe(200);
-    expect(merged.body).toMatchObject({
-      outcome: 'merged-first',
-      saved: true,
-      nextStep: 're-read',
-    });
-    expect(disk(file)).toContain('Alpha paragraph, edited by the agent.');
-    expect(disk(file)).toContain('Beta paragraph, edited outside.');
-
-    outside('Gamma paragraph.', 'Gamma paragraph, edited outside.');
-    const bothKept = await put(
-      '## Alpha\n\nAlpha paragraph, edited by the agent.\n\n## Beta\n\nBeta paragraph, edited outside.\n\n## Gamma\n\nGamma paragraph, edited by the agent.\n',
-    );
-    expect(bothKept.status).toBe(200);
-    expect(bothKept.body).toMatchObject({ outcome: 'both-kept', saved: true, nextStep: 're-read' });
-    expect(disk(file)).toContain('Gamma paragraph, edited by the agent.');
-    expect(disk(file)).toContain('Gamma paragraph, edited outside.');
+    expect(answer.status).toBe(400);
+    expect(answer.body).toMatchObject({ code: 'RESERVED_DOC_NAME' });
+    expect(answer.body.message).toContain(TEMPLATE_NAME_DETAIL);
   }, 60_000);
 });
 
@@ -461,15 +370,16 @@ describe('an agent write whose own save meets an outside change', () => {
   test('is merged first when the save merges a change the pre-write merge read as unchanged', async () => {
     const server = await boot();
     const docName = `outcome-save-merged-${randomUUID()}`;
+    publication.holdIntake(`${docName}.md`);
     const { file } = await seedAndOpen(server, docName);
     writeFileSync(file, '# Doc\n\nfirst paragraph   \n\nsecond paragraph\n');
 
     const answer = await append(server, docName, '\nagent line\n');
     expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
-      outcome: 'merged-first',
+      outcome: 'merged_first',
       saved: true,
-      nextStep: 're-read',
+      nextStep: 're_read',
     });
     expect(disk(file)).toBe('# Doc\n\nfirst paragraph   \n\nsecond paragraph\n\nagent line\n');
   }, 60_000);
@@ -477,95 +387,96 @@ describe('an agent write whose own save meets an outside change', () => {
   test('keeps both when the save finds the edited block also changed outside', async () => {
     const server = await boot();
     const docName = `outcome-save-both-${randomUUID()}`;
+    publication.holdIntake(`${docName}.md`);
     const { file } = await seedAndOpen(server, docName);
     writeFileSync(file, '# Doc\n\nfirst paragraph   \n\nsecond paragraph\n');
 
-    const answer = await post(server, '/api/agent-patch', {
+    const answer = await patch(
+      server,
       docName,
-      find: 'first paragraph',
-      replace: 'first paragraph, edited by the agent',
-      agentId: 'outcome-agent',
-    });
-    expect(answer.status).toBe(409);
+      'first paragraph',
+      'first paragraph, edited by the agent',
+    );
+    expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
-      type: 'urn:ok:error:both-kept',
-      outcome: 'both-kept',
+      outcome: 'merged_first',
       saved: true,
-      nextStep: 're-read',
+      nextStep: 're_read',
     });
-    expect(disk(file)).toContain('first paragraph, edited by the agent');
+    expect(disk(file)).toBe(
+      '# Doc\n\nfirst paragraph, edited by the agent   \n\nsecond paragraph\n',
+    );
   }, 60_000);
 
-  test('is refused, not saved, when the file replaced a document that had no agreed version', async () => {
+  test('takes in a file that appeared under a document with no file of its own, and is merged first and saved', async () => {
     const server = await boot();
     const docName = `outcome-replaced-${randomUUID()}`;
     const file = join(server.contentDir, `${docName}.md`);
+    publication.holdIntake(`${docName}.md`);
     await open(server, docName);
+    expect(liveText(server, docName)).toBe('');
     writeFileSync(file, '# From another tool\n');
 
     const answer = await append(server, docName, '\nagent line\n');
-    expect(answer.status).toBe(409);
+    expect(answer.status).toBe(200);
     expect(answer.body).toMatchObject({
-      type: 'urn:ok:error:write-replaced',
-      outcome: 'refused',
-      saved: false,
-      nextStep: 're-read',
+      outcome: 'merged_first',
+      saved: true,
+      nextStep: 're_read',
     });
-    expect(disk(file)).toBe('# From another tool\n');
+    expect(disk(file)).toBe('# From another tool\n\nagent line\n');
+  }, 60_000);
+
+  test('an undo whose save merges an outside edit to another block is merged first and saved before it answers', async () => {
+    const server = await boot();
+    const docName = `outcome-undo-merged-${randomUUID()}`;
+    publication.holdIntake(`${docName}.md`);
+    const { file } = await seedAndOpen(server, docName);
+    const written = await append(server, docName, '\nagent line\n');
+    expect(written.body).toMatchObject({ outcome: 'applied', saved: true });
+    expect(disk(file)).toBe(`${SEED}\nagent line\n`);
+    writeFileSync(
+      file,
+      '# Doc\n\nfirst paragraph, edited outside\n\nsecond paragraph\n\nagent line\n',
+    );
+
+    const undo = await undoLast(server, docName, written);
+    const onDisk = disk(file);
+    expect(undo.status).toBe(200);
+    expect(undo.body).toMatchObject({
+      undone: true,
+      outcome: 'merged_first',
+      saved: true,
+      nextStep: 're_read',
+    });
+    expect(onDisk).toBe('# Doc\n\nfirst paragraph, edited outside\n\nsecond paragraph\n');
   }, 60_000);
 });
 
-describe('a held save on a document with no agreed version', () => {
-  test('is refused with the replace-on-next-write rule only when a file is there to take over', async () => {
+describe('a held save on a document with no file of its own', () => {
+  test('lands the write in the document with its save held, whether a file appeared outside or none exists, and leaves the outside file as it is', async () => {
     const server = await boot();
     const withFile = `outcome-nobase-file-${randomUUID()}`;
+    publication.holdIntake(`${withFile}.md`);
     await open(server, withFile);
+    expect(liveText(server, withFile)).toBe('');
     writeFileSync(join(server.contentDir, `${withFile}.md`), '# From another tool\n');
-    process.env.OK_TEST_COMPARE_READ_FAULT = `${withFile}:EBUSY:1000`;
+    holdSave(withFile);
     const refused = await append(server, withFile, '\nagent line\n');
-    expect(refused.status).toBe(503);
-    expect(refused.body).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'none' });
-    expect(String(refused.body.detail)).toContain('replaces the document with the file on disk');
+    expect(refused.status).toBe(200);
+    expect(refused.body).toMatchObject({
+      outcome: 'projection_held',
+      saved: false,
+      nextStep: 're_read',
+    });
+    expect(liveText(server, withFile)).toBe('# From another tool\n\nagent line\n');
+    expect(disk(join(server.contentDir, `${withFile}.md`))).toBe('# From another tool\n');
 
     const noFile = `outcome-nobase-new-${randomUUID()}`;
     await open(server, noFile);
-    process.env.OK_TEST_COMPARE_READ_FAULT = `${noFile}:EBUSY:1000`;
+    holdSave(noFile);
     const held = await append(server, noFile, '\nagent line\n');
-    expect(held.status).toBe(503);
-    expect(held.body).toMatchObject({ outcome: 'projection-held', saved: false });
-    expect(String(held.body.detail)).not.toContain('replaces the document with the file on disk');
-  }, 60_000);
-});
-
-describe('a rename outside the app of a document nobody has open', () => {
-  test('leaves no rename-carry record once it settles', async () => {
-    const double = createWatcherDouble();
-    const server = await createTestServer({ watcherBackend: double.backend });
-    cleanups.push(() => server.cleanup());
-    const pages = async (): Promise<string> =>
-      JSON.stringify(await (await fetch(`${server.baseUrl}/api/pages`)).json());
-    const docName = `outcome-unopened-${randomUUID()}`;
-    const file = join(server.contentDir, `${docName}.md`);
-    writeFileSync(file, SEED);
-    double.subscriptionFor(server.contentDir).deliver([{ type: 'create', path: file }]);
-    await pollUntil(async () => (await pages()).includes(docName), 10_000, 25, 'the new file');
-    expect(server.instance.hocuspocus.documents.has(docName)).toBe(false);
-    const carries = vi.spyOn(server.instance.durabilityState, 'beginRenameCarry');
-    cleanups.push(() => carries.mockRestore());
-
-    const moved = join(server.contentDir, `${docName}-moved.md`);
-    renameSync(file, moved);
-    double.subscriptionFor(server.contentDir).deliver([
-      { type: 'delete', path: file },
-      { type: 'create', path: moved },
-    ]);
-    await pollUntil(
-      async () => (await pages()).includes(`${docName}-moved`),
-      10_000,
-      25,
-      'the move to be followed',
-    );
-    expect(carries).toHaveBeenCalledWith(docName);
-    expect(server.instance.durabilityState.renameCarryOf(docName)).toBeUndefined();
+    expect(held.status).toBe(200);
+    expect(held.body).toMatchObject({ outcome: 'projection_held', saved: false });
   }, 60_000);
 });

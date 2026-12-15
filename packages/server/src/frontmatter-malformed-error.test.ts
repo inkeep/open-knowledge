@@ -1,10 +1,10 @@
 import type { ServerResponse } from 'node:http';
 import { describe, expect, test, vi } from 'vitest';
+import './logger.ts';
+import { agentWriteProblem } from './brain-responses.ts';
 import {
   classifyParseError,
   FrontmatterMalformedError,
-  frontmatterRefusalDetail,
-  logFrontmatterRefusal,
   respondFrontmatterMalformed,
 } from './frontmatter-malformed-error.ts';
 
@@ -143,8 +143,8 @@ describe('respondFrontmatterMalformed — throw-site class and hint win over pro
   });
 });
 
-describe('logFrontmatterRefusal / frontmatterRefusalDetail — the batch surface agrees', () => {
-  test('a promotion refusal keeps its class and hint on the batch path', () => {
+describe('agentWriteProblem — the brain write surface agrees', () => {
+  test('a promotion refusal keeps its class and hint on the brain write path', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const err = new FrontmatterMalformedError({
@@ -154,29 +154,33 @@ describe('logFrontmatterRefusal / frontmatterRefusalDetail — the batch surface
         hint: 'Start the payload with a blank line.',
       });
 
-      logFrontmatterRefusal(err, 'agent-write-batch');
+      const problem = agentWriteProblem(err, 'agent-write-md');
       const event = JSON.parse(warn.mock.calls.at(-1)?.[0] as string);
       expect(event.event).toBe('frontmatter-malformed-write-refused');
-      expect(event.handler).toBe('agent-write-batch');
+      expect(event.handler).toBe('agent-write-md');
       expect(event.class).toBe('byte-0-promotion');
 
-      expect(frontmatterRefusalDetail(err)).toContain('Start the payload with a blank line.');
-      expect(frontmatterRefusalDetail(err)).not.toContain('Quote string values');
+      expect(problem).toMatchObject({
+        status: 400,
+        type: 'urn:openknowledge:error:frontmatter-malformed',
+      });
+      expect(problem?.options?.detail).toContain('Start the payload with a blank line.');
+      expect(problem?.options?.detail).not.toContain('Quote string values');
     } finally {
       warn.mockRestore();
     }
   });
 
-  test('a YAML failure still classifies from the parser message on the batch path', () => {
+  test('a YAML failure still classifies from the parser message on the brain write path', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const err = new FrontmatterMalformedError({
         file: 'doc.md',
         parseError: 'top-level value is not a mapping',
       });
-      logFrontmatterRefusal(err, 'agent-write-batch');
+      const problem = agentWriteProblem(err, 'agent-write-md');
       expect(JSON.parse(warn.mock.calls.at(-1)?.[0] as string).class).toBe('non-mapping-top-level');
-      expect(frontmatterRefusalDetail(err)).toContain('Quote string values');
+      expect(problem?.options?.detail).toContain('Quote string values');
     } finally {
       warn.mockRestore();
     }

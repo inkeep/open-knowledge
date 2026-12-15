@@ -1,18 +1,9 @@
-import {
-  isManagedArtifactDocName,
-  parseTemplateContentDocName,
-} from '@inkeep/open-knowledge-core/constants/cc1';
-import { isEditableTextDocFile } from '@inkeep/open-knowledge-core/constants/code-languages';
-import {
-  isExcalidrawDocFile,
-  isMarkdownDocFile,
-  isMermaidDocFile,
-} from '@inkeep/open-knowledge-core/constants/upload';
-import { randomUUID } from '@inkeep/open-knowledge-core/utils/random-uuid';
+import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { randomUUID } from '@inkeep/openknowledge-core/utils/random-uuid';
 import { t } from '@lingui/core/macro';
+import { Trans } from '@lingui/react/macro';
 import { RefreshCw } from 'lucide-react';
 import {
-  lazy,
   type ReactNode,
   type RefObject,
   Suspense,
@@ -22,73 +13,111 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { EntityName } from '@/components/entity-name';
 import { Spinner } from '@/components/ui/spinner';
 import { type PoolEntrySnapshot, useDocumentContext } from '@/editor/DocumentContext';
 import { DOCUMENT_SCROLL_HOST_CLASS } from '@/editor/document-scrollports';
-import { peekRenameSnapshot, setActivityMountList } from '@/editor/editor-cache';
+import { evictTiptapView, peekRenameSnapshot, setActivityMountList } from '@/editor/editor-cache';
 import { isSystemDoc } from '@/editor/is-system-doc';
 import { clearMountId, getMountId, setMountId } from '@/editor/mount-id-registry';
+import { PendingBrainPresence } from '@/editor/PendingBrainPresence';
 import type { ServerRestartRecoveryState } from '@/editor/provider-pool';
+import { publishRenameFocusIdentity } from '@/editor/rename-focus-intent';
 import {
   BODY_ANCHOR_ATTR,
+  consumeAnchorPreservingTopScroll,
+  forgetDocScrollState,
   getDocScrollState,
   rememberDocScrollState,
   scrollFraction,
   scrollSuppressionHolder,
+  setScrollTopPreservingAnchor,
 } from '@/editor/scroll-restore-coordination';
+import { loadSourceEditorModule } from '@/editor/source-editor-module';
+import { rememberPendingSourceNavigation } from '@/editor/source-editor-navigation';
 import { TiptapEditor } from '@/editor/TiptapEditor';
 import type { EditorModeValue } from '@/editor/use-editor-mode';
 import { useDocConflict } from '@/hooks/use-conflicts';
 import { ParkingActivity } from '@/lib/activity-park';
-import { parseProjectSkillContentDocName } from '@/lib/managed-artifact-doc-name';
-import { isNoteWindow } from '@/lib/note-window-mode';
+import { brainCapabilities } from '@/lib/brain-capabilities';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
+import { claimScroll, holdScrollClaim } from '@/lib/local-diagnostics/scroll-claims';
+import { parseBrainSkillContentDocName } from '@/lib/managed-artifact-doc-name';
 import { mark, ProfilerBoundary } from '@/lib/perf';
 import { readNumericOverride } from '@/lib/perf/env-override';
+import { useStudioDocNames } from '@/lib/studio-doc-views';
+import { useDeckSource } from '@/lib/use-deck-source';
 import { cn } from '@/lib/utils';
 import { DocumentBoundary } from './DocumentBoundary';
 import { DocumentErrorBoundary } from './DocumentErrorBoundary';
+import {
+  type DocumentEditorKind,
+  documentEditorKind,
+  editorKindKnown,
+} from './document-editor-kind';
 import { EditorSkeleton } from './EditorSkeleton';
+import {
+  focusDestinationEditor,
+  onDestinationFocusAbandoned,
+  useEditorFocusAfterServerRestart,
+} from './editor-destination-focus';
+import { ListingFailedState } from './ListingFailedState';
+import { type Announce, LiveAnnouncement, useAnnouncement } from './LiveAnnouncement';
 import { PageHeader } from './PageHeader';
+import { type ListingRefreshOutcome, usePageList } from './PageListContext';
 import { PropertyPanel } from './PropertyPanel';
 import {
+  blockAnchorTarget,
   clampTargetToContent,
   computeRestoreTarget,
   hasLandedAt,
   hasRestoreRunway,
   isExternalScroll,
   measureAnchor,
+  measureBlockAnchor,
   measureContentExtent,
   RESTORE_BACKSTOP_MS,
   shouldRecordScrollPosition,
 } from './scroll-restore';
-import { Button } from './ui/button';
+import { SLIDE_DECK_GRID_CLASS, SLIDE_DECK_SOURCE_CLASS } from './slide-deck-layout';
+import { Button } from './ui/base-button';
+import {
+  useDocumentEditorKind,
+  useListedDocExt,
+  useListingPlaced,
+} from './use-document-editor-kind';
+import { WarmContentFallback } from './WarmContentFallback';
 
-const LazyDiffViewBoundary = lazy(async () => {
+const LazyDiffViewBoundary = lazyWithPreload(async () => {
   const mod = await import('./DiffViewBoundary');
   return { default: mod.DiffViewBoundary };
 });
 
-const ManagedArtifactProperties = lazy(async () => ({
+const SlidePreview = lazyWithPreload(async () => ({
+  default: (await import('./SlidePreview')).SlidePreview,
+}));
+
+const ManagedArtifactProperties = lazyWithPreload(async () => ({
   default: (await import('./ManagedArtifactProperties')).ManagedArtifactProperties,
 }));
 
-const MermaidDocEditor = lazy(async () => ({
+const MermaidDocEditor = lazyWithPreload(async () => ({
   default: (await import('./MermaidDocEditor')).MermaidDocEditor,
 }));
-const ExcalidrawDocEditor = lazy(async () => ({
+const ExcalidrawDocEditor = lazyWithPreload(async () => ({
   default: (await import('./ExcalidrawDocEditor')).ExcalidrawDocEditor,
 }));
-const TextDocEditor = lazy(async () => ({
+const TextDocEditor = lazyWithPreload(async () => ({
   default: (await import('./TextDocEditor')).TextDocEditor,
 }));
 
 /**
  * Above this, the non-active editor is defer-mounted on cold load instead of pre-mounting both per
- * precedent #18(b)'s small-to-medium-doc default.
+ * precedent #activity-suspense-use-promise(warm-activity-cold-suspense)'s small-to-medium-doc default.
  */
 export const LARGE_DOC_CHAR_THRESHOLD = readNumericOverride('LARGE_DOC_CHAR_THRESHOLD', 500_000);
 
-/** Below the threshold: always both (pre-mount-both, precedent #18(b) default). */
+/** Below the threshold: always both (pre-mount-both, precedent #activity-suspense-use-promise(warm-activity-cold-suspense) default). */
 interface EditorMountGateArgs {
   ytextLength: number;
   isSourceMode: boolean;
@@ -137,24 +166,36 @@ export function computeEffectiveSourceMode(
   return isActive ? isSourceMode : lastActiveIsSourceMode;
 }
 
+export function computeIsNewDoc(args: {
+  docName: string;
+  pages: ReadonlySet<string>;
+  loading: boolean;
+}): boolean {
+  const { docName, pages, loading } = args;
+  return (
+    !loading &&
+    !pages.has(docName) &&
+    !isManagedArtifactDocName(docName) &&
+    documentEditorKind(docName) === 'markdown'
+  );
+}
+
 /**
  * `ACTIVITY_MOUNT_LIMIT` and `MAX_POOL` in `provider-pool.ts` are coupled by design; changing
- * either requires auditing the other (precedent #18(c) / precedent #24).
+ * either requires auditing the other (precedent #activity-suspense-use-promise(bounded-activity-mounts) / precedent #per-session-actor-identity).
  */
 export const ACTIVITY_MOUNT_LIMIT = readNumericOverride('ACTIVITY_MOUNT_LIMIT', 3);
 
-export function loadSourceEditorModule() {
-  return import('@/editor/SourceEditor');
-}
-
-const LazySourceEditor = lazy(async () => {
+const LazySourceEditor = lazyWithPreload(async () => {
   const mod = await loadSourceEditorModule();
   return { default: mod.SourceEditor };
 });
 
 interface EditorActivityPoolProps {
   activeDocName: string;
+  focusedDocName?: string;
   visibleDocNames?: ReadonlySet<string>;
+  presentedDocNames?: ReadonlySet<string>;
   activityHosts?: ReadonlyMap<string, HTMLElement>;
   parkingHost?: HTMLElement | null;
   renderToolbar?: (docName: string, provider: PoolEntrySnapshot['provider']) => ReactNode;
@@ -162,7 +203,7 @@ interface EditorActivityPoolProps {
   editorPlaceholder?: string;
   previousDocName?: string;
   onNavigateBack?: (previousDocName: string) => void;
-  onRecycle: (docName: string) => void;
+  onRecycle: (docName: string) => void | Promise<void>;
 }
 
 export function computeActivityMountList<T extends { docName: string; lastAccessedAt: number }>(
@@ -206,12 +247,12 @@ type ServerRestartRecoveryView =
   | {
       kind: 'recovering';
       title: string;
-      summary: string;
+      summary: ReactNode;
     }
   | {
       kind: 'failed';
       title: string;
-      summary: string;
+      summary: ReactNode;
       actionLabel: string;
     };
 
@@ -220,15 +261,20 @@ export function getServerRestartRecoveryView(
   state: ServerRestartRecoveryState,
 ): ServerRestartRecoveryView | null {
   if (state.kind === 'idle') return null;
+  const name = <EntityName>{docName}</EntityName>;
 
   if (state.kind === 'failed' && state.failedDocNames.includes(docName)) {
     return {
       kind: 'failed',
       title: t`Couldn't reconnect after server restart`,
       summary:
-        state.reason === 'clear-data-timeout'
-          ? t`Local collaboration data for "${docName}" could not be cleared in time. Reload to retry.`
-          : t`Local collaboration data for "${docName}" could not be cleared. Reload to retry.`,
+        state.reason === 'clear-data-timeout' ? (
+          <Trans>
+            Local collaboration data for {name} could not be cleared in time. Reload to retry.
+          </Trans>
+        ) : (
+          <Trans>Local collaboration data for {name} could not be cleared. Reload to retry.</Trans>
+        ),
       actionLabel: t`Reload`,
     };
   }
@@ -238,9 +284,11 @@ export function getServerRestartRecoveryView(
       kind: 'recovering',
       title: t`Reconnecting after server restart`,
       summary:
-        state.phase === 'clearing-local-cache'
-          ? t`Clearing local collaboration data for "${docName}" before reconnecting.`
-          : t`Reopening "${docName}" with a fresh local collaboration cache.`,
+        state.phase === 'clearing-local-cache' ? (
+          <Trans>Clearing local collaboration data for {name} before reconnecting.</Trans>
+        ) : (
+          <Trans>Reopening {name} with a fresh local collaboration cache.</Trans>
+        ),
     };
   }
 
@@ -257,7 +305,9 @@ export function EditorActivityPool(props: EditorActivityPoolProps) {
 
 function EditorActivityPoolInner({
   activeDocName,
+  focusedDocName,
   visibleDocNames,
+  presentedDocNames,
   activityHosts,
   parkingHost,
   renderToolbar,
@@ -267,8 +317,28 @@ function EditorActivityPoolInner({
   onNavigateBack,
   onRecycle,
 }: EditorActivityPoolProps) {
-  const { poolEntries, serverRestartRecovery } = useDocumentContext();
+  const { poolEntries, providerPool, serverRestartRecovery, focusedPaneId, fileTreeOpenFocus } =
+    useDocumentContext();
+  const { pages, loading, error: listingError, refetch: retryListing } = usePageList();
+  const [paneAnnouncement, announce] = useAnnouncement();
+  const focusedHost = focusedDocName ? activityHosts?.get(focusedDocName) : undefined;
+  useEditorFocusAfterServerRestart(providerPool, focusedDocName, focusedHost);
   const effectiveVisibleDocNames = visibleDocNames ?? new Set([activeDocName]);
+  const effectivePresentedDocNames = presentedDocNames ?? effectiveVisibleDocNames;
+  const focusedEditorKind = useDocumentEditorKind(focusedDocName ?? null);
+  const focusedMode =
+    focusedEditorKind === null
+      ? null
+      : focusedEditorKind === 'text'
+        ? 'text'
+        : isSourceMode
+          ? 'source'
+          : 'wysiwyg';
+  useLayoutEffect(() => {
+    publishRenameFocusIdentity(
+      focusedDocName && focusedMode ? { docName: focusedDocName, mode: focusedMode } : null,
+    );
+  }, [focusedDocName, focusedMode]);
   const mountList = computeActivityMountList(
     poolEntries,
     effectiveVisibleDocNames,
@@ -304,13 +374,14 @@ function EditorActivityPoolInner({
     priorMountKeyRef.current = mountKey;
     /**
      * Drives provider connect/disconnect for cached-but-not-Activity-mounted editors, bounding
-     * remote-peer CRDT load to the top ACTIVITY_MOUNT_LIMIT (precedent #27(b)).
+     * remote-peer CRDT load to the top ACTIVITY_MOUNT_LIMIT (precedent #editor-cache-and-chunked-render(size-aware-cache-gate)).
      */
     setActivityMountList(mounted);
   }, [mountKey, activeDocName]);
 
   return (
     <>
+      <LiveAnnouncement announcement={paneAnnouncement} slot="editor-pane-announcement" />
       {mountList.map((entry) => (
         <ActivityEntryHost
           key={entry.docName}
@@ -320,6 +391,14 @@ function EditorActivityPoolInner({
           <ActivityEntry
             entry={entry}
             isVisible={effectiveVisibleDocNames.has(entry.docName)}
+            isPresented={effectivePresentedDocNames.has(entry.docName)}
+            ownsFocusedInput={focusedDocName === entry.docName}
+            finishFileTreeOpen={
+              fileTreeOpenFocus?.docName === entry.docName &&
+              fileTreeOpenFocus.paneId === focusedPaneId
+                ? fileTreeOpenFocus.finish
+                : undefined
+            }
             toolbar={
               effectiveVisibleDocNames.has(entry.docName)
                 ? renderToolbar?.(entry.docName, entry.provider)
@@ -327,10 +406,14 @@ function EditorActivityPoolInner({
             }
             isSourceMode={isSourceMode}
             editorPlaceholder={editorPlaceholder}
+            isNewDoc={computeIsNewDoc({ docName: entry.docName, pages, loading })}
             previousDocName={previousDocName}
             onNavigateBack={onNavigateBack}
             onRecycle={onRecycle}
             serverRestartRecovery={serverRestartRecovery}
+            listingError={listingError}
+            onRetryListing={retryListing}
+            announce={announce}
           />
         </ActivityEntryHost>
       ))}
@@ -341,13 +424,20 @@ function EditorActivityPoolInner({
 interface ActivityEntryProps {
   entry: PoolEntrySnapshot;
   isVisible: boolean;
+  isPresented: boolean;
+  ownsFocusedInput: boolean;
+  finishFileTreeOpen?: () => boolean;
   toolbar?: ReactNode;
   isSourceMode: boolean;
   editorPlaceholder?: string;
+  isNewDoc: boolean;
   previousDocName?: string;
   onNavigateBack?: (previousDocName: string) => void;
-  onRecycle: (docName: string) => void;
+  onRecycle: (docName: string) => void | Promise<void>;
   serverRestartRecovery: ServerRestartRecoveryState;
+  listingError: string | null;
+  onRetryListing: () => Promise<ListingRefreshOutcome>;
+  announce: Announce;
 }
 
 function geometry(el: HTMLElement, contentBottom: number | null) {
@@ -394,6 +484,7 @@ function ActivityEntryHost({
       '[data-testid="editor-scroll-container"]',
     );
     if (scrollContainer && lastScrollTop.current !== null) {
+      claimScroll(scrollContainer);
       scrollContainer.scrollTop = lastScrollTop.current;
     }
     return () => host.remove();
@@ -408,7 +499,6 @@ export function ScrollPreservingContainer({
   mode,
   initialScrollTop,
   bodyAnchorRef,
-  hasToolbar = true,
   children,
 }: {
   isActive: boolean;
@@ -416,7 +506,6 @@ export function ScrollPreservingContainer({
   mode: EditorModeValue;
   initialScrollTop?: number;
   bodyAnchorRef?: RefObject<HTMLElement | null>;
-  hasToolbar?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -425,7 +514,7 @@ export function ScrollPreservingContainer({
 
   const isActiveRef = useRef(isActive);
   const isRestoringRef = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     isActiveRef.current = isActive;
   }, [isActive]);
 
@@ -437,24 +526,57 @@ export function ScrollPreservingContainer({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const onScroll = () => {
+    const recordScrollPosition = (event?: Event) => {
+      const { scrollTop } = el;
+      const trustedScroll = event?.isTrusted === true;
+      const preserveAnchor =
+        (trustedScroll || scrollTop > 0) && consumeAnchorPreservingTopScroll(el);
       if (!isActiveRef.current || isRestoringRef.current) return;
-      if (el.scrollTop > 0) {
-        const anchor = measureAnchor(el, bodyAnchorRef?.current);
-        if (!shouldRecordScrollPosition(anchor)) return;
-        savedScrollTop.current = el.scrollTop;
-        savedAnchorPos.current = anchor.kind === 'measured' ? anchor.contentPos : null;
-        if (anchor.kind === 'measured') {
-          rememberDocScrollState(docName, {
-            offset: el.scrollTop - anchor.contentPos,
-            mode: modeRef.current,
-            fraction: scrollFraction(el.scrollTop, el.scrollHeight, el.clientHeight),
-          });
-        }
+      if (scrollTop < 0) return;
+      const atTop = scrollTop === 0;
+      if (
+        atTop &&
+        (!trustedScroll ||
+          preserveAnchor ||
+          el.clientHeight === 0 ||
+          el.scrollHeight <= el.clientHeight ||
+          scrollSuppressionHolder(docName) === 'landing')
+      ) {
+        return;
+      }
+      const anchor = measureAnchor(el, bodyAnchorRef?.current);
+      if (!shouldRecordScrollPosition(anchor)) return;
+      savedScrollTop.current = scrollTop;
+      if (atTop) {
+        savedAnchorPos.current = null;
+        forgetDocScrollState(docName);
+        return;
+      }
+      savedAnchorPos.current = anchor.kind === 'measured' ? anchor.contentPos : null;
+      if (anchor.kind === 'measured') {
+        rememberDocScrollState(docName, {
+          offset: scrollTop - anchor.contentPos,
+          mode: modeRef.current,
+          fraction: scrollFraction(scrollTop, el.scrollHeight, el.clientHeight),
+          block: modeRef.current === 'wysiwyg' ? measureBlockAnchor(el) : undefined,
+        });
       }
     };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
+    let layoutFrame = 0;
+    const onBlockLayoutChange = () => {
+      if (layoutFrame !== 0) return;
+      layoutFrame = requestAnimationFrame(() => {
+        layoutFrame = 0;
+        recordScrollPosition();
+      });
+    };
+    el.addEventListener('scroll', recordScrollPosition, { passive: true });
+    el.addEventListener('contentvisibilityautostatechange', onBlockLayoutChange, true);
+    return () => {
+      el.removeEventListener('scroll', recordScrollPosition);
+      el.removeEventListener('contentvisibilityautostatechange', onBlockLayoutChange, true);
+      cancelAnimationFrame(layoutFrame);
+    };
   }, [bodyAnchorRef, docName]);
 
   useLayoutEffect(() => {
@@ -468,7 +590,10 @@ export function ScrollPreservingContainer({
       const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
       const target = Math.round(saved.fraction * maxScroll);
       const applicable = maxScroll > 0;
-      if (applicable) el.scrollTop = target;
+      if (applicable) {
+        claimScroll(el);
+        setScrollTopPreservingAnchor(el, target);
+      }
       mark('ok/scroll-restore/cross-mode', {
         docName,
         savedMode: saved.mode,
@@ -490,11 +615,9 @@ export function ScrollPreservingContainer({
     if (rawTarget === 0 && bodyOffset === null) return;
     const measureFrame = (): { target: number | null; contentBottom: number | null } => {
       const contentBottom = measureContentExtent(el);
-      const target = computeRestoreTarget(
-        rawTarget,
-        bodyOffset,
-        measureAnchor(el, bodyAnchorRef?.current),
-      );
+      const target =
+        blockAnchorTarget(el, saved?.block) ??
+        computeRestoreTarget(rawTarget, bodyOffset, measureAnchor(el, bodyAnchorRef?.current));
       return {
         target:
           target === null ? null : clampTargetToContent(target, contentBottom, el.clientHeight),
@@ -502,6 +625,7 @@ export function ScrollPreservingContainer({
       };
     };
     isRestoringRef.current = true;
+    const releaseScrollClaim = holdScrollClaim(el);
     const priorOverflowAnchor = el.style.overflowAnchor;
     el.style.overflowAnchor = 'none';
 
@@ -511,7 +635,7 @@ export function ScrollPreservingContainer({
 
     let frame = measureFrame();
     if (frame.target !== null) {
-      el.scrollTop = frame.target;
+      setScrollTopPreservingAnchor(el, frame.target);
       if (
         hasLandedAt(el.scrollTop, frame.target) &&
         hasRestoreRunway(frame.target, frame.contentBottom, el.scrollHeight)
@@ -533,6 +657,7 @@ export function ScrollPreservingContainer({
       if (done) return;
       done = true;
       isRestoringRef.current = false;
+      releaseScrollClaim();
       el.style.overflowAnchor = priorOverflowAnchor;
       cancelAnimationFrame(raf);
       clearTimeout(safetyTimer);
@@ -595,7 +720,7 @@ export function ScrollPreservingContainer({
         !hasLandedAt(el.scrollTop, frame.target) &&
         hasRestoreRunway(frame.target, frame.contentBottom, el.scrollHeight)
       ) {
-        el.scrollTop = frame.target;
+        setScrollTopPreservingAnchor(el, frame.target);
         if (hasLandedAt(el.scrollTop, frame.target) && !phase2Marked) {
           mark('ok/scroll-restore/phase2-success', {
             docName,
@@ -638,10 +763,7 @@ export function ScrollPreservingContainer({
     <div
       ref={ref}
       data-testid="editor-scroll-container"
-      className={cn(
-        `${DOCUMENT_SCROLL_HOST_CLASS} subtle-scrollbar h-full overflow-y-auto`,
-        isNoteWindow() || !hasToolbar ? 'pt-0 scroll-pt-0' : 'pt-14 scroll-pt-14',
-      )}
+      className={`${DOCUMENT_SCROLL_HOST_CLASS} subtle-scrollbar h-full overflow-y-auto scroll-pt-0`}
       style={{ overflowAnchor: 'auto' }}
     >
       {children}
@@ -653,11 +775,15 @@ function SourceEditorSlot({
   entry,
   isActive,
   isSourceMode,
+  isSlideDeck,
   editorPlaceholder,
+  canClaimRenameFocus,
 }: {
   entry: PoolEntrySnapshot;
   isActive: boolean;
   isSourceMode: boolean;
+  isSlideDeck: boolean;
+  canClaimRenameFocus: boolean;
   editorPlaceholder?: string;
 }) {
   const sourceModeRequested = isActive && isSourceMode;
@@ -681,6 +807,8 @@ function SourceEditorSlot({
         provider={entry.provider}
         placeholder={editorPlaceholder}
         isSourceModeActive={sourceModeRequested}
+        isSlideDeck={isSlideDeck}
+        canClaimRenameFocus={canClaimRenameFocus}
       />
     </Suspense>
   );
@@ -716,36 +844,115 @@ function ServerRestartRecoveryPanel({ view }: { view: ServerRestartRecoveryView 
   );
 }
 
-function WarmContentFallback({ html }: { html: string }) {
-  return (
-    <div className="tiptap-editor h-full pointer-events-none" aria-hidden="true">
-      <div
-        className="tiptap ProseMirror tiptap-editor-portal-content"
-        // oxlint-disable-next-line react/no-danger -- editor.getHTML() routes through DOMSerializer.serializeFragment — attribute values via setAttribute(), text via createTextNode(); both escape correctly
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
-    </div>
-  );
+function PendingEditorFocus({
+  pending,
+  release,
+}: {
+  pending: boolean;
+  release: (pending: boolean) => void;
+}) {
+  const marker = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const host = marker.current?.parentElement;
+    if (!pending || !host) return;
+    const stopWaiting = onDestinationFocusAbandoned(() => release(false));
+    const handOff = () => {
+      if (focusDestinationEditor(host)) release(false);
+    };
+    const observer = new MutationObserver(handOff);
+    observer.observe(host, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['inert', 'style', 'class', 'contenteditable'],
+    });
+    handOff();
+    return () => {
+      observer.disconnect();
+      stopWaiting();
+    };
+  }, [pending, release]);
+  return <span ref={marker} hidden />;
+}
+
+function EditorFocusWitness({ hadFocus }: { hadFocus: RefObject<boolean> }) {
+  const marker = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const host = marker.current?.parentElement;
+    return () => {
+      hadFocus.current = host?.contains(document.activeElement) ?? false;
+    };
+  }, [hadFocus]);
+  return <span ref={marker} hidden />;
+}
+
+function OpeningFileSettled({ finish }: { finish: () => void }) {
+  useLayoutEffect(() => {
+    finish();
+  }, [finish]);
+  return null;
 }
 
 function ActivityEntry({
   entry,
   isVisible,
+  isPresented,
+  ownsFocusedInput,
+  finishFileTreeOpen,
   toolbar,
   isSourceMode,
   editorPlaceholder,
+  isNewDoc,
   previousDocName,
   onNavigateBack,
   onRecycle,
   serverRestartRecovery,
+  listingError,
+  onRetryListing,
+  announce,
 }: ActivityEntryProps) {
   const recoveryView = getServerRestartRecoveryView(entry.docName, serverRestartRecovery);
 
   const conflict = useDocConflict(entry.docName);
-  const isMermaid = isMermaidDocFile(entry.docName);
-  const isExcalidraw = isExcalidrawDocFile(entry.docName);
-  const isTextDoc = !isMermaid && !isExcalidraw && isEditableTextDocFile(entry.docName);
-  const isDualEditor = conflict === null && isMarkdownDocFile(entry.docName);
+  const listedExt = useListedDocExt(entry.docName);
+  const kindKnown = editorKindKnown(entry.docName, listedExt, useListingPlaced());
+  const listedKind = documentEditorKind(entry.docName, listedExt);
+  const [settledKind, setSettledKind] = useState<DocumentEditorKind | null>(null);
+  if (kindKnown && settledKind !== listedKind) setSettledKind(listedKind);
+  const editorKind = kindKnown ? listedKind : settledKind;
+  const awaitsListing = editorKind === null;
+  const isMermaid = editorKind === 'mermaid';
+  const isExcalidraw = editorKind === 'excalidraw';
+  const isTextDoc = editorKind === 'text';
+  const { forcesSource: sourceForced, isLiveDeck: liveDeck } = useDeckSource(
+    entry.provider,
+    entry.docName,
+  );
+  const isDualEditor = conflict === null && editorKind === 'markdown' && !sourceForced;
+  const deckPreview = liveDeck && brainCapabilities().slideDecks === 'preview';
+  const editorHadFocus = useRef(false);
+  const [pendingEditorFocus, setPendingEditorFocus] = useState(false);
+  const wasSourceForced = useRef(sourceForced);
+  useLayoutEffect(() => {
+    const editorHeldFocus = editorHadFocus.current;
+    const becameDeck = sourceForced && !wasSourceForced.current;
+    const leftDeck = !sourceForced && wasSourceForced.current;
+    editorHadFocus.current = false;
+    wasSourceForced.current = sourceForced;
+    if (!isVisible) return;
+    if (leftDeck && editorHeldFocus) {
+      setPendingEditorFocus(true);
+      return;
+    }
+    if (!becameDeck || !editorHeldFocus) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    rememberPendingSourceNavigation(entry.docName, { kind: 'focus' });
+  });
+  useEffect(() => {
+    if (sourceForced) evictTiptapView(entry.docName);
+  }, [sourceForced, entry.docName]);
+  const isBrainSkill =
+    useStudioDocNames().has(entry.docName) && parseBrainSkillContentDocName(entry.docName) !== null;
   const [portalTarget] = useState<HTMLDivElement>(() => {
     const target = document.createElement('div');
     target.setAttribute('data-ok-editor-portal', entry.docName);
@@ -755,7 +962,7 @@ function ActivityEntry({
 
   const bodyAnchorRef = useRef<HTMLDivElement>(null);
 
-  /** Small and medium docs keep pre-mount-both, the precedent #18(b) default. */
+  /** Small and medium docs keep pre-mount-both, the precedent #activity-suspense-use-promise(warm-activity-cold-suspense) default. */
   const ytextLength = entry.provider.document.getText('source').length;
 
   const [lastVisibleIsSourceMode, setLastVisibleIsSourceMode] = useState(isSourceMode);
@@ -764,10 +971,11 @@ function ActivityEntry({
       setLastVisibleIsSourceMode(isSourceMode);
     }
   }, [isVisible, isSourceMode, lastVisibleIsSourceMode]);
-  const effectiveIsSourceMode = computeEffectiveSourceMode(
-    isVisible,
-    isSourceMode,
-    lastVisibleIsSourceMode,
+  const effectiveIsSourceMode =
+    sourceForced || computeEffectiveSourceMode(isVisible, isSourceMode, lastVisibleIsSourceMode);
+  const markdownColumnClass = cn(
+    'flex h-full min-w-0 flex-col',
+    effectiveIsSourceMode && 'min-h-min',
   );
 
   const [visitedSource, setVisitedSource] = useState(effectiveIsSourceMode);
@@ -784,6 +992,14 @@ function ActivityEntry({
     visitedSource,
     visitedVisual,
   });
+  const rendersVisualEditor = isDualEditor && gate.renderVisual;
+  const isFocusedEditor = isVisible && ownsFocusedInput;
+  const finishOpeningFocus = isFocusedEditor ? finishFileTreeOpen : undefined;
+  const pendingPresence =
+    isFocusedEditor &&
+    (rendersVisualEditor || (conflict === null && awaitsListing && listingError === null)) ? (
+      <PendingBrainPresence />
+    ) : null;
 
   const priorGateKeyRef = useRef<string>('');
   const gateKey = `${gate.isLarge}-${gate.renderSource}-${gate.renderVisual}`;
@@ -846,113 +1062,185 @@ function ActivityEntry({
   return (
     <ParkingActivity visible={isVisible} name={`editor:${entry.docName}`}>
       <ScrollPreservingContainer
-        isActive={isVisible}
+        isActive={isVisible && isPresented}
         docName={entry.docName}
         mode={effectiveIsSourceMode ? 'source' : 'wysiwyg'}
         initialScrollTop={warmSnapshot?.scrollTop}
         bodyAnchorRef={bodyAnchorRef}
-        hasToolbar={conflict === null}
       >
         {recoveryView ? (
           <ServerRestartRecoveryPanel view={recoveryView} />
         ) : (
           <>
+            {!awaitsListing && (
+              <PendingEditorFocus pending={pendingEditorFocus} release={setPendingEditorFocus} />
+            )}
             <DocumentErrorBoundary
+              key={conflict !== null ? 'conflict' : 'document'}
               activeDocName={entry.docName}
+              collaborationError={entry.collaborationError}
               previousDocName={previousDocName}
               onNavigateBack={onNavigateBack}
               onRecycle={onRecycle}
+              canClaimFocus={isFocusedEditor}
+              finishOpeningFocus={finishOpeningFocus}
+              announce={announce}
+              onFallbackLeave={setPendingEditorFocus}
             >
               <Suspense
                 fallback={
-                  warmHtml && isDualEditor ? (
-                    <WarmContentFallback html={warmHtml} />
-                  ) : (
-                    <EditorSkeleton />
-                  )
+                  <>
+                    {pendingPresence}
+                    {warmHtml && isDualEditor ? (
+                      <WarmContentFallback html={warmHtml} isActive={isFocusedEditor} />
+                    ) : (
+                      <EditorSkeleton />
+                    )}
+                  </>
                 }
               >
-                <DocumentBoundary docName={entry.docName} provider={entry.provider}>
-                  {conflict !== null ? (
-                    <Suspense fallback={<EditorSkeleton />}>
-                      <LazyDiffViewBoundary docName={entry.docName} conflict={conflict} />
-                    </Suspense>
-                  ) : isMermaid ? (
-                    /*
-                     * Swaps the editor CHILDREN inside the same DocumentBoundary (like the conflict
-                     * branch above) so the precedent #18(b) hybrid render tree + Y.Doc identity are
-                     * preserved.
-                     */
-                    <MermaidDocEditor
-                      docName={entry.docName}
-                      provider={entry.provider}
-                      isSourceMode={effectiveIsSourceMode}
-                    />
-                  ) : isExcalidraw ? (
-                    <Suspense fallback={<EditorSkeleton />}>
-                      <ExcalidrawDocEditor provider={entry.provider} />
-                    </Suspense>
-                  ) : isTextDoc ? (
-                    <TextDocEditor docName={entry.docName} provider={entry.provider} />
-                  ) : (
-                    <div className="flex h-full flex-col">
-                      {!effectiveIsSourceMode &&
-                        (isManagedArtifactDocName(entry.docName) ||
-                        parseProjectSkillContentDocName(entry.docName) ||
-                        parseTemplateContentDocName(entry.docName) ? (
-                          <Suspense fallback={null}>
-                            <ManagedArtifactProperties
-                              docName={entry.docName}
-                              provider={entry.provider}
-                            />
-                          </Suspense>
-                        ) : (
-                          <>
-                            <PageHeader provider={entry.provider} />
-                            <PropertyPanel provider={entry.provider} />
-                          </>
-                        ))}
-                      <div
-                        ref={bodyAnchorRef}
-                        aria-hidden
-                        className="h-0"
-                        {...{ [BODY_ANCHOR_ATTR]: '' }}
+                {conflict !== null ? (
+                  <LazyDiffViewBoundary docName={entry.docName} conflict={conflict} />
+                ) : (
+                  <DocumentBoundary
+                    docName={entry.docName}
+                    provider={entry.provider}
+                    collaborationError={entry.collaborationError}
+                  >
+                    {finishOpeningFocus && <OpeningFileSettled finish={finishOpeningFocus} />}
+                    {awaitsListing ? (
+                      listingError === null ? (
+                        <>
+                          {pendingPresence}
+                          <EditorSkeleton />
+                        </>
+                      ) : (
+                        <ListingFailedState
+                          message={listingError}
+                          onRetry={onRetryListing}
+                          canClaimFocus={isFocusedEditor}
+                          onLeave={setPendingEditorFocus}
+                          announce={announce}
+                        />
+                      )
+                    ) : isMermaid ? (
+                      /*
+                       * Swaps the editor CHILDREN inside the same DocumentBoundary so the hybrid
+                       * render tree + Y.Doc identity of precedent #activity-suspense-use-promise(warm-activity-cold-suspense) are preserved.
+                       */
+                      <MermaidDocEditor
+                        docName={entry.docName}
+                        provider={entry.provider}
+                        isSourceMode={effectiveIsSourceMode}
                       />
-                      <div className="relative flex-1">
-                        {gate.renderSource ? (
+                    ) : isExcalidraw ? (
+                      <Suspense fallback={<EditorSkeleton />}>
+                        <ExcalidrawDocEditor
+                          key={entry.poolEventId}
+                          provider={entry.provider}
+                          canClaimFocus={isFocusedEditor}
+                          announce={announce}
+                        />
+                      </Suspense>
+                    ) : isTextDoc ? (
+                      <TextDocEditor
+                        docName={entry.docName}
+                        provider={entry.provider}
+                        canClaimRenameFocus={isFocusedEditor}
+                      />
+                    ) : (
+                      <div
+                        className={deckPreview ? SLIDE_DECK_GRID_CLASS : markdownColumnClass}
+                        data-testid={liveDeck ? 'slide-deck-editor' : undefined}
+                        data-slide-deck-editor={deckPreview ? '' : undefined}
+                      >
+                        <div
+                          className={
+                            deckPreview
+                              ? SLIDE_DECK_SOURCE_CLASS
+                              : cn(markdownColumnClass, !effectiveIsSourceMode && 'min-h-0')
+                          }
+                        >
+                          <EditorFocusWitness
+                            key={sourceForced ? 'deck' : 'page'}
+                            hadFocus={editorHadFocus}
+                          />
+                          {!effectiveIsSourceMode &&
+                            (isManagedArtifactDocName(entry.docName) || isBrainSkill ? (
+                              <Suspense fallback={null}>
+                                <ManagedArtifactProperties
+                                  docName={entry.docName}
+                                  provider={entry.provider}
+                                />
+                              </Suspense>
+                            ) : (
+                              <>
+                                <PageHeader provider={entry.provider} />
+                                <PropertyPanel provider={entry.provider} />
+                              </>
+                            ))}
                           <div
-                            className={effectiveIsSourceMode ? 'h-full' : 'ok-mode-hidden h-full'}
-                          >
-                            <SourceEditorSlot
-                              entry={entry}
-                              isActive={isVisible}
-                              isSourceMode={effectiveIsSourceMode}
-                              editorPlaceholder={editorPlaceholder}
-                            />
+                            ref={bodyAnchorRef}
+                            aria-hidden
+                            className="h-0"
+                            {...{ [BODY_ANCHOR_ATTR]: '' }}
+                          />
+                          <div className="relative flex-1">
+                            {gate.renderSource ? (
+                              <div
+                                className={
+                                  effectiveIsSourceMode ? 'h-full' : 'ok-mode-hidden h-full'
+                                }
+                              >
+                                <SourceEditorSlot
+                                  entry={entry}
+                                  isActive={isVisible}
+                                  isSourceMode={effectiveIsSourceMode}
+                                  isSlideDeck={liveDeck}
+                                  canClaimRenameFocus={isFocusedEditor && effectiveIsSourceMode}
+                                  editorPlaceholder={editorPlaceholder}
+                                />
+                              </div>
+                            ) : null}
+                            {rendersVisualEditor ? (
+                              <div
+                                className={
+                                  effectiveIsSourceMode ? 'ok-mode-hidden h-full' : 'h-full'
+                                }
+                              >
+                                <TiptapEditor
+                                  key={`${entry.docName}-${entry.poolEventId}`}
+                                  provider={entry.provider}
+                                  placeholder={editorPlaceholder}
+                                  isSourceMode={effectiveIsSourceMode}
+                                  canClaimRenameFocus={isFocusedEditor && !effectiveIsSourceMode}
+                                  renameFocusSettled={!isNewDoc}
+                                  portalTarget={portalTarget}
+                                />
+                              </div>
+                            ) : null}
                           </div>
-                        ) : null}
-                        {gate.renderVisual ? (
-                          <div
-                            className={effectiveIsSourceMode ? 'ok-mode-hidden h-full' : 'h-full'}
-                          >
-                            <TiptapEditor
-                              key={`${entry.docName}-${entry.poolEventId}`}
-                              provider={entry.provider}
-                              placeholder={editorPlaceholder}
-                              isSourceMode={effectiveIsSourceMode}
-                              portalTarget={portalTarget}
-                            />
-                          </div>
-                        ) : null}
+                        </div>
+                        {deckPreview && (
+                          <Suspense fallback={null}>
+                            <SlidePreview provider={entry.provider} visible={isVisible} />
+                          </Suspense>
+                        )}
                       </div>
-                    </div>
-                  )}
-                </DocumentBoundary>
+                    )}
+                  </DocumentBoundary>
+                )}
               </Suspense>
             </DocumentErrorBoundary>
           </>
         )}
       </ScrollPreservingContainer>
+      {toolbar && conflict === null && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-2 bg-linear-to-b from-background to-transparent"
+        />
+      )}
       {toolbar}
     </ParkingActivity>
   );

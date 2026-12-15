@@ -1,10 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { builtInComponents } from '@inkeep/open-knowledge-core';
+import { builtInComponents } from '@inkeep/openknowledge-core';
+import { jsxAttributeValue } from '@inkeep/openknowledge-core/registry';
 import { describe, expect, test } from 'vitest';
 import type { JsxComponentDescriptor } from '../registry/types.ts';
-import { attrsWithChangedProp, getElementJsxAttrs, stableHash } from './JsxComponentView.tsx';
+import {
+  attrsWithChangedProp,
+  attrsWithSavedSource,
+  getElementJsxAttrs,
+  stableHash,
+} from './JsxComponentView.tsx';
 import { extractPrimitiveProps } from './jsx-render-contract.ts';
 
 function descriptorWith(
@@ -194,6 +197,39 @@ function authoredElement(componentName: string, authored: Record<string, string>
   return attrs;
 }
 
+function elementWithExpressions(
+  componentName: string,
+  authored: Record<string, string>,
+  expressions: Record<string, string>,
+) {
+  const attrs = getElementJsxAttrs({
+    kind: 'element',
+    componentName,
+    attributes: [
+      ...Object.entries(authored).map(([name, value]) => ({
+        type: 'mdxJsxAttribute',
+        name,
+        value,
+      })),
+      ...Object.entries(expressions).map(([name, value]) => ({
+        type: 'mdxJsxAttribute',
+        name,
+        value: { type: 'mdxJsxAttributeValueExpression', value },
+      })),
+    ],
+    props: {
+      ...authored,
+      ...Object.fromEntries(
+        Object.entries(expressions).map(([name, value]) => [name, jsxAttributeValue({ value })]),
+      ),
+    },
+    sourceRaw: '',
+    sourceDirty: false,
+  });
+  if (!attrs) throw new Error('expected element attrs');
+  return attrs;
+}
+
 function serializedAttributes(componentName: string, attrs: Record<string, unknown>) {
   const out = componentMeta(componentName).serialize(
     { attrs } as never,
@@ -252,6 +288,32 @@ describe('attrsWithChangedProp', () => {
     expect(serializedAttributes('Callout', next)).toEqual([['type', 'note']]);
   });
 
+  test('an edit equal to the text of an expression the prop was written with saves as text', () => {
+    const next = attrsWithChangedProp(
+      elementWithExpressions('Callout', { type: 'note' }, { title: 'caption' }),
+      componentMeta('Callout'),
+      'title',
+      'caption',
+    );
+    expect(serializedAttributes('Callout', next)).toEqual([
+      ['type', 'note'],
+      ['title', 'caption'],
+    ]);
+  });
+
+  test('editing another prop keeps an expression the edit did not touch as written', () => {
+    const next = attrsWithChangedProp(
+      elementWithExpressions('Callout', { type: 'note' }, { title: 'caption' }),
+      componentMeta('Callout'),
+      'type',
+      'warning',
+    );
+    expect(serializedAttributes('Callout', next)).toEqual([
+      ['type', 'warning'],
+      ['title', { type: 'mdxJsxAttributeValueExpression', value: 'caption' }],
+    ]);
+  });
+
   test('changing an image src forgets the URL the image was authored with', () => {
     const authored = authoredElement('CommonMarkImage', { src: 'chart.png', alt: 'Chart' });
     const next = attrsWithChangedProp(
@@ -265,10 +327,6 @@ describe('attrsWithChangedProp', () => {
 });
 
 describe('stableHash', () => {
-  test('rejects over-budget inputs before recursively hashing them', () => {
-    const props = { items: JSON.parse(`${'['.repeat(6000)}0${']'.repeat(6000)}`) };
-    expect(() => stableHash(props)).toThrow('rendering budget');
-  });
   test('key-order independence — primary load-bearing invariant', () => {
     expect(stableHash({ a: 1, b: 2 })).toBe(stableHash({ b: 2, a: 1 }));
     expect(stableHash({ type: 'warn', title: 'x' })).toBe(stableHash({ title: 'x', type: 'warn' }));
@@ -296,65 +354,87 @@ describe('stableHash', () => {
   });
 });
 
-const VIEW_FILE = join(dirname(fileURLToPath(import.meta.url)), 'JsxComponentView.tsx');
-const SET_NODE_MARKUP_GUARD_WINDOW = 40;
-
-function findSetNodeMarkupSitesWithoutElementAttrsHelper(
-  source: string,
-): Array<{ line: number; snippet: string }> {
-  const lines = source.split('\n');
-  const offenders: Array<{ line: number; snippet: string }> = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? '';
-    const trimmed = line.trim();
-    if (trimmed.startsWith('//') || trimmed.startsWith('*')) continue;
-    if (!line.includes('setNodeMarkup(')) continue;
-    const priorWindow = lines.slice(Math.max(0, i - SET_NODE_MARKUP_GUARD_WINDOW), i).join('\n');
-    if (!priorWindow.includes('getElementJsxAttrs(')) {
-      offenders.push({ line: i + 1, snippet: trimmed.slice(0, 100) });
-    }
-  }
-  return offenders;
-}
-
-describe('JsxComponentView setNodeMarkup write-boundary coverage', () => {
-  test('finder flags a setNodeMarkup call without nearby getElementJsxAttrs', () => {
-    const offenders = findSetNodeMarkupSitesWithoutElementAttrsHelper(`
-      function update() {
-        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, null, { ...curNode.attrs }));
-      }
-    `);
-
-    expect(offenders).toEqual([
-      {
-        line: 3,
-        snippet:
-          'editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, null, { ...curNode.attrs }));',
-      },
+describe('attrsWithSavedSource', () => {
+  test('a source save that changes nothing leaves the node as it was, so an expression stays written as one', () => {
+    const math = elementWithExpressions('Math', {}, { formula: 'x' });
+    expect(attrsWithSavedSource(math, 'formula', 'x')).toBeNull();
+    expect(serializedAttributes('Math', math)).toEqual([
+      ['formula', { type: 'mdxJsxAttributeValueExpression', value: 'x' }],
     ]);
   });
 
-  test('finder accepts a setNodeMarkup call guarded by getElementJsxAttrs', () => {
-    const offenders = findSetNodeMarkupSitesWithoutElementAttrsHelper(`
-      function update() {
-        const elementAttrs = getElementJsxAttrs(curNode.attrs);
-        if (!elementAttrs) return;
-        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, null, { ...elementAttrs }));
-      }
-    `);
-
-    expect(offenders).toEqual([]);
+  test('a source save that keeps the blank draft a non-text formula opens with leaves the node as it was', () => {
+    const math = elementWithExpressions('Math', {}, { formula: '0' });
+    expect(attrsWithSavedSource(math, 'formula', '')).toBeNull();
+    expect(serializedAttributes('Math', math)).toEqual([
+      ['formula', { type: 'mdxJsxAttributeValueExpression', value: '0' }],
+    ]);
   });
 
-  test('every setNodeMarkup call site uses getElementJsxAttrs nearby', () => {
-    const source = readFileSync(VIEW_FILE, 'utf8');
-    const offenders = findSetNodeMarkupSitesWithoutElementAttrsHelper(source);
+  test('a source save that changes the value and then changes it back saves the text, not the expression', () => {
+    const changed = attrsWithSavedSource(
+      elementWithExpressions('Math', {}, { formula: 'x' }),
+      'formula',
+      'y',
+    );
+    if (!changed) throw new Error('expected the first save to change the node');
+    const changedBack = attrsWithSavedSource(changed, 'formula', 'x');
+    if (!changedBack) throw new Error('expected the second save to change the node');
+    expect(serializedAttributes('Math', changedBack)).toEqual([['formula', 'x']]);
+  });
+});
 
-    expect(
-      offenders,
-      `setNodeMarkup call site(s) without a nearby getElementJsxAttrs guard: ${JSON.stringify(
-        offenders,
-      )}`,
-    ).toEqual([]);
+describe('JsxComponentView setNodeMarkup attribute builders', () => {
+  const elementAttrs = {
+    componentName: 'Card',
+    kind: 'element' as const,
+    attributes: [
+      { type: 'mdxJsxAttribute', name: 'title', value: 'Hi' },
+      { type: 'mdxJsxAttribute', name: 'tone', value: 'warm' },
+    ],
+    props: { title: 'Hi', tone: 'warm' },
+    sourceRaw: '<Card title="Hi" tone="warm" />',
+    sourceDirty: false,
+    futureAttr: 'kept',
+  };
+  const cardDescriptor: Pick<JsxComponentDescriptor, 'props'> = { props: [] };
+  const expressionAttrs = { componentName: '', kind: 'expression', props: {}, sourceRaw: '{x}' };
+
+  test('a source save sets the edited prop and its attribute, marks the node dirty and keeps every other attr', () => {
+    expect(attrsWithSavedSource(elementAttrs, 'title', 'Bye')).toEqual({
+      ...elementAttrs,
+      attributes: [
+        { type: 'mdxJsxAttribute', name: 'title', value: 'Bye' },
+        { type: 'mdxJsxAttribute', name: 'tone', value: 'warm' },
+      ],
+      props: { title: 'Bye', tone: 'warm' },
+      sourceDirty: true,
+    });
+  });
+
+  test('a prop change sets the prop and its attribute in place and keeps unknown attrs', () => {
+    expect(attrsWithChangedProp(elementAttrs, cardDescriptor, 'tone', 'cool')).toEqual({
+      ...elementAttrs,
+      attributes: [
+        { type: 'mdxJsxAttribute', name: 'title', value: 'Hi' },
+        { type: 'mdxJsxAttribute', name: 'tone', value: 'cool' },
+      ],
+      props: { title: 'Hi', tone: 'cool' },
+      sourceDirty: true,
+    });
+  });
+
+  test('clearing a prop drops it from props and from the mdx attribute list', () => {
+    expect(attrsWithChangedProp(elementAttrs, cardDescriptor, 'tone', undefined)).toEqual({
+      ...elementAttrs,
+      attributes: [{ type: 'mdxJsxAttribute', name: 'title', value: 'Hi' }],
+      props: { title: 'Hi' },
+      sourceDirty: true,
+    });
+  });
+
+  test('an expression-kind node yields no element attrs, so no source save or prop change reaches it', () => {
+    expect(attrsWithSavedSource(expressionAttrs, 'title', 'Bye')).toBeNull();
+    expect(getElementJsxAttrs(expressionAttrs)).toBeNull();
   });
 });

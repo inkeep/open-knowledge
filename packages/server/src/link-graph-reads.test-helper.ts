@@ -1,0 +1,30 @@
+import type { LinkGraphReads } from './link-graph-reads.ts';
+import { keysetRowsOf } from './link-list-keyset.ts';
+
+function named<Item extends { readonly path: string }>(items: readonly Item[]) {
+  return items.map((item) => ({ name: item.path, item }));
+}
+
+type PagedReads = 'backlinksPage' | 'orphansPage' | 'tagsPage' | 'taggedDocumentsPage';
+
+export function pagedFromWholeLists(reads: Omit<LinkGraphReads, PagedReads>): LinkGraphReads {
+  return {
+    ...reads,
+    backlinksPage: async (docName, page) => {
+      const whole = await reads.backlinks(docName);
+      return { ...whole, items: keysetRowsOf(named(whole.items), (row) => row.name, page) };
+    },
+    orphansPage: async (mode, page) => {
+      const whole = await reads.orphans(mode);
+      return { ...whole, items: keysetRowsOf(named(whole.items), (row) => row.name, page) };
+    },
+    tagsPage: async (page) => {
+      const whole = await reads.tags();
+      return { ...whole, items: keysetRowsOf(whole.items, (entry) => entry.name, page) };
+    },
+    taggedDocumentsPage: async (name, page) => {
+      const whole = await reads.taggedDocuments(name);
+      return { ...whole, items: keysetRowsOf(named(whole.items), (row) => row.name, page) };
+    },
+  };
+}

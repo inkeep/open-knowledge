@@ -1,6 +1,6 @@
 /**
  * `normalizeBridge` output must never drive a byte write: its lossy canonical form would rewrite
- * the user's byte-sacred source (precedent #57). This gate fails the build when a result flows,
+ * the user's byte-sacred source (precedent #fidelity-bar-at-intake). This gate fails the build when a result flows,
  * directly or via a one-hop local const, into a byte-write sink argument.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -10,13 +10,11 @@ import { Node, Project, type SourceFile, SyntaxKind } from 'ts-morph';
 import { describe, expect, it } from 'vitest';
 import { isTestOnlySourceFile } from '../../../test-support/test-only-source-file.mjs';
 
+import { SOURCE_SCAN_ROOTS } from './normalize-write-sink-gate.reads';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const packagesDir = join(here, '..', '..');
-const SCAN_ROOTS = [
-  join(packagesDir, 'app', 'src'),
-  join(packagesDir, 'server', 'src'),
-  join(packagesDir, 'core', 'src'),
-];
+const SCAN_ROOTS = SOURCE_SCAN_ROOTS.map((root) => join(packagesDir, '..', root));
 
 const SINK_FUNCTIONS = new Set<string>([
   'tracedWriteFile',
@@ -117,7 +115,7 @@ function collectCandidateFiles(root: string): string[] {
   return out;
 }
 
-function newProject(): Project {
+function newBrain(): Project {
   return new Project({
     skipFileDependencyResolution: true,
     skipLoadingLibFiles: true,
@@ -128,11 +126,11 @@ function newProject(): Project {
 
 describe('normalize-write-sink gate', () => {
   it('no normalizeBridge output flows into a byte-write sink', () => {
-    const project = newProject();
+    const brain = newBrain();
     const files: Array<readonly [string, SourceFile]> = [];
     for (const root of SCAN_ROOTS) {
       for (const abs of collectCandidateFiles(root)) {
-        files.push([abs.slice(packagesDir.length + 1), project.addSourceFileAtPath(abs)] as const);
+        files.push([abs.slice(packagesDir.length + 1), brain.addSourceFileAtPath(abs)] as const);
       }
     }
     expect(files.length).toBeGreaterThan(0);
@@ -148,8 +146,8 @@ describe('normalize-write-sink gate', () => {
   });
 
   it('catches a direct normalizeBridge-to-sink write (planted positive)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-direct.ts',
       `function w(path: string, body: string, ytext: any) {
          tracedWriteFile(path, normalizeBridge(body));
@@ -160,8 +158,8 @@ describe('normalize-write-sink gate', () => {
   });
 
   it('catches a one-hop normalizeBridge-to-sink write (planted positive)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-onehop.ts',
       `function w(path: string, body: string) {
          const canonical = normalizeBridge(body);
@@ -174,8 +172,8 @@ describe('normalize-write-sink gate', () => {
   });
 
   it('passes comparison-only and raw-byte-write sites (positive controls)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'controls.ts',
       `function compare(disk: string, base: string) {
          return normalizeBridge(disk) === normalizeBridge(base);

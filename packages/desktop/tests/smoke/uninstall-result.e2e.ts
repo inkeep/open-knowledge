@@ -13,17 +13,63 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { OkUninstallBridge } from '@inkeep/open-knowledge-core';
-import { type Browser, chromium, _electron as electron, expect, test } from '@playwright/test';
+import type { OkUninstallBridge } from '@inkeep/openknowledge-core';
+import {
+  type Browser,
+  chromium,
+  _electron as electron,
+  expect,
+  type TestInfo,
+  test,
+} from '@playwright/test';
 import { buildDesktopUninstallHandoffScript } from '../../src/main/desktop-uninstall-handoff';
+import { stopBackgroundHosts } from './_helpers/background-host-cleanup';
 import { captureAppProcess, closeAppBounded } from './_helpers/electron-cleanup';
-import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import {
+  desktopLaunchOptions,
+  resolveDesktopTarget,
+  UNPACKAGED_APP_FOLDER,
+} from './_helpers/launch-desktop';
+import { redactedText } from './_helpers/main-log';
 import { SMOKE_ENABLED } from './_helpers/platform-gate';
 
 const TARGET = resolveDesktopTarget();
+
+function productFootprints(home: string): string[] {
+  const appSupport = join(home, 'Library', 'Application Support');
+  return [
+    ...readdirSync(home).filter((name) => name.startsWith('.openknowledge')),
+    ...(existsSync(appSupport)
+      ? readdirSync(appSupport)
+          .filter((name) => name.startsWith('OpenKnowledge'))
+          .map((name) => join('Library', 'Application Support', name))
+      : []),
+  ];
+}
 const DARWIN = process.platform === 'darwin';
 const owned: string[] = [];
 const cleanupFailures: string[] = [];
+const HANDOFF_LOG_LINES = 200;
+
+async function attachHandoffLog(testInfo: TestInfo, logPath: string): Promise<void> {
+  try {
+    const lines = existsSync(logPath)
+      ? readFileSync(logPath, 'utf8')
+          .split('\n')
+          .map((line) => redactedText(line, 400))
+          .filter((line) => line !== '')
+          .slice(-HANDOFF_LOG_LINES)
+      : ['the hand-off wrote no log'];
+    await testInfo.attach('uninstall-handoff-log', {
+      body: lines.join('\n'),
+      contentType: 'text/plain',
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(`[uninstall-result] could not attach the hand-off log: ${reason}`);
+  }
+}
+
 test.afterEach(() => {
   expect(cleanupFailures.splice(0)).toEqual([]);
 });
@@ -78,7 +124,7 @@ test.describe('isolated uninstall completion', () => {
         const exited = once(child, 'exit');
         await page.keyboard.down('Escape');
         expect(await exited).toEqual([0, null]);
-        expect(existsSync(join(home, '.ok'))).toBe(false);
+        expect(productFootprints(home)).toEqual([]);
       } finally {
         await closeOrRecord(child);
       }
@@ -104,6 +150,8 @@ test.describe('isolated uninstall completion', () => {
         expect(headings.flat()).toContain('Uninstall OpenKnowledge?');
       }).toPass({ timeout: 20_000 });
     } finally {
+      for (const failure of await stopBackgroundHosts([home]))
+        cleanupFailures.push(failure.message);
       await closeOrRecord(child);
     }
   });
@@ -163,10 +211,7 @@ test.describe('isolated uninstall completion', () => {
         else await page.getByRole('button', { name: action }).click();
         const [code] = await exited;
         expect(code).toBe(exitCode);
-        expect(existsSync(join(home, '.ok'))).toBe(false);
-        expect(existsSync(join(home, 'Library', 'Application Support', 'OpenKnowledge'))).toBe(
-          false,
-        );
+        expect(productFootprints(home)).toEqual([]);
         expect(readFileSync(note, 'utf8')).toBe('# Keep my notes');
       } finally {
         await closeOrRecord(child);
@@ -233,7 +278,11 @@ ${success ? `rm '${state}'` : 'exit 31'}
         const result =
           TARGET.mode === 'packaged'
             ? [TARGET.targetPath, `--remote-debugging-port=${port}`]
-            : [String(require('electron')), TARGET.targetPath, `--remote-debugging-port=${port}`];
+            : [
+                String(require('electron')),
+                UNPACKAGED_APP_FOLDER,
+                `--remote-debugging-port=${port}`,
+              ];
         const script = buildDesktopUninstallHandoffScript(
           {
             cliPath,
@@ -247,7 +296,7 @@ ${success ? `rm '${state}'` : 'exit 31'}
         );
         helper = spawn('/bin/sh', ['-c', script], {
           detached: true,
-          env: { ...process.env, HOME: home, TMPDIR: home, OK_LANG: 'en' },
+          env: { ...process.env, HOME: home, TMPDIR: home, OPENKNOWLEDGE_LANG: 'en' },
           stdio: ['ignore', 'pipe', 'ignore'],
         });
         let output = '';
@@ -305,10 +354,10 @@ ${success ? `rm '${state}'` : 'exit 31'}
         expect(readdirSync(home).filter((name) => name.startsWith('ok-uninstall-result.'))).toEqual(
           [],
         );
-        expect(existsSync(join(home, '.ok'))).toBe(false);
-        expect(existsSync(join(home, 'Library', 'Application Support', 'OpenKnowledge'))).toBe(
-          false,
-        );
+        expect(productFootprints(home)).toEqual([]);
+      } catch (error) {
+        await attachHandoffLog(testInfo, logPath);
+        throw error;
       } finally {
         if (parent.exitCode === null && parent.signalCode === null) {
           const closed = once(parent, 'close');

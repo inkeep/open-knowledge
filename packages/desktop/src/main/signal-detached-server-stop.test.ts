@@ -1,29 +1,19 @@
+import { EventEmitter } from 'node:events';
 import { describe, expect, test, vi } from 'vitest';
-import {
-  type SpawnedServer,
-  signalDetachedServerStop,
-  signalStopOwnedUtilityForks,
-  type UtilityProcessLike,
-} from './window-manager.ts';
+import { heldChildServer, type SpawnedServer, signalDetachedServerStop } from './window-manager.ts';
 
 function child(
   pid: number,
   signal: (signal: NodeJS.Signals) => void,
   exit: ReturnType<SpawnedServer['readExit']> = null,
 ): SpawnedServer {
-  return { pid, readExit: () => exit, signal };
-}
-
-function ctx(
-  ownsServer: boolean,
-  kill: ((signal: NodeJS.Signals) => void) | null,
-  projectPath = '/proj',
-) {
-  return {
-    ownsServer,
-    utility: (kill ? { kill } : null) as unknown as UtilityProcessLike | null,
-    projectPath,
-  };
+  const held = Object.assign(new EventEmitter(), {
+    kill: (requested: NodeJS.Signals) => {
+      signal(requested);
+      return true;
+    },
+  });
+  return heldChildServer(held, pid, () => exit);
 }
 
 describe('signalDetachedServerStop (before-quit-for-update teardown)', () => {
@@ -80,37 +70,16 @@ describe('signalDetachedServerStop (before-quit-for-update teardown)', () => {
     });
   });
 
+  test('the Promise stop producer rejects the original unit-model EPERM delivery error', async () => {
+    const failure = Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+    const server = child(606, () => {
+      throw failure;
+    });
+
+    await expect(server.requestStop()).rejects.toBe(failure);
+  });
+
   test('no entries (already drained — e.g. the Relaunch-now path) is a clean no-op', () => {
     expect(signalDetachedServerStop([])).toBe(0);
-  });
-});
-
-describe('signalStopOwnedUtilityForks (shared utility-fork hard-kill)', () => {
-  test('SIGKILLs every owned utility fork', () => {
-    const killA = vi.fn((_s: NodeJS.Signals) => {});
-    const killB = vi.fn((_s: NodeJS.Signals) => {});
-    signalStopOwnedUtilityForks([ctx(true, killA, '/a'), ctx(true, killB, '/b')]);
-    expect(killA).toHaveBeenCalledWith('SIGKILL');
-    expect(killB).toHaveBeenCalledWith('SIGKILL');
-  });
-
-  test('skips contexts that do not own their server or have no utility', () => {
-    const killOwned = vi.fn((_s: NodeJS.Signals) => {});
-    const killNotOwned = vi.fn((_s: NodeJS.Signals) => {});
-    signalStopOwnedUtilityForks([ctx(false, killNotOwned), ctx(true, null), ctx(true, killOwned)]);
-    expect(killNotOwned).not.toHaveBeenCalled();
-    expect(killOwned).toHaveBeenCalledWith('SIGKILL');
-  });
-
-  test('logs but never throws on a kill failure, and continues to later forks', () => {
-    const killLater = vi.fn((_s: NodeJS.Signals) => {});
-    const throwing = vi.fn((_s: NodeJS.Signals) => {
-      throw new Error('already dead');
-    });
-    const log = { warn: vi.fn((_o: object, _m: string) => {}) };
-    signalStopOwnedUtilityForks([ctx(true, throwing, '/boom'), ctx(true, killLater, '/ok')], log);
-    expect(killLater).toHaveBeenCalledWith('SIGKILL');
-    expect(log.warn).toHaveBeenCalledTimes(1);
-    expect(log.warn.mock.calls[0]?.[0]).toMatchObject({ projectPath: '/boom' });
   });
 });

@@ -1,5 +1,5 @@
-import { normalizeNullableString } from '@inkeep/open-knowledge-core/extensions/wiki-link';
-import { wikiLinkHref } from '@inkeep/open-knowledge-core/utils/slug';
+import { normalizeNullableString } from '@inkeep/openknowledge-core/extensions/wiki-link';
+import { wikiLinkHref } from '@inkeep/openknowledge-core/utils/slug';
 import type { Node as PmNode, Slice } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import {
@@ -16,6 +16,7 @@ import {
   type UrlPortabilityReason,
 } from './clipboard-sanitize.ts';
 import { paletteFor } from './clipboard-walker-fallback-palette.ts';
+import { markClipboardFormula } from './inline-math-clipboard.ts';
 import {
   classifyError,
   logNonPortableRenderSourceEmitted,
@@ -27,6 +28,7 @@ import {
   type WalkerUrlSourceClass,
   type WalkerUrlSourceTag,
 } from './instrument.ts';
+import { relinkLocalCopies } from './local-render-transfer.ts';
 import { nonPortableRenderSourceFallback } from './non-portable-render-source-fallback.ts';
 
 export const STYLE_ALLOWLIST = [
@@ -183,6 +185,7 @@ export function walkLiveDomToInlineStyledFragment(
 
 function cloneAndStyle(live: Element, env: WalkerEnv): Element {
   const clone = live.cloneNode(true) as Element;
+  relinkLocalCopies(clone);
   walkPair(live, clone, env);
   unhideErrorSlotImages(clone);
   applyWikiLinkTransform(clone);
@@ -225,6 +228,10 @@ function applyNonPortableInlineAtomReplacement(clone: Element): void {
     const span = clone.ownerDocument.createElement('span');
     span.className = 'mdx-inline';
     span.textContent = `$$${formula}$$`;
+    const delimiter = el.getAttribute('data-source-delimiter');
+    if (delimiter === '$') {
+      markClipboardFormula(span, formula, delimiter, el.getAttribute('data-language'));
+    }
     el.replaceWith(span);
     logNonPortableRenderSourceEmitted({ view: 'wysiwyg', descriptor: 'mathInline' });
   }

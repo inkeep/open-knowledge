@@ -2,7 +2,7 @@ import {
   enumerateInstalledSkills,
   type PluginUpstream,
   pluginUpstreamsByName,
-} from '@inkeep/open-knowledge-core/skills-catalog';
+} from '@inkeep/openknowledge-core/skills-catalog';
 import { cachedSkillContentHash } from './in-place-skills.ts';
 import type { PinoLogger } from './logger.ts';
 
@@ -31,7 +31,7 @@ export function createSkillsCatalogCache({
     key: string;
     value: ReturnType<typeof enumerateInstalledSkills>;
   } {
-    const key = `${opts?.projectDir ?? ''}|${opts && 'home' in opts ? opts.home : ''}`;
+    const key = `${opts?.projectDir ?? ''}|${opts && 'home' in opts ? opts.home : ''}|${opts?.scope ?? ''}`;
     const now = Date.now();
     if (
       installedCatalogCache !== null &&

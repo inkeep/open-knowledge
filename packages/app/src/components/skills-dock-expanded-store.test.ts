@@ -5,25 +5,13 @@ import {
   paneVisibilityStore,
 } from '@/lib/pane-visibility-store';
 import {
-  __resetSkillsDockExpandedForTests,
-  readSkillsDockExpanded,
   requestSkillsDockExpanded,
+  requestSkillsDockOpen,
   subscribeSkillsDockExpanded,
-  writeSkillsDockExpanded,
 } from './skills-dock-expanded-store';
 
 afterEach(() => {
-  __resetSkillsDockExpandedForTests();
   __resetPaneVisibilityStoreForTests();
-});
-
-test('ships collapsed when nothing was ever stored', () => {
-  expect(readSkillsDockExpanded()).toBe(false);
-});
-
-test('a write is readable back', () => {
-  writeSkillsDockExpanded(true);
-  expect(readSkillsDockExpanded()).toBe(true);
 });
 
 test('notifies subscribers so an outside reveal reaches the mounted dock', () => {
@@ -31,14 +19,12 @@ test('notifies subscribers so an outside reveal reaches the mounted dock', () =>
   const unsubscribe = subscribeSkillsDockExpanded((value) => seen.push(value));
 
   requestSkillsDockExpanded();
-  expect(seen).toEqual([true]);
-
-  requestSkillsDockExpanded();
-  expect(seen).toEqual([true]);
+  requestSkillsDockOpen(false);
+  expect(seen).toEqual([true, false]);
 
   unsubscribe();
-  writeSkillsDockExpanded(false);
-  expect(seen).toEqual([true]);
+  requestSkillsDockOpen(true);
+  expect(seen).toEqual([true, false]);
 });
 
 test('asking for the dock also asks a hidden editor to show, since the dock lives in it', () => {

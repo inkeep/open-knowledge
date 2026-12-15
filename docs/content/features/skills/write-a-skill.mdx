@@ -8,7 +8,7 @@ A useful first skill captures something you already explain often: how to summar
 <Image src="/images/skills-studio/skill-editor.png" alt="A meeting-notes skill in the editor, with its name and description in Properties and numbered instructions below." width={1600} height={1370} />
 
 <Callout type="info">
-**Pro tip.** If you would rather have an agent do the writing, install **open-knowledge-write-skill** first, from **Settings → User → Skills Studio**. Then skip to [Have an agent write it](#have-an-agent-write-it).
+**Pro tip.** If you would rather have an agent do the writing, add **openknowledge-write-skill** first: open **Explore skills** in Skills Studio and choose the **OpenKnowledge** filter. Then skip to [Have an agent write it](#have-an-agent-write-it).
 </Callout>
 
 ## Write it yourself
@@ -19,9 +19,8 @@ A useful first skill captures something you already explain often: how to summar
 
 ### Create the skill
 
-Expand **Skills Studio** at the bottom of the file sidebar. Hover its header and click **New skill**. A new project skill opens in the editor.
+Expand **Skills Studio** at the bottom of the file sidebar. Hover its header and click **New skill**. A new brain skill is saved in `.agents/skills` and opens in the editor.
 
-<Image src="/images/skills-studio/skills-dock.png" alt="The Skills Studio dock with New skill and Explore skills in its header, listing project skills above global ones." width={1600} height={1446} />
 
 </Step>
 
@@ -65,11 +64,9 @@ The name and description are the skill's properties; everything below them is wh
 
 <Step>
 
-### Choose your tools and try it
+### Try it
 
-Open the skill's **Install** control and select the AI tools that should use it. Then give one of those tools a task matching the description, such as a meeting transcript.
-
-<Image src="/images/skills-studio/install-destinations.png" alt="The Install menu listing Claude Code, Cursor, Codex, and the shared source folder, with an All control at the top." width={1600} height={860} />
+Ask an AI tool connected to the brain to use the skill by name, or give it a task matching the description, such as a meeting transcript. Codex, Cursor, GitHub Copilot, OpenCode and Pi also read `.agents/skills` from the brain's folder on disk. Claude Code reads only `.claude/skills`; reach it over MCP, or [link the skill into its folder](./symlink-skills.mdx).
 
 Refine the instructions after seeing the result. There is no separate publish step.
 
@@ -87,9 +84,7 @@ An agent can draft the skill for you, either from a description or from work you
 
 ### Install the skill that teaches this
 
-Open **Settings → User → Skills Studio**, find **open-knowledge-write-skill**, and choose **Install**. The confirmation lists every folder it will write to. It installs for your user account, so you only do this once per machine.
-
-<Image src="/images/skills-studio/settings-user-skills.png" alt="Settings, User, Skills Studio: the three skills OpenKnowledge ships, each with the AI tools it reaches and a Manage control." width={1600} height={1244} />
+Open **Explore skills** in Skills Studio, choose the **OpenKnowledge** filter, open `openknowledge-write-skill`, and choose **Add to brain**. In the desktop app, choose **Add to Global** instead to have it in every brain on this machine.
 
 </Step>
 
@@ -109,15 +104,15 @@ Give your AI the task in plain language:
 
 The most useful skills come out of work you just did. At the end of a session, ask:
 
-> We just worked out how to review a draft for this project. Turn what we did into a skill so you do it the same way next time.
+> We just worked out how to review a draft for this brain. Turn what we did into a skill so you do it the same way next time.
 
 </Step>
 
 <Step>
 
-### Review it and choose your tools
+### Review it
 
-It appears in the dock and opens in the editor like any other skill. Tighten the description, then use **Install** to choose which AI tools get it.
+It appears in the dock and opens in the editor like any other skill. Tighten the description, then try it as in [Try it](#try-it).
 
 </Step>
 

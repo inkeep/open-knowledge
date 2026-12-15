@@ -48,7 +48,7 @@ const TERMINAL_HOST: AppProcess = {
   name: 'OpenKnowledge Terminal Host 1',
   creationTime: QUIT_REQUESTED_AT_MS - 5_300,
 };
-const PROJECT_SERVER: AppProcess = {
+const BRAIN_SERVER: AppProcess = {
   pid: 4321,
   type: 'Utility',
   serviceName: 'OpenKnowledge Project Server 1',
@@ -56,7 +56,7 @@ const PROJECT_SERVER: AppProcess = {
   creationTime: QUIT_REQUESTED_AT_MS - 18_000,
 };
 const OBSERVATION: QuitObservation = {
-  processes: [TERMINAL_HOST, PROJECT_SERVER],
+  processes: [TERMINAL_HOST, BRAIN_SERVER],
   quitRequestedAtMs: QUIT_REQUESTED_AT_MS,
 };
 
@@ -269,7 +269,7 @@ describe('processRoleOf', () => {
     expect(processRoleOf(readCrashDumpFacts(path))).toBe('node-pty console-list agent');
   });
 
-  test('a process with @parcel/watcher and no node-pty addon is the project server', () => {
+  test('a process with @parcel/watcher and no node-pty addon is the brain server', () => {
     const fixture = windowsFixture();
     const path = fixture.writeDump(
       'reports/server.dmp',
@@ -327,7 +327,7 @@ describe('crashDumpVerdict names the process a clean quit crashed', () => {
     expect(verdict.lines[0]).toContain('main module electron.exe');
   });
 
-  test('the project server is named by its addon even when the pid was not in the snapshot', () => {
+  test('the brain server is named by its addon even when the pid was not in the snapshot', () => {
     const fixture = windowsFixture();
     const watch = fixture.watch();
     fixture.writeDump(
@@ -420,10 +420,13 @@ describe('crashDumpsSince decides which dumps count against the quit', () => {
 
   test('a macOS dump written without crashing does not count; one from a crash does', () => {
     const fixture = crashpadFixture((bundleRoot) =>
-      join(bundleRoot, 'OpenKnowledge.app', 'Contents', 'MacOS', 'OpenKnowledge'),
+      join(bundleRoot, 'OpenKnowledge.app', 'Contents', 'MacOS', 'OpenKnowledge').replaceAll(
+        '\\',
+        '/',
+      ),
     );
     const watch = fixture.watch('darwin');
-    fixture.writeDump(
+    const simulated = fixture.writeDump(
       'completed/simulated.dmp',
       buildMinidump([fixture.mainModule], { exceptionCode: DARWIN_SIMULATED_DUMP }),
       QUIT_REQUESTED_AT_MS,
@@ -434,6 +437,12 @@ describe('crashDumpsSince decides which dumps count against the quit', () => {
       QUIT_REQUESTED_AT_MS + 1,
     );
 
+    expect(
+      crashDumpsSince(watch).map(({ path, ownership, crashKind }) => [path, ownership, crashKind]),
+    ).toEqual([
+      [simulated, 'ours', 'non-crash'],
+      [crashed, 'ours', 'crash'],
+    ]);
     expect(verdictFor(watch).crashes.map((finding) => finding.path)).toEqual([crashed]);
   });
 
@@ -460,18 +469,15 @@ describe('crashDumpsSince decides which dumps count against the quit', () => {
     expect(() => verdictFor(watch)).toThrow(/ENOTDIR/);
   });
 
-  test.skipIf(process.platform === 'win32')(
-    'a dump whose metadata cannot be read after the watch began fails the scan instead of being dropped',
-    () => {
-      const fixture = windowsFixture();
-      const watch = fixture.watch();
-      const reports = join(fixture.crashDumps, 'reports');
-      mkdirSync(reports);
-      symlinkSync(join(reports, 'loop.dmp'), join(reports, 'loop.dmp'));
+  test('a dump whose metadata cannot be read after the watch began fails the scan instead of being dropped', () => {
+    const fixture = windowsFixture();
+    const watch = fixture.watch();
+    const reports = join(fixture.crashDumps, 'reports');
+    mkdirSync(reports);
+    symlinkSync(join(reports, 'loop.dmp'), join(reports, 'loop.dmp'));
 
-      expect(() => verdictFor(watch)).toThrow(/ELOOP/);
-    },
-  );
+    expect(() => verdictFor(watch)).toThrow(/ELOOP/);
+  });
 });
 
 describe('collectCrashDumps', () => {
@@ -538,7 +544,7 @@ describe('collectCrashDumps', () => {
       ['kept.dmp', 'pty-host (node-pty terminal addon loaded)', TERMINAL_HOST.pid],
       ['foreign.dmp', 'no identifying addon loaded', null],
     ]);
-    expect(facts.processesBeforeQuit).toEqual([TERMINAL_HOST, PROJECT_SERVER]);
+    expect(facts.processesBeforeQuit).toEqual([TERMINAL_HOST, BRAIN_SERVER]);
   });
 
   test('attaches nothing when the quit wrote no dump', async () => {
@@ -556,7 +562,7 @@ describe('collectCrashDumps', () => {
       fixture.writeDump(
         'reports/app-crash.dmp',
         utilityDump(fixture.mainModule, [PARCEL_WATCHER_ADDON], {
-          miscInfo: { processId: PROJECT_SERVER.pid },
+          miscInfo: { processId: BRAIN_SERVER.pid },
         }),
         QUIT_REQUESTED_AT_MS + 344,
       );
@@ -667,7 +673,7 @@ describe('runningAppProcesses', () => {
     ].join('\r\n');
 
     expect(
-      runningAppProcesses([TERMINAL_HOST, PROJECT_SERVER], {
+      runningAppProcesses([TERMINAL_HOST, BRAIN_SERVER], {
         platform: 'win32',
         read: table({ status: 0, stdout: tasklist }),
       }),
@@ -676,7 +682,7 @@ describe('runningAppProcesses', () => {
 
   test('ps finding none of the pids means every app process has exited', () => {
     expect(
-      runningAppProcesses([TERMINAL_HOST, PROJECT_SERVER], {
+      runningAppProcesses([TERMINAL_HOST, BRAIN_SERVER], {
         platform: 'linux',
         read: table({ status: 1, stdout: '' }),
       }),
@@ -685,21 +691,21 @@ describe('runningAppProcesses', () => {
 
   test('a process table that cannot be read leaves every app process counted as running', () => {
     expect(
-      runningAppProcesses([TERMINAL_HOST, PROJECT_SERVER], {
+      runningAppProcesses([TERMINAL_HOST, BRAIN_SERVER], {
         platform: 'win32',
         read: table({ status: null, stdout: '' }),
       }),
-    ).toEqual([TERMINAL_HOST, PROJECT_SERVER]);
+    ).toEqual([TERMINAL_HOST, BRAIN_SERVER]);
   });
 
   test('a Windows process table that exits 0 with no row it can parse leaves every app process counted as running', () => {
     for (const stdout of ['', 'INFO: No tasks are running which match the specified criteria.']) {
       expect(
-        runningAppProcesses([TERMINAL_HOST, PROJECT_SERVER], {
+        runningAppProcesses([TERMINAL_HOST, BRAIN_SERVER], {
           platform: 'win32',
           read: table({ status: 0, stdout }),
         }),
-      ).toEqual([TERMINAL_HOST, PROJECT_SERVER]);
+      ).toEqual([TERMINAL_HOST, BRAIN_SERVER]);
     }
   });
 
@@ -707,7 +713,7 @@ describe('runningAppProcesses', () => {
     const exited = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' });
     expect(exited.status).toBe(0);
     const self: AppProcess = { ...TERMINAL_HOST, pid: process.pid };
-    const gone: AppProcess = { ...PROJECT_SERVER, pid: exited.pid };
+    const gone: AppProcess = { ...BRAIN_SERVER, pid: exited.pid };
 
     expect(runningAppProcesses([self, gone])).toEqual([self]);
   });

@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
 import { RecentlyRemovedDocs } from './recently-removed-docs.ts';
@@ -11,19 +11,19 @@ import {
 
 const makeTempDir = createTempDirFactory(afterAll);
 
-function makeProjectDir(): string {
+function makeBrainDir(): string {
   return makeTempDir('ok-removed-docs-journal-');
 }
 
 describe('removed-docs journal — round trip', () => {
   test('save + load preserves entries, kinds, targets, timestamps, and order', () => {
-    const projectDir = makeProjectDir();
+    const brainDir = makeBrainDir();
     const cache = new RecentlyRemovedDocs(10, { now: () => 1111 });
     cache.setDeleted('notes/gone');
     cache.setRenamed('old-name', 'new-name');
 
-    saveRemovedDocsJournal(projectDir, cache.entries());
-    const loaded = loadRemovedDocsJournal(projectDir);
+    saveRemovedDocsJournal(brainDir, cache.entries());
+    const loaded = loadRemovedDocsJournal(brainDir);
 
     expect(loaded).toEqual([
       ['notes/gone', { kind: 'deleted', addedAt: 1111 }],
@@ -32,13 +32,13 @@ describe('removed-docs journal — round trip', () => {
   });
 
   test('restore() re-populates a cache verbatim (addedAt preserved, unlike setDeleted)', () => {
-    const projectDir = makeProjectDir();
+    const brainDir = makeBrainDir();
     const original = new RecentlyRemovedDocs(10, { now: () => 2222 });
     original.setDeleted('doomed');
-    saveRemovedDocsJournal(projectDir, original.entries());
+    saveRemovedDocsJournal(brainDir, original.entries());
 
     const reloaded = new RecentlyRemovedDocs(10, { now: () => 9999 });
-    for (const [docName, entry] of loadRemovedDocsJournal(projectDir)) {
+    for (const [docName, entry] of loadRemovedDocsJournal(brainDir)) {
       reloaded.restore(docName, entry);
     }
 
@@ -46,24 +46,24 @@ describe('removed-docs journal — round trip', () => {
   });
 
   test('missing journal file loads as empty', () => {
-    expect(loadRemovedDocsJournal(makeProjectDir())).toEqual([]);
+    expect(loadRemovedDocsJournal(makeBrainDir())).toEqual([]);
   });
 
   test('corrupt JSON loads as empty instead of throwing', () => {
-    const projectDir = makeProjectDir();
-    const path = removedDocsJournalPath(projectDir);
+    const brainDir = makeBrainDir();
+    const path = removedDocsJournalPath(brainDir);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '{not json', 'utf-8');
-    expect(loadRemovedDocsJournal(projectDir)).toEqual([]);
+    expect(loadRemovedDocsJournal(brainDir)).toEqual([]);
   });
 
   test('unknown version or malformed entries are dropped, valid ones kept', () => {
-    const projectDir = makeProjectDir();
-    const path = removedDocsJournalPath(projectDir);
+    const brainDir = makeBrainDir();
+    const path = removedDocsJournalPath(brainDir);
     mkdirSync(dirname(path), { recursive: true });
 
     writeFileSync(path, JSON.stringify({ version: 99, entries: [] }), 'utf-8');
-    expect(loadRemovedDocsJournal(projectDir)).toEqual([]);
+    expect(loadRemovedDocsJournal(brainDir)).toEqual([]);
 
     writeFileSync(
       path,
@@ -79,9 +79,17 @@ describe('removed-docs journal — round trip', () => {
       }),
       'utf-8',
     );
-    expect(loadRemovedDocsJournal(projectDir)).toEqual([
+    expect(loadRemovedDocsJournal(brainDir)).toEqual([
       ['ok-entry', { kind: 'deleted', addedAt: 5 }],
     ]);
+  });
+});
+
+describe('removed-docs journal — missing project folder', () => {
+  test('saving for a project folder that no longer exists creates nothing', () => {
+    const brainDir = join(makeBrainDir(), 'moved-away');
+    saveRemovedDocsJournal(brainDir, [['gone', { kind: 'deleted', addedAt: 1 }]]);
+    expect(existsSync(brainDir)).toBe(false);
   });
 });
 

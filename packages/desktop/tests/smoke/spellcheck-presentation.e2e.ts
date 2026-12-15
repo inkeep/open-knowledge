@@ -1,21 +1,20 @@
 import type { Page } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { openNewMainWindow } from './_helpers/brain-window';
 import { resolveDesktopTarget } from './_helpers/launch-desktop';
 import { PLATFORM_SKIP_REASON, PLATFORM_SUPPORTED, SMOKE_ENABLED } from './_helpers/platform-gate';
 import {
   addLanguageInSelector,
-  closeSettingsDialog,
   editorBody,
-  findEditorWindow,
   launchOnSeededProfile,
-  openProjectDocument,
-  openSettingsDialog,
+  openBrainDocument,
+  openProfileBrain,
+  openSpellingPage,
   openSpellingSettings,
   pickNonDefaultSelection,
   readSessionSpellingTruth,
-  seedProjectProfile,
+  SEEDED_NOTE,
+  seedBrainProfile,
   setSpellcheckToggle,
-  showUserPreferences,
   waitForEditorSelection,
 } from './_helpers/settings-surface';
 import { expect, test } from './_helpers/smoke-test';
@@ -24,7 +23,7 @@ const TARGET = resolveDesktopTarget();
 
 const SELECTOR_RENDERS = process.platform !== 'darwin';
 
-const SEEDED_DOC = 'note';
+const SEEDED_DOC = SEEDED_NOTE;
 
 const MARKER = 'undisturbed';
 
@@ -101,48 +100,37 @@ test.describe('Spelling settings — platform presentation and editor non-interf
   test.skip(!PLATFORM_SUPPORTED, PLATFORM_SKIP_REASON);
   test.skip(!TARGET.exists, TARGET.missingReason);
 
-  test('this desktop platform shows exactly the spelling controls it supports, beside a working interface Language control', async ({
+  test('Spelling shows exactly the spelling controls this desktop platform supports', async ({
     captureStderrFor,
   }) => {
-    const profile = seedProjectProfile('spellcheck-presentation');
+    const profile = seedBrainProfile('spellcheck-presentation');
     const { editor } = await openSpellingSettings(profile, {
       onLaunch: (launched) => {
         captureStderrFor(launched, { home: profile.tmpHome, cleanupDirs: profile.cleanupDirs });
       },
     });
 
-    await expect(editor.getByTestId('settings-spellcheck-toggle')).toBeVisible({ timeout: 20_000 });
+    await expect(editor.getByRole('switch', { name: 'Check spelling while typing' })).toBeVisible({
+      timeout: 20_000,
+    });
 
     const languagesRow = editor.getByTestId('settings-spellcheck-languages-row');
     if (SELECTOR_RENDERS) await expect(languagesRow).toBeVisible({ timeout: 20_000 });
     else await expect(languagesRow).toHaveCount(0);
-
-    const combobox = editor.locator('[data-field="appearance.language"] [role="combobox"]');
-    await expect(combobox).toBeVisible({ timeout: 20_000 });
-    await expect(async () => {
-      if (!(await editor.getByRole('listbox').isVisible())) {
-        await combobox.click({ timeout: 5_000 });
-      }
-      await expect(editor.getByRole('option', { name: /english/i })).toBeVisible({
-        timeout: 5_000,
-      });
-    }).toPass({ timeout: 30_000 });
-    await editor.keyboard.press('Escape');
   });
 
   test('using the spelling controls leaves the open document, its selection and its undo history intact', async ({
     captureStderrFor,
   }) => {
-    const profile = seedProjectProfile('spellcheck-noninterference');
+    const profile = seedBrainProfile('spellcheck-noninterference');
     const app = await launchOnSeededProfile(profile, {
       onLaunch: (launched) => {
         captureStderrFor(launched, { home: profile.tmpHome, cleanupDirs: profile.cleanupDirs });
       },
     });
-    const editor = await findEditorWindow(app);
-    await configureDesktopGitRepositories(editor, profile.projectDir);
+    const editor = await openProfileBrain(app, profile, SEEDED_DOC);
 
-    await openProjectDocument(editor, SEEDED_DOC);
+    await openBrainDocument(editor, SEEDED_DOC);
 
     const body = editorBody(editor);
     await body.locator('p').filter({ hasText: 'Prose for the checker' }).click();
@@ -156,22 +144,22 @@ test.describe('Spelling settings — platform presentation and editor non-interf
 
     await stampSurfaces(editor);
 
-    await openSettingsDialog(editor);
-    await showUserPreferences(editor);
-    await setSpellcheckToggle(editor, false);
-    await setSpellcheckToggle(editor, true);
+    const settingsWindow = await openNewMainWindow(app, editor);
+    await openSpellingPage(settingsWindow);
+    await setSpellcheckToggle(settingsWindow, false);
+    await setSpellcheckToggle(settingsWindow, true);
 
     if (SELECTOR_RENDERS) {
-      const truth = await readSessionSpellingTruth(app);
+      const truth = await readSessionSpellingTruth(app, editor);
       const desired = pickNonDefaultSelection(truth);
       const added = desired?.find((code) => !truth.selected.includes(code));
       if (added === undefined) {
         throw new Error('the session reports no unselected language to add through the selector');
       }
-      await addLanguageInSelector(editor, added);
+      await addLanguageInSelector(settingsWindow, added);
     }
 
-    await closeSettingsDialog(editor);
+    await editor.bringToFront();
 
     expect(await readStamps(editor)).toEqual({ editable: STAMP, host: STAMP });
 

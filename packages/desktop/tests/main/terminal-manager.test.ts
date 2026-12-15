@@ -1,9 +1,15 @@
-import { WINDOWS_SHELL_FAMILIES } from '@inkeep/open-knowledge-core';
-import {
-  TERMINAL_SHELL_NOTICE_REASONS,
-  TERMINAL_SUPPORT_FILE_NOTICE_REASONS,
-} from '@inkeep/open-knowledge-core/desktop-bridge';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { TERMINAL_SHELL_FAMILIES } from '@inkeep/openknowledge-core';
+import { TERMINAL_SUPPORT_FILE_NOTICE_REASONS } from '@inkeep/openknowledge-core/desktop-bridge';
 import { describe, expect, test, vi } from 'vitest';
+import { localBrain, workspace } from '../../src/main/landing/references.test-helper.ts';
+import {
+  type DockShown,
+  type TerminalScope,
+  windowDockKeyFor,
+} from '../../src/main/terminal-dock-memory.ts';
 import {
   clampPtyDimension,
   createTerminalManager,
@@ -11,11 +17,17 @@ import {
   DEFAULT_PTY_ROWS,
   type PtyUtilityLike,
   type TerminalManagerDeps,
+  type TerminalSessionEnd,
 } from '../../src/main/terminal-manager.ts';
+import { resolveTerminalSpawnCwd } from '../../src/main/terminal-spawn-cwd.ts';
+import { terminalCreateFolders } from '../../src/main/terminal-window-registry.ts';
+import { type AgentCliSession, mintTerminalSessionId } from '../../src/shared/agent-host.ts';
 import type { SendableWebContents } from '../../src/shared/ipc-send.ts';
 import { createPtyPhaseTrace, type PtyPhaseRecord } from '../../src/shared/pty-phase-trace.ts';
 import type { PtyHostIncomingMessage } from '../../src/utility/pty-host.ts';
-import { createStartedTerminal } from '../support/terminal-create.test-helper.ts';
+import { createStartedTerminal, startedPtyId } from '../support/terminal-create.test-helper.ts';
+
+const terminalScope = (text: string) => text as TerminalScope;
 
 class FakeUtility {
   posted: PtyHostIncomingMessage[] = [];
@@ -74,7 +86,6 @@ function makeManager(over?: Partial<TerminalManagerDeps>) {
   const forkedWindowIds: number[] = [];
   let idn = 0;
   const mgr = createTerminalManager({
-    canSpawnAt: () => true,
     forkPtyHost: (windowId) => {
       forkedWindowIds.push(windowId);
       const u = new FakeUtility();
@@ -140,7 +151,8 @@ function makeManager(over?: Partial<TerminalManagerDeps>) {
   };
 }
 
-const PROJECT = '/Users/me/project';
+const BRAIN = '/Users/me/project';
+const HOME = '/Users/me';
 
 const VOLATILE_PHASE_FIELDS = new Set([
   'pid',
@@ -175,12 +187,13 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     const result = h.mgr.create({
       windowId: 1,
       webContents,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
       launchCommand: 'echo ready',
     });
-    expect(result).toEqual({ ok: true, ptyId: 'pty-1' });
+    expect(result).toEqual({ ok: true, ptyId: 'pty-1', folder: BRAIN });
     const start = () =>
       h.mgr.adoptSession({ windowId: 1, ptyId: 'pty-1', webContents, start: true });
     return { ...h, webContents, start };
@@ -205,7 +218,7 @@ describe('terminal creation waits for the renderer to subscribe', () => {
       expect.objectContaining({ event: 'terminal-manager-adopt-unstarted-reservation' }),
     );
     expect(h.forked[0]?.posted).toEqual([]);
-    expect(h.start()).toEqual({ ok: true, replay: '' });
+    expect(h.start()).toEqual({ ok: true, replay: '', cols: 80, rows: 24 });
     h.forked[0]?.emitMessage({ type: 'data', ptyId: 'pty-1', data: 'prompt$ ' });
     h.runTimers();
     expect(h.dataPayloads()).toEqual(['prompt$ ']);
@@ -218,7 +231,7 @@ describe('terminal creation waits for the renderer to subscribe', () => {
       {
         type: 'create',
         ptyId: 'pty-1',
-        cwd: PROJECT,
+        cwd: BRAIN,
         cols: 80,
         rows: 24,
         launchCommand: 'echo ready',
@@ -228,11 +241,20 @@ describe('terminal creation waits for the renderer to subscribe', () => {
 
   test('a start against an already-live session adopts it instead of respawning', () => {
     const h = reserve();
-    expect(h.start()).toEqual({ ok: true, replay: '' });
+    expect(h.start()).toEqual({ ok: true, replay: '', cols: 80, rows: 24 });
     h.forked[0]?.emitMessage({ type: 'data', ptyId: 'pty-1', data: 'prompt$ ' });
     h.runTimers();
-    expect(h.start()).toEqual({ ok: true, replay: 'prompt$ ' });
+    expect(h.start()).toEqual({ ok: true, replay: 'prompt$ ', cols: 80, rows: 24 });
     expect(h.forked[0]?.posted.filter((m) => m.type === 'create')).toHaveLength(1);
+  });
+
+  test('a renderer adopting a live session after a resize gets the size the shell now has', () => {
+    const h = reserve();
+    h.start();
+    h.mgr.resize({ windowId: 1, ptyId: 'pty-1', cols: 132, rows: 41 });
+    expect(h.mgr.adoptSession({ windowId: 1, ptyId: 'pty-1', webContents: h.webContents })).toEqual(
+      { ok: true, replay: '', cols: 132, rows: 41 },
+    );
   });
 
   test('an adopted replay keeps bracketed paste on after the enable sequence scrolled out of the cap', () => {
@@ -243,7 +265,12 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     emit('04h');
     emit('x'.repeat(40));
     h.runTimers();
-    expect(h.start()).toEqual({ ok: true, replay: `\u001b[?2004h${'x'.repeat(16)}` });
+    expect(h.start()).toEqual({
+      ok: true,
+      replay: `\u001b[?2004h${'x'.repeat(16)}`,
+      cols: 80,
+      rows: 24,
+    });
   });
 
   test('a long private-mode list split across chunks still sets bracketed paste', () => {
@@ -253,7 +280,12 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     emit(`${'p'.repeat(40)}\u001b[?1000;1002;1003;1004;1005;1006;1015;10`);
     emit(`16;2004h${'q'.repeat(40)}`);
     h.runTimers();
-    expect(h.start()).toEqual({ ok: true, replay: `\u001b[?2004h${'q'.repeat(16)}` });
+    expect(h.start()).toEqual({
+      ok: true,
+      replay: `\u001b[?2004h${'q'.repeat(16)}`,
+      cols: 80,
+      rows: 24,
+    });
   });
 
   test('a sequence split right after its ESC byte still sets bracketed paste', () => {
@@ -262,7 +294,12 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     h.forked[0]?.emitMessage({ type: 'data', ptyId: 'pty-1', data: `${'p'.repeat(40)}\u001b` });
     h.forked[0]?.emitMessage({ type: 'data', ptyId: 'pty-1', data: `[?2004h${'q'.repeat(40)}` });
     h.runTimers();
-    expect(h.start()).toEqual({ ok: true, replay: `\u001b[?2004h${'q'.repeat(16)}` });
+    expect(h.start()).toEqual({
+      ok: true,
+      replay: `\u001b[?2004h${'q'.repeat(16)}`,
+      cols: 80,
+      rows: 24,
+    });
   });
 
   test('an adopted replay carries no enable sequence once the CLI turned bracketed paste off', () => {
@@ -272,7 +309,7 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     disabled.forked[0]?.emitMessage({ type: 'data', ptyId: 'pty-1', data: '\u001b[?2004l' });
     disabled.forked[0]?.emitMessage({ type: 'data', ptyId: 'pty-1', data: 'y'.repeat(40) });
     disabled.runTimers();
-    expect(disabled.start()).toEqual({ ok: true, replay: 'y'.repeat(16) });
+    expect(disabled.start()).toEqual({ ok: true, replay: 'y'.repeat(16), cols: 80, rows: 24 });
 
     const reset = reserve({ replayCapBytes: 16 });
     reset.start();
@@ -283,7 +320,7 @@ describe('terminal creation waits for the renderer to subscribe', () => {
       data: `\u001bc${'z'.repeat(40)}`,
     });
     reset.runTimers();
-    expect(reset.start()).toEqual({ ok: true, replay: 'z'.repeat(16) });
+    expect(reset.start()).toEqual({ ok: true, replay: 'z'.repeat(16), cols: 80, rows: 24 });
   });
 
   test('delivers immediate output and exit in order without needing later input', () => {
@@ -296,14 +333,14 @@ describe('terminal creation waits for the renderer to subscribe', () => {
       utility.emitMessage({ type: 'exit', ptyId: message.ptyId, exitCode: 0, signal: null });
     });
     expect(h.sent).toEqual([]);
-    expect(h.start()).toEqual({ ok: true, replay: '' });
+    expect(h.start()).toEqual({ ok: true, replay: '', cols: 80, rows: 24 });
     expect(h.sent).toEqual([
       { channel: 'ok:pty:data', payload: { ptyId: 'pty-1', data: 'prompt$ ' } },
       { channel: 'ok:pty:exit', payload: { ptyId: 'pty-1', exitCode: 0, signal: null } },
     ]);
     h.runTimers();
     expect(h.sent).toHaveLength(2);
-    expect(h.mgr.listSessions(1)).toEqual([]);
+    expect(h.mgr.listSessions(1, null)).toEqual([]);
   });
 
   test('delivers an immediate spawn failure after the start', () => {
@@ -327,7 +364,7 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     h.mgr.kill({ windowId: 1, ptyId: 'pty-1' });
     expect(h.start()).toEqual({ ok: false, reason: 'unknown-session' });
     expect(h.forked[0]?.posted).toEqual([]);
-    expect(h.mgr.listSessions(1)).toEqual([]);
+    expect(h.mgr.listSessions(1, null)).toEqual([]);
   });
 
   test('keeps the start scoped to the owning window', () => {
@@ -357,7 +394,7 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     if (!utility) throw new Error('missing host');
     utility.throwOnPost = new Error('host gone');
     expect(h.start()).toEqual({ ok: false, reason: 'host-unavailable' });
-    expect(h.mgr.listSessions(1)).toEqual([]);
+    expect(h.mgr.listSessions(1, null)).toEqual([]);
     expect(h.warns).toContainEqual(
       expect.objectContaining({ event: 'terminal-manager-start-failed' }),
     );
@@ -379,7 +416,8 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -423,37 +461,12 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     ).toEqual([]);
   });
 
-  test('refuses to spawn when consent was withdrawn between the create and the start', () => {
-    let consented = true;
-    const h = reserve({ canSpawnAt: () => consented });
-    consented = false;
-    expect(h.start()).toEqual({ ok: false, reason: 'not-consented' });
-    expect(h.forked[0]?.posted).toEqual([]);
-    expect(h.mgr.listSessions(1)).toEqual([]);
-    expect(h.warns).toContainEqual(
-      expect.objectContaining({ event: 'terminal-manager-start-refused' }),
-    );
-  });
-
   test('a reservation is never offered for reload rehydration and listing does not cancel it', () => {
     const h = reserve();
-    expect(h.mgr.listSessions(1)).toEqual([]);
-    expect(h.start()).toEqual({ ok: true, replay: '' });
+    expect(h.mgr.listSessions(1, null)).toEqual([]);
+    expect(h.start()).toEqual({ ok: true, replay: '', cols: 80, rows: 24 });
     expect(h.forked[0]?.posted).toHaveLength(1);
-    expect(h.mgr.listSessions(1).map((e) => e.ptyId)).toEqual(['pty-1']);
-  });
-
-  test('a granted spawn check receives the reserved cwd and lets the create through', () => {
-    const roots: string[] = [];
-    const h = reserve({
-      canSpawnAt: (root) => {
-        roots.push(root);
-        return root === PROJECT;
-      },
-    });
-    expect(h.start()).toEqual({ ok: true, replay: '' });
-    expect(roots).toEqual([PROJECT]);
-    expect(h.forked[0]?.posted).toHaveLength(1);
+    expect(h.mgr.listSessions(1, null).map((e) => e.ptyId)).toEqual(['pty-1']);
   });
 
   test('a reservation left pending past the staleness threshold warns while the window is open', () => {
@@ -466,15 +479,15 @@ describe('terminal creation waits for the renderer to subscribe', () => {
       windowId: 1,
       ptyId: 'pty-1',
     });
-    expect(h.mgr.listSessions(1)).toEqual([]);
+    expect(h.mgr.listSessions(1, null)).toEqual([]);
     expect(h.exits()).toEqual([]);
-    expect(h.start()).toEqual({ ok: true, replay: '' });
+    expect(h.start()).toEqual({ ok: true, replay: '', cols: 80, rows: 24 });
   });
 
   test('a healthy handshake disarms the staleness warn', () => {
     const h = reserve();
     expect(h.staleTimerArmed()).toBe(true);
-    expect(h.start()).toEqual({ ok: true, replay: '' });
+    expect(h.start()).toEqual({ ok: true, replay: '', cols: 80, rows: 24 });
     expect(h.staleTimerArmed()).toBe(false);
     h.runTimers();
     expect(h.warns).not.toContainEqual(
@@ -517,11 +530,12 @@ describe('terminal creation waits for the renderer to subscribe', () => {
     h.mgr.create({
       windowId: 1,
       webContents: h.webContents,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
-    expect(h.mgr.listSessions(1).map((e) => e.ptyId)).toEqual(['pty-1']);
+    expect(h.mgr.listSessions(1, null).map((e) => e.ptyId)).toEqual(['pty-1']);
     expect(
       h.mgr.adoptSession({
         windowId: 1,
@@ -529,74 +543,28 @@ describe('terminal creation waits for the renderer to subscribe', () => {
         webContents: h.webContents,
         start: true,
       }),
-    ).toEqual({ ok: true, replay: '' });
+    ).toEqual({ ok: true, replay: '', cols: 80, rows: 24 });
   });
 });
 
 describe('createTerminalManager — create', () => {
-  test('forks a host, posts create at the project root, returns the ptyId', () => {
+  test('forks a host, posts create at the brain root, returns the ptyId', () => {
     const h = makeManager();
     const wc = makeWebContents();
     const r = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
-    expect(r).toEqual({ ok: true, ptyId: 'pty-1' });
+    expect(r).toEqual({ ok: true, ptyId: 'pty-1', folder: BRAIN });
     expect(h.forkedWindowIds).toEqual([1]);
     expect(h.forked).toHaveLength(1);
     expect(h.forked[0]?.posted).toEqual([
-      { type: 'create', ptyId: 'pty-1', cwd: PROJECT, cols: 80, rows: 24 },
+      { type: 'create', ptyId: 'pty-1', cwd: BRAIN, cols: 80, rows: 24 },
     ]);
-  });
-
-  test('forwards configured and invalid shell override state to the host resolver', () => {
-    const h = makeManager();
-    const wc = makeWebContents();
-    createStartedTerminal(h.mgr, {
-      windowId: 1,
-      webContents: wc,
-      projectRoot: PROJECT,
-      cols: 80,
-      rows: 24,
-      shell: 'C:\\Tools\\pwsh.exe',
-      shellInvalidReason: 'invalid-value',
-    });
-
-    expect(h.forked[0]?.posted[0]).toEqual({
-      type: 'create',
-      ptyId: 'pty-1',
-      cwd: PROJECT,
-      cols: 80,
-      rows: 24,
-      shell: 'C:\\Tools\\pwsh.exe',
-      shellInvalidReason: 'invalid-value',
-    });
-  });
-
-  test('forwards an invalid-override notice only to the addressed renderer session', () => {
-    const h = makeManager();
-    createStartedTerminal(h.mgr, {
-      windowId: 1,
-      webContents: makeWebContents(),
-      projectRoot: PROJECT,
-      cols: 80,
-      rows: 24,
-    });
-
-    h.forked[0]?.emitMessage({
-      type: 'shell-notice',
-      ptyId: 'pty-1',
-      notice: 'invalid-shell-override',
-      reason: 'not-found',
-    });
-
-    expect(h.sent).toContainEqual({
-      channel: 'ok:pty:notice',
-      payload: { ptyId: 'pty-1', notice: 'invalid-shell-override', reason: 'not-found' },
-    });
   });
 
   test('does not mark a shell notice as PTY data received, and marks the data that follows it', () => {
@@ -605,7 +573,8 @@ describe('createTerminalManager — create', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -614,7 +583,7 @@ describe('createTerminalManager — create', () => {
       type: 'shell-notice',
       ptyId: 'pty-1',
       notice: 'shell-resolved',
-      shellFamily: 'bash',
+      shellFamily: 'cmd',
     });
 
     expect(trace.records.some((record) => record.phase === 'utility-data-received')).toBe(false);
@@ -635,7 +604,8 @@ describe('createTerminalManager — create', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -644,49 +614,24 @@ describe('createTerminalManager — create', () => {
       type: 'shell-notice',
       ptyId: 'pty-1',
       notice: 'shell-resolved',
-      shellFamily: 'bash',
+      shellFamily: 'cmd',
     });
 
     expect(h.sent).toContainEqual({
       channel: 'ok:pty:notice',
-      payload: { ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'bash' },
+      payload: { ptyId: 'pty-1', notice: 'shell-resolved', shellFamily: 'cmd' },
     });
   });
 
-  test.each([...TERMINAL_SHELL_NOTICE_REASONS])(
-    'forwards the shared invalid-override reason %s to the renderer',
-    (reason) => {
-      const h = makeManager();
-      createStartedTerminal(h.mgr, {
-        windowId: 1,
-        webContents: makeWebContents(),
-        projectRoot: PROJECT,
-        cols: 80,
-        rows: 24,
-      });
-
-      h.forked[0]?.emitMessage({
-        type: 'shell-notice',
-        ptyId: 'pty-1',
-        notice: 'invalid-shell-override',
-        reason,
-      });
-
-      expect(h.sent).toContainEqual({
-        channel: 'ok:pty:notice',
-        payload: { ptyId: 'pty-1', notice: 'invalid-shell-override', reason },
-      });
-    },
-  );
-
-  test.each([...WINDOWS_SHELL_FAMILIES])(
+  test.each([...TERMINAL_SHELL_FAMILIES])(
     'forwards the shared resolved shell family %s to the renderer',
     (shellFamily) => {
       const h = makeManager();
       createStartedTerminal(h.mgr, {
         windowId: 1,
         webContents: makeWebContents(),
-        projectRoot: PROJECT,
+        projectRoot: BRAIN,
+        scope: null,
         cols: 80,
         rows: 24,
       });
@@ -712,7 +657,8 @@ describe('createTerminalManager — create', () => {
       createStartedTerminal(h.mgr, {
         windowId: 1,
         webContents: makeWebContents(),
-        projectRoot: PROJECT,
+        projectRoot: BRAIN,
+        scope: null,
         cols: 80,
         rows: 24,
       });
@@ -736,17 +682,12 @@ describe('createTerminalManager — create', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
 
-    h.forked[0]?.emitMessage({
-      type: 'shell-notice',
-      ptyId: 'pty-1',
-      notice: 'invalid-shell-override',
-      reason: 'not-found-ish',
-    });
     h.forked[0]?.emitMessage({
       type: 'shell-notice',
       ptyId: 'pty-1',
@@ -759,6 +700,14 @@ describe('createTerminalManager — create', () => {
       notice: 'support-file-degraded',
       reason: 'escaped',
     });
+    for (const chosenShell of ['automatic', 'C:\\Tools\\fish.exe']) {
+      h.forked[0]?.emitMessage({
+        type: 'shell-notice',
+        ptyId: 'pty-1',
+        notice: 'chosen-shell-unavailable',
+        chosenShell,
+      });
+    }
 
     expect(h.sent.filter((s) => s.channel === 'ok:pty:notice')).toEqual([]);
     expect(h.warns.length).toBeGreaterThan(0);
@@ -773,7 +722,8 @@ describe('createTerminalManager — create', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -783,24 +733,11 @@ describe('createTerminalManager — create', () => {
       h.forked[0]?.emitMessage({
         type: 'shell-notice',
         ptyId: 'pty-1',
-        notice: 'invalid-shell-override',
-        reason: 'not-found',
+        notice: 'support-file-degraded',
+        reason: 'write-failed',
       }),
     ).not.toThrow();
     expect(sendNotice).not.toHaveBeenCalled();
-  });
-
-  test('a window with no project root gets no terminal and no fork', () => {
-    const h = makeManager();
-    const r = createStartedTerminal(h.mgr, {
-      windowId: 1,
-      webContents: makeWebContents(),
-      projectRoot: null,
-      cols: 80,
-      rows: 24,
-    });
-    expect(r).toEqual({ ok: false, reason: 'no-project' });
-    expect(h.forked).toHaveLength(0);
   });
 
   test('a second create for the same window reuses the host with a fresh ptyId', () => {
@@ -809,23 +746,25 @@ describe('createTerminalManager — create', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     const r2 = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 100,
       rows: 30,
     });
-    expect(r2).toEqual({ ok: true, ptyId: 'pty-2' });
+    expect(r2).toEqual({ ok: true, ptyId: 'pty-2', folder: BRAIN });
     expect(h.forked).toHaveLength(1);
     expect(h.forked[0]?.posted).toContainEqual({
       type: 'create',
       ptyId: 'pty-2',
-      cwd: PROJECT,
+      cwd: BRAIN,
       cols: 100,
       rows: 30,
     });
@@ -836,14 +775,16 @@ describe('createTerminalManager — create', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 2,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -859,7 +800,8 @@ describe('createTerminalManager — addressing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -898,7 +840,8 @@ describe('createTerminalManager — coalescing + UTF-8 integrity', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -915,7 +858,8 @@ describe('createTerminalManager — coalescing + UTF-8 integrity', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -931,7 +875,8 @@ describe('createTerminalManager — coalescing + UTF-8 integrity', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -947,7 +892,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -965,7 +911,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -978,7 +925,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -997,7 +945,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1017,7 +966,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1037,7 +987,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1056,7 +1007,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     const created = h.mgr.create({
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1079,7 +1031,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1100,7 +1053,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1120,7 +1074,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1136,7 +1091,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1157,7 +1113,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
       const created = h.mgr.create({
         windowId: 1,
         webContents: makeWebContents(),
-        projectRoot: PROJECT,
+        projectRoot: BRAIN,
+        scope: null,
         cols: 80,
         rows: 24,
       });
@@ -1188,7 +1145,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
       createStartedTerminal(h.mgr, {
         windowId: 1,
         webContents: makeWebContents(),
-        projectRoot: PROJECT,
+        projectRoot: BRAIN,
+        scope: null,
         cols: 80,
         rows: 24,
       });
@@ -1214,7 +1172,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1236,7 +1195,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1258,7 +1218,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1274,7 +1235,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1291,7 +1253,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1301,12 +1264,31 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     expect(line?.reason).toBe('window-closed');
   });
 
+  test('a window closed after a cancelled quit withdrew its announcement is logged window-closed', () => {
+    const h = makeManager();
+    createStartedTerminal(h.mgr, {
+      windowId: 1,
+      webContents: makeWebContents(),
+      projectRoot: BRAIN,
+      cols: 80,
+      rows: 24,
+    });
+    h.mgr.noteAppShutdown('quit');
+    h.mgr.withdrawAppShutdown();
+    h.mgr.killForWindow(1);
+
+    const line = h.infos.find((w) => w.event === 'terminal-manager-session-exit');
+    expect(line?.reason).toBe('window-closed');
+    expect(line?.cause).toBeUndefined();
+  });
+
   test('a host death after real output stays warn even though output was seen', () => {
     const h = makeManager();
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1324,7 +1306,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1342,7 +1325,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1358,7 +1342,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1379,7 +1364,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1395,7 +1381,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1416,7 +1403,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1443,7 +1431,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1478,7 +1467,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
         createStartedTerminal(h.mgr, {
           windowId: 1,
           webContents: makeWebContents(),
-          projectRoot: PROJECT,
+          projectRoot: BRAIN,
+          scope: null,
           cols: 80,
           rows: 24,
         });
@@ -1520,7 +1510,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
       createStartedTerminal(h.mgr, {
         windowId: 1,
         webContents: makeWebContents(),
-        projectRoot: PROJECT,
+        projectRoot: BRAIN,
+        scope: null,
         cols: 80,
         rows: 24,
       });
@@ -1544,7 +1535,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1565,7 +1557,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1586,7 +1579,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1615,7 +1609,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1641,7 +1636,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1656,7 +1652,7 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     expect(utility.attempted).toContainEqual({ type: 'kill', ptyId: 'pty-1' });
     expect(utility.posted).not.toContainEqual({ type: 'kill', ptyId: 'pty-1' });
     expect(h.exits()).toEqual([{ ptyId: 'pty-1', neverStarted: true }]);
-    expect(h.mgr.listSessions(1)).toEqual([]);
+    expect(h.mgr.listSessions(1, null)).toEqual([]);
     expect(h.warns).toContainEqual(
       expect.objectContaining({
         event: 'pty-host-unexpected-message',
@@ -1672,13 +1668,14 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     h.forked[0]?.emitMessage({ type: 'data', ptyId: 'pty-1', data: 42 });
     expect(h.exits()).toEqual([]);
-    expect(h.mgr.listSessions(1).map((s) => s.ptyId)).toEqual(['pty-1']);
+    expect(h.mgr.listSessions(1, null).map((s) => s.ptyId)).toEqual(['pty-1']);
     expect(h.warns).toContainEqual(
       expect.objectContaining({
         event: 'pty-host-unexpected-message',
@@ -1693,7 +1690,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1718,7 +1716,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1732,7 +1731,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1744,7 +1744,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1759,7 +1760,8 @@ describe('createTerminalManager — exit + crash surfacing', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1781,7 +1783,8 @@ describe('createTerminalManager — backpressure', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1795,7 +1798,8 @@ describe('createTerminalManager — backpressure', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1812,7 +1816,8 @@ describe('createTerminalManager — backpressure', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1827,7 +1832,8 @@ describe('createTerminalManager — backpressure', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1849,7 +1855,8 @@ describe('createTerminalManager — backpressure', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1871,7 +1878,8 @@ describe('createTerminalManager — backpressure', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1889,7 +1897,8 @@ describe('createTerminalManager — backpressure', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1907,7 +1916,8 @@ describe('createTerminalManager — destroyed-window guard', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1924,7 +1934,8 @@ describe('createTerminalManager — destroyed-window guard', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1943,7 +1954,8 @@ describe('createTerminalManager output relay phase trace', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1967,7 +1979,8 @@ describe('createTerminalManager output relay phase trace', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -1996,7 +2009,8 @@ describe('createTerminalManager output relay phase trace', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2029,7 +2043,8 @@ describe('createTerminalManager output relay phase trace', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2055,7 +2070,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2072,7 +2088,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2084,7 +2101,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2097,6 +2115,205 @@ describe('createTerminalManager — lifecycle reap', () => {
     expect(utility?.killed).toBe(0);
   });
 
+  test("a shell's folder and foreground state reported while its host shuts down are recorded with its tab once the host exits", () => {
+    const recorded: unknown[] = [];
+    const h = makeManager({ onShutdownSessions: (sessions) => recorded.push(sessions) });
+    const docs = startedPtyId(
+      createStartedTerminal(h.mgr, {
+        windowId: 1,
+        webContents: makeWebContents(),
+        projectRoot: BRAIN,
+        scope: terminalScope('brain:a'),
+        cols: 80,
+        rows: 24,
+      }),
+    );
+    const unnamed = startedPtyId(
+      createStartedTerminal(h.mgr, {
+        windowId: 1,
+        webContents: makeWebContents(),
+        projectRoot: BRAIN,
+        scope: terminalScope('brain:a'),
+        cols: 80,
+        rows: 24,
+      }),
+    );
+    h.mgr.setSessionMeta({ windowId: 1, ptyId: docs, ordinal: 2 });
+    const utility = h.forked[0];
+
+    h.mgr.killForWindow(1);
+    utility?.emitMessage({
+      type: 'shutdown-state',
+      ptyId: docs,
+      cwd: `${BRAIN}/docs`,
+      programRunning: false,
+    });
+    utility?.emitMessage({ type: 'shutdown-state', ptyId: unnamed, cwd: `${BRAIN}/unnamed` });
+    utility?.emitMessage({ type: 'shutdown-state', ptyId: docs, cwd: 7 });
+    expect(recorded).toEqual([]);
+
+    utility?.emitExit(0);
+    expect(recorded).toEqual([
+      [
+        {
+          windowId: 1,
+          scope: 'brain:a',
+          ordinal: 2,
+          cwd: `${BRAIN}/docs`,
+          programRunning: false,
+        },
+      ],
+    ]);
+    h.runTimers();
+    expect(recorded).toHaveLength(1);
+  });
+
+  test('killAll settles only after the working folders it was told about are recorded', async () => {
+    const recorded: unknown[] = [];
+    const h = makeManager({ onShutdownSessions: (sessions) => recorded.push(sessions) });
+    const ptyId = startedPtyId(
+      createStartedTerminal(h.mgr, {
+        windowId: 1,
+        webContents: makeWebContents(),
+        projectRoot: BRAIN,
+        scope: terminalScope('brain:a'),
+        cols: 80,
+        rows: 24,
+      }),
+    );
+    h.mgr.setSessionMeta({ windowId: 1, ptyId, ordinal: 1 });
+    const utility = h.forked[0];
+    let settled = false;
+    const quit = h.mgr.killAll('quit').then(() => {
+      settled = true;
+      return recorded.length;
+    });
+    utility?.emitMessage({ type: 'shutdown-state', ptyId, cwd: '/tmp' });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    utility?.emitExit(0);
+    expect(await quit).toBe(1);
+  });
+
+  test('a shell started in a requested folder, and its launch identity, are listed for a reloaded window', () => {
+    const h = makeManager();
+    const ptyId = startedPtyId(
+      createStartedTerminal(h.mgr, {
+        windowId: 1,
+        webContents: makeWebContents(),
+        projectRoot: BRAIN,
+        scope: null,
+        cols: 80,
+        rows: 24,
+        cwd: `${BRAIN}/docs`,
+      }),
+    );
+    expect(h.forked[0]?.posted.find((m) => m.type === 'create')).toMatchObject({
+      cwd: `${BRAIN}/docs`,
+    });
+    h.mgr.setSessionMeta({ windowId: 1, ptyId, launch: { kind: 'cli', cli: 'claude' } });
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      {
+        ptyId,
+        customLabel: null,
+        ordinal: null,
+        folder: BRAIN,
+        cwd: `${BRAIN}/docs`,
+        launch: { kind: 'cli', cli: 'claude' },
+      },
+    ]);
+    h.mgr.setSessionMeta({ windowId: 1, ptyId, launch: null });
+    expect(h.mgr.listSessions(1, null)[0]).not.toHaveProperty('launch');
+  });
+
+  test('a shell started outside any brain folder starts where it was asked and reports no brain folder', () => {
+    const h = makeManager();
+    const result = createStartedTerminal(h.mgr, {
+      windowId: 1,
+      webContents: makeWebContents(),
+      ...terminalCreateFolders({ kind: 'home', folder: HOME }, undefined),
+      scope: null,
+      cols: 80,
+      rows: 24,
+    });
+    expect(result).toEqual({ ok: true, ptyId: 'pty-1', folder: null });
+    expect(h.forked[0]?.posted.find((m) => m.type === 'create')).toMatchObject({ cwd: HOME });
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: 'pty-1', customLabel: null, ordinal: null, folder: null, cwd: HOME },
+    ]);
+  });
+
+  test('a saved working folder that no longer exists starts the shell in the home directory when the terminal root is the home directory', async () => {
+    const h = makeManager();
+    const missing = join(tmpdir(), `ok-missing-terminal-folder-${randomUUID()}`);
+    createStartedTerminal(h.mgr, {
+      windowId: 1,
+      webContents: makeWebContents(),
+      ...terminalCreateFolders(
+        { kind: 'home', folder: HOME },
+        await resolveTerminalSpawnCwd(missing, { home: HOME }),
+      ),
+      scope: null,
+      cols: 80,
+      rows: 24,
+    });
+    expect(h.forked[0]?.posted.find((m) => m.type === 'create')).toMatchObject({ cwd: HOME });
+  });
+
+  test('a shell started in a brain folder lists that folder whether or not a working folder was asked for', () => {
+    const h = makeManager();
+    createStartedTerminal(h.mgr, {
+      windowId: 1,
+      webContents: makeWebContents(),
+      ...terminalCreateFolders({ kind: 'brain-folder', folder: BRAIN }, undefined),
+      scope: null,
+      cols: 80,
+      rows: 24,
+    });
+    createStartedTerminal(h.mgr, {
+      windowId: 1,
+      webContents: makeWebContents(),
+      ...terminalCreateFolders({ kind: 'brain-folder', folder: BRAIN }, `${BRAIN}/docs`),
+      scope: null,
+      cols: 80,
+      rows: 24,
+    });
+    expect(h.forked[0]?.posted.filter((m) => m.type === 'create')).toMatchObject([
+      { cwd: BRAIN },
+      { cwd: `${BRAIN}/docs` },
+    ]);
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: 'pty-1', customLabel: null, ordinal: null, folder: BRAIN },
+      { ptyId: 'pty-2', customLabel: null, ordinal: null, folder: BRAIN, cwd: `${BRAIN}/docs` },
+    ]);
+  });
+
+  test('a pending offer to run a restored launch again is listed for a reloaded window until the launch is forgotten', () => {
+    const h = makeManager();
+    const ptyId = startedPtyId(
+      createStartedTerminal(h.mgr, {
+        windowId: 1,
+        webContents: makeWebContents(),
+        projectRoot: BRAIN,
+        scope: null,
+        cols: 80,
+        rows: 24,
+      }),
+    );
+    h.mgr.setSessionMeta({
+      windowId: 1,
+      ptyId,
+      launch: { kind: 'cli', cli: 'claude' },
+      rerunOffered: true,
+    });
+    expect(h.mgr.listSessions(1, null)[0]).toMatchObject({
+      launch: { kind: 'cli', cli: 'claude' },
+      rerunOffered: true,
+    });
+    h.mgr.setSessionMeta({ windowId: 1, ptyId, launch: null });
+    expect(h.mgr.listSessions(1, null)[0]).not.toHaveProperty('rerunOffered');
+  });
+
   test('killForWindow on an unknown window is a no-op', () => {
     const h = makeManager();
     expect(() => h.mgr.killForWindow(42)).not.toThrow();
@@ -2107,14 +2324,16 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 2,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2129,7 +2348,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2141,7 +2361,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2163,7 +2384,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2186,7 +2408,6 @@ describe('createTerminalManager — lifecycle reap', () => {
     const timers: Array<() => void> = [];
     let idn = 0;
     const mgr = createTerminalManager({
-      canSpawnAt: () => true,
       forkPtyHost: () => {
         const u = new ThrowingUtility(forked.length === 0);
         forked.push(u);
@@ -2205,7 +2426,8 @@ describe('createTerminalManager — lifecycle reap', () => {
       createStartedTerminal(mgr, {
         windowId,
         webContents: makeWebContents(),
-        projectRoot: PROJECT,
+        projectRoot: BRAIN,
+        scope: null,
         cols: 80,
         rows: 24,
       });
@@ -2221,7 +2443,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2243,7 +2466,6 @@ describe('createTerminalManager — lifecycle reap', () => {
     const timers: Array<() => void> = [];
     let idn = 0;
     const mgr = createTerminalManager({
-      canSpawnAt: () => true,
       forkPtyHost: () => {
         const u = new ThrowingUtility(true);
         forked.push(u);
@@ -2261,7 +2483,8 @@ describe('createTerminalManager — lifecycle reap', () => {
     createStartedTerminal(mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2297,7 +2520,8 @@ describe('createTerminalManager — telemetry', () => {
       createStartedTerminal(h.mgr, {
         windowId,
         webContents: makeWebContents(),
-        projectRoot: PROJECT,
+        projectRoot: BRAIN,
+        scope: null,
         cols: 80,
         rows: 24,
       });
@@ -2345,7 +2569,8 @@ describe('createTerminalManager — telemetry', () => {
     const created = h.mgr.create({
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2363,8 +2588,8 @@ describe('createTerminalManager — telemetry', () => {
     const h = makeTelemetryManager();
     const wc = makeWebContents();
     h.start(1);
-    h.mgr.create({ windowId: 1, webContents: wc, projectRoot: PROJECT, cols: 80, rows: 24 });
-    h.mgr.create({ windowId: 1, webContents: wc, projectRoot: PROJECT, cols: 80, rows: 24 });
+    h.mgr.create({ windowId: 1, webContents: wc, projectRoot: BRAIN, cols: 80, rows: 24 });
+    h.mgr.create({ windowId: 1, webContents: wc, projectRoot: BRAIN, cols: 80, rows: 24 });
     expect(
       h.mgr.adoptSession({ windowId: 1, ptyId: 'pty-2', webContents: wc, start: true }).ok,
     ).toBe(true);
@@ -2455,7 +2680,8 @@ describe('createTerminalManager — telemetry', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2472,7 +2698,8 @@ describe('createTerminalManager — telemetry', () => {
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2494,7 +2721,8 @@ describe('createTerminalManager — telemetry', () => {
     h.mgr.create({
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2507,7 +2735,8 @@ describe('createTerminalManager — telemetry', () => {
     h.mgr.create({
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2531,18 +2760,6 @@ describe('createTerminalManager — telemetry', () => {
     h.forked[0]?.emitMessage({ type: 'exit', ptyId: 'pty-1', exitCode: 0, signal: null });
     h.start(1);
     expect(h.concurrent.map((c) => c.count)).toEqual([1, 2, 2]);
-  });
-
-  test('a refused create (no project) emits no concurrency signal', () => {
-    const h = makeTelemetryManager();
-    createStartedTerminal(h.mgr, {
-      windowId: 1,
-      webContents: makeWebContents(),
-      projectRoot: null,
-      cols: 80,
-      rows: 24,
-    });
-    expect(h.concurrent).toEqual([]);
   });
 
   test('a session exit does not emit a concurrency signal (it marks concurrency reached on open)', () => {
@@ -2571,14 +2788,16 @@ describe('createTerminalManager — concurrent sessions', () => {
     const a = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     const b = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2591,21 +2810,21 @@ describe('createTerminalManager — concurrent sessions', () => {
 
   test('a second create adds a session over the same host without killing the first', () => {
     const { h, a, b } = twoSessions();
-    expect(a).toEqual({ ok: true, ptyId: 'pty-1' });
-    expect(b).toEqual({ ok: true, ptyId: 'pty-2' });
+    expect(a).toEqual({ ok: true, ptyId: 'pty-1', folder: BRAIN });
+    expect(b).toEqual({ ok: true, ptyId: 'pty-2', folder: BRAIN });
     expect(h.forked).toHaveLength(1);
     const posted = h.forked[0]?.posted ?? [];
     expect(posted).toContainEqual({
       type: 'create',
       ptyId: 'pty-1',
-      cwd: PROJECT,
+      cwd: BRAIN,
       cols: 80,
       rows: 24,
     });
     expect(posted).toContainEqual({
       type: 'create',
       ptyId: 'pty-2',
-      cwd: PROJECT,
+      cwd: BRAIN,
       cols: 80,
       rows: 24,
     });
@@ -2738,20 +2957,22 @@ describe('createTerminalManager — reload-survival metadata (label + order)', (
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
-    expect(h.mgr.listSessions(1)).toEqual([
-      { ptyId: 'pty-1', customLabel: null, ordinal: null },
-      { ptyId: 'pty-2', customLabel: null, ordinal: null },
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: 'pty-1', customLabel: null, ordinal: null, folder: BRAIN },
+      { ptyId: 'pty-2', customLabel: null, ordinal: null, folder: BRAIN },
     ]);
   });
 
@@ -2761,21 +2982,24 @@ describe('createTerminalManager — reload-survival metadata (label + order)', (
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2784,10 +3008,10 @@ describe('createTerminalManager — reload-survival metadata (label + order)', (
     h.mgr.setSessionMeta({ windowId: 1, ptyId: 'pty-3', customLabel: 'gamma', ordinal: 3 });
     h.mgr.setSessionOrder({ windowId: 1, orderedPtyIds: ['pty-3', 'pty-1', 'pty-2'] });
 
-    expect(h.mgr.listSessions(1)).toEqual([
-      { ptyId: 'pty-3', customLabel: 'gamma', ordinal: 3 },
-      { ptyId: 'pty-1', customLabel: 'alpha', ordinal: 1 },
-      { ptyId: 'pty-2', customLabel: null, ordinal: null },
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: 'pty-3', customLabel: 'gamma', ordinal: 3, folder: BRAIN },
+      { ptyId: 'pty-1', customLabel: 'alpha', ordinal: 1, folder: BRAIN },
+      { ptyId: 'pty-2', customLabel: null, ordinal: null, folder: BRAIN },
     ]);
   });
 
@@ -2797,15 +3021,20 @@ describe('createTerminalManager — reload-survival metadata (label + order)', (
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     h.mgr.setSessionMeta({ windowId: 1, ptyId: 'pty-1', ordinal: 5 });
     h.mgr.setSessionMeta({ windowId: 1, ptyId: 'pty-1', customLabel: 'renamed' });
-    expect(h.mgr.listSessions(1)).toEqual([{ ptyId: 'pty-1', customLabel: 'renamed', ordinal: 5 }]);
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: 'pty-1', customLabel: 'renamed', ordinal: 5, folder: BRAIN },
+    ]);
     h.mgr.setSessionMeta({ windowId: 1, ptyId: 'pty-1', customLabel: null });
-    expect(h.mgr.listSessions(1)).toEqual([{ ptyId: 'pty-1', customLabel: null, ordinal: 5 }]);
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: 'pty-1', customLabel: null, ordinal: 5, folder: BRAIN },
+    ]);
   });
 
   test('a session created after a reorder appends after the reordered block', () => {
@@ -2814,14 +3043,16 @@ describe('createTerminalManager — reload-survival metadata (label + order)', (
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -2829,11 +3060,12 @@ describe('createTerminalManager — reload-survival metadata (label + order)', (
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
-    expect(h.mgr.listSessions(1).map((e) => e.ptyId)).toEqual(['pty-2', 'pty-1', 'pty-3']);
+    expect(h.mgr.listSessions(1, null).map((e) => e.ptyId)).toEqual(['pty-2', 'pty-1', 'pty-3']);
   });
 
   test('setSessionMeta / setSessionOrder on an unknown window or ptyId is a no-op', () => {
@@ -2842,13 +3074,396 @@ describe('createTerminalManager — reload-survival metadata (label + order)', (
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     h.mgr.setSessionMeta({ windowId: 999, ptyId: 'pty-1', customLabel: 'x' });
     h.mgr.setSessionMeta({ windowId: 1, ptyId: 'pty-UNKNOWN', customLabel: 'x' });
     h.mgr.setSessionOrder({ windowId: 999, orderedPtyIds: ['pty-1'] });
-    expect(h.mgr.listSessions(1)).toEqual([{ ptyId: 'pty-1', customLabel: null, ordinal: null }]);
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: 'pty-1', customLabel: null, ordinal: null, folder: BRAIN },
+    ]);
+  });
+});
+
+describe('createTerminalManager — a window lists the sessions of what it shows', () => {
+  const BRAIN_A = terminalScope('local/brain-a');
+  const BRAIN_B = terminalScope('https://cloud.example.test/b/brain-b');
+  const LONE_FILE = terminalScope('/Users/someone/notes/today.md');
+
+  function startIn(
+    h: ReturnType<typeof makeManager>,
+    wc: FakeWebContents,
+    scope: TerminalScope | null,
+  ) {
+    return createStartedTerminal(h.mgr, {
+      windowId: 1,
+      webContents: wc,
+      projectRoot: BRAIN,
+      scope,
+      cols: 80,
+      rows: 24,
+    });
+  }
+
+  test('lists only the sessions started while the window showed the same brain or file', () => {
+    const h = makeManager();
+    const wc = makeWebContents();
+    startIn(h, wc, BRAIN_A);
+    startIn(h, wc, BRAIN_B);
+    startIn(h, wc, BRAIN_A);
+    startIn(h, wc, LONE_FILE);
+    startIn(h, wc, null);
+
+    expect(h.mgr.listSessions(1, BRAIN_A).map((e) => e.ptyId)).toEqual(['pty-1', 'pty-3']);
+    expect(h.mgr.listSessions(1, BRAIN_B).map((e) => e.ptyId)).toEqual(['pty-2']);
+    expect(h.mgr.listSessions(1, LONE_FILE).map((e) => e.ptyId)).toEqual(['pty-4']);
+    expect(h.mgr.listSessions(1, null).map((e) => e.ptyId)).toEqual(['pty-5']);
+  });
+
+  test('a session of a brain the window no longer shows keeps running and is listed again when it shows that brain', () => {
+    const h = makeManager();
+    const wc = makeWebContents();
+    startIn(h, wc, BRAIN_A);
+
+    expect(h.mgr.listSessions(1, BRAIN_B)).toEqual([]);
+    h.mgr.input({ windowId: 1, ptyId: 'pty-1', data: 'still-here\r' });
+
+    expect(h.forked[0]?.posted).toContainEqual({
+      type: 'input',
+      ptyId: 'pty-1',
+      data: 'still-here\r',
+    });
+    expect(h.forked[0]?.posted).not.toContainEqual({ type: 'shutdown' });
+    expect(h.mgr.listSessions(1, BRAIN_A).map((e) => e.ptyId)).toEqual(['pty-1']);
+  });
+
+  test('closing the window ends its sessions of every brain', () => {
+    const h = makeManager();
+    const wc = makeWebContents();
+    startIn(h, wc, BRAIN_A);
+    startIn(h, wc, BRAIN_B);
+
+    h.mgr.killForWindow(1);
+
+    expect(h.forked[0]?.posted).toContainEqual({ type: 'shutdown' });
+    expect(h.mgr.listSessions(1, BRAIN_A)).toEqual([]);
+    expect(h.mgr.listSessions(1, BRAIN_B)).toEqual([]);
+    expect(
+      h.infos
+        .filter((w) => w.event === 'terminal-manager-session-exit')
+        .map((w) => w.ptyId)
+        .sort(),
+    ).toEqual(['pty-1', 'pty-2']);
+  });
+});
+
+describe('createTerminalManager — each terminal reports its end once', () => {
+  function endReporting() {
+    const ended: TerminalSessionEnd[] = [];
+    const h = makeManager({ onSessionEnded: (end) => ended.push(end) });
+    const webContents = makeWebContents();
+    const request = (windowId: number, agentSession?: AgentCliSession) => ({
+      windowId,
+      webContents,
+      projectRoot: BRAIN,
+      scope: null,
+      cols: 80,
+      rows: 24,
+      ...(agentSession === undefined ? {} : { agentSession }),
+    });
+    const open = (windowId = 1, agentSession?: AgentCliSession): string =>
+      startedPtyId(createStartedTerminal(h.mgr, request(windowId, agentSession)));
+    const reserve = (windowId = 1, agentSession?: AgentCliSession): string =>
+      startedPtyId(h.mgr.create(request(windowId, agentSession)));
+    const host = (index = 0): FakeUtility => {
+      const utility = h.forked[index];
+      if (utility === undefined) throw new Error(`no PTY host ${index}`);
+      return utility;
+    };
+    return { ...h, ended, webContents, open, reserve, host };
+  }
+
+  test('a shell that exits by itself is reported ended once, when its exit message arrives', () => {
+    const h = endReporting();
+    const ptyId = h.open();
+    expect(h.ended).toEqual([]);
+
+    h.host().emitMessage({ type: 'exit', ptyId, exitCode: 0, signal: null });
+    h.host().emitMessage({ type: 'exit', ptyId, exitCode: 0, signal: null });
+    h.host().emitExit(0);
+    h.runTimers();
+
+    expect(h.ended).toEqual([{ windowId: 1, ptyId, shellEnd: 'observed' }]);
+  });
+
+  test('a killed shell is reported ended when the host reports its exit, not when the kill is sent', () => {
+    const h = endReporting();
+    const ptyId = h.open();
+
+    h.mgr.kill({ windowId: 1, ptyId });
+    expect(h.host().posted).toContainEqual({ type: 'kill', ptyId });
+    expect(h.ended).toEqual([]);
+
+    h.host().emitMessage({ type: 'exit', ptyId, exitCode: 0, signal: 15 });
+    expect(h.ended).toEqual([{ windowId: 1, ptyId, shellEnd: 'observed' }]);
+  });
+
+  test.each([
+    {
+      ending: 'it is cancelled before its shell spawns',
+      end: (h: ReturnType<typeof endReporting>) => {
+        const ptyId = h.reserve();
+        h.mgr.kill({ windowId: 1, ptyId });
+        return ptyId;
+      },
+    },
+    {
+      ending: 'its shell fails to spawn',
+      end: (h: ReturnType<typeof endReporting>) => {
+        const ptyId = h.open();
+        h.host().emitMessage({ type: 'spawn-error', ptyId, message: 'EMFILE' });
+        return ptyId;
+      },
+    },
+    {
+      ending: 'its pty ends before its shell attaches',
+      end: (h: ReturnType<typeof endReporting>) => {
+        const ptyId = h.open();
+        h.host().emitMessage({ type: 'spawn-error', ptyId, shellNeverAttached: true, exitCode: 1 });
+        return ptyId;
+      },
+    },
+    {
+      ending: 'the host reports a spawn failure in a shape main reaps',
+      end: (h: ReturnType<typeof endReporting>) => {
+        const ptyId = h.open();
+        h.host().emitMessage({ type: 'spawn-error', ptyId, launchFailure: 'made-up' });
+        return ptyId;
+      },
+    },
+    {
+      ending: 'its start message cannot be posted',
+      end: (h: ReturnType<typeof endReporting>) => {
+        const ptyId = h.reserve();
+        h.host().throwOnPost = new Error('host gone');
+        expect(
+          h.mgr.adoptSession({ windowId: 1, ptyId, webContents: h.webContents, start: true }),
+        ).toEqual({ ok: false, reason: 'host-unavailable' });
+        h.host().throwOnPost = null;
+        return ptyId;
+      },
+    },
+  ])('a terminal is reported ended once when $ending', ({ end }) => {
+    const h = endReporting();
+
+    const ptyId = end(h);
+    expect(h.ended).toEqual([{ windowId: 1, ptyId, shellEnd: 'observed' }]);
+
+    h.host().emitMessage({ type: 'exit', ptyId, exitCode: 0, signal: null });
+    h.host().emitExit(0);
+    h.runTimers();
+    expect(h.ended).toHaveLength(1);
+  });
+
+  test.each([
+    {
+      ending: 'its shell fails to spawn',
+      shellEnd: 'observed',
+      end: (h: ReturnType<typeof endReporting>, session: AgentCliSession) => {
+        const ptyId = h.open(1, session);
+        h.host().emitMessage({ type: 'spawn-error', ptyId, message: 'EMFILE' });
+        return ptyId;
+      },
+    },
+    {
+      ending: 'it is cancelled before its shell spawns',
+      shellEnd: 'observed',
+      end: (h: ReturnType<typeof endReporting>, session: AgentCliSession) => {
+        const ptyId = h.reserve(1, session);
+        h.mgr.kill({ windowId: 1, ptyId });
+        return ptyId;
+      },
+    },
+    {
+      ending: 'its window closes and its PTY host outlives the shutdown deadline',
+      shellEnd: 'assumed',
+      end: (h: ReturnType<typeof endReporting>, session: AgentCliSession) => {
+        const ptyId = h.open(1, session);
+        h.mgr.killForWindow(1);
+        h.runTimers();
+        return ptyId;
+      },
+    },
+  ] as const)(
+    'a terminal made for an agent CLI session names that session in its end report when $ending',
+    ({ end, shellEnd }) => {
+      const h = endReporting();
+      const session: AgentCliSession = {
+        id: mintTerminalSessionId(),
+        folder: '/state/terminal-sessions/one',
+      };
+
+      const ptyId = end(h, session);
+
+      expect(h.ended).toEqual([{ windowId: 1, ptyId, shellEnd, agentSession: session }]);
+    },
+  );
+
+  test('a PTY host that exits under its terminals reports each of them ended once, started or not', () => {
+    const h = endReporting();
+    const first = h.open();
+    const second = h.open();
+    const reserved = h.reserve();
+
+    h.host().emitExit(1);
+    h.runTimers();
+
+    expect(h.ended).toEqual(
+      [first, second, reserved].map((ptyId) => ({ windowId: 1, ptyId, shellEnd: 'observed' })),
+    );
+  });
+
+  test('closing a window reports its terminals ended only once its PTY host has exited', () => {
+    const h = endReporting();
+    const exited = h.open();
+    const running = h.open();
+    const reserved = h.reserve();
+    h.open(2);
+    h.mgr.kill({ windowId: 1, ptyId: exited });
+
+    h.mgr.killForWindow(1);
+    expect(h.host().posted.at(-1)).toEqual({ type: 'shutdown' });
+    h.host().emitMessage({ type: 'exit', ptyId: exited, exitCode: 0, signal: 15 });
+    expect(h.ended).toEqual([]);
+
+    h.host().emitExit(0);
+    h.runTimers();
+    expect(h.ended).toEqual(
+      [exited, running, reserved].map((ptyId) => ({ windowId: 1, ptyId, shellEnd: 'observed' })),
+    );
+  });
+
+  test('a window whose PTY host outlives the shutdown deadline reports its shells assumed ended', () => {
+    const h = endReporting();
+    const running = h.open();
+    const reserved = h.reserve();
+
+    h.mgr.killForWindow(1);
+    h.runTimers();
+    expect(h.host().killed).toBe(1);
+    h.host().emitExit(null);
+
+    expect(h.ended).toEqual([
+      { windowId: 1, ptyId: running, shellEnd: 'assumed' },
+      { windowId: 1, ptyId: reserved, shellEnd: 'observed' },
+    ]);
+  });
+
+  test('a shutdown request the PTY host cannot be sent reports its shells assumed ended', () => {
+    const h = endReporting();
+    const running = h.open();
+    h.host().throwOnPost = new Error('host gone');
+
+    h.mgr.killForWindow(1);
+    h.host().emitExit(null);
+    h.runTimers();
+
+    expect(h.ended).toEqual([{ windowId: 1, ptyId: running, shellEnd: 'assumed' }]);
+  });
+
+  test.each(['quit', 'update-install', 'relaunch'] as const)(
+    'an app %s reports every window’s terminals ended before it settles',
+    async (cause) => {
+      const h = endReporting();
+      const exitsInTime = h.open(1);
+      const outlivesDeadline = h.open(2);
+      const reportedWhenSettled = h.mgr.killAll(cause).then(() => [...h.ended]);
+      await Promise.resolve();
+      expect(h.ended).toEqual([]);
+
+      h.host(0).emitExit(0);
+      h.runTimers();
+      h.host(1).emitExit(null);
+
+      expect(await reportedWhenSettled).toEqual([
+        { windowId: 1, ptyId: exitsInTime, shellEnd: 'observed' },
+        { windowId: 2, ptyId: outlivesDeadline, shellEnd: 'assumed' },
+      ]);
+      expect(h.ended).toHaveLength(2);
+    },
+  );
+
+  test('no end is reported for a terminal that nothing ended', () => {
+    const h = endReporting();
+    const running = h.open();
+    const reserved = h.reserve();
+    const elsewhere = h.open(2);
+
+    h.mgr.input({ windowId: 1, ptyId: running, data: 'ls\r' });
+    h.mgr.resize({ windowId: 1, ptyId: running, cols: 100, rows: 30 });
+    h.mgr.resize({ windowId: 1, ptyId: reserved, cols: 100, rows: 30 });
+    h.mgr.setSessionMeta({ windowId: 1, ptyId: running, customLabel: 'build', ordinal: 1 });
+    h.mgr.setSessionOrder({ windowId: 1, orderedPtyIds: [reserved, running] });
+    h.mgr.listSessions(1, null);
+    h.mgr.noteAppShutdown('quit');
+    h.mgr.withdrawAppShutdown();
+    h.host().emitMessage({ type: 'data', ptyId: running, data: 'x'.repeat(200) });
+    h.host().emitMessage({
+      type: 'shell-notice',
+      ptyId: running,
+      notice: 'shell-resolved',
+      shellFamily: 'posix',
+    });
+    h.host().emitMessage({ type: 'exit', ptyId: 'pty-unknown', exitCode: 0, signal: null });
+    h.host().emitMessage({ type: 'exit', ptyId: elsewhere, exitCode: 0, signal: null });
+    h.runTimers();
+    h.mgr.drain({ windowId: 1, ptyId: running, bytes: 200 });
+    expect(
+      h.mgr.adoptSession({ windowId: 1, ptyId: running, webContents: h.webContents }),
+    ).toMatchObject({ ok: true });
+    expect(h.mgr.listSessions(1, null).map((entry) => entry.ptyId)).toEqual([running]);
+
+    expect(h.ended).toEqual([]);
+  });
+});
+
+describe('the terminals a window lists for what it shows', () => {
+  const THIS_MAC_HOME: DockShown = { kind: 'home', place: { host: 'device' } };
+  const WORKSPACE_HOME: DockShown = { kind: 'home', place: workspace('ws_one') };
+  const OTHER_WORKSPACE_HOME: DockShown = { kind: 'home', place: workspace('ws_two') };
+  const A_BRAIN: DockShown = { kind: 'brain', brain: localBrain(1) };
+
+  test('each Home lists only the terminals opened on it, and a brain in the same window lists none of them', () => {
+    const h = makeManager();
+    const webContents = makeWebContents();
+    const startOn = (shown: DockShown): string => {
+      const created = h.mgr.create({
+        windowId: 1,
+        webContents,
+        projectRoot: HOME,
+        scope: windowDockKeyFor(shown),
+        cols: 80,
+        rows: 24,
+      });
+      if (!created.ok) throw new Error(`no terminal was created: ${created.reason}`);
+      expect(
+        h.mgr.adoptSession({ windowId: 1, ptyId: created.ptyId, webContents, start: true }).ok,
+      ).toBe(true);
+      return created.ptyId;
+    };
+    const listedOn = (shown: DockShown): string[] =>
+      h.mgr.listSessions(1, windowDockKeyFor(shown)).map((entry) => entry.ptyId);
+
+    const onThisMac = startOn(THIS_MAC_HOME);
+    const onWorkspace = startOn(WORKSPACE_HOME);
+
+    expect(listedOn(THIS_MAC_HOME)).toEqual([onThisMac]);
+    expect(listedOn(WORKSPACE_HOME)).toEqual([onWorkspace]);
+    expect(listedOn(OTHER_WORKSPACE_HOME)).toEqual([]);
+    expect(listedOn(A_BRAIN)).toEqual([]);
+    expect(listedOn({ kind: 'nothing' })).toEqual([]);
   });
 });

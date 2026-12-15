@@ -1,11 +1,17 @@
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import {
+  type LinkGraphNode,
+  type LinkGraphResolvedDocumentNode,
+  type LinkGraphSuccess,
+  LinkGraphSuccessSchema,
+} from '@inkeep/openknowledge-core/schemas/api';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createTempDirFactory } from '../../../../test-support/temp-dir.test-helper.ts';
 import { runTeardownPhases } from '../stress/_helpers/teardown-fs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, type TestServer } from './test-harness';
+import { createTestServer, fetchLinkGraph, type TestServer } from './test-harness';
 
 const makeTempDir = createTempDirFactory((cleanup) => {
   afterAll(() =>
@@ -14,20 +20,6 @@ const makeTempDir = createTempDirFactory((cleanup) => {
     }, cleanup),
   );
 });
-
-interface LinkGraphResponse {
-  nodes: Array<{
-    id: string;
-    kind: 'doc' | 'external';
-    docName?: string;
-    label: string;
-    cluster?: string | null;
-    category?: string | null;
-    tags?: string[] | null;
-    url?: string;
-  }>;
-  links: Array<{ source: string; target: string }>;
-}
 
 let server: TestServer;
 
@@ -59,66 +51,75 @@ beforeAll(async () => {
   await wait(1500);
 }, HARNESS_BOOT_TIMEOUT_MS);
 
-async function fetchLinkGraph(): Promise<LinkGraphResponse> {
-  const res = await fetch(`http://127.0.0.1:${server.port}/api/link-graph`);
-  return res.json() as Promise<LinkGraphResponse>;
+async function readLinkGraph(): Promise<LinkGraphSuccess> {
+  const res = await fetchLinkGraph(server.port);
+  return LinkGraphSuccessSchema.parse(await res.json());
 }
 
-describe('/api/link-graph metadata enrichment', () => {
+function documentNode(
+  nodes: readonly LinkGraphNode[],
+  path: string,
+): LinkGraphResolvedDocumentNode | undefined {
+  return nodes.find(
+    (node): node is LinkGraphResolvedDocumentNode => node.kind === 'document' && node.path === path,
+  );
+}
+
+describe('link graph metadata enrichment', () => {
   test('doc nodes include cluster, category, tags from frontmatter', async () => {
-    const data = await fetchLinkGraph();
+    const data = await readLinkGraph();
     expect(Array.isArray(data.nodes)).toBe(true);
 
-    const hubNode = data.nodes.find((n) => n.kind === 'doc' && n.docName === 'hub');
+    const hubNode = documentNode(data.nodes, 'hub.md');
     expect(hubNode).toBeDefined();
     expect(hubNode?.cluster).toBe('retrieval');
     expect(hubNode?.category).toBe('concept');
     expect(hubNode?.tags).toEqual(['search', 'vectors']);
 
-    const spokeA = data.nodes.find((n) => n.kind === 'doc' && n.docName === 'spoke-a');
+    const spokeA = documentNode(data.nodes, 'spoke-a.md');
     expect(spokeA).toBeDefined();
     expect(spokeA?.cluster).toBe('retrieval');
     expect(spokeA?.category).toBe('method');
     expect(spokeA?.tags).toEqual(['dense', 'embedding']);
   });
 
-  test('doc nodes without tags return null for tags', async () => {
-    const data = await fetchLinkGraph();
+  test('doc nodes without tags return an empty tag list', async () => {
+    const data = await readLinkGraph();
 
-    const spokeB = data.nodes.find((n) => n.kind === 'doc' && n.docName === 'spoke-b');
+    const spokeB = documentNode(data.nodes, 'spoke-b.md');
     expect(spokeB).toBeDefined();
     expect(spokeB?.cluster).toBe('planning');
     expect(spokeB?.category).toBe('tool');
-    expect(spokeB?.tags).toBeNull();
+    expect(spokeB?.tags).toEqual([]);
   });
 
-  test('doc nodes without frontmatter return null for all metadata fields', async () => {
-    const data = await fetchLinkGraph();
+  test('doc nodes without frontmatter return no cluster, no category and no tags', async () => {
+    const data = await readLinkGraph();
 
-    const noFm = data.nodes.find((n) => n.kind === 'doc' && n.docName === 'no-frontmatter');
+    const noFm = documentNode(data.nodes, 'no-frontmatter.md');
     expect(noFm).toBeDefined();
     expect(noFm?.cluster).toBeNull();
     expect(noFm?.category).toBeNull();
-    expect(noFm?.tags).toBeNull();
+    expect(noFm?.tags).toEqual([]);
   });
 
   test('external nodes do not have metadata fields', async () => {
-    const data = await fetchLinkGraph();
+    const data = await readLinkGraph();
 
     const externals = data.nodes.filter((n) => n.kind === 'external');
     expect(externals.map((node) => node.url)).toEqual(['https://example.com/reference']);
     for (const ext of externals) {
-      expect(ext.cluster).toBeUndefined();
-      expect(ext.category).toBeUndefined();
-      expect(ext.tags).toBeUndefined();
+      expect(ext).not.toHaveProperty('cluster');
+      expect(ext).not.toHaveProperty('category');
+      expect(ext).not.toHaveProperty('tags');
     }
   });
 
   test('multiple distinct cluster values in response', async () => {
-    const data = await fetchLinkGraph();
+    const data = await readLinkGraph();
 
     const clusters = new Set(
-      data.nodes.filter((n) => n.kind === 'doc' && n.cluster).map((n) => n.cluster),
+      data.nodes.flatMap((n) => (n.kind === 'document' && n.cluster !== null ? [n.cluster] : [])),
     );
     expect(clusters.size).toBeGreaterThanOrEqual(2);
   });

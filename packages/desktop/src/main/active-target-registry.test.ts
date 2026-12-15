@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   createEmptyActiveTarget,
-  docNameFromActiveTarget,
+  documentPathFromActiveTarget,
   EditorActiveTargetRegistry,
 } from './active-target-registry.ts';
 
@@ -77,17 +77,18 @@ describe('EditorActiveTargetRegistry', () => {
   });
 });
 
-describe('docNameFromActiveTarget', () => {
-  test('reads the document out of a doc target', () => {
-    expect(docNameFromActiveTarget(doc('notes/alpha'))).toBe('notes/alpha');
+describe('documentPathFromActiveTarget', () => {
+  test('reads the file path of the page out of a doc target', () => {
+    expect(documentPathFromActiveTarget(doc('notes/alpha.md'))).toBe('notes/alpha.md');
+    expect(documentPathFromActiveTarget(doc('notes/alpha.mdx'))).toBe('notes/alpha.mdx');
   });
 
   test('is null for a non-doc target', () => {
-    expect(docNameFromActiveTarget({ kind: 'folder', identifier: 'notes' })).toBeNull();
-    expect(docNameFromActiveTarget(createEmptyActiveTarget())).toBeNull();
+    expect(documentPathFromActiveTarget({ kind: 'folder', identifier: 'notes' })).toBeNull();
+    expect(documentPathFromActiveTarget(createEmptyActiveTarget())).toBeNull();
   });
 
-  test('is null for an empty identifier, which names no document', () => {
-    expect(docNameFromActiveTarget(doc(''))).toBeNull();
+  test('is null for an empty identifier, which names no page', () => {
+    expect(documentPathFromActiveTarget(doc(''))).toBeNull();
   });
 });

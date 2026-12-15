@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { makeCaptureRes, makeSyntheticReq, rawRequest } from '../composition-rig.test-helper.ts';
-import { buildIngressPolicy } from '../ingress-policy.ts';
 import { loggerFactory } from '../logger.ts';
 import { listenOnLoopback } from '../loopback-rig-test-helpers.ts';
+import { makeCaptureRes, makeSyntheticReq, rawRequest } from '../synthetic-http.test-helper.ts';
 import { type ContentDispatchOptions, createContentDispatch } from './content-dispatch.ts';
 import { createHttpApp } from './http-app.ts';
 
@@ -22,7 +21,6 @@ async function start(options: Partial<ContentDispatchOptions> = {}) {
     log,
     legacyDispatch: legacy,
     contentDispatch: createContentDispatch({
-      ingressPolicy: buildIngressPolicy({}),
       log,
       ...options,
     }),
@@ -68,7 +66,7 @@ describe('native content fallback ownership and middleware failures', () => {
       const response = await rawRequest(port, '/route');
       expect(response.status).toBe(500);
       expect(response.headers['content-type']).toBe('application/problem+json');
-      expect(response.body).toContain('urn:ok:error:internal-server-error');
+      expect(response.body).toContain('urn:openknowledge:error:internal');
       expect(legacy).not.toHaveBeenCalled();
     },
   );
@@ -129,7 +127,6 @@ test('ephemeral peer refusal precedes Host admission and content execution', () 
   const shell = vi.fn();
   const dispatch = createContentDispatch({
     ephemeral: true,
-    ingressPolicy: buildIngressPolicy({}),
     log: loggerFactory.getLogger('content-peer-test'),
     contentAssetMiddleware: content,
     reactShellMiddleware: shell,
@@ -140,7 +137,7 @@ test('ephemeral peer refusal precedes Host admission and content execution', () 
     res,
   );
   expect(captured.status).toBe(403);
-  expect(JSON.parse(captured.body).type).toBe('urn:ok:error:loopback-required');
+  expect(JSON.parse(captured.body).type).toBe('urn:openknowledge:error:loopback-required');
   expect(content).not.toHaveBeenCalled();
   expect(shell).not.toHaveBeenCalled();
 });
@@ -150,27 +147,39 @@ describe('the no-web-UI hint names the running channel CLI', () => {
 
   const detailOf = (body: string): string => (JSON.parse(body) as { detail: string }).detail;
 
-  test('Stable keeps its exact ok start detail with and without a content middleware', async () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
+  test('Stable keeps its exact openknowledge start detail with and without a content middleware', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     const bare = await start();
     expect(detailOf((await rawRequest(bare.port, '/unrecognized')).body)).toBe(
-      'This server is running without the web UI. Restart it with plain `ok start` to serve the editor. No handler for /unrecognized',
+      'This server is running without the web UI. Restart it with plain `openknowledge start` to serve the editor. No handler for /unrecognized',
     );
     const contentOnly = await start({ contentAssetMiddleware: (_req, _res, next) => next() });
     expect(detailOf((await rawRequest(contentOnly.port, '/unrecognized')).body)).toBe(
-      'This server is running without the web UI. Restart it with plain `ok start` to serve the editor. No handler for /unrecognized',
+      'This server is running without the web UI. Restart it with plain `openknowledge start` to serve the editor. No handler for /unrecognized',
     );
   });
 
-  test('Beta names ok-beta start with and without a content middleware', async () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+  test('Beta names openknowledge-beta start with and without a content middleware', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     const bare = await start();
     expect(detailOf((await rawRequest(bare.port, '/unrecognized')).body)).toContain(
-      'Restart it with plain `ok-beta start` to serve the editor.',
+      'Restart it with plain `openknowledge-beta start` to serve the editor.',
     );
     const contentOnly = await start({ contentAssetMiddleware: (_req, _res, next) => next() });
     expect(detailOf((await rawRequest(contentOnly.port, '/unrecognized')).body)).toContain(
-      'Restart it with plain `ok-beta start` to serve the editor.',
+      'Restart it with plain `openknowledge-beta start` to serve the editor.',
     );
+  });
+
+  test('Cloud points at the app, since its CLI refuses start', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const passThrough: ContentDispatchOptions['contentAssetMiddleware'] = (_req, _res, next) =>
+      next();
+    for (const contentAssetMiddleware of [undefined, passThrough]) {
+      const server = await start({ contentAssetMiddleware });
+      expect(detailOf((await rawRequest(server.port, '/unrecognized')).body)).toBe(
+        'This server is running without the web UI. Open this brain in OpenKnowledge Cloud instead. No handler for /unrecognized',
+      );
+    }
   });
 });

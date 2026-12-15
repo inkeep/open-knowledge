@@ -1,63 +1,23 @@
-import { assertNeverProblemType, type ProblemType } from '@inkeep/open-knowledge-core';
-import type { HttpErrorStatus } from './http/error-response.ts';
+import type { ProblemType } from '@inkeep/openknowledge-core';
+import { classifyFilesystemErrno, type FilesystemErrnoClass } from './fs-errno.ts';
 
 export type UploadWriteReason = Extract<
   ProblemType,
-  | 'urn:ok:error:collision-exhaustion'
-  | 'urn:ok:error:storage-full'
-  | 'urn:ok:error:storage-readonly'
-  | 'urn:ok:error:storage-error'
-  | 'urn:ok:error:malformed-upload'
+  | 'urn:openknowledge:error:collision-exhaustion'
+  | 'urn:openknowledge:error:storage-full'
+  | 'urn:openknowledge:error:storage-readonly'
+  | 'urn:openknowledge:error:storage-error'
+  | 'urn:openknowledge:error:payload-too-large'
+  | 'urn:openknowledge:error:rate-limited'
+  | 'urn:openknowledge:error:content-mismatch'
 >;
 
-export class UploadWriteError extends Error {
-  readonly reason: UploadWriteReason;
-
-  constructor(reason: UploadWriteReason, cause?: unknown) {
-    super(`UploadWriteError: ${reason}`, { cause });
-    this.name = 'UploadWriteError';
-    this.reason = reason;
-  }
-}
-
-export function uploadStatusFor(reason: UploadWriteReason): HttpErrorStatus {
-  switch (reason) {
-    case 'urn:ok:error:malformed-upload':
-      return 400;
-    case 'urn:ok:error:storage-full':
-      return 507;
-    case 'urn:ok:error:storage-readonly':
-      return 500;
-    case 'urn:ok:error:storage-error':
-      return 500;
-    case 'urn:ok:error:collision-exhaustion':
-      return 500;
-    default:
-      return assertNeverProblemType(reason);
-  }
-}
+const UPLOAD_REASON_BY_ERRNO_CLASS = {
+  full: 'urn:openknowledge:error:storage-full',
+  readonly: 'urn:openknowledge:error:storage-readonly',
+  error: 'urn:openknowledge:error:storage-error',
+} as const satisfies Record<FilesystemErrnoClass, UploadWriteReason>;
 
 export function classifyUploadErrno(err: NodeJS.ErrnoException): UploadWriteReason {
-  if (err.code === 'ENOSPC' || err.code === 'EDQUOT') return 'urn:ok:error:storage-full';
-  if (err.code === 'EROFS' || err.code === 'EACCES' || err.code === 'EPERM') {
-    return 'urn:ok:error:storage-readonly';
-  }
-  return 'urn:ok:error:storage-error';
-}
-
-export function uploadTitleFor(reason: UploadWriteReason): string {
-  switch (reason) {
-    case 'urn:ok:error:malformed-upload':
-      return 'Upload payload is malformed.';
-    case 'urn:ok:error:storage-full':
-      return 'Storage is full.';
-    case 'urn:ok:error:storage-readonly':
-      return 'Storage is read-only.';
-    case 'urn:ok:error:storage-error':
-      return 'Failed to write upload.';
-    case 'urn:ok:error:collision-exhaustion':
-      return 'Filename collision retries exhausted.';
-    default:
-      return assertNeverProblemType(reason);
-  }
+  return UPLOAD_REASON_BY_ERRNO_CLASS[classifyFilesystemErrno(err)];
 }

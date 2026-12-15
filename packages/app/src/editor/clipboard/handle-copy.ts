@@ -1,5 +1,4 @@
-import type { MarkdownManager } from '@inkeep/open-knowledge-core/markdown';
-import { TextSelection } from '@tiptap/pm/state';
+import type { MarkdownManager } from '@inkeep/openknowledge-core/markdown';
 import { CellSelection } from '@tiptap/pm/tables';
 import type { EditorView } from '@tiptap/pm/view';
 import { OK_INTERNAL_CLIPBOARD_MIME, sliceContainsClipboardOmitted } from './comment-scrub.ts';
@@ -9,9 +8,17 @@ import {
   sliceToDocJson,
   stripEnclosingMarkerWrappers,
 } from './serialize.ts';
+import {
+  sliceContainsUserMention,
+  type UserMentionNameResolver,
+} from './user-mention-clipboard.ts';
 
 interface CopyCutHandlerDeps {
   mdManager: MarkdownManager;
+  resolveUserMentionName?: UserMentionNameResolver;
+  serializeComponentSelection?: (
+    view: EditorView,
+  ) => ReturnType<EditorView['serializeForClipboard']> | undefined;
 }
 
 export function createCopyCutHandler(deps: CopyCutHandlerDeps) {
@@ -23,27 +30,31 @@ export function createCopyCutHandler(deps: CopyCutHandlerDeps) {
       const data = event.clipboardData;
       if (!data) return false;
       const slice = selection.content();
-      if (!sliceContainsClipboardOmitted(slice, schema)) return false;
+      const carriesUserMention =
+        deps.resolveUserMentionName !== undefined && sliceContainsUserMention(slice);
+      const carriesInternal = carriesUserMention || sliceContainsClipboardOmitted(slice, schema);
+      const projected =
+        !carriesInternal && view.editable ? deps.serializeComponentSelection?.(view) : undefined;
+      if (!carriesInternal && !projected) return false;
 
-      const { dom } = view.serializeForClipboard(slice);
-      const text = serializeText(slice, view);
+      const { dom, text: nativeText } = projected ?? view.serializeForClipboard(slice);
+      const text = carriesInternal ? serializeText(slice, view) : nativeText;
 
       event.preventDefault();
       data.clearData();
       data.setData('text/html', dom.innerHTML);
       data.setData('text/plain', text);
 
-      if (!(selection instanceof CellSelection)) {
-        let internalSlice = slice;
-        if (selection instanceof TextSelection) {
-          internalSlice = stripEnclosingMarkerWrappers(slice, view.state);
-        }
+      if (carriesInternal && !(selection instanceof CellSelection)) {
+        const internalSlice = stripEnclosingMarkerWrappers(slice, view.state);
         const internalMarkdown = deps.mdManager.serialize(sliceToDocJson(internalSlice, schema));
         data.setData(OK_INTERNAL_CLIPBOARD_MIME, internalMarkdown);
       }
 
       if (isCut && view.editable) {
-        view.dispatch(view.state.tr.deleteSelection().scrollIntoView());
+        const transaction = view.state.tr.deleteSelection().scrollIntoView();
+        if (!carriesInternal) transaction.setMeta('uiEvent', 'cut');
+        view.dispatch(transaction);
       }
       return true;
     } catch (err) {

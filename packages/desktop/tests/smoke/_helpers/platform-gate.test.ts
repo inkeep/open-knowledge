@@ -1,13 +1,15 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Node, Project, type SourceFile, SyntaxKind } from 'ts-morph';
 import { describe, expect, test } from 'vitest';
 import { isTestOnlySourceFile } from '../../../../../test-support/test-only-source-file.mjs';
 import { isTerminalPlatform } from '../../../src/shared/terminal-platform.ts';
 import { SPEC_PLATFORM_GATES, SUPPORTED_PLATFORMS } from './platform-gate';
+import { PRIVATE_SPEC_INFIX, SMOKE_SPEC_DIR_URL } from './platform-gate.reads';
 
-const SMOKE_DIR = join(__dirname, '..');
+const SMOKE_DIR = fileURLToPath(SMOKE_SPEC_DIR_URL);
 
 const GATE_METHODS = new Set(['skip', 'fixme']);
 
@@ -40,10 +42,14 @@ const SHARED_MODULE_SUFFIX = '_helpers/platform-gate';
 const PLATFORM_IRRELEVANT_PREDICATES = new Set([
   'SMOKE_ENABLED',
   'TARGET',
+  'PACKAGED_TARGET',
   'BUILD_EXISTS',
+  'CLOUD_RIG_AVAILABLE',
+  'TCSH_AVAILABLE',
+  'CLOUD_VARIANT_BUILD',
+  'CLOUD_PRODUCT',
   'ENABLED',
   'appIsRunning',
-  'preview',
 ]);
 
 function createParser(): Project {
@@ -72,6 +78,15 @@ function referencedIdentifiers(node: Node): string[] {
   return names;
 }
 
+function isTestDescribe(node: Node): boolean {
+  return (
+    Node.isPropertyAccessExpression(node) &&
+    node.getName() === 'describe' &&
+    Node.isIdentifier(node.getExpression()) &&
+    node.getExpression().getText() === 'test'
+  );
+}
+
 function isGateCall(call: Node): boolean {
   if (!Node.isCallExpression(call)) return false;
   const callee = call.getExpression();
@@ -79,12 +94,25 @@ function isGateCall(call: Node): boolean {
   if (!GATE_METHODS.has(callee.getName())) return false;
   const receiver = callee.getExpression();
   if (Node.isIdentifier(receiver)) return receiver.getText() === 'test';
-  return (
-    Node.isPropertyAccessExpression(receiver) &&
-    receiver.getName() === 'describe' &&
-    Node.isIdentifier(receiver.getExpression()) &&
-    receiver.getExpression().getText() === 'test'
-  );
+  return isTestDescribe(receiver);
+}
+
+function conditionalDescribeGate(callee: Node): Node | undefined {
+  if (!Node.isIdentifier(callee)) return undefined;
+  const declaration = callee.getSymbol()?.getValueDeclaration();
+  if (!Node.isVariableDeclaration(declaration)) return undefined;
+  const selector = declaration.getInitializer();
+  if (!Node.isConditionalExpression(selector)) return undefined;
+  const skipped = selector.getWhenTrue();
+  if (
+    !Node.isPropertyAccessExpression(skipped) ||
+    !GATE_METHODS.has(skipped.getName()) ||
+    !isTestDescribe(skipped.getExpression()) ||
+    !isTestDescribe(selector.getWhenFalse())
+  ) {
+    return undefined;
+  }
+  return selector.getCondition();
 }
 
 function assertPredicateBinding(
@@ -166,8 +194,9 @@ function deriveGates(
   const platformNames = platformPredicates(config);
 
   for (const call of source.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-    if (!isGateCall(call)) continue;
-    const condition = call.getArguments()[0];
+    const condition = isGateCall(call)
+      ? call.getArguments()[0]
+      : conditionalDescribeGate(call.getExpression());
     if (condition === undefined || Node.isStringLiteral(condition)) continue;
     if (Node.isNoSubstitutionTemplateLiteral(condition)) continue;
 
@@ -198,7 +227,9 @@ function deriveGates(
 function listSpecFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true })
     .map((entry) => String(entry).split(sep).join('/'))
-    .filter((name) => isTestOnlySourceFile(name, 'playwright'))
+    .filter(
+      (name) => isTestOnlySourceFile(name, 'playwright') && !name.includes(PRIVATE_SPEC_INFIX),
+    )
     .sort();
 }
 
@@ -308,6 +339,35 @@ describe('deriveGates — derivation logic', () => {
 
   test('reads a gate on test.describe', () => {
     expect(derive("test.describe.skip(!DARWIN, 'reason', () => {});")).toEqual(['!DARWIN']);
+  });
+
+  test('reads a platform exclusion selected by a describe alias', () => {
+    const src = `
+      test.describe('terminal', () => {
+        test.skip(!PTY_PLATFORM_SUPPORTED, PTY_PLATFORM_SKIP_REASON);
+        const describeNative = WINDOWS ? test.describe.skip : test.describe;
+        describeNative('native shortcuts', () => {});
+      });
+    `;
+    expect(derive(src)).toEqual(['!PTY_PLATFORM_SUPPORTED', 'WINDOWS']);
+  });
+
+  test('a conditional describe alias without a skip branch adds no gate', () => {
+    const src = `
+      test.skip(!PTY_PLATFORM_SUPPORTED, PTY_PLATFORM_SKIP_REASON);
+      const describeAll = WINDOWS ? test.describe : test.describe;
+      describeAll('all platforms', () => {});
+    `;
+    expect(derive(src)).toEqual(['!PTY_PLATFORM_SUPPORTED']);
+  });
+
+  test('an unused conditional describe selector adds no gate', () => {
+    const src = `
+      test.skip(!PTY_PLATFORM_SUPPORTED, PTY_PLATFORM_SKIP_REASON);
+      const describeUnused = WINDOWS ? test.describe.skip : test.describe;
+      test.describe('all platforms', () => {});
+    `;
+    expect(derive(src)).toEqual(['!PTY_PLATFORM_SUPPORTED']);
   });
 
   test('collapses a multi-line condition to one line', () => {
@@ -484,8 +544,8 @@ describe('listSpecFiles — corpus enumeration', () => {
 });
 
 describe('diffRoster — falsifiability', () => {
-  const darwinSpec = 'share-receive-multi-worktree.e2e.ts';
-  const nestedGateSpec = 'note-window.e2e.ts';
+  const darwinSpec = 'deep-link.e2e.ts';
+  const nestedGateSpec = 'last-window.e2e.ts';
   const exclusionGateSpec = 'window-chrome.e2e.ts';
   const rosterAsDerived = (): Record<string, string[]> =>
     Object.fromEntries(
@@ -514,12 +574,12 @@ describe('diffRoster — falsifiability', () => {
 
   test('flags a deleted inner gate that leaves the file-level gate intact', () => {
     const corpus = rosterAsDerived();
-    corpus[nestedGateSpec] = ['!PLATFORM_SUPPORTED'];
+    corpus[nestedGateSpec] = ['!PLATFORM_SUPPORTED', 'DARWIN', 'WINDOWS'];
     expect(diffRoster(corpus)).toEqual([
       {
         file: nestedGateSpec,
-        pinned: '`!PLATFORM_SUPPORTED` + `!DARWIN`',
-        derived: '`!PLATFORM_SUPPORTED`',
+        pinned: '`!PLATFORM_SUPPORTED` + `!DARWIN` + `DARWIN` + `WINDOWS`',
+        derived: '`!PLATFORM_SUPPORTED` + `DARWIN` + `WINDOWS`',
       },
     ]);
   });

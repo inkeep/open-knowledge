@@ -27,7 +27,7 @@ const DOC_NAME = 'notes/scratch.txt';
 
 const HOST_SELECTOR = FULL_PAGE_CM_HOST_SELECTORS.textDocEditor;
 
-function mountTextDocEditor(): {
+function mountTextDocEditor(docName: string = DOC_NAME): {
   container: HTMLElement;
   unmount: () => void;
   dispose: () => void;
@@ -40,7 +40,7 @@ function mountTextDocEditor(): {
     on() {},
     off() {},
   } as unknown as HocuspocusProvider;
-  const { container, unmount } = render(<TextDocEditor docName={DOC_NAME} provider={provider} />);
+  const { container, unmount } = render(<TextDocEditor docName={docName} provider={provider} />);
   return {
     container,
     unmount,
@@ -51,10 +51,27 @@ function mountTextDocEditor(): {
   };
 }
 
+const CONTROL_DOC_NAME = 'notes/c1\u0085ctl.txt';
+
 afterEach(() => {
   cleanup();
-  const entry = getFullPageCmEntryForDoc(DOC_NAME);
-  if (entry) unregisterFullPageCmView(DOC_NAME, entry.view);
+  for (const docName of [DOC_NAME, CONTROL_DOC_NAME]) {
+    const entry = getFullPageCmEntryForDoc(docName);
+    if (entry) unregisterFullPageCmView(docName, entry.view);
+  }
+});
+
+describe('TextDocEditor accessible name', () => {
+  test('shows a control character in the file name as a visible escape', () => {
+    const { container, dispose } = mountTextDocEditor(CONTROL_DOC_NAME);
+
+    const labels = [...container.querySelectorAll('[aria-label]')].map((element) =>
+      element.getAttribute('aria-label'),
+    );
+    expect(labels).toContain('c1\\u0085ctl.txt — text editor');
+    expect(labels.join('')).not.toContain('\u0085');
+    dispose();
+  });
 });
 
 describe('TextDocEditor host contract', () => {

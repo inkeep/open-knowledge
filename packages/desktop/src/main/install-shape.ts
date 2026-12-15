@@ -1,5 +1,7 @@
-import { dirname, win32 } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { posix, win32 } from 'node:path';
 import { wrapperPathInBundle } from './bundle-paths.ts';
+import { isPathWithinBrain } from './path-containment.ts';
 
 export type InstallShape =
   | { kind: 'mac-bundle'; wrapperPath: string }
@@ -7,6 +9,26 @@ export type InstallShape =
   | { kind: 'linux'; installRoot: string; wrapperPath: string }
   | { kind: 'appimage' }
   | { kind: 'unsupported' };
+
+export function appImagePathForExecutable(
+  executablePath: string,
+  env: Record<string, string | undefined>,
+): string | undefined {
+  const { APPDIR: appDir, APPIMAGE: appImage } = env;
+  if (!appDir || !appImage || !posix.isAbsolute(appImage)) return undefined;
+  if (posix.resolve(appDir) === '/') return undefined;
+  if (isPathWithinBrain(executablePath, appDir, 'linux')) return appImage;
+
+  try {
+    const canonicalAppDir = realpathSync.native(appDir);
+    if (canonicalAppDir !== '/' && isPathWithinBrain(executablePath, canonicalAppDir, 'linux')) {
+      return appImage;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 
 export function classifyInstallShape(
   platform: 'darwin' | 'win32' | 'linux' | string,
@@ -29,11 +51,11 @@ export function classifyInstallShape(
     };
   }
   if (platform === 'linux') {
-    if (env.APPIMAGE) return { kind: 'appimage' };
     if (!executablePath.startsWith('/')) return { kind: 'unsupported' };
+    if (appImagePathForExecutable(executablePath, env)) return { kind: 'appimage' };
     return {
       kind: 'linux',
-      installRoot: dirname(executablePath),
+      installRoot: posix.dirname(executablePath),
       wrapperPath: wrapperPathInBundle(executablePath, platform),
     };
   }
@@ -55,7 +77,7 @@ export function agentConnectionsAvailability(
   executablePath: string,
   env: Record<string, string | undefined>,
 ): { available: boolean; devBuild: boolean } {
-  if (env.OK_RECLAIM_DISABLE === '1') return { available: false, devBuild: false };
+  if (env.OPENKNOWLEDGE_RECLAIM_DISABLE === '1') return { available: false, devBuild: false };
   if (!isPackaged && env.OK_M6B_FORCE !== '1') return { available: false, devBuild: true };
   return { available: isSupportedInstallShape(platform, executablePath, env), devBuild: false };
 }

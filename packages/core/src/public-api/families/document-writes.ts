@@ -1,0 +1,265 @@
+import * as z from 'zod';
+import { agentContentField } from '../../schemas/api/_shared.ts';
+import { DocumentSchema } from '../../schemas/api/document-read.ts';
+import { DOCUMENT_IMPORT_MAX_BYTES, ImportedFileSchema } from '../../schemas/api/pages.ts';
+import { UploadChannelSchema } from '../../schemas/api/upload-state.ts';
+import { UploadRequestIdSchema } from '../../schemas/api/uploads.ts';
+import { URL_PATH_SAFE_VERSION_RE } from '../../schemas/api/version-id.ts';
+import { AGENT_IDENTITY_HEADERS } from '../agent-headers.ts';
+import { nullFilledIn } from '../answer.ts';
+import { createDocuments, uploadFiles } from '../brain/actions.ts';
+import { VersionNotFoundSchema } from '../brain-content-schemas.ts';
+import { procedure } from '../define.ts';
+import { causes } from '../errors/causes/index.ts';
+import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
+import { brainActionsLimitedByWrite } from '../permission.ts';
+import { REFERENCE_WITHHELD } from '../reference-withheld.ts';
+import { timestampSchema } from '../timestamps.ts';
+import { warningsField } from '../warnings.ts';
+import {
+  DocumentCreatedSchema,
+  publicHeldSaveDetail,
+  publicWriteOutcomeShape,
+  WriteSummarySchema,
+  writeSummaryFilledIn,
+} from './document-edits.ts';
+import {
+  BrainPathSchema,
+  brainBase,
+  brainEditAction,
+  brainRef,
+  changeSummary,
+  DocumentTooLargeSchema,
+  DocumentVersionParamSchema,
+  documentBase,
+  documentIdBase,
+  documentIdRef,
+  fileChangeIdempotencyKey,
+  historyWriteErrors,
+  keyedChangeErrors,
+  operationTooLarge,
+  writeErrors,
+} from './shared.ts';
+
+const MissingVersionSchema = z
+  .object({
+    resource: VersionNotFoundSchema.shape.resource.optional().meta({
+      description:
+        'Identifies the missing version, document or brain. If the document is in the trash, restore it before restoring a version.',
+    }),
+  })
+  .meta({ id: 'MissingVersion', description: 'Which resource was not found.' });
+
+export const createDocument = procedure(
+  {
+    method: 'POST',
+    path: documentBase,
+    operationId: 'brains_documents_create',
+    summary: 'Create a document',
+    description: `Creates a Markdown document for \`.md\` or \`.mdx\` paths, or an editable text document for other text files, from \`content\`. A taken path returns \`409\` (\`DOC_ALREADY_EXISTS\` or \`NAME_COLLISION\`): choose another, or edit an existing document with \`brains_documents_content_write\`. A key used by another request returns \`409\` \`IDEMPOTENCY_KEY_REUSED\`. Unsupported or oversized files (\`400\`, \`413\`) belong in an upload. \`501\` \`NOT_IMPLEMENTED\` means this server cannot create and save in one step.`,
+    successStatus: 201,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainActionsLimitedByWrite(
+      [createDocuments],
+      'OpenKnowledge credits the change to you. Local requests need no credentials.',
+    ),
+    stability: 'beta',
+    effect: 'create',
+    earlierAnswer: writeSummaryFilledIn,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors({
+    ...writeErrors,
+    ...keyedChangeErrors,
+    ...causes('DOCUMENT_TYPE_UNSUPPORTED'),
+    PAYLOAD_TOO_LARGE: { data: DocumentTooLargeSchema },
+  })
+  .input(
+    z.strictObject({
+      ...brainRef,
+      path: BrainPathSchema.meta({ description: 'Brain-relative path of the new document.' }),
+      content: agentContentField.meta({
+        description: 'Initial source. Send `""` to create an empty document.',
+      }),
+      summary: changeSummary,
+      idempotencyKey: fileChangeIdempotencyKey,
+    }),
+  )
+  .output(DocumentCreatedSchema);
+
+export const importFile = procedure(
+  {
+    method: 'POST',
+    path: `${brainBase}/files/import`,
+    outputStructure: 'detailed',
+    operationId: 'brains_files_import',
+    summary: 'Import a Markdown, text or diagram file',
+    description: `Imports a text file unchanged: eligible UTF-8 up to 512 KiB becomes a document, other supported files up to 4 MiB a read-only asset, and larger ones return \`413\` (upload them on Cloud; add them to a local folder). A taken name gets a number (\`notes-1.md\`); a new file returns \`201\`, an identical one found first \`200\`. Credential files are blocked. Retries with the same account, request and key replay the result while retained, with current capacity warnings.`,
+    successStatus: 201,
+    successResponses: {
+      200: { description: 'The existing document or asset with matching bytes.' },
+      201: { description: 'The new document or asset.' },
+    },
+  },
+  {
+    credentials: 'api-client',
+    permission: brainActionsLimitedByWrite(
+      [createDocuments, uploadFiles],
+      'Documents require `createDocument`. Read-only assets require `upload`. Local requests need no credentials.',
+      {
+        replayAdmittedBecause:
+          'it still has the result for the same account, `idempotencyKey` and request, even if the file has changed. A new import can also reuse an identical file at the requested path or a numbered path. The search stops at the first available name.',
+      },
+    ),
+    stability: 'beta',
+    effect: 'create',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors({
+    ...writeErrors,
+    ...keyedChangeErrors,
+    ...causes('DOCUMENT_TYPE_UNSUPPORTED'),
+    PAYLOAD_TOO_LARGE: { data: DocumentTooLargeSchema },
+  })
+  .input(
+    z.strictObject({
+      ...brainRef,
+      path: BrainPathSchema.meta({
+        description:
+          'File path relative to the brain, such as `notes.md`, `src/app.ts`, `config.yaml` or `Makefile`.',
+      }),
+      base64: z.base64().meta({
+        description: `File contents as padded base64. The decoded file can be up to ${DOCUMENT_IMPORT_MAX_BYTES / (1024 * 1024)} MiB.`,
+      }),
+      uploadRequestId: UploadRequestIdSchema.optional().meta({
+        description:
+          'Upload request this import fulfills; find the saved path under that `requestId` in `brains_uploads_list`. A failed import leaves it open. A `503` with `committed: true` saved the file: check before trying again.',
+      }),
+      channel: UploadChannelSchema.optional()
+        .meta({
+          description:
+            'Source client. Defaults to `api` if your credentials don’t support the specified channel.',
+        })
+        .register(REFERENCE_WITHHELD, { withhold: 'field' }),
+      summary: changeSummary,
+      idempotencyKey: fileChangeIdempotencyKey,
+    }),
+  )
+  .output(
+    z.union([
+      z.object({ status: z.literal(200), body: ImportedFileSchema }),
+      z.object({ status: z.literal(201), body: ImportedFileSchema }),
+    ]),
+  );
+
+const UNDO_STEPS_MAX = 1000;
+
+const DocumentUndoneSchema = z
+  .object({
+    document: DocumentSchema.meta({
+      description:
+        'Document metadata after undo. The size updates immediately. The title and version can take about 20 seconds to update.',
+    }),
+    undoneSteps: z.number().int().nonnegative().meta({
+      description:
+        'Number of steps undone. Each shell write counts as one step. API edits less than half a second apart can share a step. Empty steps are skipped. A step that removes only highlighting still counts.',
+    }),
+    undone: z.boolean().meta({
+      description:
+        'Whether the document text changed. Removing only edit highlighting returns `false` even if `undoneSteps` is positive.',
+    }),
+    ...publicWriteOutcomeShape({ carriesDetail: true }),
+    detail: publicHeldSaveDetail,
+  })
+  .meta({ description: "The result of undoing a session's edits." });
+
+export const undoDocumentEdit = procedure(
+  {
+    method: 'POST',
+    path: `${documentIdBase}/undo`,
+    operationId: 'brains_documents_undo',
+    summary: "Undo a session's edits to a document",
+    description: `Undoes this session’s latest edits to one document. Open editors show the result immediately. Use an \`idempotencyKey\` for retries. Without one, each request undoes more edits.\n\nIf there’s nothing left to undo, the response is \`200\` with \`undoneSteps\` set to \`0\`. Missing session history returns \`404\` (\`NO_ACTIVE_SESSION\`). Use \`brains_documents_versions_restore\` to restore a saved version.`,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    headers: AGENT_IDENTITY_HEADERS,
+  },
+)
+  .errors({
+    ...writeErrors,
+    ...keyedChangeErrors,
+    ...operationTooLarge,
+    ...causes('NO_ACTIVE_SESSION'),
+  })
+  .input(
+    z.strictObject({
+      ...documentIdRef,
+      sessionId: z.string().min(1).max(200).meta({
+        description: 'Session ID from an edit response for this document.',
+      }),
+      steps: z
+        .union([z.number().int().min(1).max(UNDO_STEPS_MAX), z.literal('all')])
+        .default(1)
+        .meta({
+          description: `Steps to undo, newest first: 1 by default, up to ${UNDO_STEPS_MAX}, or \`"all"\`. A number stops at an unrecorded edit, and after a one-step undo that changed no text it cannot reach earlier edits; \`"all"\` has neither limit.`,
+        }),
+      idempotencyKey: fileChangeIdempotencyKey,
+    }),
+  )
+  .output(DocumentUndoneSchema);
+
+export const DocumentVersionRestoreSchema = z
+  .object({
+    ...publicWriteOutcomeShape({ carriesDetail: false }),
+    version: z.string().regex(URL_PATH_SAFE_VERSION_RE).nullable().meta({
+      description:
+        'New version after the restore, or `null` if the source already matched. To reverse the restore, restore the previous version.',
+    }),
+    restoredAt: timestampSchema('When the restore was applied.'),
+    summary: WriteSummarySchema.nullable().meta({
+      description:
+        'Change summary recorded for the restore, or `null` if none was sent or nothing was recorded because the source already matched (`version` is `null`).',
+    }),
+    warnings: warningsField,
+  })
+  .meta({ description: 'The restored document.' });
+
+export const restoreDocumentVersion = procedure(
+  {
+    method: 'POST',
+    path: `${documentIdBase}/versions/{version}/restore`,
+    operationId: 'brains_documents_versions_restore',
+    summary: 'Restore a document version',
+    description: `Restores the source at \`version\` as a new edit visible in open editors. The response includes the new version.\n\nFor \`404\`, \`data.resource\` can identify a missing brain, document or version. If the document is in the trash, restore it first. A \`410\` means the version’s history is no longer readable. A \`503\` leaves the document unchanged. Follow \`Retry-After\` if present.`,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    earlierAnswer: nullFilledIn('summary', 'summary.hint', 'summary.truncatedFrom'),
+    headers: AGENT_IDENTITY_HEADERS,
+  },
+)
+  .errors({
+    ...historyWriteErrors,
+    ...operationTooLarge,
+    NOT_FOUND: { data: MissingVersionSchema.optional() },
+  })
+  .input(
+    z.strictObject({
+      ...documentIdRef,
+      version: DocumentVersionParamSchema,
+      summary: changeSummary,
+    }),
+  )
+  .output(DocumentVersionRestoreSchema);

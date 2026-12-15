@@ -63,7 +63,11 @@ const lockSchema = z.looseObject({
   packages: z.record(z.string(), z.unknown()),
   snapshots: z.record(z.string(), z.unknown()),
 });
-const pnpmErrorSchema = z.object({ level: z.literal('error'), code: z.string() });
+const pnpmErrorSchema = z.object({
+  level: z.literal('error'),
+  code: z.string(),
+  message: z.string().optional(),
+});
 const lockedTarball = z.object({
   resolution: z.object({ integrity: z.string(), tarball: z.string().optional() }),
 });
@@ -194,7 +198,9 @@ function pnpmAcquisition(output: string) {
 function pnpmReportedErrors(output: string) {
   return ndjsonEvents(output).flatMap((event) => {
     const parsed = pnpmErrorSchema.safeParse(event);
-    return parsed.success ? [{ code: parsed.data.code }] : [];
+    if (!parsed.success) return [];
+    const { code, message = '' } = parsed.data;
+    return [{ code, transport: TRANSPORT_WRAPPERS.has(code) && TRANSPORT_CAUSE.test(message) }];
   });
 }
 
@@ -548,14 +554,14 @@ export async function installPackedCli(
     mkdirSync(graphDir, { recursive: true });
     cpSync(join(installPrefix, 'package-lock.json'), graphPath);
   }
-  const installed = join(installPrefix, 'node_modules', '@inkeep', 'open-knowledge');
+  const installed = join(installPrefix, 'node_modules', '@inkeep', 'openknowledge');
   for (const asset of ['dist/cli.mjs', 'dist/public/index.html', 'dist/assets/skills']) {
     if (!existsSync(join(installed, asset))) {
       throw new Error(`Packed CLI is missing required asset: ${asset}`);
     }
   }
-  const binShim = join(installPrefix, 'node_modules', '.bin', 'ok');
-  if (!existsSync(binShim)) throw new Error('Packed CLI is missing its ok executable');
+  const binShim = join(installPrefix, 'node_modules', '.bin', 'openknowledge');
+  if (!existsSync(binShim)) throw new Error('Packed CLI is missing its openknowledge executable');
   return {
     cliPath: join(installed, 'dist', 'cli.mjs'),
     binShim,

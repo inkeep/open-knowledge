@@ -86,7 +86,7 @@ export function workerServingFor(
   const kind = workerServingKind(workerServerEnv, env);
   switch (kind) {
     case 'production-shell':
-      return { kind, launch: productionShellLaunch(endpoint.host, endpoint.candidatePort) };
+      return { kind, launch: productionShellLaunch(endpoint.candidatePort) };
     case 'dev-server':
     case 'prebuilt':
       return workerServingFromEnv(env);

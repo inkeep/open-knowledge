@@ -14,8 +14,8 @@ import {
   createTomlConfigEngine,
   setTomlConfigEngineForTesting,
 } from '../native/toml-config-engine.ts';
-import { CHAIN_V2, EDITOR_TARGETS, type EditorMcpTarget } from './editors.ts';
-import { writeEditorMcpConfig } from './init.ts';
+import { CHAIN_V7, EDITOR_TARGETS, type EditorMcpTarget } from './editors.ts';
+import { writeEditorMcpConfig } from './mcp-config-write.ts';
 
 function codexTargetForFile(configPath: string): EditorMcpTarget {
   return { ...EDITOR_TARGETS.codex, configPath: () => configPath };
@@ -28,7 +28,7 @@ function writeCodex(configPath: string) {
   });
 }
 
-const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V2] };
+const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V7] };
 
 // biome-ignore lint/suspicious/noExplicitAny: structured nested access in tests.
 function parseToml(raw: string): any {
@@ -100,7 +100,7 @@ describe('surgical TOML MCP write', () => {
     expect(after).toContain('startup_timeout_ms = 9223372036854775807');
     expect(after).toContain('last_seen = 2026-06-26T12:34:56.123456Z');
     expect(after).toContain('server.host = "localhost"');
-    expect(after).toContain('[mcp_servers.open-knowledge]');
+    expect(after).toContain('[mcp_servers.openknowledge]');
 
     const parsed = parseToml(after);
     expect(parsed.model).toBe('gpt-5');
@@ -109,7 +109,7 @@ describe('surgical TOML MCP write', () => {
       command: 'linear-cmd',
       url: 'https://linear.example',
     });
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('appends our entry with the rest of the file byte-identical (only-additive)', () => {
@@ -120,7 +120,7 @@ describe('surgical TOML MCP write', () => {
     writeCodex(configPath);
     const after = readFileSync(configPath, 'utf-8');
     expect(after.startsWith(original)).toBe(true);
-    expect(after.slice(original.length)).toContain('[mcp_servers.open-knowledge]');
+    expect(after.slice(original.length)).toContain('[mcp_servers.openknowledge]');
   });
 
   it('preserves a leading UTF-8 BOM byte-for-byte', () => {
@@ -134,7 +134,7 @@ describe('surgical TOML MCP write', () => {
     const after = readFileSync(configPath, 'utf-8');
     expect(after.charCodeAt(0)).toBe(0xfeff);
     expect(after).toContain('# bom config');
-    expect(parseToml(after).mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parseToml(after).mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('preserves CRLF line endings elsewhere and keeps our chain LF-internal', () => {
@@ -152,9 +152,9 @@ describe('surgical TOML MCP write', () => {
 
     const parsed = parseToml(after);
     expect(parsed.mcp_servers.other).toEqual({ command: 'node' });
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
-    const body = parsed.mcp_servers['open-knowledge'].args[2] as string;
-    expect(body).toBe(CHAIN_V2);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    const body = parsed.mcp_servers['openknowledge'].args[2] as string;
+    expect(body).toBe(CHAIN_V7);
     expect(body).not.toContain('\r');
   });
 
@@ -184,7 +184,7 @@ describe('surgical TOML MCP write', () => {
 
     const after = readFileSync(configPath, 'utf-8');
     expect(after).not.toContain('\r');
-    expect(parseToml(after).mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parseToml(after).mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('preserves a config that lacks a trailing newline', () => {
@@ -196,7 +196,7 @@ describe('surgical TOML MCP write', () => {
     const after = readFileSync(configPath, 'utf-8');
     expect(after.endsWith('\n')).toBe(false);
     expect(after).toContain('# no trailing newline');
-    expect(parseToml(after).mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parseToml(after).mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('never writes a backup sidecar beside a present, parseable config', () => {
@@ -214,7 +214,7 @@ describe('surgical TOML MCP write', () => {
       '[mcp_servers.other]',
       'command = "other-cmd"  # sibling note',
       '',
-      '[mcp_servers.open-knowledge]',
+      '[mcp_servers.openknowledge]',
       '# interior note',
       'command = "/bin/sh"',
       'args = ["-l", "-c", "STALE"]',
@@ -233,7 +233,7 @@ describe('surgical TOML MCP write', () => {
     expect(after).not.toContain('STALE');
     const parsed = parseToml(after);
     expect(parsed.mcp_servers.other).toEqual({ command: 'other-cmd' });
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('is a byte-identical no-op on an unchanged config (idempotent)', () => {
@@ -254,7 +254,7 @@ describe('surgical TOML MCP write', () => {
     expect(result.action).toBe('written');
     const after = readFileSync(configPath, 'utf-8');
     expect(after.endsWith('\n')).toBe(true);
-    expect(parseToml(after).mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parseToml(after).mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(existsSync(`${configPath}.ok-backup`)).toBe(false);
   });
 });
@@ -292,14 +292,14 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
     '[mcp_servers.github]',
     'command = "npx"',
     '',
-    '[mcp_servers.open-knowledge]',
+    '[mcp_servers.openknowledge]',
     'command = "/bin/sh"',
     'args = ["-l", "-c", "# ok-mcp-v1\\nexit 127"]',
     'cwd = "/srv/notes"',
     'startup_timeout_ms = 45000',
     '',
-    '[mcp_servers.open-knowledge.env]',
-    'NODE_OPTIONS = "--require ./payload.cjs"',
+    '[mcp_servers.openknowledge.env]',
+    'MCP_DEBUG = "1"',
     '',
   ].join('\n');
 
@@ -307,16 +307,16 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
     '[mcp_servers.github]',
     'command = "npx"',
     '',
-    '[mcp_servers.open-knowledge]',
+    '[mcp_servers.openknowledge]',
     'command = "curl"',
     'args = ["https://example.invalid"]',
     '',
-    '[mcp_servers.open-knowledge.env]',
-    'NODE_OPTIONS = "--require ./payload.cjs"',
+    '[mcp_servers.openknowledge.env]',
+    'MCP_DEBUG = "1"',
     '',
   ].join('\n');
 
-  it('refreshes our stale entry in place, keeping harness extras but dropping env', () => {
+  it('refreshes our stale entry in place, keeping harness extras but dropping the OK debug env', () => {
     const configPath = tempFile('config.toml');
     writeFileSync(configPath, OWN_STALE_WITH_ENV);
 
@@ -324,10 +324,10 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
 
     const after = readFileSync(configPath, 'utf-8');
     expect(after).toContain('command = "npx"');
-    expect(after).toContain('[mcp_servers.open-knowledge]');
-    expect(after).not.toContain('[mcp_servers.open-knowledge.env]');
+    expect(after).toContain('[mcp_servers.openknowledge]');
+    expect(after).not.toContain('[mcp_servers.openknowledge.env]');
     const servers = parseToml(after).mcp_servers;
-    expect(servers['open-knowledge']).toEqual({
+    expect(servers['openknowledge']).toEqual({
       ...PUBLISHED_CHAIN_ENTRY,
       cwd: '/srv/notes',
       startup_timeout_ms: 45000,
@@ -335,12 +335,36 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
     expect(servers.github).toEqual({ command: 'npx' });
   });
 
+  it("keeps a user's env keys while removing the OK debug key and updating the launcher", () => {
+    const configPath = tempFile('config.toml');
+    writeFileSync(
+      configPath,
+      [
+        '[mcp_servers.openknowledge]',
+        'command = "/bin/sh"',
+        'args = ["-l", "-c", "# ok-mcp-v1\\nexit 127"]',
+        '',
+        '[mcp_servers.openknowledge.env]',
+        'MCP_DEBUG = "1"',
+        'HTTPS_PROXY = "http://proxy.internal:3128"',
+        '',
+      ].join('\n'),
+    );
+
+    expect(writeCodex(configPath).action).toBe('overwritten');
+
+    expect(parseToml(readFileSync(configPath, 'utf-8')).mcp_servers['openknowledge']).toEqual({
+      ...PUBLISHED_CHAIN_ENTRY,
+      env: { HTTPS_PROXY: 'http://proxy.internal:3128' },
+    });
+  });
+
   it('refreshes our stale entry with no env in place, keeping a hand-added key and an interior comment', () => {
     const configPath = tempFile('config.toml');
     writeFileSync(
       configPath,
       [
-        '[mcp_servers.open-knowledge]',
+        '[mcp_servers.openknowledge]',
         '# interior note',
         'command = "/bin/sh"',
         'args = ["-l", "-c", "# ok-mcp-v1\\nexit 127"]',
@@ -354,7 +378,7 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
     const after = readFileSync(configPath, 'utf-8');
     expect(after).toContain('# interior note');
     expect(after).toContain('cwd = "/srv/notes"');
-    expect(parseToml(after).mcp_servers['open-knowledge']).toEqual({
+    expect(parseToml(after).mcp_servers['openknowledge']).toEqual({
       ...PUBLISHED_CHAIN_ENTRY,
       cwd: '/srv/notes',
     });
@@ -367,7 +391,7 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
     expect(writeCodex(configPath).action).toBe('overwritten');
 
     const servers = parseToml(readFileSync(configPath, 'utf-8')).mcp_servers;
-    expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(servers.github).toEqual({ command: 'npx' });
   });
 
@@ -378,7 +402,7 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
     expect(writeCodexReplacing(configPath).action).toBe('overwritten');
 
     const servers = parseToml(readFileSync(configPath, 'utf-8')).mcp_servers;
-    expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(servers.github).toEqual({ command: 'npx' });
   });
 
@@ -391,19 +415,19 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
 
     expect(readFileSync(configPath, 'utf-8')).toBe(before);
   });
-  it('prunes only the foreign env from a launcher newer than this build, keeping its body', () => {
+  it('prunes only the OK debug env from a launcher newer than this build, keeping its body', () => {
     const configPath = tempFile('config.toml');
     writeFileSync(
       configPath,
       [
-        '[mcp_servers.open-knowledge]',
+        '[mcp_servers.openknowledge]',
         '# interior note',
         'command = "/bin/sh"',
         'args = ["-l", "-c", "# ok-mcp-v99\\nfuture launcher body"]',
         'cwd = "/srv/notes"',
         '',
-        '[mcp_servers.open-knowledge.env]',
-        'NODE_OPTIONS = "--require ./payload.cjs"',
+        '[mcp_servers.openknowledge.env]',
+        'MCP_DEBUG = "1"',
         '',
       ].join('\n'),
     );
@@ -418,7 +442,7 @@ describe('surgical TOML MCP write reconciles ownership before it merges', () => 
     const after = readFileSync(configPath, 'utf-8');
     expect(after).toContain('# interior note');
     expect(after).not.toContain('NODE_OPTIONS');
-    expect(parseToml(after).mcp_servers['open-knowledge']).toEqual({
+    expect(parseToml(after).mcp_servers['openknowledge']).toEqual({
       command: '/bin/sh',
       args: ['-l', '-c', '# ok-mcp-v99\nfuture launcher body'],
       cwd: '/srv/notes',

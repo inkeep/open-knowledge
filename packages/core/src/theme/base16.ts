@@ -97,6 +97,29 @@ export function nearestReading(
   return null;
 }
 
+function channelDistance(a: string, b: string): number {
+  let sum = 0;
+  for (let i = 0; i < 3; i++) {
+    const delta =
+      Number.parseInt(a.slice(1 + i * 2, 3 + i * 2), 16) -
+      Number.parseInt(b.slice(1 + i * 2, 3 + i * 2), 16);
+    sum += delta * delta;
+  }
+  return sum;
+}
+
+function nearestReadingEitherWay(
+  preferred: string,
+  reads: (candidate: string) => boolean,
+): string | null {
+  const darker = nearestReading(preferred, '#000000', reads);
+  const lighter = nearestReading(preferred, '#ffffff', reads);
+  if (darker === null || lighter === null) return darker ?? lighter;
+  return channelDistance(preferred, lighter) < channelDistance(preferred, darker)
+    ? lighter
+    : darker;
+}
+
 const reportedUnreachableFloors = new Set<string>();
 const MAX_REPORTED_UNREACHABLE_FLOORS = 16;
 
@@ -116,29 +139,51 @@ function minimumContrastForeground(
   surfaces: readonly string[],
   preferred: string,
   minimum: EndpointSearchContrastFloor,
-  ownTint = 0,
+  endpoint = highestContrast(surfaces[0] ?? '#ffffff', ['#000000', '#ffffff']),
 ): string {
-  const endpoint = highestContrast(surfaces[0] ?? '#ffffff', ['#000000', '#ffffff']);
   const onSurfaces = (candidate: string) =>
     surfaces.every((surface) => contrastRatio(surface, candidate) >= minimum);
-  const onTints = (candidate: string) =>
-    surfaces.every(
-      (surface) => contrastRatio(mixHex(surface, candidate, ownTint), candidate) >= minimum,
-    );
-  const found =
-    nearestReading(
-      preferred,
-      endpoint,
-      (candidate) => onSurfaces(candidate) && onTints(candidate),
-    ) ?? nearestReading(preferred, endpoint, onSurfaces);
   return readingOrEndpoint(
-    found,
+    nearestReading(preferred, endpoint, onSurfaces),
     endpoint,
     `No foreground reaches a ${minimum}:1 contrast ratio against ${surfaces.join(', ')}`,
   );
 }
 
-const STATUS_TINT = 0.25;
+const AVATAR_ACCENTS = [
+  'base0D',
+  'base0E',
+  'base0B',
+  'base09',
+  'base0C',
+  'base08',
+] as const satisfies readonly Base16Slot[];
+
+const AVATAR_TINT = { light: 0.22, dark: 0.4 } as const satisfies Record<
+  Base16Scheme['variant'],
+  number
+>;
+
+function avatarTokens(scheme: Base16Scheme): Record<string, string> {
+  const p = scheme.palette;
+  const ink = highestContrast(p.base00, ['#000000', '#ffffff']);
+  const fills = AVATAR_ACCENTS.map((slot) =>
+    minimumContrastForeground(
+      [ink],
+      mixHex(p.base00, p[slot], AVATAR_TINT[scheme.variant]),
+      MINIMUM_CONTRAST_RATIO.text,
+    ),
+  );
+  return {
+    ...Object.fromEntries(fills.map((fill, index) => [`avatar-${index + 1}`, fill])),
+    'avatar-foreground': minimumContrastForeground(
+      fills,
+      p.base05,
+      MINIMUM_CONTRAST_RATIO.text,
+      ink,
+    ),
+  };
+}
 
 const CODEBLOCK_TITLE_STEP = 0.5;
 
@@ -210,14 +255,12 @@ function highlightBehindText(
 
 export function base16ToTokens(scheme: Base16Scheme): Record<string, string> {
   const p = scheme.palette;
-  const sidebarSelected = mixHex(p.base02, scheme.variant === 'dark' ? '#ffffff' : '#000000', 0.04);
-  const status = (preferred: string) =>
-    minimumContrastForeground(
-      [p.base00, p.base01],
-      preferred,
-      MINIMUM_CONTRAST_RATIO.text,
-      STATUS_TINT,
-    );
+  const personalWorkspace = mixHex(p.base01, p.base0D, 0.08);
+  const teamWorkspace = mixHex(p.base01, p.base0E, 0.08);
+  const ink = scheme.variant === 'dark' ? '#ffffff' : '#000000';
+  const sidebarSelected = mixHex(p.base02, ink, 0.04);
+  const popoverCurrentHighlight = mixHex(p.base02, ink, 0.08);
+  const popoverCurrentSurfaces = [sidebarSelected, popoverCurrentHighlight];
   const callouts = {
     'callout-note-color': p.base0D,
     'callout-info-color': p.base0D,
@@ -248,6 +291,13 @@ export function base16ToTokens(scheme: Base16Scheme): Record<string, string> {
   const deletionTint = mixHex(p.base00, p.base08, DIFF_DELETION_TINT);
   const findHighlight = (tints: readonly number[]) =>
     highlightBehindText(p.base00, p.base05, p.base0A, tints);
+  const visibleOnPageAndCard = (candidate: string) =>
+    [p.base00, p.base01].every(
+      (surface) => contrastRatio(surface, candidate) >= MINIMUM_CONTRAST_RATIO.graphical,
+    );
+  const status = (preferred: string) =>
+    nearestReadingEitherWay(preferred, visibleOnPageAndCard) ??
+    minimumContrastForeground([p.base01], preferred, MINIMUM_CONTRAST_RATIO.graphical);
   return {
     background: p.base00,
     foreground: p.base05,
@@ -259,6 +309,20 @@ export function base16ToTokens(scheme: Base16Scheme): Record<string, string> {
     'primary-foreground': p.base00,
     secondary: p.base01,
     'secondary-foreground': p.base05,
+    'palette-purple': p.base0E,
+    'decorative-accent': p.base0E,
+    'workspace-personal': personalWorkspace,
+    'workspace-personal-foreground': minimumContrastForeground(
+      [personalWorkspace],
+      p.base0D,
+      MINIMUM_CONTRAST_RATIO.text,
+    ),
+    'workspace-team': teamWorkspace,
+    'workspace-team-foreground': minimumContrastForeground(
+      [teamWorkspace],
+      p.base0E,
+      MINIMUM_CONTRAST_RATIO.text,
+    ),
     muted: p.base01,
     'muted-foreground': minimumContrastForeground(
       [p.base00, p.base01],
@@ -288,6 +352,8 @@ export function base16ToTokens(scheme: Base16Scheme): Record<string, string> {
     'identity-4': p.base0F,
 
     sidebar: p.base01,
+    'desk-muted-foreground': p.base04,
+    'sidebar-inactive-foreground': p.base05,
     'sidebar-foreground': p.base05,
     'sidebar-primary': p.base0D,
     'sidebar-primary-foreground': p.base00,
@@ -320,6 +386,18 @@ export function base16ToTokens(scheme: Base16Scheme): Record<string, string> {
       [sidebarSelected],
       p.base08,
       MINIMUM_CONTRAST_RATIO.graphical,
+    ),
+    'popover-current': sidebarSelected,
+    'popover-current-highlight': popoverCurrentHighlight,
+    'popover-current-foreground': minimumContrastForeground(
+      popoverCurrentSurfaces,
+      readableForeground(popoverCurrentHighlight, [p.base00, p.base05, p.base07]),
+      MINIMUM_CONTRAST_RATIO.text,
+    ),
+    'popover-current-muted-foreground': minimumContrastForeground(
+      popoverCurrentSurfaces,
+      p.base04,
+      MINIMUM_CONTRAST_RATIO.text,
     ),
     'sidebar-border': p.base02,
     'sidebar-ring': p.base0D,
@@ -386,6 +464,7 @@ export function base16ToTokens(scheme: Base16Scheme): Record<string, string> {
 
     ...callouts,
 
+    ...avatarTokens(scheme),
     ...ansiTokens(p),
   };
 }
@@ -502,8 +581,7 @@ export function parseBase16Scheme(text: string): Base16ParseResult {
     scheme: {
       name: typeof doc.name === 'string' ? doc.name : 'Imported',
       author: typeof doc.author === 'string' ? doc.author : undefined,
-      variant:
-        doc.variant === 'light' || doc.variant === 'dark' ? doc.variant : inferVariant(palette),
+      variant: knownVariantOf({ variant: doc.variant, palette }),
       palette,
     },
   };
@@ -545,4 +623,13 @@ export function relativeLuminance(hex: string): number {
 
 function inferVariant(p: Base16Palette): 'dark' | 'light' {
   return relativeLuminance(p.base00) < relativeLuminance(p.base05) ? 'dark' : 'light';
+}
+
+export function knownVariantOf(scheme: {
+  readonly variant: unknown;
+  readonly palette: Base16Palette;
+}): 'dark' | 'light' {
+  return scheme.variant === 'light' || scheme.variant === 'dark'
+    ? scheme.variant
+    : inferVariant(scheme.palette);
 }

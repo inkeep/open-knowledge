@@ -1,18 +1,20 @@
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans } from '@lingui/react/macro';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { renderEntityName } from '@/components/entity-name';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
-  DialogClose,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/base-dialog';
 import { useMoveSkillScope } from '@/hooks/use-move-skill-scope';
 import { useSkillScopeLabels } from '@/lib/skill-scope';
+import { usePageActionPopup } from './page-action-interaction';
 
 export interface SkillScopeMoveTarget {
   scope: SkillScope;
@@ -30,6 +32,7 @@ export function SkillScopeMoveDialog({
   const scopeLabels = useSkillScopeLabels();
   const moveScope = useMoveSkillScope();
   const [moving, setMoving] = useState(false);
+  usePageActionPopup(target !== null);
   if (!target) return null;
   const { scope, name, toScope } = target;
 
@@ -42,18 +45,15 @@ export function SkillScopeMoveDialog({
           </DialogTitle>
           <DialogDescription>
             <Trans>
-              This moves <code className="font-mono">{name}</code> from {scopeLabels[scope]} to{' '}
-              {scopeLabels[toScope]}, relocating its files on disk and re-installing it in your
-              editors at the {scopeLabels[toScope]} level.
+              This moves {renderEntityName(name)} and its files from {scopeLabels[scope]} to{' '}
+              {scopeLabels[toScope]}. It isn't added to any other agent folder.
             </Trans>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline" disabled={moving}>
-              <Trans>Cancel</Trans>
-            </Button>
-          </DialogClose>
+          <DialogCancel disabled={moving}>
+            <Trans>Cancel</Trans>
+          </DialogCancel>
           <Button
             data-testid="skill-scope-move-confirm"
             disabled={moving}

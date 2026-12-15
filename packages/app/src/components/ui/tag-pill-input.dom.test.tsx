@@ -402,21 +402,6 @@ describe('TagPillInput — per-entry problems', () => {
     expect(flagged[0]?.textContent).toContain('specs/**');
   });
 
-  test('a flagged entry is tooltip-wrapped so the message is reachable on hover', () => {
-    const { container } = renderWithProblems(
-      [['specs/**', 'matches no docs in this project']],
-      ['specs/**'],
-    );
-    const badge = container.querySelector('[data-tag-problem="true"]');
-    expect(badge?.getAttribute('data-state')).toBe('closed');
-  });
-
-  test('entries with no problem stay unflagged and untooltipped', () => {
-    const { container } = renderWithProblems([['specs/**', 'nope']], ['docs/**']);
-    expect(container.querySelectorAll('[data-tag-problem="true"]')).toHaveLength(0);
-    expect(container.querySelector('[data-slot="badge"]')?.getAttribute('data-state')).toBeNull();
-  });
-
   test('free-text entries are not flagged by the tag grammar (problems are the only source)', () => {
     const { container } = renderWithProblems([], ['## Summary']);
     expect(container.querySelectorAll('[data-tag-invalid="true"]')).toHaveLength(0);

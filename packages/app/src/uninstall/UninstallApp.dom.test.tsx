@@ -2,7 +2,7 @@ import type {
   OkUninstallBridge,
   UninstallDispatchResult,
   UninstallScreenSpec,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { UninstallApp } from './UninstallApp';

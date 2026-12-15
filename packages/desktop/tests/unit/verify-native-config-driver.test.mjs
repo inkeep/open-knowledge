@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test, vi } from 'vitest';
 import {
@@ -44,16 +44,16 @@ describe('classifyInputPath', () => {
 
 describe('resolveBundledNativeDirInDir', () => {
   test('finds the loader at <dir>/dist/native', () => {
-    const existsSyncMock = vi.fn((p) => p === '/proj/dist/native/index.js');
+    const existsSyncMock = vi.fn((p) => p === resolve('/proj', 'dist', 'native', 'index.js'));
     expect(resolveBundledNativeDirInDir('/proj', { existsSync: existsSyncMock })).toBe(
-      '/proj/dist/native',
+      resolve('/proj', 'dist', 'native'),
     );
   });
 
   test('finds the loader when <dir> is itself the native dir', () => {
-    const existsSyncMock = vi.fn((p) => p === '/proj/native/index.js');
+    const existsSyncMock = vi.fn((p) => p === resolve('/proj', 'native', 'index.js'));
     expect(resolveBundledNativeDirInDir('/proj', { existsSync: existsSyncMock })).toBe(
-      '/proj/native',
+      resolve('/proj', 'native'),
     );
   });
 
@@ -152,7 +152,7 @@ describe('runDriver (full orchestration)', () => {
       },
     });
     expect(await runDriver(['node', 'script', '/Applications/OpenKnowledge.app'], deps)).toBe(0);
-    expect(probed).toContain('Contents/Resources/cli/dist/native/index.js');
+    expect(probed).toContain(join('Contents', 'Resources', 'cli', 'dist', 'native', 'index.js'));
   });
 
   test('.dmg input mounts, copies the .app, and detaches', async () => {

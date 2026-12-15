@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { findNodeAtLocation, type ParseError, parseTree } from 'jsonc-parser';
 import { z } from 'zod';
+import { PinoLogger } from '../logger.ts';
 import {
   npmPackResult,
   type ResolvedLaunch,
@@ -55,7 +56,11 @@ export function installNodeFixture(bin: string): void {
 export function writeRecordingNpm(bin: string, probeLog: string): void {
   writeExecutable(
     join(bin, 'npm'),
-    `require('node:fs').appendFileSync(${JSON.stringify(probeLog)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+    `if (process.argv[2] === 'config') {
+       process.stdout.write((process.env.npm_config_cache ?? '') + '\\n');
+       process.exit(0);
+     }
+     require('node:fs').appendFileSync(${JSON.stringify(probeLog)}, JSON.stringify(process.argv.slice(2)) + '\\n');
      const spec = process.argv[3];
      const at = spec.lastIndexOf('@');
      const range = spec.slice(at + 1);
@@ -239,7 +244,8 @@ export function writeExecutable(path: string, body: string): string {
     );
     return script;
   }
-  writeFileSync(path, `#!${process.execPath}\n${body}\n`, { mode: 0o755 });
+  const node = process.execPath.replaceAll("'", "'\\''");
+  writeFileSync(path, `#!/bin/sh\n':' //; exec '${node}' "$0" "$@"\n${body}\n`, { mode: 0o755 });
   return path;
 }
 
@@ -291,18 +297,6 @@ function parseNpmOutput<T>(schema: z.ZodType<T>, stdout: string): T {
   }
 }
 
-export const npmOutputs = z
-  .array(
-    z.object({
-      npmVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
-      pack: z.unknown(),
-      publicationTimes: z.unknown(),
-    }),
-  )
-  .parse(
-    JSON.parse(readFileSync(new URL('./npm-json.test-fixture.json', import.meta.url), 'utf8')),
-  );
-
 export function compareVersions(left: string, right: string): number {
   return left.localeCompare(right, 'en', { numeric: true });
 }
@@ -333,10 +327,41 @@ export function acquisitionDescriptors(agents: RegistryAgent[]): {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-export function spawnNpxWithProjectCwd(
+export function spawnNpxWithBrainCwd(
   launch: ResolvedLaunch & { kind: 'npx' },
-  projectCwd: string,
+  brainCwd: string,
 ): ChildProcess {
   // @ts-expect-error npx launches own their cwd and cannot accept a project cwd
-  return spawnAcpAgent(launch, projectCwd);
+  return spawnAcpAgent(launch, brainCwd);
+}
+
+export const INSTALL_OBSERVED_MESSAGE =
+  '[acp-launch] observed the agent package install npx cache entry';
+export const INSTALL_STOPPING_MESSAGE =
+  '[acp-launch] stopping an agent package install that outlasted its bound';
+export const INSTALL_UNOBSERVABLE_MESSAGE =
+  '[acp-launch] cannot observe agent package install progress; only the ceiling stops it while that lasts';
+
+export class InstallProgressLog extends PinoLogger {
+  readonly records: Array<{ data: unknown; message: string }> = [];
+
+  override debug(data: unknown, message: string): void {
+    this.records.push({ data, message });
+  }
+
+  override info(data: unknown, message: string): void {
+    this.records.push({ data, message });
+  }
+
+  override warn(data: unknown, message: string): void {
+    this.records.push({ data, message });
+  }
+
+  count(message: string): number {
+    return this.records.filter((record) => record.message === message).length;
+  }
+
+  dataOf(message: string): unknown[] {
+    return this.records.filter((record) => record.message === message).map(({ data }) => data);
+  }
 }

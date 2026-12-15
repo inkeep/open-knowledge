@@ -1,0 +1,490 @@
+.ProseMirror {
+  line-height: 1.7;
+  color: var(--ok-editor-text);
+}
+.ProseMirror,
+.ProseMirror :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, dt, dd, figcaption) {
+  unicode-bidi: plaintext;
+}
+.ProseMirror p {
+  margin-bottom: 0.5em;
+}
+.ProseMirror mark {
+  color: inherit;
+  background: color-mix(in oklab, var(--syntax-type) 28%, var(--background));
+  padding: 0.125rem 0.25rem;
+  border-radius: calc(var(--radius) * 0.6);
+}
+.ProseMirror h1,
+.ProseMirror h2,
+.ProseMirror h3,
+.ProseMirror h4,
+.ProseMirror h5,
+.ProseMirror h6 {
+  font-weight: 600;
+  margin-top: 1em;
+  margin-bottom: 0.4em;
+}
+.ProseMirror > h1:first-child,
+.ProseMirror > h2:first-child,
+.ProseMirror > h3:first-child,
+.ProseMirror > h4:first-child,
+.ProseMirror > h5:first-child,
+.ProseMirror > h6:first-child {
+  margin-top: 0;
+}
+.ProseMirror h1 {
+  font-size: 1.5em;
+  letter-spacing: -0.05em;
+}
+.ProseMirror h2 {
+  font-size: 1.25em;
+  letter-spacing: -0.025em;
+}
+.ProseMirror h3 {
+  font-size: 1.1em;
+  letter-spacing: -0.025em;
+}
+.ProseMirror h5 {
+  font-size: 0.9em;
+}
+.ProseMirror h6 {
+  font-size: 0.9em;
+  color: var(--muted-foreground);
+}
+.ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.5em;
+  margin-bottom: 0.5em;
+}
+.ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 2.5em;
+  margin-bottom: 0.5em;
+}
+.ProseMirror li {
+  margin-bottom: 0.15em;
+}
+.ProseMirror li > p {
+  margin-bottom: 0.15em;
+}
+.ProseMirror ul ul {
+  list-style-type: circle;
+  margin-bottom: 0;
+}
+.ProseMirror ul ul ul {
+  list-style-type: square;
+}
+.ProseMirror ul:has(> li[data-type="taskItem"]):not(:has(> li:not([data-type="taskItem"]))) {
+  list-style: none;
+  padding-left: 0;
+}
+.ProseMirror li[data-type="taskItem"] {
+  list-style-type: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  margin-bottom: 0.1em;
+}
+.ProseMirror li[data-type="taskItem"] > label {
+  flex-shrink: 0;
+  margin-top: 0.3em;
+}
+.ProseMirror li[data-type="taskItem"] > label input[type="checkbox"] {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid var(--border);
+  border-radius: calc(var(--radius) * 0.4);
+  display: grid;
+  place-content: center;
+  margin: 0;
+}
+.ProseMirror li[data-type="taskItem"] > label input[type="checkbox"]:checked {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+.ProseMirror li[data-type="taskItem"] > div {
+  flex: 1;
+}
+.ProseMirror td > p,
+.ProseMirror th > p,
+.ProseMirror li[data-type="taskItem"] > div p {
+  margin-bottom: 0;
+}
+.ProseMirror li[data-type="taskItem"][data-checked="true"] > div {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+.ProseMirror blockquote {
+  border-left: 3px solid var(--callout-quote-color);
+  padding-left: 1em;
+  margin-left: 0;
+  margin-bottom: 0.5em;
+  color: var(--muted-foreground);
+}
+.ProseMirror pre {
+  background: var(--syntax-bg);
+  padding: 0.75em 1em;
+  margin-bottom: 0.5em;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  line-height: 1.6;
+  border-radius: var(--radius);
+}
+.ProseMirror .ok-codeblock {
+  position: relative;
+}
+.ProseMirror .ok-codeblock-pre {
+  background: var(--syntax-bg);
+  color: var(--foreground);
+  border: 0;
+}
+.ProseMirror .ok-codeblock pre.ok-codeblock-pre {
+  margin: 0;
+  border-radius: 0.5rem;
+}
+.ok-codeblock-title {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 1rem;
+  background: var(--ok-codeblock-title-bg);
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ok-codeblock-title-foreground);
+}
+.ok-codeblock-title-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ProseMirror .ok-codeblock:has(> .ok-codeblock-title) pre.ok-codeblock-pre {
+  border-radius: 0 0 0.5rem 0.5rem;
+}
+.ProseMirror code {
+  background: var(--syntax-bg);
+  border-radius: 0.25em;
+  padding: 0.15em 0.35em;
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+.ProseMirror pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  color: inherit;
+}
+.ProseMirror .ok-codeblock code .hljs-comment,
+.ProseMirror .ok-codeblock code .hljs-quote {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+.ProseMirror .ok-codeblock code .hljs-keyword,
+.ProseMirror .ok-codeblock code .hljs-selector-tag,
+.ProseMirror .ok-codeblock code .hljs-doctag,
+.ProseMirror .ok-codeblock code .hljs-formula {
+  color: var(--syntax-keyword);
+}
+.ProseMirror .ok-codeblock code .hljs-name,
+.ProseMirror .ok-codeblock code .hljs-section,
+.ProseMirror .ok-codeblock code .hljs-tag,
+.ProseMirror .ok-codeblock code .hljs-template-variable,
+.ProseMirror .ok-codeblock code .hljs-variable {
+  color: var(--syntax-var);
+}
+.ProseMirror .ok-codeblock code .hljs-attr {
+  color: var(--syntax-attr);
+}
+.ProseMirror .ok-codeblock code .hljs-string,
+.ProseMirror .ok-codeblock code .hljs-regexp,
+.ProseMirror .ok-codeblock code .hljs-literal,
+.ProseMirror .ok-codeblock code .hljs-meta-string,
+.ProseMirror .ok-codeblock code .hljs-symbol,
+.ProseMirror .ok-codeblock code .hljs-bullet,
+.ProseMirror .ok-codeblock code .hljs-addition {
+  color: var(--syntax-string);
+}
+.ProseMirror .ok-codeblock code .hljs-number,
+.ProseMirror .ok-codeblock code .hljs-built_in,
+.ProseMirror .ok-codeblock code .hljs-link {
+  color: var(--syntax-number);
+}
+.ProseMirror .ok-codeblock code .hljs-type {
+  color: var(--syntax-type);
+}
+.ProseMirror .ok-codeblock code .hljs-title,
+.ProseMirror .ok-codeblock code .hljs-attribute,
+.ProseMirror .ok-codeblock code .hljs-meta {
+  color: var(--syntax-func);
+}
+.ProseMirror .ok-codeblock code .hljs-class .hljs-title {
+  color: var(--syntax-type);
+}
+.ProseMirror .ok-codeblock code .hljs-function .hljs-title {
+  color: var(--syntax-func);
+}
+.ProseMirror .ok-codeblock code .hljs-deletion {
+  color: var(--diff-removed);
+  background: color-mix(in oklab, var(--diff-removed) 15%, transparent);
+}
+.ProseMirror .ok-codeblock code .hljs-emphasis {
+  font-style: italic;
+}
+.ProseMirror .ok-codeblock code .hljs-strong {
+  font-weight: 600;
+}
+.ProseMirror a {
+  color: var(--link-color);
+  font-weight: 500;
+}
+.ProseMirror [data-resolution-state="resolved"] {
+  color: var(--link-color);
+}
+.ProseMirror [data-resolution-state="external"]::after {
+  content: " ↗";
+  font-size: 0.85em;
+  opacity: 0.6;
+}
+.ProseMirror [data-resolution-state="anchor"]::after {
+  content: none;
+}
+.ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1em 0;
+}
+.ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  margin: 0.5em 0;
+  border-radius: var(--radius);
+}
+.ProseMirror .tableWrapper {
+  overflow-x: auto;
+  margin: 0.5em 0 1.75em;
+}
+.tiptap-editor .ProseMirror > .tableWrapper {
+  --table-width: max(100%, calc(100cqw - 7rem));
+  width: max-content;
+  max-width: var(--table-width);
+}
+.ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  overflow: clip;
+}
+.tiptap-editor .ProseMirror > .tableWrapper > table {
+  width: auto;
+  table-layout: auto;
+}
+.tiptap-editor .ProseMirror > .tableWrapper > table > tbody > tr > :is(th, td) > * {
+  max-inline-size: 42ch;
+  overflow-wrap: anywhere;
+}
+.ProseMirror th,
+.ProseMirror td {
+  border: 1px solid var(--border);
+  padding: 0.4em 0.6em;
+  vertical-align: top;
+  position: relative;
+  min-width: 80px;
+  box-sizing: border-box;
+}
+.ProseMirror th {
+  background: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+.ProseMirror .tableWrapper > table > tbody > tr > td:first-child,
+.ProseMirror .tableWrapper > table > tbody > tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.ProseMirror .tableWrapper > table > tbody > tr > td:first-child {
+  background-color: var(--background);
+}
+.ProseMirror .tableWrapper > table > tbody > tr > th:first-child {
+  background-color: var(--muted);
+  z-index: 3;
+}
+.callout[data-callout-type="note"] {
+  --callout-type-color: var(--callout-note-color);
+}
+.callout[data-callout-type="tip"] {
+  --callout-type-color: var(--callout-tip-color);
+}
+.callout[data-callout-type="important"] {
+  --callout-type-color: var(--callout-important-color);
+}
+.callout[data-callout-type="warning"] {
+  --callout-type-color: var(--callout-warning-color);
+}
+.callout[data-callout-type="caution"] {
+  --callout-type-color: var(--callout-caution-color);
+}
+.callout[data-callout-type="abstract"] {
+  --callout-type-color: var(--callout-abstract-color);
+}
+.callout[data-callout-type="info"] {
+  --callout-type-color: var(--callout-info-color);
+}
+.callout[data-callout-type="todo"] {
+  --callout-type-color: var(--callout-todo-color);
+}
+.callout[data-callout-type="success"] {
+  --callout-type-color: var(--callout-success-color);
+}
+.callout[data-callout-type="question"] {
+  --callout-type-color: var(--callout-question-color);
+}
+.callout[data-callout-type="failure"] {
+  --callout-type-color: var(--callout-failure-color);
+}
+.callout[data-callout-type="danger"] {
+  --callout-type-color: var(--callout-danger-color);
+}
+.callout[data-callout-type="bug"] {
+  --callout-type-color: var(--callout-bug-color);
+}
+.callout[data-callout-type="example"] {
+  --callout-type-color: var(--callout-example-color);
+}
+.callout[data-callout-type="quote"] {
+  --callout-type-color: var(--callout-quote-color);
+}
+.callout {
+  position: relative;
+  background: color-mix(in oklab, var(--callout-type-color) 6%, transparent);
+  margin: 0.5rem 0;
+  border-radius: var(--radius);
+}
+.callout::before {
+  content: "";
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  width: 2px;
+  border-radius: 9999px;
+  background: var(--callout-type-color);
+  pointer-events: none;
+}
+.callout .callout-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--callout-type-color);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.callout .callout-icon {
+  flex: none;
+  color: var(--callout-type-color);
+}
+.callout .callout-title {
+  font-size: 0.9rem;
+}
+.callout-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+.callout-body {
+  color: inherit;
+  margin-top: 0.5rem;
+}
+.callout-body > :first-child {
+  margin-top: 0;
+}
+.callout-body > :last-child {
+  margin-bottom: 0;
+}
+.callout-body > p:last-child,
+.callout-body > :last-child > p:last-child,
+.callout-body > :last-child > :last-child > p:last-child {
+  margin-bottom: 0;
+}
+.callout-collapsible > summary {
+  list-style: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.callout-collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+.callout-chevron {
+  flex: none;
+  color: var(--callout-type-color);
+}
+.callout-collapsible[open] > summary > .callout-chevron {
+  transform: rotate(-180deg);
+}
+.footnote-ref {
+  font-size: 0.75em;
+  vertical-align: baseline;
+  position: relative;
+  margin: 0 0.05em;
+}
+.footnote-ref-link {
+  color: var(--primary);
+  text-decoration: none;
+}
+.footnote-ref-link:hover {
+  text-decoration: underline;
+}
+.footnote-def {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.footnote-def::before {
+  content: attr(data-footnote-id) ".";
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  min-width: 1.5em;
+}
+.footnote-def ~ .footnote-def {
+  margin-top: 0.25rem;
+  padding-top: 0;
+  border-top: none;
+}
+.footnote-def .footnote-body {
+  flex: 1;
+  min-width: 0;
+}
+.footnote-def .footnote-body > :first-child {
+  margin-top: 0;
+}
+.footnote-def .footnote-body > :last-child {
+  margin-bottom: 0;
+}
+.footnote-backref {
+  color: var(--muted-foreground);
+  text-decoration: none;
+  font-size: 0.85em;
+  margin-left: 0.25rem;
+  flex-shrink: 0;
+}
+.footnote-backref:hover {
+  color: var(--primary);
+}

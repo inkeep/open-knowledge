@@ -1,5 +1,5 @@
-import type { Fetched, SourceSpec } from '@inkeep/open-knowledge-core/skills-catalog';
-import { fetchSource, fetchSourceListing } from '@inkeep/open-knowledge-core/skills-catalog';
+import type { Fetched, SourceSpec } from '@inkeep/openknowledge-core/skills-catalog';
+import { fetchSource, fetchSourceListing } from '@inkeep/openknowledge-core/skills-catalog';
 
 const TTL_MS = 30_000;
 

@@ -1,22 +1,32 @@
 import { existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { renamedSkillName } from '@inkeep/openknowledge-core';
 import {
-  discoverSkillDirs,
   type FetchedListing,
-  fetchSource,
-  fetchSourceListing,
   parseSkillDir,
-  type SkillLockEntry,
-  SkillSubpathNotFoundError,
+  readSkillDirMeta,
   type SourceSpec,
-} from '@inkeep/open-knowledge-core/skills-catalog';
-import {
-  pickReimportDir,
-  type RecordedFolderUpdate,
-  reimportCandidates,
-} from './services/skill-reimport.ts';
+} from '@inkeep/openknowledge-core/skills-catalog';
+import { reimportCandidates } from './services/skill-reimport.ts';
+import type { RecordedFolderUpdate } from './skill-reimport-plan.ts';
+import type { SourceSkillWanted } from './skills-served/local-skill-sources.ts';
 
 type SkillDir = { name: string; dir: string };
+
+export function publisherFromSource(source: string): string | undefined {
+  return /github\.com[/:]([\w.-]+)\//.exec(source)?.[1];
+}
+
+export function chosenSkillDir<T extends SkillDir>(
+  dirs: readonly T[],
+  requested: string,
+): T | undefined {
+  return (
+    dirs.find((d) => d.name === requested) ??
+    dirs.find((d) => readSkillDirMeta(d.dir)?.name === requested) ??
+    dirs.find((d) => d.name === renamedSkillName(requested))
+  );
+}
 
 export function recordsSkillFolder(spec: SourceSpec): boolean {
   return spec.kind === 'git' && !spec.subpath;
@@ -50,20 +60,7 @@ export async function fetchPickedFolders(
   };
 }
 
-export interface ReimportWanted {
-  readonly name: string;
-  readonly entry: SkillLockEntry;
-  readonly recordedSkill?: string;
-}
-
-export interface ReimportAcquisition {
-  readonly dirs: readonly SkillDir[];
-  readonly picks: ReadonlyMap<string, { dir: string; folder?: RecordedFolderUpdate }>;
-  readonly ref: string | undefined;
-  readonly cleanup: () => void;
-}
-
-function pickOptions(wanted: ReimportWanted) {
+function pickOptions(wanted: SourceSkillWanted) {
   return {
     ...(wanted.recordedSkill !== undefined ? { recordedSkill: wanted.recordedSkill } : {}),
     localName: wanted.name,
@@ -71,110 +68,31 @@ function pickOptions(wanted: ReimportWanted) {
   };
 }
 
-async function fromRecordedFolder(
-  spec: SourceSpec & { kind: 'git' },
-  wanted: ReimportWanted,
-): Promise<ReimportAcquisition | undefined> {
-  const subpath = usableRecordedSubpath(wanted.entry.subpath);
-  if (subpath === undefined) return undefined;
-  let fetched: Awaited<ReturnType<typeof fetchSource>>;
-  try {
-    fetched = await fetchSource({ ...spec, subpath });
-  } catch (e) {
-    if (e instanceof SkillSubpathNotFoundError) return undefined;
-    throw e;
-  }
-  try {
-    const dirs = discoverSkillDirs(fetched.dir);
-    const pick = pickReimportDir(dirs, pickOptions(wanted));
-    if (!pick) {
-      fetched.cleanup();
-      return undefined;
+export function chooseReimportDirs(
+  root: string,
+  dirs: readonly SkillDir[],
+  wanted: readonly SourceSkillWanted[],
+  recordsFolders: boolean,
+): { readonly name: string; readonly dir: string; readonly folder?: RecordedFolderUpdate }[] {
+  const chosen: { name: string; dir: string; folder?: RecordedFolderUpdate }[] = [];
+  for (const want of wanted) {
+    const recordedFolder = recordsFolders ? usableRecordedSubpath(want.recordedFolder) : undefined;
+    if (recordedFolder !== undefined && existsSync(join(root, recordedFolder, 'SKILL.md'))) {
+      chosen.push({ name: want.name, dir: join(root, recordedFolder) });
+      continue;
     }
-    return {
-      dirs,
-      picks: new Map([[wanted.name, { dir: pick.dir }]]),
-      ref: fetched.ref,
-      cleanup: fetched.cleanup,
-    };
-  } catch (e) {
-    fetched.cleanup();
-    throw e;
+    const candidates = reimportCandidates(dirs, pickOptions(want));
+    const [pick] = candidates;
+    if (pick === undefined) continue;
+    const folder = skillFolderWithin(root, pick.dir);
+    const found: RecordedFolderUpdate | undefined = !recordsFolders
+      ? undefined
+      : candidates.length === 1 && folder !== ''
+        ? { kind: 'set', subpath: folder }
+        : want.recordedFolder !== undefined
+          ? { kind: 'clear' }
+          : undefined;
+    chosen.push({ name: want.name, dir: pick.dir, ...(found ? { folder: found } : {}) });
   }
-}
-
-export async function acquireReimportSources(
-  spec: SourceSpec,
-  wanted: readonly ReimportWanted[],
-): Promise<ReimportAcquisition> {
-  if (spec.kind !== 'git' || spec.subpath) {
-    const fetched = await fetchSource(spec);
-    try {
-      const dirs = discoverSkillDirs(fetched.dir);
-      const picks = new Map<string, { dir: string }>();
-      for (const want of wanted) {
-        const pick = pickReimportDir(dirs, pickOptions(want));
-        if (pick) picks.set(want.name, { dir: pick.dir });
-      }
-      return { dirs, picks, ref: fetched.ref, cleanup: fetched.cleanup };
-    } catch (e) {
-      fetched.cleanup();
-      throw e;
-    }
-  }
-  const single = wanted.length === 1 ? (wanted[0] as ReimportWanted) : undefined;
-  const recorded = single ? await fromRecordedFolder(spec, single) : undefined;
-  if (recorded) return recorded;
-
-  const listing = await fetchSourceListing(spec);
-  try {
-    const dirs = discoverSkillDirs(listing.dir);
-    const chosen: Array<{ name: string; dir: string; folder?: RecordedFolderUpdate }> = [];
-    for (const want of wanted) {
-      const recordedFolder = usableRecordedSubpath(want.entry.subpath);
-      if (
-        recordedFolder !== undefined &&
-        existsSync(join(listing.dir, recordedFolder, 'SKILL.md'))
-      ) {
-        chosen.push({ name: want.name, dir: join(listing.dir, recordedFolder) });
-        continue;
-      }
-      const candidates = reimportCandidates(dirs, pickOptions(want));
-      const pick = candidates[0];
-      if (!pick) continue;
-      const folder = skillFolderWithin(listing.dir, pick.dir);
-      const found: RecordedFolderUpdate | undefined =
-        candidates.length === 1 && folder !== ''
-          ? { kind: 'set', subpath: folder }
-          : want.entry.subpath !== undefined
-            ? { kind: 'clear' }
-            : undefined;
-      chosen.push({ name: want.name, dir: pick.dir, ...(found ? { folder: found } : {}) });
-    }
-    const content = await fetchPickedFolders(
-      listing,
-      chosen.map((c) => c.dir),
-    );
-    const picks = new Map(
-      chosen.map((c, i) => [
-        c.name,
-        {
-          dir: content.dirs[i] as string,
-          ...(c.folder ? { folder: c.folder } : {}),
-        },
-      ]),
-    );
-    return {
-      dirs,
-      picks,
-      ref: content.ref,
-      cleanup: () => {
-        content.cleanup();
-        listing.cleanup();
-      },
-    };
-  } catch (e) {
-    listing.cleanup();
-    throw e;
-  }
+  return chosen;
 }

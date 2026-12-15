@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { SHIKI_SHIMS } from '../../vite.shiki-shims.ts';
 import { APP_PACKAGE_ROOT, computeSeedKey, seedKeyInputs } from '../stress/_helpers/seed-key.ts';
 import { withTempDir } from '../temp-dir.test-helper.ts';
 
@@ -9,7 +10,9 @@ const WORKSPACE_ROOT_FILE_NAMES = ['pnpm-lock.yaml'];
 const APP_PACKAGE_FILE_NAMES = [
   'vite.config.ts',
   'vite.dedupe.ts',
-  'vite.react-babel.ts',
+  'vite.renderer-transforms.ts',
+  'vite.shiki-shims.ts',
+  ...Object.values(SHIKI_SHIMS),
   'package.json',
 ];
 
@@ -22,7 +25,9 @@ function buildWorkspaceFixture(workspaceRoot: string): string {
   const appPackageRoot = join(workspaceRoot, 'packages', 'app');
   mkdirSync(appPackageRoot, { recursive: true });
   for (const name of APP_PACKAGE_FILE_NAMES) {
-    writeFileSync(join(appPackageRoot, name), `fixture stand-in for ${name}\n`, 'utf-8');
+    const target = join(appPackageRoot, name);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, `fixture stand-in for ${name}\n`);
   }
   for (const name of WORKSPACE_ROOT_FILE_NAMES) {
     writeFileSync(join(workspaceRoot, name), `fixture stand-in for ${name}\n`, 'utf-8');
@@ -90,14 +95,14 @@ describe('warm-cache seed key', () => {
     });
   });
 
-  test('an unchanged workspace yields the same key on every call', async () => {
+  test('adding an unrelated file leaves the seed key unchanged', async () => {
     await withTempDir(TEMP_DIR_PREFIX, async (workspaceRoot) => {
       const appPackageRoot = buildWorkspaceFixture(workspaceRoot);
+      const key = computeSeedKey(appPackageRoot);
 
-      expect(
-        computeSeedKey(appPackageRoot),
-        'the seed key must be deterministic for an unchanged workspace, so a matching seed is reused instead of rebuilt on every run',
-      ).toBe(computeSeedKey(appPackageRoot));
+      writeFileSync(join(appPackageRoot, 'README.md'), 'App documentation');
+
+      expect(computeSeedKey(appPackageRoot)).toBe(key);
     });
   });
 });

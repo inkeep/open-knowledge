@@ -1,9 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COMMAND_IDENTITIES, NATIVE_MENU_LABELS } from '@inkeep/open-knowledge-core';
+import {
+  COMMAND_IDENTITIES,
+  DESKTOP_NOTIFICATION_TEXT,
+  type DesktopNotificationTextKey,
+  NATIVE_MENU_LABELS,
+} from '@inkeep/openknowledge-core';
+import type { MessageDescriptor } from '@lingui/core';
 import { beforeAll, describe, expect, it, test } from 'vitest';
 import { i18n } from '@/lib/i18n';
-import { MENU_LABEL_TEXT_MESSAGES, NATIVE_MENU_MESSAGES } from '@/lib/native-menu-catalog';
+import {
+  DESKTOP_NOTIFICATION_MESSAGES,
+  MENU_LABEL_TEXT_MESSAGES,
+  NATIVE_MENU_MESSAGES,
+} from '@/lib/native-menu-catalog';
 
 const catalogMessages = new Set<string>();
 
@@ -23,7 +33,17 @@ function sourceFormOf(compiled: unknown): string | null {
   return out;
 }
 
-const SELF_VALUES = { appName: '{appName}', word: '{word}' };
+const SELF_VALUES = {
+  appName: '{appName}',
+  word: '{word}',
+  version: '{version}',
+  releasesUrl: '{releasesUrl}',
+  databasePath: '{databasePath}',
+  code: '{code}',
+  line: '{line}',
+  gitignore: '{gitignore}',
+  text: '{text}',
+};
 
 beforeAll(() => {
   i18n.activate('en');
@@ -93,4 +113,24 @@ describe('registry menu-only labels reach the catalog too', () => {
       expect(catalogMessages.has(label)).toBe(true);
     });
   }
+});
+
+describe('desktop notification text is extracted from the same source main translates', () => {
+  const sourceOf = (descriptor: MessageDescriptor): string | undefined =>
+    typeof descriptor === 'string' ? descriptor : descriptor.message;
+
+  for (const [key, source] of Object.entries(DESKTOP_NOTIFICATION_TEXT)) {
+    it(`DESKTOP_NOTIFICATION_MESSAGES.${key} is the source "${source}"`, () => {
+      expect(sourceOf(DESKTOP_NOTIFICATION_MESSAGES[key as DesktopNotificationTextKey])).toBe(
+        source,
+      );
+    });
+  }
+
+  test('no descriptor exists without a constant behind it', () => {
+    const orphans = Object.keys(DESKTOP_NOTIFICATION_MESSAGES).filter(
+      (key) => !(key in DESKTOP_NOTIFICATION_TEXT),
+    );
+    expect(orphans).toEqual([]);
+  });
 });

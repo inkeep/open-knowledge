@@ -6,6 +6,7 @@ import { RENDERER_DEDUPE } from '../../vite.dedupe';
 const REPO_ROOT = resolve(import.meta.dirname, '../../../..');
 const APP_VITE_CONFIG = resolve(REPO_ROOT, 'packages/app/vite.config.ts');
 const DESKTOP_VITE_CONFIG = resolve(REPO_ROOT, 'packages/desktop/electron.vite.config.ts');
+const STORYBOOK_VITE_CONFIG = resolve(REPO_ROOT, 'packages/app/.storybook/vite.config.ts');
 
 const SHARED_DEDUPE_IDENTIFIER = 'RENDERER_DEDUPE';
 
@@ -80,6 +81,15 @@ describe('vite + electron-vite dedupe parity', () => {
     const [desktopInfo] = extractDedupeArrays(DESKTOP_VITE_CONFIG);
     expect(appInfo?.spreadIdentifiers).toContain(SHARED_DEDUPE_IDENTIFIER);
     expect(desktopInfo?.spreadIdentifiers).toContain(SHARED_DEDUPE_IDENTIFIER);
+  });
+
+  test('the Storybook config dedupes exactly what the app config does', () => {
+    const [appInfo] = extractDedupeArrays(APP_VITE_CONFIG);
+    const storybookArrays = extractDedupeArrays(STORYBOOK_VITE_CONFIG);
+    expect(storybookArrays).toHaveLength(1);
+    expect(storybookArrays[0]?.spreadIdentifiers).toEqual(appInfo?.spreadIdentifiers);
+    expect(storybookArrays[0]?.inlineEntries).toEqual(appInfo?.inlineEntries);
+    expect(storybookArrays[0]?.spreadIdentifiers).toContain(SHARED_DEDUPE_IDENTIFIER);
   });
 
   test('shared RENDERER_DEDUPE has at least one entry (anti-vacuousness floor)', () => {

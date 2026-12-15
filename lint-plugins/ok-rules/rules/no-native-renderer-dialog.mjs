@@ -3,7 +3,7 @@ import { docsUrl } from '../docs.mjs';
 
 const URL = docsUrl('no-native-renderer-dialog');
 
-const MESSAGE = `Native browser dialog in the renderer. \`confirm\`, \`alert\` and \`prompt\` open a dialog with no title, no destructive button, no app theme or focus handling, and button labels the app cannot translate. Use \`AlertDialog\` from \`@/components/ui/alert-dialog\` (or \`DeleteConfirmationDialog\` for a delete). See ${URL}`;
+const MESSAGE = `Native browser dialog in the renderer. \`confirm\`, \`alert\` and \`prompt\` open a dialog with no title, no destructive button, no app theme or focus handling, and button labels the app cannot translate. Use \`AlertDialog\` from \`@/components/ui/base-alert-dialog\` (or \`DeleteConfirmationDialog\` for a delete). See ${URL}`;
 
 const DIALOGS = new Set(['confirm', 'alert', 'prompt']);
 const GLOBAL_OBJECTS = new Set(['window', 'globalThis', 'self']);

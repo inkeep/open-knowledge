@@ -3,7 +3,7 @@ import {
   CHROME_BG_DARK,
   CHROME_BG_LIGHT,
   REDUCED_CHROME_HEADER_HEIGHT_PX,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import type { BrowserWindowConstructorOptions } from 'electron';
 import type { OkChromeColors } from '../shared/bridge-contract.ts';
 

@@ -25,7 +25,7 @@ const CLASS_PATTERNS: readonly ClassPattern[] = [
   },
   {
     id: 'P2-near-fullscreen-vw',
-    regex: /\bw-\[\s*9[0-9]\s*vw\]|(?<!max-)\bw-\[calc\(100d?vw-[^\]]*\)\]/,
+    regex: /(?<!max-)\bw-\[\s*9[0-9]\s*vw\]|(?<!max-)\bw-\[calc\(100d?vw-[^\]]*\)\]/,
     description: 'near-fullscreen centered dialog (w-[Nvw] N≥90, or w-[calc(100(d)vw-…)])',
   },
   {
@@ -50,9 +50,21 @@ interface AllowlistEntry {
 
 const ALLOWLIST: readonly AllowlistEntry[] = [
   {
-    file: 'components/ui/alert-dialog.tsx',
+    file: 'components/cloud/BrainAccountRecoveryDialog.tsx',
     pattern: 'P1-fixed-inset-0',
-    rationale: 'Radix AlertDialog.Overlay backdrop — no interactive content',
+    rationale:
+      'Transparent, contentless input blocker shown for the first half second of a save before leaving; it has no controls to clear the traffic-light region, and the dialog that replaces it is the allowlisted Base UI Dialog',
+  },
+  {
+    file: 'components/ui/base-alert-dialog.tsx',
+    pattern: 'P1-fixed-inset-0',
+    rationale:
+      'Base UI AlertDialog.Backdrop: no interactive content; the dialog is the centred popup',
+  },
+  {
+    file: 'components/ui/base-dialog.tsx',
+    pattern: 'P1-fixed-inset-0',
+    rationale: 'Base UI Dialog.Backdrop: no interactive content; the dialog is the centred popup',
   },
   {
     file: 'components/ui/dialog.tsx',
@@ -60,9 +72,16 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
     rationale: 'Radix Dialog.Overlay backdrop — no interactive content',
   },
   {
-    file: 'components/ui/sheet.tsx',
+    file: 'components/ui/shell-sidebar.tsx',
     pattern: 'P1-fixed-inset-0',
-    rationale: 'Radix Sheet.Overlay backdrop — no interactive content',
+    rationale:
+      'Base UI Dialog.Backdrop behind the narrow-window workspace drawer: no interactive content, and in the desktop app the drawer itself starts below the title bar at top-(--ok-app-header-height), so none of its controls sit in the traffic-light region',
+  },
+  {
+    file: 'components/FileSidebarProvider.tsx',
+    pattern: 'P1-fixed-inset-0',
+    rationale:
+      'FileSidebarRail drag overlay: an aria-hidden, childless div portalled to the body only while the rail is being dragged with the mouse held, removed on mouseup. It carries the resize cursor and nothing else, so no control of it lies in the traffic-light region at any coordinate',
   },
   {
     file: 'editor/components/ExcalidrawEmbed.tsx',
@@ -219,5 +238,11 @@ describe('Fullscreen-overlay safe-area class invariant (Electron + macOS)', () =
       (h) => h.file === 'components/GraphPanel.tsx' && h.pattern.id === 'P1-fixed-inset-0',
     );
     expect(graphPanelHit).toBeDefined();
+  });
+
+  test('a viewport max-width cap is not treated as a near-fullscreen width', () => {
+    const pattern = CLASS_PATTERNS.find(({ id }) => id === 'P2-near-fullscreen-vw');
+    expect(pattern?.regex.test('w-80 max-w-[90vw]')).toBe(false);
+    expect(pattern?.regex.test('w-[90vw]')).toBe(true);
   });
 });

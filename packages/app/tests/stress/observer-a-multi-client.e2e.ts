@@ -26,7 +26,7 @@ test('QA-016: agent write + local WYSIWYG edit converge in DOM on both clients',
     pageB.on('console', (m) => logsB.push({ type: m.type(), text: m.text() }));
     pageB.on('pageerror', (e) => logsB.push({ type: 'uncaught', text: e.message }));
 
-    await Promise.all([pageA.goto(`/#/${docName}`), pageB.goto(`/#/${docName}`)]);
+    await Promise.all([pageA.goto(`/#/${docName}.md`), pageB.goto(`/#/${docName}.md`)]);
     await Promise.all([
       pageA.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
       pageB.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
@@ -36,12 +36,7 @@ test('QA-016: agent write + local WYSIWYG edit converge in DOM on both clients',
       pageB.waitForSelector('.ProseMirror:not(.composer-prosemirror)'),
     ]);
 
-    const seedRes = await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown: `baseline-line\n` }),
-    });
-    expect(seedRes.ok).toBe(true);
+    await api.appendDoc(docName, `baseline-line\n`);
 
     await Promise.all([
       pageA.waitForFunction(

@@ -1,20 +1,20 @@
-import { DESKTOP_PRODUCTS, type PackagedDesktopProductName } from '@inkeep/open-knowledge-core';
+import { DESKTOP_PRODUCTS, type PackagedDesktopProductName } from '@inkeep/openknowledge-core';
 
-const DESKTOP_VARIANT_NAMES = ['stable', 'beta', 'legacy-beta'] as const;
+const DESKTOP_VARIANT_NAMES = ['stable', 'beta', 'legacy-beta', 'cloud'] as const;
 
 export type DesktopVariantName = (typeof DESKTOP_VARIANT_NAMES)[number];
 
-interface DesktopVariantIdentity {
+export interface DesktopVariantIdentity {
   readonly name: PackagedDesktopProductName;
   readonly appId: string;
   readonly productName: string;
   readonly artifactName: string;
   readonly packageName: string;
   readonly protocolScheme: string;
-  readonly updateChannel: 'latest' | 'beta';
-  readonly feedChannel: 'latest' | 'beta' | 'beta-product';
+  readonly updateChannel: 'latest' | 'beta' | 'cloud';
+  readonly feedChannel: 'latest' | 'beta' | 'beta-product' | 'cloud';
   readonly instanceLabel: string | null;
-  readonly iconPath: string;
+  readonly macIconPath: string;
   readonly windowsIconPath: string;
   readonly linuxIconsPath: string;
   readonly linuxExecutableName: string;
@@ -26,8 +26,9 @@ interface DesktopVariantIdentity {
     readonly deb: readonly string[];
     readonly rpm: readonly string[];
   };
-  readonly cliCommandNames: readonly [string, string];
-  readonly cliHomeSegment: string | null;
+  readonly cliCommandName: string;
+  readonly retiredCliCommandNames: readonly string[];
+  readonly mcpLauncher: 'standard' | 'cloud';
 }
 
 const DESKTOP_PRODUCT_VARIANTS = {
@@ -41,14 +42,15 @@ const DESKTOP_PRODUCT_VARIANTS = {
     updateChannel: 'latest',
     feedChannel: 'latest',
     instanceLabel: null,
-    iconPath: 'build/icon.png',
+    macIconPath: 'build/okglass.icon',
     windowsIconPath: 'build/icon.ico',
     linuxIconsPath: 'build/linux-icons',
     linuxExecutableName: DESKTOP_PRODUCTS.stable.linuxExecutableName,
     linuxPackageNames: DESKTOP_PRODUCTS.stable.linuxPackageNames,
     retiredLinuxPackageNames: DESKTOP_PRODUCTS.stable.retiredLinuxPackageNames,
-    cliCommandNames: DESKTOP_PRODUCTS.stable.cliCommandNames,
-    cliHomeSegment: null,
+    cliCommandName: DESKTOP_PRODUCTS.stable.cliCommandName,
+    retiredCliCommandNames: DESKTOP_PRODUCTS.stable.retiredCliCommandNames,
+    mcpLauncher: 'standard',
   },
   beta: {
     name: 'beta',
@@ -60,14 +62,35 @@ const DESKTOP_PRODUCT_VARIANTS = {
     updateChannel: 'beta',
     feedChannel: 'beta-product',
     instanceLabel: 'Beta',
-    iconPath: 'build/icon-beta.png',
+    macIconPath: 'build/okglass-beta.icon',
     windowsIconPath: 'build/icon-beta.ico',
     linuxIconsPath: 'build/linux-icons-beta',
     linuxExecutableName: DESKTOP_PRODUCTS.beta.linuxExecutableName,
     linuxPackageNames: DESKTOP_PRODUCTS.beta.linuxPackageNames,
     retiredLinuxPackageNames: DESKTOP_PRODUCTS.beta.retiredLinuxPackageNames,
-    cliCommandNames: DESKTOP_PRODUCTS.beta.cliCommandNames,
-    cliHomeSegment: 'beta',
+    cliCommandName: DESKTOP_PRODUCTS.beta.cliCommandName,
+    retiredCliCommandNames: DESKTOP_PRODUCTS.beta.retiredCliCommandNames,
+    mcpLauncher: 'standard',
+  },
+  cloud: {
+    name: 'cloud',
+    appId: DESKTOP_PRODUCTS.cloud.appId,
+    productName: DESKTOP_PRODUCTS.cloud.productName,
+    artifactName: 'OpenKnowledge-Cloud',
+    packageName: DESKTOP_PRODUCTS.cloud.packageName,
+    protocolScheme: DESKTOP_PRODUCTS.cloud.protocolScheme,
+    updateChannel: 'cloud',
+    feedChannel: 'cloud',
+    instanceLabel: 'Cloud',
+    macIconPath: 'build/okglass.icon',
+    windowsIconPath: 'build/icon.ico',
+    linuxIconsPath: 'build/linux-icons',
+    linuxExecutableName: DESKTOP_PRODUCTS.cloud.linuxExecutableName,
+    linuxPackageNames: DESKTOP_PRODUCTS.cloud.linuxPackageNames,
+    retiredLinuxPackageNames: DESKTOP_PRODUCTS.cloud.retiredLinuxPackageNames,
+    cliCommandName: DESKTOP_PRODUCTS.cloud.cliCommandName,
+    retiredCliCommandNames: DESKTOP_PRODUCTS.cloud.retiredCliCommandNames,
+    mcpLauncher: 'cloud',
   },
 } as const satisfies Record<PackagedDesktopProductName, DesktopVariantIdentity>;
 
@@ -80,13 +103,19 @@ export const DESKTOP_VARIANTS = {
   },
 } as const satisfies Record<DesktopVariantName, DesktopVariantIdentity>;
 
+export function usesLegacyBetaInstallers(
+  variant: Pick<DesktopVariantIdentity, 'name' | 'feedChannel'>,
+): boolean {
+  return variant.name === 'stable' && variant.feedChannel === 'beta';
+}
+
 export function parseDesktopVariantName(raw: string | undefined): DesktopVariantName {
   const normalized = raw?.trim().toLowerCase() || 'stable';
   if ((DESKTOP_VARIANT_NAMES as readonly string[]).includes(normalized)) {
     return normalized as DesktopVariantName;
   }
   throw new Error(
-    `Unsupported OK_DESKTOP_VARIANT=${JSON.stringify(raw)}. Expected stable or beta or legacy-beta.`,
+    `Unsupported OK_DESKTOP_VARIANT=${JSON.stringify(raw)}. Expected stable, beta, legacy-beta, or cloud.`,
   );
 }
 

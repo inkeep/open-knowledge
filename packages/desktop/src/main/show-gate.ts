@@ -1,3 +1,4 @@
+import type { OkDesktopWindowKind } from '../shared/bridge-contract.ts';
 import type { BrowserWindowLike } from './window-manager.ts';
 
 interface ShowGateLogger {
@@ -9,26 +10,29 @@ interface ShowGateRegistryDeps {
   setTimeout: (cb: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
   timeoutMs?: number;
-  onShown?: (kind: WindowKind) => void;
+  onShown?: (kind: OkDesktopWindowKind) => void;
   shouldRevealInactive?: () => boolean;
 }
 
 export interface ShowGateRegistry {
-  register(window: BrowserWindowLike, opts?: { kind?: WindowKind }): () => void;
+  register(window: BrowserWindowLike, opts: { kind: OkDesktopWindowKind }): () => void;
   fireThemeApplied(window: BrowserWindowLike): void;
 }
 
-type WindowKind = 'editor' | 'navigator' | 'terminal' | 'note';
+export interface ShowGateController extends ShowGateRegistry {
+  claimForeground(window: BrowserWindowLike): void;
+}
 
 interface PerWindowGateState {
   readyToShow: boolean;
   themeApplied: boolean;
   shown: boolean;
-  kind: WindowKind;
+  focusAllowed: boolean;
+  kind: OkDesktopWindowKind;
   timerHandle: unknown;
 }
 
-export function createShowGateRegistry(deps: ShowGateRegistryDeps): ShowGateRegistry {
+export function createShowGateRegistry(deps: ShowGateRegistryDeps): ShowGateController {
   const states = new Map<BrowserWindowLike, PerWindowGateState>();
   const timeoutMs = deps.timeoutMs ?? 5_000;
 
@@ -38,10 +42,11 @@ export function createShowGateRegistry(deps: ShowGateRegistryDeps): ShowGateRegi
     state.timerHandle = undefined;
   }
 
-  function revealWindow(window: BrowserWindowLike, kind: WindowKind): void {
-    let inactive = false;
+  function revealWindow(window: BrowserWindowLike, state: PerWindowGateState): void {
+    const { kind } = state;
+    let inactive = !state.focusAllowed;
     try {
-      inactive = deps.shouldRevealInactive?.() === true;
+      inactive ||= deps.shouldRevealInactive?.() === true;
     } catch (err) {
       deps.log?.warn(
         { event: 'show-gate-reveal-predicate-failed', windowKind: kind, err },
@@ -73,7 +78,7 @@ export function createShowGateRegistry(deps: ShowGateRegistryDeps): ShowGateRegi
 
   function safeShow(window: BrowserWindowLike, state: PerWindowGateState): void {
     try {
-      revealWindow(window, state.kind);
+      revealWindow(window, state);
       markShown(state);
     } catch (err) {
       deps.log?.warn(
@@ -136,12 +141,18 @@ export function createShowGateRegistry(deps: ShowGateRegistryDeps): ShowGateRegi
   }
 
   return {
+    claimForeground(window) {
+      for (const [pending, state] of states) {
+        state.focusAllowed = pending === window;
+      }
+    },
     register(window, opts) {
-      const kind = opts?.kind ?? 'editor';
+      const { kind } = opts;
       const state: PerWindowGateState = {
         readyToShow: false,
         themeApplied: false,
         shown: false,
+        focusAllowed: true,
         kind,
         timerHandle: undefined,
       };

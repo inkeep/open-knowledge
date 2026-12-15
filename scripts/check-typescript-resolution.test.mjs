@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import YAML from 'yaml';
 import {
   CONFIG_ABSENT,
   checkConditions,
@@ -29,11 +30,11 @@ import {
   SHIM_LINE,
   SOURCE_CONDITION,
   sourceConditionSites,
-  TSRS_LINE,
-  tsrsSupportsPlatform,
   staleNonTscListing,
+  TSRS_LINE,
   tsconfigConditions,
   tsconfigFiles,
+  tsrsSupportsPlatform,
   unbundleCensus,
   versionLine,
 } from './check-typescript-resolution.mjs';
@@ -70,7 +71,7 @@ const withTree = (files, assertions) => {
 const healthyRoot = { binVersion: '7.0.2', shimVersion: '6.0.3', tsserverBytes: 272 };
 
 const gatedMember = (over = {}) => ({
-  name: '@inkeep/open-knowledge-core',
+  name: '@inkeep/openknowledge-core',
   dir: '/ok/packages/core',
   declaredRange: '^7.0.2',
   resolvedVersion: '7.0.2',
@@ -126,7 +127,7 @@ describe('checkRoot', () => {
 });
 
 const tsrsMember = (over = {}) => ({
-  name: '@inkeep/open-knowledge-core',
+  name: '@inkeep/openknowledge-core',
   dir: '/ok/packages/core',
   scripts: { typecheck: 'tsrs --noEmit' },
   tsrsDeclared: '0.18.0-ts7.1.0-dev.20260929',
@@ -177,9 +178,9 @@ describe('checkTsrs', () => {
   });
 
   it('leaves the binary line unchecked on a platform tsrs ships no binary for', () => {
-    expect(
-      checkTsrs(tsrsMember({ tsrsPlatformSupported: false, tsrsBinVersion: null })),
-    ).toEqual([]);
+    expect(checkTsrs(tsrsMember({ tsrsPlatformSupported: false, tsrsBinVersion: null }))).toEqual(
+      [],
+    );
   });
 
   it('still checks the pin on a platform tsrs ships no binary for', () => {
@@ -194,26 +195,31 @@ describe('checkTsrs', () => {
     expect(checkTsrs(tsrsMember({ tsrsBinVersion: '7.2.0-dev.1' }))[0]).toContain(
       `not ${TSRS_LINE}.x`,
     );
-    expect(checkTsrs(tsrsMember({ tsrsBinVersion: null }))[0]).toContain('reporting TypeScript nothing');
+    expect(checkTsrs(tsrsMember({ tsrsBinVersion: null }))[0]).toContain(
+      'reporting TypeScript nothing',
+    );
   });
 });
 
 describe('checkTsrsPinsAgree', () => {
   it('accepts packages that all pin the same exact build', () => {
     expect(
-      checkTsrsPinsAgree([tsrsMember(), tsrsMember({ name: '@inkeep/open-knowledge-server' })]),
+      checkTsrsPinsAgree([tsrsMember(), tsrsMember({ name: '@inkeep/openknowledge-server' })]),
     ).toEqual([]);
   });
 
   it('rejects packages that pin different exact builds, naming each', () => {
     const [violation, ...rest] = checkTsrsPinsAgree([
       tsrsMember(),
-      tsrsMember({ name: '@inkeep/open-knowledge-server', tsrsDeclared: '0.19.0-ts7.1.0-dev.20261020' }),
+      tsrsMember({
+        name: '@inkeep/openknowledge-server',
+        tsrsDeclared: '0.19.0-ts7.1.0-dev.20261020',
+      }),
     ]);
     expect(rest).toEqual([]);
     expect(violation).toContain('2 different exact versions');
-    expect(violation).toContain('@inkeep/open-knowledge-core@0.18.0-ts7.1.0-dev.20260929');
-    expect(violation).toContain('@inkeep/open-knowledge-server@0.19.0-ts7.1.0-dev.20261020');
+    expect(violation).toContain('@inkeep/openknowledge-core@0.18.0-ts7.1.0-dev.20260929');
+    expect(violation).toContain('@inkeep/openknowledge-server@0.19.0-ts7.1.0-dev.20261020');
   });
 
   it('leaves a range pin to checkTsrs, and ignores a package that does not run tsrs', () => {
@@ -264,7 +270,7 @@ describe('checkMember', () => {
 
   it('names the package whose resolution silently sits on the shim line', () => {
     const [violation] = checkMember(gatedMember({ resolvedVersion: '6.0.3' }));
-    expect(violation).toContain('@inkeep/open-knowledge-core');
+    expect(violation).toContain('@inkeep/openknowledge-core');
     expect(violation).toContain('resolves 6.0.3');
   });
 
@@ -280,7 +286,7 @@ describe('checkMember', () => {
   it('accepts a package that neither declares typescript nor runs tsc', () => {
     expect(
       checkMember({
-        name: '@inkeep/open-knowledge-native-config',
+        name: '@inkeep/openknowledge-native-config',
         dir: '/ok/packages/native-config',
         declaredRange: null,
         resolvedVersion: null,
@@ -292,14 +298,14 @@ describe('checkMember', () => {
 
   it('catches a package that runs tsc without declaring the compiler it runs', () => {
     const [violation] = checkMember({
-      name: '@inkeep/open-knowledge-plugin',
+      name: '@inkeep/openknowledge-plugin',
       dir: '/ok/packages/plugin',
       declaredRange: null,
       resolvedVersion: null,
       binVersion: null,
       scripts: { typecheck: 'tsc --noEmit' },
     });
-    expect(violation).toContain('@inkeep/open-knowledge-plugin');
+    expect(violation).toContain('@inkeep/openknowledge-plugin');
     expect(violation).toContain('without declaring typescript');
   });
 
@@ -422,7 +428,7 @@ describe('collectViolations', () => {
     ],
   ];
   const sourceSites = [
-    { name: '@inkeep/open-knowledge-core', private: true, total: 1, missing: [], present: ['.'] },
+    { name: '@inkeep/openknowledge-core', private: true, total: 1, missing: [], present: ['.'] },
   ];
 
   it('reports nothing for a healthy workspace', () => {
@@ -436,7 +442,7 @@ describe('collectViolations', () => {
       { ...healthyRoot, binVersion: '6.0.3' },
       [
         gatedMember(),
-        gatedMember({ name: '@inkeep/open-knowledge-server', resolvedVersion: '6.0.3' }),
+        gatedMember({ name: '@inkeep/openknowledge-server', resolvedVersion: '6.0.3' }),
       ],
       null,
       boundEmit,
@@ -444,7 +450,7 @@ describe('collectViolations', () => {
     );
     expect(violations).toHaveLength(2);
     expect(violations[0]).toContain('root `tsc` bin');
-    expect(violations[1]).toContain('@inkeep/open-knowledge-server');
+    expect(violations[1]).toContain('@inkeep/openknowledge-server');
   });
 
   it('refuses when the source-condition corpus it was handed is empty', () => {
@@ -468,38 +474,26 @@ describe('memberDirs', () => {
     return { dirs, unparsed, empty };
   };
 
-  it('enumerates the real workspace, nested member and docs included', () => {
-    const { dirs, unparsed, empty } = collect(
-      fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'),
-    );
+  it('enumerates the real workspace, every literal entry and nested member included', () => {
+    const yamlText = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
+    const { dirs, unparsed, empty } = collect(yamlText);
     expect(unparsed).toEqual([]);
     expect(empty).toEqual([]);
     const names = dirs.map((dir) => path.relative(root, dir));
-    const nestedMembersOnDisk = [path.join('packages', 'md-conformance', 'md-audit')].filter(
-      (member) => fs.existsSync(path.join(root, member, 'package.json')),
-    );
-    expect(names).toContain('docs');
-    expect(names).toEqual(expect.arrayContaining(nestedMembersOnDisk));
+    const literals = YAML.parse(yamlText).packages.filter((pattern) => !pattern.includes('*'));
+    expect(literals).toContain('docs');
+    for (const literal of literals) expect(names).toContain(path.join(...literal.split('/')));
     expect(names).toContain(path.join('packages', 'core'));
     expect(dirs.length).toBeGreaterThanOrEqual(8);
   });
 
   it('keeps enumerating past a comment interleaved in the packages list', () => {
-    withTree(
-      { 'docs/package.json': {}, 'packages/md-conformance/md-audit/package.json': {} },
-      (fixture) => {
-        const withComment = collect(
-          "packages:\n  - 'docs'\n  # a nested package needs its own entry\n\n  - 'packages/md-conformance/md-audit'\n",
-          fixture,
-        );
-        const withoutComment = collect(
-          "packages:\n  - 'docs'\n  - 'packages/md-conformance/md-audit'\n",
-          fixture,
-        );
-        expect(withComment.dirs).toEqual(withoutComment.dirs);
-        expect(withComment.dirs).toHaveLength(2);
-      },
+    const withComment = collect(
+      "packages:\n  - 'docs'\n  # an interleaved comment\n\n  - 'packages/core'\n",
     );
+    const withoutComment = collect("packages:\n  - 'docs'\n  - 'packages/core'\n");
+    expect(withComment.dirs).toEqual(withoutComment.dirs);
+    expect(withComment.dirs).toHaveLength(2);
   });
 
   it('stops at the next top-level key instead of swallowing a later list', () => {
@@ -533,7 +527,7 @@ describe('declarationBuildConfigs', () => {
     '/ok/packages/core/package.json': publisher,
     '/ok/packages/server/package.json': publisher,
     '/ok/packages/cli/package.json': publisher,
-    '/ok/packages/app/package.json': { name: '@inkeep/open-knowledge-app', private: true },
+    '/ok/packages/app/package.json': { name: '@inkeep/openknowledge-app', private: true },
     '/ok/packages/core/tsconfig.build.json': reset,
     '/ok/packages/server/tsconfig.build.json': reset,
     '/ok/packages/app/tsconfig.build.json': reset,
@@ -636,7 +630,10 @@ describe('declarationBuildConfigs', () => {
     expect(configs.map(([file]) => file).sort()).toEqual([
       'packages/cli/tsconfig.build.json',
       'packages/core/tsconfig.build.json',
+      'packages/daemon/tsconfig.build.json',
+      'packages/local-brain/tsconfig.build.json',
       'packages/server/tsconfig.build.json',
+      'packages/sqlite-storage/tsconfig.build.json',
     ]);
     expect(configs.every(([, conditions]) => Array.isArray(conditions))).toBe(true);
   });
@@ -664,7 +661,7 @@ describe('publishesDeclarations', () => {
 
   it('exempts only the packages named in the non-tsc list', () => {
     expect(
-      publishesDeclarations({ name: '@inkeep/open-knowledge-native-config', types: 'index.d.ts' }),
+      publishesDeclarations({ name: '@inkeep/openknowledge-native-config', types: 'index.d.ts' }),
     ).toBe(false);
   });
 });
@@ -678,7 +675,7 @@ describe('staleNonTscListing', () => {
   it('stays quiet while the listed package really does emit its declaration outside tsc', () => {
     expect(
       staleNonTscListing({
-        name: '@inkeep/open-knowledge-native-config',
+        name: '@inkeep/openknowledge-native-config',
         types: 'index.d.ts',
       }),
     ).toBe(null);
@@ -686,7 +683,7 @@ describe('staleNonTscListing', () => {
 
   it('refuses the exemption once the listed package publishes from an output directory', () => {
     const stale = staleNonTscListing({
-      name: '@inkeep/open-knowledge-native-config',
+      name: '@inkeep/openknowledge-native-config',
       types: 'dist/index.d.mts',
     });
 
@@ -728,14 +725,14 @@ describe('evaluate wires every probe into the verdict', () => {
     rootProbe: { binVersion: '7.0.2', shimVersion: '6.0.3', tsserverBytes: 272 },
     members: [
       {
-        name: '@inkeep/open-knowledge-core',
+        name: '@inkeep/openknowledge-core',
         declaredRange: '^7.0.2',
         resolvedVersion: '7.0.2',
         binVersion: '7.0.2',
         scripts: { typecheck: 'tsc --noEmit' },
       },
     ],
-    gated: [{ name: '@inkeep/open-knowledge-core' }],
+    gated: [{ name: '@inkeep/openknowledge-core' }],
     baseConditions: [SOURCE_CONDITION],
     declarationBuild: { configs: [['packages/core/tsconfig.build.json', []]], missing: [] },
     emitConfigs: [
@@ -745,7 +742,7 @@ describe('evaluate wires every probe into the verdict', () => {
       ],
     ],
     sourceSites: [
-      { name: '@inkeep/open-knowledge-core', private: true, total: 1, missing: [], present: ['.'] },
+      { name: '@inkeep/openknowledge-core', private: true, total: 1, missing: [], present: ['.'] },
     ],
     tsconfigs: {
       files: ['packages/core/tsconfig.build.json', 'packages/core/tsconfig.json', 'tsconfig.json'],
@@ -773,14 +770,16 @@ describe('evaluate wires every probe into the verdict', () => {
     const result = evaluate({ ...healthy, rootMember: rangePinned });
 
     expect(result.code).toBe(1);
-    expect(result.violations).toEqual([expect.stringContaining('open-knowledge (/ok) declares tsrs')]);
+    expect(result.violations).toEqual([
+      expect.stringContaining('open-knowledge (/ok) declares tsrs'),
+    ]);
   });
 
   it('fails a root and a workspace package that pin different tsrs builds', () => {
     const member = {
       ...healthy.members[0],
       ...rangePinned,
-      name: '@inkeep/open-knowledge-core',
+      name: '@inkeep/openknowledge-core',
       tsrsDeclared: '0.19.0-ts7.1.0-dev.20261020',
       tsrsResolved: '0.19.0-ts7.1.0-dev.20261020',
     };
@@ -792,12 +791,12 @@ describe('evaluate wires every probe into the verdict', () => {
   });
 
   it('fails a range-pinned tsrs on a workspace package', () => {
-    const member = { ...healthy.members[0], ...rangePinned, name: '@inkeep/open-knowledge-core' };
+    const member = { ...healthy.members[0], ...rangePinned, name: '@inkeep/openknowledge-core' };
     const result = evaluate({ ...healthy, members: [member] });
 
     expect(result.code).toBe(1);
     expect(result.violations).toEqual([
-      expect.stringContaining('@inkeep/open-knowledge-core (/ok) declares tsrs'),
+      expect.stringContaining('@inkeep/openknowledge-core (/ok) declares tsrs'),
     ]);
   });
 
@@ -849,7 +848,7 @@ describe('evaluate wires every probe into the verdict', () => {
       ...healthy,
       sourceSites: [
         {
-          name: '@inkeep/open-knowledge-core',
+          name: '@inkeep/openknowledge-core',
           private: true,
           total: 1,
           missing: ['.'],
@@ -1122,7 +1121,7 @@ describe('declarationEmitConfigs', () => {
     '/ok/packages/plugin/package.json': {
       exports: { '.': { types: './dist/index.d.mts' } },
     },
-    '/ok/packages/app/package.json': { name: '@inkeep/open-knowledge-app', private: true },
+    '/ok/packages/app/package.json': { name: '@inkeep/openknowledge-app', private: true },
     '/ok/packages/core/tsdown.config.ts': 'dts: false,',
   };
   const dirs = ['/ok/packages/app', '/ok/packages/cli', '/ok/packages/core', '/ok/packages/plugin'];
@@ -1158,7 +1157,10 @@ describe('declarationEmitConfigs', () => {
     expect(entries.map(([file]) => file).sort()).toEqual([
       'packages/cli/tsdown.config.ts',
       'packages/core/tsdown.config.ts',
+      'packages/daemon/tsdown.config.ts',
+      'packages/local-brain/tsdown.config.ts',
       'packages/server/tsdown.config.ts',
+      'packages/sqlite-storage/tsdown.config.ts',
     ]);
     expect(entries.every(([, source]) => typeof source === 'string')).toBe(true);
   });
@@ -1863,7 +1865,10 @@ describe('the tsconfigs on disk', () => {
       ['packages/cli/tsconfig.check.json', []],
       ['packages/core/tsconfig.build.json', []],
       ['packages/core/tsconfig.check.json', []],
+      ['packages/daemon/tsconfig.build.json', []],
+      ['packages/local-brain/tsconfig.build.json', []],
       ['packages/server/tsconfig.build.json', []],
+      ['packages/sqlite-storage/tsconfig.build.json', []],
       ['tsconfig.json', [SOURCE_CONDITION]],
     ]);
     expect(checkTsconfigConditions(declared.sites)).toEqual([]);

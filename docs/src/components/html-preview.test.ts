@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { PREVIEW_THEME_TOKENS } from '@inkeep/open-knowledge-core';
+import { PREVIEW_THEME_TOKENS } from '@inkeep/openknowledge-core';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { GET, generateStaticParams } from '@/app/html-preview/[id]/route';
 import { HtmlPreview } from './html-preview.tsx';
 import {
   DEFAULT_PREVIEW_RESERVE_PX,
@@ -13,8 +14,6 @@ import {
 
 const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-const encode = (html: string) => Buffer.from(html, 'utf8').toString('base64');
-
 const setViewportWidth = (width: number) => {
   Object.defineProperty(window, 'innerWidth', {
     value: width,
@@ -23,8 +22,8 @@ const setViewportWidth = (width: number) => {
   });
 };
 
-const BLOCK_A = encode('<div id="a"><p>first block</p></div>');
-const BLOCK_B = encode('<div id="b"><p>a different block</p></div>');
+const BLOCK_A = 'a'.repeat(64);
+const BLOCK_B = 'b'.repeat(64);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -55,20 +54,20 @@ const reservedHeight = () => {
   return Number(px[1]);
 };
 
-const render = (code: string) => {
+const render = (id: string) => {
   act(() => {
-    root.render(createElement(HtmlPreview, { code }));
+    root.render(createElement(HtmlPreview, { id }));
   });
 };
 
-const firstPaintReserve = (code: string) => {
+const firstPaintReserve = (id: string) => {
   const fresh = document.createElement('div');
   document.body.appendChild(fresh);
   const freshRoot = createRoot(fresh);
   let height: number;
   try {
     act(() => {
-      freshRoot.render(createElement(HtmlPreview, { code }));
+      freshRoot.render(createElement(HtmlPreview, { id }));
     });
     const el =
       fresh.querySelector<HTMLElement>('iframe[title="Interactive preview"]') ??
@@ -84,14 +83,15 @@ const firstPaintReserve = (code: string) => {
 };
 
 const reportMeasuredHeight = (height: number) => {
-  const iframe = container.querySelector('iframe[title="Interactive preview"]');
+  const iframe = container.querySelector<HTMLIFrameElement>('iframe[title="Interactive preview"]');
   if (!iframe) throw new Error('iframe has not mounted; cannot report a height');
-  const srcDoc = iframe.getAttribute('srcdoc') ?? '';
-  const id = /var ID=("[^"]+")/.exec(srcDoc);
-  if (!id) throw new Error('srcDoc does not carry the preview id the component listens for');
   act(() => {
     window.dispatchEvent(
-      new MessageEvent('message', { data: { __okpreview: JSON.parse(id[1]), h: height } }),
+      new MessageEvent('message', {
+        data: { type: 'ok-preview-height', height },
+        source: iframe.contentWindow,
+        origin: 'null',
+      }),
     );
   });
 };
@@ -162,7 +162,7 @@ describe('HtmlPreview space reservation', () => {
     reportMeasuredHeight(300);
 
     expect(sent.length).toBeGreaterThan(0);
-    expect(sent.some((m) => (m as { __okpreview?: string }).__okpreview !== undefined)).toBe(true);
+    expect(sent).toContainEqual({ type: 'ok-preview-theme', theme: undefined });
   });
 
   test('reserves the same height before and after the iframe replaces the placeholder', () => {
@@ -179,9 +179,9 @@ describe('preview theme tokens track the editor', () => {
     ['--border', 'docs card is lighter, so its border runs 14% alpha against the editor 10%'],
   ]);
 
-  const tokensFrom = (srcDoc: string, selector: RegExp): Map<string, string> => {
-    const block = selector.exec(srcDoc);
-    if (!block) throw new Error(`no token block matching ${selector} in srcDoc`);
+  const tokensFrom = (html: string, selector: RegExp): Map<string, string> => {
+    const block = selector.exec(html);
+    if (!block) throw new Error(`no token block matching ${selector} in preview document`);
     return new Map(
       block[1]
         .split(';')
@@ -193,21 +193,20 @@ describe('preview theme tokens track the editor', () => {
     );
   };
 
-  const renderedTokens = () => {
-    render(BLOCK_A);
-    const iframe = container.querySelector<HTMLIFrameElement>(
-      'iframe[title="Interactive preview"]',
-    );
-    if (!iframe) throw new Error('component rendered no iframe to read tokens from');
-    const srcDoc = iframe.getAttribute('srcdoc') ?? '';
+  const renderedTokens = async () => {
+    const { id } = generateStaticParams()[0];
+    const response = await GET(new Request(`https://openknowledge.ai/html-preview/${id}`), {
+      params: Promise.resolve({ id }),
+    });
+    const html = await response.text();
     return {
-      light: tokensFrom(srcDoc, /:root\{([^}]*)\}/),
-      dark: tokensFrom(srcDoc, /:root\[data-theme="dark"\]\{([^}]*)\}/),
+      light: tokensFrom(html, /:root\{([^}]*)\}/),
+      dark: tokensFrom(html, /:root\[data-theme="dark"\]\{([^}]*)\}/),
     };
   };
 
-  test('light-theme values match the tokens the editor injects', () => {
-    const { light } = renderedTokens();
+  test('light-theme values match the tokens the editor injects', async () => {
+    const { light } = await renderedTokens();
     const shared = PREVIEW_THEME_TOKENS.filter((token) => light.has(token.name));
 
     expect(shared.length).toBeGreaterThan(0);
@@ -216,8 +215,8 @@ describe('preview theme tokens track the editor', () => {
     );
   });
 
-  test('dark-theme values match except where the docs surface deliberately differs', () => {
-    const { dark } = renderedTokens();
+  test('dark-theme values match except where the docs surface deliberately differs', async () => {
+    const { dark } = await renderedTokens();
     const shared = PREVIEW_THEME_TOKENS.filter(
       (token) => dark.has(token.name) && !DARK_OVERRIDES.has(token.name),
     );
@@ -228,8 +227,8 @@ describe('preview theme tokens track the editor', () => {
     );
   });
 
-  test('every declared dark override is still a real divergence', () => {
-    const { dark } = renderedTokens();
+  test('every declared dark override is still a real divergence', async () => {
+    const { dark } = await renderedTokens();
 
     for (const [name] of DARK_OVERRIDES) {
       const token = PREVIEW_THEME_TOKENS.find((candidate) => candidate.name === name);

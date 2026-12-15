@@ -6,8 +6,8 @@ import { isTestOnlySourceFile } from '../test-support/test-only-source-file.mjs'
 import { isUncachedTestFile } from '../test-support/uncached-tier.ts';
 
 const OK_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const PKG_REL = 'packages/server';
-const TASK = '@inkeep/open-knowledge-server#test';
+export const SERVER_TEST_ROOT = 'packages/server';
+const TASK = '@inkeep/openknowledge-server#test';
 
 const RELATIVE_PATH_LITERAL = /'([^'\n]*\.\.\/[^'\n]*)'|"([^"\n]*\.\.\/[^"\n]*)"/g;
 
@@ -16,10 +16,7 @@ const QUOTED_SEGMENT = /'([^'\n]*)'|"([^"\n]*)"/g;
 
 const DEPENDENCY_CLOSURE_PREFIXES = ['packages/core/'];
 
-export const KNOWN_UNSWEPT = {
-  '../app/src/editor/observers.ts':
-    'bridge-no-wallclock.test.ts reaches it via a lowercase repoRoot and a root-relative literal',
-};
+export const KNOWN_UNSWEPT = {};
 
 function walkTestFiles(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -48,7 +45,7 @@ function existsOnDisk(absolutePath) {
 }
 
 export function escapingReads(okRoot = OK_ROOT) {
-  const packageDir = join(okRoot, PKG_REL);
+  const packageDir = join(okRoot, SERVER_TEST_ROOT);
   const byTarget = new Map();
   for (const file of walkTestFiles(packageDir)) {
     const source = readFileSync(file, 'utf-8');
@@ -99,7 +96,7 @@ function globToAnchoredRegex(escaped) {
 }
 
 export function packageRelativeGlobCovers(entry, targetFromOkRoot, okRoot = OK_ROOT) {
-  const fromOkRoot = relative(okRoot, resolve(join(okRoot, PKG_REL), entry));
+  const fromOkRoot = relative(okRoot, resolve(join(okRoot, SERVER_TEST_ROOT), entry));
   return globToAnchoredRegex(escapeGlobLiterals(fromOkRoot)).test(targetFromOkRoot);
 }
 
@@ -136,11 +133,14 @@ export function knownUnsweptWitness(glob) {
   return glob.replace(/\/\*\*$/, '');
 }
 
-export function missingKnownUnswept(okRoot = OK_ROOT) {
+export function missingKnownUnswept(okRoot = OK_ROOT, knownUnswept = KNOWN_UNSWEPT) {
   const turbo = JSON.parse(readFileSync(join(okRoot, 'turbo.json'), 'utf-8'));
   const inputs = turbo.tasks?.[TASK]?.inputs ?? [];
-  return Object.keys(KNOWN_UNSWEPT).filter((glob) => {
-    const witness = relative(okRoot, resolve(join(okRoot, PKG_REL), knownUnsweptWitness(glob)));
+  return Object.keys(knownUnswept).filter((glob) => {
+    const witness = relative(
+      okRoot,
+      resolve(join(okRoot, SERVER_TEST_ROOT), knownUnsweptWitness(glob)),
+    );
     return !inputs.some(
       (entry) => entry === glob || packageRelativeGlobCovers(entry, witness, okRoot),
     );
@@ -193,7 +193,7 @@ function main() {
         `every round, in CI's open-knowledge / tier-guards (uncached) cell, and in every\n` +
         `whole-suite \`turbo run\` that names \`test:uncached\` beside \`test\`, such as\n` +
         `\`pnpm test\`; a --filter'ed run does not.\n` +
-        `Add a matching glob to \`${TASK}\`.inputs in public/open-knowledge/turbo.json\n` +
+        `Add a matching glob to \`${TASK}\`.inputs in public/openknowledge/turbo.json\n` +
         `instead only if the whole server tier should re-run whenever that path changes.\n`,
     );
     process.exit(1);

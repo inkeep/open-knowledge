@@ -14,8 +14,8 @@ import {
   fixtureRunArguments,
   parseFixtureReport,
   unfinishedRunMessage,
-} from './browser-fixture-run';
-import { NESTED_RUN_STOP_GRACE_MS } from './nested-run-budget';
+} from './browser-fixture-run.ts';
+import { NESTED_RUN_STOP_GRACE_MS } from './nested-run-budget.ts';
 
 const OUTPUT_LIMIT_BYTES = 16 * 1024 * 1024;
 

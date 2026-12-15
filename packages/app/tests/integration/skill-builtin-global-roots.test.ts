@@ -3,13 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, type TestServer } from './test-harness';
+import { createTestServer, fetchSkillsList, globalSkills, type TestServer } from './test-harness';
 
 let server: TestServer;
 let tmpHome: string;
-const base = () => `http://127.0.0.1:${server.port}`;
 
-const BUILTIN = 'open-knowledge-discovery';
+const BUILTIN = 'openknowledge';
 
 function seedBuiltin(rootRel: string): void {
   const dir = join(tmpHome, ...rootRel.split('/'), BUILTIN);
@@ -35,14 +34,15 @@ afterAll(async () => {
 
 describe('built-in skills resolve from the user roots at global scope', () => {
   test('its SKILL.md opens — the read resolves through a user-only root', async () => {
-    const res = await fetch(`${base()}/api/skill?scope=global&name=${encodeURIComponent(BUILTIN)}`);
+    const res = await globalSkills(server, `/${BUILTIN}?includeContent=true`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { skill?: { name?: string } };
-    expect(body.skill?.name).toBe(BUILTIN);
+    const body = (await res.json()) as { name?: string; files?: { path: string }[] };
+    expect(body.name).toBe(BUILTIN);
+    expect(body.files?.map((file) => file.path)).toEqual(['SKILL.md']);
   });
 
   test('it carries its skills.sh origin, so an Update can be offered', async () => {
-    const res = await fetch(`${base()}/api/skills`);
+    const res = await fetchSkillsList(server);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       skills?: Array<{
@@ -54,7 +54,7 @@ describe('built-in skills resolve from the user roots at global scope', () => {
     };
     const row = body.skills?.find((s) => s.name === BUILTIN && s.scope === 'global');
     expect(row).toBeDefined();
-    expect(row?.origin?.source).toBe('inkeep/open-knowledge-skills');
+    expect(row?.origin?.source).toBe('inkeep/openknowledge-plugins');
     expect([...(row?.hosts ?? [])].sort()).toEqual(['antigravity', 'copilot', 'lm-studio']);
   });
 });

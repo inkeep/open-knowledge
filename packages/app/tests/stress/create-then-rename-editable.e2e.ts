@@ -1,13 +1,22 @@
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from './_helpers';
 
 const SENTINEL = 'HelloWorldUniqueSentinel987';
 
 test.describe('create → inline-rename → click → type', () => {
+  const ownedContentPaths: string[] = [];
+
+  test.afterEach(() => {
+    for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+  });
+
   test('newly-created file is editable on first click after inline rename', async ({
     page,
     workerServer,
   }) => {
     const uniqueName = `dhx-${Math.random().toString(36).slice(2, 10)}`;
+    ownedContentPaths.push(join(workerServer.contentDir, `${uniqueName}.md`));
 
     await page.goto('/');
     await page.waitForLoadState('domcontentloaded');
@@ -33,7 +42,7 @@ test.describe('create → inline-rename → click → type', () => {
 
     const proseMirror = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
     await expect(proseMirror).toBeVisible({ timeout: 10_000 });
-    await proseMirror.click();
+    await proseMirror.click({ position: { x: 4, y: 4 } });
 
     await page.keyboard.insertText(SENTINEL);
 

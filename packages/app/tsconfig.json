@@ -17,6 +17,7 @@
       "@/*": ["./src/*"]
     }
   },
+  "files": ["../../test-support/test-home.uncached.test.ts"],
   // `tests/half-open-forced-close.test-helper.ts` is in the program on purpose:
   // it reads `@hocuspocus/provider` internals that four suites arrange through,
   // so a bump that renames one of them has to fail here as one compile error
@@ -24,8 +25,8 @@
   //
   // What that include actually pulls in is the helper PLUS its import closure,
   // notably `tests/integration/test-harness.ts`, because TypeScript follows
-  // imports and `exclude` only filters the `*.test.ts`/`*.test.tsx` entry
-  // points. That is the deliberate cost of typechecking the helper, not an
+  // imports and `exclude` only filters the `*.test.ts`/`*.test.tsx`/`*.e2e.ts`
+  // entry points. That is the deliberate cost of typechecking the helper, not an
   // oversight. Naming further files here is a separate change.
   //
   // `tests/stress/_helpers/image.ts` is named for the same reason: its
@@ -56,7 +57,7 @@
   // the returned report are unchecked — which is why the color-theme switch
   // helper rejects an inapplicable theme id by throwing rather than by typing
   // its parameter. It imports `@playwright/test` and
-  // `@inkeep/open-knowledge-core`, whose declarations `src` already pulls into
+  // `@inkeep/openknowledge-core`, whose declarations `src` already pulls into
   // the program, so its closure adds no other file to it.
   //
   // `tests/stress/_helpers/editor-state.ts` is named for the same reason. It
@@ -68,41 +69,40 @@
   // there: a construction that supplies all four with the right types is
   // accepted whatever the values mean. Playwright's runner transforms
   // `.ts` without typechecking it, so without this entry nothing checks the
-  // type the barrier's callers narrow against. It imports only
-  // `@playwright/test`, so its closure adds no other file to the program. The
+  // type the barrier's callers narrow against. Besides `@playwright/test` it
+  // imports only `select-all-probe.ts`, which imports nothing, so its closure
+  // adds that one file to the program. The
   // `.e2e.ts` and `.dom.test.ts` consumers stay outside: the former would pull
   // the whole `_helpers` barrel in, and the latter is excluded as `*.test.ts`.
-  //
-  // `tests/integration/audit-barrier.test-helper.ts` is named for the same
-  // reason. `docName` is optional upstream, so pushing it unnarrowed into the
-  // barrier's `string[]` observation list fails as TS2345 rather than
-  // surfacing as an `undefined` at an assertion. The pin stops at the helper:
-  // all three files that import it are `*.test.ts` and stay excluded. It
-  // imports `@inkeep/open-knowledge-core`, `vitest` and
-  // `tests/integration/test-harness.ts`, all of which the entries above
-  // already pull in, so its closure adds no other file to the program.
   "include": [
     "src",
+    ".storybook/*.ts",
+    ".storybook/*.tsx",
     "*.ts",
+    ".size-limit.ts",
     "scripts/compile-i18n-catalogs.ts",
+    "scripts/generate-route-tree.ts",
     "tests/foundation",
     "tests/stress/fixtures",
+    "tests/stress/agent-new-version.test-helper.ts",
     "tests/half-open-forced-close.test-helper.ts",
-    "tests/integration/audit-barrier.test-helper.ts",
+    "tests/integration/exec-corpus-holds.test-helper.ts",
+    "tests/integration/exec-overlap-config.test-helper.ts",
+    "tests/integration/local-kind-characterization.test-helper.ts",
+    "tests/integration/restartable-host-worker.test-helper.ts",
     "tests/stress/_helpers/acp-catalog.ts",
     "tests/stress/_helpers/assertion-timeout",
     "tests/stress/_helpers/boot-verdict",
     "tests/stress/_helpers/card-surface.ts",
-    "tests/stress/_helpers/corner-stack.ts",
+    "tests/stress/_helpers/document-open.ts",
     "tests/stress/_helpers/e2e-coverage",
     "tests/stress/_helpers/editor-state.ts",
-    "tests/stress/_helpers/feedback-nudge.ts",
     "tests/stress/_helpers/image.ts",
     "tests/stress/_helpers/loop-markers.ts",
     "tests/stress/_helpers/prebuilt",
     "tests/stress/_helpers/reuse",
-    "tests/stress/_helpers/subscribe-card.ts",
+    "tests/stress/_helpers/tab-session-storage-key.ts",
     "tests/stress/_helpers/theme-fade.ts"
   ],
-  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.test.tsx"]
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.test.tsx", "**/*.e2e.ts"]
 }

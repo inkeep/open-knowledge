@@ -53,7 +53,7 @@ class FakeWindow implements ClosableWindow {
   }
 }
 
-const PROJECT = '/Users/me/project';
+const BRAIN = '/Users/me/project';
 
 function makeRig() {
   const forked: FakeUtility[] = [];
@@ -61,7 +61,6 @@ function makeRig() {
   const warnings: Array<Record<string, unknown>> = [];
   let idn = 0;
   const mgr: TerminalManager = createTerminalManager({
-    canSpawnAt: () => true,
     forkPtyHost: () => {
       const u = new FakeUtility();
       forked.push(u);
@@ -86,7 +85,8 @@ function makeRig() {
     const res = createStartedTerminal(mgr, {
       windowId: id,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });

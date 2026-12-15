@@ -77,7 +77,7 @@ function PanelEmpty({ className, ...props }: React.ComponentProps<'p'>) {
   return (
     <p
       data-slot="panel-empty"
-      className={cn('text-sm text-muted-foreground/60', className)}
+      className={cn('text-sm text-muted-foreground', className)}
       {...props}
     />
   );

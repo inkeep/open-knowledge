@@ -5,18 +5,20 @@ import {
   type NodePeerSimulatorHandle,
   type TypingProfile,
 } from '../lib/node-peer-simulator.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
 const ACTIVITY_MOUNT_LIMITS = [1, 3, 5, 10, 20] as const;
 const PEER_COUNTS = [0, 1, 3, 5] as const;
 const MEASUREMENT_WINDOW_MS = 10_000;
-const TARGET_DOC = 'AGENTS';
+const TARGET_DOC_PATH = 'AGENTS.md';
+const TARGET_DOC = pageNameOf(TARGET_DOC_PATH);
 const SWEEP_DOC_POOL = [
-  'AGENTS',
-  'README',
-  'CLAUDE',
-  'perf-fixtures/medium-doc',
-  'perf-fixtures/big-doc',
+  'AGENTS.md',
+  'README.md',
+  'CLAUDE.md',
+  'perf-fixtures/medium-doc.md',
+  'perf-fixtures/big-doc.md',
 ];
 const WAIT_CONTENT_MS = 60_000;
 
@@ -124,7 +126,7 @@ async function runSweepCell(args: RunSweepArgs): Promise<SweepResult> {
     ).__okPerfOverrides = { ACTIVITY_MOUNT_LIMIT: limit };
   }, activityMountLimit);
 
-  await page.goto(`${target}/#/${encodeURIComponent(TARGET_DOC)}`, {
+  await page.goto(`${target}/${pageHash(TARGET_DOC_PATH)}`, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   });
@@ -143,8 +145,9 @@ async function runSweepCell(args: RunSweepArgs): Promise<SweepResult> {
     };
   }
 
-  for (const doc of SWEEP_DOC_POOL.filter((d) => d !== TARGET_DOC)) {
-    await page.goto(`${target}/#/${encodeURIComponent(doc)}`, {
+  for (const docPath of SWEEP_DOC_POOL.filter((path) => path !== TARGET_DOC_PATH)) {
+    const doc = pageNameOf(docPath);
+    await page.goto(`${target}/${pageHash(docPath)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -152,7 +155,7 @@ async function runSweepCell(args: RunSweepArgs): Promise<SweepResult> {
       await waitForVisibleProseMirrorForDoc(page, doc, 30_000);
     } catch {}
   }
-  await page.goto(`${target}/#/${encodeURIComponent(TARGET_DOC)}`, {
+  await page.goto(`${target}/${pageHash(TARGET_DOC_PATH)}`, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   });
@@ -192,7 +195,7 @@ async function runSweepCell(args: RunSweepArgs): Promise<SweepResult> {
   const mountedSet = new Set(mountedBefore);
   const nonMountedFireCounts: Record<string, number> = {};
   let fr3bVerified = true;
-  for (const doc of SWEEP_DOC_POOL) {
+  for (const doc of SWEEP_DOC_POOL.map(pageNameOf)) {
     if (mountedSet.has(doc)) continue;
     const before = firesBefore[doc] ?? 0;
     const after = firesAfter[doc] ?? 0;

@@ -2,7 +2,7 @@
 setlocal
 
 rem Wrapper script shipped inside the OpenKnowledge Windows install
-rem (<INSTDIR>\resources\cli\bin\ok.cmd). Re-uses the bundled Electron
+rem (<INSTDIR>\resources\cli\bin\openknowledge.cmd). Re-uses the bundled Electron
 rem runtime as a Node host via ELECTRON_RUN_AS_NODE=1 - no separate Node
 rem install required on the user machine. Derived from VS Code's bin\code.cmd.
 rem The NSIS include (build/installer.nsh) appends this script's directory to
@@ -25,10 +25,14 @@ set "ELECTRON_RUN_AS_NODE=1"
 if not exist "%~dp0..\dist\cli.mjs" goto :missing
 
 set "ELECTRON="
-for %%N in ("OpenKnowledge.exe" "OpenKnowledge Beta.exe") do if exist "%~dp0..\..\..\%%~N" set "ELECTRON=%~dp0..\..\..\%%~N"
+for %%N in ("OpenKnowledge.exe" "OpenKnowledge Beta.exe" "OpenKnowledge Cloud.exe") do if exist "%~dp0..\..\..\%%~N" set "ELECTRON=%~dp0..\..\..\%%~N"
 if not defined ELECTRON goto :missing
 
-"%ELECTRON%" "%~dp0..\dist\cli.mjs" %*
+set "CLI=%~dp0..\dist\cli.mjs"
+if exist "%~dp0..\..\..\OpenKnowledge Cloud.exe" set "CLI=%~dp0..\project\openknowledge.mjs"
+if not exist "%CLI%" goto :missing
+
+"%ELECTRON%" "%CLI%" %*
 endlocal & exit /b %ERRORLEVEL%
 
 :missing
@@ -40,9 +44,5 @@ rem Redirect FIRST: `echo text 1>&2` keeps the space before the redirect token
 rem as part of the echoed text, so every line would ship a trailing space and
 rem diverge byte-for-byte from ok.sh / ok.ps1's identical contract.
 1>&2 echo OpenKnowledge has been removed. Reinstall from the OpenKnowledge installer.
-set "OK_INIT_COMMAND=ok init"
-if /i "%~n0"=="ok-beta" set "OK_INIT_COMMAND=ok-beta init"
-if /i "%~n0"=="open-knowledge-beta" set "OK_INIT_COMMAND=ok-beta init"
-if /i "%OK_CHANNEL%"=="beta" set "OK_INIT_COMMAND=ok-beta init"
-1>&2 echo {"error":"ok-bundle-missing","hint":"OpenKnowledge app appears to have been removed. Reinstall it, or remove OK entries from your MCP config and rerun %OK_INIT_COMMAND%."}
+1>&2 echo {"error":"ok-bundle-missing","hint":"OpenKnowledge app appears to have been removed. Reinstall it, or remove OpenKnowledge entries from your MCP config."}
 endlocal & exit /b 69

@@ -103,16 +103,10 @@ describe('shared test-file predicate enforcement', () => {
       '**/*.mjs',
       '**/*.cjs',
       '!test-support/test-only-source-file.mjs',
-      '!lint-plugins/no-comments/portability.test.mjs',
       'lint-plugins/ok-rules/__fixtures__/no-hand-rolled-test-file-suffix.fixture.tsx',
     ]);
     const prose = readFileSync(join(ROOT, README), 'utf8');
     expect(prose).toContain(`### \`${RULE}\``);
     expect(prose).toContain(`rules/${RULE}.mjs`);
-    expect(prose).toContain('Scanners classify test-only TypeScript through');
-    const exempt = join(ROOT, 'lint-plugins/no-comments/portability.test.mjs');
-    const excluded = lint([exempt]);
-    expect(excluded.status).toBe(0);
-    expect(excluded.diagnosticsIn(exempt)).toEqual([]);
   });
 });

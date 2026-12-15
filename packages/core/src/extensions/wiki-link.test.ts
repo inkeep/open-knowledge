@@ -156,7 +156,7 @@ describe('wikiLink helpers', () => {
     const row = `| L |\n| --- |\n| ${rendered} |`;
     const inCell = mdManager.serialize(mdManager.parse(row)).trim();
     expect(inCell).not.toBe(row);
-    expect(inCell).toBe(`| L |  |\n| --- | - |\n| [[Page\\|a\\\\ | b]] |`);
+    expect(inCell).toBe(`| L |  |\n| --- | - |\n| [[Page\\|a\\\\|b]] |`);
   });
 
   test('prefers alias as display text', () => {

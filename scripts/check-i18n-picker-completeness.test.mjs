@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   formatCoverageTable,
   formatShortfalls,
@@ -27,7 +28,7 @@ describe('picker enumeration', () => {
   test('reads a tuple spread across lines, which is how core writes it', () => {
     expect(
       readPickerLocales(
-        ["export const PICKER_LOCALES = [", "  'en',", "  'zh-Hans',", '] as const;'].join('\n'),
+        ['export const PICKER_LOCALES = [', "  'en',", "  'zh-Hans',", '] as const;'].join('\n'),
       ),
     ).toEqual(['en', 'zh-Hans']);
   });
@@ -134,11 +135,11 @@ describe('plural completeness', () => {
 });
 
 describe('reporting', () => {
-  test('the coverage table lists every enumerated locale, not only the gated ones', () => {
+  test('the coverage table lists every enumerated locale, not only the offered ones', () => {
     const table = formatCoverageTable([
-      { locale: 'en', total: 10, translated: 10, gated: true },
-      { locale: 'es', total: 10, translated: 10, gated: true },
-      { locale: 'ar', total: 10, translated: 3, gated: false },
+      { locale: 'en', total: 10, translated: 10, offered: true },
+      { locale: 'es', total: 10, translated: 10, offered: true },
+      { locale: 'ar', total: 10, translated: 3, offered: false },
     ]);
     expect(table).toMatch(/\ben\b/);
     expect(table).toMatch(/\bes\b/);
@@ -177,5 +178,53 @@ describe('the gate against the real catalogs', () => {
     expect(result.error).toBeUndefined();
     expect(result.stdout + result.stderr).toMatch(/zh-Hans/);
     expect(result.status).toBe(0);
+  });
+});
+
+const GATE_FILES = [
+  'scripts/check-i18n-picker-completeness.mjs',
+  'scripts/check-i18n-new-string-translations.mjs',
+  'packages/app/scripts/lingui-message-origins.mjs',
+];
+
+function runGateWithArabic(arabic) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'picker-completeness-')));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const write = (rel, text) => {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  };
+  for (const rel of GATE_FILES) write(rel, readFileSync(join(OK_ROOT, rel), 'utf8'));
+  write(
+    'packages/core/src/i18n/locales.ts',
+    "export const SUPPORTED_LOCALES = ['en', 'ar'] as const;\nexport const PICKER_LOCALES = ['en'] as const;\n",
+  );
+  write('packages/app/src/locales/en/messages.po', 'msgid "Save"\nmsgstr "Save"\n');
+  write(
+    'packages/app/src/locales/ar/messages.po',
+    `msgid "Save"\nmsgstr ${JSON.stringify(arabic)}\n`,
+  );
+  return spawnSync(process.execPath, [join(root, GATE_FILES[0])], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {},
+    timeout: 20_000,
+  });
+}
+
+describe('the gate on a tree whose supported locale is not offered in the picker', () => {
+  test('fails and names that locale when it leaves a message untranslated', () => {
+    const result = runGateWithArabic('');
+    expect(result.error).toBeUndefined();
+    expect(result.signal).toBeNull();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^\s+ar:/m);
+  });
+
+  test('passes once that message is translated', () => {
+    const result = runGateWithArabic('حفظ');
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/^\s+ar\s/m);
   });
 });

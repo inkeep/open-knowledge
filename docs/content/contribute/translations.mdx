@@ -6,11 +6,11 @@ description: Community driven translations
 
 The app is natively written in English and we did our best to provide machine generated translations for some of the most spoken languages in the world.
 
-OpenKnowledge's interface is available in many languages. The language selection can be found at **Settings → Preferences → Language**.
+OpenKnowledge's interface is available in many languages. In OpenKnowledge Cloud, choose **Settings → Appearance and editing → Language** in the browser or desktop app.
 
 This changes the interface, not the languages used to check your writing. Desktop [spelling settings](/docs/features/editor#right-click-menu-and-spell-check) are separate.
 
-Language is an app appearance setting and can be set directly in the config [configuration reference](/docs/reference/configuration#schema). That table is the source of truth, so this page doesn't repeat it.
+Your [appearance and editing preferences](/docs/features/cloud-brains#preferences-that-follow-your-account) follow your OpenKnowledge Cloud account while you are signed in.
 
 ## How you can help
 
@@ -19,22 +19,15 @@ Language is an app appearance setting and can be set directly in the config [con
 
 ## Run OpenKnowledge in the language you're checking
 
-Set the language in the UI setting or set it by hand in `~/.ok/global.yml` (`~/.ok-beta/global.yml` in OpenKnowledge Beta):
-
-```yaml
-appearance:
-  language: bn # <-- set to the language you are testing
-```
-
-Use the tag exactly as it appears in the configuration reference (`zh-Hans`, `pt-BR`, and so on). The editor picks the change up without a restart.
+In OpenKnowledge Cloud, open **Settings → Appearance and editing → Language** and choose the language you are checking. The interface changes without a restart. With nobody signed in to the desktop app, the choice is this device's own setting, kept in `~/.openknowledge-cloud/settings.yml`; see [where OpenKnowledge keeps its settings](/docs/reference/what-openknowledge-writes#home-directory-and-credentials-open-knowledge).
 
 Reading the interface in your own language is the best review there is, and the one nobody here can do for you.
 
-On the desktop app, the `OK_LANG` environment variable additionally overrides the **native menus** for a single run, which is the quickest way to check menu translations without touching config. The rest of the window follows `appearance.language`, so set both if you want everything in one language at once.
+In the OpenKnowledge Cloud desktop app, the `OPENKNOWLEDGE_LANG` environment variable additionally overrides the **native menus** for a single run, which is the quickest way to check menu translations without changing the app's language setting. The rest of the window follows **Language** on **Appearance and editing**, so choose it there too if you want everything in one language at once.
 
 ## Report a translation correction
 
-Choose **Feature request** in the [issue chooser](https://github.com/inkeep/open-knowledge/issues/new/choose). In **What problem are you trying to solve?**, include:
+Choose **Feature request** in the [issue chooser](https://github.com/inkeep/openknowledge/issues/new/choose). In **What problem are you trying to solve?**, include:
 
 - The language you are checking and whether you speak it natively.
 - The screen or menu where the text appears, with a screenshot when useful.
@@ -42,7 +35,7 @@ Choose **Feature request** in the [issue chooser](https://github.com/inkeep/open
 
 Put your suggested wording and why it is clearer in **Proposed solution**.
 
-If you found the entry in `packages/app/src/locales/<locale>/messages.po`, include its `msgid` so we can locate it. The [glossary](https://github.com/inkeep/open-knowledge/blob/main/packages/app/src/locales/GLOSSARY.md) lists the words we use consistently; mention any glossary wording that needs correcting too.
+If you found the entry in `packages/app/src/locales/<locale>/messages.po`, include its `msgid` so we can locate it. The [glossary](https://github.com/inkeep/openknowledge/blob/main/packages/app/src/locales/GLOSSARY.md) lists the words we use consistently; mention any glossary wording that needs correcting too.
 
 ## What is and isn't translated
 
@@ -54,4 +47,4 @@ If you found the entry in `packages/app/src/locales/<locale>/messages.po`, inclu
 
 ## A language that isn't on the list
 
-Choose **Feature request** in the [issue chooser](https://github.com/inkeep/open-knowledge/issues/new/choose), name the language and describe who would benefit.
+Choose **Feature request** in the [issue chooser](https://github.com/inkeep/openknowledge/issues/new/choose), name the language and describe who would benefit.

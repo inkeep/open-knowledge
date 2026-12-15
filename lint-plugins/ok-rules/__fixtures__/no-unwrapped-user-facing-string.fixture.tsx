@@ -175,3 +175,16 @@ export type NegativeAlign = { label: 'left side' | 'right side' };
 export interface NegativeShape {
   title: 'a fixed title';
 }
+
+import { toast as notify } from '@/lib/toast';
+import * as notifications from '../../../packages/app/src/lib/toast';
+
+export function notices() {
+  notify.show({ title: 'Saved', description: t`Page updated` });
+  notifications.toast.show({ title: <Trans>Page updated</Trans>, description: 'Done' });
+  notify.show({ title: t`Saved`, description: <Trans>Page updated</Trans> });
+}
+
+export function unrelated(notify: { show: (value: object) => void }) {
+  notify.show({ title: 'Saved', description: 'Done' });
+}

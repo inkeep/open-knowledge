@@ -1,16 +1,14 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  UninstallDispatchRequest,
-  UninstallDispatchResult,
-} from '@inkeep/open-knowledge-core';
+import type { UninstallDispatchRequest, UninstallDispatchResult } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { runDesktopUninstallResultWindow } from '../../src/main/desktop-uninstall-result-window.ts';
 
 const mocks = vi.hoisted(() => ({
   exit: vi.fn(),
   events: new Map<string, () => void>(),
+  steps: [] as string[],
   handle:
     vi.fn<
       (
@@ -26,7 +24,20 @@ vi.mock('electron', () => ({
   app: { whenReady: async () => {}, exit: mocks.exit, focus: vi.fn(), isPackaged: false },
   nativeTheme: { shouldUseDarkColors: false },
   ipcMain: { handle: mocks.handle },
+  session: {
+    fromPartition: (partition: string) => ({
+      protocol: {
+        handle: (scheme: string) => mocks.steps.push(`handle ${scheme} on ${partition}`),
+      },
+    }),
+  },
   BrowserWindow: class {
+    constructor(options: { webPreferences: { partition: string } }) {
+      mocks.steps.push(`window on ${options.webPreferences.partition}`);
+    }
+    loadURL = async (url: string) => {
+      mocks.steps.push(`load ${url}`);
+    };
     webContents = { id: 1, setWindowOpenHandler: vi.fn(), on: vi.fn() };
     once = (event: string, listener: () => void) => mocks.events.set(event, listener);
     setMenu = vi.fn();
@@ -42,11 +53,6 @@ vi.mock('electron', () => ({
     setTitle = vi.fn();
   },
 }));
-vi.mock('../../src/main/uninstall-window.ts', () => ({
-  loadUninstallEntry: async () => {},
-  resolveUninstallEntryTarget: vi.fn(),
-  resolveUninstallWindowTheme: vi.fn(),
-}));
 
 let profile: string;
 beforeEach(() => {
@@ -54,6 +60,7 @@ beforeEach(() => {
   mocks.exit.mockClear();
   mocks.handle.mockClear();
   mocks.events.clear();
+  mocks.steps.length = 0;
   profile = mkdtempSync(join(tmpdir(), 'ok-result-backstop-owned-'));
 });
 afterEach(() => {
@@ -67,6 +74,15 @@ function dispatch(request: UninstallDispatchRequest): UninstallDispatchResult {
   if (!handler) throw new Error('Uninstall handler was not registered');
   return handler({ sender: { id: 1 } }, request);
 }
+
+test('the result window’s own partition serves the app’s address before the window loads it', async () => {
+  await runDesktopUninstallResultWindow({ kind: 'progress', profile, locale: 'pt-BR' });
+  expect(mocks.steps).toEqual([
+    'handle ok-app on ok-uninstall-result',
+    'window on ok-uninstall-result',
+    'load ok-app://localhost/uninstall.html?theme=light&locale=pt-BR',
+  ]);
+});
 
 async function showProgress(): Promise<void> {
   await runDesktopUninstallResultWindow({ kind: 'progress', profile });

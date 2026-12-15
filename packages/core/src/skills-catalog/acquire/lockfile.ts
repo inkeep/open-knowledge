@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OK_DIR } from '../../constants/ok-dir.ts';
+import { OPENKNOWLEDGE_DIR } from '../../constants/openknowledge-dir.ts';
 import {
   OPENKNOWLEDGE_SKILLS_REPO,
   PACK_SKILL_PREFIX,
@@ -8,7 +8,7 @@ import {
 
 export const SKILLS_LOCK_FILENAME = 'skills-lock.json';
 
-export const SKILLS_LOCK_REL = [OK_DIR, SKILLS_LOCK_FILENAME] as const;
+export const SKILLS_LOCK_REL = [OPENKNOWLEDGE_DIR, SKILLS_LOCK_FILENAME] as const;
 
 export const SKILLS_LOCK_SCHEMA_VERSION = 1;
 
@@ -24,6 +24,7 @@ export const SkillLockEntrySchema = z.looseObject({
   baselineRef: z.string().optional(),
   publisher: z.string().optional(),
   importedAt: z.iso.datetime(),
+  importedBy: z.string().optional(),
   autoUpdate: z.boolean().optional(),
 });
 export type SkillLockEntry = z.infer<typeof SkillLockEntrySchema>;

@@ -2,8 +2,14 @@ import type {
   ApplyIntent,
   ApplyReport,
   HostSnapshot,
-} from '@inkeep/open-knowledge-core/agent-registry';
-import { AgentIntegrationsApplySuccessSchema } from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/agent-registry';
+import type { OkDesktopBridge } from '@inkeep/openknowledge-core/desktop-bridge';
+import {
+  classifyPublicApiError,
+  publicApiResponseIssueFields,
+} from '@inkeep/openknowledge-core/public-api';
+import type { AgentIntegrationsApplySuccess } from '@inkeep/openknowledge-core/schemas/api';
+import { connectLocalApi } from './local-api-client';
 
 export interface ApplyAgentConnectionsResult {
   readonly ok: boolean;
@@ -16,8 +22,25 @@ export interface ApplyAgentConnectionsResult {
 
 const EMPTY_REPORT: ApplyReport = { actions: [], conflicts: [], withheld: [] };
 
-function failure(error: string): ApplyAgentConnectionsResult {
-  return { ok: false, report: EMPTY_REPORT, snapshot: null, error };
+export function applyFailure(error?: unknown): ApplyAgentConnectionsResult {
+  if (error === undefined) return { ok: false, report: EMPTY_REPORT, snapshot: null };
+  return {
+    ok: false,
+    report: EMPTY_REPORT,
+    snapshot: null,
+    error: error instanceof Error ? error.message : String(error),
+  };
+}
+
+function applyFailureMessage(err: unknown): string {
+  const issues = publicApiResponseIssueFields(err);
+  if (issues.length > 0) {
+    console.warn('[agent-connections] response schema drift', { issues });
+    return `Unexpected response shape at ${issues.join(', ')}`;
+  }
+  const { source, status } = classifyPublicApiError(err);
+  const message = err instanceof Error ? err.message : String(err);
+  return source === 'api' && status !== undefined ? `HTTP ${status} ${message}`.trimEnd() : message;
 }
 
 function reportSucceeded(report: ApplyReport): boolean {
@@ -26,72 +49,58 @@ function reportSucceeded(report: ApplyReport): boolean {
   );
 }
 
+async function applyThroughDesktop(
+  bridge: OkDesktopBridge,
+  intents: readonly ApplyIntent[],
+): Promise<ApplyAgentConnectionsResult> {
+  try {
+    const result = await bridge.agentIntegrations.apply({ intents });
+    if (result.ok) return { ok: true, report: result.report, snapshot: result.snapshot };
+    return {
+      ok: false,
+      report: result.report,
+      snapshot: result.snapshot,
+      error: result.error,
+      ...(result.unavailable === true ? { unavailable: true } : {}),
+      ...(result.devBuild === true ? { devBuild: true } : {}),
+    };
+  } catch (err) {
+    return applyFailure(err);
+  }
+}
+
 async function requestAgentConnectionIntents(
   intents: readonly ApplyIntent[],
   options?: { readonly webSignal?: AbortSignal },
 ): Promise<ApplyAgentConnectionsResult> {
   const bridge = globalThis.window?.okDesktop;
-  if (bridge !== undefined) {
-    try {
-      const result = await bridge.agentIntegrations.apply({ intents });
-      if (result.ok) return { ok: true, report: result.report, snapshot: result.snapshot };
-      return {
-        ok: false,
-        report: result.report,
-        snapshot: result.snapshot,
-        error: result.error,
-        ...(result.unavailable === true ? { unavailable: true } : {}),
-        ...(result.devBuild === true ? { devBuild: true } : {}),
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        report: EMPTY_REPORT,
-        snapshot: null,
-        error: err instanceof Error ? err.message : String(err),
-      };
-    }
-  }
+  if (bridge !== undefined) return applyThroughDesktop(bridge, intents);
 
-  let response: Response;
+  let applied: AgentIntegrationsApplySuccess;
   try {
-    response = await fetch('/api/agent-integrations/apply', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ intents }),
-      signal: options?.webSignal,
-    });
+    const api = await connectLocalApi({ validation: 'full' });
+    if (api === undefined) return applyFailure('apply agent connections: no local server');
+    applied = await api.agents.applyIntegrations(
+      { intents: intents.map(({ satisfierId, desired }) => ({ satisfierId, desired })) },
+      { signal: options?.webSignal },
+    );
   } catch (err) {
-    return failure(err instanceof Error ? err.message : String(err));
-  }
-
-  if (!response.ok) {
-    return failure(`HTTP ${response.status} ${response.statusText}`.trimEnd());
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch (err) {
-    return failure(err instanceof Error ? err.message : String(err));
-  }
-
-  const parsed = AgentIntegrationsApplySuccessSchema.safeParse(body);
-  if (!parsed.success) {
-    const issues = parsed.error.issues.map((issue) => issue.path.join('.'));
-    console.warn('[agent-connections] response schema drift', { issues });
-    return failure(`Unexpected response shape at ${issues.join(', ')}`);
+    return applyFailure(applyFailureMessage(err));
   }
 
   const report = {
-    actions: parsed.data.actions,
-    conflicts: parsed.data.conflicts,
-    withheld: parsed.data.withheld,
+    actions: applied.actions,
+    conflicts: applied.conflicts.map(({ satisfiers, agents, ...conflict }) => ({
+      ...conflict,
+      satisfierIds: satisfiers.map(({ satisfierId }) => satisfierId),
+      agentIds: agents.map(({ agentId }) => agentId),
+    })),
+    withheld: applied.withheld,
   } as unknown as ApplyReport;
   return {
     ok: reportSucceeded(report),
     report,
-    snapshot: parsed.data.snapshot as unknown as HostSnapshot,
+    snapshot: applied.snapshot as unknown as HostSnapshot,
   };
 }
 

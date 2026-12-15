@@ -5,12 +5,16 @@ import {
   type PlannedStep,
   parsePathId,
   type StepExecutor,
-} from '@inkeep/open-knowledge-core';
-import { getLogger } from '@inkeep/open-knowledge-server';
-import { EDITOR_TARGETS, type McpInstallOptions } from '../commands/editors.ts';
-import { writeEditorMcpConfig, writeUserMcpConfigs } from '../commands/init.ts';
+} from '@inkeep/openknowledge-core';
+import { getLogger } from '@inkeep/openknowledge-server';
+import {
+  EDITOR_TARGETS,
+  type EditorMcpTarget,
+  type McpInstallOptions,
+  userMcpTarget,
+} from '../commands/editors.ts';
 import { removeOwnMcpEntry } from '../commands/mcp-config-removal.ts';
-import { removeProjectSkill, writeProjectSkill } from './write-project-skill.ts';
+import { writeEditorMcpConfig, writeUserMcpConfigs } from '../commands/mcp-config-write.ts';
 import { removeUserSkill, writeUserSkill } from './write-user-skill.ts';
 
 const INSTALL_OPTIONS: McpInstallOptions = {
@@ -30,7 +34,7 @@ function fail(): ExecutedOutcome {
 }
 
 function missing(): ExecutedOutcome {
-  return { action: 'skipped-missing', errorId: 'surface-missing' };
+  return { action: 'skipped_missing', errorId: 'surface-missing' };
 }
 
 function logWriteFailure(editor: EditorId, path: string, reason: string | undefined): void {
@@ -38,7 +42,7 @@ function logWriteFailure(editor: EditorId, path: string, reason: string | undefi
 }
 
 function unwritable(): ExecutedOutcome {
-  return { action: 'skipped-unsupported', errorId: 'no-writer' };
+  return { action: 'skipped_unsupported', errorId: 'no-writer' };
 }
 
 function removalOutcome(kind: 'removed' | 'not-present' | 'left-foreign' | 'declined') {
@@ -46,22 +50,22 @@ function removalOutcome(kind: 'removed' | 'not-present' | 'left-foreign' | 'decl
     case 'removed':
       return { action: 'removed' } as const;
     case 'not-present':
-      return { action: 'no-op' } as const;
+      return { action: 'no_op' } as const;
     case 'left-foreign':
-      return { action: 'skipped-foreign', errorId: 'foreign-artifact' } as const;
+      return { action: 'skipped_foreign', errorId: 'foreign-artifact' } as const;
     case 'declined':
       return { action: 'declined', errorId: 'write-declined' } as const;
   }
 }
 
 function removeMcp(
-  editor: EditorId,
+  target: EditorMcpTarget,
   cwd: string,
   home: string | undefined,
   configPath?: string,
   env?: NodeJS.ProcessEnv,
 ): ExecutedOutcome {
-  const target = EDITOR_TARGETS[editor];
+  const editor = target.id;
   try {
     const outcome = removeOwnMcpEntry(target, cwd, home, configPath, env);
     if (outcome.kind === 'removed' && outcome.trustDetail) {
@@ -94,10 +98,11 @@ async function applyUserMcp(
   ctx: CliWriteContext,
   desired: PlannedStep['desired'],
 ): Promise<ExecutedOutcome> {
-  if (EDITOR_TARGETS[editor].scope !== 'global') return missing();
+  const target = userMcpTarget(editor);
+  if (target.scope !== 'global') return missing();
 
   if (desired === 'absent') {
-    return removeMcp(editor, '', ctx.home, undefined, ctx.env);
+    return removeMcp(target, '', ctx.home, undefined, ctx.env);
   }
 
   const results = await writeUserMcpConfigs({
@@ -131,7 +136,7 @@ function applyProjectMcp(
   if (projectPath === undefined) return missing();
 
   if (desired === 'absent') {
-    return removeMcp(editor, ctx.cwd, ctx.home, projectPath, ctx.env);
+    return removeMcp(EDITOR_TARGETS[editor], ctx.cwd, ctx.home, projectPath, ctx.env);
   }
 
   const result = writeEditorMcpConfig(
@@ -164,9 +169,13 @@ function applyUserSkill(
       case 'removed':
         return { action: 'removed' };
       case 'not-present':
-        return { action: 'no-op' };
+        return { action: 'no_op' };
       case 'skipped-unsupported':
         return missing();
+      case 'skipped-foreign':
+        return { action: 'skipped_foreign', errorId: 'foreign-artifact' };
+      case 'kept-changed':
+        return { action: 'skipped_foreign', errorId: 'kept-changed-copy' };
       case 'failed':
         logWriteFailure(editor, removed.path, removed.error);
         return fail();
@@ -178,44 +187,12 @@ function applyUserSkill(
       return { action: 'written' };
     case 'overwritten':
       return { action: 'overwritten' };
+    case 'skipped-present':
+      return { action: 'no_op' };
+    case 'skipped-foreign':
+      return { action: 'skipped_foreign', errorId: 'foreign-artifact' };
     case 'skipped-unsupported':
       return missing();
-    case 'failed':
-      logWriteFailure(editor, written.path, written.error);
-      return fail();
-  }
-}
-
-function applyProjectSkill(
-  editor: EditorId,
-  ctx: CliWriteContext,
-  desired: PlannedStep['desired'],
-): ExecutedOutcome {
-  if (desired === 'absent') {
-    const removed = removeProjectSkill(EDITOR_TARGETS[editor], ctx.cwd);
-    switch (removed.action) {
-      case 'removed':
-        return { action: 'removed' };
-      case 'not-present':
-        return { action: 'no-op' };
-      case 'skipped-unsupported':
-        return missing();
-      case 'failed':
-        logWriteFailure(editor, removed.path, removed.error);
-        return fail();
-    }
-  }
-
-  const written = writeProjectSkill(EDITOR_TARGETS[editor], ctx.cwd);
-  switch (written.action) {
-    case 'written':
-      return { action: 'written' };
-    case 'overwritten':
-      return { action: 'overwritten' };
-    case 'skipped-unsupported':
-      return missing();
-    case 'skipped-prerequisite':
-      return { action: 'skipped-prerequisite', errorId: 'dependency-failed' };
     case 'failed':
       logWriteFailure(editor, written.path, written.error);
       return fail();
@@ -226,17 +203,29 @@ export function createCliStepExecutor(ctx: CliWriteContext): StepExecutor {
   return (step) => {
     if (step.pathId === undefined) return unwritable();
     const location = parsePathId(step.pathId);
-    if (location === null || location.kind === 'central-skill-store') return unwritable();
+    if (location === null) return unwritable();
+    if (location.kind === 'central-skill-store')
+      return step.piece === 'skill' && step.scope === 'user' && step.agentId !== 'gemini'
+        ? applyUserSkill(step.agentId, ctx, step.desired)
+        : unwritable();
+
+    if (location.kind === 'agent-cli-command' || step.piece === 'cli') return unwritable();
 
     switch (location.kind) {
       case 'editor-user-config':
-        return applyUserMcp(location.editor, ctx, step.desired);
+        return step.piece === 'mcp' && step.scope === 'user'
+          ? applyUserMcp(location.editor, ctx, step.desired)
+          : unwritable();
       case 'editor-project-config':
-        return applyProjectMcp(location.editor, ctx, step.desired);
+        return step.piece === 'mcp' && step.scope === 'project'
+          ? applyProjectMcp(location.editor, ctx, step.desired)
+          : unwritable();
       case 'editor-project-skill-root':
-        return applyProjectSkill(location.editor, ctx, step.desired);
+        return unwritable();
       case 'editor-user-skill-root':
-        return applyUserSkill(location.editor, ctx, step.desired);
+        return step.piece === 'skill' && step.scope === 'user'
+          ? applyUserSkill(location.editor, ctx, step.desired)
+          : unwritable();
     }
   };
 }

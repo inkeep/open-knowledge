@@ -1,4 +1,4 @@
-import { prependFrontmatter } from '@inkeep/open-knowledge-core';
+import { prependFrontmatter } from '@inkeep/openknowledge-core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -151,7 +151,6 @@ describe('the derive-from-Y.Text primitive reports what its rebuild discards', (
 
     expect(lost.join('\n')).toContain('fresh keystroke');
     expect(lost.join('\n')).not.toContain('agent line');
-    expect(observations[0]?.restorePayload).toContain('fresh keystroke');
 
     const finalFrag = serializeFrag(frag);
     expect(finalFrag).not.toContain('agent line');

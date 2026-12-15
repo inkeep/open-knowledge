@@ -1,10 +1,56 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { encodeSkillCompanion } from '@inkeep/openknowledge-core/skills-catalog/companion-bytes';
 import type { Page } from '@playwright/test';
-import { expect, test } from './_helpers';
+import { withCleanup } from '../with-cleanup.test-helper';
+import {
+  createSizedPngBuffer,
+  createBrainSkill as createSkill,
+  deleteBrainSkill,
+  expect,
+  serveDeviceSkills,
+  test,
+  writeBrainSkillFile,
+} from './_helpers';
+
+test.beforeEach(({ page, workerServer }) => serveDeviceSkills(page, workerServer));
+
+test.afterEach(({ workerServer }) => {
+  for (const path of ['.agents', '.openknowledge/config.yml', '.openknowledge/skills-lock.json']) {
+    rmSync(join(workerServer.contentDir, path), { recursive: true, force: true });
+  }
+  for (const path of ['.agents', '.claude', '.openknowledge/global.yml']) {
+    rmSync(join(workerServer.contentDir, '..', 'state', path), { recursive: true, force: true });
+  }
+  const skillsDir = join(workerServer.contentDir, '.claude', 'skills');
+  mkdirSync(skillsDir, { recursive: true });
+  for (const entry of readdirSync(skillsDir)) {
+    rmSync(join(skillsDir, entry), { recursive: true, force: true });
+  }
+  expect(existsSync(join(workerServer.contentDir, '..', 'state', '.claude'))).toBe(false);
+});
 
 function skillRow(page: Page, path: string) {
   return page.locator(`[data-item-path="${path}"]`).first();
+}
+
+function selectedSkillRows(page: Page) {
+  return page.getByTestId('skills-dock').locator('[data-item-path][data-item-selected="true"]');
+}
+
+function shareSkillStorage(workerServer: { contentDir: string }) {
+  const home = join(workerServer.contentDir, '..', 'state', '.claude');
+  mkdirSync(home, { recursive: true });
+  symlinkSync(join(workerServer.contentDir, '.claude', 'skills'), join(home, 'skills'), 'junction');
 }
 
 async function expandSkillsDock(page: Page): Promise<void> {
@@ -13,30 +59,53 @@ async function expandSkillsDock(page: Page): Promise<void> {
     .getByTestId('skills-dock')
     .getByRole('button', { name: 'Skills Studio', exact: true });
   await trigger.waitFor({ timeout: 15_000 });
-  const projectGroup = skillRow(page, 'Project/');
-  if (!(await projectGroup.isVisible().catch(() => false))) {
+  const brainGroup = skillRow(page, 'Brain/');
+  if (!(await brainGroup.isVisible().catch(() => false))) {
     await trigger.click();
   }
-  await projectGroup.waitFor({ timeout: 15_000 });
-}
-
-async function createSkill(baseURL: string, name: string, body: string): Promise<{ path: string }> {
-  const res = await fetch(`${baseURL}/api/skill`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      scope: 'project',
-      name,
-      frontmatter: { name, description: `Sidebar-open coverage for ${name}.` },
-      body,
-    }),
-  });
-  expect(res.status).toBe(200);
-  return (await res.json()) as { path: string };
+  await brainGroup.waitFor({ timeout: 15_000 });
 }
 
 function activeEditor(page: Page) {
   return page.locator('.ProseMirror:not(.composer-prosemirror)');
+}
+
+const STORED_IMAGE_FILE = 'LOGO.PNG';
+const STORED_IMAGE_WIDTH = 97;
+const STORED_IMAGE_HEIGHT = 61;
+const STORED_IMAGE_SIZE = `${STORED_IMAGE_WIDTH}x${STORED_IMAGE_HEIGHT}`;
+
+async function createSkillWithStoredImage(
+  workerServer: { baseURL: string },
+  name: string,
+): Promise<void> {
+  const png = createSizedPngBuffer(STORED_IMAGE_WIDTH, STORED_IMAGE_HEIGHT);
+  const companion = await encodeSkillCompanion(STORED_IMAGE_FILE, Uint8Array.from(png));
+  const response = await fetch(`${workerServer.baseURL}/v1/brains/local/skills/import`, {
+    method: 'POST',
+    headers: { 'openknowledge-connection-type': 'browser', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      source: 'fixture:skills-sidebar-open',
+      skill: name,
+      files: [
+        {
+          path: 'SKILL.md',
+          text: `---\nname: ${name}\ndescription: Stored image coverage.\n---\n\n# ${name}\n`,
+        },
+      ],
+      companions: [companion],
+    }),
+  });
+  expect(response.status, await response.text()).toBe(201);
+}
+
+function drawnImageSizes(page: Page): Promise<string[]> {
+  return page
+    .getByRole('main')
+    .locator('img')
+    .evaluateAll((images: HTMLImageElement[]) =>
+      images.map((image) => `${image.naturalWidth}x${image.naturalHeight}`),
+    );
 }
 
 test('a freshly created skill opens on the first row click amid list churn', async ({
@@ -53,7 +122,7 @@ test('a freshly created skill opens on the first row click amid list churn', asy
   await createSkill(workerServer.baseURL, 'churn-sibling', '# Sibling\n');
   await createSkill(workerServer.baseURL, name, `# ${marker}\n`);
 
-  const row = skillRow(page, `Project/${name}/`);
+  const row = skillRow(page, `Brain/${name}/`);
   await row.waitFor({ timeout: 15_000 });
   await row.click();
 
@@ -80,7 +149,7 @@ test('a closed skill tab stays closed until the row is clicked again', async ({
 
   await page.goto('/');
   await expandSkillsDock(page);
-  const row = skillRow(page, `Project/${name}/`);
+  const row = skillRow(page, `Brain/${name}/`);
   await row.waitFor({ timeout: 15_000 });
   await row.click();
   await expect(activeEditor(page).filter({ hasText: marker })).toBeVisible({ timeout: 15_000 });
@@ -94,7 +163,7 @@ test('a closed skill tab stays closed until the row is clicked again', async ({
     })
     .not.toContain(name);
 
-  const otherRow = skillRow(page, `Project/${otherName}/`);
+  const otherRow = skillRow(page, `Brain/${otherName}/`);
   await otherRow.click();
   await expect(activeEditor(page).filter({ hasText: otherMarker })).toBeVisible({
     timeout: 15_000,
@@ -114,140 +183,36 @@ test('back from a bundle-file tab lands on the skill doc without crashing', asyn
   await api.testReset();
   const name = 'back-nav-skill';
   const marker = `Back Nav ${Date.now()}`;
-  await createSkill(workerServer.baseURL, name, `# ${marker}\n`);
-  const fileRes = await fetch(`${workerServer.baseURL}/api/skill-file`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      scope: 'project',
+  await withCleanup(async () => {
+    await createSkill(workerServer.baseURL, name, `# ${marker}\n`);
+    await writeBrainSkillFile(
+      workerServer.baseURL,
       name,
-      path: 'scripts/back-nav.ts',
-      content: 'export const marker = 1;\n',
-    }),
-  });
-  expect(fileRes.status).toBe(200);
+      'scripts/back-nav.ts',
+      'export const marker = 1;\n',
+    );
 
-  await page.goto('/');
-  await expandSkillsDock(page);
-  const row = skillRow(page, `Project/${name}/`);
-  await row.waitFor({ timeout: 15_000 });
-  await row.click();
-  await expect(activeEditor(page).filter({ hasText: marker })).toBeVisible({ timeout: 15_000 });
+    await page.goto('/');
+    await expandSkillsDock(page);
+    const row = skillRow(page, `Brain/${name}/`);
+    await row.waitFor({ timeout: 15_000 });
+    await row.click();
+    await expect(activeEditor(page).filter({ hasText: marker })).toBeVisible({ timeout: 15_000 });
 
-  await skillRow(page, `Project/${name}/scripts/`).click();
-  const fileRow = skillRow(page, `Project/${name}/scripts/back-nav.ts`);
-  await fileRow.waitFor({ timeout: 15_000 });
-  await fileRow.click();
-  await expect
-    .poll(async () => decodeURIComponent(await page.evaluate(() => window.location.hash)), {
-      timeout: 15_000,
-    })
-    .toContain('back-nav.ts');
+    await skillRow(page, `Brain/${name}/scripts/`).click();
+    const fileRow = skillRow(page, `Brain/${name}/scripts/back-nav.ts`);
+    await fileRow.waitFor({ timeout: 15_000 });
+    await fileRow.click();
+    await expect
+      .poll(async () => decodeURIComponent(await page.evaluate(() => window.location.hash)), {
+        timeout: 15_000,
+      })
+      .toContain('back-nav.ts');
 
-  await page.goBack();
-  await expect(activeEditor(page).filter({ hasText: marker })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('Something went wrong')).toHaveCount(0);
-});
-
-test('explore install: the destination menu survives the first pick and hands off on close', async ({
-  page,
-  api,
-  workerServer,
-}) => {
-  await api.testReset();
-  const name = 'explore-local-skill';
-  const marker = `Explore Local ${Date.now()}`;
-  const sourceDir = join(workerServer.contentDir, '..', `explore-source-${Date.now()}`);
-  mkdirSync(join(sourceDir, name), { recursive: true });
-  writeFileSync(
-    join(sourceDir, name, 'SKILL.md'),
-    `---\nname: ${name}\ndescription: Explore install coverage.\n---\n\n# ${marker}\n`,
-  );
-  mkdirSync(join(workerServer.contentDir, '.claude', 'skills'), { recursive: true });
-
-  await page.route(/\/api\/skills(\?|$)/, async (route) => {
-    if (route.request().method() === 'GET') {
-      console.log('[list-delay] holding', route.request().url());
-      await new Promise((resolve) => setTimeout(resolve, 10_000));
-      console.log('[list-delay] released', route.request().url());
-    }
-    await route.continue();
-  });
-  await page.route('**/api/skills/search**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        results: [
-          {
-            id: `${name}-local`,
-            name,
-            source: sourceDir,
-            installs: 1,
-            description: 'Explore install coverage.',
-          },
-        ],
-        backend: 'skills.sh',
-        degraded: false,
-      }),
-    });
-  });
-
-  await page.goto('/');
-  await expandSkillsDock(page);
-  await skillRow(page, 'Project/').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Explore skills' }).click();
-  await page
-    .getByPlaceholder(/search/i)
-    .first()
-    .fill(name);
-  const viewButton = page.getByRole('button', { name: `View ${name}` }).first();
-  await viewButton.waitFor({ timeout: 15_000 });
-  await viewButton.click();
-
-  const installButton = page.getByRole('button', { name: /^Install( this skill)?$/ }).first();
-  await installButton.waitFor({ timeout: 20_000 });
-  await installButton.click();
-  const claudeItem = page.getByRole('menuitemcheckbox', { name: /claude/i }).first();
-  await claudeItem.waitFor({ timeout: 15_000 });
-  await claudeItem.click();
-
-  await expect
-    .poll(async () => page.evaluate(() => document.querySelectorAll('[role="menu"]').length), {
-      timeout: 30_000,
-    })
-    .toBe(1);
-  const skillLanded = join(workerServer.contentDir, '.agents', 'skills', name, 'SKILL.md');
-  await expect
-    .poll(
-      async () => {
-        const res = await fetch(`${workerServer.baseURL}/api/skills?scope=project`);
-        const body = (await res.json()) as { skills?: Array<{ name: string }> };
-        return body.skills?.some((s) => s.name === name) ?? false;
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
-  void skillLanded;
-
-  await page.keyboard.press('Escape');
-  await page.mouse.click(10, 400);
-  await expect
-    .poll(async () => decodeURIComponent(await page.evaluate(() => window.location.hash)), {
-      timeout: 4_000,
-    })
-    .toMatch(new RegExp(`skills/${name}/SKILL$`));
-  await expect(activeEditor(page).filter({ hasText: marker })).toBeVisible({ timeout: 15_000 });
-  await expect
-    .poll(
-      async () => {
-        const res = await fetch(`${workerServer.baseURL}/api/skills?scope=project`);
-        const body = (await res.json()) as { skills?: Array<{ name: string }> };
-        return body.skills?.some((s) => s.name === name) ?? false;
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
+    await page.goBack();
+    await expect(activeEditor(page).filter({ hasText: marker })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Something went wrong')).toHaveCount(0);
+  }, [() => deleteBrainSkill(workerServer.baseURL, name)]);
 });
 
 test('shift-click ranges and cmd-click toggles drag the whole selection to the other scope', async ({
@@ -256,6 +221,7 @@ test('shift-click ranges and cmd-click toggles drag the whole selection to the o
   workerServer,
 }) => {
   await api.testReset();
+  shareSkillStorage(workerServer);
   const names = ['multi-a', 'multi-b', 'multi-c'];
   for (const n of names) {
     await createSkill(workerServer.baseURL, n, `# Multi ${n}\n`);
@@ -263,11 +229,11 @@ test('shift-click ranges and cmd-click toggles drag the whole selection to the o
 
   await page.goto('/');
   await expandSkillsDock(page);
-  const first = skillRow(page, `Project/${names[0]}/`);
+  const first = skillRow(page, `Brain/${names[0]}/`);
   await first.waitFor({ timeout: 15_000 });
 
   await first.click();
-  await skillRow(page, `Project/${names[2]}/`).click({ modifiers: ['Shift'] });
+  await skillRow(page, `Brain/${names[2]}/`).click({ modifiers: ['Shift'] });
   await expect
     .poll(async () =>
       page.evaluate(() => {
@@ -300,11 +266,14 @@ test('shift-click ranges and cmd-click toggles drag the whole selection to the o
   await page.keyboard.press('Shift+ArrowDown');
   await expect.poll(selectedCount).toBe(fullRange);
 
-  await skillRow(page, `Project/${names[1]}/`).click({ modifiers: ['ControlOrMeta'] });
+  await skillRow(page, `Brain/${names[1]}/`).click({ modifiers: ['ControlOrMeta'] });
+  await expect(selectedSkillRows(page).and(page.locator('[data-item-type="folder"]'))).toHaveCount(
+    2,
+  );
 
   const moveRequests: string[] = [];
   page.on('request', (req) => {
-    if (req.url().includes('/api/skill/move-scope') && req.method() === 'POST') {
+    if (req.url().includes('/v1/local/skills/move-scope') && req.method() === 'POST') {
       const body = req.postDataJSON() as { name?: string; toScope?: string } | null;
       if (body?.name) moveRequests.push(`${body.name}:${body.toScope}`);
     }
@@ -339,12 +308,21 @@ test('shift-click ranges and cmd-click toggles drag the whole selection to the o
       fire(target, 'drop');
       fire(source, 'dragend');
     },
-    { src: `Project/${names[0]}/`, dst: 'Global/' },
+    { src: `Brain/${names[0]}/`, dst: 'Global/' },
   );
 
   await expect
     .poll(() => moveRequests.slice().sort().join(','), { timeout: 30_000 })
     .toBe(`${names[0]}:global,${names[2]}:global`);
+  await expect(skillRow(page, `Global/${names[2]}/`)).toBeVisible();
+  await expect(skillRow(page, `Brain/${names[1]}/`)).toBeVisible();
+  await expect
+    .poll(() =>
+      selectedSkillRows(page).evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute('data-item-path')),
+      ),
+    )
+    .toEqual([`Global/${names[0]}/SKILL.md`]);
 });
 
 test('UI wiring against routed failures: a wholly failed bulk move reports one summary naming every skill, cleared by a successful retry', async ({
@@ -360,15 +338,15 @@ test('UI wiring against routed failures: a wholly failed bulk move reports one s
 
   await page.goto('/');
   await expandSkillsDock(page);
-  await skillRow(page, `Project/${names[0]}/`).waitFor({ timeout: 15_000 });
+  await skillRow(page, `Brain/${names[0]}/`).waitFor({ timeout: 15_000 });
 
   let failMoves = true;
-  await page.route('**/api/skill/move-scope', async (route) => {
+  await page.route('**/v1/local/skills/move-scope', async (route) => {
     if (!failMoves) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ scope: 'global', droppedLocations: [] }),
+        body: JSON.stringify({ path: null, droppedLocations: [], warnings: [] }),
       });
       return;
     }
@@ -378,13 +356,16 @@ test('UI wiring against routed failures: a wholly failed bulk move reports one s
       status: 409,
       contentType: 'application/json',
       body: JSON.stringify({
-        type: 'urn:ok:error:conflict',
-        title: `A global skill named "${skill}" already exists.`,
-        status: 409,
-        moveState: 'nothing-written',
-        retentionLedger: 'occupant-unverifiable',
-        detail: `A directory exists at .claude/skills/${skill} and this server could not read it to determine whether it is a skill (EACCES). Verify it against the source before removing it. This call wrote nothing.`,
-        droppedLocations: [],
+        defined: true,
+        code: 'CONFLICT',
+        message: `A global skill named "${skill}" already exists.`,
+        data: {
+          reason: 'already_exists',
+          moveState: 'nothing_written',
+          retentionLedger: 'occupant_unverifiable',
+          detail: `A directory exists at .claude/skills/${skill} and this server could not read it to determine whether it is a skill (EACCES). Verify it against the source before removing it. This call wrote nothing.`,
+          droppedLocations: [],
+        },
       }),
     });
   });
@@ -402,10 +383,10 @@ test('UI wiring against routed failures: a wholly failed bulk move reports one s
     });
 
   const selectBoth = async () => {
-    await skillRow(page, `Project/${names[0]}/`).click();
-    await skillRow(page, `Project/${names[0]}/`).click({ modifiers: ['ControlOrMeta'] });
-    await skillRow(page, `Project/${names[1]}/`).click({ modifiers: ['ControlOrMeta'] });
-    await expect.poll(selectedPaths, { timeout: 15_000 }).toContain(`Project/${names[1]}/`);
+    await skillRow(page, `Brain/${names[0]}/`).click();
+    await skillRow(page, `Brain/${names[0]}/`).click({ modifiers: ['ControlOrMeta'] });
+    await skillRow(page, `Brain/${names[1]}/`).click({ modifiers: ['ControlOrMeta'] });
+    await expect.poll(selectedPaths, { timeout: 15_000 }).toContain(`Brain/${names[1]}/`);
   };
 
   const dragSelectionToGlobal = () =>
@@ -438,10 +419,10 @@ test('UI wiring against routed failures: a wholly failed bulk move reports one s
         fire(target, 'drop');
         fire(source, 'dragend');
       },
-      { src: `Project/${names[0]}/`, dst: 'Global/' },
+      { src: `Brain/${names[0]}/`, dst: 'Global/' },
     );
 
-  const toasts = page.locator('[data-sonner-toast]');
+  const toasts = page.locator('[data-slot="toast-viewport"] [data-slot="notice-card"]');
   const retainedGuidanceTexts = async () => {
     const texts = await toasts.allInnerTexts();
     return texts.filter((text) => /compare|don't delete|do not delete/i.test(text));
@@ -457,8 +438,8 @@ test('UI wiring against routed failures: a wholly failed bulk move reports one s
   expect(summary).toContain(names[1]);
   expect(summary).not.toMatch(/moved \d+ skills?/i);
   expect((await toasts.allInnerTexts()).join(' | ')).not.toMatch(/moved \d+ skills? to/i);
-  await expect(skillRow(page, `Project/${names[0]}/`)).toHaveCount(1);
-  await expect(skillRow(page, `Project/${names[1]}/`)).toHaveCount(1);
+  await expect(skillRow(page, `Brain/${names[0]}/`)).toHaveCount(1);
+  await expect(skillRow(page, `Brain/${names[1]}/`)).toHaveCount(1);
 
   failMoves = false;
   await selectBoth();
@@ -476,12 +457,13 @@ test('shift+arrow walks visible rows through read-only plugin skills; drag moves
   workerServer,
 }) => {
   await api.testReset();
+  shareSkillStorage(workerServer);
   for (const n of ['aa-nav-a', 'aa-nav-b']) {
     await createSkill(workerServer.baseURL, n, `# Nav ${n}\n`);
   }
 
-  const projectDir = realpathSync(workerServer.contentDir);
-  const pluginsDir = join(workerServer.contentDir, '.claude', 'plugins');
+  const brainDir = realpathSync(workerServer.contentDir);
+  const pluginsDir = join(workerServer.contentDir, '..', 'state', '.claude', 'plugins');
   const cacheDir = join(pluginsDir, 'cache', 'zz-plug');
   for (const skill of ['plug-one', 'plug-two']) {
     const dir = join(cacheDir, 'skills', skill);
@@ -500,7 +482,7 @@ test('shift+arrow walks visible rows through read-only plugin skills; drag moves
         'zz-plug@mkt': [
           {
             scope: 'project',
-            projectPath: projectDir,
+            projectPath: brainDir,
             installPath: cacheDir,
             version: '1.0.0',
             lastUpdated: '2026-01-01T00:00:00Z',
@@ -513,8 +495,8 @@ test('shift+arrow walks visible rows through read-only plugin skills; drag moves
 
   await page.goto('/');
   await expandSkillsDock(page);
-  await skillRow(page, 'Project/aa-nav-a/').waitFor({ timeout: 15_000 });
-  const groupRow = skillRow(page, 'Project/zz-plug/');
+  await skillRow(page, 'Brain/aa-nav-a/').waitFor({ timeout: 15_000 });
+  const groupRow = skillRow(page, 'Brain/zz-plug/');
   await groupRow.waitFor({ timeout: 15_000 });
 
   const selectedPaths = () =>
@@ -530,10 +512,13 @@ test('shift+arrow walks visible rows through read-only plugin skills; drag moves
     });
 
   await groupRow.click();
-  await skillRow(page, 'Project/zz-plug/plug-one/').waitFor({ timeout: 15_000 });
-  await skillRow(page, 'Project/aa-nav-a/').click();
-  await skillRow(page, 'Project/aa-nav-b/').click({ modifiers: ['Shift'] });
-  await expect.poll(selectedPaths).toContain('Project/aa-nav-b/');
+  await skillRow(page, 'Brain/zz-plug/plug-one/').waitFor({ timeout: 15_000 });
+  await skillRow(page, 'Brain/aa-nav-a/').click();
+  await skillRow(page, 'Brain/aa-nav-b/').click({ modifiers: ['Shift'] });
+  await expect.poll(selectedPaths).toContain('Brain/aa-nav-b/');
+  await expect(selectedSkillRows(page).and(page.locator('[data-item-type="folder"]'))).toHaveCount(
+    2,
+  );
 
   const visibleOrder = await page.evaluate(() => {
     const out: string[] = [];
@@ -546,19 +531,19 @@ test('shift+arrow walks visible rows through read-only plugin skills; drag moves
     return out;
   });
   const presses =
-    visibleOrder.indexOf('Project/zz-plug/plug-two/') - visibleOrder.indexOf('Project/aa-nav-b/');
+    visibleOrder.indexOf('Brain/zz-plug/plug-two/') - visibleOrder.indexOf('Brain/aa-nav-b/');
   expect(presses).toBeGreaterThan(0);
   for (let i = 0; i < presses; i++) {
     await page.keyboard.press('Shift+ArrowDown');
   }
-  await expect.poll(selectedPaths).toContain('Project/zz-plug/plug-one/');
-  await expect.poll(selectedPaths).toContain('Project/zz-plug/plug-two/');
+  await expect.poll(selectedPaths).toContain('Brain/zz-plug/plug-one/');
+  await expect.poll(selectedPaths).toContain('Brain/zz-plug/plug-two/');
   await page.keyboard.press('Shift+ArrowUp');
-  await expect.poll(selectedPaths).not.toContain('Project/zz-plug/plug-two/');
+  await expect.poll(selectedPaths).not.toContain('Brain/zz-plug/plug-two/');
 
   const moveRequests: string[] = [];
   page.on('request', (req) => {
-    if (req.url().includes('/api/skill/move-scope') && req.method() === 'POST') {
+    if (req.url().includes('/v1/local/skills/move-scope') && req.method() === 'POST') {
       const body = req.postDataJSON() as { name?: string } | null;
       if (body?.name) moveRequests.push(body.name);
     }
@@ -575,7 +560,7 @@ test('shift+arrow walks visible rows through read-only plugin skills; drag moves
       }
       return null;
     };
-    const from = find(document, 'Project/aa-nav-a/');
+    const from = find(document, 'Brain/aa-nav-a/');
     const to = find(document, 'Global/');
     if (!from || !to) throw new Error('drag rows missing');
     const dt = new DataTransfer();
@@ -595,7 +580,9 @@ test('shift+arrow walks visible rows through read-only plugin skills; drag moves
     .toContain('aa-nav-a,aa-nav-b');
   expect(moveRequests).not.toContain('plug-one');
   expect(moveRequests).not.toContain('plug-two');
-  expect(moveRequests).not.toContain('open-knowledge');
+  expect(moveRequests).not.toContain('openknowledge');
+  await skillRow(page, 'Global/aa-nav-a/').waitFor({ timeout: 15_000 });
+  await skillRow(page, 'Global/aa-nav-b/').waitFor({ timeout: 15_000 });
 });
 
 test('renaming a skill from the Properties name field follows the rename everywhere', async ({
@@ -608,7 +595,7 @@ test('renaming a skill from the Properties name field follows the rename everywh
 
   await page.goto('/');
   await expandSkillsDock(page);
-  const row = skillRow(page, 'Project/rename-me/');
+  const row = skillRow(page, 'Brain/rename-me/');
   await row.waitFor({ timeout: 15_000 });
   await row.click();
   await expect
@@ -627,8 +614,8 @@ test('renaming a skill from the Properties name field follows the rename everywh
       timeout: 20_000,
     })
     .toContain('renamed-target');
-  await skillRow(page, 'Project/renamed-target/').waitFor({ timeout: 15_000 });
-  await expect(skillRow(page, 'Project/rename-me/')).toHaveCount(0);
+  await skillRow(page, 'Brain/renamed-target/').waitFor({ timeout: 15_000 });
+  await expect(skillRow(page, 'Brain/rename-me/')).toHaveCount(0);
   await expect(page.getByTestId('skill-name-input').last()).toHaveValue('renamed-target');
 });
 
@@ -640,11 +627,16 @@ test('skill lifecycle in the .agents home: create, edit, menu rename, menu move'
   await api.testReset();
   const agentsHome = join(workerServer.contentDir, '.agents');
   mkdirSync(join(agentsHome, 'skills'), { recursive: true });
-  try {
-    await runLifecycleJourney(page, workerServer);
-  } finally {
-    rmSync(agentsHome, { recursive: true, force: true });
-  }
+  symlinkSync(agentsHome, join(workerServer.contentDir, '..', 'state', '.agents'), 'junction');
+  await withCleanup(
+    () => runLifecycleJourney(page, workerServer),
+    [
+      ...['lifecycle-skill', 'lifecycle-renamed'].map(
+        (name) => () => deleteBrainSkill(workerServer.baseURL, name),
+      ),
+      async () => rmSync(agentsHome, { recursive: true, force: true }),
+    ],
+  );
 });
 
 async function runLifecycleJourney(
@@ -656,7 +648,7 @@ async function runLifecycleJourney(
 
   await page.goto('/');
   await expandSkillsDock(page);
-  const row = skillRow(page, 'Project/lifecycle-skill/');
+  const row = skillRow(page, 'Brain/lifecycle-skill/');
   await row.waitFor({ timeout: 15_000 });
   await row.click();
   await expect
@@ -696,8 +688,8 @@ async function runLifecycleJourney(
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('textbox').fill('lifecycle-renamed');
   await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
-  await skillRow(page, 'Project/lifecycle-renamed/').waitFor({ timeout: 15_000 });
-  await expect(skillRow(page, 'Project/lifecycle-skill/')).toHaveCount(0);
+  await skillRow(page, 'Brain/lifecycle-renamed/').waitFor({ timeout: 15_000 });
+  await expect(skillRow(page, 'Brain/lifecycle-skill/')).toHaveCount(0);
   await expect
     .poll(async () => decodeURIComponent(await page.evaluate(() => window.location.hash)), {
       timeout: 20_000,
@@ -706,14 +698,22 @@ async function runLifecycleJourney(
 
   const moveRequests: string[] = [];
   page.on('request', (req) => {
-    if (req.url().includes('/api/skill/move-scope') && req.method() === 'POST') {
+    if (req.url().includes('/v1/local/skills/move-scope') && req.method() === 'POST') {
       const body = req.postDataJSON() as { name?: string; toScope?: string } | null;
       if (body?.name) moveRequests.push(`${body.name}:${body.toScope}`);
     }
   });
-  await skillRow(page, 'Project/lifecycle-renamed/').click({ button: 'right' });
+  await skillRow(page, 'Brain/lifecycle-renamed/').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Move to/ }).click();
+  const moved = page.waitForResponse(
+    (response) =>
+      response.url().includes('/v1/local/skills/move-scope') &&
+      response.request().method() === 'POST',
+  );
   await page.getByRole('dialog').getByRole('button', { name: 'Move', exact: true }).click();
+  const move = await moved;
+  expect(move.status()).toBe(409);
+  expect(await move.text()).toContain('SAME_STORAGE');
   await expect
     .poll(() => moveRequests.join(','), { timeout: 20_000 })
     .toContain('lifecycle-renamed:global');
@@ -726,7 +726,7 @@ test('New skill from the scope menu auto-opens and STAYS open under a slow skill
   await api.testReset();
 
   let delayedResponses = 0;
-  await page.route(/\/api\/skills(\?|$)/, async (route) => {
+  await page.route(/\/(api|v1\/brains\/[^/]+)\/skills(\?|$)/, async (route) => {
     if (route.request().method() === 'GET') {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       delayedResponses += 1;
@@ -736,7 +736,7 @@ test('New skill from the scope menu auto-opens and STAYS open under a slow skill
 
   await page.goto('/');
   await expandSkillsDock(page);
-  const scopeRow = skillRow(page, 'Project/');
+  const scopeRow = skillRow(page, 'Brain/');
   await scopeRow.waitFor({ timeout: 15_000 });
   await scopeRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'New skill' }).click();
@@ -772,7 +772,7 @@ test('an imported skill row opens on the FIRST click, under a slow skills list',
   );
   mkdirSync(join(workerServer.contentDir, '.claude', 'skills'), { recursive: true });
 
-  await page.route(/\/api\/skills(\?|$)/, async (route) => {
+  await page.route(/\/(api|v1\/brains\/[^/]+)\/skills(\?|$)/, async (route) => {
     if (route.request().method() === 'GET') {
       await new Promise((resolve) => setTimeout(resolve, 5_000));
     }
@@ -781,16 +781,16 @@ test('an imported skill row opens on the FIRST click, under a slow skills list',
 
   await page.goto('/');
   await expandSkillsDock(page);
-  await skillRow(page, 'Project/').waitFor({ timeout: 20_000 });
+  await skillRow(page, 'Brain/').waitFor({ timeout: 20_000 });
 
-  const imp = await fetch(`${workerServer.baseURL}/api/skill/import`, {
+  const imp = await fetch(`${workerServer.baseURL}/v1/brains/local/skills/import`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ source: sourceDir, skill: name, scope: 'project', install: false }),
+    headers: { 'openknowledge-connection-type': 'browser', 'content-type': 'application/json' },
+    body: JSON.stringify({ source: sourceDir, skill: name }),
   });
   expect(imp.ok).toBe(true);
 
-  const row = skillRow(page, `Project/${name}/`);
+  const row = skillRow(page, `Brain/${name}/`);
   await row.waitFor({ timeout: 30_000 });
   await row.click();
   await expect
@@ -812,7 +812,7 @@ test('Delete key removes a multi-selection even when one of the docs is open', a
 
   await page.goto('/');
   await expandSkillsDock(page);
-  const rowA = skillRow(page, 'Project/bulk-del-a/');
+  const rowA = skillRow(page, 'Brain/bulk-del-a/');
   await rowA.waitFor({ timeout: 15_000 });
   await rowA.click();
   await expect
@@ -822,8 +822,8 @@ test('Delete key removes a multi-selection even when one of the docs is open', a
     .toContain('bulk-del-a');
 
   await rowA.click({ modifiers: ['ControlOrMeta'] });
-  await skillRow(page, 'Project/bulk-del-b/').click({ modifiers: ['ControlOrMeta'] });
-  await skillRow(page, 'Project/bulk-del-c/').click({ modifiers: ['ControlOrMeta'] });
+  await skillRow(page, 'Brain/bulk-del-b/').click({ modifiers: ['ControlOrMeta'] });
+  await skillRow(page, 'Brain/bulk-del-c/').click({ modifiers: ['ControlOrMeta'] });
 
   await page.keyboard.press('Delete');
   const dialog = page.getByRole('alertdialog');
@@ -831,14 +831,16 @@ test('Delete key removes a multi-selection even when one of the docs is open', a
   await dialog.getByRole('button', { name: /delete/i }).click();
 
   for (const n of ['bulk-del-a', 'bulk-del-b', 'bulk-del-c']) {
-    await expect(skillRow(page, `Project/${n}/`)).toHaveCount(0, { timeout: 30_000 });
+    await expect(skillRow(page, `Brain/${n}/`)).toHaveCount(0, { timeout: 30_000 });
   }
   await expect
     .poll(
       async () => {
-        const res = await fetch(`${workerServer.baseURL}/api/skills?scope=project`);
-        const body = (await res.json()) as { skills?: Array<{ name: string }> };
-        return (body.skills ?? []).filter((s) => s.name.startsWith('bulk-del-')).length;
+        const res = await fetch(`${workerServer.baseURL}/v1/brains/local/skills`, {
+          headers: { 'openknowledge-connection-type': 'browser' },
+        });
+        const body = (await res.json()) as { items?: Array<{ name: string }> };
+        return (body.items ?? []).filter((s) => s.name.startsWith('bulk-del-')).length;
       },
       { timeout: 30_000 },
     )
@@ -862,14 +864,14 @@ test('a skills.sh import surfaces its sidebar row without any other churn', asyn
   await page.goto('/');
   await expandSkillsDock(page);
 
-  const res = await fetch(`${workerServer.baseURL}/api/skill/import`, {
+  const res = await fetch(`${workerServer.baseURL}/v1/brains/local/skills/import`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source: sourceDir, skill: name, scope: 'project', install: false }),
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source: sourceDir, skill: name }),
   });
-  expect(res.status).toBe(200);
+  expect(res.status).toBe(201);
 
-  const row = skillRow(page, `Project/${name}/`);
+  const row = skillRow(page, `Brain/${name}/`);
   await row.waitFor({ timeout: 15_000 });
   await row.click();
   await expect
@@ -878,4 +880,61 @@ test('a skills.sh import surfaces its sidebar row without any other churn', asyn
     })
     .toContain(name);
   rmSync(sourceDir, { recursive: true, force: true });
+});
+
+test('a skill-folder image opened from the Skills dock draws as an image', async ({
+  page,
+  api,
+  workerServer,
+}) => {
+  await api.testReset();
+  const name = 'dock-image-skill';
+  await createSkillWithStoredImage(workerServer, name);
+
+  await page.goto('/');
+  await expandSkillsDock(page);
+  const row = skillRow(page, `Brain/${name}/`);
+  await row.waitFor({ timeout: 15_000 });
+  await row.click();
+  const imageRow = skillRow(page, `Brain/${name}/${STORED_IMAGE_FILE}`);
+  await imageRow.waitFor({ timeout: 15_000 });
+  await imageRow.click();
+  await expect
+    .poll(async () => decodeURIComponent(await page.evaluate(() => window.location.hash)), {
+      timeout: 15_000,
+    })
+    .toContain(`${name}/${STORED_IMAGE_FILE}`);
+
+  await expect.poll(() => drawnImageSizes(page), { timeout: 15_000 }).toContain(STORED_IMAGE_SIZE);
+});
+
+test('a saved skill-file address for a skill-folder image draws the image', async ({
+  page,
+  api,
+  workerServer,
+}) => {
+  await api.testReset();
+  const name = 'saved-image-skill';
+  await createSkillWithStoredImage(workerServer, name);
+  await expect
+    .poll(
+      async () => {
+        const res = await fetch(
+          `${workerServer.baseURL}/v1/brains/local/skills/${name}?includeContent=true`,
+          { headers: { 'openknowledge-connection-type': 'browser' } },
+        );
+        if (res.status !== 200) return `HTTP ${res.status}`;
+        const body = (await res.json()) as {
+          files?: Array<{ path: string; text: string | null }>;
+        };
+        const file = body.files?.find((entry) => entry.path === STORED_IMAGE_FILE);
+        return file?.text === null ? 'stored' : 'no asset';
+      },
+      { timeout: 15_000 },
+    )
+    .toBe('stored');
+
+  await page.goto(`/#/__skill-file__/project/${name}/${STORED_IMAGE_FILE}`);
+
+  await expect.poll(() => drawnImageSizes(page), { timeout: 15_000 }).toContain(STORED_IMAGE_SIZE);
 });

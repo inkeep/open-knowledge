@@ -10,6 +10,8 @@ function ourStateJson(markerPath: string): string {
       { path: markerPath, name: 'Marker', lastOpenedAt: '2026-01-01T00:00:00.000Z' },
     ],
     lastOpenedProject: markerPath,
+    projectSessions: {},
+    schemaVersion: 1,
   });
 }
 

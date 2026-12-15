@@ -1,10 +1,10 @@
 import { render } from '@testing-library/react';
 import type { ComponentType, SVGProps } from 'react';
 import { describe, expect, test } from 'vitest';
-import { ClaudeIcon } from './claude';
-import { CodexBrandIcon } from './codex';
-import { OkIcon } from './ok';
-import { OpenClawIcon } from './openclaw';
+import ClaudeIcon from './claude.svg?react';
+import CodexBrandIcon from './codex-brand.svg?react';
+import OkIcon from './ok.svg?react';
+import OpenClawIcon from './openclaw.svg?react';
 
 function idReferences(root: ParentNode): Array<{ element: Element; id: string }> {
   const found: Array<{ element: Element; id: string }> = [];

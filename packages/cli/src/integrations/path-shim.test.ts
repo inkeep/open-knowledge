@@ -1,19 +1,21 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathShimBlockLabel, pathShimFishConfFileName } from '@inkeep/open-knowledge-core';
+import { pathShimBlockLabel, pathShimFishConfFileName } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   extraSymlinkStillOurs,
   PATH_SHIM_BEGIN,
   PATH_SHIM_END,
   pathInstallMarkerPath,
-  pathShimFishConfName,
+  pathShimFishConfNames,
   readPathInstallMarker,
   stripManagedPathBlock,
 } from './path-shim.ts';
 
-function block(inner = '[ -f "$HOME/.ok/env.sh" ] && . "$HOME/.ok/env.sh"'): string {
+function block(
+  inner = '[ -f "$HOME/.openknowledge/env.sh" ] && . "$HOME/.openknowledge/env.sh"',
+): string {
   return `${PATH_SHIM_BEGIN}\n${inner}\n${PATH_SHIM_END}\n`;
 }
 
@@ -59,8 +61,8 @@ describe('readPathInstallMarker', () => {
           installedAt: 'x',
           bundleVersion: '1.0.0',
           bundleWrapperPath: '/w',
-          binDir: join(home, '.ok', 'bin'),
-          envShimPath: join(home, '.ok', 'env.sh'),
+          binDir: join(home, '.openknowledge', 'bin'),
+          envShimPath: join(home, '.openknowledge', 'env.sh'),
           rcFiles: [join(home, '.zshrc')],
           rcOptOuts: [],
           pathDiscovery: null,
@@ -96,7 +98,7 @@ describe('extraSymlinkStillOurs', () => {
   test('true only when the path is a symlink still pointing at the recorded target', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ok-xsym-'));
     try {
-      const target = join(dir, '.ok', 'bin', 'ok');
+      const target = join(dir, '.openknowledge', 'bin', 'ok');
       const link = join(dir, 'ok');
       symlinkSync(target, link);
       expect(extraSymlinkStillOurs(link, target)).toBe(true);
@@ -113,14 +115,14 @@ describe('extraSymlinkStillOurs', () => {
 
 describe('path shim per channel', () => {
   const BETA_BLOCK =
-    '# >>> open-knowledge beta cli >>>\n[ -f "$HOME/.ok-beta/env.sh" ] && . "$HOME/.ok-beta/env.sh"\n# <<< open-knowledge beta cli <<<\n';
+    '# >>> open-knowledge beta cli >>>\n[ -f "$HOME/.openknowledge-beta/env.sh" ] && . "$HOME/.openknowledge-beta/env.sh"\n# <<< open-knowledge beta cli <<<\n';
 
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   test('Stable keeps its Application Support marker and strips only the Stable block', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     expect(pathInstallMarkerPath('/home/me', 'darwin')).toBe(
       join('/home/me', 'Library', 'Application Support', 'OpenKnowledge', 'path-install.json'),
     );
@@ -128,29 +130,46 @@ describe('path shim per channel', () => {
     expect(text).toBe(BETA_BLOCK);
   });
 
-  test('Beta reads its marker under ~/.ok-beta and strips only the Beta block', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+  test('strips a block the open-knowledge command wrote and a current block in the same file', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    const retired =
+      '# >>> open-knowledge cli >>>\n[ -f "$HOME/.open-knowledge/env.sh" ] && . "$HOME/.open-knowledge/env.sh"\n# <<< open-knowledge cli <<<\n';
+    const before = `export EDITOR=vim\n${retired}${block()}alias ll='ls -la'\n`;
+    expect(stripManagedPathBlock(before)).toEqual({
+      text: "export EDITOR=vim\nalias ll='ls -la'\n",
+      changed: true,
+      emptyAfter: false,
+    });
+  });
+
+  test('Beta reads its marker under ~/.openknowledge-beta and strips only the Beta block', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     expect(pathInstallMarkerPath('/home/me', 'darwin')).toBe(
-      join('/home/me', '.ok-beta', 'path-install.json'),
+      join('/home/me', '.openknowledge-beta', 'path-install.json'),
     );
     const { text, changed } = stripManagedPathBlock(`${block()}${BETA_BLOCK}`);
     expect(changed).toBe(true);
     expect(text).toBe(block());
   });
 
-  test('Beta removes the fish file and block the desktop installer writes', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    expect(pathShimFishConfName()).toBe(pathShimFishConfFileName('beta'));
-    expect(pathShimFishConfName()).toBe('open-knowledge-beta.fish');
-    const label = pathShimBlockLabel('beta');
-    expect(label).toBe('open-knowledge beta cli');
-    const fish = `# >>> ${label} >>>\nset -gx PATH "$HOME/.ok-beta/bin" $PATH\n# <<< ${label} <<<\n`;
-    expect(stripManagedPathBlock(fish)).toEqual({ text: '', changed: true, emptyAfter: true });
-  });
+  test.each(['openknowledge beta cli', 'open-knowledge beta cli'])(
+    'Beta removes both fish file names and a %s block the desktop installer writes',
+    (label) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+      expect(pathShimFishConfNames()[0]).toBe(pathShimFishConfFileName('beta'));
+      expect(pathShimFishConfNames()).toEqual([
+        'openknowledge-beta.fish',
+        'open-knowledge-beta.fish',
+      ]);
+      expect(pathShimBlockLabel('beta')).toBe('openknowledge beta cli');
+      const fish = `# >>> ${label} >>>\nset -gx PATH "$HOME/.openknowledge-beta/bin" $PATH\n# <<< ${label} <<<\n`;
+      expect(stripManagedPathBlock(fish)).toEqual({ text: '', changed: true, emptyAfter: true });
+    },
+  );
 
-  test('Stable keeps its fish file name', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
-    expect(pathShimFishConfName()).toBe('open-knowledge.fish');
+  test('Stable removes both of its fish file names', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    expect(pathShimFishConfNames()).toEqual(['openknowledge.fish', 'open-knowledge.fish']);
   });
 });
 

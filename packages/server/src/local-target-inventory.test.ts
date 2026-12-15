@@ -6,10 +6,12 @@ import { createContentFilter } from './content-filter.ts';
 import type { AllFileEntries, FileIndexEntry, FolderIndexEntry } from './file-watcher.ts';
 import {
   createFileExistsOracle,
+  createStoreFolderGraphTargetMerger,
   createTrackedFileResolver,
   localTargetInventoryFromIndexes,
   localTargetInventoryFromWatcher,
 } from './local-target-inventory.ts';
+import type { FolderAssetNode, FolderNode } from './storage/providers.ts';
 
 function entry(
   kind: FileIndexEntry['kind'],
@@ -215,6 +217,90 @@ describe('localTargetInventoryFromIndexes', () => {
   });
 });
 
+describe('createStoreFolderGraphTargetMerger', () => {
+  const asset = (path: string, state?: 'uploading'): FolderAssetNode =>
+    ({
+      path,
+      ext: 'png',
+      byteLength: 1,
+      updatedAt: 0,
+      contentModifiedAt: 0,
+      ...(state ? { state } : {}),
+    }) as FolderAssetNode;
+  const folderNode = (path: string, assets: FolderAssetNode[] = []): FolderNode => ({
+    path,
+    childFolders: [],
+    docs: [],
+    assets,
+  });
+  const watcherInventory = {
+    documentTargets: ['note'],
+    fileTargets: ['big.mov', 'notes.txt'],
+    folderTargets: ['old'],
+  };
+
+  const changeTrackingRegistry = (initial: FolderNode[]) => {
+    const registry = {
+      graph: initial,
+      reads: 0,
+      notify: () => {},
+      folderGraph: () => {
+        registry.reads++;
+        return registry.graph;
+      },
+      onChange: (listener: () => void) => {
+        registry.notify = listener;
+        return () => {};
+      },
+    };
+    return registry;
+  };
+
+  test('keeps every watcher target and adds the catalog live assets and folders', () => {
+    const merge = createStoreFolderGraphTargetMerger(
+      changeTrackingRegistry([
+        folderNode(''),
+        folderNode('mc2', [asset('mc2/pic.png'), asset('mc2/pending.png', 'uploading')]),
+      ]),
+    );
+
+    expect(merge?.(watcherInventory)).toEqual({
+      documentTargets: ['note'],
+      fileTargets: ['big.mov', 'notes.txt', 'mc2/pic.png'],
+      folderTargets: ['old', 'mc2'],
+    });
+  });
+
+  test('reads the catalog again only after the registry reports a change', () => {
+    const registry = changeTrackingRegistry([folderNode('a', [asset('a/one.png')])]);
+    const merge = createStoreFolderGraphTargetMerger(registry);
+
+    const first = merge?.(watcherInventory);
+    expect(merge?.(watcherInventory)).toBe(first);
+    expect(registry.reads).toBe(1);
+
+    registry.graph = [folderNode('b', [asset('b/two.png')])];
+    registry.notify();
+    expect(merge?.(watcherInventory).fileTargets).toEqual(['big.mov', 'notes.txt', 'b/two.png']);
+    expect(registry.reads).toBe(2);
+  });
+
+  test('keeps one stable base merged object while other bases come and go', () => {
+    const merge = createStoreFolderGraphTargetMerger(
+      changeTrackingRegistry([folderNode('a', [asset('a/one.png')])]),
+    );
+
+    const stable = merge?.(watcherInventory);
+    const fresh = merge?.({ ...watcherInventory, fileTargets: ['fresh.pdf'] });
+    expect(fresh?.fileTargets).toEqual(['fresh.pdf', 'a/one.png']);
+    expect(merge?.(watcherInventory)).toBe(stable);
+  });
+
+  test('declines to merge for a registry that cannot report changes', () => {
+    expect(createStoreFolderGraphTargetMerger({ folderGraph: () => [] })).toBeUndefined();
+  });
+});
+
 describe('createTrackedFileResolver', () => {
   const contentDir = '/project/content';
   const CAFE_NFD = 'assets/Café.png'.normalize('NFD');
@@ -277,7 +363,7 @@ describe('createFileExistsOracle', () => {
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   });
 
-  function project(): string {
+  function brain(): string {
     const root = mkdtempSync(join(tmpdir(), 'ok-file-exists-'));
     roots.push(root);
     mkdirSync(join(root, 'Sub'));
@@ -287,7 +373,7 @@ describe('createFileExistsOracle', () => {
   }
 
   test('accepts a tracked file and an untracked regular file on disk', () => {
-    const exists = createFileExistsOracle(['assets/logo.png'], project(), undefined);
+    const exists = createFileExistsOracle(['assets/logo.png'], brain(), undefined);
     expect(exists('assets/logo.png')).toBe(true);
     expect(exists('Makefile')).toBe(true);
     expect(exists('missing.txt')).toBe(false);
@@ -296,7 +382,7 @@ describe('createFileExistsOracle', () => {
   test.each(['Applications/pom.xml', 'vendor/lib/source.java', 'build/output.txt', 'dist/app.js'])(
     'accepts an existing file under a built-in skip directory: %s',
     (relativePath) => {
-      const root = project();
+      const root = brain();
       mkdirSync(dirname(join(root, relativePath)), { recursive: true });
       writeFileSync(join(root, relativePath), 'source\n');
       const filter = createContentFilter({ projectDir: root, contentDir: root });
@@ -308,10 +394,9 @@ describe('createFileExistsOracle', () => {
   );
 
   test('retains ignore-file exclusions for the excluded-target advisory', () => {
-    const root = project();
+    const root = brain();
     writeFileSync(join(root, '.gitignore'), 'ignored-by-git/\n');
-    writeFileSync(join(root, '.okignore'), 'ignored-by-ok/\n');
-    const paths = ['ignored-by-git/source.txt', 'ignored-by-ok/source.txt'];
+    const paths = ['ignored-by-git/source.txt'];
     for (const path of paths) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), 'source\n');
@@ -335,9 +420,8 @@ describe('createFileExistsOracle', () => {
     '.claude/settings.json',
     'node_modules/pkg/index.js',
     '__system__.md',
-    '__config__/project.md',
   ])('refuses an existing protected file: %s', (relativePath) => {
-    const root = project();
+    const root = brain();
     mkdirSync(dirname(join(root, relativePath)), { recursive: true });
     writeFileSync(join(root, relativePath), 'protected\n');
     const filter = createContentFilter({ projectDir: root, contentDir: root });
@@ -346,13 +430,13 @@ describe('createFileExistsOracle', () => {
   });
 
   test('never accepts a directory as an existing file', () => {
-    const exists = createFileExistsOracle([], project(), undefined);
+    const exists = createFileExistsOracle([], brain(), undefined);
     expect(exists('Sub')).toBe(false);
     expect(exists('Sub/')).toBe(false);
   });
 
   test('refuses an ignored path', () => {
-    const exists = createFileExistsOracle([], project(), {
+    const exists = createFileExistsOracle([], brain(), {
       isPathIgnored: (path) => path === 'Makefile',
       isExcludedByIgnoreFiles: () => false,
     });

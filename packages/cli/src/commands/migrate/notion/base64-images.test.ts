@@ -7,11 +7,11 @@ const PNG_B64 =
 describe('extractBase64Images', () => {
   test('extracts an empty-text data-image link into a file and rewrites as an image embed', () => {
     const input = `Before\n\n[](data:image/png;base64,${PNG_B64})\n\nAfter`;
-    const { markdown, assets } = extractBase64Images(input, 'My Page 2ee45f35b5ad80.md');
+    const { markdown, assets } = extractBase64Images(input, 'My Page abcdef01234567.md');
     expect(assets).toHaveLength(1);
-    expect(assets[0]?.filename).toBe('my-page-2ee45f35b5ad80-inline-1.png');
+    expect(assets[0]?.filename).toBe('my-page-abcdef01234567-inline-1.png');
     expect(assets[0]?.bytes.length).toBeGreaterThan(0);
-    expect(markdown).toContain('![](my-page-2ee45f35b5ad80-inline-1.png)');
+    expect(markdown).toContain('![](my-page-abcdef01234567-inline-1.png)');
     expect(markdown).not.toContain('data:image');
   });
 

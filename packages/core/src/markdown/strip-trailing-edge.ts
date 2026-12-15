@@ -22,11 +22,25 @@ function isPlainText(node: RootContent | undefined): node is Text {
   return typeof sourceRaw !== 'string' || sourceRaw.length === 0;
 }
 
-const TRAILING_INSIGNIFICANT_WS = /[ \t]+$/;
-const WS_ONLY = /^[ \t]*$/;
+const SPACE = 0x20;
+const TAB = 0x09;
+
+export function trimTrailingSpacesAndTabs(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const code = value.charCodeAt(end - 1);
+    if (code !== SPACE && code !== TAB) break;
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
+function isSpacesAndTabsOnly(value: string): boolean {
+  return trimTrailingSpacesAndTabs(value) === '';
+}
 
 function hasNonWhitespaceContent(children: RootContent[]): boolean {
-  return children.some((child) => !(isPlainText(child) && WS_ONLY.test(child.value)));
+  return children.some((child) => !(isPlainText(child) && isSpacesAndTabsOnly(child.value)));
 }
 
 function stripTrailing(children: RootContent[], isWrapperContent = false): void {
@@ -44,20 +58,22 @@ function stripTrailing(children: RootContent[], isWrapperContent = false): void 
         continue;
       }
     }
-    if (!isWrapperContent && isPlainText(last) && TRAILING_INSIGNIFICANT_WS.test(last.value)) {
-      const trimmed = last.value.replace(TRAILING_INSIGNIFICANT_WS, '');
-      if (trimmed.length > 0) {
-        last.value = trimmed;
-        continue;
-      }
-      if (hasNonWhitespaceContent(children.slice(0, -1))) {
-        children.pop();
-        continue;
-      }
-      if (children.every((child) => isPlainText(child) && WS_ONLY.test(child.value))) {
-        const first = children[0] as Text;
-        first.value = first.value.charAt(0);
-        children.splice(1);
+    if (!isWrapperContent && isPlainText(last)) {
+      const trimmed = trimTrailingSpacesAndTabs(last.value);
+      if (trimmed !== last.value) {
+        if (trimmed.length > 0) {
+          last.value = trimmed;
+          continue;
+        }
+        if (hasNonWhitespaceContent(children.slice(0, -1))) {
+          children.pop();
+          continue;
+        }
+        if (children.every((child) => isPlainText(child) && isSpacesAndTabsOnly(child.value))) {
+          const first = children[0] as Text;
+          first.value = first.value.charAt(0);
+          children.splice(1);
+        }
       }
     }
     break;

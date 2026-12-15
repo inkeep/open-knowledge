@@ -1,5 +1,5 @@
 /**
- * Per precedent #57, an agent-authored byte the human never touched must survive that settlement.
+ * Per precedent #fidelity-bar-at-intake, an agent-authored byte the human never touched must survive that settlement.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';

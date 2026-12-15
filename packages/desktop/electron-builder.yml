@@ -9,7 +9,7 @@ copyright: Copyright © 2026 Inkeep
 # "electron" devDep in packages/desktop/package.json — that devDep is
 # pinned exact (no caret) so the packaged runtime and the version used by
 # electron-rebuild / native-module ABI compilation cannot drift.
-electronVersion: "45.4.1"
+electronVersion: "45.7.0"
 
 # @electron/rebuild stays enabled for mac and Windows from this config because
 # other native modules still use that pass. node-pty's N-API prebuilds do not
@@ -26,20 +26,17 @@ directories:
   output: dist-desktop
   buildResources: build
 
-# Core-assert: the CLI's build:assets step produces packages/cli/dist/public/
-# (Vite build of packages/app/, copied by `cp -r ../app/dist dist/public`).
-# We consume that output directly — no separate renderer build for the app.
-#
-# STOP: win.files and linux.files replace this list for files outside
-#       node_modules, so each repeats the three anchored patterns.
+# STOP: mac.files, win.files and linux.files replace this list for files
+#       outside node_modules, so each repeats the three anchored patterns.
 files:
   - &app-out "out/**/*"
   - &no-renderer "!out/renderer/**"
   - &no-maps "!**/*.map"
   - "!**/node_modules/@inkeep/*/src/**"
   - "!**/node_modules/**/*.{ts,mts,cts,tsx}"
-  - "!**/node_modules/@inkeep/open-knowledge/dist/public/**"
-  - "!**/node_modules/@inkeep/open-knowledge-native-config/**"
+  - "!**/node_modules/@inkeep/openknowledge/dist/public/**"
+  - "!**/node_modules/@inkeep/openknowledge-native-config/!(index.js|package.json|native-config.*.node){,/**}"
+  - "!**/node_modules/@inkeep/openknowledge-native-config/*/**"
   - "!**/node_modules/mermaid/dist/mermaid{.js,.min.js,.esm.mjs,.esm.min.mjs}"
   - "!**/node_modules/mermaid/dist/chunks/mermaid.esm{,.min}/**"
   - "!**/node_modules/@mermaid-js/parser/dist/mermaid-parser.esm{,.min}.mjs"
@@ -49,15 +46,36 @@ files:
   - "!**/node_modules/sql.js/dist/*-asm*"
   - "!**/node_modules/sql.js/dist/*-browser*"
   - "!**/node_modules/sql.js/dist/worker.*"
+  - "!**/node_modules/better-sqlite3/prebuilds/**"
   - "!**/node_modules/just-bash/vendor/cpython-emscripten/**"
   - "!**/node_modules/just-bash/dist/bin/**"
   - "!**/node_modules/just-bash/dist/bundle/browser.js"
-  - "!**/node_modules/quickjs-emscripten/**"
-  - "!**/node_modules/quickjs-emscripten-core/**"
-  - "!**/node_modules/@jitl/**"
+  - "!**/node_modules/run/**"
+  - "!**/node_modules/typescript/**"
+  - "!**/node_modules/@inkeep/openknowledge/scripts/**"
+  - "!**/node_modules/@inkeep/openknowledge/*.private.*"
+  - "!**/node_modules/@inkeep/openknowledge/project/**"
 
 extraResources:
-  - from: "../cli/dist/public"
+  - from: "../slidev-toolchain/plugin"
+    to: "slidev-plugin"
+    filter: ["package.json", "package-lock.json"]
+  - from: "../slidev-toolchain"
+    to: "slidev-plugin"
+    filter: ["payload.mjs"]
+  - from: "../slidev-toolchain/runner"
+    to: "slidev-runner"
+    filter: ["native-preview.mjs", "slidev-path.mjs", "verify.mjs"]
+  - from: "build/sqlite-staging/native"
+    to: "cli/dist/sqlite-native"
+    filter: ["**/*"]
+  - from: "build/sqlite-staging/node_modules/better-sqlite3"
+    to: "cli/node_modules/better-sqlite3"
+    filter: ["**/*"]
+  - from: "build/sqlite-staging/node_modules/better-sqlite3"
+    to: "node_modules/better-sqlite3"
+    filter: ["**/*"]
+  - from: "out/renderer"
     to: "app"
     filter: ["**/*"]
   # Compiled message catalogs for the MAIN process. The renderer's copies are
@@ -72,19 +90,14 @@ extraResources:
     to: "locales"
     filter: ["**/messages.json"]
   # M6a: ship the CLI bundle + wrapper so the packaged .app can host
-  # `ok` on PATH via ELECTRON_RUN_AS_NODE=1.
-  # Ships the whole bundled CLI, INCLUDING `cli/dist/native/` — the prebuilt
-  # native-config loader + `.node` the CLI build copies there (Option 3: bundle
-  # the addon into the CLI; reports/native-addon-npm-distribution/REPORT.md). The
-  # spawned `ok` subprocess resolves the addon dist-relative from there.
-  # The filter must not exclude `.node`/`.js`/`package.json` — guarded by
-  # tests/unit/electron-builder-cli-native-deps.test.ts.
+  # `openknowledge` on PATH via ELECTRON_RUN_AS_NODE=1.
   - from: "../cli/dist"
     to: "cli/dist"
     filter:
       - "**/*"
       - "!public/**"
       - "!**/*.map"
+      - "!native/native-config.*.node"
       # Post-review Minor #21: tsdown emits `.d.mts` + `.d.mts.map` for
       # every source module. TypeScript declarations have no runtime
       # function inside the packaged `.app` and add ~12 MB of dead
@@ -94,12 +107,12 @@ extraResources:
       - "!**/*.d.mts.map"
       - "!**/*.d.ts"
       - "!**/*.d.ts.map"
-  # The `ok` CLI wrapper ships per-platform (each platform block's
+  # The `openknowledge` CLI wrapper ships per-platform (each platform block's
   # extraResources below): the darwin/.app-layout bash wrapper under `mac`,
   # the linux-layout bash wrapper under `linux`, and the `.cmd`/`.ps1` pair
   # under `win`. All land in `<resources>/cli/bin/` so path-install + the
   # NSIS include agree on one location.
-  # `@inkeep/open-knowledge-server`'s `version-constants.ts` reads its
+  # `@inkeep/openknowledge-server`'s `version-constants.ts` reads its
   # neighbouring `package.json` at module load to populate `RUNTIME_VERSION`
   # (the value written into `server.lock`'s `runtimeVersion`). The CLI bundles
   # the server source into `cli/dist/`, so the resolution walks `dist/../` and
@@ -127,8 +140,7 @@ extraResources:
   # resolver walks its OWN tree (`cli/dist` → `cli` → `Resources` → …) and
   # NEVER reaches `app.asar.unpacked/node_modules/`, where the app's copy lives.
   # Without a copy on the CLI's path, `import('@napi-rs/keyring')` in
-  # `createTokenStore` throws ERR_MODULE_NOT_FOUND and auth silently downgrades
-  # to the plaintext `~/.ok/auth.yml` file backend. Ship the wrapper here (it is
+  # the CLI's keychain access throws ERR_MODULE_NOT_FOUND. Ship the wrapper here (it is
   # platform-neutral JS) + the per-platform binary packages under each platform
   # block's extraResources so the CLI resolves the keychain. Sourced from the
   # workspace-root `node_modules` — pnpm isolates packages under `.pnpm/` by
@@ -141,28 +153,14 @@ extraResources:
   - from: "../../node_modules/@napi-rs/keyring"
     to: "cli/node_modules/@napi-rs/keyring"
     filter: ["**/*"]
-  # The bundled CLI AND the desktop main process both load
-  # `@inkeep/open-knowledge-native-config` at runtime — the Codex TOML
-  # harness-config write routes through its toml_edit addon. Like
-  # `@napi-rs/keyring` above, the bundled CLI's ESM resolver walks
-  # `cli/dist → cli → Resources → …` and never reaches
-  # `app.asar.unpacked/node_modules/`, so the addon must sit on the CLI's own
-  # path. Unlike keyring (a published package with a separate per-arch binary
-  # package), this is a workspace package whose napi-built loader + `.node`
-  # live in the package dir, so source it directly and filter to the runtime
-  # files — never the Rust `target/` tree. arm64-only matches the arm64-only
-  # DMG. When the binary is absent the load fails and the TOML write degrades
-  # to a non-destructive decline, never a lossy write.
-  # Coverage: tests/unit/electron-builder-cli-native-deps.test.ts.
   - from: "../native-config"
-    to: "cli/node_modules/@inkeep/open-knowledge-native-config"
+    to: "cli/node_modules/@inkeep/openknowledge-native-config"
     filter:
       - "index.js"
       - "index.d.ts"
       - "package.json"
-      - "*.node"
   # @parcel/watcher for the bundled CLI. The `asarUnpack` globs below cover the
-  # desktop app's OWN copy under app.asar.unpacked/, but the spawned `ok start`
+  # desktop app's OWN copy under app.asar.unpacked/, but the spawned `openknowledge start`
   # CLI resolves from `cli/dist → cli → Resources → …` and never reaches it (the
   # same resolver-scope wall keyring + native-config work around above). Without
   # a copy on the CLI's path, `import('@parcel/watcher')` throws at server boot
@@ -179,6 +177,7 @@ extraResources:
     filter: ["**/*"]
 
 asarUnpack:
+  - "**/@inkeep/openknowledge-native-config/**"
   - "**/*.node"
   - "**/@parcel/watcher/**"
   - "**/@parcel/watcher-*/**"
@@ -198,7 +197,6 @@ asarUnpack:
   - "**/detect-libc/**"
   - "**/@napi-rs/keyring/**"
   - "**/@napi-rs/keyring-*/**"
-  - "**/simple-git/**"
   # node-pty ships its native pty.node addon AND an extensionless `spawn-helper`
   # binary under prebuilds/<platform>-<arch>/. The `**/*.node` rule above unpacks
   # pty.node but NOT spawn-helper (no .node extension), so unpack the whole
@@ -231,6 +229,18 @@ mac:
     - from: "../../node_modules/@napi-rs/keyring-darwin-arm64"
       to: "cli/node_modules/@napi-rs/keyring-darwin-arm64"
       filter: ["**/*"]
+    - from: "../native-config"
+      to: "cli/node_modules/@inkeep/openknowledge-native-config"
+      filter: ["native-config.darwin-*.node"]
+    - from: "../cli/dist/native"
+      to: "cli/dist/native"
+      filter: ["native-config.darwin-*.node"]
+  files:
+    - *app-out
+    - *no-renderer
+    - *no-maps
+    - "!**/node_modules/@inkeep/openknowledge-native-config/native-config.!(darwin-*).node"
+    - "!**/node_modules/@inkeep/openknowledge/dist/native/native-config.!(darwin-*).node"
   # Icon Composer bundle — packages the appearance variants (Default, Dark,
   # Clear/Tinted light+dark) into a single source. electron-builder compiles
   # this via `actool` into an `Assets.car` asset catalog at package time and
@@ -278,6 +288,7 @@ mac:
     # ERR_UPDATER_ZIP_FILE_NOT_FOUND at every check.
     - target: zip
       arch: [arm64]
+  sign: scripts/sign-sqlite.mjs
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
@@ -349,9 +360,9 @@ mac:
   # spawned server process without a Dock tile — without this, the
   # re-exec into the parent's MacOS binary triggers LaunchServices to
   # pin a stuck "exec" Dock placeholder for the child's lifetime.
-  # UPSTREAM(electron@45.4.1): the helper binary afterPack clones into
-  #   `<productName> Server.app/Contents/MacOS` SIGTRAPs unless it is named
-  #   `<productName> Helper`; see `build/helper-bundle/Info.plist`.
+  # UPSTREAM(electron@45.7.0): Electron uses the executable's ` Helper` suffix
+  #   to find the outer app. Naming the cloned executable `<productName> Server`
+  #   causes SIGTRAP during Node startup. See `build/helper-bundle/Info.plist`.
   extraFiles:
     - from: build/helper-bundle/Info.plist
       to: Frameworks/OpenKnowledge Server.app/Contents/Info.plist
@@ -368,13 +379,13 @@ dmg:
   # electron-builder or dmg-builder: confirm the null-identity short-circuit
   # is still present in `dmg-builder/out/dmg.js:signDmg()`.
   sign: true
-  # Stable, version-less asset name so the share-splash `releases/latest/
+  # Stable, version-less asset name so the `releases/latest/
   # download/...` URL resolves across releases. electron-builder's default
   # (`${productName}-${version}-${arch}.${ext}`) embeds the version in the
   # filename, which makes `latest/download/OpenKnowledge.dmg` 404 — the
   # actual asset is `OpenKnowledge-0.4.1-arm64.dmg`. The arch suffix stays
   # because we only ship arm64 today; an x64 / universal build would need
-  # a parallel artifactName + a splash decision rule.
+  # a parallel artifactName.
   # The docs site's Stable/Beta download resolvers derive their product-specific
   # names from this pattern in docs/src/lib/download-links.ts.
   artifactName: ${productName}-${arch}.${ext}
@@ -435,17 +446,23 @@ win:
     - "!**/node_modules/node-pty/prebuilds/linux-*/**"
     - "!**/node_modules/node-pty/build/**"
     - "!**/node_modules/node-pty/third_party/**"
+    - "!**/node_modules/@inkeep/openknowledge-native-config/native-config.!(win32-*).node"
+    - "!**/node_modules/@inkeep/openknowledge/dist/native/native-config.!(win32-*).node"
   # conpty.dll + OpenConsole.exe (under prebuilds/win32-*/conpty/) ship with
   # Microsoft's Authenticode signatures and must keep them — re-signing would
   # replace Microsoft's signature with ours and split the pair's provenance.
-  # The signing pass covers .exe files only, so this negative pattern excludes
-  # the one Microsoft .exe; conpty.dll is never in the default signing set.
-  signExts: ["!OpenConsole.exe"]
+  signExts: [".node", "!OpenConsole.exe"]
   extraResources:
     - from: "resources/cli/bin/ok.cmd"
-      to: "cli/bin/ok.cmd"
+      to: "cli/bin/openknowledge.cmd"
     - from: "resources/cli/bin/ok.ps1"
-      to: "cli/bin/ok.ps1"
+      to: "cli/bin/openknowledge.ps1"
+    - from: "resources/tray"
+      to: "tray"
+      filter: ["*.ico"]
+    - from: "resources/tray-menu"
+      to: "tray-menu"
+      filter: ["*.png"]
     # Both arch binaries ship in each per-arch installer: extraResources
     # rules are static across arches, and the napi wrapper picks the
     # matching binary at runtime. ~1 MB of dead weight on the wrong arch,
@@ -458,6 +475,12 @@ win:
     - from: "../../node_modules/@napi-rs/keyring-win32-arm64-msvc"
       to: "cli/node_modules/@napi-rs/keyring-win32-arm64-msvc"
       filter: ["**/*"]
+    - from: "../native-config"
+      to: "cli/node_modules/@inkeep/openknowledge-native-config"
+      filter: ["native-config.win32-*.node"]
+    - from: "../cli/dist/native"
+      to: "cli/dist/native"
+      filter: ["native-config.win32-*.node"]
 
 nsis:
   # One-click, per-user (no UAC), per D1. Per-user install =
@@ -491,7 +514,7 @@ nsis:
   # same contract as `dmg.artifactName` (OpenKnowledge-arm64.dmg).
   buildUniversalInstaller: false
   artifactName: ${productName}-Setup-${arch}.${ext}
-  # Custom include: HKCU user-PATH append for the bundled `ok` CLI +
+  # Custom include: HKCU user-PATH append for the bundled `openknowledge` CLI +
   # HKCU\Software\Classes openknowledge:// protocol registration (electron-
   # builder's `protocols` key is macOS-Info.plist-only; NSIS gets registry
   # keys here, and the app self-heals via setAsDefaultProtocolClient at
@@ -510,7 +533,7 @@ linux:
   category: Office
   synopsis: Collaborative markdown knowledge base
   # deb only (integration-grade: .desktop protocol registration +
-  # /usr/bin/ok symlink via postinst). electron-builder appends
+  # /usr/bin/openknowledge symlink via postinst). electron-builder appends
   # MimeType=x-scheme-handler/openknowledge to the generated .desktop from
   # the top-level `protocols` key.
   #
@@ -559,20 +582,39 @@ linux:
     - "!**/node_modules/node-pty/prebuilds/**/*.pdb"
     - "!**/node_modules/node-pty/prebuilds/darwin-*/**"
     - "!**/node_modules/node-pty/prebuilds/win32-*/**"
+    - "!**/node_modules/node-pty/build/**"
+    - "!**/node_modules/@parcel/watcher/build/**"
+    - "!**/node_modules/better-sqlite3/prebuilds/**"
+    - "!**/node_modules/@inkeep/openknowledge-native-config/native-config.!(linux-*).node"
+    - "!**/node_modules/@inkeep/openknowledge/dist/native/native-config.!(linux-*).node"
+  asarUnpack:
+    - "**/better-sqlite3/**"
   extraResources:
     # Linux-layout wrapper ships under the same canonical destination as
     # the mac one so path-install + the deb postinst agree on one path.
     - from: "resources/cli/bin/ok-linux.sh"
       to: "cli/bin/ok.sh"
+    - from: "resources/tray"
+      to: "tray"
+      filter: ["*.png"]
+    - from: "resources/tray-menu"
+      to: "tray-menu"
+      filter: ["*.png"]
     - from: "../../node_modules/@napi-rs/keyring-linux-x64-gnu"
       to: "cli/node_modules/@napi-rs/keyring-linux-x64-gnu"
       filter: ["**/*"]
     - from: "../../node_modules/@napi-rs/keyring-linux-arm64-gnu"
       to: "cli/node_modules/@napi-rs/keyring-linux-arm64-gnu"
       filter: ["**/*"]
+    - from: "../native-config"
+      to: "cli/node_modules/@inkeep/openknowledge-native-config"
+      filter: ["native-config.linux-*.node"]
+    - from: "../cli/dist/native"
+      to: "cli/dist/native"
+      filter: ["native-config.linux-*.node"]
 
 deb:
-  # /usr/bin/ok symlink + AppArmor userns profile (Ubuntu 24.04+) live in
+  # /usr/bin/openknowledge symlink + AppArmor userns profile (Ubuntu 24.04+) live in
   # the maintainer scripts; removal is symmetric.
   afterInstall: build/deb-postinst.sh
   afterRemove: build/deb-postrm.sh
@@ -659,6 +701,13 @@ rpm:
 # Flip fuses (D17 LOCKED, spec §8.9) on the packed app before code signing —
 # all platforms (D9): off-darwin builds without the fuse flip would ship
 # without RunAsNode, silently breaking the bundled-CLI/detached-spawn path.
+# Every electron-builder entry point (the run-electron-builder.mjs wrapper, the
+# CI jobs and release workflows that call electron-builder directly) needs the
+# Electron-ABI better-sqlite3 binding staged under build/sqlite-staging before
+# the extraResources copy below, or the packaged app's project server dies on
+# its first open. The hook runs prepare-sqlite.mjs for the platform and arch
+# being packed, so no caller has to remember it.
+beforePack: scripts/beforePack.mjs
 afterPack: scripts/afterPack.mjs
 # Post-sign: fuse verify on all platforms; @electron/notarize → stapler
 # validate on darwin only.
@@ -674,7 +723,7 @@ protocols:
 # steal the user's default handler (their existing editor keeps the
 # double-click) — we only appear in the Open With list. macOS delivers the pick
 # via the `open-file` Apple Event, which `registerProtocolHandler` routes
-# through the same queue-then-flush spine as `ok <file>` (see main/url-scheme.ts).
+# through the same queue-then-flush spine as `openknowledge <file>` (see main/url-scheme.ts).
 fileAssociations:
   - ext: [md, mdx]
     name: Markdown Document
@@ -684,8 +733,8 @@ fileAssociations:
 publish:
   - provider: github
     owner: inkeep
-    repo: open-knowledge
+    repo: openknowledge
     # Stable defaults live here. `scripts/run-electron-builder.mjs` derives the
-    # Beta product identity, protocol, icon, CLI integration, and
+    # Beta and Cloud product identity, protocol, icon, CLI integration, and
     # channel from `OK_DESKTOP_VARIANT` before invoking electron-builder.
     channel: latest

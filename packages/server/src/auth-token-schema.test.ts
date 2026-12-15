@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { Hocuspocus } from '@hocuspocus/server';
+import { describe, expect, it, vi } from 'vitest';
 import {
   formatAuthRejectionWire,
   HOCUSPOCUS_AUTH_REJECTION_REASONS,
+  HocuspocusAuthCancellation,
   HocuspocusAuthRejection,
   type HocuspocusAuthRejectionReason,
   isHocuspocusAuthRejectionReason,
@@ -10,13 +12,19 @@ import {
 } from './auth-token-schema.ts';
 
 describe('HOCUSPOCUS_AUTH_REJECTION_REASONS', () => {
-  it('contains the five wire reasons used by server-side throws', () => {
+  it('contains the wire reasons used by server-side throws', () => {
     expect([...HOCUSPOCUS_AUTH_REJECTION_REASONS].sort()).toEqual([
-      'branch-mismatch',
+      'brain-mismatch',
+      'client-outdated',
       'doc-deleted',
       'doc-lineage-mismatch',
+      'document-not-text',
+      'edit-access-required',
+      'principal_mismatch',
+      'project-open-failed',
       'rename-redirect',
       'server-instance-mismatch',
+      'temporarily-unavailable',
     ]);
   });
 
@@ -145,12 +153,6 @@ describe('HocuspocusAuthRejection', () => {
     expect(err).toBeInstanceOf(Error);
   });
 
-  it('keeps existing two-arg call sites behaviorally unchanged for branch-mismatch', () => {
-    const err = new HocuspocusAuthRejection('branch-mismatch', 'branch differs');
-    expect(err.reason).toBe('branch-mismatch');
-    expect(err.payload).toBeUndefined();
-  });
-
   it('encodes a non-empty payload into the wire-format reason', () => {
     const err = new HocuspocusAuthRejection(
       'rename-redirect',
@@ -195,32 +197,62 @@ describe('HocuspocusAuthRejection', () => {
   });
 });
 
-describe('parseHocuspocusAuthToken client kind skew', () => {
-  it("an older client's kind=web token still parses", () => {
-    const parsed = parseHocuspocusAuthToken(
-      JSON.stringify({
-        clientProtocolVersion: 2,
-        clientRuntimeVersion: '0.84.0',
-        clientKind: 'web',
-      }),
-    );
-    expect(parsed?.clientKind).toBe('web');
+describe('HocuspocusAuthCancellation', () => {
+  it('rejects through the Hocuspocus hook chain without the error log a message-carrying rejection gets', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const rejectWith = (error: Error) =>
+        new Hocuspocus({
+          quiet: true,
+          extensions: [
+            {
+              async onAuthenticate() {
+                throw error;
+              },
+            },
+          ],
+        }).hooks('onAuthenticate', {} as never);
+      await expect(rejectWith(new HocuspocusAuthCancellation())).rejects.toBeInstanceOf(
+        HocuspocusAuthCancellation,
+      );
+      expect(logged).not.toHaveBeenCalled();
+      await expect(rejectWith(new Error('denied'))).rejects.toThrow('denied');
+      expect(logged).toHaveBeenCalledWith('[onAuthenticate]', 'denied');
+    } finally {
+      logged.mockRestore();
+    }
   });
+});
 
-  it('a token carrying a client surface parses', () => {
+it.each([null, 'private-role', { secret: 'private-hint' }])(
+  'malformed diagnostic hints preserve existing authentication claims: %j',
+  (collaborationRoleHint) => {
+    const claims = {
+      principalId: 'principal-claim',
+      tabSessionId: 'legacy-tab',
+      clientConnectionType: 'browser',
+    };
+    const parsed = parseHocuspocusAuthToken(JSON.stringify({ ...claims, collaborationRoleHint }));
+    expect(parsed).toMatchObject(claims);
+    expect(parsed?.collaborationRoleHint).toBeUndefined();
+  },
+);
+
+describe('parseHocuspocusAuthToken connection type', () => {
+  it('a token carrying a connection type parses', () => {
     const parsed = parseHocuspocusAuthToken(
       JSON.stringify({
         clientProtocolVersion: 2,
         clientRuntimeVersion: '0.85.0',
-        clientKind: 'embedded:claude-desktop',
+        clientConnectionType: 'desktop',
       }),
     );
-    expect(parsed?.clientKind).toBe('embedded:claude-desktop');
+    expect(parsed?.clientConnectionType).toBe('desktop');
   });
 
-  it('a token without a client kind parses', () => {
+  it('a token without a connection type parses', () => {
     const parsed = parseHocuspocusAuthToken(JSON.stringify({ tabSessionId: 's-1' }));
     expect(parsed).toBeDefined();
-    expect(parsed?.clientKind).toBeUndefined();
+    expect(parsed?.clientConnectionType).toBeUndefined();
   });
 });

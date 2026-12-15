@@ -1,4 +1,5 @@
 import CodeBlock from '@tiptap/extension-code-block';
+import { COMMENT_THREAD_MARK_NAME } from './comment-thread-mark.ts';
 
 export const CodeBlockFidelity = CodeBlock.extend({
   priority: 60,
@@ -17,4 +18,8 @@ export const CodeBlockFidelity = CodeBlock.extend({
       sourceIndents: { default: null, rendered: false },
     };
   },
+});
+
+export const DocumentCodeBlockFidelity = CodeBlockFidelity.extend({
+  marks: COMMENT_THREAD_MARK_NAME,
 });

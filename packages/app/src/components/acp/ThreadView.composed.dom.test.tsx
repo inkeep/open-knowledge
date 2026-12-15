@@ -3,7 +3,8 @@ import type {
   ThreadEvent,
   ThreadInfo,
   ThreadServerFrame,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -15,8 +16,9 @@ import { MockComposerMentionInput } from './composer-mention-input.test-helper';
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ systemProvider: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null }),
 }));
-vi.doMock('@/lib/use-workspace', () => ({ useWorkspace: () => null }));
+vi.doMock('@/lib/use-brain', () => ({ useBrain: () => null }));
 vi.doMock('@/editor/ComposerMentionInput', () => ({
   ComposerMentionInput: MockComposerMentionInput,
 }));
@@ -24,7 +26,16 @@ vi.doMock('@/editor/ComposerMentionInput', () => ({
 const { ThreadView } = await import('./ThreadView');
 const { getAgentThreadClient } = await import('@/lib/acp/thread-client');
 
-const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: TooltipProvider });
+const render = (ui: Parameters<typeof rtlRender>[0]) => {
+  const queryClient = new QueryClient();
+  return rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </QueryClientProvider>
+    ),
+  });
+};
 
 const CODEX = fixture.agents.codexRegistry;
 const SOCKET_URL = 'ws://localhost:5173/collab/thread';
@@ -206,7 +217,7 @@ describe('composed Pi bridge status and consent', () => {
       const cards = screen.getAllByTestId('agent-thread-pi-bridge');
       expect(cards).toHaveLength(1);
       expect(cards[0].textContent).toContain(
-        'Open Knowledge tools are unavailable because the project folder is missing, inaccessible, or has changed. Check its location and permissions, then retry.',
+        'OpenKnowledge tools are unavailable because the brain folder is missing, inaccessible, or has changed. Check its location and permissions, then retry.',
       );
       expect(cards[0].textContent).toContain(detail);
       expect(cards[0].textContent).not.toContain('something is already at');

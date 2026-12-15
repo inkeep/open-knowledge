@@ -1,12 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ServerRuntimeConfig } from '@inkeep/open-knowledge-core';
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
   __resetWarnedForwardedHeaderRefusalForTests,
-  buildIngressPolicy,
   warnForwardedHeaderRefusalOnce,
 } from '../ingress-policy.ts';
 import type { PinoLogger } from '../logger.ts';
+import { makeCaptureRes, makeSyntheticReq, parseProblem } from '../synthetic-http.test-helper.ts';
 import { admitRequestSurface } from './http-app.ts';
 
 beforeEach(() => {
@@ -52,100 +51,33 @@ function fakeRes(): { res: ServerResponse; status: () => number | undefined } {
   return { res, status: () => status };
 }
 
-const consentPolicy = buildIngressPolicy({
-  serverRuntime: {
-    port: undefined,
-    bind: ['127.0.0.1', '100.64.0.7'],
-    externalUrl: 'http://laptop.tail:55222',
-    allowExternal: true,
-    openBrowser: false,
-    idleShutdown: 'off',
-    loopbackOnly: false,
-  } satisfies ServerRuntimeConfig,
-});
-
-describe('admitRequestSurface under allowExternal consent', () => {
-  test('admits loopback, the bind literal, and the declared externalUrl host', () => {
-    for (const host of ['localhost:5173', '100.64.0.7:55222', 'laptop.tail:55222']) {
-      const { res, status } = fakeRes();
-      expect(admitRequestSurface(req(host), res, consentPolicy, 'mcp-mount')).toBe(true);
-      expect(status()).toBeUndefined();
-    }
-  });
-
-  test('refuses a foreign Host (rebinding shape) with a 403', () => {
-    const { res, status } = fakeRes();
-    expect(admitRequestSurface(req('evil.example'), res, consentPolicy, 'mcp-mount')).toBe(false);
-    expect(status()).toBe(403);
-  });
-
-  test('Gate 1: refuses forwarding headers the policy does not tolerate, before Gate 2 (403)', () => {
+describe('admitRequestSurface', () => {
+  test('Gate 1: refuses forwarding headers (403)', () => {
     const { res, status } = fakeRes();
     expect(
       admitRequestSurface(
         req('localhost', '127.0.0.1', { 'x-forwarded-for': '203.0.113.7' }),
         res,
-        buildIngressPolicy({}),
         'mcp-mount',
       ),
     ).toBe(false);
     expect(status()).toBe(403);
   });
 
-  test('Gate 1: a consented policy with a externalUrl tolerates forwarding headers', () => {
+  test('does NOT Host-gate the surface here: peer and Host are checked downstream', () => {
     const { res, status } = fakeRes();
-    expect(
-      admitRequestSurface(
-        req('laptop.tail:55222', '100.64.0.7', { 'x-forwarded-for': '203.0.113.7' }),
-        res,
-        consentPolicy,
-        'mcp-mount',
-      ),
-    ).toBe(true);
+    expect(admitRequestSurface(req('evil.example'), res, 'mcp-mount')).toBe(true);
     expect(status()).toBeUndefined();
-  });
-
-  test('a pure-local policy (no exposure) does NOT Host-gate the surface here', () => {
-    const local = buildIngressPolicy({});
-    const { res, status } = fakeRes();
-    expect(admitRequestSurface(req('evil.example'), res, local, 'mcp-mount')).toBe(true);
-    expect(status()).toBeUndefined();
-  });
-
-  test('a Host refusal does not emit the forwarded-header diagnostic', () => {
-    const { log, warns } = capturingLog();
-    const { res } = fakeRes();
-    expect(admitRequestSurface(req('evil.example'), res, consentPolicy, 'mcp-mount', log)).toBe(
-      false,
-    );
-    expect(warns).toEqual([]);
-  });
-
-  test('a tolerated forwarded request emits no diagnostic', () => {
-    const { log, warns } = capturingLog();
-    const { res } = fakeRes();
-    expect(
-      admitRequestSurface(
-        req('laptop.tail:55222', '100.64.0.7', { 'x-forwarded-for': '203.0.113.7' }),
-        res,
-        consentPolicy,
-        'mcp-mount',
-        log,
-      ),
-    ).toBe(true);
-    expect(warns).toEqual([]);
   });
 
   test('the latch is shared across callers — a WS-site warn suppresses the HTTP-site one', () => {
     const { log, warns } = capturingLog();
-    const local = buildIngressPolicy({});
     warnForwardedHeaderRefusalOnce(log, 'ws-upgrade');
     expect(warns.length).toBe(1);
     expect(
       admitRequestSurface(
         req('localhost', '127.0.0.1', { 'x-forwarded-for': '203.0.113.7' }),
         fakeRes().res,
-        local,
         'mcp-mount',
         log,
       ),
@@ -153,17 +85,70 @@ describe('admitRequestSurface under allowExternal consent', () => {
     expect(warns.length).toBe(1);
   });
 
-  test('the first forwarded-header refusal warns ONCE with the two-knob remedy; repeats stay quiet', () => {
+  test('the first forwarded-header refusal warns ONCE; repeats stay quiet', () => {
     const { log, warns } = capturingLog();
-    const local = buildIngressPolicy({});
     const forwarded = () => req('localhost', '127.0.0.1', { 'x-forwarded-for': '203.0.113.7' });
-    expect(admitRequestSurface(forwarded(), fakeRes().res, local, 'mcp-mount', log)).toBe(false);
+    expect(admitRequestSurface(forwarded(), fakeRes().res, 'mcp-mount', log)).toBe(false);
     expect(warns.length).toBe(1);
-    expect(warns[0]).toContain('server.externalUrl');
-    expect(warns[0]).toContain('server.allowExternal');
-    expect(warns[0]).toContain('.ok/local/config.yml');
+    expect(warns[0]).toContain('forwarding header');
     expect(warns[0]).toContain('ok.api.error.count');
-    expect(admitRequestSurface(forwarded(), fakeRes().res, local, 'mcp-mount', log)).toBe(false);
+    expect(admitRequestSurface(forwarded(), fakeRes().res, 'mcp-mount', log)).toBe(false);
     expect(warns.length).toBe(1);
+  });
+});
+
+describe('admitRequestSurface refusals by surface', () => {
+  const refusals = [
+    {
+      label: 'a forwarded request',
+      host: 'localhost',
+      headers: { 'x-forwarded-for': '203.0.113.7' },
+      message: expect.stringMatching(/^Proxied request refused: /),
+      detail: undefined,
+    },
+  ];
+
+  function refuse(url: string, refusal: (typeof refusals)[number]) {
+    const request = makeSyntheticReq({ url, host: refusal.host });
+    Object.assign(request.headers, refusal.headers);
+    const { res, captured } = makeCaptureRes();
+    const admitted = admitRequestSurface(request, res, 'native-api-surface');
+    return { admitted, captured };
+  }
+
+  test.each(refusals)('$label on /v1 answers the public envelope', (refusal) => {
+    const { admitted, captured } = refuse('/v1/brains/local/search', refusal);
+    expect(admitted).toBe(false);
+    expect({
+      status: captured.status,
+      contentType: captured.headers['content-type'],
+      cacheControl: captured.headers['cache-control'],
+      requestId: captured.headers['x-request-id'],
+      body: JSON.parse(captured.body),
+    }).toEqual({
+      status: 403,
+      contentType: 'application/json',
+      cacheControl: 'no-store',
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      body: {
+        defined: true,
+        code: 'HOST_NOT_ALLOWED',
+        message: refusal.message,
+      },
+    });
+    expect(captured.body).not.toContain('evil.example');
+    expect(captured.body).not.toContain('203.0.113.7');
+  });
+
+  test.each(refusals)('$label on /api keeps problem details', (refusal) => {
+    const { admitted, captured } = refuse('/api/skills', refusal);
+    expect(admitted).toBe(false);
+    expect(captured.status).toBe(403);
+    expect(captured.headers['content-type']).toBe('application/problem+json');
+    expect(parseProblem(captured.body)).toMatchObject({
+      type: 'urn:openknowledge:error:host-not-allowed',
+      status: 403,
+    });
+    expect(parseProblem(captured.body).detail).toBe(refusal.detail);
   });
 });

@@ -1,28 +1,31 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import {
   hasUninstallFeedbackContent,
   isUninstallFeedbackReason,
+  OPENKNOWLEDGE_DIR,
   postUninstallFeedback,
   UNINSTALL_FEEDBACK_EMAIL_MAX_LEN,
   UNINSTALL_FEEDBACK_NOTE_MAX_LEN,
   type UninstallFeedbackAnswers,
   type UninstallFeedbackResult,
   type UninstallFeedbackSubmission,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { brainDirOfLockDir } from '@inkeep/openknowledge-server';
 
 const APP_BUNDLE_FROM_EXEC_RE = /^(.*\.app)\/Contents\/MacOS\/[^/]+$/;
 const SUPPORTED_APP_BUNDLE_NAME = 'OpenKnowledge.app';
 
-export interface DesktopUninstallProjectCandidate {
+export interface DesktopUninstallBrainCandidate {
   path: string;
   open: boolean;
   recent: boolean;
   running: boolean;
 }
 
-export interface CollectDesktopUninstallProjectCandidatesInput {
+export interface CollectDesktopUninstallBrainCandidatesInput {
   recentProjects: ReadonlyArray<{ path: string }>;
   openProjectPaths: readonly string[];
   lockDirs: readonly string[];
@@ -74,21 +77,17 @@ export function isSupportedApplicationsBundle(
   bundlePath: string,
   home: string = homedir(),
 ): boolean {
-  const app = resolve(bundlePath);
+  const app = posix.resolve(bundlePath);
   return (
-    app === join('/Applications', SUPPORTED_APP_BUNDLE_NAME) ||
-    app === join(resolve(home), 'Applications', SUPPORTED_APP_BUNDLE_NAME)
+    app === posix.join('/Applications', SUPPORTED_APP_BUNDLE_NAME) ||
+    app === posix.join(posix.resolve(home), 'Applications', SUPPORTED_APP_BUNDLE_NAME)
   );
 }
 
-function projectRootFromLockDir(lockDir: string): string {
-  return resolve(lockDir, '..', '..');
-}
-
 function addCandidate(
-  candidates: Map<string, DesktopUninstallProjectCandidate>,
+  candidates: Map<string, DesktopUninstallBrainCandidate>,
   path: string,
-  flags: Partial<Pick<DesktopUninstallProjectCandidate, 'open' | 'recent' | 'running'>>,
+  flags: Partial<Pick<DesktopUninstallBrainCandidate, 'open' | 'recent' | 'running'>>,
 ): void {
   const resolved = resolve(path);
   const existing = candidates.get(resolved);
@@ -104,25 +103,27 @@ function addCandidate(
   });
 }
 
-export function collectDesktopUninstallProjectCandidates(
-  input: CollectDesktopUninstallProjectCandidatesInput,
-): DesktopUninstallProjectCandidate[] {
+export function collectDesktopUninstallBrainCandidates(
+  input: CollectDesktopUninstallBrainCandidatesInput,
+): DesktopUninstallBrainCandidate[] {
   const exists = input.exists ?? existsSync;
-  const candidates = new Map<string, DesktopUninstallProjectCandidate>();
+  const candidates = new Map<string, DesktopUninstallBrainCandidate>();
 
   for (const path of input.openProjectPaths) addCandidate(candidates, path, { open: true });
   for (const row of input.recentProjects) addCandidate(candidates, row.path, { recent: true });
   for (const lockDir of input.lockDirs) {
-    addCandidate(candidates, projectRootFromLockDir(lockDir), { running: true });
+    addCandidate(candidates, brainDirOfLockDir(lockDir), { running: true });
   }
 
-  return [...candidates.values()].filter((candidate) => exists(join(candidate.path, '.ok')));
+  return [...candidates.values()].filter((candidate) =>
+    exists(join(brainStateRoot(candidate.path), OPENKNOWLEDGE_DIR)),
+  );
 }
 
-export function selectDesktopUninstallProjectsByIndex(
-  candidates: readonly DesktopUninstallProjectCandidate[],
+export function selectDesktopUninstallBrainsByIndex(
+  candidates: readonly DesktopUninstallBrainCandidate[],
   rawIndexes: unknown,
-): DesktopUninstallProjectCandidate[] {
+): DesktopUninstallBrainCandidate[] {
   const indexes = Array.isArray(rawIndexes) ? rawIndexes : [];
   const selected = new Set<number>();
   for (const value of indexes) {
@@ -152,10 +153,10 @@ export function normalizeDesktopUninstallFeedbackAnswers(raw: unknown): Uninstal
 }
 
 export interface DesktopUninstallConfirmStepDeps {
-  candidates: readonly DesktopUninstallProjectCandidate[];
-  showProjectPicker: (
-    candidates: readonly DesktopUninstallProjectCandidate[],
-  ) => Promise<DesktopUninstallProjectCandidate[] | null>;
+  candidates: readonly DesktopUninstallBrainCandidate[];
+  showBrainPicker: (
+    candidates: readonly DesktopUninstallBrainCandidate[],
+  ) => Promise<DesktopUninstallBrainCandidate[] | null>;
   showConfirmNotice: () => Promise<boolean>;
 }
 
@@ -166,15 +167,15 @@ export type DesktopUninstallConfirmOutcome =
 export async function confirmDesktopUninstall(
   deps: DesktopUninstallConfirmStepDeps,
 ): Promise<DesktopUninstallConfirmOutcome> {
-  let projectPaths: string[] = [];
+  let brainPaths: string[] = [];
   if (deps.candidates.length > 0) {
-    const selected = await deps.showProjectPicker(deps.candidates);
+    const selected = await deps.showBrainPicker(deps.candidates);
     if (selected === null) return { proceed: false };
-    projectPaths = selected.map((candidate) => candidate.path);
+    brainPaths = selected.map((candidate) => candidate.path);
   } else if (!(await deps.showConfirmNotice())) {
     return { proceed: false };
   }
-  return { proceed: true, projectPaths };
+  return { proceed: true, projectPaths: brainPaths };
 }
 
 export interface DesktopUninstallFeedbackStepDeps {
@@ -247,7 +248,7 @@ export function desktopUninstallConfirmNotice(): DesktopUninstallNoticeSpec {
   return {
     title: 'Uninstall OpenKnowledge?',
     paragraphs: [
-      'This removes OpenKnowledge’s settings and integrations from your Mac, but keeps your markdown content and authored skills.',
+      'This removes OpenKnowledge’s settings and integrations from your Mac, but keeps your markdown content, SQLite brains and authored skills.',
       'OpenKnowledge will quit before cleanup starts. A dialog will show the result and help you remove the app itself.',
     ],
     confirmLabel: 'Uninstall OpenKnowledge',
@@ -283,23 +284,23 @@ export function shellQuote(value: string): string {
 }
 
 export function buildDesktopUninstallCleanupScript(input: DesktopUninstallCleanupInput): string {
-  const projectArgs = input.projectPaths.map(shellQuote).join(' ');
-  const projectBlock =
+  const brainArgs = input.projectPaths.map(shellQuote).join(' ');
+  const brainBlock =
     input.projectPaths.length === 0
-      ? 'echo "No project deinit paths selected."\nDEINIT_EXIT=0'
+      ? 'echo "No brain deinit paths selected."\nDEINIT_EXIT=0'
       : `DEINIT_EXIT=0
-set -- ${projectArgs}
+set -- ${brainArgs}
 for project in "$@"; do
-  if [ -d "$project/.ok" ]; then
-    echo "Deinitializing project: $project"
+  if [ -d "$project/${OPENKNOWLEDGE_DIR}" ]; then
+    echo "Deinitializing brain: $project"
     "$OK_CLI" deinit --yes "$project"
     code=$?
     if [ "$code" -ne 0 ]; then
-      echo "Project deinit failed ($code): $project"
+      echo "Brain deinit failed ($code): $project"
       DEINIT_EXIT=1
     fi
   else
-    echo "Skipping project without .ok: $project"
+    echo "Skipping brain without ${OPENKNOWLEDGE_DIR}: $project"
   fi
 done`;
 
@@ -319,7 +320,7 @@ EXIT_CODE=0
   GLOBAL_EXIT=0
   DEINIT_EXIT=0
   if [ -x "$OK_CLI" ]; then
-${projectBlock
+${brainBlock
   .split('\n')
   .map((line) => `    ${line}`)
   .join('\n')}
@@ -331,7 +332,7 @@ ${projectBlock
         echo "Global uninstall failed with exit code $GLOBAL_EXIT."
       fi
     else
-      echo "Global settings retained because project cleanup was incomplete."
+      echo "Global settings retained because brain cleanup was incomplete."
     fi
   else
     echo "Bundled CLI missing or not executable: $OK_CLI"

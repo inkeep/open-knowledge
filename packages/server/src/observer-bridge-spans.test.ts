@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { composeAndWriteRawBody } from './bridge-intake';
+import { plainTextsContaining, xmlTextContaining } from './fragment-text.test-helper';
 import { mdManager, schema } from './md-manager';
 import { setupServerObservers } from './server-observers';
 
@@ -42,7 +43,20 @@ const ALLOWED_BRIDGE_ATTRIBUTE_KEYS = new Set([
   'observer.a.path',
   'observer.dispatch',
   'merge.bytes_changed',
+  'derive.whitespace.carried',
+  'derive.whitespace.drop_reason',
 ]);
+
+function numberedLines(from: number, mark: string): string {
+  return Array.from({ length: 40 }, (_, i) => `Line ${from + i}${mark}`).join('\n\n');
+}
+
+function composeThenTypeAfterBob(doc: Y.Doc, seed: string): void {
+  composeAndWriteRawBody(doc, seed, 'agent');
+  const typist = xmlTextContaining(doc.getXmlFragment('default'), 'Bob:');
+  doc.transact(() => typist.insert(typist.length, ' '));
+  exporter.reset();
+}
 
 beforeEach(() => {
   setupExporter();
@@ -108,6 +122,74 @@ describe('FR6 / AC10 — server bridge spans', () => {
     } finally {
       cleanup();
     }
+  });
+
+  it('marks bridge.composeAndWriteRawBody when its derive carries a typist trailing space', () => {
+    const doc = new Y.Doc();
+    doc.gc = false;
+    composeThenTypeAfterBob(doc, 'Bob: started\n\nCarol: started\n');
+    composeAndWriteRawBody(doc, 'Bob: started\n\nCarol: done\n', 'agent');
+    const compose = spansByName('bridge.composeAndWriteRawBody')[0];
+    expect(compose?.attributes['derive.whitespace.carried']).toBe(true);
+    expect(compose?.attributes['derive.whitespace.drop_reason']).toBeUndefined();
+  });
+
+  it.each([
+    { change: 'rewrites', body: 'Bob: finished\n\nCarol: started\n', bob: ['Bob: finished'] },
+    { change: 'removes', body: 'Carol: started\n', bob: [] },
+  ])(
+    'leaves the carried mark off when the write $change the typist line beside an untouched sibling',
+    ({ body, bob }) => {
+      const doc = new Y.Doc();
+      doc.gc = false;
+      composeThenTypeAfterBob(doc, 'Bob: started\n\nCarol: started\n');
+      composeAndWriteRawBody(doc, body, 'agent');
+      const fragment = doc.getXmlFragment('default');
+      expect(plainTextsContaining(fragment, 'Bob:')).toEqual(bob);
+      expect(plainTextsContaining(fragment, 'Carol:')).toEqual(['Carol: started']);
+      const compose = spansByName('bridge.composeAndWriteRawBody')[0];
+      expect(compose).toBeDefined();
+      expect(compose?.attributes['derive.whitespace.carried']).toBeUndefined();
+    },
+  );
+
+  it('marks bridge.composeAndWriteRawBody when a typist space sits in a run past the edit budget', () => {
+    const doc = new Y.Doc();
+    doc.gc = false;
+    composeThenTypeAfterBob(
+      doc,
+      `${numberedLines(0, '.')}\n\nBob: started\n\n${numberedLines(40, '.')}\n`,
+    );
+    composeAndWriteRawBody(
+      doc,
+      `${numberedLines(0, '!')}\n\nBob: started\n\n${numberedLines(40, '!')}\n`,
+      'agent',
+    );
+    const compose = spansByName('bridge.composeAndWriteRawBody')[0];
+    expect(compose?.attributes['derive.whitespace.drop_reason']).toBe('budget-exceeded');
+    expect(compose?.attributes['derive.whitespace.carried']).toBeUndefined();
+  });
+
+  it('leaves the drop_reason mark off when the run past the edit budget holds no typist space', () => {
+    const doc = new Y.Doc();
+    doc.gc = false;
+    composeThenTypeAfterBob(doc, `Bob: started\n\n${numberedLines(0, '.')}\n`);
+    composeAndWriteRawBody(doc, `Bob: started\n\n${numberedLines(0, '!')}\n`, 'agent');
+    const compose = spansByName('bridge.composeAndWriteRawBody')[0];
+    expect(compose?.attributes['derive.whitespace.drop_reason']).toBeUndefined();
+    expect(compose?.attributes['derive.whitespace.carried']).toBe(true);
+  });
+
+  it('marks bridge.composeAndWriteRawBody when a raw-preserving Callout would change its bytes', () => {
+    const doc = new Y.Doc();
+    doc.gc = false;
+    const authored =
+      '<Callout type="info">\n\nBob: started\n\nOther line.\n\n</Callout>\n\nAfter.\n';
+    composeThenTypeAfterBob(doc, authored);
+    composeAndWriteRawBody(doc, authored.replace('After.', 'After!'), 'agent');
+    const compose = spansByName('bridge.composeAndWriteRawBody')[0];
+    expect(compose?.attributes['derive.whitespace.drop_reason']).toBe('raw-rejected');
+    expect(compose?.attributes['derive.whitespace.carried']).toBeUndefined();
   });
 
   it('no unbounded-cardinality attribute names appear on bridge spans', () => {

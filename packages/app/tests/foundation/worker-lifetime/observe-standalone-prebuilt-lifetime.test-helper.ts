@@ -6,7 +6,10 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { WORKER_SERVER_BUDGET_TOTAL_MS } from '../../stress/_helpers/fixtures.ts';
-import { BUILD_STEP_SILENCE_MS } from '../../stress/_helpers/prebuilt/prebuilt-dev-build.ts';
+import {
+  BUILD_STEP_SILENCE_MS,
+  OK_ROOT,
+} from '../../stress/_helpers/prebuilt/prebuilt-dev-build.ts';
 import {
   APP_DIR,
   type CleanupReceipt,
@@ -133,8 +136,11 @@ export type LifetimeObservation = {
 
 export async function observeStandalonePrebuiltWorkerLifetime(): Promise<LifetimeObservation> {
   const mode = 'prebuilt';
-  if (process.version !== 'v24.22.3')
-    throw new Error(`worker lifetime substrate requires Node24.22.3, got ${process.version}`);
+  const expectedNode = `v${readFileSync(join(OK_ROOT, '.node-version'), 'utf8').trim()}`;
+  if (process.version !== expectedNode)
+    throw new Error(
+      `worker lifetime substrate requires Node ${expectedNode}, got ${process.version}`,
+    );
   const require = createRequire(import.meta.url);
   const browser: { chromium: { executablePath(): string } } = require('@playwright/test');
   if (!existsSync(browser.chromium.executablePath()))

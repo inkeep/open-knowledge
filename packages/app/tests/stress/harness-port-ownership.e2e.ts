@@ -5,6 +5,11 @@ import {
   expectOwnedServerRun,
   expectScratchReleased,
 } from './_helpers/port-ownership/expect-owned-server-run.test-helper.ts';
+import {
+  OWNED_WORKER_CASE_CALLER,
+  OWNED_WORKER_NESTED_RUN_DEADLINE_MS,
+  OWNED_WORKER_OUTER_DEADLINE_MS,
+} from './_helpers/port-ownership/owned-worker-deadlines.test-helper.ts';
 import { runOwnerLossControl } from './_helpers/port-ownership/owner-loss.test-helper.ts';
 import {
   type LeaseRoute,
@@ -153,12 +158,16 @@ test('nested runner releases owned setup resources when its owner exits', async 
   }
 });
 
-test('automatically selected worker server owns its endpoint', async () => {
-  await expectOwnedServerRun({
-    file: 'tests/stress/_helpers/port-ownership/worker.ownership-case.ts',
-    name: 'worker server owns its advertised endpoint',
-    caller: 'fixtures.ts',
-  });
+test('automatically selected owned worker server owns its endpoint', async () => {
+  test.setTimeout(OWNED_WORKER_OUTER_DEADLINE_MS);
+  await expectOwnedServerRun(
+    {
+      file: 'tests/stress/_helpers/port-ownership/worker.ownership-case.ts',
+      name: 'owned worker server owns its advertised endpoint',
+      caller: OWNED_WORKER_CASE_CALLER,
+    },
+    OWNED_WORKER_NESTED_RUN_DEADLINE_MS,
+  );
 });
 
 test('automatically selected warm-cache server publishes a seed', async () => {

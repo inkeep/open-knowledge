@@ -114,16 +114,16 @@ describe('RecentlyRemovedDocs — LRU promotion', () => {
 });
 
 describe('RecentlyRemovedDocs — eviction telemetry', () => {
-  test('eviction at cap fires onEviction once per evicted entry', () => {
-    let evictions = 0;
-    const cache = new RecentlyRemovedDocs(2, { onEviction: () => evictions++ });
+  test('eviction at cap fires onEviction once per evicted entry, naming the oldest', () => {
+    const evicted: string[] = [];
+    const cache = new RecentlyRemovedDocs(2, { onEviction: (docName) => evicted.push(docName) });
     cache.setRenamed('a', 'A');
     cache.setRenamed('b', 'B');
-    expect(evictions).toBe(0);
+    expect(evicted).toEqual([]);
     cache.setRenamed('c', 'C');
-    expect(evictions).toBe(1);
+    expect(evicted).toEqual(['a']);
     cache.setRenamed('d', 'D');
-    expect(evictions).toBe(2);
+    expect(evicted).toEqual(['a', 'b']);
   });
 
   test('onSizeChange called after every set / delete with post-mutation size', () => {
@@ -253,5 +253,39 @@ describe('RecentlyRemovedDocs — peek (non-promoting read)', () => {
     expect(cache.peek('absent')).toBeUndefined();
     expect(sizeChanges).toBe(0);
     expect(cache.size).toBe(0);
+  });
+});
+
+describe('RecentlyRemovedDocs — renamedTo', () => {
+  test('follows a rename chain to the name the document has now, without promoting', () => {
+    const cache = new RecentlyRemovedDocs(3);
+    cache.setRenamed('a', 'b');
+    cache.setRenamed('b', 'c');
+    cache.setRenamed('x', 'y');
+    expect(cache.renamedTo('a')).toBe('c');
+    expect(cache.renamedTo('b')).toBe('c');
+    cache.setRenamed('z', 'w');
+    expect(cache.has('a')).toBe(false);
+  });
+
+  test('answers nothing for a name that was never renamed away', () => {
+    const cache = new RecentlyRemovedDocs(10);
+    cache.setDeleted('gone');
+    expect(cache.renamedTo('absent')).toBeUndefined();
+    expect(cache.renamedTo('gone')).toBeUndefined();
+  });
+
+  test('stops at a name deleted after the rename and leaves the caller to check it exists', () => {
+    const cache = new RecentlyRemovedDocs(10);
+    cache.setRenamed('a', 'b');
+    cache.setDeleted('b');
+    expect(cache.renamedTo('a')).toBe('b');
+  });
+
+  test('answers nothing for a rename cycle', () => {
+    const cache = new RecentlyRemovedDocs(10);
+    cache.setRenamed('a', 'b');
+    cache.setRenamed('b', 'a');
+    expect(cache.renamedTo('a')).toBeUndefined();
   });
 });

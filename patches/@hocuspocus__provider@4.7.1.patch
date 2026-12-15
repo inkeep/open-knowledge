@@ -1,0 +1,293 @@
+diff --git a/dist/hocuspocus-provider.cjs b/dist/hocuspocus-provider.cjs
+index eb1c6a721ad264627bc259fbeddfd6e13b5ba1e4..559a0924a0716a5e0c60fc0a24496d7341dfae22 100644
+--- a/dist/hocuspocus-provider.cjs
++++ b/dist/hocuspocus-provider.cjs
+@@ -220,8 +220,8 @@
+ 	}
+ 	async onOpen(event) {
+ 		this.status = WebSocketStatus.Connected;
++		this.receivedOnOpenPayload = event;
+ 		this.emit("status", { status: WebSocketStatus.Connected });
+-		this.receivedOnOpenPayload = event;
+ 	}
+ 	attach(provider) {
+ 		const key = provider.effectiveName;
+@@ -235,8 +235,12 @@ var HocuspocusProviderWebsocket = class HocuspocusProviderWebsocket extends Even
+ 	}
+ 	detach(provider) {
+ 		const key = provider.effectiveName;
+-		if (this.configuration.providerMap.has(key)) {
+-			provider.send(CloseMessage, { documentName: key });
++		if (this.configuration.providerMap.get(key) === provider) {
++			this.messageQueue = this.messageQueue.filter((message) => {
++				const parsed = message instanceof Uint8Array ? this.parseQueuedMessage(message) : null;
++				return parsed?.documentName !== key;
++			});
++			if (this.webSocket?.readyState === _hocuspocus_common.WsReadyStates.Open) provider.send(CloseMessage, { documentName: key });
+ 			this.configuration.providerMap.delete(key);
+ 		}
+ 	}
+@@ -385,7 +389,7 @@ var HocuspocusProviderWebsocket = class HocuspocusProviderWebsocket extends Even
+ 		if (this.configuration.messageReconnectTimeout >= lib0_time.getUnixTime() - this.lastMessageReceived) return;
+ 		this.closeTries += 1;
+ 		if (this.closeTries > 2) {
+-			this.onClose({ event: {
++			this.emit("close", { event: {
+ 				code: 4408,
+ 				reason: "forced"
+ 			} });
+@@ -787,10 +791,15 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		});
+ 	}
+ 	async sendToken() {
++		const address = this.effectiveName;
++		const socket = this.configuration.websocketProvider.webSocket;
++		const current = () => this._isAttached && this.effectiveName === address && this.configuration.websocketProvider.webSocket === socket;
+ 		let token;
+ 		try {
+ 			token = await this.getToken();
++			if (!current()) return;
+ 		} catch (error) {
++			if (!current()) return;
+ 			this.permissionDeniedHandler(`Failed to get token during sendToken(): ${error}`);
+ 			return;
+ 		}
+@@ -892,9 +901,13 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		console.warn("HocuspocusProvider::disconnect() is deprecated and does not do anything. Please connect/disconnect on the websocketProvider, or attach/deattach providers.");
+ 	}
+ 	async onOpen(event) {
++		const address = this.effectiveName;
++		const socket = this.configuration.websocketProvider.webSocket;
++		this.synced = false;
+ 		this.isAuthenticated = false;
+ 		this.emit("open", { event });
+ 		await this.sendToken();
++		if (!this._isAttached || this.effectiveName !== address || this.configuration.websocketProvider.webSocket !== socket) return;
+ 		this.startSync();
+ 	}
+ 	async getToken() {
+@@ -957,6 +970,7 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		window.removeEventListener("pagehide", this.boundPageHide);
+ 	}
+ 	detach() {
++		if (!this._isAttached) return;
+ 		this.configuration.websocketProvider.off("connect", this.configuration.onConnect);
+ 		this.configuration.websocketProvider.off("connect", this.forwardConnect);
+ 		this.configuration.websocketProvider.off("status", this.forwardStatus);
+@@ -971,6 +985,8 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		this.configuration.websocketProvider.off("destroy", this.forwardDestroy);
+ 		this.configuration.websocketProvider.detach(this);
+ 		this._isAttached = false;
++		this.isAuthenticated = false;
++		this.synced = false;
+ 	}
+ 	attach() {
+ 		if (this._isAttached) return;
+@@ -986,8 +1002,8 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		this.configuration.websocketProvider.on("disconnect", this.forwardDisconnect);
+ 		this.configuration.websocketProvider.on("destroy", this.configuration.onDestroy);
+ 		this.configuration.websocketProvider.on("destroy", this.forwardDestroy);
+-		this.configuration.websocketProvider.attach(this);
+ 		this._isAttached = true;
++		this.configuration.websocketProvider.attach(this);
+ 	}
+ 	permissionDeniedHandler(reason) {
+ 		this.emit("authenticationFailed", { reason });
+diff --git a/dist/hocuspocus-provider.esm.js b/dist/hocuspocus-provider.esm.js
+index c6d837c35123ae48751feaac2964e9b0ecee0dd6..90cadf48dec438f057100b6ff959a9be2638eecc 100644
+--- a/dist/hocuspocus-provider.esm.js
++++ b/dist/hocuspocus-provider.esm.js
+@@ -190,8 +190,8 @@
+ 	}
+ 	async onOpen(event) {
+ 		this.status = WebSocketStatus.Connected;
++		this.receivedOnOpenPayload = event;
+ 		this.emit("status", { status: WebSocketStatus.Connected });
+-		this.receivedOnOpenPayload = event;
+ 	}
+ 	attach(provider) {
+ 		const key = provider.effectiveName;
+@@ -205,8 +205,12 @@ var HocuspocusProviderWebsocket = class HocuspocusProviderWebsocket extends Even
+ 	}
+ 	detach(provider) {
+ 		const key = provider.effectiveName;
+-		if (this.configuration.providerMap.has(key)) {
+-			provider.send(CloseMessage, { documentName: key });
++		if (this.configuration.providerMap.get(key) === provider) {
++			this.messageQueue = this.messageQueue.filter((message) => {
++				const parsed = message instanceof Uint8Array ? this.parseQueuedMessage(message) : null;
++				return parsed?.documentName !== key;
++			});
++			if (this.webSocket?.readyState === WsReadyStates.Open) provider.send(CloseMessage, { documentName: key });
+ 			this.configuration.providerMap.delete(key);
+ 		}
+ 	}
+@@ -355,7 +359,7 @@ var HocuspocusProviderWebsocket = class HocuspocusProviderWebsocket extends Even
+ 		if (this.configuration.messageReconnectTimeout >= time.getUnixTime() - this.lastMessageReceived) return;
+ 		this.closeTries += 1;
+ 		if (this.closeTries > 2) {
+-			this.onClose({ event: {
++			this.emit("close", { event: {
+ 				code: 4408,
+ 				reason: "forced"
+ 			} });
+@@ -757,10 +761,15 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		});
+ 	}
+ 	async sendToken() {
++		const address = this.effectiveName;
++		const socket = this.configuration.websocketProvider.webSocket;
++		const current = () => this._isAttached && this.effectiveName === address && this.configuration.websocketProvider.webSocket === socket;
+ 		let token;
+ 		try {
+ 			token = await this.getToken();
++			if (!current()) return;
+ 		} catch (error) {
++			if (!current()) return;
+ 			this.permissionDeniedHandler(`Failed to get token during sendToken(): ${error}`);
+ 			return;
+ 		}
+@@ -862,9 +871,13 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		console.warn("HocuspocusProvider::disconnect() is deprecated and does not do anything. Please connect/disconnect on the websocketProvider, or attach/deattach providers.");
+ 	}
+ 	async onOpen(event) {
++		const address = this.effectiveName;
++		const socket = this.configuration.websocketProvider.webSocket;
++		this.synced = false;
+ 		this.isAuthenticated = false;
+ 		this.emit("open", { event });
+ 		await this.sendToken();
++		if (!this._isAttached || this.effectiveName !== address || this.configuration.websocketProvider.webSocket !== socket) return;
+ 		this.startSync();
+ 	}
+ 	async getToken() {
+@@ -927,6 +940,7 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		window.removeEventListener("pagehide", this.boundPageHide);
+ 	}
+ 	detach() {
++		if (!this._isAttached) return;
+ 		this.configuration.websocketProvider.off("connect", this.configuration.onConnect);
+ 		this.configuration.websocketProvider.off("connect", this.forwardConnect);
+ 		this.configuration.websocketProvider.off("status", this.forwardStatus);
+@@ -941,6 +955,8 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		this.configuration.websocketProvider.off("destroy", this.forwardDestroy);
+ 		this.configuration.websocketProvider.detach(this);
+ 		this._isAttached = false;
++		this.isAuthenticated = false;
++		this.synced = false;
+ 	}
+ 	attach() {
+ 		if (this._isAttached) return;
+@@ -956,8 +972,8 @@ var HocuspocusProvider = class extends EventEmitter {
+ 		this.configuration.websocketProvider.on("disconnect", this.forwardDisconnect);
+ 		this.configuration.websocketProvider.on("destroy", this.configuration.onDestroy);
+ 		this.configuration.websocketProvider.on("destroy", this.forwardDestroy);
+-		this.configuration.websocketProvider.attach(this);
+ 		this._isAttached = true;
++		this.configuration.websocketProvider.attach(this);
+ 	}
+ 	permissionDeniedHandler(reason) {
+ 		this.emit("authenticationFailed", { reason });
+diff --git a/src/HocuspocusProvider.ts b/src/HocuspocusProvider.ts
+index ac0259a64894ba16a681b2a02a127a64ff666d3d..a74d04593d2648743ec4864181fa48f98b905da6 100644
+--- a/src/HocuspocusProvider.ts
++++ b/src/HocuspocusProvider.ts
+@@ -376,10 +376,15 @@ export class HocuspocusProvider extends EventEmitter {
+ 	}
+ 
+ 	async sendToken() {
++		const address = this.effectiveName;
++		const socket = this.configuration.websocketProvider.webSocket;
++		const current = () => this._isAttached && this.effectiveName === address && this.configuration.websocketProvider.webSocket === socket;
+ 		let token: string | null;
+ 		try {
+ 			token = await this.getToken();
++			if (!current()) return;
+ 		} catch (error) {
++			if (!current()) return;
+ 			this.permissionDeniedHandler(
+ 				`Failed to get token during sendToken(): ${error}`,
+ 			);
+@@ -539,10 +544,14 @@ export class HocuspocusProvider extends EventEmitter {
+ 	}
+ 
+ 	async onOpen(event: Event) {
++		const address = this.effectiveName;
++		const socket = this.configuration.websocketProvider.webSocket;
++		this.synced = false;
+ 		this.isAuthenticated = false;
+ 
+ 		this.emit("open", { event });
+ 		await this.sendToken();
++		if (!this._isAttached || this.effectiveName !== address || this.configuration.websocketProvider.webSocket !== socket) return;
+ 		this.startSync();
+ 	}
+ 
+@@ -659,6 +668,7 @@ export class HocuspocusProvider extends EventEmitter {
+ 	}
+ 
+ 	detach() {
++		if (!this._isAttached) return;
+ 		this.configuration.websocketProvider.off(
+ 			"connect",
+ 			this.configuration.onConnect,
+@@ -695,6 +705,8 @@ export class HocuspocusProvider extends EventEmitter {
+ 		this.configuration.websocketProvider.detach(this);
+ 
+ 		this._isAttached = false;
++		this.isAuthenticated = false;
++		this.synced = false;
+ 	}
+ 
+ 	attach() {
+@@ -736,9 +748,8 @@ export class HocuspocusProvider extends EventEmitter {
+ 		);
+ 		this.configuration.websocketProvider.on("destroy", this.forwardDestroy);
+ 
+-		this.configuration.websocketProvider.attach(this);
+-
+ 		this._isAttached = true;
++		this.configuration.websocketProvider.attach(this);
+ 	}
+ 
+ 	permissionDeniedHandler(reason: string) {
+diff --git a/src/HocuspocusProviderWebsocket.ts b/src/HocuspocusProviderWebsocket.ts
+index 5449817190095591bb49885d4dbf22f86b6e9fdb..3a33269bd0473bc83948a6bc9639c16aecdd06b4 100644
+--- a/src/HocuspocusProviderWebsocket.ts
++++ b/src/HocuspocusProviderWebsocket.ts
+@@ -213,9 +213,9 @@
+ 
+ 	async onOpen(event: Event) {
+ 		this.status = WebSocketStatus.Connected;
++		this.receivedOnOpenPayload = event;
++
+ 		this.emit("status", { status: WebSocketStatus.Connected });
+-
+-		this.receivedOnOpenPayload = event;
+ 	}
+ 
+ 	attach(provider: HocuspocusProvider) {
+@@ -248,8 +248,12 @@ export class HocuspocusProviderWebsocket extends EventEmitter {
+ 
+ 	detach(provider: HocuspocusProvider) {
+ 		const key = provider.effectiveName;
+-		if (this.configuration.providerMap.has(key)) {
+-			provider.send(CloseMessage, {
++		if (this.configuration.providerMap.get(key) === provider) {
++			this.messageQueue = this.messageQueue.filter((message) => {
++				const parsed = message instanceof Uint8Array ? this.parseQueuedMessage(message) : null;
++				return parsed?.documentName !== key;
++			});
++			if (this.webSocket?.readyState === WsReadyStates.Open) provider.send(CloseMessage, {
+ 				documentName: key,
+ 			});
+ 			this.configuration.providerMap.delete(key);
+@@ -486,7 +490,7 @@ export class HocuspocusProviderWebsocket extends EventEmitter {
+ 		this.closeTries += 1;
+ 		// https://bugs.webkit.org/show_bug.cgi?id=247943
+ 		if (this.closeTries > 2) {
+-			this.onClose({
++			this.emit("close", {
+ 				event: {
+ 					code: 4408,
+ 					reason: "forced",

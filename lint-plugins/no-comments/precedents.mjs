@@ -1,14 +1,17 @@
-const SECTION_RE = /^##\s+/;
-const HEADING_CLAIM_RE = /^##\s+.*\(precedents?\s+([^()]*)\)\s*$/;
-const RANGE_RE = /^\s*(\d+)\s*[-–—]\s*(\d+)\s*$/;
-const LEADING_NUMBER_RE = /^\s*(\d+)\b/;
-const LIST_ENTRY_RE = /^(\d+)\.\s+\S/;
-const RETRACTION_RE = /\bRETRACTED\b/;
-const BOLD_LEAD_RE = /\*\*([\s\S]*?)\*\*/;
+import { numberedCitations } from './former-precedent-numbers.mjs';
 
-const PRECEDENT_CITATION_RE = /\bprecedent\s+#(\d+)/gi;
-
-export const PRECEDENT_MANIFEST_VERSION = 1;
+const NAME = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*';
+const SECTION_RE = /^##\s+\S/;
+const LIST_MARKER_RE = /^(?:[-*+]|\d+[.)])\s/;
+const ENTRY_RE = new RegExp(
+  `^- (?:\\[\`(${NAME})\`\\]\\(precedents/(${NAME})\\.md\\)|\`(${NAME})\`): (\\S.*?)` +
+    `(?: Sub-rules: ((?:\`${NAME}\`, )*\`${NAME}\`)\\.)?$`,
+);
+const SUB_RULE_NAME_RE = new RegExp(`\`(${NAME})\``, 'g');
+const NAMED_CITATION_RE = new RegExp(
+  `\\bprecedent\\s+#(${NAME})(?:\\(([^()\\n]*)\\))?([\\w(-][\\w(),-]*)?`,
+  'gi',
+);
 
 export class PrecedentManifestError extends Error {
   constructor(message, { source, key }) {
@@ -33,268 +36,122 @@ export function diagnosePrecedentRegistry(load) {
   }
 }
 
-const ENTRY_FORMS = new Set(['list', 'heading']);
-
-function claimedSlots(spec) {
-  const slots = [];
-  for (const part of spec.split(',')) {
-    const range = RANGE_RE.exec(part);
-    if (range) {
-      for (let n = Number(range[1]); n <= Number(range[2]); n += 1) slots.push(n);
-      continue;
-    }
-    const single = LEADING_NUMBER_RE.exec(part);
-    if (single) slots.push(Number(single[1]));
+function readEntry(line, lineNumber, problems) {
+  const match = ENTRY_RE.exec(line);
+  if (match === null) {
+    problems.push({
+      kind: 'unreadable-entry',
+      line: lineNumber,
+      detail:
+        `line ${lineNumber} is a list item but not a precedent line ` +
+        '("- [`<name>`](precedents/<name>.md): <rule>" here, "- `<name>`: <rule>" in the public copy, ' +
+        'with " Sub-rules: `<name>`, ...." at the end when it has any)',
+    });
+    return null;
   }
-  return slots;
+  const [, linkedName, linkTarget, bareName, title, subRuleList] = match;
+  const name = linkedName ?? bareName;
+  if (linkedName !== undefined && linkTarget !== linkedName) {
+    problems.push({
+      kind: 'link-mismatch',
+      line: lineNumber,
+      detail: `line ${lineNumber} names \`${linkedName}\` but links precedents/${linkTarget}.md`,
+    });
+  }
+  const subRules = subRuleList
+    ? [...subRuleList.matchAll(SUB_RULE_NAME_RE)].map((sub) => sub[1])
+    : [];
+  const repeated = subRules.filter((sub, index) => subRules.indexOf(sub) !== index);
+  if (repeated.length > 0) {
+    problems.push({
+      kind: 'duplicate-sub-rule',
+      line: lineNumber,
+      detail: `line ${lineNumber} lists the sub-rule \`${repeated[0]}\` of \`${name}\` twice`,
+    });
+  }
+  return { name, title, subRules, line: lineNumber };
 }
 
-function readSections(markdown) {
+export function parsePrecedentList(markdown) {
   const sections = [];
+  const problems = [];
+  const seen = new Map();
   let section = null;
-  markdown.split('\n').forEach((line, index) => {
+  markdown.split(/\r?\n/).forEach((line, index) => {
+    const lineNumber = index + 1;
     if (SECTION_RE.test(line)) {
-      const claim = HEADING_CLAIM_RE.exec(line);
-      section = {
-        line: index + 1,
-        heading: line,
-        claims: claim ? claimedSlots(claim[1]) : [],
-        items: [],
-        body: [],
-      };
+      section = { heading: line, entries: [] };
       sections.push(section);
       return;
     }
-    if (section === null) return;
-    section.body.push(line);
-    const item = LIST_ENTRY_RE.exec(line);
-    if (item) section.items.push({ number: Number(item[1]), line: index + 1, text: line });
-  });
-  return sections;
-}
-
-export function readsAsRetracted(text) {
-  return RETRACTION_RE.test(text);
-}
-
-function titleOf(text) {
-  const bold = BOLD_LEAD_RE.exec(text);
-  if (bold === null) return null;
-  const title = bold[1].replace(/~~/g, '').replace(/\s+/g, ' ').trim();
-  return title === '' ? null : title;
-}
-
-function readRegistry(markdown) {
-  const sections = readSections(markdown);
-  const claimed = new Set(sections.flatMap((section) => section.claims));
-  const written = new Map();
-  const problems = [];
-  const outline = [];
-
-  for (const section of sections) {
-    const placed = [];
-    const write = (number, definition) => {
-      const already = written.get(number);
-      if (already) {
-        problems.push({
-          kind: 'duplicate',
-          number,
-          detail: `precedent #${number} is written twice, at line ${already.line} and line ${definition.line}`,
-        });
-        return;
-      }
-      written.set(number, definition);
-      placed.push({ number, ...definition });
-    };
-
-    for (const item of section.items) {
-      write(item.number, { line: item.line, form: 'list', text: item.text });
-    }
-    const headingIsTheEntry =
-      section.claims.length === 1 && section.items.length === 0 && section.body.join('').trim() !== '';
-    if (headingIsTheEntry) {
-      write(section.claims[0], {
-        line: section.line,
-        form: 'heading',
-        text: section.body.join('\n'),
+    if (section === null || !LIST_MARKER_RE.test(line)) return;
+    const entry = readEntry(line, lineNumber, problems);
+    if (entry === null) return;
+    const already = seen.get(entry.name);
+    if (already !== undefined) {
+      problems.push({
+        kind: 'duplicate',
+        line: lineNumber,
+        detail: `\`${entry.name}\` is listed twice, at line ${already} and line ${lineNumber}`,
       });
+      return;
     }
-    outline.push({ heading: section.heading, placed });
-  }
-
-  for (const number of [...claimed].sort((a, b) => a - b)) {
-    if (written.has(number)) continue;
-    problems.push({
-      kind: 'claimed-but-unwritten',
-      number,
-      detail: `a section heading claims precedent #${number}, but no entry writes it`,
-    });
-  }
-  for (const [number, definition] of [...written].sort((a, b) => a[0] - b[0])) {
-    if (claimed.has(number)) continue;
-    problems.push({
-      kind: 'unclaimed',
-      number,
-      detail: `precedent #${number} is written at line ${definition.line}, but no section heading claims it`,
-    });
-  }
-
-  return { outline, written, problems };
+    seen.set(entry.name, lineNumber);
+    section.entries.push(entry);
+  });
+  return { sections, problems };
 }
 
-export function parsePrecedentEntries(markdown) {
-  const { written, problems } = readRegistry(markdown);
-  const entries = [...written]
-    .sort((a, b) => a[0] - b[0])
-    .map(([number, definition]) => ({
-      number,
-      form: definition.form,
-      retracted: readsAsRetracted(definition.text),
-    }));
-
-  return { entries, problems };
-}
-
-export function parsePrecedentOutline(markdown) {
-  const { outline, problems } = readRegistry(markdown);
-  const untitled = [];
-  const sections = outline.map(({ heading, placed }) => ({
-    heading,
-    entries: placed.map((definition) => {
-      const title = titleOf(definition.text);
-      if (title === null) {
-        untitled.push({
-          kind: 'untitled',
-          number: definition.number,
-          detail:
-            `precedent #${definition.number} at line ${definition.line} opens with no bold lead, ` +
-            'so the public titles stub would have no title to show for it',
-        });
-      }
-      return {
-        number: definition.number,
-        form: definition.form,
-        retracted: readsAsRetracted(definition.text),
-        title,
-      };
-    }),
-  }));
-
-  return { sections, problems: [...problems, ...untitled] };
-}
-
-function refuseUnsoundRegistry(problems, source) {
-  if (problems.length === 0) return;
-  throw new PrecedentManifestError(
-    'not a sound precedent registry, so citations cannot be judged against it:\n' +
-      `${problems.map((problem) => `  - ${problem.detail}`).join('\n')}\n` +
-      'Repair the numbering rather than renumbering the entries; numbers are a citation contract.',
-    { source },
-  );
+export function precedentListFrom(markdown, source) {
+  const { sections, problems } = parsePrecedentList(markdown);
+  if (problems.length > 0) {
+    throw new PrecedentManifestError(
+      'is not a precedent list the lint can judge citations against:\n' +
+        `${problems.map((problem) => `  - ${problem.detail}`).join('\n')}`,
+      { source },
+    );
+  }
+  if (sections.every((entries) => entries.entries.length === 0)) {
+    throw new PrecedentManifestError(
+      'lists no precedents. Refusing to judge citations against an empty list, which would ' +
+        'refuse every `precedent #<name>` citation. Check the file for conflict markers or ' +
+        'lines that lost their precedent-line shape ("- [`<name>`](precedents/<name>.md): <rule>" ' +
+        'here, "- `<name>`: <rule>" in the public copy).',
+      { source },
+    );
+  }
+  return sections;
 }
 
 export function precedentEntriesFrom(markdown, source) {
-  const { entries, problems } = parsePrecedentEntries(markdown);
-  refuseUnsoundRegistry(problems, source);
-  if (entries.length === 0) {
-    throw new PrecedentManifestError(
-      'parsed to zero precedent entries. Refusing to validate citations against an empty ' +
-        'registry, which would classify every precedent #N citation as invalid and delete it. ' +
-        'Check the file for conflict markers or reworded section headings.',
-      { source },
-    );
-  }
-  return entries;
-}
-
-export function precedentOutlineFrom(markdown, source) {
-  const { sections, problems } = parsePrecedentOutline(markdown);
-  refuseUnsoundRegistry(problems, source);
-  if (sections.every((section) => section.entries.length === 0)) {
-    throw new PrecedentManifestError(
-      'parsed to zero precedent entries, so a titles index built from it would be empty. ' +
-        'Check the file for conflict markers or reworded section headings.',
-      { source },
-    );
-  }
-  return sections;
-}
-
-export function buildPrecedentManifest(entries) {
-  return { version: PRECEDENT_MANIFEST_VERSION, entries };
-}
-
-export function entriesFromManifest(manifest, source) {
-  if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) {
-    throw new PrecedentManifestError(
-      'not a precedent manifest object. Regenerate it with `pnpm run generate:precedent-numbers`.',
-      { source },
-    );
-  }
-  if (manifest.version !== PRECEDENT_MANIFEST_VERSION) {
-    throw new PrecedentManifestError(
-      `declares precedent manifest version ${JSON.stringify(manifest.version)}, and this ` +
-        `predicate reads version ${PRECEDENT_MANIFEST_VERSION}. Upgrade the predicate rather ` +
-        'than validating citations against a schema it cannot read.',
-      { source, key: 'version' },
-    );
-  }
-  if (!Array.isArray(manifest.entries) || manifest.entries.length === 0) {
-    throw new PrecedentManifestError(
-      'carries no precedent entries. Regenerate it from PRECEDENTS.md.',
-      { source, key: 'entries' },
-    );
-  }
-  return manifest.entries.map((entry, index) => {
-    const key = `entries[${index}]`;
-    if (!Number.isInteger(entry?.number) || entry.number <= 0) {
-      throw new PrecedentManifestError(
-        `carries no positive integer number: ${JSON.stringify(entry)}.`,
-        { source, key },
-      );
-    }
-    if (!ENTRY_FORMS.has(entry.form)) {
-      throw new PrecedentManifestError(
-        `precedent #${entry.number} has form ${JSON.stringify(entry.form)}, which is not one of ` +
-          `${[...ENTRY_FORMS].map((form) => JSON.stringify(form)).join(', ')}.`,
-        { source, key },
-      );
-    }
-    if (typeof entry.retracted !== 'boolean') {
-      throw new PrecedentManifestError(
-        `precedent #${entry.number} has no boolean retracted flag.`,
-        { source, key },
-      );
-    }
-    return { number: entry.number, form: entry.form, retracted: entry.retracted };
-  });
+  return precedentListFrom(markdown, source).flatMap((section) => section.entries);
 }
 
 export class PrecedentRegistry {
-  #numbers;
-  #retracted;
+  #subRules;
 
   constructor(entries = []) {
-    this.#numbers = new Set(entries.map((entry) => entry.number));
-    this.#retracted = new Set(
-      entries.filter((entry) => entry.retracted).map((entry) => entry.number),
-    );
+    this.#subRules = new Map(entries.map((entry) => [entry.name, new Set(entry.subRules)]));
   }
 
-  has(number) {
-    return this.#numbers.has(number);
+  has(name) {
+    return this.#subRules.has(name);
   }
 
-  isRetracted(number) {
-    return this.#retracted.has(number);
+  hasSubRule(name, subRule) {
+    return this.#subRules.get(name)?.has(subRule) ?? false;
+  }
+
+  subRulesOf(name) {
+    return [...(this.#subRules.get(name) ?? [])];
   }
 
   get size() {
-    return this.#numbers.size;
+    return this.#subRules.size;
   }
 
   [Symbol.iterator]() {
-    return this.#numbers[Symbol.iterator]();
+    return this.#subRules.keys();
   }
 }
 
@@ -303,13 +160,28 @@ export class UnvalidatedPrecedentRegistry extends PrecedentRegistry {
     return true;
   }
 
-  isRetracted() {
-    return false;
+  hasSubRule() {
+    return true;
   }
 }
 
-export function citedPrecedentNumbers(commentText) {
-  const cited = [];
-  for (const match of commentText.matchAll(PRECEDENT_CITATION_RE)) cited.push(Number(match[1]));
-  return cited;
+function namedCitations(commentText) {
+  return [...commentText.matchAll(NAMED_CITATION_RE)].map((match) => {
+    const [whole, name, subRuleList, runOn] = match;
+    const malformed = runOn !== undefined;
+    return {
+      index: match.index,
+      cited: whole.slice(whole.indexOf('#') + 1),
+      name: malformed ? null : name,
+      subRules:
+        malformed || subRuleList === undefined ? [] : subRuleList.split(',').map((s) => s.trim()),
+      malformed,
+    };
+  });
+}
+
+export function citedPrecedents(commentText) {
+  return [...namedCitations(commentText), ...numberedCitations(commentText)]
+    .sort((a, b) => a.index - b.index)
+    .map(({ cited, name, subRules, malformed = false }) => ({ cited, name, subRules, malformed }));
 }

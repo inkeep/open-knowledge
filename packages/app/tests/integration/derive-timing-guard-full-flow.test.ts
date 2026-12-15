@@ -1,13 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, getServerState, mdManager, type TestServer } from './test-harness.ts';
+import {
+  agentWriteMdRequest,
+  createTestServer,
+  getServerState,
+  mdManager,
+  type TestServer,
+} from './test-harness.ts';
 
 const schema = getSchema(sharedExtensions);
 const freshMdManager = new MarkdownManager({
@@ -34,38 +37,27 @@ function serializeFragment(fragment: Y.XmlFragment): string {
   return freshMdManager.serialize(yXmlFragmentToProseMirrorRootNode(fragment, schema).toJSON());
 }
 
-function guardDisabledContentDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'ok-defer-guard-off-'));
-  mkdirSync(join(dir, '.ok'), { recursive: true });
-  writeFileSync(join(dir, '.ok', 'config.yml'), 'bridge:\n  deferGuard:\n    enabled: false\n');
-  writeFileSync(join(dir, 'test-doc.md'), '', 'utf-8');
-  return dir;
-}
-
 describe('derive-timing guard — full-flow on a booted server', () => {
   let server: TestServer;
-  let ownedContentDir: string | undefined;
 
   afterEach(async () => {
     vi.useRealTimers();
     await server.cleanup();
-    if (ownedContentDir) rmSync(ownedContentDir, { recursive: true, force: true });
-    ownedContentDir = undefined;
   });
 
   test(
-    'the config-wired guard preserves an un-propagated keystroke on the real server',
+    'the guard preserves an un-propagated keystroke on the real server',
     async () => {
       server = await createTestServer();
       const docName = `defer-full-${crypto.randomUUID().slice(0, 8)}`;
-      const res = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ markdown: GEN1, position: 'replace', docName }),
+      const res = await agentWriteMdRequest(server.port, {
+        markdown: GEN1,
+        position: 'replace',
+        docName,
       });
       expect(res.status).toBe(200);
 
-      const doc = server.instance.hocuspocus.documents.get(docName) as unknown as Y.Doc;
+      const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
       expect(doc).toBeTruthy();
       const state = getServerState(server, docName);
       expect(state?.ytext.toString()).toContain(STALE_LINE);
@@ -100,20 +92,25 @@ describe('derive-timing guard — full-flow on a booted server', () => {
   );
 
   test(
-    'with the guard config-disabled the same staging stomps the keystroke',
+    'with the guard disabled the same staging stomps the keystroke',
     async () => {
-      ownedContentDir = guardDisabledContentDir();
-      server = await createTestServer({ contentDir: ownedContentDir, keepContentDir: true });
-      ownedContentDir = server.contentDir;
+      server = await createTestServer({
+        bridgeGuards: {
+          deferGuardEnabled: false,
+          lossDetectorEnabled: true,
+          fixedPointBackstopEnabled: true,
+          preDrainEnabled: true,
+        },
+      });
       const docName = `defer-off-${crypto.randomUUID().slice(0, 8)}`;
-      const res = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ markdown: GEN1, position: 'replace', docName }),
+      const res = await agentWriteMdRequest(server.port, {
+        markdown: GEN1,
+        position: 'replace',
+        docName,
       });
       expect(res.status).toBe(200);
 
-      const doc = server.instance.hocuspocus.documents.get(docName) as unknown as Y.Doc;
+      const doc = server.hocuspocus.documents.get(docName) as unknown as Y.Doc;
       const state = getServerState(server, docName);
       const ytext = state?.ytext as Y.Text;
       const fragment = state?.fragment as Y.XmlFragment;

@@ -3,20 +3,18 @@ import type {
   FileTreeOptions,
   FileTreeRowDecorationRenderer,
 } from '@pierre/trees';
-import {
-  MARKDOWN_FILE_ICON_PATH_D,
-  MARKDOWN_FILE_ICON_VIEWBOX,
-} from '@/components/file-entry-icon';
+import { MARKDOWN_FILE_ICON_BODY, MARKDOWN_FILE_ICON_VIEWBOX } from '@/components/file-entry-icon';
 import {
   FILE_TREE_DENSITY_OPTIONS,
   FILE_TREE_INDENT_GUIDE_CSS,
   FILE_TREE_STICKY_HEADER_CSS,
 } from '@/components/file-tree-density';
 import { FILE_TREE_EXT_BADGE_CSS } from '@/components/file-tree-extension-badge';
+import { FILE_TREE_TOUCH_CSS, fileTreeRowMenuComposition } from '@/components/file-tree-touch';
 
 export const MARKDOWN_FILE_ICON_ID = 'ok-file-tree-markdown';
 
-export const MARKDOWN_FILE_ICON_SYMBOL = `<symbol id="${MARKDOWN_FILE_ICON_ID}" viewBox="${MARKDOWN_FILE_ICON_VIEWBOX}" fill="currentColor"><path d="${MARKDOWN_FILE_ICON_PATH_D}"/></symbol>`;
+export const MARKDOWN_FILE_ICON_SYMBOL = `<symbol id="${MARKDOWN_FILE_ICON_ID}" viewBox="${MARKDOWN_FILE_ICON_VIEWBOX}" fill="currentColor">${MARKDOWN_FILE_ICON_BODY}</symbol>`;
 
 type IconNode = [string, Record<string, string>][];
 
@@ -57,12 +55,66 @@ export const FILE_TREE_FRACTIONAL_ZOOM_TRUNCATION_GUARD_CSS = `
   }
 `;
 
+export const FILE_TREE_DECORATION_LANE_CSS = `
+  [data-item-section='decoration'] {
+    flex: 1 0 auto;
+  }
+`;
+
+export const FILE_TREE_FOCUS_RING_CSS = `
+  [role='tree']:not(:has([data-file-tree-search-input]:focus:not(:placeholder-shown)))
+    [data-type='item'][data-item-focused='true']:not(:focus-within)::before {
+    outline-color: transparent;
+  }
+`;
+
+export function fileTreeCaretHitAreaCss(selector: string): string {
+  return `
+  ${selector} {
+    align-self: stretch;
+    box-sizing: content-box;
+    padding-inline-start: 8px;
+    margin-inline-start: -8px;
+    padding-inline-end: 2px;
+    margin-inline-end: -2px;
+  }
+  @media (hover: hover) {
+    ${selector}:hover {
+      color: var(--sidebar-foreground);
+    }
+  }
+`;
+}
+
+export function stampRowTitles(
+  shadow: ShadowRoot,
+  toTitle: (treePath: string) => string,
+  toMenuButtonTitle: (treePath: string) => string = toTitle,
+): void {
+  for (const row of shadow.querySelectorAll<HTMLElement>('[data-item-path]')) {
+    const treePath = row.dataset.itemPath;
+    if (!treePath) continue;
+    const title = toTitle(treePath);
+    if (row.title !== title) row.title = title;
+  }
+  const anchor = shadow.querySelector<HTMLElement>('[data-type="context-menu-anchor"]');
+  if (!anchor) return;
+  const hoveredPath = shadow.querySelector<HTMLElement>(
+    '[data-item-context-hover="true"][data-item-path]',
+  )?.dataset.itemPath;
+  const title = hoveredPath ? toMenuButtonTitle(hoveredPath) : '';
+  if (anchor.title !== title) anchor.title = title;
+}
+
 export const OK_FILE_TREE_READONLY_UNSAFE_CSS = [
   FILE_TREE_EXT_BADGE_CSS,
   FILE_TREE_INDENT_GUIDE_CSS,
   FILE_TREE_STICKY_HEADER_CSS,
   FILE_TREE_USER_NAME_DIRECTION_CSS,
   FILE_TREE_FRACTIONAL_ZOOM_TRUNCATION_GUARD_CSS,
+  FILE_TREE_DECORATION_LANE_CSS,
+  FILE_TREE_FOCUS_RING_CSS,
+  FILE_TREE_TOUCH_CSS,
 ].join('\n');
 
 export interface OkFileTreeOptionsInput {
@@ -95,9 +147,7 @@ export function buildOkFileTreeOptions(input: OkFileTreeOptionsInput): FileTreeO
       byFileExtension: { md: markdownIcon, mdx: markdownIcon },
     },
     unsafeCSS: input.unsafeCSS ?? OK_FILE_TREE_READONLY_UNSAFE_CSS,
-    composition: input.enableContextMenu
-      ? { contextMenu: { enabled: true, triggerMode: 'both', buttonVisibility: 'when-needed' } }
-      : undefined,
+    composition: input.enableContextMenu ? fileTreeRowMenuComposition() : undefined,
     onSelectionChange: input.onSelectionChange,
     initialSelectedPaths: input.initialSelectedPaths,
     initialExpandedPaths: input.initialExpandedPaths,

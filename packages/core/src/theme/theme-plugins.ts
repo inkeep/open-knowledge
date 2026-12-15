@@ -1,4 +1,12 @@
 import { type Base16Scheme, base16ToTokens } from './base16.ts';
+import {
+  SAVED_THEME_ID_PATTERN,
+  SAVED_THEME_ID_PREFIX,
+  SAVED_THEME_STEM_MAX_LENGTH,
+  THEME_ID_PATTERN,
+} from './theme-id.ts';
+
+export { SAVED_THEME_ID_PREFIX, THEME_ID_PATTERN };
 
 export interface ThemePlugin<Id extends string = string> {
   id: Id;
@@ -172,7 +180,6 @@ export const THEME_PLUGINS = [
   builtIn('monokai', 'Monokai', MONOKAI),
   builtIn('gruvbox', 'Gruvbox', GRUVBOX),
   builtIn('solarized', 'Solarized', SOLARIZED),
-  systemTheme('custom', 'Custom'),
 ] as const;
 
 export type ThemePluginId = (typeof THEME_PLUGINS)[number]['id'];
@@ -182,10 +189,6 @@ export const THEME_PLUGIN_IDS = THEME_PLUGINS.map((t) => t.id) as [
   ...ThemePluginId[],
 ];
 
-export const THEME_ID_PATTERN = /^[a-z0-9-]{1,32}$/;
-
-export const SAVED_THEME_ID_PREFIX = 'saved-';
-
 export type SavedThemeIdError = 'empty' | 'too-long' | 'invalid-chars';
 
 export type SavedThemeIdResult = { ok: true; id: string } | { ok: false; code: SavedThemeIdError };
@@ -194,7 +197,6 @@ export type SavedThemeNameResult =
   | { ok: true; name: string; stem: string; id: string }
   | { ok: false; code: 'empty' };
 
-const SAVED_THEME_STEM_MAX_LENGTH = 32 - SAVED_THEME_ID_PREFIX.length;
 const COMBINING_MARK_RE = /\p{M}+/gu;
 const APOSTROPHE_RE = /['\u2019\u02bc]+/gu;
 const NON_ASCII_ALPHANUMERIC_RE = /[^a-z0-9]+/g;
@@ -234,16 +236,13 @@ export function deriveSavedThemeName(name: string): SavedThemeNameResult {
 export function deriveSavedThemeId(stem: string): SavedThemeIdResult {
   if (stem.length === 0) return { ok: false, code: 'empty' };
   const id = SAVED_THEME_ID_PREFIX + stem;
-  if (THEME_ID_PATTERN.test(id)) return { ok: true, id };
+  if (SAVED_THEME_ID_PATTERN.test(id)) return { ok: true, id };
   return { ok: false, code: /^[a-z0-9-]+$/.test(id) ? 'too-long' : 'invalid-chars' };
 }
 
 export function parseSavedThemeId(id: string): { ok: true; stem: string } | { ok: false } {
-  if (!THEME_ID_PATTERN.test(id)) return { ok: false };
-  if (!id.startsWith(SAVED_THEME_ID_PREFIX)) return { ok: false };
-  const stem = id.slice(SAVED_THEME_ID_PREFIX.length);
-  if (stem.length === 0) return { ok: false };
-  return { ok: true, stem };
+  if (!SAVED_THEME_ID_PATTERN.test(id)) return { ok: false };
+  return { ok: true, stem: id.slice(SAVED_THEME_ID_PREFIX.length) };
 }
 
 const THEME_PLUGIN_BY_ID = new Map<string, ThemePlugin>(THEME_PLUGINS.map((t) => [t.id, t]));
@@ -267,7 +266,6 @@ export interface ColorThemeSelection {
 }
 
 export interface ColorThemeSelectionInput {
-  colorTheme?: string | undefined;
   colorThemeLight?: string | undefined;
   colorThemeDark?: string | undefined;
 }
@@ -277,12 +275,8 @@ export function resolveColorThemeSelection(
   themes: readonly ThemePlugin[] = THEME_PLUGINS,
 ): ColorThemeSelection {
   const availableIds = new Set(themes.map((theme) => theme.id));
-  const legacy = appearance?.colorTheme;
-  const fallback = legacy && availableIds.has(legacy) ? legacy : THEME_PLUGINS[0].id;
-  const pick = (value: string | undefined): string => {
-    if (value === undefined) return fallback;
-    return availableIds.has(value) ? value : THEME_PLUGINS[0].id;
-  };
+  const pick = (value: string | undefined): string =>
+    value !== undefined && availableIds.has(value) ? value : THEME_PLUGINS[0].id;
   return {
     light: pick(appearance?.colorThemeLight),
     dark: pick(appearance?.colorThemeDark),

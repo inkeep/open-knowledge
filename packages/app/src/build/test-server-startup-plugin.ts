@@ -35,6 +35,7 @@ export function parseTestServerStartupRequest(
   const request = value as Record<string, unknown>;
   if (
     typeof request.nonce !== 'string' ||
+    // oxlint-disable-next-line ok/no-raw-uuid-validator -- the test server startup nonce is a one-shot token, never a resource ID
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(request.nonce)
   ) {
     throw new Error(`${TEST_SERVER_STARTUP_ENV} nonce is not a lowercase UUID`);

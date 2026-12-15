@@ -1,9 +1,5 @@
-import { incrementJsxRenderFailure } from '@inkeep/open-knowledge-core/metrics/parse-health';
-import {
-  COMPONENT_PROPS_BUDGET_ERROR,
-  componentPropsBudgetError,
-  resolveLegacyProps,
-} from '@inkeep/open-knowledge-core/registry';
+import { incrementJsxRenderFailure } from '@inkeep/openknowledge-core/metrics/parse-health';
+import { resolveLegacyProps } from '@inkeep/openknowledge-core/registry';
 import type { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { ErrorInfo } from 'react';
@@ -11,16 +7,17 @@ import type { JsxComponentDescriptor } from '../registry/types.ts';
 import { ALIGNABLE_DESCRIPTOR_NAMES } from '../utils/alignable-descriptors.ts';
 import { sanitizeComponentProps } from '../utils/sanitize-url.ts';
 import { getEditorDocName } from './doc-context.ts';
-import { normalizeDocRelativeMediaRenderProps } from './media-render-props.ts';
+import {
+  normalizeDocRelativeMediaRenderProps,
+  resolveWikiEmbedRenderProps,
+  type WikiEmbedListing,
+} from './media-render-props.ts';
 
 export const JSX_WRAPPER_CLASS = 'jsx-component-wrapper my-2';
 
-type JsxPropsDescriptor = Pick<JsxComponentDescriptor, 'props' | 'reactNodePropNames'>;
-
 export function extractPrimitiveProps(
   attrs: Record<string, unknown>,
-  descriptor: JsxPropsDescriptor,
-  includeTextChildren = false,
+  descriptor: Pick<JsxComponentDescriptor, 'props' | 'reactNodePropNames'>,
 ): Record<string, unknown> {
   const propsObj = resolveLegacyProps(
     descriptor.props,
@@ -28,31 +25,10 @@ export function extractPrimitiveProps(
   );
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(propsObj)) {
-    if (
-      descriptor.reactNodePropNames.has(key) &&
-      !(includeTextChildren && key === 'children' && typeof value === 'string' && value !== '')
-    )
-      continue;
+    if (descriptor.reactNodePropNames.has(key)) continue;
     result[key] = value;
   }
   return sanitizeComponentProps(result);
-}
-
-export function prepareJsxProps(
-  attrs: Record<string, unknown>,
-  descriptor: JsxPropsDescriptor,
-  includeTextChildren = false,
-): { props: Record<string, unknown>; error: string | null } {
-  const error = componentPropsBudgetError(attrs.props);
-  if (error) return { props: {}, error };
-  try {
-    return { props: extractPrimitiveProps(attrs, descriptor, includeTextChildren), error: null };
-  } catch (error) {
-    if (error instanceof RangeError && error.message === COMPONENT_PROPS_BUDGET_ERROR) {
-      return { props: {}, error: error.message };
-    }
-    throw error;
-  }
 }
 
 export function resolveJsxSourceDocName(extensionOptions: unknown, editor: Editor): string | null {
@@ -66,10 +42,17 @@ export function resolveJsxRenderProps(
   descriptor: JsxComponentDescriptor,
   primitiveProps: Record<string, unknown>,
   sourceDocName: string | null,
+  listing: WikiEmbedListing,
 ): Record<string, unknown> {
   const translatedProps =
     descriptor.surface === 'compat' ? descriptor.translateProps(primitiveProps) : primitiveProps;
-  return normalizeDocRelativeMediaRenderProps(descriptor.name, translatedProps, sourceDocName);
+  return resolveWikiEmbedRenderProps(
+    descriptor.name,
+    normalizeDocRelativeMediaRenderProps(descriptor.name, translatedProps, sourceDocName),
+    primitiveProps,
+    sourceDocName,
+    listing,
+  );
 }
 
 function resolveJsxAlign(

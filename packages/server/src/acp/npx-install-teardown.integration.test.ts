@@ -1,13 +1,19 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import type {
+  ThreadEvent,
+  ThreadServerFrame,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { getLogger } from '../logger.ts';
+import { localDocExtensions } from '../local-doc-extensions.ts';
+import { getLogger, type PinoLogger } from '../logger.ts';
 import { waitWithinTestBudget } from '../wait-within-test-budget.test-helper.ts';
 import {
   type HeldInstallRegistry,
   withHeldInstallRegistry,
 } from './held-install-registry.test-helper.ts';
+import { NPM_PACKAGE_INSTALL_CEILING_MS, NPM_PACKAGE_INSTALL_PROGRESS_POLL_MS } from './launch.ts';
 import {
   descendantsOf,
   entryOutcome,
@@ -15,8 +21,12 @@ import {
   npxEntries,
   processEnded,
 } from './npx-cache-entry.test-helper.ts';
-import { npmCli } from './package-acquisition.test-helper.ts';
-import { AcpPermissionStore } from './permissions.ts';
+import {
+  INSTALL_OBSERVED_MESSAGE,
+  INSTALL_STOPPING_MESSAGE,
+  InstallProgressLog,
+  npmCli,
+} from './package-acquisition.test-helper.ts';
 import { AcpRegistry, type RegistryAgent } from './registry.ts';
 import { AcpThreadManager } from './thread-manager.ts';
 
@@ -33,7 +43,7 @@ const sessionManager = {
   closeAllForAgent: async () => {},
 } as unknown as AgentSessionManager;
 
-function heldManager(held: HeldInstallRegistry): AcpThreadManager {
+function heldManager(held: HeldInstallRegistry, managerLog: PinoLogger = log): AcpThreadManager {
   const localDir = mkdtempSync(join(held.home, 'local-'));
   const contentDir = mkdtempSync(join(held.home, 'content-'));
   const agent: RegistryAgent = {
@@ -43,19 +53,20 @@ function heldManager(held: HeldInstallRegistry): AcpThreadManager {
     distribution: { npx: { package: held.npmPackage } },
   };
   return new AcpThreadManager({
+    attachmentSources: 'project',
+    docExtensions: localDocExtensions,
     contentDir,
     localDir,
     globalDir: null,
     registry: new AcpRegistry({
       localDir,
-      log,
+      log: managerLog,
       fetchImpl: (async () => new Response(JSON.stringify({ agents: [agent] }))) as typeof fetch,
     }),
-    permissions: new AcpPermissionStore(localDir, log),
     sessionManager,
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
-    log,
+    log: managerLog,
     resolveLoginShellPath: async () => null,
     projectSkillSourceDir: null,
   });
@@ -220,3 +231,126 @@ describe.skipIf(process.platform === 'win32')(
     );
   },
 );
+
+describe.skipIf(process.platform === 'win32')('an npx install that outlasts its bound', () => {
+  test('fails the launch once the install stops making progress, removes the partial npx cache entry npm created where libnpmexec keys it, and lets the next thread install afresh and start the agent', async () => {
+    expect(
+      () => descendantsOf(process.pid),
+      'this test reads the process table with ps',
+    ).not.toThrow();
+    await withHeldInstallRegistry(async (held) => {
+      const agentName = held.npmPackage.slice(0, held.npmPackage.lastIndexOf('@'));
+      const preexisting = new Set(descendantsOf(process.pid));
+      const startedSinceTest = (): number[] =>
+        descendantsOf(process.pid).filter((pid) => !preexisting.has(pid));
+      const installProcesses = new Set<number>();
+      const liveInstallProcesses = (): number[] => {
+        const live = startedSinceTest();
+        for (const pid of live) installProcesses.add(pid);
+        return live;
+      };
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const installLog = new InstallProgressLog('npx-install-bound-teardown-test');
+      const manager = heldManager(held, installLog);
+      const statusOf = (threadId: string) => manager.getInfo(threadId)?.status;
+      try {
+        const first = await manager.createThread({
+          agent: { source: 'registry', id: REGISTRY_AGENT_ID },
+        });
+        const events: ThreadEvent[] = [];
+        await manager.subscribe(first.threadId, 0, (frame: ThreadServerFrame) => {
+          if (frame.op === 'event') events.push(frame.event);
+          else if (frame.op === 'events') events.push(...frame.events);
+        });
+        await waitWithinTestBudget(
+          'npm to request the held dependency tarball mid-install',
+          () => {
+            liveInstallProcesses();
+            const status = statusOf(first.threadId);
+            if (status === 'error' || status === 'exited') {
+              throw new Error(`the thread settled as ${status} before npm reached the tarball`);
+            }
+            return held.requested('npm-dependency') === 1;
+          },
+          WAIT,
+        );
+        expect(
+          liveInstallProcesses().length,
+          'the process listing did not see the running npm install',
+        ).toBeGreaterThan(0);
+        const stalledEntries = npxEntries(held.home);
+        expect(stalledEntries).toHaveLength(1);
+        const stalledEntry = String(stalledEntries[0]);
+        expect(
+          entryOutcome(stalledEntry, agentName).state,
+          'npm is still installing when the bound expires',
+        ).not.toBe('complete');
+
+        const stopping = (): boolean => installLog.count(INSTALL_STOPPING_MESSAGE) > 0;
+        const pollsToCeiling =
+          NPM_PACKAGE_INSTALL_CEILING_MS / NPM_PACKAGE_INSTALL_PROGRESS_POLL_MS;
+        for (let poll = 1; poll <= pollsToCeiling && !stopping(); poll += 1) {
+          const observed = installLog.count(INSTALL_OBSERVED_MESSAGE);
+          await vi.advanceTimersByTimeAsync(NPM_PACKAGE_INSTALL_PROGRESS_POLL_MS);
+          await waitWithinTestBudget(
+            `progress check ${poll} to finish`,
+            () => installLog.count(INSTALL_OBSERVED_MESSAGE) > observed || stopping(),
+            WAIT,
+          );
+        }
+        const failure = (): Extract<ThreadEvent, { kind: 'status' }> | undefined =>
+          events.findLast(
+            (e): e is Extract<ThreadEvent, { kind: 'status' }> =>
+              e.kind === 'status' && e.status === 'error',
+          );
+        await waitWithinTestBudget(
+          'the stalled install to fail the launch',
+          () => failure() !== undefined,
+          WAIT,
+        );
+        expect(failure()?.detail).toContain(
+          `Installing ${held.npmPackage} made no progress for 10 minutes.`,
+        );
+        expect(failure()?.failure).toMatchObject({ reason: 'connect', installReason: 'timed-out' });
+        await waitWithinTestBudget(
+          'every process of the stopped install to exit',
+          () => liveInstallProcesses().length === 0 && [...installProcesses].every(processEnded),
+          WAIT,
+        );
+        expect(
+          existsSync(stalledEntry),
+          'the stopped install left its partial npx cache entry behind',
+        ).toBe(false);
+
+        held.release('npm-dependency');
+        const second = await manager.createThread({
+          agent: { source: 'registry', id: REGISTRY_AGENT_ID },
+        });
+        await waitWithinTestBudget(
+          'the next thread to install the agent and start it',
+          () => {
+            const status = statusOf(second.threadId);
+            if (status === 'error' || status === 'exited') {
+              throw new Error(`the next thread settled as ${status}`);
+            }
+            return status === 'ready';
+          },
+          WAIT,
+        );
+        expect(held.requested('npm-dependency'), 'the next thread installed afresh').toBe(2);
+        expect(entryOutcome(stalledEntry, agentName).state).toBe('complete');
+      } finally {
+        held.release('npm-dependency');
+        await manager.destroy();
+        await waitWithinTestBudget(
+          'every process the test started to exit',
+          () => startedSinceTest().length === 0,
+          WAIT,
+        );
+      }
+    });
+  }, 240_000);
+});

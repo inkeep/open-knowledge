@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import mdx from 'fumadocs-mdx/vite';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { okVitestBase } from '../test-support/vitest.base';
+import { okVitestBase } from '../test-support/vitest.base.ts';
 import * as Config from './source.config.ts';
 
 const docsRoot = fileURLToPath(new URL('.', import.meta.url));

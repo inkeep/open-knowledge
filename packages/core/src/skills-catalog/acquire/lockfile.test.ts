@@ -66,7 +66,7 @@ describe('retrofitPackLockEntry', () => {
 });
 
 describe('packMarkerOf', () => {
-  test('reads the upstream pack identity a starter-pack bundle ships', () => {
+  test('reads the upstream group identity a published skill declares', () => {
     expect(packMarkerOf({ name: 'note-taking', metadata: { pack: 'plain-notes' } })).toBe(
       'plain-notes',
     );

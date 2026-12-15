@@ -4,26 +4,46 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   currentCliCommandName,
+  currentSetUpCommand,
   DESKTOP_PRODUCTS,
   desktopWindowsExecutableName,
   desktopWindowsInstallDirNames,
-} from '@inkeep/open-knowledge-core';
-import { findEnclosingProjectRoot, withHiddenWindowsConsole } from '@inkeep/open-knowledge-server';
+  OPENKNOWLEDGE_DIR,
+} from '@inkeep/openknowledge-core';
+import {
+  brainStateRoot,
+  EARLIER_LOCAL_PROJECTS_FOLDER,
+  LOCAL_BRAIN_BACKUPS_FOLDER,
+  LOCAL_BRAINS_FOLDER,
+} from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  brainDirOfLockDir,
+  findEnclosingBrainRoot,
+  isHomeDir,
+  withHiddenWindowsConsole,
+} from '@inkeep/openknowledge-server';
 import checkbox from '@inquirer/checkbox';
 import { Command } from 'commander';
 import { PACKAGE_VERSION } from '../constants.ts';
-import { desktopUserDataDir, readDesktopRecentProjects } from '../integrations/desktop-state.ts';
+import { desktopUserDataDir, readDesktopRecentBrains } from '../integrations/desktop-state.ts';
 import { readPathInstallMarker } from '../integrations/path-shim.ts';
+import { NPM_PACKAGE, NPM_PACKAGES } from '../npm-package.ts';
+import {
+  addOutputFormatOptions,
+  type OutputFormatOptions,
+  outputFormat,
+} from '../output-format.ts';
 import { accent, dim, error as errorColor, info, success, warning } from '../ui/colors.ts';
 import { confirmDestructive } from '../ui/confirm.ts';
 import { discoverLockDirs } from '../utils/process-scan.ts';
 import { desktopProductsVisibleTo, runningDesktopProduct } from './desktop-dispatch.ts';
+import { addRetiredOption } from './previous-option-names.ts';
 import {
   buildUninstallPlan,
   describeAttachedClients,
   type RunRemovalDeps,
   runRemoval,
-  sharedOkEntriesList,
+  sharedHomeEntriesList,
 } from './removal-plan.ts';
 import {
   formatRemovalOutcome,
@@ -49,6 +69,7 @@ export function detectInstallMethods(
     env?: NodeJS.ProcessEnv;
     execPath?: string;
     queryPackageDatabase?: (command: string, args: string[]) => string | null;
+    npxCleanup?: boolean;
   } = {},
 ): InstallMethod[] {
   const methods: InstallMethod[] = [];
@@ -116,21 +137,24 @@ export function detectInstallMethods(
     }
   }
 
-  const npmOut = runNpmLs(['ls', '-g', '--depth=0', '@inkeep/open-knowledge']);
-  if (npmOut?.includes('@inkeep/open-knowledge@')) {
+  const npmOut = runNpmLs(['ls', '-g', '--depth=0', ...NPM_PACKAGES]);
+  for (const name of NPM_PACKAGES) {
+    if (!npmOut?.includes(`${name}@`)) continue;
     methods.push({
       method: 'npm-global',
       label: 'npm global install',
-      instruction: 'npm uninstall -g @inkeep/open-knowledge',
+      instruction: `npm uninstall -g ${name}`,
     });
   }
 
-  if (argv1 && /[/\\]_npx[/\\]/.test(argv1)) {
+  if (argv1 && /[/\\]_npx[/\\][0-9a-f]{16}[/\\]node_modules[/\\]/.test(argv1)) {
     methods.push({
       method: 'npx',
       label: 'npx (ephemeral)',
       instruction:
-        'Nothing to uninstall — npx runs from a temporary cache. (Optional: npm cache clean --force)',
+        opts.npxCleanup === false
+          ? 'Nothing to uninstall: npx runs it from its cache.'
+          : `Nothing to uninstall: npx runs it from its cache. To delete that copy with npm 11.2.0 or later, run \`npm cache npx ls\` with the same \`--cache\` setting you ran npx with, then \`npm cache npx rm <key>\` for the key that lists ${NPM_PACKAGE}.`,
     });
   }
 
@@ -178,13 +202,21 @@ function defaultNpmLs(args: string[]): string | null {
 
 const CALLOUT_RULE = '━'.repeat(64);
 
+type CleanupState = 'finished' | 'failed' | 'background-process-may-run';
+
 function formatInstallInstructions(
   methods: InstallMethod[],
   platform: NodeJS.Platform = process.platform,
+  cleanup: CleanupState = 'finished',
 ): string {
+  const heading = {
+    finished: '  One more step — remove the OpenKnowledge app itself',
+    failed: `  Cleanup isn't finished. Keep OpenKnowledge installed until \`${currentCliCommandName()} uninstall\` succeeds, then remove the app:`,
+    'background-process-may-run': `  Keep OpenKnowledge installed until its background process has ended and \`${currentCliCommandName()} uninstall\` has run again, then remove the app:`,
+  } satisfies Record<CleanupState, string>;
   const lines: string[] = [
     warning(CALLOUT_RULE),
-    accent('  One more step — remove the OpenKnowledge app itself'),
+    accent(heading[cleanup]),
     dim("  (OpenKnowledge can't delete its own running binary — do this by hand.)"),
     '',
   ];
@@ -196,8 +228,8 @@ function formatInstallInstructions(
           ? 'remove the openknowledge package with your package manager (apt / dnf)'
           : 'move /Applications/OpenKnowledge.app to the Trash';
     lines.push(dim('  Install method not detected. If you installed it, remove it via:'));
-    lines.push(`    ${info('OK Desktop')} — ${appFallback}`);
-    lines.push(`    ${info('npm global')} — npm uninstall -g @inkeep/open-knowledge`);
+    lines.push(`    ${info('OpenKnowledge Desktop')} — ${appFallback}`);
+    lines.push(`    ${info('npm global')} — npm uninstall -g ${NPM_PACKAGE}`);
     lines.push(`    ${info('npx')} — nothing to remove (runs from a temporary cache)`);
   } else {
     for (const m of methods) {
@@ -209,40 +241,37 @@ function formatInstallInstructions(
   return lines.join('\n');
 }
 
-interface ProjectCandidate {
+interface BrainCandidate {
   path: string;
   running: boolean;
   current: boolean;
 }
 
-function projectRootFromLockDir(lockDir: string): string {
-  return resolve(lockDir, '..', '..');
+function isDeinitableBrain(dir: string, home: string): boolean {
+  if (isHomeDir(dir, home)) return false;
+  return existsSync(join(brainStateRoot(dir), OPENKNOWLEDGE_DIR));
 }
 
-function isDeinitableProject(dir: string): boolean {
-  return existsSync(join(dir, '.ok'));
-}
-
-export interface ResolveRecentProjectsInput {
+export interface ResolveRecentBrainsInput {
   home: string;
   platform: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
   cwd: string;
   lockDirs: string[];
   yes?: boolean;
-  allProjects?: boolean;
+  allBrains?: boolean;
   dryRun?: boolean;
   isTTY?: boolean;
-  promptFn?: (candidates: ProjectCandidate[]) => Promise<string[]>;
+  promptFn?: (candidates: BrainCandidate[]) => Promise<string[]>;
   readRecents?: (userDataDir: string) => Array<{ path: string }>;
-  findRoot?: typeof findEnclosingProjectRoot;
+  findRoot?: typeof findEnclosingBrainRoot;
 }
 
-export async function resolveRecentDeinitProjects(
-  input: ResolveRecentProjectsInput,
+export async function resolveRecentDeinitBrains(
+  input: ResolveRecentBrainsInput,
 ): Promise<string[]> {
-  const findRoot = input.findRoot ?? findEnclosingProjectRoot;
-  const readRecents = input.readRecents ?? readDesktopRecentProjects;
+  const findRoot = input.findRoot ?? findEnclosingBrainRoot;
+  const readRecents = input.readRecents ?? readDesktopRecentBrains;
 
   const currentRoot = findRoot(input.cwd)?.rootPath ?? null;
   const userDataDir = desktopUserDataDir({
@@ -253,35 +282,37 @@ export async function resolveRecentDeinitProjects(
 
   const recentPaths = new Set<string>();
   for (const p of readRecents(userDataDir)) recentPaths.add(resolve(p.path));
-  const runningRoots = new Set(input.lockDirs.map(projectRootFromLockDir));
+  const runningRoots = new Set(input.lockDirs.map(brainDirOfLockDir));
   for (const r of runningRoots) recentPaths.add(r);
   if (currentRoot) recentPaths.delete(currentRoot);
 
-  const candidates: ProjectCandidate[] = [];
-  if (currentRoot && isDeinitableProject(currentRoot)) {
+  const candidates: BrainCandidate[] = [];
+  if (currentRoot && isDeinitableBrain(currentRoot, input.home)) {
     candidates.push({ path: currentRoot, running: runningRoots.has(currentRoot), current: true });
   }
   for (const p of recentPaths) {
-    if (!isDeinitableProject(p)) continue;
+    if (!isDeinitableBrain(p, input.home)) continue;
     candidates.push({ path: p, running: runningRoots.has(p), current: false });
   }
   if (candidates.length === 0) return [];
 
-  if (input.allProjects) return candidates.map((c) => c.path);
+  if (input.allBrains) return candidates.map((c) => c.path);
   if (input.yes) return [];
   if (input.dryRun) return [];
   const tty = input.isTTY ?? process.stdout.isTTY;
   if (!tty) return [];
-  const prompt = input.promptFn ?? defaultProjectCheckbox;
+  const prompt = input.promptFn ?? defaultBrainCheckbox;
   return prompt(candidates);
 }
 
-async function defaultProjectCheckbox(candidates: ProjectCandidate[]): Promise<string[]> {
+async function defaultBrainCheckbox(candidates: BrainCandidate[]): Promise<string[]> {
   return checkbox({
     message:
-      'Also remove OpenKnowledge from these projects? (space to toggle; none selected by default)\n' +
-      "  Removes each project's .ok/ config, editor MCP entries, and OK edit-history\n" +
-      `  (.git/ok/). Your markdown content is kept — \`${currentCliCommandName()} start\` re-adds OK later.\n`,
+      'Also remove OpenKnowledge from these brains? (space to toggle; none selected by default)\n' +
+      `  Removes each brain's ${OPENKNOWLEDGE_DIR}/ config, editor MCP entries, and OpenKnowledge history from before the upgrade\n` +
+      (currentCliCommandName() === DESKTOP_PRODUCTS.cloud.cliCommandName
+        ? '  (.git/ok/). Your markdown content is kept.\n'
+        : `  (.git/ok/). Your markdown content is kept. To set up a folder again, run \`${currentSetUpCommand()}\` there.\n`),
     required: false,
     theme: { icon: { checked: '[x]', unchecked: '[ ]' } },
     choices: candidates.map((c) => ({
@@ -294,7 +325,7 @@ async function defaultProjectCheckbox(candidates: ProjectCandidate[]): Promise<s
 
 interface UninstallDeps {
   discoverLockDirs?: () => Promise<string[]>;
-  resolveRecentProjects?: typeof resolveRecentDeinitProjects;
+  resolveRecentBrains?: typeof resolveRecentDeinitBrains;
   detectInstallMethods?: typeof detectInstallMethods;
   runRemovalDeps?: RunRemovalDeps;
   feedback?: Pick<UninstallFeedbackPromptDeps, 'collect' | 'submit'>;
@@ -311,7 +342,7 @@ export interface UninstallOptions {
   dryRun?: boolean;
   json?: boolean;
   purgeContent?: boolean;
-  allProjects?: boolean;
+  allBrains?: boolean;
   isTTY?: boolean;
   isStdinTTY?: boolean;
   argv1?: string;
@@ -344,19 +375,19 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
   const purgeContent = opts.purgeContent ?? false;
 
   const discoverLocks = opts.deps?.discoverLockDirs ?? discoverLockDirs;
-  const resolveRecents = opts.deps?.resolveRecentProjects ?? resolveRecentDeinitProjects;
+  const resolveRecents = opts.deps?.resolveRecentBrains ?? resolveRecentDeinitBrains;
   const detectInstall = opts.deps?.detectInstallMethods ?? detectInstallMethods;
 
   const lockDirs = await discoverLocks();
   const marker = readPathInstallMarker(home, undefined, platform, env);
-  const recentDeinitProjectRoots = await resolveRecents({
+  const recentDeinitBrainRoots = await resolveRecents({
     home,
     platform,
     env,
     cwd,
     lockDirs,
     yes: opts.yes,
-    allProjects: opts.allProjects,
+    allBrains: opts.allBrains,
     dryRun: opts.dryRun,
     isTTY: opts.isTTY,
   });
@@ -367,8 +398,8 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
     env,
     host,
     lockDirs,
-    marker,
-    recentDeinitProjectRoots,
+    markers: marker === null ? [] : [marker],
+    recentDeinitBrainRoots,
     purgeContent,
   });
 
@@ -377,17 +408,21 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
     attached.length > 0 ? `\n\n${attached.map((l) => warning(l)).join('\n')}` : '';
 
   const fallbackNote = dim(
-    'Individual projects are only removed when you select them (or pass --all-projects). ' +
-      `To remove OpenKnowledge from one project, run \`${currentCliCommandName()} deinit\` inside it.`,
+    'Individual brains are only removed when you select them (or pass --all-brains).' +
+      (currentCliCommandName() === DESKTOP_PRODUCTS.cloud.cliCommandName
+        ? ''
+        : ` To remove OpenKnowledge from one brain, run \`${currentCliCommandName()} deinit\` inside it.`),
   );
-  const binaryBlock = (): string =>
+  const binaryBlock = (cleanup: CleanupState = 'finished'): string =>
     formatInstallInstructions(
       detectInstall(home, opts.argv1 ?? process.argv[1], undefined, undefined, {
         platform,
         env,
         execPath,
+        npxCleanup: cleanup === 'finished',
       }),
       platform,
+      cleanup,
     );
 
   if (opts.dryRun) {
@@ -434,13 +469,27 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
     }
   }
 
+  if (!opts.json)
+    process.stderr.write(
+      dim(
+        'Removing OpenKnowledge. If its background process is running, stopping it first can take up to a minute.\n',
+      ),
+    );
   const outcome = await runRemoval(plan, {
     env: opts.env ?? (opts.home === undefined ? process.env : {}),
     ...opts.deps?.runRemovalDeps,
   });
 
+  const cleanup: CleanupState =
+    outcome.failed.length > 0
+      ? 'failed'
+      : outcome.results.some(
+            (result) => result.op.kind === 'stop-background-host' && result.status === 'skipped',
+          )
+        ? 'background-process-may-run'
+        : 'finished';
   const runFeedbackAfterReport =
-    outcome.failed.length === 0
+    cleanup === 'finished'
       ? async (): Promise<void> => {
           await promptUninstallFeedback({
             stdinIsTTY: opts.isStdinTTY,
@@ -461,10 +510,10 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
   ];
   if (!opts.json) {
     parts.push('', fallbackNote, urlSchemeNote(env, execPath));
-    if (outcome.failed.length === 0) {
+    if (cleanup === 'finished') {
       parts.push('', success("OpenKnowledge's files have been removed from this machine."));
     }
-    parts.push('', binaryBlock());
+    parts.push('', binaryBlock(cleanup));
   }
 
   return {
@@ -476,42 +525,46 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
 }
 
 export function uninstallCommand(): Command {
-  return new Command('uninstall')
+  const command = addOutputFormatOptions(
+    new Command('uninstall'),
+    'Emit a machine-readable plan/outcome (requires --yes or --dry-run)',
+  )
     .description(
-      `Remove OpenKnowledge from your machine — credentials, PATH entries, editor MCP configs, skill bundles, app data, and ~/${DESKTOP_PRODUCTS.stable.userHomeDirName} (~/${DESKTOP_PRODUCTS.beta.userHomeDirName} on Beta). Keeps your markdown content and your authored skills (~/.ok/skills) unless --purge-content, and always keeps ${sharedOkEntriesList(true)}, shared by every channel. Detects the app install and prints how to remove it; never self-deletes.`,
+      `Remove OpenKnowledge from your machine. This clears credentials, PATH entries, editor MCP configs, skill bundles and app data. Clears app state in ~/${DESKTOP_PRODUCTS.stable.userHomeDirName} (~/${DESKTOP_PRODUCTS.beta.userHomeDirName} on Beta, ~/${DESKTOP_PRODUCTS.cloud.userHomeDirName} on Cloud). Keeps your markdown files. By default, keeps SQLite brains in ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAINS_FOLDER} (or ~/${OPENKNOWLEDGE_DIR}/${EARLIER_LOCAL_PROJECTS_FOLDER} from earlier versions), backups in ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAIN_BACKUPS_FOLDER} and your authored skills in ~/${OPENKNOWLEDGE_DIR}/skills. Beta and Cloud remove their own brain databases but keep ~/${DESKTOP_PRODUCTS.beta.userHomeDirName}/${LOCAL_BRAIN_BACKUPS_FOLDER} or ~/${DESKTOP_PRODUCTS.cloud.userHomeDirName}/${LOCAL_BRAIN_BACKUPS_FOLDER} unless you pass --purge-content. Uninstall always keeps ${sharedHomeEntriesList(true)}, shared by every channel. Prints instructions to remove the app. The CLI stays installed.`,
     )
     .option(
       '-y, --yes',
-      'Skip the confirmation prompt (removes the global footprint only; add --all-projects to also deinit projects)',
+      'Skip the confirmation prompt (removes the global footprint only; add --all-brains to also deinit brains)',
     )
     .option('--dry-run', 'Print the removal plan and exit without changing anything')
-    .option('--json', 'Emit a machine-readable plan/outcome (requires --yes or --dry-run)')
     .option(
       '--purge-content',
-      `Also remove user-authored content (~/.ok/skills, shared by every channel); still keeps ${sharedOkEntriesList(true)}`,
+      `Also remove this channel's local backups and the user-authored skills, SQLite brains and backups in ~/${OPENKNOWLEDGE_DIR}/skills, ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAINS_FOLDER}, ~/${OPENKNOWLEDGE_DIR}/${EARLIER_LOCAL_PROJECTS_FOLDER} and ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAIN_BACKUPS_FOLDER} (shared by every channel). Still keeps ${sharedHomeEntriesList(true)}, shared by every channel`,
     )
     .option(
-      '--all-projects',
-      'Also deinit every recent/running project (by default no project is removed — you pick them interactively)',
+      '--all-brains',
+      'Also deinit every recent/running brain (by default no brain is removed — you pick them interactively)',
     )
     .action(
-      async (options: {
-        yes?: boolean;
-        dryRun?: boolean;
-        json?: boolean;
-        purgeContent?: boolean;
-        allProjects?: boolean;
-      }) => {
+      async (
+        options: OutputFormatOptions & {
+          yes?: boolean;
+          dryRun?: boolean;
+          purgeContent?: boolean;
+          allBrains?: boolean;
+        },
+      ) => {
         const result = await runUninstall({
           yes: options.yes,
           dryRun: options.dryRun,
-          json: options.json,
+          json: outputFormat(options) === 'json',
           purgeContent: options.purgeContent,
-          allProjects: options.allProjects,
+          allBrains: options.allBrains === true,
         });
         process.stdout.write(`${result.message}\n`);
         await result.runFeedbackAfterReport?.();
         if (result.exitCode !== 0) process.exitCode = result.exitCode;
       },
     );
+  return addRetiredOption(command, 'all-projects', 'all-brains');
 }

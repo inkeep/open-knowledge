@@ -1,16 +1,13 @@
-import { PREFERRED_TERMINAL_RIGHT_WIDTH } from '@inkeep/open-knowledge-core/terminal-layout';
+import { PREFERRED_TERMINAL_RIGHT_WIDTH } from '@inkeep/openknowledge-core/terminal-layout';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { PANE_CARD_GAP_PX } from '../components/ui/pane-card.tsx';
 import {
   type DockArrangement,
-  type DockArrangementStorage,
-  dockArrangementStorageKey,
   dockTerminalPlacement,
+  type LegacyDockStorage,
   legacyDockArrangement,
-  readDockArrangement,
   withDockPaneAtEdge,
   withDockTerminalPlacement,
-  writeDockArrangement,
 } from './dock-arrangement-store.ts';
 import { dockPaneMinExtent, layoutDock } from './dock-layout.ts';
 import {
@@ -23,17 +20,9 @@ import {
 } from './dock-tree.ts';
 import type { PaneId } from './pane-visibility-store.ts';
 
-function memoryStorage(initial: Record<string, string> = {}): DockArrangementStorage & {
-  data: Map<string, string>;
-} {
+function memoryStorage(initial: Record<string, string> = {}): LegacyDockStorage {
   const data = new Map(Object.entries(initial));
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => {
-      data.set(key, value);
-    },
-  };
+  return { getItem: (key) => data.get(key) ?? null };
 }
 
 function shape(node: DockNode): unknown {
@@ -58,93 +47,6 @@ function rowShare(tree: DockNode, pane: string): number | undefined {
 
 const workspace = { widthPx: 1400, heightPx: 900 };
 const defaultArrangement = (): DockArrangement => legacyDockArrangement(workspace, memoryStorage());
-
-describe('dock arrangement storage', () => {
-  test('scopes the key to the project', () => {
-    expect(dockArrangementStorageKey('/a/notes')).not.toBe(dockArrangementStorageKey('/b/notes'));
-    expect(dockArrangementStorageKey('/a/notes')).toMatch(/^ok-dock-arrangement-v1:/);
-  });
-
-  test('a host whose origin already belongs to one project uses the unscoped name', () => {
-    expect(dockArrangementStorageKey(null)).toBe('ok-dock-arrangement-v1');
-  });
-
-  test('reads back a written arrangement', () => {
-    const storage = memoryStorage();
-    const key = dockArrangementStorageKey('/a/notes');
-    const written = withDockTerminalPlacement(defaultArrangement(), 'right');
-    writeDockArrangement(key, written, storage);
-    const read = readDockArrangement(key, storage);
-    expect(read === null ? null : shares(read.tree)).toEqual(shares(written.tree));
-    expect(read?.terminalShares).toEqual(written.terminalShares);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  test('says nothing when no arrangement was ever stored', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(readDockArrangement(dockArrangementStorageKey('/a/notes'), memoryStorage())).toBeNull();
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  test.each([
-    ['text that is not JSON', '{not json'],
-    [
-      'JSON that is not a tree',
-      JSON.stringify({
-        tree: { direction: 'row', items: [] },
-        terminalShares: { bottom: 0.3, right: 0.5 },
-      }),
-    ],
-    [
-      'a tree missing a pane',
-      JSON.stringify({
-        tree: {
-          direction: 'row',
-          items: [
-            { size: 1, node: { pane: 'editor' } },
-            { size: 1, node: { pane: 'agents' } },
-          ],
-        },
-        terminalShares: { bottom: 0.3, right: 0.5 },
-      }),
-    ],
-    ['a tree with no terminal shares', JSON.stringify({ tree: DEFAULT_DOCK_TREE })],
-    [
-      'a terminal share that is not a fraction',
-      JSON.stringify({ tree: DEFAULT_DOCK_TREE, terminalShares: { bottom: 0.3, right: 1 } }),
-    ],
-    ['a bare tree', JSON.stringify(DEFAULT_DOCK_TREE)],
-  ])('gives no arrangement for %s, and names the record it ignored', (_label, raw) => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const key = dockArrangementStorageKey('/a/notes');
-    expect(readDockArrangement(key, memoryStorage({ [key]: raw }))).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain(key);
-  });
-
-  test('gives no tree when storage itself throws, and names the key it could not use', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const storage: DockArrangementStorage = {
-      getItem: () => {
-        throw new Error('denied');
-      },
-      setItem: () => {
-        throw new Error('denied');
-      },
-    };
-    expect(readDockArrangement('ok-dock-arrangement-v1:blocked', storage)).toBeNull();
-    expect(() =>
-      writeDockArrangement('ok-dock-arrangement-v1:blocked', defaultArrangement(), storage),
-    ).not.toThrow();
-    expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
-      expect.stringContaining('reading ok-dock-arrangement-v1:blocked failed'),
-      expect.stringContaining('writing ok-dock-arrangement-v1:blocked failed'),
-    ]);
-  });
-});
 
 describe('legacyDockArrangement', () => {
   afterEach(() => {
@@ -308,11 +210,10 @@ describe('legacyDockArrangement', () => {
 
   test('storage that throws falls back to the default tree, and names the keys it could not read', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const storage: DockArrangementStorage = {
+    const storage: LegacyDockStorage = {
       getItem: () => {
         throw new Error('denied');
       },
-      setItem: () => {},
     };
     expect(shares(legacyDockArrangement(workspace, storage).tree)).toEqual(
       shares(DEFAULT_DOCK_TREE),

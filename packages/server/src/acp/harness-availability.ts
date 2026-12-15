@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { ACP_AGENT_HARNESS_CLI_MAP, type TerminalCli } from '@inkeep/open-knowledge-core';
+import { ACP_AGENT_HARNESS_CLI_MAP, type TerminalCli } from '@inkeep/openknowledge-core';
 import { getLogger } from '../logger.ts';
 import { AgentLaunchError, mergedEnv, preflightLaunch, withLoginShellPath } from './launch.ts';
 import { getSharedLoginShellPathProvider } from './login-shell-path.ts';
 
-export type HarnessAvailability = 'present' | 'not-found' | 'unknown';
+export type HarnessAvailability = 'present' | 'not_found' | 'unknown';
 
 export type HarnessCredentials = 'present' | 'unknown';
 
@@ -99,7 +99,7 @@ async function detectHarness(
       return 'present';
     } catch (secondErr) {
       if (secondErr instanceof AgentLaunchError && secondErr.code === 'command-not-found') {
-        return 'not-found';
+        return 'not_found';
       }
       getLogger('acp-harness').warn(
         { cli, err: secondErr },

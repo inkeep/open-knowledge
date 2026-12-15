@@ -1,5 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useId, useRef } from 'react';
+import { LIST_ITEM_HIGHLIGHT_CLASSES } from '@/components/ui/list-item-states';
+import { cn } from '@/lib/utils';
 import type { SlashCommandItem } from './items';
 
 interface SlashCommandMenuProps {
@@ -115,9 +117,11 @@ export function SlashCommandMenu({
                   role="option"
                   aria-selected={isSelected}
                   data-selected={isSelected}
-                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left ${
-                    isSelected ? 'bg-accent text-accent-foreground' : ''
-                  }`}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left',
+                    isSelected && 'bg-accent text-accent-foreground',
+                    LIST_ITEM_HIGHLIGHT_CLASSES,
+                  )}
                   onMouseEnter={() => onHoverIndex?.(idx)}
                   onMouseDown={(e) => {
                     e.preventDefault();

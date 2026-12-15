@@ -1,0 +1,56 @@
+---
+title: Broken links
+icon: LuUnlink
+description: How OpenKnowledge marks broken internal links in the editor and reports them in an agent's write results.
+---
+
+OpenKnowledge checks the internal links in your brain's markdown. Findings are **non-blocking**: they surface as marks in the editor and as advisory entries in an agent's write results, and never stop a save or an agent's edit.
+
+## Broken links
+
+Both editors mark a link whose target does not exist. The brain's `validation.links` setting, **Broken internal links** under **Brain settings ▸ Files and links ▸ Content rules** (see [Brain settings](/docs/reference/configuration#brain-settings)), decides whether they are marked: **Show** (`on`, the default) or **Don't show** (`off`). An agent's write gets its broken links back either way (see [Write responses](#write-responses)).
+
+A file opened on its own, in a [single-file session](/docs/features/editor#open-a-single-file), marks no broken links in either editor and has no **Broken internal links** setting. The session holds only that one file, so marking would show every link to a file beside it as broken.
+
+A reserved `log.md` or `log.mdx`, at any depth, is left out of the broken links an agent's write gets back. A log is an append-only history: its entries reference the past and pages nobody has written yet, so those links are expected rather than repair work, and an agent told to fix broken links would otherwise rewrite the history to clear them. The write result says how many it left out (see [`brokenLinkSuppression`](#write-responses)). The raw link state stays: the Links panel, the editor's unresolved-link styling, the `links` tool's `list_dead`, and `QUERY /v1/brains/local/links/dead` all still list those links. The stem has to be lowercase, so `LOG.md` and `catalog.md` keep their findings, but the extension's case is not what decides, so `log.MD` is a reserved log too, and it is the file the link is written in that counts, not the file it points at.
+
+## AI agents
+
+An agent learns about broken links from each write's result. See the [MCP reference](/docs/reference/mcp) for the full tool list, and use the `links` tool's dead-link list (`op.kind` `list_dead`) to check links to pages at the end of a multi-document pass, and the `assets` of `list_forward` for a page's missing files and images, as [Link reads](/docs/reference/mcp#link-reads) describes.
+
+### Write responses
+
+`exec` returns the broken links of each file a command wrote in its `advisories`, and they are advisory: a finding never blocks or undoes the write.
+
+```json
+"advisories": [
+  {
+    "path": "notes/plan.md",
+    "brokenLinks": [
+      { "href": "./guides/setup", "resolvedTo": "guides/setup", "reason": "no_such_document" }
+    ]
+  }
+]
+```
+
+**`brokenLinks`** is the link channel, and it is **always present**, whether **Broken internal links** is **Show** or **Don't show**. An empty array is the positive "every outbound link resolves" confirmation, which saves a separate `list_dead` round-trip, as long as no `brokenLinkSuppression` is set beside it and the result carries no `exec_advisories_omitted` warning. A command that writes more files than one call can check leaves the rest unchecked, and that warning names at most ten of them, or gives only a count, so run `list_dead` whenever it is present. Each entry names the href exactly as authored, so an agent can grep for it. `reason` is `no_such_document` (resolved to a docName that doesn't exist), `no_such_asset` (a linked asset or source file missing from disk), `excluded` (the file exists on disk but a `.gitignore` or Git exclude rule keeps it out of the brain; removing the rule that matches it or its folder brings it back), or `unresolvable` (an empty href, or a relative path escaping the content root); `resolvedTo` is `null` for `unresolvable`.
+
+**`brokenLinkSuppression`** is set only when the write landed in a reserved log and broken links were kept out of `brokenLinks`, one of the things that makes an empty array conditional rather than a clean bill of health. Otherwise an MCP write result leaves it out, and a `/v1` edit reply sends it as `null`. When it is set:
+
+```json
+"advisories": [
+  {
+    "path": "log.md",
+    "brokenLinks": [],
+    "brokenLinkSuppression": { "reason": "reserved-log-policy", "count": 2 }
+  }
+]
+```
+
+`reason` names the policy and `count` is how many broken links it withheld. No href or path comes back, because none of them is repair work: the write landed in a reserved log, whose entries are meant to keep pointing at what has been moved or has not been written yet. Read `links` with `op.kind` `list_dead` when you want to inspect that raw state deliberately, and do not rewrite a log's history to clear it.
+
+## See also
+
+- [Editor](/docs/features/editor): source mode, WYSIWYG, and the document panel
+- [Configuration reference](/docs/reference/configuration): `config.yml` and the brain's own settings
+- [MCP reference](/docs/reference/mcp): the tools agents use to read and write your brain

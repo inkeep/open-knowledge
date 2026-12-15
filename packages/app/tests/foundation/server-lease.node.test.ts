@@ -401,6 +401,8 @@ describe('worker server leases', () => {
   test('a server or core edit relaunches the slot while an app-only edit keeps it', async () => {
     const rig = makeRig();
     const first = granted(await rig.supervisor.acquire(rig.request({})));
+    const [originalServer] = rig.launcher.launched;
+    if (originalServer === undefined) throw new Error('no server was launched');
     await rig.supervisor.release(first.token, false);
     writeFileSync(join(rig.okRoot, 'packages', 'app', 'src', 'App.tsx'), 'export const app = 2;\n');
     const appEdit = granted(await rig.supervisor.acquire(rig.request({ run: 'run-b' })));
@@ -416,7 +418,10 @@ describe('worker server leases', () => {
     expect(serverEdit.relaunchedBecause).toBe(
       'its consumed inputs changed: packages/server/src/boot.ts',
     );
-    expect(await serving(first.baseURL)).toBe(false);
+    expect(originalServer.proc.exitCode !== null || originalServer.proc.signalCode !== null).toBe(
+      true,
+    );
+    expect(existsSync(first.contentDir)).toBe(false);
   });
 
   test('a slot whose content root disappeared is relaunched with a new one', async () => {

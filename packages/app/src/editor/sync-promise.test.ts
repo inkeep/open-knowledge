@@ -1,5 +1,9 @@
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { COLLABORATION_REJECTION } from '@inkeep/openknowledge-core/cloud-request-headers';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import { CollaborationLifecycle } from '../lib/collaboration-lifecycle';
+import { CollaborationSession } from '../lib/collaboration-session';
 import { getCollector, getHistogramSnapshot } from '../lib/perf/collector';
 import { validatePerfMarkName } from '../lib/perf/mark';
 import {
@@ -7,9 +11,16 @@ import {
   __resetColdMountSpans,
   emitColdMountChild,
 } from '../lib/perf/otel-spans';
+import {
+  __resetStartupMarksForTest,
+  onFirstContent,
+  pageListReady,
+} from '../lib/perf/startup-marks';
+import { ClientOutdatedError, SyncCapacityError } from './document-refusals';
 import { __resetMountIdRegistry, setMountId } from './mount-id-registry';
 import {
   __reapTimedOutEntries,
+  __rejectSyncPromise,
   __resetSyncPromiseCache,
   __syncPromiseCacheSize,
   __syncPromiseSettled,
@@ -20,12 +31,28 @@ import {
   invalidateSyncPromise,
   PreSyncDisconnectError,
   rejectSyncPromise,
+  retryRefusedOpenNow,
+  SyncAccessError,
+  SyncBrainOpenFailedError,
   SyncTimeoutError,
   syncPromise,
   syncPromiseHasResolved,
+  trackSyncFailure,
+  watchRefusedOpenAttempts,
+  whenRefusalClears,
 } from './sync-promise';
 
 const DUMMY_WS = 'ws://localhost:1/collab';
+
+function capacityRefusalOf(promise: Promise<void>): Promise<SyncCapacityError> {
+  return promise.then(
+    () => Promise.reject(new Error('the open was not refused')),
+    (error: unknown) => {
+      if (error instanceof SyncCapacityError) return error;
+      throw new Error(`the open was refused with ${String(error)}`);
+    },
+  );
+}
 
 function makeProvider(docName: string): HocuspocusProvider {
   return new HocuspocusProvider({
@@ -39,6 +66,20 @@ let providers: HocuspocusProvider[] = [];
 function track<T extends HocuspocusProvider>(p: T): T {
   providers.push(p);
   return p;
+}
+
+function settledOutcome(promise: Promise<void>): { settled: boolean; error: unknown } {
+  const outcome: { settled: boolean; error: unknown } = { settled: false, error: undefined };
+  promise.then(
+    () => {
+      outcome.settled = true;
+    },
+    (error: unknown) => {
+      outcome.settled = true;
+      outcome.error = error;
+    },
+  );
+  return outcome;
 }
 
 beforeEach(() => {
@@ -94,12 +135,39 @@ describe('syncPromise resolution', () => {
     expect(__syncPromiseSettled('warm-doc')).toBe(true);
   });
 
+  test('a provider already synced when its page opens still reports first content', () => {
+    __resetStartupMarksForTest();
+    const reported = vi.fn();
+    onFirstContent(reported);
+    pageListReady();
+    const p = track(makeProvider('warm-doc'));
+    p.synced = true;
+    syncPromise('warm-doc', p);
+    expect(reported).toHaveBeenCalledTimes(1);
+    __resetStartupMarksForTest();
+  });
+
   test('warm-path returns the same promise reference on repeat calls', () => {
     const p = track(makeProvider('warm-doc'));
     p.synced = true;
     const a = syncPromise('warm-doc', p);
     const b = syncPromise('warm-doc', p);
     expect(a).toBe(b);
+  });
+
+  test('resolves the synced replacement after a stale render of the retired provider', async () => {
+    const docName = 'replaced.md';
+    const retired = track(makeProvider(docName));
+    syncPromise(docName, retired);
+    invalidateSyncPromise(docName);
+    syncPromise(docName, retired);
+
+    const replacement = track(makeProvider(docName));
+    replacement.synced = true;
+    const outcome = settledOutcome(syncPromise(docName, replacement));
+    await Promise.resolve();
+
+    expect(outcome).toEqual({ settled: true, error: undefined });
   });
 
   test('resolves when provider fires synced', async () => {
@@ -189,7 +257,217 @@ describe('syncPromise pre-sync close rejection', () => {
   });
 });
 
+describe('a close before the sync wait starts', () => {
+  test.each([
+    [1000, PreSyncDisconnectError],
+    [4403, SyncAccessError],
+  ] as const)('a close with code %i rejects the wait when it starts', async (code, kind) => {
+    const provider = track(makeProvider('closed-early'));
+    trackSyncFailure('closed-early', provider);
+    provider.emit('close', { event: { code, reason: 'document connection dropped' } });
+    const promise = syncPromise('closed-early', provider);
+    expect(__syncPromiseSettled('closed-early')).toBe(true);
+    await expect(promise).rejects.toBeInstanceOf(kind);
+  });
+
+  test('a dropped socket stays pending for the reconnect', async () => {
+    const session = new CollaborationSession(
+      'ws://localhost:1/collab',
+      new CollaborationLifecycle(),
+      { websocket: { WebSocketPolyfill: WebSocket } },
+    );
+    vi.spyOn(session.websocket, 'connect').mockResolvedValue();
+    try {
+      const provider = session.createProvider({ name: 'transport-drop' });
+      trackSyncFailure('transport-drop', provider);
+      const event = { code: 1006, reason: '', wasClean: false };
+      session.websocket.emit('close', { event });
+      provider.emit('close', { event });
+      const promise = syncPromise('transport-drop', provider);
+      expect(__syncPromiseSettled('transport-drop')).toBe(false);
+      provider.emit('synced', { state: true });
+      await expect(promise).resolves.toBeUndefined();
+    } finally {
+      session.dispose();
+    }
+  });
+
+  test('a close after a recovery redirect stays pending for pool recovery', async () => {
+    const provider = track(makeProvider('redirected-early'));
+    trackSyncFailure('redirected-early', provider);
+    provider.emit('authenticationFailed', { reason: 'rename-redirect:next' });
+    provider.emit('close', { event: { code: 1008, reason: 'rename-redirect:next' } });
+    const promise = syncPromise('redirected-early', provider);
+    expect(__syncPromiseSettled('redirected-early')).toBe(false);
+    provider.emit('synced', { state: true });
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  test('authentication after the close lets the wait resolve on sync', async () => {
+    const provider = track(makeProvider('reauthenticated'));
+    trackSyncFailure('reauthenticated', provider);
+    provider.emit('close', { event: { code: 1000, reason: 'document connection dropped' } });
+    provider.emit('authenticated', { scope: 'read-write' });
+    const promise = syncPromise('reauthenticated', provider);
+    provider.emit('synced', { state: true });
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  test('a temporarily unavailable refusal does not hide the close that follows it', async () => {
+    const provider = track(makeProvider('unavailable-then-closed'));
+    trackSyncFailure('unavailable-then-closed', provider);
+    provider.emit('authenticationFailed', {
+      reason: COLLABORATION_REJECTION.temporarilyUnavailable,
+    });
+    provider.emit('close', { event: { code: 1000, reason: 'document connection dropped' } });
+    const promise = syncPromise('unavailable-then-closed', provider);
+    expect(__syncPromiseSettled('unavailable-then-closed')).toBe(true);
+    await expect(promise).rejects.toBeInstanceOf(PreSyncDisconnectError);
+  });
+
+  test('a close after a recovered redirect rejects the wait', async () => {
+    const provider = track(makeProvider('redirect-recovered'));
+    trackSyncFailure('redirect-recovered', provider);
+    provider.emit('authenticationFailed', { reason: 'rename-redirect:next' });
+    provider.emit('authenticated', { scope: 'read-write' });
+    provider.emit('close', { event: { code: 1000, reason: 'document connection dropped' } });
+    const promise = syncPromise('redirect-recovered', provider);
+    expect(__syncPromiseSettled('redirect-recovered')).toBe(true);
+    await expect(promise).rejects.toBeInstanceOf(PreSyncDisconnectError);
+  });
+
+  test('an access refusal is not replaced by the close that follows it', async () => {
+    const provider = track(makeProvider('refused-then-closed'));
+    trackSyncFailure('refused-then-closed', provider);
+    provider.emit('authenticationFailed', { reason: 'Access refused' });
+    provider.emit('close', { event: { code: 1000, reason: 'document connection dropped' } });
+    await expect(syncPromise('refused-then-closed', provider)).rejects.toBeInstanceOf(
+      SyncAccessError,
+    );
+  });
+});
+
 describe('syncPromise timeout', () => {
+  test('arms the initial timeout for the full sync window after a clock tick', () => {
+    const provider = track(makeProvider('clock-tick-timeout'));
+    const originalDateNow = Date.now;
+    const originalSetTimeout = globalThis.setTimeout;
+    let now = 1_000;
+    let armedDelay: number | undefined;
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      const current = now;
+      now = 1_001;
+      return current;
+    });
+    // @ts-expect-error — intentional timer capture for the deadline regression
+    globalThis.setTimeout = ((_fn: () => void, ms: number) => {
+      armedDelay = ms;
+      return { __dummy: true } as unknown as ReturnType<typeof originalSetTimeout>;
+    }) as typeof globalThis.setTimeout;
+
+    try {
+      syncPromise('clock-tick-timeout', provider);
+      expect(armedDelay).toBe(getSyncTimeoutMs());
+    } finally {
+      Date.now = originalDateNow;
+      globalThis.setTimeout = originalSetTimeout;
+    }
+  });
+
+  test('keeps an initial sync pending while a physical transport reconnects', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const session = new CollaborationSession(
+      'ws://localhost:1/collab',
+      new CollaborationLifecycle(),
+      { websocket: { WebSocketPolyfill: WebSocket } },
+    );
+    vi.spyOn(session.websocket, 'connect').mockResolvedValue();
+    try {
+      const provider = session.createProvider({ name: 'transport-reconnect-timeout' });
+      trackSyncFailure('transport-reconnect-timeout', provider);
+      const promise = syncPromise('transport-reconnect-timeout', provider);
+      const event = { code: 1006, reason: '', wasClean: false };
+      await vi.advanceTimersByTimeAsync(20_000);
+      session.websocket.emit('close', { event });
+      provider.emit('close', { event });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(__syncPromiseSettled('transport-reconnect-timeout')).toBe(false);
+
+      provider.emit('synced', { state: true });
+      await expect(promise).resolves.toBeUndefined();
+    } finally {
+      session.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  test('allows one recovery window without extending it for repeated physical closes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const session = new CollaborationSession(
+      'ws://localhost:1/collab',
+      new CollaborationLifecycle(),
+      { websocket: { WebSocketPolyfill: WebSocket } },
+    );
+    vi.spyOn(session.websocket, 'connect').mockResolvedValue();
+    try {
+      const provider = session.createProvider({ name: 'bounded-transport-recovery' });
+      trackSyncFailure('bounded-transport-recovery', provider);
+      const promise = syncPromise('bounded-transport-recovery', provider);
+      const outcome = settledOutcome(promise);
+      const event = { code: 1006, reason: '', wasClean: false };
+
+      await vi.advanceTimersByTimeAsync(getSyncTimeoutMs() - 10_000);
+      session.websocket.emit('close', { event });
+      provider.emit('close', { event });
+      await vi.advanceTimersByTimeAsync(5_000);
+      session.websocket.emit('close', { event });
+      provider.emit('close', { event });
+
+      await vi.advanceTimersByTimeAsync(getSyncTimeoutMs() - 6_000);
+      expect(outcome.settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      await Promise.resolve();
+      expect(outcome.settled).toBe(true);
+      expect(outcome.error).toBeInstanceOf(SyncTimeoutError);
+    } finally {
+      session.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  test('visibility reaping follows the recovery deadline', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const session = new CollaborationSession(
+      'ws://localhost:1/collab',
+      new CollaborationLifecycle(),
+      { websocket: { WebSocketPolyfill: WebSocket } },
+    );
+    vi.spyOn(session.websocket, 'connect').mockResolvedValue();
+    try {
+      const provider = session.createProvider({ name: 'recovery-reaper' });
+      trackSyncFailure('recovery-reaper', provider);
+      const promise = syncPromise('recovery-reaper', provider);
+      const outcome = settledOutcome(promise);
+      const event = { code: 1006, reason: '', wasClean: false };
+
+      await vi.advanceTimersByTimeAsync(getSyncTimeoutMs() - 10_000);
+      session.websocket.emit('close', { event });
+      provider.emit('close', { event });
+
+      const recoveryStartedAt = Date.now();
+      expect(__reapTimedOutEntries(recoveryStartedAt + getSyncTimeoutMs() - 1)).toBe(0);
+      expect(outcome.settled).toBe(false);
+      expect(__reapTimedOutEntries(recoveryStartedAt + getSyncTimeoutMs() + 1)).toBe(1);
+      await Promise.resolve();
+      expect(outcome.settled).toBe(true);
+      expect(outcome.error).toBeInstanceOf(SyncTimeoutError);
+    } finally {
+      session.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   test('rejects with SyncTimeoutError after 30s elapsed', async () => {
     const p = track(makeProvider('slow-doc'));
     const origSetTimeout = globalThis.setTimeout;
@@ -306,6 +584,80 @@ describe('invalidateSyncPromise', () => {
 });
 
 describe('rejectSyncPromise (BridgeSetupError surface)', () => {
+  test.each(['authenticated', 'synced'] as const)(
+    'a cached refusal recovers through the provider %s event without manual invalidation',
+    async (event) => {
+      const provider = track(makeProvider('cached-recovery'));
+      trackSyncFailure('cached-recovery', provider);
+      provider.emit('authenticationFailed', { reason: 'Access refused' });
+      const refused = syncPromise('cached-recovery', provider);
+      await expect(refused).rejects.toThrow('Access');
+      expect(__syncPromiseCacheSize()).toBe(1);
+      if (event === 'authenticated') provider.emit('authenticated', { scope: 'read-write' });
+      else provider.emit('synced', { state: true });
+      expect(__syncPromiseCacheSize()).toBe(0);
+      const recovered = syncPromise('cached-recovery', provider);
+      expect(recovered).not.toBe(refused);
+      provider.emit('synced', { state: true });
+      await expect(recovered).resolves.toBeUndefined();
+    },
+  );
+  test.each([
+    ['timeout', 'synced'],
+    ['timeout', 'authenticated'],
+    ['disconnect', 'synced'],
+    ['disconnect', 'authenticated'],
+  ] as const)(
+    'a %s rejection stays cached when the provider later reports %s',
+    async (kind, event) => {
+      const provider = track(makeProvider(`kept-${kind}-${event}`));
+      trackSyncFailure(`kept-${kind}-${event}`, provider);
+      const rejected = syncPromise(`kept-${kind}-${event}`, provider);
+      expect(__rejectSyncPromise(`kept-${kind}-${event}`, kind)).toBe(true);
+      await expect(rejected).rejects.toThrow();
+      if (event === 'authenticated') provider.emit('authenticated', { scope: 'read-write' });
+      else provider.emit('synced', { state: true });
+      expect(__syncPromiseCacheSize()).toBe(1);
+      expect(syncPromise(`kept-${kind}-${event}`, provider)).toBe(rejected);
+    },
+  );
+  test('a recovered provider supersedes its retained early refusal', async () => {
+    const provider = track(makeProvider('early-recovered'));
+    trackSyncFailure('early-recovered', provider);
+    provider.emit('authenticationFailed', { reason: 'Access refused' });
+    await expect(syncPromise('early-recovered', provider)).rejects.toThrow('Access');
+    invalidateSyncPromise('early-recovered');
+    provider.synced = true;
+    await expect(syncPromise('early-recovered', provider)).resolves.toBeUndefined();
+  });
+  test('successful authentication clears a refusal before deferred synchronization', async () => {
+    const provider = track(makeProvider('early-authenticated'));
+    trackSyncFailure('early-authenticated', provider);
+    provider.emit('authenticationFailed', { reason: 'Access refused' });
+    provider.emit('authenticated', { scope: 'read-write' });
+    const pending = syncPromise('early-authenticated', provider);
+    provider.synced = true;
+    await expect(pending).resolves.toBeUndefined();
+  });
+  test('a refusal before the deferred boundary mounts is retained without creating a pending cache entry', async () => {
+    const provider = track(makeProvider('early-refusal'));
+    trackSyncFailure('early-refusal', provider);
+    provider.emit('authenticationFailed', { reason: 'Access refused' });
+    expect(__syncPromiseCacheSize()).toBe(0);
+    await expect(syncPromise('early-refusal', provider)).rejects.toThrow('Access');
+    expect(__syncPromiseCacheSize()).toBe(1);
+  });
+  test.each(['server-instance-mismatch', 'doc-lineage-mismatch', 'rename-redirect:next'])(
+    'early recovery %s remains pending rather than becoming an access refusal',
+    async (reason) => {
+      const provider = track(makeProvider('early-recovery'));
+      trackSyncFailure('early-recovery', provider);
+      provider.emit('authenticationFailed', { reason });
+      const promise = syncPromise('early-recovery', provider);
+      provider.synced = true;
+      await expect(promise).resolves.toBeUndefined();
+    },
+  );
   test('rejects an active cache entry with the supplied error', async () => {
     const p = track(makeProvider('doc1'));
     const promise = syncPromise('doc1', p);
@@ -410,7 +762,7 @@ describe('production dial', () => {
 
 describe('error class shape', () => {
   test('SyncTimeoutError extends Error and has `name`', () => {
-    const err = new SyncTimeoutError('foo', 30_000);
+    const err = new SyncTimeoutError('foo', 30_000, 'none');
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('SyncTimeoutError');
     expect(err.docName).toBe('foo');
@@ -418,7 +770,7 @@ describe('error class shape', () => {
   });
 
   test('PreSyncDisconnectError extends Error and has `name`', () => {
-    const err = new PreSyncDisconnectError('bar');
+    const err = new PreSyncDisconnectError('bar', 'none');
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('PreSyncDisconnectError');
     expect(err.docName).toBe('bar');
@@ -693,6 +1045,46 @@ describe('cold-mount span finalization on reject paths', () => {
     expect(__coldMountSpanCount()).toBe(0);
   });
 
+  test('a close recorded before the wait marks the rejection with its close', async () => {
+    setMountId('reject-early-close', 'reject-early-close-mid');
+    const provider = track(makeProvider('reject-early-close'));
+    trackSyncFailure('reject-early-close', provider);
+    provider.emit('close', { event: { code: 4403, reason: 'Forbidden' } });
+    const before = getCollector()?.marks.toArray().length ?? 0;
+    await expect(syncPromise('reject-early-close', provider)).rejects.toBeInstanceOf(
+      SyncAccessError,
+    );
+    const rejects = (getCollector()?.marks.toArray() ?? [])
+      .slice(before)
+      .filter((m) => m.name === 'ok/sync/reject');
+    expect(rejects.map((m) => m.properties)).toEqual([
+      expect.objectContaining({
+        docName: 'reject-early-close',
+        mountId: 'reject-early-close-mid',
+        reason: 'pre-sync-disconnect',
+        closeCode: 4403,
+        closeReason: 'Forbidden',
+      }),
+    ]);
+  });
+
+  test.each([
+    ['a close', (p: HocuspocusProvider) => p.emit('close', { event: { code: 1000, reason: 'x' } })],
+    [
+      'an access refusal',
+      (p: HocuspocusProvider) => p.emit('authenticationFailed', { reason: 'Access refused' }),
+    ],
+  ])('%s recorded before the wait finalizes the cold-mount span', async (_, fail) => {
+    setMountId('reject-early', 'reject-early-mid');
+    emitColdMountChild('reject-early-mid', 'ok.provider-pool.open', {}, Date.now(), Date.now() + 1);
+    expect(__coldMountSpanCount()).toBe(1);
+    const provider = track(makeProvider('reject-early'));
+    trackSyncFailure('reject-early', provider);
+    fail(provider);
+    await expect(syncPromise('reject-early', provider)).rejects.toThrow();
+    expect(__coldMountSpanCount()).toBe(0);
+  });
+
   test('setTimeout-fired timeout path finalizes the cold-mount span', async () => {
     setMountId('reject-timeout', 'reject-timeout-mid');
     emitColdMountChild(
@@ -760,3 +1152,399 @@ describe('cold-mount span finalization on reject paths', () => {
     expect(__coldMountSpanCount()).toBe(0);
   });
 });
+
+describe('a text file whose bytes are not text', () => {
+  test.each(['before', 'after'] as const)(
+    'a not-text refusal %s sync registration rejects as not text',
+    async (timing) => {
+      const provider = track(makeProvider('blob.txt'));
+      trackSyncFailure('blob.txt', provider);
+      if (timing === 'before')
+        provider.emit('authenticationFailed', {
+          reason: COLLABORATION_REJECTION.documentNotText,
+        });
+      const promise = syncPromise('blob.txt', provider);
+      if (timing === 'after')
+        provider.emit('authenticationFailed', {
+          reason: COLLABORATION_REJECTION.documentNotText,
+        });
+      await expect(promise).rejects.toMatchObject({
+        name: 'SyncNotTextError',
+        docName: 'blob.txt',
+      });
+    },
+  );
+});
+
+describe('a text document the member cannot edit', () => {
+  test('an edit-access refusal before sync rejects as an edit-access refusal for the document', async () => {
+    const provider = track(makeProvider('src/a.ts'));
+    trackSyncFailure('src/a.ts', provider);
+    const promise = syncPromise('src/a.ts', provider);
+    provider.emit('authenticationFailed', {
+      reason: COLLABORATION_REJECTION.editAccessRequired,
+    });
+    await expect(promise).rejects.toMatchObject({
+      name: 'SyncEditAccessError',
+      docName: 'src/a.ts',
+    });
+  });
+});
+
+describe('a document in a read-only workspace', () => {
+  test.each([
+    `${COLLABORATION_REJECTION.editAccessRequired}:workspace_read_only`,
+    `${COLLABORATION_REJECTION.editAccessRequired}:insufficient_role,workspace_read_only`,
+  ])(
+    'an edit-access refusal that lists its reasons (%s) rejects as an edit-access refusal for the document',
+    async (reason) => {
+      const provider = track(makeProvider('locked.md'));
+      trackSyncFailure('locked.md', provider);
+      const promise = syncPromise('locked.md', provider);
+      provider.emit('authenticationFailed', { reason });
+      await expect(promise).rejects.toBeInstanceOf(SyncAccessError);
+      await expect(promise).rejects.toMatchObject({
+        name: 'SyncEditAccessError',
+        docName: 'locked.md',
+      });
+    },
+  );
+});
+
+describe('a page only on disk after the brain failed to open', () => {
+  test('a failed-open refusal before sync rejects as a brain that could not finish opening, not as an access refusal', async () => {
+    const provider = track(makeProvider('later'));
+    trackSyncFailure('later', provider);
+    const promise = syncPromise('later', provider);
+    provider.emit('authenticationFailed', {
+      reason: COLLABORATION_REJECTION.projectOpenFailed,
+    });
+    await expect(promise).rejects.toMatchObject({
+      name: 'SyncProjectOpenFailedError',
+      docName: 'later',
+    });
+  });
+});
+
+describe('capacity refusals before sync', () => {
+  test.each(['before', 'after'] as const)(
+    'a page size refusal %s sync registration requires shrinking the page',
+    async (timing) => {
+      const provider = track(makeProvider('large-page'));
+      trackSyncFailure('large-page', provider);
+      if (timing === 'before')
+        provider.emit('authenticationFailed', {
+          reason: COLLABORATION_REJECTION.documentOpenTooLarge,
+        });
+      const promise = syncPromise('large-page', provider);
+      if (timing === 'after')
+        provider.emit('authenticationFailed', {
+          reason: COLLABORATION_REJECTION.documentOpenTooLarge,
+        });
+      await expect(promise).rejects.toMatchObject({
+        name: 'SyncPageSizeError',
+        docName: 'large-page',
+      });
+    },
+  );
+
+  test.each(['before', 'after'] as const)(
+    'a failed page open %s sync registration reports that the server could not open the page',
+    async (timing) => {
+      const provider = track(makeProvider('unopenable-page'));
+      trackSyncFailure('unopenable-page', provider);
+      if (timing === 'before')
+        provider.emit('authenticationFailed', {
+          reason: COLLABORATION_REJECTION.documentOpenFailed,
+        });
+      const promise = syncPromise('unopenable-page', provider);
+      if (timing === 'after')
+        provider.emit('authenticationFailed', {
+          reason: COLLABORATION_REJECTION.documentOpenFailed,
+        });
+      await expect(promise).rejects.toMatchObject({
+        name: 'SyncPageOpenError',
+        docName: 'unopenable-page',
+      });
+    },
+  );
+
+  test.each(['before', 'after'] as const)(
+    'resident-limit %s sync registration remains a capacity error',
+    async (timing) => {
+      const provider = track(makeProvider('busy-project'));
+      trackSyncFailure('busy-project', provider);
+      if (timing === 'before') {
+        provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      }
+      const promise = syncPromise('busy-project', provider);
+      if (timing === 'after') {
+        provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      }
+      await expect(promise).rejects.toMatchObject({
+        name: 'SyncCapacityError',
+        docName: 'busy-project',
+      });
+      await expect(promise).rejects.not.toBeInstanceOf(SyncAccessError);
+      provider.emit('authenticated', { scope: 'read-write' });
+      provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      expect(syncPromise('busy-project', provider)).toBe(promise);
+      provider.emit('authenticated', { scope: 'read-write' });
+      provider.synced = true;
+      const recovered = syncPromise('busy-project', provider);
+      expect(recovered).not.toBe(promise);
+      await expect(recovered).resolves.toBeUndefined();
+    },
+  );
+
+  test.each(['before', 'after'] as const)(
+    'a page refused for capacity %s sync registration tells its watcher once a retry opens it',
+    async (timing) => {
+      const provider = track(makeProvider('busy-project'));
+      trackSyncFailure('busy-project', provider);
+      if (timing === 'before')
+        provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      const promise = syncPromise('busy-project', provider);
+      if (timing === 'after')
+        provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      const refusal = await capacityRefusalOf(promise);
+      const cleared = vi.fn();
+      whenRefusalClears(refusal, cleared);
+
+      provider.emit('authenticated', { scope: 'read-write' });
+      provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      expect(cleared).not.toHaveBeenCalled();
+
+      provider.emit('authenticated', { scope: 'read-write' });
+      expect(cleared).not.toHaveBeenCalled();
+      provider.synced = true;
+      expect(cleared).toHaveBeenCalledExactlyOnceWith(true);
+      expect(syncPromise('busy-project', provider)).not.toBe(promise);
+    },
+  );
+
+  test('a page refused for capacity keeps waiting through a temporary refusal and a resent token until it syncs', async () => {
+    const provider = track(makeProvider('busy-project'));
+    trackSyncFailure('busy-project', provider);
+    const promise = syncPromise('busy-project', provider);
+    provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+    const refusal = await capacityRefusalOf(promise);
+    const cleared = vi.fn();
+    whenRefusalClears(refusal, cleared);
+
+    provider.emit('authenticated', { scope: 'read-write' });
+    provider.emit('authenticationFailed', {
+      reason: COLLABORATION_REJECTION.temporarilyUnavailable,
+    });
+    provider.emit('authenticated', { scope: 'read-write' });
+    provider.emit('authenticated', { scope: 'read-write' });
+    expect(cleared).not.toHaveBeenCalled();
+    expect(syncPromise('busy-project', provider)).toBe(promise);
+
+    provider.synced = true;
+    expect(cleared).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  test('a refusal the session does not retry replaces a capacity wait with its own error', async () => {
+    const provider = track(makeProvider('busy-project'));
+    trackSyncFailure('busy-project', provider);
+    const promise = syncPromise('busy-project', provider);
+    provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+    const refusal = await capacityRefusalOf(promise);
+    const cleared = vi.fn();
+    whenRefusalClears(refusal, cleared);
+
+    provider.emit('authenticated', { scope: 'read-write' });
+    provider.emit('authenticationFailed', {
+      reason: COLLABORATION_REJECTION.projectOpenFailed,
+    });
+
+    expect(cleared).toHaveBeenCalledExactlyOnceWith(false);
+    await expect(syncPromise('busy-project', provider)).rejects.toBeInstanceOf(
+      SyncBrainOpenFailedError,
+    );
+  });
+
+  test('a watcher that arrives after a retry opened the page hears at once', async () => {
+    const provider = track(makeProvider('busy-project'));
+    trackSyncFailure('busy-project', provider);
+    const promise = syncPromise('busy-project', provider);
+    provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+    const refusal = await capacityRefusalOf(promise);
+    provider.emit('authenticated', { scope: 'read-write' });
+    provider.synced = true;
+
+    const cleared = vi.fn();
+    whenRefusalClears(refusal, cleared);
+    expect(cleared).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  test('a watcher that stopped watching hears nothing when a retry opens the page', async () => {
+    const provider = track(makeProvider('busy-project'));
+    trackSyncFailure('busy-project', provider);
+    const promise = syncPromise('busy-project', provider);
+    provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+    const refusal = await capacityRefusalOf(promise);
+    const cleared = vi.fn();
+    const stop = whenRefusalClears(refusal, cleared);
+    stop();
+    provider.emit('authenticated', { scope: 'read-write' });
+    provider.synced = true;
+    expect(cleared).not.toHaveBeenCalled();
+  });
+
+  test('trying a page refused for capacity now retries at once on the same connection', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => vi.useRealTimers());
+    const session = new CollaborationSession(
+      'ws://localhost:1/collab',
+      new CollaborationLifecycle(),
+      { websocket: { WebSocketPolyfill: WebSocket } },
+    );
+    onTestFinished(() => session.dispose());
+    vi.spyOn(session.websocket, 'connect').mockResolvedValue();
+    const provider = session.createProvider({ name: 'busy-project' });
+    onTestFinished(() => provider.destroy());
+    await Promise.resolve();
+    trackSyncFailure('busy-project', provider);
+    const promise = syncPromise('busy-project', provider);
+    provider.permissionDeniedHandler(COLLABORATION_REJECTION.residentLimit);
+    const refusal = await capacityRefusalOf(promise);
+    const refusedAddress = provider.effectiveName;
+
+    expect(retryRefusedOpenNow(refusal)).toBe(true);
+
+    const retriedAddress = provider.effectiveName;
+    expect(retriedAddress).not.toBe(refusedAddress);
+    expect(provider.isAttached).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(provider.effectiveName).toBe(retriedAddress);
+  });
+
+  test('watching a refused page again reports the retry its session queued while nobody watched', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => vi.useRealTimers());
+    const session = new CollaborationSession(
+      'ws://localhost:1/collab',
+      new CollaborationLifecycle(),
+      { websocket: { WebSocketPolyfill: WebSocket } },
+    );
+    onTestFinished(() => session.dispose());
+    vi.spyOn(session.websocket, 'connect').mockResolvedValue();
+    const provider = session.createProvider({ name: 'busy-project' });
+    onTestFinished(() => provider.destroy());
+    await Promise.resolve();
+    trackSyncFailure('busy-project', provider);
+    const promise = syncPromise('busy-project', provider);
+    provider.permissionDeniedHandler(COLLABORATION_REJECTION.residentLimit);
+    const refusal = await capacityRefusalOf(promise);
+    const stopShown = watchRefusedOpenAttempts(refusal, () => {});
+    expect(retryRefusedOpenNow(refusal)).toBe(true);
+    stopShown();
+    provider.permissionDeniedHandler(COLLABORATION_REJECTION.residentLimit);
+
+    const revealed = vi.fn();
+    const stop = watchRefusedOpenAttempts(refusal, revealed);
+
+    expect(revealed).toHaveBeenLastCalledWith(false);
+    expect(retryRefusedOpenNow(refusal)).toBe(true);
+    stop();
+  });
+
+  test('a capacity retry the session starts on its own reports an attempt under way', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => vi.useRealTimers());
+    const session = new CollaborationSession(
+      'ws://localhost:1/collab',
+      new CollaborationLifecycle(),
+      { websocket: { WebSocketPolyfill: WebSocket } },
+    );
+    onTestFinished(() => session.dispose());
+    vi.spyOn(session.websocket, 'connect').mockResolvedValue();
+    const provider = session.createProvider({ name: 'busy-project' });
+    onTestFinished(() => provider.destroy());
+    await Promise.resolve();
+    trackSyncFailure('busy-project', provider);
+    const promise = syncPromise('busy-project', provider);
+    provider.permissionDeniedHandler(COLLABORATION_REJECTION.residentLimit);
+    const refusal = await capacityRefusalOf(promise);
+    const refusedAddress = provider.effectiveName;
+    const attempting = vi.fn();
+    const stop = watchRefusedOpenAttempts(refusal, attempting);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(provider.effectiveName).not.toBe(refusedAddress);
+    expect(attempting).toHaveBeenLastCalledWith(true);
+    expect(retryRefusedOpenNow(refusal)).toBe(false);
+    stop();
+  });
+
+  test('a capacity refusal does not become a timeout while the page waits for room', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const provider = track(makeProvider('busy-project'));
+      trackSyncFailure('busy-project', provider);
+      const promise = syncPromise('busy-project', provider);
+      const outcome = settledOutcome(promise);
+      provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      await vi.advanceTimersByTimeAsync(getSyncTimeoutMs() * 3);
+      provider.emit('authenticationFailed', { reason: COLLABORATION_REJECTION.residentLimit });
+      expect(outcome.error).toBeInstanceOf(SyncCapacityError);
+      expect(syncPromise('busy-project', provider)).toBe(promise);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('terminal access failures before sync', () => {
+  test.each(['Unauthorized', 'principal_mismatch'])(
+    'authentication failure %s rejects without a connectivity error',
+    async (reason) => {
+      const provider = track(makeProvider('access-refused'));
+      const promise = syncPromise('access-refused', provider);
+      provider.emit('authenticationFailed', { reason });
+      await expect(promise).rejects.toThrow('Access refused');
+    },
+  );
+
+  test('deleted documents remain terminal', async () => {
+    const provider = track(makeProvider('deleted'));
+    const promise = syncPromise('deleted', provider);
+    provider.emit('authenticationFailed', { reason: 'doc-deleted' });
+    await expect(promise).rejects.toThrow('Document not found');
+  });
+
+  test('an outdated client is told to update, not to check its sign-in', async () => {
+    const provider = track(makeProvider('roadmap'));
+    const promise = syncPromise('roadmap', provider);
+    provider.emit('authenticationFailed', { reason: 'client-outdated' });
+    await expect(promise).rejects.toBeInstanceOf(ClientOutdatedError);
+  });
+
+  test.each([1008, 4401, 4403])('policy close %i is not a connectivity failure', async (code) => {
+    const provider = track(makeProvider('access-refused'));
+    const promise = syncPromise('access-refused', provider);
+    provider.emit('close', { event: { code, reason: 'Unauthorized', wasClean: true } });
+    await expect(promise).rejects.toThrow('Access refused');
+  });
+});
+
+test.each([
+  'server-instance-mismatch:new-instance',
+  'doc-lineage-mismatch:new-epoch',
+  'rename-redirect:new-name',
+])(
+  'recovery redirect %s followed by a policy close stays available for pool recovery',
+  async (reason) => {
+    const provider = track(makeProvider('recovering'));
+    const promise = syncPromise('recovering', provider);
+    void promise.catch(() => {});
+    provider.emit('authenticationFailed', { reason });
+    provider.emit('close', { event: { code: 1008, reason, wasClean: true } });
+    expect(__syncPromiseSettled('recovering')).toBe(false);
+    provider.emit('synced', { state: true });
+    await expect(promise).resolves.toBeUndefined();
+  },
+);

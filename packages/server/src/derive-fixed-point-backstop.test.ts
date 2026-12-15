@@ -1,17 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
-import simpleGit from 'simple-git';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import { createBridgeRaceRig } from './bridge-race-rig.test-helper.ts';
 import { LOSS_EVENT_BACKSTOP_TRIP, type LossCaptureEventInput } from './loss-capture.ts';
 import { getMetrics } from './metrics.ts';
-import { initShadowRepo, type ShadowHandle, shadowGit } from './shadow-repo.ts';
-import { getDocumentHistory } from './timeline-query.ts';
-
-const CONTENT_ROOT = 'content/docs';
 
 const CYCLE_FORM_A = '# Cycle\n\nalpha side of the loop   \n';
 const CYCLE_FORM_B = '# Cycle\n\nbravo side of the loop   \n';
@@ -163,7 +153,7 @@ describe('re-derive fixed-point backstop (H4)', () => {
     const beforeForceResolve = getMetrics().deriveTimingDeferForceResolved;
     try {
       rig.editFragment(
-        '## Guide\n\nIntro.\n\n<Steps>\n\n<Step>\n\nStep one bod\n\n</Step>\n\n</Steps>\n',
+        '## Guide\n\nIntro.\n\n<Tabs>\n\n<Tab>\n\nStep one bod\n\n</Tab>\n\n</Tabs>\n',
       );
       rig.settle(1);
       rig.externalYtextEdit('poke', (yt) => yt.insert(yt.length, '\nTrailing.\n'));
@@ -271,130 +261,6 @@ describe('re-derive fixed-point backstop (H4)', () => {
       expect(on.length).toBe(1);
     } finally {
       rigOn.cleanup();
-    }
-  });
-});
-
-describe('re-derive fixed-point backstop — checkpoint floor', () => {
-  let tmpDir: string;
-
-  beforeEach(async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(1_000_000);
-    tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-backstop-'));
-  });
-  afterEach(async () => {
-    vi.useRealTimers();
-    await rm(tmpDir, { recursive: true, force: true });
-  });
-
-  async function setupShadow(): Promise<ShadowHandle> {
-    const projectRoot = resolve(tmpDir, 'project');
-    const contentDir = resolve(projectRoot, CONTENT_ROOT);
-    mkdirSync(contentDir, { recursive: true });
-    const git = simpleGit(projectRoot);
-    await git.init();
-    configureTestGitRepository(projectRoot);
-    await git.raw('config', 'user.name', 'Test');
-    await git.raw('config', 'user.email', 'test@test.com');
-    writeFileSync(resolve(contentDir, 'backstop.md'), '# Seed\n');
-    await git.add('.');
-    await git.commit('Initial commit');
-    return initShadowRepo(projectRoot);
-  }
-
-  test('a trip writes a resolvable bridge-backstop-trip checkpoint holding the frozen Y.Text', async () => {
-    const shadow = await setupShadow();
-    const recorded: LossCaptureEventInput[] = [];
-    const trips: number[] = [];
-    const rig = createBridgeRaceRig({
-      docName: 'backstop',
-      setupOverrides: {
-        onReDeriveBackstop: (r) => trips.push(r),
-        shadow: () => shadow,
-        getBranch: () => 'main',
-        contentRoot: CONTENT_ROOT,
-        lossRing: {
-          record: async (input) => {
-            recorded.push(input);
-          },
-        },
-      },
-    });
-    try {
-      let frozenYText = '';
-      for (let i = 0; i < 24; i++) {
-        rig.seedSource(cycleForm(i));
-        if (!frozenYText && trips.length > 0) {
-          frozenYText = rig.ytext.toString();
-          break;
-        }
-      }
-      expect(frozenYText).not.toBe('');
-
-      await vi.waitFor(() =>
-        expect(
-          recorded.some(
-            (e) => e.event === LOSS_EVENT_BACKSTOP_TRIP && typeof e.checkpointSha === 'string',
-          ),
-        ).toBe(true),
-      );
-      const evt = recorded.find(
-        (e) => e.event === LOSS_EVENT_BACKSTOP_TRIP && typeof e.checkpointSha === 'string',
-      );
-      const sha = evt?.checkpointSha;
-      expect(sha).toMatch(/^[0-9a-f]{40}$/);
-
-      const hist = await getDocumentHistory(shadow, { docName: 'backstop' }, CONTENT_ROOT);
-      const row = hist.entries.find((e) => e.sha === sha);
-      expect(row?.type).toBe('checkpoint');
-      expect(row?.checkpoint?.kind).toBe('bridge-backstop-trip');
-
-      const content = (
-        await shadowGit(shadow).raw('show', `${sha}:${CONTENT_ROOT}/backstop`)
-      ).toString();
-      expect(content).toBe(frozenYText);
-    } finally {
-      rig.cleanup();
-    }
-  });
-
-  test('a checkpoint-write failure still fires a sha-less backstop-trip ring event (never silent)', async () => {
-    const recorded: LossCaptureEventInput[] = [];
-    const trips: number[] = [];
-    const brokenShadow: ShadowHandle = {
-      gitDir: resolve(tmpDir, 'no-such-shadow.git'),
-      workTree: resolve(tmpDir, 'no-such-worktree'),
-    };
-    const rig = createBridgeRaceRig({
-      docName: 'backstop',
-      setupOverrides: {
-        onReDeriveBackstop: (r) => trips.push(r),
-        shadow: () => brokenShadow,
-        getBranch: () => 'main',
-        contentRoot: CONTENT_ROOT,
-        lossRing: {
-          record: async (input) => {
-            recorded.push(input);
-          },
-        },
-      },
-    });
-    const before = getMetrics().reDeriveBackstopTripped;
-    try {
-      driveCycleUntilTrip(rig, trips);
-      expect(trips.length).toBe(1);
-      expect(getMetrics().reDeriveBackstopTripped).toBe(before + 1);
-
-      await vi.waitFor(() =>
-        expect(recorded.some((e) => e.event === LOSS_EVENT_BACKSTOP_TRIP)).toBe(true),
-      );
-      const evt = recorded.find((e) => e.event === LOSS_EVENT_BACKSTOP_TRIP);
-      expect(evt?.direction).toBe('b');
-      expect(evt?.site).toBe('rederive-backstop');
-      expect(evt?.checkpointSha).toBeUndefined();
-    } finally {
-      rig.cleanup();
     }
   });
 });

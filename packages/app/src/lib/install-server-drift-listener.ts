@@ -1,68 +1,72 @@
-// oxlint-disable ok/no-custom-toast -- pre-rule backlog: this toast.custom awaits a typed toast; delete this line once it is replaced. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-custom-toast
-import { t } from '@lingui/core/macro';
-import { createElement } from 'react';
-import { toast } from 'sonner';
-import { ServerDriftToast } from '@/components/ServerDriftToast';
+import { msg, t } from '@lingui/core/macro';
+import { onServerWithoutBrainApi } from '@/lib/brain-api-support';
+import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { okCliCommandName } from '@/lib/channel-cli-copy';
-import type {
-  OkDesktopBridge,
-  OkServerRestartFailure,
-  OkServerRestartOutcome,
-  OkServerVersionDriftInfo,
-} from '@/lib/desktop-bridge-types';
+import type { OkDesktopBridge, OkServerRestartOutcome } from '@/lib/desktop-bridge-types';
+import { i18n } from '@/lib/i18n';
+import { createInstallerBannerStore } from '@/lib/installer-banner-store';
 import {
-  otherChannelRestartMessage,
-  unverifiedHolderRestartMessage,
+  type ReceivedServerRestartFailure,
+  receivedRestartFailureMessage,
+  restartBrainServer,
+  type ServerRestartBridge,
+  serverRestartRunning,
 } from '@/lib/restart-collab-server';
+import { toast, toastId } from '@/lib/toast';
+
+export const restartDisruptionWarningMessage = msg`Restarting closes this brain's server. Connected agents (Claude Code, Codex, Cursor) will see their OpenKnowledge MCP connection close unexpectedly — you may need to restart the agent, or toggle its OpenKnowledge MCP server off and on, to reconnect.`;
+
+export const restartWithAppVersionLabel = msg`Restart with this app's version`;
+
+export const restartingServerMessage = msg`Restarting the server…`;
 
 export function restartDisruptionWarning(): string {
-  return t`Restarting closes this project's server. Connected agents (Claude Code, Codex, Cursor) will see their OpenKnowledge MCP connection close unexpectedly — you may need to restart the agent, or toggle its OpenKnowledge MCP server off and on, to reconnect.`;
+  return i18n._(restartDisruptionWarningMessage);
 }
 
-export function driftToastBody(info: OkServerVersionDriftInfo): string {
-  if (info.serverRuntime === info.appRuntime) {
-    return t`This project is running a different, incompatible build of OpenKnowledge than this app (v${info.appRuntime}).`;
-  }
-  return info.relation === 'older'
-    ? t`This project is running an older version of OpenKnowledge (v${info.serverRuntime}) than this app (v${info.appRuntime}).`
-    : t`This project's server (v${info.serverRuntime}) is newer than this app (v${info.appRuntime}).`;
+export const serverWithoutBrainApiMessage = msg`This brain is running an older version of OpenKnowledge. Until it restarts with this app's version, search can't match page contents, comments are unavailable, and link previews show no tags or excerpts.`;
+
+export function serverWithoutBrainApiToastBody(): string {
+  return i18n._(serverWithoutBrainApiMessage);
 }
 
 export function restartSuccessMessage(appRuntime: string): string {
   return t`Restarted — now running v${appRuntime}.`;
 }
 
-export function restartFailureMessage(failure: OkServerRestartFailure): string {
-  switch (failure.reason) {
-    case 'other-channel':
-      return otherChannelRestartMessage(failure.holderChannel);
-    case 'eperm':
-      return t`Couldn't restart the server — it's running under a different account. Restart your computer to clear it, then reopen this project.`;
-    case 'other': {
-      const cliCommand = okCliCommandName();
-      return t`Couldn't restart the server automatically. Try running \`${cliCommand} stop all\` in a terminal, then reopen this project — or restart your computer if it persists.`;
-    }
-    case 'unverified':
-      return unverifiedHolderRestartMessage(failure.sigtermSent);
-  }
+export function restartFailureMessage(failure: ReceivedServerRestartFailure): string {
+  return receivedRestartFailureMessage(failure, () => {
+    const cliCommand = okCliCommandName();
+    return t`Couldn't restart the server automatically. Try running \`${cliCommand} stop all\` in a terminal, then reopen this brain — or restart your computer if it persists.`;
+  });
 }
 
-async function runRestart(bridge: OkDesktopBridge): Promise<void> {
-  const loadingId = toast.loading(t`Restarting the server…`, {
-    duration: Number.POSITIVE_INFINITY,
+const RESTART_PROGRESS_TOAST_ID = toastId('server-restart-progress');
+
+export const serverRestartOffer = createInstallerBannerStore();
+
+registerBrainScopeReset(() => serverRestartOffer.publish(null));
+
+export async function restartServerWithAppVersion(bridge: ServerRestartBridge): Promise<void> {
+  if (serverRestartRunning()) return;
+  const restart = restartBrainServer(bridge);
+  serverRestartOffer.publish(null);
+  toast.show({
+    title: i18n._(restartingServerMessage),
+    lifetime: { kind: 'loading' },
+    id: RESTART_PROGRESS_TOAST_ID,
   });
-  let outcome: OkServerRestartOutcome;
-  try {
-    outcome = await bridge.restartServer(bridge.config.projectPath);
-  } catch {
+  const outcome: OkServerRestartOutcome | null = await restart.catch(() => null);
+  if (outcome?.ok === false) {
+    toast.show({
+      title: restartFailureMessage(outcome),
+      tone: 'error',
+      id: RESTART_PROGRESS_TOAST_ID,
+      lifetime: { kind: 'until-closed' },
+    });
     return;
   }
-  toast.dismiss(loadingId);
-  if (outcome.ok === false) {
-    toast.error(restartFailureMessage(outcome), {
-      duration: Number.POSITIVE_INFINITY,
-    });
-  }
+  toast.clear(RESTART_PROGRESS_TOAST_ID);
 }
 
 export function installServerDriftListener(opts: {
@@ -71,30 +75,26 @@ export function installServerDriftListener(opts: {
   const bridge = opts.bridge;
   if (!bridge) return undefined;
 
-  const unsubscribeDrift = bridge.onServerVersionDrift((info) => {
-    toast.custom(
-      (id) =>
-        createElement(ServerDriftToast, {
-          body: driftToastBody(info),
-          detail: restartDisruptionWarning(),
-          actionLabel: t`Restart with this app's version`,
-          dismissLabel: t`Not now`,
-          onAction: () => {
-            toast.dismiss(id);
-            void runRestart(bridge);
-          },
-          onDismiss: () => toast.dismiss(id),
-        }),
-      { duration: Number.POSITIVE_INFINITY },
-    );
+  const unsubscribeBrainApi = onServerWithoutBrainApi(() => {
+    if (serverRestartRunning()) return;
+    serverRestartOffer.publish({
+      body: serverWithoutBrainApiMessage,
+      detail: restartDisruptionWarningMessage,
+      action: { kind: 'act', label: restartWithAppVersionLabel },
+      onAction: () => {
+        serverRestartOffer.publish(null);
+        void restartServerWithAppVersion(bridge);
+      },
+      onDismiss: () => serverRestartOffer.publish(null),
+    });
   });
 
   const unsubscribeRestarted = bridge.onServerRestarted((info) => {
-    toast.success(restartSuccessMessage(info.appRuntime));
+    toast.show({ title: restartSuccessMessage(info.appRuntime), tone: 'success' });
   });
 
   return () => {
-    unsubscribeDrift();
+    unsubscribeBrainApi();
     unsubscribeRestarted();
   };
 }

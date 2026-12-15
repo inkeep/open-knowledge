@@ -3,7 +3,7 @@ import {
   resolveSkillBundleWikiTarget,
   resolveWikiLinkTargetDocName,
   skillLiveDocName,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { applyRenameMap } from './apply-managed-rename.ts';
 import { matchWikiLinks } from './link-syntax.ts';
@@ -126,10 +126,10 @@ describe('managed rename preserves resolved wiki identity', () => {
         ],
         'notes/source',
       ),
-    ).toEqual({ markdown: '[[beta]] [Beta](beta.md)', rewrites: 2 });
+    ).toEqual({ markdown: '[[beta]] [Beta](./beta.md)', rewrites: 0 });
   });
 
-  test('ordinary fuzzy links ignore global skills while explicit and project skill targets stay supported', () => {
+  test('ordinary fuzzy links ignore global skills while explicit and brain skill targets stay supported', () => {
     const global = skillLiveDocName('global', 'demo');
     const reference = `${global}/references/beta`;
     expect(

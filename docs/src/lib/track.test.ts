@@ -156,15 +156,23 @@ describe('attribution', () => {
     expect(a.referrer_path).toBe('/');
   });
 
-  test('own-site /d/<encoded> share referrer: hostname only, path suppressed', () => {
-    const a = attribution(
-      reqUrl('https://openknowledge.ai/download/stable', {
-        referer: 'https://openknowledge.ai/d/aHR0cHM6Ly9naXRodWIuY29t',
-      }),
-    );
-    expect(a.referrer).toBe('openknowledge.ai');
-    expect(a.referrer_path).toBeUndefined();
-  });
+  test.each(['openknowledge.ai', 'openknowledge.com'])(
+    'keeps only the hostname for a legacy share link on %s',
+    (host) => {
+      const a = attribution(req({ referer: `https://${host}/d/example` }));
+      expect(a.referrer).toBe(host);
+      expect(a).not.toHaveProperty('referrer_path');
+    },
+  );
+
+  test.each(['openknowledge.com', 'www.openknowledge.com'])(
+    'captures the path of a normal referrer on %s without its query',
+    (host) => {
+      const a = attribution(req({ referer: `https://${host}/pricing?test=1` }));
+      expect(a.referrer).toBe(host);
+      expect(a.referrer_path).toBe('/pricing');
+    },
+  );
 
   test('own-site referrer path is capped at 200 chars', () => {
     const a = attribution(
@@ -175,15 +183,18 @@ describe('attribution', () => {
     expect(a.referrer_path?.length).toBe(200);
   });
 
-  test('a lookalike domain is treated as external', () => {
-    const a = attribution(
-      reqUrl('https://openknowledge.ai/download/stable', {
-        referer: 'https://notopenknowledge.ai/phish',
-      }),
-    );
-    expect(a.referrer).toBe('notopenknowledge.ai');
-    expect(a.referrer_path).toBeUndefined();
-  });
+  test.each(['notopenknowledge.ai', 'notopenknowledge.com'])(
+    'a lookalike domain %s is treated as external',
+    (host) => {
+      const a = attribution(
+        reqUrl('https://openknowledge.ai/download/stable', {
+          referer: `https://${host}/phish`,
+        }),
+      );
+      expect(a.referrer).toBe(host);
+      expect(a.referrer_path).toBeUndefined();
+    },
+  );
 
   test('sec-fetch-site passes through only known values', () => {
     const ok = attribution(

@@ -1,4 +1,4 @@
-import type { UninstallNoticeScreen as UninstallNoticeSpec } from '@inkeep/open-knowledge-core/uninstall-bridge';
+import type { UninstallNoticeScreen as UninstallNoticeSpec } from '@inkeep/openknowledge-core/uninstall-bridge';
 import { useLingui } from '@lingui/react/macro';
 import { UninstallNoticeScreen } from './UninstallNoticeScreen';
 
@@ -31,7 +31,7 @@ export function UninstallResultScreen({
           checklist: [
             {
               label: t`Kept your content`,
-              detail: t`Markdown files and authored skills were left untouched.`,
+              detail: t`Markdown files, SQLite brains and authored skills were left untouched.`,
               done: true,
             },
             {

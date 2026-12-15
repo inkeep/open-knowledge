@@ -27,7 +27,7 @@ export type ProjectReading<Value> =
 export const isTestConfig = (relPath: string): boolean =>
   TEST_CONFIG_FILENAME.test(basename(relPath));
 
-export function trackedFiles(root: string, pathspecs: readonly string[]): string[] {
+function trackedFiles(root: string, pathspecs: readonly string[]): string[] {
   return execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], {
     cwd: root,
     env: gitCleanEnv(),

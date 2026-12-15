@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import { EDITOR_BUBBLE_MENU_KEY } from './bubble-menu-key';
-import { shouldShowBubbleMenu } from './bubble-menu-state';
+import { selectionShowsBubbleMenu } from './bubble-menu-state';
 
 export function createDragMenuLifecycle(editor: Editor) {
   let activeView: EditorView | null = null;
@@ -22,7 +22,7 @@ export function createDragMenuLifecycle(editor: Editor) {
     view.dispatch(
       view.state.tr.setMeta(
         EDITOR_BUBBLE_MENU_KEY,
-        shouldShowBubbleMenu({ editor, view }) ? 'show' : 'hide',
+        selectionShowsBubbleMenu({ editor, view }) ? 'show' : 'hide',
       ),
     );
   };

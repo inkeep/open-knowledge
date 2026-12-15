@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OK_DIR } from '../constants.ts';
+import { OPENKNOWLEDGE_DIR } from '../constants.ts';
 import { formatPreviewBlock, previewContent } from './preview.ts';
 
 describe('previewContent', () => {
@@ -31,18 +31,6 @@ describe('previewContent', () => {
     expect(result.totalCount).toBe(3);
     expect(result.sample.length).toBe(3);
     expect(result.warnings).toEqual([]);
-  });
-
-  it('respects .okignore patterns', () => {
-    writeFileSync(join(testDir, 'keep.md'), '# Keep');
-    writeFileSync(join(testDir, '.okignore'), 'vendored/\n');
-    mkdirSync(join(testDir, 'vendored'));
-    writeFileSync(join(testDir, 'vendored', 'drop.md'), '# Drop');
-
-    const result = previewContent({ projectDir: testDir, contentDir: testDir });
-
-    expect(result.totalCount).toBe(1);
-    expect(result.sample).toEqual(['keep.md']);
   });
 
   it('respects .gitignore', () => {
@@ -94,8 +82,8 @@ describe('previewContent', () => {
     expect(result.sample.length).toBe(5);
   });
 
-  it('skips .ok/ entirely (BUILTIN_SKIP_DIRS coverage)', () => {
-    const okDir = join(testDir, OK_DIR);
+  it('skips .openknowledge/ entirely (BUILTIN_SKIP_DIRS coverage)', () => {
+    const okDir = join(testDir, OPENKNOWLEDGE_DIR);
     mkdirSync(okDir, { recursive: true });
     writeFileSync(join(okDir, 'AGENTS.md'), '# Agents');
     mkdirSync(join(okDir, 'cache'));
@@ -170,10 +158,23 @@ describe('formatPreviewBlock names the running channel CLI', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it.each([
-    ['stable', 'open-knowledge'],
-    ['beta', 'open-knowledge-beta'],
-  ])('%s: the init and re-check hints name %s', (channel, command) => {
-    vi.stubEnv('OK_CHANNEL', channel);
+    [
+      'stable',
+      'openknowledge',
+      'openknowledge brains create_local --op.source existing --op.folder .',
+    ],
+    [
+      'beta',
+      'openknowledge-beta',
+      'openknowledge-beta brains create_local --op.source existing --op.folder .',
+    ],
+    [
+      'cloud',
+      'openknowledge-cloud',
+      'openknowledge-cloud brains create_local --op.source existing --op.folder .',
+    ],
+  ])('%s: the set-up and re-check hints name %s', (channel, command, setUp) => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
     const cwd = resolve(
       tmpdir(),
       `preview-hint-${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -187,9 +188,61 @@ describe('formatPreviewBlock names the running channel CLI', () => {
         'Content:',
         '  Found 0 markdown files in ./',
         '',
-        `  Run \`${command} init\` to scaffold config + .okignore.`,
+        `  Run \`${setUp}\` to scaffold config.`,
         '',
         `  Re-check anytime: ${command} preview`,
+      ].join('\n'),
+    );
+  });
+});
+
+describe('formatPreviewBlock scope hints for a configured brain', () => {
+  let cwd: string;
+
+  beforeEach(() => {
+    cwd = resolve(tmpdir(), `preview-scope-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    mkdirSync(join(cwd, OPENKNOWLEDGE_DIR), { recursive: true });
+    writeFileSync(join(cwd, OPENKNOWLEDGE_DIR, 'config.yml'), '');
+  });
+
+  afterEach(() => {
+    rmSync(cwd, { recursive: true, force: true });
+    vi.unstubAllEnvs();
+  });
+
+  it('points scope changes at .gitignore', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    const output = formatPreviewBlock(
+      { totalCount: 0, sample: [], contentDir: cwd, warnings: [] },
+      cwd,
+    );
+    expect(output).toBe(
+      [
+        'Content:',
+        '  Found 0 markdown files in ./',
+        '',
+        '  To leave files out, list them in .gitignore (Git also ignores them unless already tracked).',
+        '',
+        '  Re-check anytime: openknowledge preview',
+      ].join('\n'),
+    );
+  });
+  it('keeps the set-up hint away from a settings file that is there but cannot be read', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    rmSync(join(cwd, OPENKNOWLEDGE_DIR, 'config.yml'));
+    mkdirSync(join(cwd, OPENKNOWLEDGE_DIR, 'config.yml'));
+    const output = formatPreviewBlock(
+      { totalCount: 0, sample: [], contentDir: cwd, warnings: [] },
+      cwd,
+    );
+    expect(output).toBe(
+      [
+        'Content:',
+        '  Found 0 markdown files in ./',
+        '',
+        '  To leave files out, list them in .gitignore (Git also ignores them unless already tracked).',
+        '',
+        '  Re-check anytime: openknowledge-cloud preview',
       ].join('\n'),
     );
   });

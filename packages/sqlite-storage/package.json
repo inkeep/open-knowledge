@@ -1,0 +1,62 @@
+{
+  "name": "@inkeep/openknowledge-sqlite-storage",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "description": "Shared SQLite brain storage for local and hosted OpenKnowledge runtimes.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "exports": {
+    ".": {
+      "@inkeep/source": "./src/brain-storage.ts",
+      "development": "./src/brain-storage.ts",
+      "types": "./dist/brain-storage.d.mts",
+      "default": "./dist/brain-storage.mjs"
+    },
+    "./*": {
+      "@inkeep/source": "./src/*.ts",
+      "development": "./src/*.ts",
+      "types": "./dist/*.d.mts",
+      "default": "./dist/*.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "native",
+    "drizzle"
+  ],
+  "scripts": {
+    "build:native": "node scripts/build-native.mjs",
+    "probe:native": "node scripts/probe-native.mjs",
+    "build": "tsdown",
+    "typecheck": "tsrs --noEmit",
+    "test": "vitest run",
+    "check:migrations": "drizzle-kit check && drizzle-kit check --config drizzle.index-search.config.ts && drizzle-kit check --config drizzle.index-read.config.ts && drizzle-kit check --config drizzle.local-search.config.ts && drizzle-kit check --config drizzle.custody.config.ts && node --import tsx --conditions=development scripts/bundle-migrations.mjs --check",
+    "db:generate": "drizzle-kit generate && node scripts/fix-expression-indexes.mjs && pnpm db:bundle",
+    "db:migrate": "drizzle-kit migrate",
+    "db:bundle": "node --import tsx --conditions=development scripts/bundle-migrations.mjs",
+    "db:index:generate": "drizzle-kit generate --config drizzle.index-search.config.ts && drizzle-kit generate --config drizzle.index-read.config.ts",
+    "db:local-search:generate": "drizzle-kit generate --config drizzle.local-search.config.ts",
+    "db:custody:generate": "drizzle-kit generate --config drizzle.custody.config.ts"
+  },
+  "dependencies": {
+    "@inkeep/openknowledge-core": "workspace:*",
+    "@inkeep/openknowledge-server": "workspace:*",
+    "better-sqlite3": "^13.0.3",
+    "drizzle-orm": "^0.45.2",
+    "drizzle-zod": "^0.8.3",
+    "yjs": "^13.6.30",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "node-gyp": "^13.2.0",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.7.0",
+    "drizzle-kit": "^0.31.6",
+    "tsdown": "^0.22.14",
+    "tsrs": "0.20.1-ts7.1.0-beta",
+    "typescript": "~7.0.2"
+  }
+}

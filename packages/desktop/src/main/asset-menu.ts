@@ -1,5 +1,7 @@
-import { menuLabelForPlatform, NATIVE_MENU_LABELS } from '@inkeep/open-knowledge-core';
+import { menuLabelForPlatform, NATIVE_MENU_LABELS } from '@inkeep/openknowledge-core';
+import type { OkAssetMenuRendererAction } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { BrowserWindow, Menu, MenuItemConstructorOptions } from 'electron';
+import type { OkDesktopWindowKind } from '../shared/bridge-contract.ts';
 import { getLogger } from './desktop-logger.ts';
 import { type MenuTranslator, translateEnglish } from './menu-translator.ts';
 
@@ -66,8 +68,34 @@ interface PopAssetMenuDeps {
   readonly window: BrowserWindow;
 }
 
-export function popAssetMenu(deps: PopAssetMenuDeps, params: BuildAssetMenuTemplateParams): void {
-  if (deps.window.isDestroyed()) return;
+export function popAssetMenu(
+  deps: PopAssetMenuDeps,
+  params: BuildAssetMenuTemplateParams,
+  onClose?: () => void,
+): boolean {
+  if (deps.window.isDestroyed()) return false;
   const template = buildAssetMenuTemplate(params);
-  deps.Menu.buildFromTemplate(template).popup({ window: deps.window });
+  const menu = deps.Menu.buildFromTemplate(template);
+  menu.popup(
+    onClose === undefined ? { window: deps.window } : { window: deps.window, callback: onClose },
+  );
+  return true;
+}
+
+interface ShowAssetMenuParams extends BuildAssetMenuTemplateParams {
+  readonly caller: OkDesktopWindowKind | undefined;
+}
+
+export function showAssetMenu(
+  deps: PopAssetMenuDeps,
+  params: ShowAssetMenuParams,
+): Promise<OkAssetMenuRendererAction | null> {
+  if (params.caller !== 'lone-file') {
+    popAssetMenu(deps, params);
+    return Promise.resolve(null);
+  }
+  const { promise, resolve } = Promise.withResolvers<OkAssetMenuRendererAction | null>();
+  const actions = { ...params.actions, openInDefault: () => resolve('open-linked-file') };
+  if (!popAssetMenu(deps, { ...params, actions }, () => resolve(null))) resolve(null);
+  return promise;
 }

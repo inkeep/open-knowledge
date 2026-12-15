@@ -1,24 +1,40 @@
 import type { ChildProcess } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ACP_LAUNCH_FAILURE_LOG } from '@inkeep/open-knowledge-core';
+import { Hocuspocus } from '@hocuspocus/server';
+import {
+  ACP_LAUNCH_FAILURE_LOG,
+  currentDesktopProduct,
+  followedAgentId,
+  openKnowledgeSkillTextFor,
+  threadAgentSessionId,
+} from '@inkeep/openknowledge-core';
 import type {
   ThreadEvent,
   ThreadInfo,
   ThreadServerFrame,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { THREAD_REOPEN_OP_TIMEOUT_MS } from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import {
+  permissionRequestExpired,
+  THREAD_REOPEN_OP_TIMEOUT_MS,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
   executableFacts,
@@ -29,19 +45,34 @@ import {
 import codexFixture from '../../../../test-support/fixtures/codex-legacy-warning-envelopes.json' with {
   type: 'json',
 };
+import { toBroadcasterKey } from '../agent-id.ts';
 import type { AgentPresenceBroadcaster } from '../agent-presence.ts';
-import type { AgentSessionManager } from '../agent-sessions.ts';
+import { AgentSessionManager } from '../agent-sessions.ts';
+import * as bundledSkills from '../build-skill-zip.ts';
 import { resolveBundledSkillDir } from '../build-skill-zip.ts';
 import type { LocalApiDispatch } from '../http/local-api-dispatch.ts';
-import { getLogger, type PinoLogger } from '../logger.ts';
+import { resolveActor } from '../identity/resolve-actor.ts';
+import { localDocExtensions } from '../local-doc-extensions.ts';
+import { getLogger, PinoLogger } from '../logger.ts';
+import { MCP_SESSION_ID_HEADER } from '../mcp/agent-identity.ts';
+import { brainCaller } from '../mcp/brain/shared/caller.ts';
+import { callerPresenceKey } from '../mcp/brain/shared/presence.ts';
+import { isProcessAlive } from '../process-alive.ts';
+import { logsCurrentPath } from '../telemetry-file-sink.ts';
 import { RUNTIME_VERSION } from '../version-constants.ts';
 import { withLocalAcquisitionRegistry } from './acquisition-contract.test-helper.ts';
 import { isWithin } from './archive.ts';
+import * as projectSkillStaging from './brain-skill-staging.ts';
+import { BRAIN_SKILL_ENTRY, brainSkillStageDir } from './brain-skill-staging.ts';
+import { acpCatalogBody } from './catalog-response.ts';
 import {
   type HeldInstallRegistry,
   withHeldInstallRegistry,
 } from './held-install-registry.test-helper.ts';
 import { agentSpawnPath, resetAcquisitionCache, terminateAgentTree } from './launch.ts';
+import { isAcpLaunchFailureReason } from './launch-failure-log.ts';
+import { LaunchPreparation } from './launch-preparation.ts';
+import type { OpenSpan, OpenStep, SettledOpen } from './open-timeline.ts';
 import {
   installNodeFixture,
   native,
@@ -52,10 +83,8 @@ import {
   writeExecutable,
   writeRecordingNpm,
 } from './package-acquisition.test-helper.ts';
-import { AcpPermissionStore, readAutoApproveOkTools } from './permissions.ts';
-import * as projectSkillStaging from './project-skill-staging.ts';
-import { PROJECT_SKILL_ENTRY, projectSkillStageDir } from './project-skill-staging.ts';
 import { AcpRegistry, type RegistryAgent, registryPlatformKey } from './registry.ts';
+import { AcpTerminalSet } from './terminals.ts';
 import {
   ACP_ENVIRONMENT_NOTE,
   AcpThreadManager,
@@ -64,6 +93,7 @@ import {
   confineToContentDir,
   MAX_QUEUED_PROMPTS,
 } from './thread-manager.ts';
+import { ThreadPersistenceStore } from './thread-persistence.ts';
 
 const log = getLogger('acp-thread-test');
 const BLOCKING_CONSENT_BUDGET_MS = Math.floor(THREAD_REOPEN_OP_TIMEOUT_MS / 2);
@@ -82,15 +112,37 @@ const fakeSessionManager = {
 
 let dirs: string[] = [];
 let managers: AcpThreadManager[] = [];
+let fileSinkLoggers: PinoLogger[] = [];
 function tmp(): string {
   const d = mkdtempSync(join(tmpdir(), 'acp-thread-test-'));
   dirs.push(d);
   return d;
 }
+function fileSinkLogger(name: string, localDir: string): PinoLogger {
+  const logger = new PinoLogger(name, {
+    options: { level: 'info' },
+    consoleFormat: 'json',
+    fileSink: { projectDir: localDir, maxBytes: 1_000_000 },
+  });
+  fileSinkLoggers.push(logger);
+  return logger;
+}
+const FAILURE_REPORT_RESERVE_MS = 2_000;
+const realNow = performance.now.bind(performance);
+let testDeadline = Number.POSITIVE_INFINITY;
+beforeEach(({ task }) => {
+  testDeadline =
+    task.timeout > 0
+      ? realNow() + task.timeout - FAILURE_REPORT_RESERVE_MS
+      : Number.POSITIVE_INFINITY;
+});
 afterEach(async () => {
+  testDeadline = Number.POSITIVE_INFINITY;
   await Promise.allSettled(managers.map((m) => m.destroy()));
   managers = [];
   vi.restoreAllMocks();
+  await Promise.allSettled(fileSinkLoggers.map((logger) => logger.flushFileSink()));
+  fileSinkLoggers = [];
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
   dirs = [];
 });
@@ -103,9 +155,12 @@ function makeManager(
     ensurePiAcpBridge?: AcpThreadManagerOptions['ensurePiAcpBridge'];
     steerStallMs?: number;
     authenticateTimeoutMs?: number;
+    handshakeTimeoutMs?: number;
+    retryReplyWithinMs?: number;
     unwatchedTurnCancelMs?: number;
     unwatchedTurnKillMs?: number;
     turnStallMs?: number;
+    permissionTimeoutMs?: number;
     isIgnoredPath?: (relPosix: string) => boolean;
     isExcludedPath?: (relPosix: string) => boolean;
     registry?: AcpRegistry;
@@ -113,19 +168,35 @@ function makeManager(
     resolveLoginShellPath?: () => Promise<string | null>;
     agentPresenceBroadcaster?: AgentPresenceBroadcaster;
     sessionManager?: AgentSessionManager;
+    hostFileAccess?: boolean;
+    environmentNote?: AcpThreadManagerOptions['environmentNote'];
+    projectSkillReminder?: AcpThreadManagerOptions['projectSkillReminder'];
+    onThreadCreate?: AcpThreadManagerOptions['onThreadCreate'];
+    onSessionEnd?: AcpThreadManagerOptions['onSessionEnd'];
+    onThreadsChanged?: AcpThreadManagerOptions['onThreadsChanged'];
     localApi?: LocalApiDispatch;
     log?: PinoLogger;
     projectSkillSourceDir?: string | null;
-    autoApproveOkTools?: () => boolean;
+    agentCli?: AcpThreadManagerOptions['agentCli'];
+    resolveCloudMcp?: AcpThreadManagerOptions['resolveCloudMcp'];
+    threadIdEnv?: boolean;
     terminalAuthAvailable?: boolean;
-    agentBrowserTools?: AcpThreadManagerOptions['agentBrowserTools'];
-    resolveBrowserNpx?: AcpThreadManagerOptions['resolveBrowserNpx'];
     globalDir?: string | null;
+    legacyCwds?: readonly string[];
+    testAgentsFile?: string;
+    agentCapabilities?: AcpThreadManagerOptions['agentCapabilities'];
+    openClock?: AcpThreadManagerOptions['openClock'];
+    onOpenSettled?: AcpThreadManagerOptions['onOpenSettled'];
+    probeHarnessManagedMcpEntry?: AcpThreadManagerOptions['probeHarnessManagedMcpEntry'];
+    presenceOwner?: string;
   },
 ): AcpThreadManager {
   const manager = new AcpThreadManager({
+    attachmentSources: 'project',
+    docExtensions: localDocExtensions,
     contentDir,
     localDir,
+    testAgentsFile: join(localDir, 'acp-agents.json'),
     globalDir: null,
     registry: new AcpRegistry({
       localDir,
@@ -134,7 +205,6 @@ function makeManager(
         throw new Error('offline test');
       }) as typeof fetch,
     }),
-    permissions: new AcpPermissionStore(localDir, log),
     sessionManager: fakeSessionManager,
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
@@ -152,6 +222,7 @@ function internals(manager: AcpThreadManager): {
   turnActive: (threadId: string) => boolean;
   child: (threadId: string) => ChildProcess | null | undefined;
   sessionId: (threadId: string) => string | null | undefined;
+  cwd: (threadId: string) => string | undefined;
   persisted: (threadId: string) => Promise<void>;
 } {
   const m = manager as unknown as {
@@ -161,24 +232,31 @@ function internals(manager: AcpThreadManager): {
       string,
       {
         pendingPermissions: Map<unknown, unknown>;
-        turnActive: boolean;
-        child: ChildProcess | null;
+        turn: { kind: string };
+        agent: { child: ChildProcess; exited: boolean } | null;
         sessionId: string | null;
+        cwd: string;
       }
     >;
   };
   return {
     sweep: () => m.reapIdleThreads(),
     pendingPermissionCount: (threadId) => m.threads.get(threadId)?.pendingPermissions.size ?? 0,
-    turnActive: (threadId) => m.threads.get(threadId)?.turnActive ?? false,
-    child: (threadId) => m.threads.get(threadId)?.child,
+    turnActive: (threadId) => (m.threads.get(threadId)?.turn.kind ?? 'idle') !== 'idle',
+    child: (threadId) => {
+      const thread = m.threads.get(threadId);
+      if (thread === undefined) return undefined;
+      if (thread.agent === null || thread.agent.exited) return null;
+      return thread.agent.child;
+    },
     sessionId: (threadId) => m.threads.get(threadId)?.sessionId,
+    cwd: (threadId) => m.threads.get(threadId)?.cwd,
     persisted: (threadId) => m.persistence.whenIdle(threadId),
   };
 }
 
 function stagedSkillPath(localDir: string): string {
-  return join(projectSkillStageDir(localDir), PROJECT_SKILL_ENTRY);
+  return join(brainSkillStageDir(localDir), BRAIN_SKILL_ENTRY);
 }
 
 function stagedSkillNote(localDir: string): string {
@@ -248,6 +326,7 @@ describe('package acquisition failure projection', () => {
             expect.soft(failure, attempt).toMatchObject({
               failure: {
                 reason: 'connect',
+                installReason: 'release-too-new',
                 agentMessage: expect.stringMatching(/release|policy|allowed|available/i),
                 machineDetail: expect.stringMatching(
                   runtime === 'npx' ? /ETARGET|ENOVERSIONS/ : /exclude-newer|No solution found/,
@@ -334,6 +413,7 @@ describe('package acquisition failure projection', () => {
           );
           await expect(manager.resumeThread(info.threadId)).rejects.toMatchObject({
             code: 'install-failed',
+            installReason: 'release-too-new',
             message: expect.stringMatching(/release-date policy/),
           });
           expect(manager.getInfo(info.threadId)?.archived).toBe(true);
@@ -347,6 +427,7 @@ describe('package acquisition failure projection', () => {
             status: 'exited',
             failure: {
               reason: 'connect',
+              installReason: 'release-too-new',
               agentMessage: expect.stringMatching(/release-date policy/),
               machineDetail: expect.stringMatching(
                 runtime === 'npx' ? /ETARGET|ENOVERSIONS/ : /exclude-newer|No solution found/,
@@ -462,9 +543,13 @@ function writeExampleAgentEntry(localDir: string): void {
 }
 
 async function waitUntil(pred: () => boolean, ms: number, what: string): Promise<void> {
-  const deadline = Date.now() + ms;
+  const allowedMs = Math.min(ms, testDeadline - realNow());
+  if (allowedMs <= 0) {
+    throw new Error(`the test's wait budget was spent before waiting for ${what} began`);
+  }
+  const deadline = realNow() + allowedMs;
   while (!pred()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (realNow() > deadline) throw new Error(`timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 25));
   }
 }
@@ -562,6 +647,7 @@ describe('AcpThreadManager (real subprocess)', () => {
     const contentDir = tmp();
     const localDir = tmp();
     const kidPidFile = join(localDir, 'kid.pid');
+    const rootPidFile = join(localDir, 'root.pid');
     const agentPath = join(localDir, 'stubborn-agent.mjs');
     writeFileSync(
       agentPath,
@@ -574,6 +660,7 @@ describe('AcpThreadManager (real subprocess)', () => {
         '  "process.on(\'SIGTERM\', () => {}); setInterval(() => {}, 1000);",',
         "], { stdio: 'ignore' });",
         "const pendingPidFile = process.env.KID_PID_FILE + '.pending';",
+        'writeFileSync(process.env.ROOT_PID_FILE, String(process.pid));',
         'writeFileSync(pendingPidFile, String(kid.pid));',
         'renameSync(pendingPidFile, process.env.KID_PID_FILE);',
         'setInterval(() => {}, 1000);',
@@ -588,7 +675,7 @@ describe('AcpThreadManager (real subprocess)', () => {
           name: 'Stubborn Agent',
           command: 'node',
           args: [agentPath],
-          env: { KID_PID_FILE: kidPidFile },
+          env: { KID_PID_FILE: kidPidFile, ROOT_PID_FILE: rootPidFile },
         },
       ]),
     );
@@ -602,9 +689,7 @@ describe('AcpThreadManager (real subprocess)', () => {
     }
     const kidPid = Number(readFileSync(kidPidFile, 'utf8'));
     expect(kidPid).toBeGreaterThan(0);
-    const rootPid = (
-      manager as unknown as { threads: Map<string, { child: { pid?: number } | null }> }
-    ).threads.get(info.threadId)?.child?.pid;
+    const rootPid = Number(readFileSync(rootPidFile, 'utf8'));
     const isAlive = (pid: number): boolean => {
       try {
         process.kill(pid, 0);
@@ -613,12 +698,13 @@ describe('AcpThreadManager (real subprocess)', () => {
         return false;
       }
     };
-    expect(typeof rootPid).toBe('number');
+    expect(rootPid).toBeGreaterThan(0);
+    expect(isAlive(rootPid)).toBe(true);
     expect(isAlive(kidPid)).toBe(true);
 
     await manager.closeThread(info.threadId, { killGraceMs: 250 });
 
-    expect(rootPid !== undefined && isAlive(rootPid)).toBe(false);
+    expect(isAlive(rootPid)).toBe(false);
     const kidDeadline = Date.now() + 2_000;
     while (isAlive(kidPid)) {
       if (Date.now() > kidDeadline) throw new Error('grandchild survived closeThread');
@@ -686,7 +772,7 @@ describe('AcpThreadManager (real subprocess)', () => {
   test('unknown agents and capacity are refused cleanly', async () => {
     const manager = makeManager(tmp(), tmp());
     await expect(manager.createThread({ agent: { source: 'custom', id: 'nope' } })).rejects.toThrow(
-      "no custom agent 'nope'",
+      'This agent is no longer available.',
     );
     await expect(
       manager.createThread({ agent: { source: 'registry', id: 'ghost' } }),
@@ -703,6 +789,74 @@ describe('AcpThreadManager (real subprocess)', () => {
       manager2.createThread({ agent: { source: 'registry', id: 'ghost' } }),
     ).rejects.toThrow('not in the registry');
   });
+
+  test('a new chat right after an offline failure asks the registry again; the agent list does not', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    let online = false;
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      if (!online) throw new Error('offline test');
+      return new Response(JSON.stringify({ agents: [] }), { status: 200 });
+    });
+    const registry = new AcpRegistry({ localDir: tmp(), log, fetchImpl });
+    const manager = makeManager(tmp(), tmp(), { registry });
+    const listAgents = () =>
+      acpCatalogBody({ acpRegistry: registry, acpHarnessAvailability: async () => ({}) });
+    const startChat = () => manager.createThread({ agent: { source: 'registry', id: 'ghost' } });
+
+    await expect(startChat()).rejects.toThrow('offline test');
+    await expect(listAgents()).rejects.toThrow('offline test');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    online = true;
+    await expect(startChat()).rejects.toThrow('not in the registry');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  async function startFailureIn(cwd: string): Promise<string | undefined> {
+    const localDir = tmp();
+    writeExampleAgentEntry(localDir);
+    const manager = makeManager(tmp(), localDir, { onThreadCreate: () => cwd });
+    const { threadId } = await manager.createThread({ agent: { source: 'custom', id: 'example' } });
+    await waitUntil(() => manager.getInfo(threadId)?.status === 'error', 15_000, 'start failure');
+    const details: (string | undefined)[] = [];
+    await manager.subscribe(threadId, 0, (frame) => {
+      const events =
+        frame.op === 'event' ? [frame.event] : frame.op === 'events' ? frame.events : [];
+      for (const event of events)
+        if (event.kind === 'status' && event.status === 'error') details.push(event.detail);
+    });
+    return details.at(-1);
+  }
+
+  test('an agent whose folder is a file fails saying the path is not a folder', async () => {
+    const cwd = join(tmp(), 'Handbook');
+    writeFileSync(cwd, '');
+    const detail = await startFailureIn(cwd);
+    expect(detail).toBe(`agent failed to start: ${cwd} is not a folder`);
+  }, 30_000);
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'an agent whose folder cannot be searched fails naming the folder and the error code',
+    async () => {
+      const locked = join(tmp(), 'locked');
+      mkdirSync(locked);
+      const cwd = join(locked, 'Handbook');
+      mkdirSync(cwd);
+      chmodSync(locked, 0o000);
+      try {
+        const detail = await startFailureIn(cwd);
+        expect(detail).toBe(
+          `agent failed to start: the folder ${cwd} could not be opened (EACCES)`,
+        );
+      } finally {
+        chmodSync(locked, 0o700);
+      }
+    },
+    30_000,
+  );
 
   test('session config options: advertised at session/new, set round-trips', async () => {
     const contentDir = tmp();
@@ -792,6 +946,332 @@ process.stdin.on('data', (chunk) => {
 
     await manager.closeThread(info.threadId);
   }, 30_000);
+
+  describe('new chat settings', () => {
+    const writeSettingsAgent = (
+      localDir: string,
+      shape: 'config-options' | 'session-modes',
+      holdConfigUntil?: string,
+    ): string => {
+      const agentPath = join(localDir, 'settings-agent.mjs');
+      const logPath = join(localDir, 'settings-agent.log');
+      writeFileSync(
+        agentPath,
+        `
+import { existsSync, renameSync, writeFileSync } from 'node:fs';
+const sessionModes = ${JSON.stringify(shape === 'session-modes')};
+const holdConfigUntil = ${JSON.stringify(holdConfigUntil ?? null)};
+const logPath = ${JSON.stringify(logPath)};
+const pendingLogPath = logPath + '.tmp';
+let log = '';
+const record = (entry) => {
+  log += JSON.stringify(entry) + '\\n';
+  writeFileSync(pendingLogPath, log);
+  renameSync(pendingLogPath, logPath);
+};
+let model = 'sonnet';
+let mode = 'default';
+record({ launch: process.env.CODEX_CONFIG ?? null });
+const modes = () => ({
+  currentModeId: mode,
+  availableModes: [
+    { id: 'default', name: 'Default' },
+    { id: 'autoEdit', name: 'Auto edit' },
+  ],
+});
+const configOptions = () => [
+  {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: model,
+    options: [
+      { value: 'sonnet', name: 'Sonnet' },
+      { value: 'opus', name: 'Opus' },
+    ],
+  },
+  ...(sessionModes
+    ? []
+    : [
+        {
+          id: 'mode',
+          name: 'Mode',
+          category: 'mode',
+          type: 'select',
+          currentValue: mode,
+          options: [
+            { value: 'default', name: 'Default' },
+            { value: 'plan', name: 'Plan' },
+          ],
+        },
+      ]),
+];
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    const reply = (result) =>
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');
+    if (msg.method === 'initialize') {
+      reply({ protocolVersion: 1, agentCapabilities: {} });
+    } else if (msg.method === 'session/new') {
+      reply({ sessionId: 's1', configOptions: configOptions(), ...(sessionModes ? { modes: modes() } : {}) });
+    } else if (msg.method === 'session/set_config_option') {
+      const apply = () => {
+        if (msg.params.configId === 'model') model = msg.params.value;
+        if (msg.params.configId === 'mode') mode = msg.params.value;
+        reply({ configOptions: configOptions() });
+      };
+      if (holdConfigUntil === null) {
+        apply();
+      } else {
+        record({ configHeld: msg.params.configId });
+        const held = setInterval(() => {
+          if (!existsSync(holdConfigUntil)) return;
+          clearInterval(held);
+          apply();
+        }, 20);
+      }
+    } else if (msg.method === 'session/set_mode') {
+      mode = msg.params.modeId;
+      reply({});
+    } else if (msg.method === 'session/prompt') {
+      record({ promptModel: model, promptMode: mode });
+      if (holdConfigUntil !== null) {
+        const promptText = msg.params.prompt
+          .filter((block) => block.type === 'text')
+          .map((block) => block.text)
+          .join('\\n');
+        record({ promptText });
+      }
+      reply({ stopReason: 'end_turn' });
+    } else if (msg.id !== undefined) {
+      reply({});
+    }
+  }
+});
+`,
+      );
+      writeFileSync(
+        join(localDir, 'acp-agents.json'),
+        JSON.stringify([
+          { id: 'settings-agent', name: 'Settings Agent', command: 'node', args: [agentPath] },
+        ]),
+      );
+      return logPath;
+    };
+
+    const agentLog = (logPath: string): Array<Record<string, unknown>> =>
+      existsSync(logPath)
+        ? readFileSync(logPath, 'utf8')
+            .trim()
+            .split('\n')
+            .map((line) => JSON.parse(line) as Record<string, unknown>)
+        : [];
+
+    const waitUntil = async (pred: () => boolean, describeState: () => unknown): Promise<void> => {
+      const deadline = Date.now() + 15_000;
+      while (!pred()) {
+        if (Date.now() > deadline) throw new Error(`timed out; ${JSON.stringify(describeState())}`);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+
+    const firstPrompt = async (
+      manager: AcpThreadManager,
+      logPath: string,
+      newChatSettings?: Parameters<AcpThreadManager['createThread']>[0]['newChatSettings'],
+    ) => {
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'settings-agent' },
+        prompt: 'hello',
+        ...(newChatSettings === undefined ? {} : { newChatSettings }),
+      });
+      await waitUntil(
+        () => agentLog(logPath).some((entry) => 'promptModel' in entry),
+        () => manager.getInfo(info.threadId),
+      );
+      return {
+        threadId: info.threadId,
+        prompt: agentLog(logPath).find((entry) => 'promptModel' in entry),
+        launch: agentLog(logPath).find((entry) => 'launch' in entry)?.launch,
+      };
+    };
+
+    const largerWindowAgent: AcpThreadManagerOptions['agentCapabilities'] = (agentId) =>
+      agentId !== 'settings-agent'
+        ? {}
+        : {
+            modelCatalog: async () => ({
+              reason: null,
+              candidates: [
+                { value: 'sonnet', contextChoices: [272_000, 872_000] },
+                { value: 'opus', contextChoices: [272_000] },
+              ] as never,
+            }),
+            contextWindowLaunchEnv: (env, tokens) => ({
+              ...env,
+              CODEX_CONFIG: JSON.stringify({ model_context_window: tokens }),
+            }),
+          };
+
+    test('the first message of a new chat runs on the saved config options', async () => {
+      const localDir = tmp();
+      const logPath = writeSettingsAgent(localDir, 'config-options');
+      const manager = makeManager(tmp(), localDir);
+
+      const run = await firstPrompt(manager, logPath, {
+        configOptions: { model: 'opus', mode: 'plan' },
+      });
+
+      expect(run.prompt).toEqual({ promptModel: 'opus', promptMode: 'plan' });
+      expect(manager.getInfo(run.threadId)?.newChatSettingsStale).toBeUndefined();
+      await manager.closeThread(run.threadId);
+    }, 30_000);
+
+    for (const change of ['edited', 'held and released'] as const) {
+      test(`a follow-up ${change} while saved settings apply is sent after the opening prompt`, async () => {
+        const localDir = tmp();
+        const settingsApplied = join(localDir, 'settings-applied');
+        const logPath = writeSettingsAgent(localDir, 'config-options', settingsApplied);
+        const manager = makeManager(tmp(), localDir);
+        const info = await manager.createThread({
+          agent: { source: 'custom', id: 'settings-agent' },
+          prompt: 'opening question',
+          newChatSettings: { configOptions: { model: 'opus' } },
+        });
+        await waitUntil(
+          () => agentLog(logPath).some((entry) => 'configHeld' in entry),
+          () => manager.getInfo(info.threadId),
+        );
+
+        manager.sendPrompt(info.threadId, 'follow-up question');
+        const queued = manager.getInfo(info.threadId)?.queue ?? [];
+        expect(queued.map((message) => message.content)).toEqual(['follow-up question']);
+        const id = queued[0]?.id ?? '';
+        if (change === 'edited') {
+          manager.editQueued(info.threadId, id, 'edited follow-up');
+        } else {
+          manager.holdQueued(info.threadId, id, true);
+          manager.holdQueued(info.threadId, id, false);
+        }
+        writeFileSync(settingsApplied, '');
+
+        const prompts = () =>
+          agentLog(logPath).flatMap((entry) =>
+            typeof entry.promptText === 'string' ? [entry.promptText] : [],
+          );
+        await waitUntil(
+          () => prompts().length === 2,
+          () => ({ info: manager.getInfo(info.threadId), prompts: prompts() }),
+        );
+        expect(prompts()).toEqual([
+          expect.stringMatching(/opening question$/),
+          expect.stringMatching(change === 'edited' ? /edited follow-up$/ : /follow-up question$/),
+        ]);
+        await manager.closeThread(info.threadId);
+      }, 30_000);
+    }
+
+    test('an agent that uses session modes starts in the saved mode', async () => {
+      const localDir = tmp();
+      const logPath = writeSettingsAgent(localDir, 'session-modes');
+      const manager = makeManager(tmp(), localDir);
+
+      const run = await firstPrompt(manager, logPath, { configOptions: {}, mode: 'autoEdit' });
+
+      expect(run.prompt).toEqual({ promptModel: 'sonnet', promptMode: 'autoEdit' });
+      expect(manager.getInfo(run.threadId)?.newChatSettingsStale).toBeUndefined();
+      await manager.closeThread(run.threadId);
+    }, 30_000);
+
+    test('saved values the agent no longer offers are reported with what the chat uses instead', async () => {
+      const localDir = tmp();
+      const logPath = writeSettingsAgent(localDir, 'session-modes');
+      const manager = makeManager(tmp(), localDir);
+
+      const run = await firstPrompt(manager, logPath, {
+        configOptions: { model: 'haiku', effort: 'high' },
+        mode: 'yoloOld',
+      });
+
+      expect(run.prompt).toEqual({ promptModel: 'sonnet', promptMode: 'default' });
+      expect(manager.getInfo(run.threadId)?.newChatSettingsStale).toEqual([
+        {
+          kind: 'config-option',
+          optionId: 'model',
+          optionName: 'Model',
+          saved: 'haiku',
+          nowUsing: 'Sonnet',
+        },
+        { kind: 'config-option', optionId: 'effort', saved: 'high' },
+        { kind: 'mode', saved: 'yoloOld', nowUsing: 'Default' },
+      ]);
+
+      manager.setConfigOption(run.threadId, 'model', 'opus');
+      manager.setMode(run.threadId, 'autoEdit');
+      expect(manager.getInfo(run.threadId)?.newChatSettingsStale).toEqual([
+        { kind: 'config-option', optionId: 'effort', saved: 'high' },
+      ]);
+      await manager.closeThread(run.threadId);
+    }, 30_000);
+
+    test('an agent whose capabilities offer a larger window is launched with its largest', async () => {
+      const localDir = tmp();
+      const logPath = writeSettingsAgent(localDir, 'config-options');
+      const manager = makeManager(tmp(), localDir, { agentCapabilities: largerWindowAgent });
+
+      const run = await firstPrompt(manager, logPath, {
+        configOptions: {},
+        contextWindow: 'largest',
+      });
+
+      expect(JSON.parse(String(run.launch))).toEqual({ model_context_window: 872_000 });
+      expect(manager.getInfo(run.threadId)?.contextWindow).toBe(872_000);
+      expect(manager.getInfo(run.threadId)?.newChatSettingsStale).toBeUndefined();
+      await manager.closeThread(run.threadId);
+    }, 30_000);
+
+    test('an agent with no larger window reports the saved window as not applied', async () => {
+      const localDir = tmp();
+      const logPath = writeSettingsAgent(localDir, 'config-options');
+      const manager = makeManager(tmp(), localDir);
+
+      const run = await firstPrompt(manager, logPath, {
+        configOptions: {},
+        contextWindow: 'largest',
+      });
+
+      expect(run.launch).toBeNull();
+      expect(manager.getInfo(run.threadId)?.contextWindow).toBeUndefined();
+      expect(manager.getInfo(run.threadId)?.newChatSettingsStale).toEqual([
+        { kind: 'context-window' },
+      ]);
+      await manager.closeThread(run.threadId);
+    }, 30_000);
+
+    test('a chat started without saved settings keeps the agent defaults', async () => {
+      const localDir = tmp();
+      const logPath = writeSettingsAgent(localDir, 'config-options');
+      const manager = makeManager(tmp(), localDir, { agentCapabilities: largerWindowAgent });
+
+      const run = await firstPrompt(manager, logPath);
+
+      expect(agentLog(logPath)).toEqual([
+        { launch: null },
+        { promptModel: 'sonnet', promptMode: 'default' },
+      ]);
+      await manager.closeThread(run.threadId);
+    }, 30_000);
+  });
 
   test('prompt capabilities: advertised at initialize, land on thread info', async () => {
     const contentDir = tmp();
@@ -912,11 +1392,169 @@ process.stdin.on('data', (chunk) => {
       clientCapabilities?: unknown;
     };
     expect(params.clientInfo).toEqual({
-      name: 'open-knowledge',
-      title: 'Open Knowledge',
+      name: 'openknowledge',
+      title: 'OpenKnowledge',
       version: RUNTIME_VERSION,
     });
     expect(params.clientCapabilities).toBeDefined();
+
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('a host without file access offers the agent no fs capabilities and needs no session manager', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const agentPath = join(localDir, 'client-info-agent.mjs');
+    const capturePath = join(localDir, 'initialize-params.json');
+    writeFileSync(
+      agentPath,
+      `
+import { writeFileSync } from 'node:fs';
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    const reply = (result) =>
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');
+    if (msg.method === 'initialize') {
+      writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(msg.params));
+      reply({ protocolVersion: 1, agentCapabilities: {} });
+    } else if (msg.method === 'session/new') {
+      reply({ sessionId: 's1' });
+    } else if (msg.id !== undefined) {
+      reply({});
+    }
+  }
+});
+`,
+    );
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        { id: 'client-info-agent', name: 'Client Info Agent', command: 'node', args: [agentPath] },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir, {
+      hostFileAccess: false,
+      sessionManager: undefined,
+    });
+
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'client-info-agent' },
+    });
+    const deadline = Date.now() + 15_000;
+    while (manager.getInfo(info.threadId)?.status !== 'ready') {
+      if (Date.now() > deadline) {
+        throw new Error(`timed out; info: ${JSON.stringify(manager.getInfo(info.threadId))}`);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    const params = JSON.parse(readFileSync(capturePath, 'utf8')) as {
+      clientInfo?: unknown;
+      clientCapabilities?: unknown;
+    };
+    expect(params.clientCapabilities).toMatchObject({
+      fs: { readTextFile: false, writeTextFile: false },
+    });
+
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('a host without file access refuses filesystem requests from an agent that ignores capabilities', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const agentPath = join(localDir, 'fs-refusal-agent.mjs');
+    const capturePath = join(localDir, 'fs-responses.json');
+    const sourcePath = join(contentDir, 'source.txt');
+    const writePath = join(contentDir, 'written.txt');
+    writeFileSync(sourcePath, 'private source');
+    writeFileSync(
+      agentPath,
+      `
+import { writeFileSync } from 'node:fs';
+const write = (message) => process.stdout.write(JSON.stringify(message) + '\\n');
+const responses = [];
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let index = buffer.indexOf('\\n');
+  while (index !== -1) {
+    const line = buffer.slice(0, index);
+    buffer = buffer.slice(index + 1);
+    index = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const message = JSON.parse(line);
+    const reply = (result) => write({ jsonrpc: '2.0', id: message.id, result });
+    if (message.method === 'initialize') {
+      reply({ protocolVersion: 1, agentCapabilities: {} });
+    } else if (message.method === 'session/new') {
+      reply({ sessionId: 's1' });
+      write({ jsonrpc: '2.0', id: 91, method: 'fs/read_text_file', params: { sessionId: 's1', path: ${JSON.stringify(sourcePath)} } });
+      write({ jsonrpc: '2.0', id: 92, method: 'fs/write_text_file', params: { sessionId: 's1', path: ${JSON.stringify(writePath)}, content: 'should not land' } });
+    } else if (message.id === 91 || message.id === 92) {
+      responses.push(message);
+      if (responses.length === 2) writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(responses));
+    } else if (message.id !== undefined) {
+      reply({});
+    }
+  }
+});
+`,
+    );
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        { id: 'fs-refusal-agent', name: 'FS Refusal Agent', command: 'node', args: [agentPath] },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir, {
+      hostFileAccess: false,
+      sessionManager: undefined,
+    });
+
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'fs-refusal-agent' },
+    });
+    await waitUntil(() => existsSync(capturePath), 15_000, 'filesystem refusal responses');
+    const responses = JSON.parse(readFileSync(capturePath, 'utf8')) as unknown;
+    expect(responses).toEqual([
+      {
+        jsonrpc: '2.0',
+        id: 91,
+        error: {
+          code: -32601,
+          message: '"Method not found": fs/read_text_file',
+          data: { method: 'fs/read_text_file' },
+        },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 92,
+        error: {
+          code: -32601,
+          message: '"Method not found": fs/write_text_file',
+          data: { method: 'fs/write_text_file' },
+        },
+      },
+    ]);
+    expect(readFileSync(sourcePath, 'utf8')).toBe('private source');
+    expect(existsSync(writePath)).toBe(false);
+
+    manager.sendPrompt(info.threadId, 'still usable');
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.status === 'ready',
+      15_000,
+      'usable thread after filesystem refusals',
+    );
 
     await manager.closeThread(info.threadId);
   }, 30_000);
@@ -1057,8 +1695,15 @@ process.stdin.on('data', (chunk) => {
   }, 30_000);
 });
 
+const RESUMABLE_AGENT_TOOL_NAME = 'mcp__open-knowledge-cloud__projects';
+
 const RESUMABLE_AGENT_SOURCE = `
-const { appendFileSync } = process.getBuiltinModule('node:fs');
+const { appendFileSync, existsSync, readFileSync } = process.getBuiltinModule('node:fs');
+if (process.env.FAKE_PID_FILE) appendFileSync(process.env.FAKE_PID_FILE, process.pid + '\\n');
+const hangs = (method) =>
+  process.env.FAKE_HANG_METHOD === method &&
+  Boolean(process.env.FAKE_HANG_FILE) &&
+  existsSync(process.env.FAKE_HANG_FILE);
 const caps = (process.env.FAKE_CAPS ?? '').split(',').filter(Boolean);
 const withConfig = process.env.FAKE_CONFIG === '1';
 const withModes = process.env.FAKE_MODES === '1';
@@ -1115,20 +1760,66 @@ process.stdin.on('data', (chunk) => {
     idx = buffer.indexOf('\\n');
     if (line.trim() === '') continue;
     const msg = JSON.parse(line);
+    if (process.env.FAKE_SESSION_LOG && ['session/new', 'session/load', 'session/resume'].includes(msg.method)) appendFileSync(process.env.FAKE_SESSION_LOG, JSON.stringify({ method: msg.method, params: msg.params }) + '\\n');
+    if (process.env.FAKE_CWD_LOG && ['session/new', 'session/load', 'session/resume'].includes(msg.method)) appendFileSync(process.env.FAKE_CWD_LOG, JSON.stringify({ method: msg.method, cwd: process.cwd(), requestedCwd: msg.params.cwd, sessionId: msg.params.sessionId }) + '\\n');
     const reply = (result) => write({ jsonrpc: '2.0', id: msg.id, result });
     const replyErr = (code, message) => write({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
     const notify = (update) =>
       write({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'sess-fixed', update } });
+    const replyThenModelUpdate = (result) => {
+      const model = process.env.FAKE_MODEL_AFTER_OPEN;
+      if (!model) {
+        reply(result);
+        return;
+      }
+      const answer = JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n';
+      modelValue = model;
+      const update = {
+        sessionUpdate: 'config_option_update',
+        configOptions: configOptions().map((option) => ({ ...option, description: 'published after the open reply' })),
+      };
+      process.stdout.write(
+        answer +
+          JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'sess-fixed', update } }) +
+          '\\n',
+      );
+    };
+    if (msg.method === process.env.FAKE_SESSION_ERROR_METHOD) {
+      replyErr(-32603, process.env.FAKE_SESSION_ERROR);
+      continue;
+    }
+    const hung = hangs(msg.method);
+    if (hung) appendFileSync(process.env.FAKE_HANG_FILE + '.received', msg.method + '\\n');
+    const answerAtFile = process.env.FAKE_HANG_FILE ? process.env.FAKE_HANG_FILE + '.answer-at' : '';
+    const answerAt = answerAtFile && existsSync(answerAtFile) ? Number(readFileSync(answerAtFile, 'utf8')) : null;
+    if (msg.method === 'session/load' && (answerAt !== null || Number(process.env.FAKE_LOAD_REPLAY_MS || 0) > 0)) {
+      const replayEndsAt = answerAt ?? Date.now() + Number(process.env.FAKE_LOAD_REPLAY_MS);
+      const trailEndsAt = replayEndsAt + Number(process.env.FAKE_LOAD_TRAIL_MS || 0);
+      let answered = false;
+      const replaying = setInterval(() => {
+        notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'replayed' } });
+        if (Date.now() < replayEndsAt) return;
+        if (!answered && !hung) reply(resumeReply());
+        answered = true;
+        if (Date.now() >= trailEndsAt) clearInterval(replaying);
+      }, 100);
+      continue;
+    }
+    if (hung) continue;
     if (msg.method === 'initialize') {
       const agentCapabilities = {};
       if (caps.includes('load')) agentCapabilities.loadSession = true;
-      if (caps.includes('resume')) agentCapabilities.sessionCapabilities = { resume: {} };
-      reply({ protocolVersion: 1, agentCapabilities });
+      if (caps.includes('directories')) agentCapabilities.sessionCapabilities = { additionalDirectories: {} };
+      if (caps.includes('resume')) agentCapabilities.sessionCapabilities = { ...agentCapabilities.sessionCapabilities, resume: {} };
+      const hangSwitchOn = Boolean(process.env.FAKE_HANG_FILE) && existsSync(process.env.FAKE_HANG_FILE);
+      const initDelayMs = hangSwitchOn ? Number(process.env.FAKE_INIT_DELAY_MS || 0) : 0;
+      if (initDelayMs > 0) setTimeout(() => reply({ protocolVersion: 1, agentCapabilities }), initDelayMs);
+      else reply({ protocolVersion: 1, agentCapabilities });
     } else if (msg.method === 'session/new') {
       const newSession = { sessionId: 'sess-fixed' };
       if (withConfig) newSession.configOptions = configOptions();
       if (withModes) newSession.modes = modeState();
-      reply(newSession);
+      replyThenModelUpdate(newSession);
       notify({
         sessionUpdate: 'available_commands_update',
         availableCommands: [{ name: 'fresh_only', description: 'advertised on session/new only' }],
@@ -1148,6 +1839,28 @@ process.stdin.on('data', (chunk) => {
       if (process.env.FAIL_PROMPT === '1') {
         replyErr(-32603, 'prompt failed');
       } else {
+        if (process.env.FAKE_TOOL_FAILURE_CODE && msg.params.prompt[0].text.endsWith('call-tool')) {
+          const toolName = process.env.FAKE_TOOL_NAME ?? '${RESUMABLE_AGENT_TOOL_NAME}'; notify({ sessionUpdate: 'tool_call', toolCallId: 't1', title: process.env.FAKE_TOOL_TITLE || 'mcp__open-knowledge-cloud__projects', status: 'in_progress', ...(toolName === '' ? {} : { _meta: { claudeCode: { toolName } } }) });
+          notify({
+            sessionUpdate: 'tool_call_update',
+            toolCallId: 't1',
+            status: 'failed',
+            rawOutput: { structuredContent: { error: {
+              code: process.env.FAKE_TOOL_FAILURE_CODE,
+              ...(process.env.FAKE_TOOL_RETRYABLE ? { retryable: process.env.FAKE_TOOL_RETRYABLE === 'true' } : {}),
+              ...(process.env.FAKE_TOOL_APPLIED_NOTHING === 'true' ? { data: { appliedNothing: true } } : {}),
+            } } },
+          });
+          if (process.env.FAKE_TOOL_SECOND_RETRYABLE) {
+            notify({ sessionUpdate: 'tool_call', toolCallId: 't2', title: 'mcp__open-knowledge-cloud__exec', status: 'in_progress', _meta: { claudeCode: { toolName: 'mcp__open-knowledge-cloud__exec' } } });
+            notify({
+              sessionUpdate: 'tool_call_update',
+              toolCallId: 't2',
+              status: 'failed',
+              rawOutput: { structuredContent: { error: { code: process.env.FAKE_TOOL_FAILURE_CODE, retryable: process.env.FAKE_TOOL_SECOND_RETRYABLE === 'true' } } },
+            });
+          }
+        }
         notify({
           sessionUpdate: 'agent_message_chunk',
           content: { type: 'text', text: 'echo:' + msg.params.prompt[0].text },
@@ -1169,7 +1882,7 @@ process.stdin.on('data', (chunk) => {
       // concurrency guard has to be tested against.
       else if (Number(process.env.FAKE_RESUME_DELAY_MS ?? 0) > 0)
         setTimeout(() => reply(resumeReply()), Number(process.env.FAKE_RESUME_DELAY_MS));
-      else reply(resumeReply());
+      else replyThenModelUpdate(resumeReply());
     } else if (msg.id !== undefined) {
       reply({});
     }
@@ -1185,12 +1898,115 @@ function launchesIn(launchLog: string): string[] {
     : [];
 }
 
+function writeResumableCascadingConfigAgent(localDir: string): void {
+  const agentPath = join(localDir, 'cascade-agent.mjs');
+  writeFileSync(
+    agentPath,
+    `
+let model = 'sonnet';
+let thinkingEnabled = false;
+let thought = 'med';
+const thoughtOptions = () =>
+  model === 'opus' && thinkingEnabled
+    ? [{ value: 'low', name: 'Low' }, { value: 'med', name: 'Med' }, { value: 'high', name: 'High' }, { value: 'xhigh', name: 'XHigh' }]
+    : [{ value: 'low', name: 'Low' }, { value: 'med', name: 'Med' }];
+const configOptions = () => [
+  { id: 'thought_level', name: 'Thinking', category: 'thought_level', type: 'select', currentValue: thought,
+    options: thoughtOptions() },
+  { id: 'thinking_enabled', name: 'Thinking enabled', category: 'other', type: 'boolean', currentValue: thinkingEnabled },
+  { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
+    options: [{ value: 'sonnet', name: 'Sonnet' }, { value: 'opus', name: 'Opus' }] },
+];
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('end', () => process.exit(0));
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    const reply = (result) =>
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');
+    if (msg.method === 'initialize') {
+      reply({ protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } });
+    } else if (msg.method === 'session/new') {
+      reply({ sessionId: 'cascade-session', configOptions: configOptions() });
+    } else if (msg.method === 'session/resume') {
+      reply({ configOptions: configOptions() });
+    } else if (msg.method === 'session/set_config_option') {
+      const { configId, value } = msg.params;
+      if (configId === 'model') {
+        model = value;
+        thought = 'med';
+      } else if (configId === 'thinking_enabled') {
+        thinkingEnabled = value;
+      } else if (configId === 'thought_level' && thoughtOptions().some((o) => o.value === value)) {
+        thought = value;
+      }
+      reply({ configOptions: configOptions() });
+    } else if (msg.method === 'session/prompt') {
+      reply({ stopReason: 'end_turn' });
+    } else if (msg.id !== undefined) {
+      reply({});
+    }
+  }
+});
+`,
+  );
+  writeFileSync(
+    join(localDir, 'acp-agents.json'),
+    JSON.stringify([
+      { id: 'cascade-agent', name: 'Cascade Agent', command: 'node', args: [agentPath] },
+    ]),
+  );
+}
+
+const RESUMABLE_AGENT_SWITCHES_OFF: Readonly<Record<string, string>> = {
+  FAIL_LOAD: '',
+  FAIL_PROMPT: '',
+  FAKE_CAPS: '',
+  FAKE_CONFIG: '',
+  FAKE_CONFIG_ON_RESUME: '',
+  FAKE_CWD_LOG: '',
+  FAKE_HANG_FILE: '',
+  FAKE_HANG_METHOD: '',
+  FAKE_INIT_DELAY_MS: '',
+  FAKE_LOAD_REPLAY_MS: '',
+  FAKE_LOAD_TRAIL_MS: '',
+  FAKE_LOG: '',
+  FAKE_MODEL_AFTER_OPEN: '',
+  FAKE_MODES: '',
+  FAKE_PID_FILE: '',
+  FAKE_RESUME_DELAY_MS: '',
+  FAKE_SESSION_ERROR: '',
+  FAKE_SESSION_ERROR_METHOD: '',
+  FAKE_SESSION_LOG: '',
+  FAKE_TOOL_APPLIED_NOTHING: '',
+  FAKE_TOOL_FAILURE_CODE: '',
+  FAKE_TOOL_NAME: RESUMABLE_AGENT_TOOL_NAME,
+  FAKE_TOOL_RETRYABLE: '',
+  FAKE_TOOL_SECOND_RETRYABLE: '',
+  FAKE_TOOL_TITLE: '',
+};
+
 function writeResumableAgentEntry(localDir: string, id: string, env: Record<string, string>): void {
   const agentPath = join(localDir, `${id}.mjs`);
   writeFileSync(agentPath, RESUMABLE_AGENT_SOURCE);
   writeFileSync(
     join(localDir, 'acp-agents.json'),
-    JSON.stringify([{ id, name: `Fake ${id}`, command: 'node', args: [agentPath], env }]),
+    JSON.stringify([
+      {
+        id,
+        name: `Fake ${id}`,
+        command: 'node',
+        args: [agentPath],
+        env: { ...RESUMABLE_AGENT_SWITCHES_OFF, ...env },
+      },
+    ]),
   );
 }
 
@@ -1235,6 +2051,220 @@ process.stdin.on('data', (chunk) => {
     JSON.stringify([{ id, name: `Fake ${id}`, command: 'node', args: [agentPath] }]),
   );
 }
+
+function writeReleaseGatedAgentEntry(localDir: string, id: string, releasePath: string): void {
+  const agentPath = join(localDir, `${id}.mjs`);
+  writeFileSync(
+    agentPath,
+    `
+import { existsSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const RELEASE = ${JSON.stringify(releasePath)};
+const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
+const released = () =>
+  new Promise((resolve) => {
+    const check = () => (existsSync(RELEASE) ? resolve() : setTimeout(check, 10));
+    check();
+  });
+for await (const line of createInterface({ input: process.stdin })) {
+  if (line.trim() === '') continue;
+  const msg = JSON.parse(line);
+  const reply = (result) => write({ jsonrpc: '2.0', id: msg.id, result });
+  if (msg.method === 'initialize') {
+    reply({ protocolVersion: 1, agentCapabilities: {} });
+  } else if (msg.method === 'session/new') {
+    await released();
+    reply({ sessionId: 'released-session' });
+  } else if (msg.method === 'session/prompt') {
+    reply({ stopReason: 'end_turn' });
+  } else if (msg.id !== undefined) {
+    reply({});
+  }
+}
+`,
+  );
+  writeFileSync(
+    join(localDir, 'acp-agents.json'),
+    JSON.stringify([{ id, name: `Fake ${id}`, command: 'node', args: [agentPath] }]),
+  );
+}
+
+type OrderedFrame =
+  | { readonly op: 'info'; readonly info: ThreadInfo }
+  | { readonly op: 'events'; readonly seqs: readonly number[]; readonly events: ThreadEvent[] };
+
+interface Announcement {
+  readonly announces: (info: ThreadInfo) => boolean;
+  readonly announced: (event: ThreadEvent) => boolean;
+}
+
+function framesPromptingOn(
+  manager: AcpThreadManager,
+  threadId: string,
+  announcement: Announcement,
+): { readonly frames: OrderedFrame[]; readonly sink: (frame: ThreadServerFrame) => void } {
+  const frames: OrderedFrame[] = [];
+  const sink = (frame: ThreadServerFrame): void => {
+    if (frame.op === 'events') {
+      frames.push({
+        op: 'events',
+        seqs: frame.events.map((_, index) => frame.fromSeq + index),
+        events: frame.events,
+      });
+    } else if (frame.op === 'event') {
+      frames.push({ op: 'events', seqs: [frame.seq], events: [frame.event] });
+    } else if (frame.op === 'info') {
+      const first =
+        announcement.announces(frame.info) &&
+        !frames.some((seen) => seen.op === 'info' && announcement.announces(seen.info));
+      frames.push({ op: 'info', info: frame.info });
+      if (first) queueMicrotask(() => manager.sendPrompt(threadId, 'first question'));
+    }
+  };
+  return { frames, sink };
+}
+
+function promptBroadcast(frames: readonly OrderedFrame[]): boolean {
+  return frames.some(
+    (frame) => frame.op === 'events' && frame.events.some((event) => event.kind === 'user_message'),
+  );
+}
+
+function expectAnnouncedBeforeBroadcast(
+  frames: readonly OrderedFrame[],
+  announcement: Announcement,
+): void {
+  const infoIndex = frames.findIndex(
+    (frame) => frame.op === 'info' && announcement.announces(frame.info),
+  );
+  const info = frames[infoIndex];
+  if (info?.op !== 'info') throw new Error('no info frame made the announcement');
+  const announcedSeq = info.info.lastSeq;
+  const seqsOf = (from: number, to: number): number[] =>
+    frames.slice(from, to).flatMap((frame) => (frame.op === 'events' ? frame.seqs : []));
+  const delivered = frames.flatMap((frame) =>
+    frame.op === 'events'
+      ? frame.events.map((event, index) => ({ seq: frame.seqs[index], event }))
+      : [],
+  );
+
+  expect
+    .soft(
+      delivered.find(({ event }) => announcement.announced(event))?.seq,
+      'the info frame counts the event it announces',
+    )
+    .toBe(announcedSeq);
+  expect
+    .soft(seqsOf(0, infoIndex), 'the announced event is not broadcast before the info frame')
+    .not.toContain(announcedSeq);
+  expect
+    .soft(
+      seqsOf(infoIndex + 1, frames.length),
+      'the announced event is broadcast after the info frame',
+    )
+    .toContain(announcedSeq);
+  expect
+    .soft(
+      delivered.find(({ event }) => event.kind === 'user_message')?.seq,
+      'a prompt sent on the info frame lands above its count',
+    )
+    .toBeGreaterThan(announcedSeq);
+}
+
+describe('thread status transitions', () => {
+  test('the info frame announcing ready counts its status event before that event is broadcast, and a prompt sent on it lands above that count', async () => {
+    const localDir = tmp();
+    const release = join(tmp(), 'release');
+    writeReleaseGatedAgentEntry(localDir, 'gated-start', release);
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'gated-start' } });
+    const ready: Announcement = {
+      announces: (shown) => shown.status === 'ready',
+      announced: (event) => event.kind === 'status' && event.status === 'ready',
+    };
+    const recorder = framesPromptingOn(manager, info.threadId, ready);
+    const subscribed = await manager.subscribe(info.threadId, 0, recorder.sink);
+    expect(subscribed.status).toBe('spawning');
+
+    writeFileSync(release, '');
+    await waitUntil(
+      () => promptBroadcast(recorder.frames),
+      15_000,
+      'the prompt sent on the ready info frame to be broadcast',
+    );
+
+    expectAnnouncedBeforeBroadcast(recorder.frames, ready);
+  }, 40_000);
+
+  test('each status change of a turn is reported with what moved it, from where and to where', async () => {
+    const localDir = tmp();
+    writeStreamerAgentEntry(localDir, 'streamer');
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(tmp(), localDir, { log: capturingLog(lines) });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'streamer' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'hello');
+    await waitUntil(
+      () =>
+        lines.some(
+          (line) =>
+            line.obj.event === 'acp.thread_status.transition' && line.obj.trigger === 'turn-ended',
+        ),
+      15_000,
+      'the turn to end',
+    );
+
+    const transitions = lines
+      .filter((line) => line.obj.event === 'acp.thread_status.transition')
+      .map((line) => line.obj);
+    expect(transitions.map(({ from, to, trigger }) => `${from} -> ${to} on ${trigger}`)).toEqual([
+      'spawning -> ready on session-opened',
+      'ready -> running on turn-started',
+      'running -> ready on turn-ended',
+    ]);
+    for (const transition of transitions) {
+      expect(transition).toMatchObject({
+        threadId: info.threadId,
+        agentId: 'streamer',
+        durationMs: expect.any(Number),
+      });
+    }
+    expect(manager.getInfo(info.threadId)?.status).toBe('ready');
+  }, 40_000);
+
+  test('each turn state change is reported with what moved it, from where and to where', async () => {
+    const localDir = tmp();
+    writeStreamerAgentEntry(localDir, 'streamer');
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(tmp(), localDir, { log: capturingLog(lines) });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'streamer' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'hello');
+    await waitUntil(
+      () =>
+        lines.some(
+          (line) => line.obj.event === 'acp.turn.transition' && line.obj.trigger === 'ended',
+        ),
+      15_000,
+      'the turn to end',
+    );
+
+    const transitions = lines
+      .filter((line) => line.obj.event === 'acp.turn.transition')
+      .map((line) => line.obj);
+    expect(transitions.map(({ from, to, trigger }) => `${from} -> ${to} on ${trigger}`)).toEqual([
+      'idle -> running on started',
+      'running -> idle on ended',
+    ]);
+    for (const transition of transitions) {
+      expect(transition).toMatchObject({
+        threadId: info.threadId,
+        agentId: 'streamer',
+        durationMs: expect.any(Number),
+      });
+    }
+  }, 40_000);
+});
 
 describe('AcpThreadManager persistence + resume', () => {
   type Collected = Array<{ seq: number; event: ThreadEvent }>;
@@ -1292,7 +2322,7 @@ describe('AcpThreadManager persistence + resume', () => {
     const contentDir = tmp();
     const localDir = tmp();
     writeStreamerAgentEntry(localDir, 'streamer');
-    const manager = makeManager(contentDir, localDir);
+    const manager = makeManager(contentDir, localDir, { projectSkillSourceDir: null });
     await manager.init();
     const threadId = await runOneTurn(manager, 'streamer', 'go');
 
@@ -1310,7 +2340,7 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(thoughtChunks.length).toBeLessThan(5);
 
     await manager.closeThread(threadId);
-    const manager2 = makeManager(contentDir, localDir);
+    const manager2 = makeManager(contentDir, localDir, { projectSkillSourceDir: null });
     await manager2.init();
     const replayed: Collected = [];
     await manager2.subscribe(threadId, 0, collector(replayed));
@@ -1319,6 +2349,257 @@ describe('AcpThreadManager persistence + resume', () => {
       'ABCDEFGHIJKLMNOP',
     );
   }, 45_000);
+
+  test('a thread with an agent that is no longer defined replays from history and refuses to resume', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'retired', { FAKE_CAPS: 'resume,load' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'retired', 'remember me');
+    await manager.closeThread(threadId);
+    await manager.destroy();
+
+    const next = makeManager(contentDir, localDir, { testAgentsFile: undefined });
+    await next.init();
+    expect(next.getInfo(threadId)?.archived).toBe(true);
+    const replayed: Collected = [];
+    await next.subscribe(threadId, 0, collector(replayed));
+    expect(agentChunks(replayed).join('')).toContain('remember me');
+    await expect(next.resumeThread(threadId)).rejects.toMatchObject({
+      code: 'unknown-agent',
+      message: 'This agent is no longer available.',
+    });
+    expect(next.getInfo(threadId)?.archived).toBe(true);
+  }, 45_000);
+
+  test('a verified Cloud workbench move resumes the same session in the new cwd without bulk transcript rewrites', async () => {
+    const home = realpathSync(tmp());
+    const oldCwd = join(home, '.ok/agents/projects/demo/workbench');
+    const newCwd = join(home, '.openknowledge/agents/projects/demo/workbench');
+    const globalDir = join(home, '.ok');
+    const localDir = tmp();
+    mkdirSync(oldCwd, { recursive: true });
+    mkdirSync(dirname(newCwd), { recursive: true });
+    const cwdLog = join(home, 'agent-cwd.jsonl');
+    writeResumableAgentEntry(localDir, 'migrated-resume', {
+      FAKE_CAPS: 'resume,load',
+      FAKE_CWD_LOG: cwdLog,
+    });
+    const manager = makeManager(oldCwd, localDir, { globalDir });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'migrated-resume', 'keep this session');
+    await manager.closeThread(threadId);
+    await manager.destroy();
+    const metaPath = join(globalDir, 'threads', `${threadId}.meta.json`);
+    const originalMeta = readFileSync(metaPath, 'utf8');
+    renameSync(oldCwd, newCwd);
+    writeFileSync(cwdLog, '');
+    const next = makeManager(newCwd, localDir, { globalDir, legacyCwds: [oldCwd] });
+    await next.init();
+    expect(next.listThreads().some((thread) => thread.threadId === threadId)).toBe(true);
+    expect(readFileSync(metaPath, 'utf8')).toBe(originalMeta);
+    await next.resumeThread(threadId);
+    await waitUntil(
+      () => next.getInfo(threadId)?.status === 'ready',
+      15_000,
+      'resumed migrated agent',
+    );
+    const calls: unknown[] = readFileSync(cwdLog, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(calls).toContainEqual({
+      method: 'session/resume',
+      cwd: newCwd,
+      requestedCwd: newCwd,
+      sessionId: 'sess-fixed',
+    });
+    expect(internals(next).sessionId(threadId)).toBe('sess-fixed');
+    expect(existsSync(oldCwd)).toBe(false);
+  }, 45_000);
+
+  test('archived chats display Claude while keeping their chat title', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const store = new ThreadPersistenceStore({ primaryDir: localDir, log });
+    await store.init();
+    const threadId = crypto.randomUUID();
+    const agentRef = { id: 'claude-acp', source: 'registry' } as const;
+    const info: ThreadInfo = {
+      threadId,
+      agent: { ...agentRef, name: 'Claude Agent' },
+      title: 'Claude Agent research',
+      status: 'exited',
+      createdAt: 1,
+      lastActivityAt: 1,
+      modes: null,
+      configOptions: null,
+      lastSeq: -1,
+      archived: true,
+    };
+    expect(
+      await store.writeMeta(threadId, {
+        version: 1,
+        info,
+        agentRef,
+        cwd: contentDir,
+        sessionId: null,
+      }),
+    ).toBe(true);
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    expect(manager.getInfo(threadId)).toMatchObject({
+      agent: { ...agentRef, name: 'Claude' },
+      title: 'Claude Agent research',
+    });
+  });
+
+  describe('a chat saved before its agent was renamed', () => {
+    const agentRef = { id: 'renamed-agent', source: 'custom' } as const;
+    const currentName = 'Fake renamed-agent';
+
+    async function savedChat(title: string): Promise<{
+      threadId: string;
+      contentDir: string;
+      localDir: string;
+    }> {
+      const contentDir = tmp();
+      const localDir = tmp();
+      writeResumableAgentEntry(localDir, agentRef.id, { FAKE_CAPS: 'resume,load' });
+      const store = new ThreadPersistenceStore({ primaryDir: localDir, log });
+      await store.init();
+      const threadId = crypto.randomUUID();
+      const info: ThreadInfo = {
+        threadId,
+        agent: { ...agentRef, name: 'Old Agent Name' },
+        title,
+        status: 'exited',
+        createdAt: 1,
+        lastActivityAt: 1,
+        modes: null,
+        configOptions: null,
+        lastSeq: -1,
+        archived: true,
+      };
+      expect(
+        await store.writeMeta(threadId, {
+          version: 1,
+          info,
+          agentRef,
+          cwd: contentDir,
+          sessionId: 'sess-fixed',
+        }),
+      ).toBe(true);
+      return { threadId, contentDir, localDir };
+    }
+
+    async function resumeWithPrompt(manager: AcpThreadManager, threadId: string, prompt: string) {
+      await manager.resumeThread(threadId, prompt);
+      await waitUntil(
+        () =>
+          manager.getInfo(threadId)?.status === 'ready' && !internals(manager).turnActive(threadId),
+        15_000,
+        'resumed turn ended',
+      );
+      return manager.getInfo(threadId);
+    }
+
+    test('takes its title from the first prompt while it still has the old agent name as its title', async () => {
+      const { threadId, contentDir, localDir } = await savedChat('Old Agent Name');
+      const manager = makeManager(contentDir, localDir);
+      await manager.init();
+
+      const info = await resumeWithPrompt(manager, threadId, 'Plan the roadmap review');
+
+      expect(info).toMatchObject({
+        agent: { ...agentRef, name: currentName },
+        title: 'Plan the roadmap review',
+      });
+    }, 45_000);
+
+    test('keeps a title the person chose that matches the new agent name', async () => {
+      const { threadId, contentDir, localDir } = await savedChat(currentName);
+      const manager = makeManager(contentDir, localDir);
+      await manager.init();
+
+      const info = await resumeWithPrompt(manager, threadId, 'Plan the roadmap review');
+
+      expect(info).toMatchObject({
+        agent: { ...agentRef, name: currentName },
+        title: currentName,
+      });
+    }, 45_000);
+
+    test('still takes its title from the first prompt after a reopen saved the new agent name', async () => {
+      const { threadId, contentDir, localDir } = await savedChat('Old Agent Name');
+      const first = makeManager(contentDir, localDir);
+      await first.init();
+      await first.resumeThread(threadId);
+      await waitUntil(() => first.getInfo(threadId)?.status === 'ready', 15_000, 'reopened');
+      await first.closeThread(threadId);
+      await first.destroy();
+      const saved = JSON.parse(
+        readFileSync(join(localDir, 'threads', `${threadId}.meta.json`), 'utf8'),
+      ) as { info: ThreadInfo };
+      expect(saved.info).toMatchObject({
+        agent: { name: currentName },
+        title: 'Old Agent Name',
+      });
+
+      const next = makeManager(contentDir, localDir);
+      await next.init();
+      const info = await resumeWithPrompt(next, threadId, 'Plan the roadmap review');
+
+      expect(info?.title).toBe('Plan the roadmap review');
+    }, 45_000);
+
+    test.skipIf(process.platform === 'win32')(
+      'a Claude chat still titled Claude Agent takes its title from the first prompt',
+      async () => {
+        const contentDir = tmp();
+        const localDir = tmp();
+        const binDir = tmp();
+        writeRequestingRegistryAgent(binDir, 'finish();', { resumable: true });
+        const claudeRef = { id: 'claude-acp', source: 'registry' } as const;
+        const store = new ThreadPersistenceStore({ primaryDir: localDir, log });
+        await store.init();
+        const threadId = crypto.randomUUID();
+        const info: ThreadInfo = {
+          threadId,
+          agent: { ...claudeRef, name: 'Claude Agent' },
+          title: 'Claude Agent',
+          status: 'exited',
+          createdAt: 1,
+          lastActivityAt: 1,
+          modes: null,
+          configOptions: null,
+          lastSeq: -1,
+          archived: true,
+        };
+        expect(
+          await store.writeMeta(threadId, {
+            version: 1,
+            info,
+            agentRef: claudeRef,
+            cwd: contentDir,
+            sessionId: 'sess-1',
+          }),
+        ).toBe(true);
+        const manager = registryManagerFor(claudeRef.id, contentDir, localDir, binDir);
+        await manager.init();
+        expect(manager.getInfo(threadId)).toMatchObject({
+          agent: { ...claudeRef, name: 'Claude' },
+          title: 'Claude Agent',
+        });
+
+        const resumed = await resumeWithPrompt(manager, threadId, 'Plan the roadmap review');
+
+        expect(resumed?.title).toBe('Plan the roadmap review');
+      },
+      45_000,
+    );
+  });
 
   test('close archives the transcript; a new manager rehydrates and replays it from disk', async () => {
     const contentDir = tmp();
@@ -1349,12 +2630,223 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(agentChunks(replayed)).toContain(notedEcho(localDir, 'hello there'));
   }, 45_000);
 
-  test('closing a never-prompted thread discards it and its browser folders instead of archiving', async () => {
+  test('a first message whose start a host crash cut short replays as not sent after the restart', async () => {
     const contentDir = tmp();
     const localDir = tmp();
-    const globalDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-crashed-start', { FAKE_CAPS: 'resume,load' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-crashed-start', 'hello there');
+    await manager.closeThread(threadId);
+    const cutShort: ThreadEvent[] = [
+      { kind: 'status', status: 'spawning', ts: 1 },
+      { kind: 'user_message', content: 'hello there', beforeReady: true, ts: 2 },
+    ];
+    writeFileSync(
+      join(localDir, 'threads', `${threadId}.ndjson`),
+      cutShort.map((event) => `${JSON.stringify(event)}\n`).join(''),
+    );
+
+    const restarted = makeManager(contentDir, localDir);
+    await restarted.init();
+    const replayed: Collected = [];
+    await restarted.subscribe(threadId, 0, collector(replayed));
+    expect(replayed.map(({ event }) => event)).toEqual([
+      ...cutShort,
+      { kind: 'status', status: 'exited', ts: expect.any(Number) },
+    ]);
+    await restarted.destroy();
+
+    const again = makeManager(contentDir, localDir);
+    await again.init();
+    const replayedAgain: Collected = [];
+    await again.subscribe(threadId, 0, collector(replayedAgain));
+    expect(kinds(replayedAgain)).toEqual(['status', 'user_message', 'status']);
+  }, 45_000);
+
+  test('a first message whose turn started before a host crash replays as it was after the restart', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-crashed-turn', { FAKE_CAPS: 'resume,load' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-crashed-turn', 'hello there');
+    await manager.closeThread(threadId);
+    const cutMidTurn: ThreadEvent[] = [
+      { kind: 'status', status: 'spawning', ts: 1 },
+      { kind: 'user_message', content: 'hello there', beforeReady: true, ts: 2 },
+      { kind: 'status', status: 'ready', ts: 3 },
+      { kind: 'turn_started', ts: 4 },
+    ];
+    writeFileSync(
+      join(localDir, 'threads', `${threadId}.ndjson`),
+      cutMidTurn.map((event) => `${JSON.stringify(event)}\n`).join(''),
+    );
+
+    const restarted = makeManager(contentDir, localDir);
+    await restarted.init();
+    const replayed: Collected = [];
+    await restarted.subscribe(threadId, 0, collector(replayed));
+    expect(replayed.map(({ event }) => event)).toEqual(cutMidTurn);
+    await restarted.destroy();
+  }, 45_000);
+
+  test('the host environment note written for a thread at its creation follows the ACP note on the first prompt only', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-noted', { FAKE_CAPS: 'resume,load' });
+    const prepared = new Map<string, string>();
+    const notedAgents: string[] = [];
+    const manager = makeManager(contentDir, localDir, {
+      onThreadCreate: (_agent, threadId) => {
+        prepared.set(threadId, `Thread ${threadId} is about wine.`);
+        return undefined;
+      },
+      environmentNote: (threadId, agentId) => {
+        notedAgents.push(agentId);
+        return prepared.get(threadId);
+      },
+    });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-noted', 'hi');
+    manager.sendPrompt(threadId, 'again');
+    await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'turn ended');
+    const events: Collected = [];
+    await manager.subscribe(threadId, 0, collector(events));
+    const [first, second] = agentChunks(events);
+    expect(first?.startsWith(`echo:${ACP_ENVIRONMENT_NOTE}\n\n`)).toBe(true);
+    expect(first?.endsWith(`\n\nThread ${threadId} is about wine.\n\nhi`)).toBe(true);
+    expect(second).toBe('echo:again');
+    expect(notedAgents).toEqual(['fake-noted']);
+  }, 45_000);
+
+  test('brain skill reminders follow the current catalogue on every prompt', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-skills', { FAKE_CAPS: 'resume,load' });
+    let reminder = 'Project skills: speak-spanish';
+    const manager = makeManager(contentDir, localDir, {
+      projectSkillReminder: () => reminder,
+    });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-skills', 'hi');
+    reminder = 'Project skills: speak-french';
+    manager.sendPrompt(threadId, 'again');
+    await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'turn ended');
+    const events: Collected = [];
+    await manager.subscribe(threadId, 0, collector(events));
+    const [first, second] = agentChunks(events);
+    expect(first).toContain('Project skills: speak-spanish');
+    expect(first).toContain('hi');
+    expect(second).toBe('echo:Project skills: speak-french\n\nagain');
+  }, 45_000);
+
+  test('the time spent preparing a thread workspace is logged with the thread it delayed', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-prepare', { FAKE_CAPS: 'resume,load' });
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(contentDir, localDir, {
+      log: capturingLog(lines),
+      onThreadCreate: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return undefined;
+      },
+    });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-prepare', 'hi');
+    const prepared = lines.find((line) => line.msg === '[acp-threads] thread workspace prepared');
+    expect(prepared?.obj).toMatchObject({ threadId, agentId: 'fake-prepare' });
+    expect(prepared?.obj.msPreparing).toBeGreaterThanOrEqual(200);
+  }, 45_000);
+
+  test('separate sessions get separate workspaces and clean them on close', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-workspaces', { FAKE_CAPS: 'resume,load' });
+    const removed: string[] = [];
+    const manager = makeManager(contentDir, localDir, {
+      onThreadCreate: (_agent, threadId) => {
+        const cwd = join(contentDir, threadId);
+        mkdirSync(cwd);
+        return cwd;
+      },
+      onSessionEnd: (_threadId, cwd) => {
+        removed.push(cwd);
+        rmSync(cwd, { recursive: true });
+      },
+    });
+    await manager.init();
+    const first = await runOneTurn(manager, 'fake-workspaces', 'first');
+    const second = await runOneTurn(manager, 'fake-workspaces', 'second');
+    const firstCwd = internals(manager).cwd(first);
+    const secondCwd = internals(manager).cwd(second);
+    if (!firstCwd || !secondCwd) throw new Error('missing thread workspace');
+    expect(firstCwd).toBe(join(contentDir, first));
+    expect(secondCwd).toBe(join(contentDir, second));
+    expect(firstCwd).not.toBe(secondCwd);
+    await manager.closeThread(first);
+    expect(removed).toEqual([firstCwd]);
+    expect(existsSync(firstCwd)).toBe(false);
+    expect(existsSync(secondCwd)).toBe(true);
+    await manager.resumeThread(first);
+    await waitUntil(() => manager.getInfo(first)?.status === 'ready', 15_000, 'agent resumed');
+    expect(internals(manager).cwd(first)).toBe(firstCwd);
+    expect(existsSync(firstCwd)).toBe(true);
+    await manager.closeThread(first);
+    expect(existsSync(firstCwd)).toBe(false);
+  }, 45_000);
+
+  test('a resume the agent refuses in a moved workspace keeps the cwd the chat was saved with', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-moved', { FAKE_CAPS: 'load' });
+    let root = join(contentDir, 'before');
+    const ended: string[] = [];
+    const manager = makeManager(contentDir, localDir, {
+      onThreadCreate: (_agent, threadId) => {
+        const cwd = join(root, threadId);
+        mkdirSync(cwd, { recursive: true });
+        return cwd;
+      },
+      onSessionEnd: (_threadId, cwd) => {
+        ended.push(cwd);
+      },
+    });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-moved', 'first message');
+    await manager.closeThread(threadId);
+    const savedCwd = () =>
+      (
+        JSON.parse(readFileSync(join(localDir, 'threads', `${threadId}.meta.json`), 'utf8')) as {
+          cwd: string;
+        }
+      ).cwd;
+    const before = join(root, threadId);
+    expect(savedCwd()).toBe(before);
+
+    root = join(contentDir, 'after');
+    const after = join(root, threadId);
+    writeResumableAgentEntry(localDir, 'fake-moved', { FAKE_CAPS: 'load', FAIL_LOAD: '1' });
+    await expect(manager.resumeThread(threadId)).rejects.toMatchObject({
+      code: 'resume-unsupported',
+    });
+    expect(savedCwd()).toBe(before);
+    expect(internals(manager).cwd(threadId)).toBe(before);
+    expect(ended).toEqual([before, after]);
+
+    writeResumableAgentEntry(localDir, 'fake-moved', { FAKE_CAPS: 'load' });
+    await manager.resumeThread(threadId);
+    await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'agent resumed');
+    await internals(manager).persisted(threadId);
+    expect(savedCwd()).toBe(after);
+  }, 45_000);
+
+  test('closing a never-prompted thread discards it instead of archiving', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
     writeExampleAgentEntry(localDir);
-    const manager = makeManager(contentDir, localDir, { globalDir });
+    const manager = makeManager(contentDir, localDir);
     await manager.init();
 
     const info = await manager.createThread({ agent: { source: 'custom', id: 'example' } });
@@ -1363,16 +2855,9 @@ describe('AcpThreadManager persistence + resume', () => {
       15_000,
       'agent ready',
     );
-    const own = join(globalDir, 'agent-browser', info.threadId);
-    const sibling = join(globalDir, 'agent-browser', crypto.randomUUID());
-    mkdirSync(own, { recursive: true });
-    writeFileSync(join(own, 'files-page.png'), 'x');
-    mkdirSync(sibling, { recursive: true });
     await manager.closeThread(info.threadId);
 
     expect(manager.listThreads().find((t) => t.threadId === info.threadId)).toBeUndefined();
-    expect(existsSync(own)).toBe(false);
-    expect(existsSync(sibling)).toBe(true);
     const manager2 = makeManager(contentDir, localDir);
     await manager2.init();
     expect(manager2.listThreads().find((t) => t.threadId === info.threadId)).toBeUndefined();
@@ -1477,8 +2962,69 @@ describe('AcpThreadManager persistence + resume', () => {
     await resumeWithConfig(true);
   }, 45_000);
 
+  test('a settings change answers whether the agent took the picked value', async () => {
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', {
+      FAKE_CAPS: 'resume,load',
+      FAKE_CONFIG: '1',
+      FAKE_MODES: '1',
+    });
+    const manager = makeManager(tmp(), localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'first message');
+
+    await expect(manager.setConfigOption(threadId, 'model', 'opus')).resolves.toBe(true);
+    await expect(manager.setConfigOption(threadId, 'effort', 'high')).resolves.toBe(false);
+    await expect(manager.setMode(threadId, 'plan')).resolves.toBe(true);
+    await expect(manager.setMode(threadId, 'yolo')).resolves.toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 45_000);
+
   test('resume re-applies the thread settled config when the agent reports none', async () => {
     await resumeWithConfig(false);
+  }, 45_000);
+
+  test('resume restores a remembered thought level that only appears once the remembered model and thinking are set', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableCascadingConfigAgent(localDir);
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'cascade-agent', 'first message');
+    const currentValueOf = (optionId: string) =>
+      manager.getInfo(threadId)?.configOptions?.find((option) => option.id === optionId)
+        ?.currentValue;
+    const settled: Array<[string, string | boolean]> = [
+      ['model', 'opus'],
+      ['thinking_enabled', true],
+      ['thought_level', 'xhigh'],
+    ];
+    for (const [configId, value] of settled) {
+      manager.setConfigOption(threadId, configId, value);
+      await waitUntil(
+        () => currentValueOf(configId) === value,
+        15_000,
+        `${configId} applied before archive`,
+      );
+    }
+
+    await manager.closeThread(threadId);
+    expect(manager.getInfo(threadId)?.archived).toBe(true);
+    await manager.resumeThread(threadId);
+    await waitUntil(
+      () => manager.getInfo(threadId)?.status === 'ready',
+      15_000,
+      'resumed thread ready',
+    );
+
+    expect({
+      model: currentValueOf('model'),
+      thinking_enabled: currentValueOf('thinking_enabled'),
+      thought_level: currentValueOf('thought_level'),
+    }).toEqual({ model: 'opus', thinking_enabled: true, thought_level: 'xhigh' });
+
+    await manager.closeThread(threadId);
   }, 45_000);
 
   async function resumeWithMode(reportOnResume: boolean): Promise<void> {
@@ -1540,7 +3086,7 @@ describe('AcpThreadManager persistence + resume', () => {
     await manager.closeThread(threadId);
     writeFileSync(setModeLog, '');
 
-    manager.setMode(threadId, 'plan');
+    await manager.setMode(threadId, 'plan');
     expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe('plan');
     expect(readFileSync(setModeLog, 'utf8')).toBe('');
     expect(() => manager.setMode(threadId, 'nope')).toThrow();
@@ -1555,6 +3101,119 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(readFileSync(setModeLog, 'utf8')).toContain('plan');
 
     await manager.closeThread(threadId);
+  }, 45_000);
+
+  test('an archived pick whose save fails is refused, never shown, and not kept', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', {
+      FAKE_CAPS: 'resume,load',
+      FAKE_MODES: '1',
+      FAKE_CONFIG: '1',
+    });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'first message');
+    await manager.closeThread(threadId);
+    const metaPath = join(localDir, 'threads', `${threadId}.meta.json`);
+    const savedMeta = readFileSync(metaPath, 'utf8');
+    const modeBefore = manager.getInfo(threadId)?.modes?.currentModeId;
+    mkdirSync(`${metaPath}.tmp`);
+    const shown: ThreadInfo[] = [];
+    await manager.subscribe(threadId, 0, (frame) => {
+      if (frame.op === 'info') shown.push(frame.info);
+    });
+
+    await expect(manager.setMode(threadId, 'plan')).rejects.toThrow(/could not be saved/);
+    await expect(manager.setConfigOption(threadId, 'model', 'opus')).rejects.toThrow(
+      /could not be saved/,
+    );
+
+    expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe(modeBefore);
+    expect(manager.getInfo(threadId)?.configOptions?.[0]?.currentValue).toBe('sonnet');
+    expect(shown.map((info) => info.modes?.currentModeId)).not.toContain('plan');
+    expect(shown.map((info) => info.configOptions?.[0]?.currentValue)).not.toContain('opus');
+    expect(readFileSync(metaPath, 'utf8')).toBe(savedMeta);
+
+    rmSync(`${metaPath}.tmp`, { recursive: true });
+    await manager.setMode(threadId, 'plan');
+    expect(shown.at(-1)?.modes?.currentModeId).toBe('plan');
+  }, 45_000);
+
+  test('a rename while an archived pick is saving never shows the pick its failed save refuses', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', {
+      FAKE_CAPS: 'resume,load',
+      FAKE_MODES: '1',
+    });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'first message');
+    await manager.closeThread(threadId);
+    const metaPath = join(localDir, 'threads', `${threadId}.meta.json`);
+    expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe('ask');
+    const shown: ThreadInfo[] = [];
+    await manager.subscribe(threadId, 0, (frame) => {
+      if (frame.op === 'info') shown.push(frame.info);
+    });
+    mkdirSync(`${metaPath}.tmp`);
+
+    const refused = manager.setMode(threadId, 'plan');
+    const renaming = manager.renameThread(threadId, 'Renamed while refusing');
+    await expect(refused).rejects.toThrow(/could not be saved/);
+    await Promise.allSettled([renaming]);
+
+    expect(shown.map((info) => info.title)).toContain('Renamed while refusing');
+    expect(shown.map((info) => info.modes?.currentModeId)).not.toContain('plan');
+    expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe('ask');
+    rmSync(`${metaPath}.tmp`, { recursive: true });
+  }, 45_000);
+
+  test('an archived pick is unseen until its own save lands, and saved picks survive a concurrent rename', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', {
+      FAKE_CAPS: 'resume,load',
+      FAKE_MODES: '1',
+      FAKE_CONFIG: '1',
+    });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'first message');
+    await manager.closeThread(threadId);
+    const metaPath = join(localDir, 'threads', `${threadId}.meta.json`);
+    const modeBefore = manager.getInfo(threadId)?.modes?.currentModeId;
+    expect(modeBefore).toBe('ask');
+
+    mkdirSync(`${metaPath}.tmp`);
+    const refusedPlan = manager.setMode(threadId, 'plan');
+    expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe('ask');
+    const refusedAsk = manager.setMode(threadId, 'ask');
+    await expect(refusedPlan).rejects.toThrow(/could not be saved/);
+    await expect(refusedAsk).rejects.toThrow(/could not be saved/);
+    expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe('ask');
+    rmSync(`${metaPath}.tmp`, { recursive: true });
+
+    const onDisk = () => JSON.parse(readFileSync(metaPath, 'utf8')).info as ThreadInfo;
+    const savingPlan = manager.setMode(threadId, 'plan');
+    const savingModel = manager.setConfigOption(threadId, 'model', 'opus');
+    expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe('ask');
+    expect(manager.getInfo(threadId)?.configOptions?.[0]?.currentValue).toBe('sonnet');
+    await Promise.all([savingPlan, savingModel]);
+    expect(manager.getInfo(threadId)?.modes?.currentModeId).toBe('plan');
+    expect(manager.getInfo(threadId)?.configOptions?.[0]?.currentValue).toBe('opus');
+    expect(onDisk().modes?.currentModeId).toBe('plan');
+    expect(onDisk().configOptions?.[0]?.currentValue).toBe('opus');
+
+    const savingAsk = manager.setMode(threadId, 'ask');
+    const renaming = manager.renameThread(threadId, 'Renamed while saving');
+    await Promise.all([savingAsk, renaming]);
+    await waitUntil(
+      () => onDisk().modes?.currentModeId === 'ask' && onDisk().title === 'Renamed while saving',
+      5_000,
+      'the saved pick and the rename on disk',
+    );
   }, 45_000);
 
   test('a pick mid-resume is refused rather than sent at a half-open session', async () => {
@@ -1598,7 +3257,7 @@ describe('AcpThreadManager persistence + resume', () => {
     const beforePick = manager.getInfo(threadId)?.configOptions?.[0];
     expect(beforePick?.currentValue).toBe('sonnet');
 
-    manager.setConfigOption(threadId, 'model', 'opus');
+    await manager.setConfigOption(threadId, 'model', 'opus');
     expect(manager.getInfo(threadId)?.configOptions?.[0]?.currentValue).toBe('opus');
 
     await manager.resumeThread(threadId);
@@ -1612,6 +3271,436 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(afterResume?.name).not.toBe(beforePick?.name);
 
     await manager.closeThread(threadId);
+  }, 45_000);
+
+  test('a config update sent in one write with the session/new reply is kept', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'eager-new', {
+      FAKE_CAPS: 'resume',
+      FAKE_CONFIG: '1',
+      FAKE_MODEL_AFTER_OPEN: 'opus',
+    });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'eager-new' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.configOptions?.[0]?.currentValue === 'opus',
+      5_000,
+      'the update to replace the value of the reply',
+    );
+    expect(manager.getInfo(info.threadId)?.configOptions?.[0]?.currentValue).toBe('opus');
+
+    await manager.closeThread(info.threadId);
+  }, 45_000);
+
+  test('a resume restores the saved model when the agent publishes its own in one write with the reply', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'eager-resume', { FAKE_CAPS: 'resume', FAKE_CONFIG: '1' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'eager-resume', 'first message');
+    const publishedAfterOpen: unknown[] = [];
+    await manager.subscribe(threadId, 0, (frame) => {
+      if (frame.op !== 'info') return;
+      const model = frame.info.configOptions?.[0];
+      if (model?.description === 'published after the open reply')
+        publishedAfterOpen.push(model.currentValue);
+    });
+    expect(await manager.setConfigOption(threadId, 'model', 'opus')).toBe(true);
+    await manager.closeThread(threadId);
+    expect(manager.getInfo(threadId)?.configOptions?.[0]?.currentValue).toBe('opus');
+    writeResumableAgentEntry(localDir, 'eager-resume', {
+      FAKE_CAPS: 'resume',
+      FAKE_CONFIG: '1',
+      FAKE_MODEL_AFTER_OPEN: 'sonnet',
+    });
+
+    const resumed = await manager.resumeThread(threadId);
+
+    expect(publishedAfterOpen).toEqual(['sonnet']);
+    expect(resumed.status).toBe('ready');
+    expect(resumed.configOptions?.[0]?.currentValue).toBe('opus');
+    expect(manager.getInfo(threadId)?.configOptions?.[0]?.currentValue).toBe('opus');
+
+    await manager.closeThread(threadId);
+  }, 45_000);
+
+  test('a prompt sent on the first config announcement of a new chat starts after the chat is ready', async () => {
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'announced-config', {
+      FAKE_CAPS: 'resume',
+      FAKE_CONFIG: '1',
+    });
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const chat: { threadId: string | null; prompted: boolean } = {
+      threadId: null,
+      prompted: false,
+    };
+    const manager: AcpThreadManager = makeManager(tmp(), localDir, {
+      log: capturingLog(lines),
+      onThreadsChanged: () => {
+        const { threadId } = chat;
+        if (threadId === null || chat.prompted) return;
+        if (manager.getInfo(threadId)?.configOptions == null) return;
+        chat.prompted = true;
+        queueMicrotask(() => manager.sendPrompt(threadId, 'first question'));
+      },
+    });
+    await manager.init();
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'announced-config' },
+    });
+    chat.threadId = info.threadId;
+    const statuses: StatusEvent[] = [];
+    await manager.subscribe(info.threadId, 0, collectStatuses(statuses));
+    await waitUntil(
+      () =>
+        lines.some(
+          (line) => line.obj.event === 'acp.turn.transition' && line.obj.trigger === 'ended',
+        ),
+      15_000,
+      'the turn of the announced prompt to end',
+    );
+    await waitUntil(
+      () =>
+        statuses.some((event) => event.status === 'running') && statuses.at(-1)?.status === 'ready',
+      5_000,
+      `the statuses of the turn to reach the subscriber; got ${JSON.stringify(statuses.map((event) => event.status))}`,
+    );
+
+    expect(statuses.map((event) => event.status).slice(-3)).toEqual(['ready', 'running', 'ready']);
+
+    await manager.closeThread(info.threadId);
+  }, 45_000);
+
+  test('a prompt sent on the ready announcement of a resumed chat is accepted', async () => {
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'resume-then-prompt', { FAKE_CAPS: 'resume' });
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const chat: { resuming: string | null; prompted: boolean; refusal: unknown } = {
+      resuming: null,
+      prompted: false,
+      refusal: null,
+    };
+    const manager: AcpThreadManager = makeManager(tmp(), localDir, {
+      log: capturingLog(lines),
+      onThreadsChanged: () => {
+        const threadId = chat.resuming;
+        if (threadId === null || chat.prompted) return;
+        if (manager.getInfo(threadId)?.status !== 'ready') return;
+        chat.prompted = true;
+        queueMicrotask(() => {
+          try {
+            manager.sendPrompt(threadId, 'after the reopen');
+          } catch (err) {
+            chat.refusal = err;
+          }
+        });
+      },
+    });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'resume-then-prompt', 'first message');
+    await manager.closeThread(threadId);
+    const turnsStarted = (): number =>
+      lines.filter(
+        (line) => line.obj.event === 'acp.turn.transition' && line.obj.trigger === 'started',
+      ).length;
+    const turnsBeforeResume = turnsStarted();
+    chat.resuming = threadId;
+
+    await manager.resumeThread(threadId);
+
+    expect(chat.prompted).toBe(true);
+    expect(chat.refusal).toBeNull();
+    await waitUntil(
+      () => turnsStarted() === turnsBeforeResume + 1,
+      5_000,
+      'the turn of the prompt sent on the ready announcement',
+    );
+
+    await manager.closeThread(threadId);
+  }, 45_000);
+
+  test('the open timeline of a resumed chat with nothing to restore times the session request', async () => {
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'plain-resume', { FAKE_CAPS: 'resume' });
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(tmp(), localDir, { log: capturingLog(lines) });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'plain-resume', 'first message');
+    await manager.closeThread(threadId);
+
+    await manager.resumeThread(threadId);
+
+    const timeline = lines.find(
+      (line) => line.msg.includes('agent open timeline') && line.obj.openKind === 'resume',
+    );
+    expect(timeline?.obj.status).toBe('ready');
+    expect(timeline?.obj.steps).toHaveProperty('session');
+
+    await manager.closeThread(threadId);
+  }, 45_000);
+
+  function tracedManager(
+    contentDir: string,
+    localDir: string,
+    extra?: Parameters<typeof makeManager>[2],
+  ): { manager: AcpThreadManager; opens: SettledOpen[] } {
+    const opens: SettledOpen[] = [];
+    let tick = 0;
+    const manager = makeManager(contentDir, localDir, {
+      ...extra,
+      openClock: () => {
+        tick += 1;
+        return tick;
+      },
+      onOpenSettled: (open) => opens.push(open),
+    });
+    return { manager, opens };
+  }
+
+  function spanOf(open: SettledOpen, step: OpenStep): OpenSpan {
+    const [span, ...repeats] = open.spans.filter((candidate) => candidate.step === step);
+    if (span === undefined || repeats.length > 0)
+      throw new Error(
+        `expected one ${step} span, found ${span === undefined ? 0 : repeats.length + 1}`,
+      );
+    return span;
+  }
+
+  const OPEN_WAIT_MS = 15_000;
+  const endOf = (span: OpenSpan): number => span.startMs + span.ms;
+  const overlap = (a: OpenSpan, b: OpenSpan): boolean =>
+    a.startMs < endOf(b) && b.startMs < endOf(a);
+
+  test('the open timeline of a new chat starts its host steps beside the launch check and stages the skill while the agent starts', async () => {
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'traced-new', {});
+    const { manager, opens } = tracedManager(tmp(), localDir, {
+      resolveCloudMcp: async () => null,
+      agentCapabilities: (agentId) =>
+        agentId !== 'traced-new'
+          ? {}
+          : {
+              modelCatalog: async () => ({
+                reason: null,
+                candidates: [{ value: 'sonnet', contextChoices: [272_000] }] as never,
+              }),
+              contextWindowLaunchEnv: (env) => env,
+            },
+    });
+    await manager.init();
+    let threadId: string | undefined;
+    const agentRunning = () => threadId !== undefined && internals(manager).child(threadId) != null;
+    const stageBrainSkill = projectSkillStaging.stageBrainSkill;
+    const heldTooLong: unknown[] = [];
+    vi.spyOn(projectSkillStaging, 'stageBrainSkill').mockImplementation(async (options) => {
+      await waitUntil(
+        agentRunning,
+        OPEN_WAIT_MS,
+        'the agent process to start while the skill stages',
+      ).catch((err: unknown) => {
+        heldTooLong.push(err);
+      });
+      return stageBrainSkill(options);
+    });
+
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'traced-new' },
+      clickLead: { msToCreateCall: 12, msToCreateFrame: 40 },
+      newChatSettings: { configOptions: {}, contextWindow: 'largest' },
+    });
+    threadId = info.threadId;
+    await waitUntil(() => opens.length === 1, 2 * OPEN_WAIT_MS, 'the settled open of the new chat');
+
+    const [open] = opens;
+    if (open === undefined) throw new Error('the new chat settled one open');
+    expect(open).toMatchObject({
+      threadId: info.threadId,
+      openKind: 'new',
+      status: 'ready',
+      sessionMethod: 'session/new',
+      clickLead: { msToCreateCall: 12, msToCreateFrame: 40 },
+      msFromClick: 40 + open.msTotal,
+    });
+    expect(heldTooLong).toEqual([]);
+    const launchCheck = spanOf(open, 'launchCheck');
+    const agentStart = spanOf(open, 'agentStart');
+    const projectSkill = spanOf(open, 'projectSkill');
+    for (const step of ['projectSkill', 'modelCatalog'] as const) {
+      expect.soft(spanOf(open, step).startMs, step).toBeLessThan(endOf(launchCheck));
+    }
+    for (const step of ['loginShellPath', 'cloudMcpWait', 'sandboxEnv', 'modelCatalog'] as const) {
+      expect.soft(agentStart.startMs, step).toBeGreaterThanOrEqual(endOf(spanOf(open, step)));
+    }
+    expect(overlap(projectSkill, agentStart)).toBe(true);
+    for (const step of ['harnessMcpProbe', 'sessionMeta'] as const) {
+      expect.soft(spanOf(open, step).startMs, step).toBeLessThan(agentStart.startMs);
+    }
+    expect(spanOf(open, 'session').startMs).toBeGreaterThanOrEqual(
+      Math.max(endOf(agentStart), endOf(projectSkill), endOf(spanOf(open, 'sessionMeta'))),
+    );
+    expect(manager.getInfo(info.threadId)?.contextWindow).toBe(272_000);
+
+    await manager.closeThread(info.threadId);
+  }, 45_000);
+
+  test('the open timeline of a chat reopened by session/load after a host restart holds its saved log, its session request and its quiet wait in order', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'traced-load', { FAKE_CAPS: 'load' });
+    const firstHost = makeManager(contentDir, localDir);
+    await firstHost.init();
+    const threadId = await runOneTurn(firstHost, 'traced-load', 'first message');
+    await firstHost.closeThread(threadId);
+    const { manager, opens } = tracedManager(contentDir, localDir);
+    await manager.init();
+
+    await manager.resumeThread(threadId, undefined, undefined, {
+      msToCreateCall: 7,
+      msToCreateFrame: 25,
+    });
+
+    const reopen = opens.find((open) => open.openKind === 'resume');
+    if (reopen === undefined) throw new Error('the reopen settled one open');
+    expect(reopen).toMatchObject({
+      threadId,
+      status: 'ready',
+      sessionMethod: 'session/load',
+      clickLead: { msToCreateCall: 7, msToCreateFrame: 25 },
+      msFromClick: 25 + reopen.msTotal,
+    });
+    const hostSteps: readonly OpenStep[] = [
+      'loginShellPath',
+      'projectSkill',
+      'sandboxEnv',
+      'harnessMcpProbe',
+      'sessionMeta',
+    ];
+    expect(
+      reopen.spans.map((span) => span.step).filter((step) => !hostSteps.includes(step)),
+    ).toEqual([
+      'savedLog',
+      'registry',
+      'workspace',
+      'launchCheck',
+      'agentStart',
+      'mcpServers',
+      'session',
+      'replayQuiescence',
+      'sessionSettings',
+    ]);
+    for (const step of hostSteps) {
+      expect
+        .soft(spanOf(reopen, step).startMs, step)
+        .toBeLessThan(spanOf(reopen, 'agentStart').startMs);
+    }
+    expect(spanOf(reopen, 'replayQuiescence').startMs).toBeGreaterThanOrEqual(
+      endOf(spanOf(reopen, 'session')),
+    );
+    expect(spanOf(reopen, 'sessionSettings').startMs).toBeGreaterThanOrEqual(
+      endOf(spanOf(reopen, 'replayQuiescence')),
+    );
+
+    await manager.closeThread(threadId);
+  }, 45_000);
+
+  test.skipIf(process.platform === 'win32')(
+    'a registry chat asks for its harness MCP entry and its sandbox hosts while the agent starts',
+    async () => {
+      const binDir = tmp();
+      writeRequestingRegistryAgent(binDir, '  finish();\n');
+      const opens: SettledOpen[] = [];
+      let tick = 0;
+      let threadId: string | undefined;
+      const asked: { step: string; beforeInitialize: boolean }[] = [];
+      const heldTooLong: unknown[] = [];
+      const ask = async (step: string): Promise<void> => {
+        asked.push({
+          step,
+          beforeInitialize:
+            threadId !== undefined && manager.getInfo(threadId)?.promptCapabilities === null,
+        });
+        await waitUntil(
+          () => threadId !== undefined && internals(manager).child(threadId) != null,
+          OPEN_WAIT_MS,
+          `the agent process to start while the ${step} is held`,
+        ).catch((err: unknown) => {
+          heldTooLong.push(err);
+        });
+      };
+      const manager = registryManagerFor('claude-acp', tmp(), tmp(), binDir, {
+        openClock: () => {
+          tick += 1;
+          return tick;
+        },
+        onOpenSettled: (open) => opens.push(open),
+        probeHarnessManagedMcpEntry: async () => {
+          await ask('harness MCP probe');
+          return null;
+        },
+        agentCli: {
+          binDir: tmp(),
+          pin: { OK_BRAIN_ID: 'project-1' },
+          sandboxAccess: {
+            wholeHosts: ['app.example.com'],
+            scopedHosts: async () => {
+              await ask('sandbox hosts');
+              return ['app.example.com'];
+            },
+            threadEnv: async () => ({}),
+          },
+        },
+      });
+      await manager.init();
+
+      const info = await manager.createThread({ agent: { source: 'registry', id: 'claude-acp' } });
+      threadId = info.threadId;
+      await waitUntil(
+        () => opens.length === 1,
+        2 * OPEN_WAIT_MS,
+        'the settled open of the registry chat',
+      );
+
+      expect(heldTooLong).toEqual([]);
+      expect(asked.toSorted((a, b) => a.step.localeCompare(b.step))).toEqual([
+        { step: 'harness MCP probe', beforeInitialize: true },
+        { step: 'sandbox hosts', beforeInitialize: true },
+      ]);
+      const [open] = opens;
+      if (open === undefined) throw new Error('the registry chat settled one open');
+      expect(open.status).toBe('ready');
+      const agentStart = spanOf(open, 'agentStart');
+      expect(overlap(spanOf(open, 'harnessMcpProbe'), agentStart)).toBe(true);
+      expect(overlap(spanOf(open, 'sessionMeta'), agentStart)).toBe(true);
+
+      await manager.closeThread(info.threadId);
+    },
+    45_000,
+  );
+
+  test('the open timeline of a reopen that the agent refuses names the session request and times it', async () => {
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'traced-refused', { FAKE_CAPS: 'load', FAIL_LOAD: '1' });
+    const { manager, opens } = tracedManager(tmp(), localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'traced-refused', 'first message');
+    await manager.closeThread(threadId);
+
+    await expect(manager.resumeThread(threadId)).rejects.toMatchObject({
+      code: 'resume-unsupported',
+    });
+
+    const reopen = opens.find((open) => open.openKind === 'resume');
+    if (reopen === undefined) throw new Error('the refused reopen settled one open');
+    expect(reopen).toMatchObject({ threadId, sessionMethod: 'session/load' });
+    expect(reopen.status).not.toBe('ready');
+    const steps = reopen.spans.map((span) => span.step);
+    expect(steps.slice(-2)).toEqual(['mcpServers', 'session']);
   }, 45_000);
 
   test('an archived thread rejects a value its options do not offer', async () => {
@@ -1648,10 +3737,7 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(info.archived).toBe(false);
     await waitUntil(
       () =>
-        manager.getInfo(threadId)?.status === 'ready' &&
-        !(manager as unknown as { threads: Map<string, { turnActive: boolean }> }).threads.get(
-          threadId,
-        )?.turnActive,
+        manager.getInfo(threadId)?.status === 'ready' && !internals(manager).turnActive(threadId),
       15_000,
       'resumed turn ended',
     );
@@ -1673,6 +3759,184 @@ describe('AcpThreadManager persistence + resume', () => {
     await manager.closeThread(threadId);
   }, 45_000);
 
+  test.each([
+    ['closed and opened again', false],
+    ['opened again after a restart', true],
+  ])(
+    'a message sent again after its chat was %s is recorded as a resend of the saved message it names, and only when it is that message',
+    async (_case, restart) => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      writeResumableAgentEntry(localDir, 'fake-resume', { FAKE_CAPS: 'resume,load' });
+      const before = makeManager(contentDir, localDir);
+      await before.init();
+      const threadId = await runOneTurn(before, 'fake-resume', 'first message');
+      await before.closeThread(threadId);
+      let manager = before;
+      if (restart) {
+        await before.destroy();
+        manager = makeManager(contentDir, localDir);
+        await manager.init();
+      }
+      await manager.resumeThread(threadId);
+      await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'reopened');
+      const events: Collected = [];
+      await manager.subscribe(threadId, 0, collector(events));
+      const userMessages = () => events.filter((e) => e.event.kind === 'user_message');
+      const answered = (count: number, what: string) =>
+        waitUntil(
+          () =>
+            userMessages().length === count &&
+            manager.getInfo(threadId)?.status === 'ready' &&
+            !internals(manager).turnActive(threadId),
+          15_000,
+          what,
+        );
+      const original = userMessages()[0]?.seq ?? -1;
+
+      manager.sendPrompt(threadId, 'first message', undefined, undefined, original);
+      await answered(2, 'the resend to be answered');
+      manager.sendPrompt(threadId, 'other words', undefined, undefined, original);
+      await answered(3, 'a message in other words to be answered');
+
+      const [saved, resent, otherWords] = userMessages().map((e) => e.event);
+      expect(saved).toMatchObject({ content: 'first message' });
+      expect(resent).toMatchObject({ content: 'first message', resendOfSeq: original });
+      expect(otherWords).toMatchObject({ content: 'other words' });
+      expect(otherWords).not.toHaveProperty('resendOfSeq');
+
+      await manager.closeThread(threadId);
+    },
+    45_000,
+  );
+
+  test('resume resends connection context only when it changed since the last turn', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-context', { FAKE_CAPS: 'resume,load' });
+    let context = 'Signed in as account A.';
+    const manager = makeManager(contentDir, localDir, { environmentNote: () => context });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-context', 'first message');
+    await manager.closeThread(threadId);
+
+    context = 'Signed in as account B.';
+    await manager.resumeThread(threadId, 'second message');
+    await waitUntil(
+      () =>
+        manager.getInfo(threadId)?.status === 'ready' && !internals(manager).turnActive(threadId),
+      15_000,
+      'resumed turn ended',
+    );
+    await manager.closeThread(threadId);
+    await manager.resumeThread(threadId, 'third message');
+    await waitUntil(
+      () =>
+        manager.getInfo(threadId)?.status === 'ready' && !internals(manager).turnActive(threadId),
+      15_000,
+      'second resumed turn ended',
+    );
+
+    const replayed: Collected = [];
+    await manager.subscribe(threadId, 0, collector(replayed));
+    const [first, second, third] = agentChunks(replayed);
+    expect(first?.endsWith('\n\nSigned in as account A.\n\nfirst message')).toBe(true);
+    expect(second?.endsWith('\n\nSigned in as account B.\n\nsecond message')).toBe(true);
+    expect(third).toBe('echo:third message');
+
+    await manager.closeThread(threadId);
+  }, 60_000);
+
+  test.each([
+    { code: 'client-outdated', env: {}, note: 'so that route is not usable right now' },
+    { code: 'cloud-sign-in-required', env: {}, note: undefined },
+    { code: 'api-timeout', env: { FAKE_TOOL_RETRYABLE: 'false' }, note: 'Read the target' },
+    {
+      code: 'api-timeout',
+      env: { FAKE_TOOL_RETRYABLE: 'true' },
+      note: 'so that route is not usable right now',
+    },
+    {
+      code: 'api-timeout',
+      env: { FAKE_TOOL_RETRYABLE: 'true', FAKE_TOOL_SECOND_RETRYABLE: 'false' },
+      note: 'Read the target',
+    },
+    {
+      code: 'api-timeout',
+      env: { FAKE_TOOL_RETRYABLE: 'false', FAKE_TOOL_SECOND_RETRYABLE: 'true' },
+      note: 'Read the target',
+    },
+    {
+      code: 'identity-unavailable',
+      env: { FAKE_TOOL_RETRYABLE: 'true' },
+      note: 'so that route is not usable right now',
+    },
+    {
+      code: 'api-not-sent',
+      env: { FAKE_TOOL_RETRYABLE: 'false' },
+      note: 'so that route is not usable right now',
+    },
+    {
+      code: 'mcp-start-failed',
+      env: { FAKE_TOOL_RETRYABLE: 'false' },
+      note: 'so that route is not usable right now',
+    },
+    {
+      code: 'cloud-cli-auth-unavailable',
+      env: { FAKE_TOOL_RETRYABLE: 'false', FAKE_TOOL_APPLIED_NOTHING: 'true' },
+      note: 'so that route is not usable right now',
+    },
+    {
+      code: 'cloud-cli-auth-unavailable',
+      env: { FAKE_TOOL_RETRYABLE: 'false' },
+      note: 'Read the target',
+    },
+    {
+      code: 'client-outdated',
+      env: { FAKE_TOOL_TITLE: 'Bash: npm run build', FAKE_TOOL_NAME: 'Bash' },
+      note: undefined,
+    },
+    {
+      code: 'client-outdated',
+      env: { FAKE_TOOL_TITLE: 'mcp__open-knowledge-cloud__projects', FAKE_TOOL_NAME: '' },
+      note: undefined,
+    },
+  ])(
+    'after a $code tool failure ($env) the next prompt carries the right route note',
+    async ({ code, env, note }) => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      writeResumableAgentEntry(localDir, 'fake-route', {
+        FAKE_CAPS: 'resume,load',
+        FAKE_TOOL_FAILURE_CODE: code,
+        ...env,
+      });
+      const manager = makeManager(contentDir, localDir);
+      await manager.init();
+      const threadId = await runOneTurn(manager, 'fake-route', 'call-tool');
+      for (const prompt of ['second', 'third']) {
+        manager.sendPrompt(threadId, prompt);
+        await waitUntil(
+          () =>
+            manager.getInfo(threadId)?.status === 'ready' &&
+            !internals(manager).turnActive(threadId),
+          15_000,
+          `${prompt} turn ended`,
+        );
+      }
+      const events: Collected = [];
+      await manager.subscribe(threadId, 0, collector(events));
+      const [, second, third] = agentChunks(events);
+      expect(second?.includes(`failed with ${code}`)).toBe(note !== undefined);
+      if (note !== undefined) expect(second).toContain(note);
+      if (note === 'Read the target') expect(second).not.toContain('use the other available');
+      expect(second?.endsWith('second')).toBe(true);
+      expect(third).toBe('echo:third');
+      await manager.closeThread(threadId);
+    },
+    60_000,
+  );
+
   test('resume via session/load: protocol replay is suppressed, not duplicated', async () => {
     const contentDir = tmp();
     const localDir = tmp();
@@ -1686,10 +3950,7 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(info.archived).toBe(false);
     await waitUntil(
       () =>
-        manager.getInfo(threadId)?.status === 'ready' &&
-        !(manager as unknown as { threads: Map<string, { turnActive: boolean }> }).threads.get(
-          threadId,
-        )?.turnActive,
+        manager.getInfo(threadId)?.status === 'ready' && !internals(manager).turnActive(threadId),
       20_000,
       'resumed turn ended',
     );
@@ -1774,15 +4035,169 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(existsSync(join(threadsDir, `${threadId}.meta.json`))).toBe(false);
   }, 45_000);
 
-  test('deleting a chat removes only its own browser folders, and a planted chat id never loads', async () => {
+  test('the thread-change listener hears each info change and each delete', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', { FAKE_CAPS: 'resume' });
+    let changes = 0;
+    const manager = makeManager(contentDir, localDir, { onThreadsChanged: () => changes++ });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'to be renamed and deleted');
+    await manager.closeThread(threadId);
+    const beforeRename = changes;
+    expect(beforeRename).toBeGreaterThan(0);
+    await manager.renameThread(threadId, 'Renamed');
+    expect(changes).toBeGreaterThan(beforeRename);
+    const beforeDelete = changes;
+    await manager.deleteThread(threadId);
+    expect(changes).toBeGreaterThan(beforeDelete);
+  }, 45_000);
+
+  test('a thread-change listener that throws is logged and the change still lands', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', { FAKE_CAPS: 'resume' });
+    const warned = vi.spyOn(log, 'warn');
+    const manager = makeManager(contentDir, localDir, {
+      onThreadsChanged: () => {
+        throw new Error('listener failed');
+      },
+    });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'throwing listener');
+    await manager.closeThread(threadId);
+    await manager.renameThread(threadId, 'Renamed anyway');
+    expect(manager.getInfo(threadId)?.title).toBe('Renamed anyway');
+    await manager.deleteThread(threadId);
+    expect(manager.listThreads()).toHaveLength(0);
+    expect(warned).toHaveBeenCalledWith(
+      { err: expect.objectContaining({ message: 'listener failed' }) },
+      '[acp-threads] a thread-change listener failed',
+    );
+  }, 45_000);
+
+  test('a rename that lands while its chat is being deleted does not bring the chat back', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', { FAKE_CAPS: 'resume' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'to be deleted');
+    await manager.closeThread(threadId);
+    await manager.destroy();
+
+    const next = makeManager(contentDir, localDir);
+    await next.init();
+    await next.subscribe(threadId, 0, () => {});
+    const renaming = next.renameThread(threadId, 'Renamed while deleting');
+    await next.deleteThread(threadId);
+    await renaming;
+    await internals(next).persisted(threadId);
+
+    const threadsDir = join(localDir, 'threads');
+    expect(existsSync(join(threadsDir, `${threadId}.ndjson`))).toBe(false);
+    expect(existsSync(join(threadsDir, `${threadId}.meta.json`))).toBe(false);
+    const after = makeManager(contentDir, localDir);
+    await after.init();
+    expect(after.listThreads()).toEqual([]);
+  }, 45_000);
+
+  test('a delete whose saved files cannot be removed is recorded as left behind, not as deleted', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', { FAKE_CAPS: 'resume' });
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(contentDir, localDir, { log: capturingLog(lines) });
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'keep me');
+    await manager.closeThread(threadId);
+    const metaPath = join(localDir, 'threads', `${threadId}.meta.json`);
+    rmSync(metaPath);
+    mkdirSync(metaPath);
+    writeFileSync(join(metaPath, 'blocker'), '');
+
+    await manager.deleteThread(threadId);
+
+    const outcomes = lines.filter((line) => line.obj.threadId === threadId).map((line) => line.msg);
+    expect(outcomes).toContain(
+      '[acp-threads] the chat is gone from this session but the removal of its saved files was incomplete, so it can return after a restart',
+    );
+    expect(outcomes).not.toContain('[acp-threads] thread deleted');
+    expect(manager.listThreads()).toEqual([]);
+  }, 45_000);
+
+  test('a saved log that stops taking writes is named on the chat, keeps its transcript whole and reads as incomplete after a restart', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-resume', { FAKE_CAPS: 'resume' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-resume', 'first message');
+    const infos: ThreadInfo[] = [];
+    await manager.subscribe(threadId, 0, (frame) => {
+      if (frame.op === 'info') infos.push(frame.info);
+    });
+    const eventsPath = join(localDir, 'threads', `${threadId}.ndjson`);
+    await waitUntil(
+      () =>
+        existsSync(eventsPath) && readFileSync(eventsPath, 'utf8').includes('"kind":"turn_ended"'),
+      15_000,
+      'the first turn to reach the saved log',
+    );
+    await internals(manager).persisted(threadId);
+    renameSync(eventsPath, `${eventsPath}.kept`);
+    mkdirSync(eventsPath);
+
+    manager.sendPrompt(threadId, 'second message');
+    await waitUntil(
+      () => infos.some((info) => info.savedLog !== undefined),
+      15_000,
+      'the broken saved log to reach subscribers',
+    );
+    await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'turn ended');
+    const notSaving = { state: 'not-saving', reason: 'write-failed', since: expect.any(Number) };
+    expect(infos.find((info) => info.savedLog !== undefined)?.savedLog).toEqual(notSaving);
+    expect(manager.getInfo(threadId)?.savedLog).toEqual(notSaving);
+
+    await manager.closeThread(threadId);
+    const replayed: Collected = [];
+    await manager.subscribe(threadId, 0, collector(replayed));
+    expect(replayed.map((e) => e.seq)).toEqual(replayed.map((_, i) => i));
+    expect(replayed.at(-1)?.seq).toBe(manager.getInfo(threadId)?.lastSeq);
+    expect(agentChunks(replayed).join('')).toContain('second message');
+    await manager.destroy();
+
+    const persisted = JSON.parse(
+      readFileSync(join(localDir, 'threads', `${threadId}.meta.json`), 'utf8'),
+    ) as { info: Record<string, unknown>; savedLogFailure?: unknown };
+    expect(persisted.savedLogFailure).toEqual({
+      reason: 'write-failed',
+      since: expect.any(Number),
+    });
+    expect(persisted.info.savedLog).toBeUndefined();
+    rmSync(eventsPath, { recursive: true });
+    renameSync(`${eventsPath}.kept`, eventsPath);
+    const next = makeManager(contentDir, localDir);
+    await next.init();
+    expect(next.getInfo(threadId)?.savedLog).toEqual({
+      state: 'incomplete',
+      reason: 'write-failed',
+      since: expect.any(Number),
+    });
+    const afterRestart: Collected = [];
+    await next.subscribe(threadId, 0, collector(afterRestart));
+    expect(afterRestart.at(-1)?.seq).toBe(next.getInfo(threadId)?.lastSeq);
+    expect(agentChunks(afterRestart).join('')).toContain('first message');
+  }, 45_000);
+
+  test('a planted chat id never loads, and deleting a chat leaves files outside the store alone', async () => {
     const contentDir = tmp();
     const localDir = tmp();
     const outside = tmp();
     writeFileSync(join(outside, 'keep.txt'), 'x');
-    const globalDir = tmp();
     const threadsDir = join(localDir, 'threads');
     mkdirSync(threadsDir, { recursive: true });
-    const traversal = relative(join(globalDir, 'agent-browser'), outside);
+    const traversal = relative(threadsDir, outside);
     for (const [i, threadId] of [traversal, ''].entries()) {
       writeFileSync(
         join(threadsDir, `planted-${i}.meta.json`),
@@ -1807,7 +4222,7 @@ describe('AcpThreadManager persistence + resume', () => {
       );
     }
     writeResumableAgentEntry(localDir, 'fake-resume', { FAKE_CAPS: 'resume' });
-    const manager = makeManager(contentDir, localDir, { globalDir });
+    const manager = makeManager(contentDir, localDir);
     await manager.init();
     expect(manager.listThreads()).toHaveLength(0);
     for (const threadId of [traversal, '']) {
@@ -1816,15 +4231,9 @@ describe('AcpThreadManager persistence + resume', () => {
 
     const threadId = await runOneTurn(manager, 'fake-resume', 'browse');
     await manager.closeThread(threadId);
-    const own = join(globalDir, 'agent-browser', threadId);
-    const sibling = join(globalDir, 'agent-browser', crypto.randomUUID());
-    mkdirSync(own, { recursive: true });
-    writeFileSync(join(own, 'files-page.png'), 'x');
-    mkdirSync(sibling, { recursive: true });
 
     await manager.deleteThread(threadId);
-    expect(existsSync(own)).toBe(false);
-    expect(existsSync(sibling)).toBe(true);
+    expect(manager.listThreads()).toHaveLength(0);
     expect(existsSync(join(outside, 'keep.txt'))).toBe(true);
   }, 45_000);
 
@@ -1854,28 +4263,416 @@ describe('AcpThreadManager persistence + resume', () => {
     expect(agentChunks(replayed)).toContain(notedEcho(localDir, 'survives shutdown'));
     await manager2.closeThread(threadId);
   }, 45_000);
+
+  describe('a reopen whose agent stops answering', () => {
+    const linesIn = (path: string): string[] =>
+      existsSync(path)
+        ? readFileSync(path, 'utf8')
+            .split('\n')
+            .filter((line) => line !== '')
+        : [];
+
+    type HungStep = 'initialize' | 'session/resume' | 'session/load' | 'session/set_config_option';
+
+    async function stuckReopen(opts: {
+      readonly caps: string;
+      readonly hangOn: HungStep;
+      readonly replayMs?: number;
+      readonly trailMs?: number;
+      readonly loadAnswersBeforeWindowEndMs?: number;
+      readonly initDelayMs?: number;
+      readonly savedModelPick?: string;
+      readonly savedModePick?: string;
+      readonly handshakeTimeoutMs: number;
+      readonly retryReplyWithinMs: number;
+    }): Promise<{
+      readonly manager: AcpThreadManager;
+      readonly reopenAfterRestart: () => Promise<AcpThreadManager>;
+      readonly opens: readonly SettledOpen[];
+      readonly threadId: string;
+      readonly failure: unknown;
+      readonly elapsedMs: number;
+      readonly hungPid: number;
+      readonly heldSteps: readonly string[];
+      readonly hangFile: string;
+    }> {
+      const contentDir = tmp();
+      const localDir = tmp();
+      const pidFile = join(localDir, 'pids.txt');
+      const hangFile = join(localDir, 'hang');
+      writeResumableAgentEntry(localDir, 'stuck-reopen', {
+        FAKE_CAPS: opts.caps,
+        FAKE_CONFIG: opts.savedModelPick === undefined ? '' : '1',
+        FAKE_MODES: opts.savedModePick === undefined ? '' : '1',
+        FAKE_HANG_METHOD: opts.hangOn,
+        FAKE_HANG_FILE: hangFile,
+        FAKE_PID_FILE: pidFile,
+        FAKE_INIT_DELAY_MS: String(opts.initDelayMs ?? ''),
+        FAKE_LOAD_REPLAY_MS: String(opts.replayMs ?? ''),
+        FAKE_LOAD_TRAIL_MS: String(opts.trailMs ?? ''),
+      });
+      const opens: SettledOpen[] = [];
+      const manager = makeManager(contentDir, localDir, {
+        handshakeTimeoutMs: opts.handshakeTimeoutMs,
+        retryReplyWithinMs: opts.retryReplyWithinMs,
+        onOpenSettled: (open) => opens.push(open),
+      });
+      await manager.init();
+      const threadId = await runOneTurn(manager, 'stuck-reopen', 'first message');
+      await manager.closeThread(threadId);
+      if (opts.savedModelPick !== undefined) {
+        await manager.setConfigOption(threadId, 'model', opts.savedModelPick);
+      }
+      if (opts.savedModePick !== undefined) {
+        await manager.setMode(threadId, opts.savedModePick);
+      }
+      const reopenAfterRestart = async (): Promise<AcpThreadManager> => {
+        await manager.destroy();
+        const restarted = makeManager(contentDir, localDir, {
+          handshakeTimeoutMs: opts.handshakeTimeoutMs,
+        });
+        await restarted.init();
+        return restarted;
+      };
+      writeFileSync(hangFile, 'hang');
+      if (opts.loadAnswersBeforeWindowEndMs !== undefined) {
+        writeFileSync(
+          `${hangFile}.answer-at`,
+          String(Date.now() + opts.retryReplyWithinMs - opts.loadAnswersBeforeWindowEndMs),
+        );
+      }
+      const startedAt = performance.now();
+      const failure = await manager.resumeThread(threadId).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      const elapsedMs = performance.now() - startedAt;
+      const pids = linesIn(pidFile).map(Number);
+      expect(pids).toHaveLength(2);
+      const hungPid = pids[1];
+      if (hungPid === undefined) throw new Error('expected the reopened agent pid');
+      const heldSteps = linesIn(`${hangFile}.received`);
+      return {
+        manager,
+        reopenAfterRestart,
+        opens,
+        threadId,
+        failure,
+        elapsedMs,
+        hungPid,
+        heldSteps,
+        hangFile,
+      };
+    }
+
+    async function expectCleanEndThenReopen(
+      stuck: Awaited<ReturnType<typeof stuckReopen>>,
+    ): Promise<void> {
+      const { manager, threadId } = stuck;
+      expect(stuck.failure).toMatchObject({ code: 'spawn-failed' });
+      expect(manager.getInfo(threadId)).toMatchObject({ archived: true, status: 'exited' });
+      await waitUntil(() => !isProcessAlive(stuck.hungPid), 10_000, 'the stuck agent stopped');
+      rmSync(stuck.hangFile);
+      await manager.resumeThread(threadId);
+      await waitUntil(
+        () => manager.getInfo(threadId)?.status === 'ready',
+        15_000,
+        'the second reopen ready',
+      );
+      expect(manager.getInfo(threadId)?.archived).toBe(false);
+    }
+
+    const ranOutOfTime =
+      "couldn't resume the previous session: the agent didn't answer before this attempt ran out of time";
+
+    test.for([
+      {
+        hangOn: 'initialize',
+        caps: 'resume',
+        message: "initialize failed: the agent didn't answer before this attempt ran out of time",
+      },
+      { hangOn: 'session/resume', caps: 'resume', message: ranOutOfTime },
+      { hangOn: 'session/load', caps: 'load', message: ranOutOfTime },
+    ] as const)(
+      'a reopen whose agent never answers $hangOn ends within the reply window and the next reopen works',
+      { timeout: 45_000 },
+      async ({ hangOn, caps, message }) => {
+        const stuck = await stuckReopen({
+          caps,
+          hangOn,
+          handshakeTimeoutMs: 30_000,
+          retryReplyWithinMs: 2_000,
+        });
+        expect(stuck.heldSteps).toEqual([hangOn]);
+        expect(stuck.elapsedMs).toBeLessThan(2_000 + 1_500);
+        expect(stuck.failure).toMatchObject({ message });
+        await expectCleanEndThenReopen(stuck);
+        await stuck.manager.closeThread(stuck.threadId);
+      },
+    );
+
+    test('a slow initialize and a hung session/resume share one reply window', async () => {
+      const stuck = await stuckReopen({
+        caps: 'resume',
+        hangOn: 'session/resume',
+        initDelayMs: 3_000,
+        handshakeTimeoutMs: 30_000,
+        retryReplyWithinMs: 5_000,
+      });
+      expect(stuck.heldSteps).toEqual(['session/resume']);
+      expect(stuck.elapsedMs).toBeLessThan(3_000 + 5_000);
+      expect(stuck.failure).toMatchObject({ message: ranOutOfTime });
+      await expectCleanEndThenReopen(stuck);
+      await stuck.manager.closeThread(stuck.threadId);
+    }, 45_000);
+
+    test('a session/load replay that stops well before the window ends fails at the window end', async () => {
+      const stuck = await stuckReopen({
+        caps: 'load',
+        hangOn: 'session/load',
+        replayMs: 5_000,
+        handshakeTimeoutMs: 60_000,
+        retryReplyWithinMs: 20_000,
+      });
+      expect(stuck.heldSteps).toEqual(['session/load']);
+      expect(stuck.elapsedMs).toBeGreaterThanOrEqual(20_000);
+      expect(stuck.elapsedMs).toBeLessThan(20_000 + 3_000);
+      await expectCleanEndThenReopen(stuck);
+      await stuck.manager.closeThread(stuck.threadId);
+    }, 60_000);
+
+    test('a session/load replay still sending history at the window end is not cut, and its stall then ends the reopen', async () => {
+      const stuck = await stuckReopen({
+        caps: 'load',
+        hangOn: 'session/load',
+        replayMs: 4_000,
+        handshakeTimeoutMs: 30_000,
+        retryReplyWithinMs: 2_000,
+      });
+      expect(stuck.heldSteps).toEqual(['session/load']);
+      expect(stuck.elapsedMs).toBeGreaterThan(4_000 + 10_000);
+      expect(stuck.elapsedMs).toBeLessThan(4_000 + 10_000 + 4_000);
+      await expectCleanEndThenReopen(stuck);
+      await stuck.manager.closeThread(stuck.threadId);
+    }, 60_000);
+
+    test('a reopen whose agent never answers a saved settings request ends, saves the chosen model and mode, and a reopen after a restart applies them', async () => {
+      const stuck = await stuckReopen({
+        caps: 'resume',
+        hangOn: 'session/set_config_option',
+        savedModelPick: 'opus',
+        savedModePick: 'plan',
+        handshakeTimeoutMs: 30_000,
+        retryReplyWithinMs: 2_000,
+      });
+      expect(stuck.heldSteps).toEqual(['session/set_config_option']);
+      expect(stuck.failure).toMatchObject({ code: 'spawn-failed', message: ranOutOfTime });
+      expect(stuck.elapsedMs).toBeLessThan(2_000 + 1_500);
+      await waitUntil(() => !isProcessAlive(stuck.hungPid), 10_000, 'the stuck agent stopped');
+      const restarted = await stuck.reopenAfterRestart();
+      const choices = (): unknown => {
+        const info = restarted.getInfo(stuck.threadId);
+        return {
+          model: info?.configOptions?.find((option) => option.id === 'model')?.currentValue,
+          mode: info?.modes?.currentModeId,
+        };
+      };
+      expect(choices()).toEqual({ model: 'opus', mode: 'plan' });
+      rmSync(stuck.hangFile);
+      await restarted.resumeThread(stuck.threadId);
+      await waitUntil(
+        () => restarted.getInfo(stuck.threadId)?.status === 'ready',
+        15_000,
+        'the reopen after the restart ready',
+      );
+      expect(choices()).toEqual({ model: 'opus', mode: 'plan' });
+      await restarted.closeThread(stuck.threadId);
+    }, 45_000);
+
+    test('a session/load that answers inside the window gets no extra settings time when its replay quiet wait runs past the window', async () => {
+      const stuck = await stuckReopen({
+        caps: 'load',
+        hangOn: 'session/set_config_option',
+        savedModelPick: 'opus',
+        loadAnswersBeforeWindowEndMs: 1_500,
+        trailMs: 3_000,
+        handshakeTimeoutMs: 30_000,
+        retryReplyWithinMs: 10_000,
+      });
+      expect(stuck.failure).toMatchObject({ code: 'spawn-failed', message: ranOutOfTime });
+      expect(stuck.opens.at(-1)).toMatchObject({
+        openKind: 'resume',
+        sessionMethod: 'session/load',
+        steps: { sessionSettings: expect.any(Number) },
+      });
+      expect(stuck.elapsedMs).toBeLessThan(10_000 + 5_000);
+      expect(stuck.manager.getInfo(stuck.threadId)).toMatchObject({
+        archived: true,
+        status: 'exited',
+      });
+      await waitUntil(() => !isProcessAlive(stuck.hungPid), 10_000, 'the stuck agent stopped');
+    }, 45_000);
+
+    test('a model picked while a reopen waits for an earlier pick to save is the model the reopen applies and keeps', async () => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      writeResumableAgentEntry(localDir, 'pick-during-admission', {
+        FAKE_CAPS: 'resume',
+        FAKE_CONFIG: '1',
+      });
+      const manager = makeManager(contentDir, localDir);
+      await manager.init();
+      const threadId = await runOneTurn(manager, 'pick-during-admission', 'first message');
+      await manager.closeThread(threadId);
+      const persistence = (
+        manager as unknown as {
+          persistence: { writeMeta: (...args: unknown[]) => Promise<boolean> };
+        }
+      ).persistence;
+      const writeMeta = persistence.writeMeta.bind(persistence);
+      const firstPickSaved = Promise.withResolvers<void>();
+      let holdNextWrite = true;
+      persistence.writeMeta = async (...args) => {
+        if (holdNextWrite) {
+          holdNextWrite = false;
+          await firstPickSaved.promise;
+        }
+        return writeMeta(...args);
+      };
+      const firstPick = manager.setConfigOption(threadId, 'model', 'opus');
+      const launches = (
+        manager as unknown as {
+          launches: { prepare: (agentRef: unknown) => { agent: () => Promise<unknown> } };
+        }
+      ).launches;
+      const prepare = launches.prepare.bind(launches);
+      let admissionReadsDone = false;
+      launches.prepare = (agentRef) => {
+        const prepared = prepare(agentRef);
+        const lookUp = prepared.agent.bind(prepared);
+        prepared.agent = async () => {
+          const found = await lookUp();
+          admissionReadsDone = true;
+          return found;
+        };
+        return prepared;
+      };
+      const reopening = manager.resumeThread(threadId);
+      await waitUntil(() => admissionReadsDone, 15_000, 'the reopen finishes its admission reads');
+      const secondPick = manager.setConfigOption(threadId, 'model', 'sonnet');
+      firstPickSaved.resolve();
+      await Promise.all([firstPick, secondPick]);
+      expect(await reopening).toMatchObject({ status: 'ready' });
+      const model = (on: AcpThreadManager): unknown =>
+        on.getInfo(threadId)?.configOptions?.find((option) => option.id === 'model')?.currentValue;
+      expect(model(manager)).toBe('sonnet');
+      await manager.closeThread(threadId);
+      await manager.destroy();
+      const restarted = makeManager(contentDir, localDir);
+      await restarted.init();
+      expect(model(restarted)).toBe('sonnet');
+    }, 45_000);
+
+    test('a model picked after a close interrupts a reopen in its workspace step is the model the chat keeps', async () => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      writeResumableAgentEntry(localDir, 'pick-after-close', {
+        FAKE_CAPS: 'resume',
+        FAKE_CONFIG: '1',
+      });
+      let holdWorkspace = false;
+      let workspaceHeld = false;
+      const workspaceRelease = Promise.withResolvers<void>();
+      const manager = makeManager(contentDir, localDir, {
+        onThreadCreate: async () => {
+          if (!holdWorkspace) return undefined;
+          workspaceHeld = true;
+          await workspaceRelease.promise;
+          return undefined;
+        },
+      });
+      await manager.init();
+      const threadId = await runOneTurn(manager, 'pick-after-close', 'first message');
+      await manager.closeThread(threadId);
+      holdWorkspace = true;
+      const reopening = manager.resumeThread(threadId).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      await waitUntil(() => workspaceHeld, 15_000, 'the reopen holds in its workspace step');
+      await manager.closeThread(threadId);
+      await manager.setConfigOption(threadId, 'model', 'opus');
+      workspaceRelease.resolve();
+      expect(await reopening).toMatchObject({ message: 'thread closed during resume' });
+      const model = (on: AcpThreadManager): unknown =>
+        on.getInfo(threadId)?.configOptions?.find((option) => option.id === 'model')?.currentValue;
+      expect(model(manager)).toBe('opus');
+      await manager.destroy();
+      const restarted = makeManager(contentDir, localDir);
+      await restarted.init();
+      expect(model(restarted)).toBe('opus');
+    }, 45_000);
+
+    test('a reopen whose workspace preparation fails reports that failure, not an unsupported resume', async () => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      writeResumableAgentEntry(localDir, 'workspace-fails', { FAKE_CAPS: 'resume' });
+      let failWorkspace = false;
+      const manager = makeManager(contentDir, localDir, {
+        onThreadCreate: async () => {
+          if (failWorkspace) throw new Error('the workspace disk is full');
+          return undefined;
+        },
+      });
+      await manager.init();
+      const threadId = await runOneTurn(manager, 'workspace-fails', 'first message');
+      await manager.closeThread(threadId);
+      failWorkspace = true;
+      const failure = await manager.resumeThread(threadId).then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toHaveProperty('code');
+      expect(failure).toMatchObject({ message: 'the workspace disk is full' });
+      expect(manager.getInfo(threadId)).toMatchObject({ archived: true });
+    }, 45_000);
+  });
 });
+
+function fsWriteThrough(
+  manager: AcpThreadManager,
+): (record: unknown, path: string, content: string) => Promise<unknown> {
+  const internal = manager as unknown as {
+    opts: unknown;
+    handleFsWrite: (
+      options: unknown,
+      record: unknown,
+      path: string,
+      content: string,
+    ) => Promise<unknown>;
+  };
+  return (record, path, content) => internal.handleFsWrite(internal.opts, record, path, content);
+}
 
 describe('handleFsWrite exclusion gate', () => {
   test('writes into ignored namespaces are rejected; a file that is not a document is written as is', async () => {
     const contentDir = tmp();
     const localDir = tmp();
-    const ignored = (rel: string) => rel.startsWith('.ok/') || rel.startsWith('.git/');
+    const ignored = (rel: string) => rel.startsWith('.openknowledge/') || rel.startsWith('.git/');
     const manager = makeManager(contentDir, localDir, {
       isIgnoredPath: ignored,
       isExcludedPath: ignored,
     });
-    const m = manager as unknown as {
-      handleFsWrite: (record: unknown, path: string, content: string) => Promise<unknown>;
-    };
-    const record = { info: { lastActivityAt: 0 } };
+    const m = { handleFsWrite: fsWriteThrough(manager) };
+    const record = { turn: { kind: 'idle' }, info: { lastActivityAt: 0 } };
 
     await expect(
-      m.handleFsWrite(record, join(contentDir, '.ok', 'local', 'acp-agents.json'), '[]'),
-    ).rejects.toThrow(/excluded from the project content scope/);
+      m.handleFsWrite(record, join(contentDir, '.openknowledge', 'local', 'acp-agents.json'), '[]'),
+    ).rejects.toThrow(/excluded from the brain content scope/);
     await expect(
       m.handleFsWrite(record, join(contentDir, '.git', 'hooks', 'pre-commit'), '#!/bin/sh'),
-    ).rejects.toThrow(/excluded from the project content scope/);
+    ).rejects.toThrow(/excluded from the brain content scope/);
 
     const answer = await m.handleFsWrite(record, join(contentDir, 'assets', 'logo.png'), 'png');
     expect(answer).toEqual({});
@@ -1887,7 +4684,14 @@ describe('confineToContentDir', () => {
   test('names a document for Markdown, Mermaid, Excalidraw and text files, and none for other files', async () => {
     const contentDir = tmp();
     const docNameOf = async (rel: string) =>
-      (await confineToContentDir(contentDir, join(contentDir, rel), () => false)).docName;
+      (
+        await confineToContentDir(
+          localDocExtensions,
+          contentDir,
+          join(contentDir, rel),
+          () => false,
+        )
+      ).docName;
 
     expect(await docNameOf('notes/a.md')).toBe('notes/a');
     expect(await docNameOf('notes/b.mdx')).toBe('notes/b');
@@ -1900,6 +4704,7 @@ describe('confineToContentDir', () => {
   test('names no document for a path the content filter excludes', async () => {
     const contentDir = tmp();
     const confined = await confineToContentDir(
+      localDocExtensions,
       contentDir,
       join(contentDir, '.github', 'notes.md'),
       (rel) => rel.startsWith('.github/'),
@@ -1929,15 +4734,12 @@ describe('handleFsWrite through the agent write route', () => {
   function fsWriteOf(
     manager: AcpThreadManager,
   ): (record: unknown, path: string, content: string) => Promise<unknown> {
-    return (
-      manager as unknown as {
-        handleFsWrite: (record: unknown, path: string, content: string) => Promise<unknown>;
-      }
-    ).handleFsWrite.bind(manager);
+    return fsWriteThrough(manager);
   }
 
   const record = {
     agentSessionId: 'acp-thread-1',
+    turn: { kind: 'idle' },
     info: { lastActivityAt: 0, agent: { id: 'codex-acp', name: 'Codex' } },
   };
 
@@ -1989,7 +4791,7 @@ describe('handleFsWrite through the agent write route', () => {
   test('a concurrent replace keeps code -32009 and its data, with the outcome added', async () => {
     const contentDir = tmp();
     const localApi = routeAnswering(409, {
-      type: 'urn:ok:error:concurrent-overwrite-refused',
+      type: 'urn:openknowledge:error:concurrent-overwrite-refused',
       title: 'Concurrent overwrite refused.',
       file: 'notes/shared.md',
       retryAfterSeconds: 3,
@@ -2008,7 +4810,7 @@ describe('handleFsWrite through the agent write route', () => {
       'Another writer changed this document recently. Wait a few seconds and retry.',
     );
     expect(error.data).toEqual({
-      type: 'urn:ok:error:concurrent-overwrite-refused',
+      type: 'urn:openknowledge:error:concurrent-overwrite-refused',
       file: 'notes/shared.md',
       retryable: true,
       retryAfterSeconds: 3,
@@ -2019,9 +4821,9 @@ describe('handleFsWrite through the agent write route', () => {
   });
 
   test.each([
-    [409, 'urn:ok:error:both-kept', 'both-kept', true, 're-read'],
-    [503, 'urn:ok:error:save-held', 'projection-held', false, 're-read'],
-    [409, 'urn:ok:error:doc-in-conflict', 'refused', false, 'none'],
+    [409, 'urn:openknowledge:error:both-kept', 'both-kept', true, 're-read'],
+    [503, 'urn:openknowledge:error:save-held', 'projection-held', false, 're-read'],
+    [409, 'urn:openknowledge:error:doc-in-conflict', 'refused', false, 'none'],
   ] as const)(
     'a %i %s returns code -32010 naming the outcome',
     async (status, type, outcome, saved, nextStep) => {
@@ -2046,21 +4848,145 @@ describe('handleFsWrite through the agent write route', () => {
     },
   );
 
-  test('a document write with no route to send it to fails instead of answering success', async () => {
+  test('a document write with neither a route nor a session manager fails instead of answering success', async () => {
     const contentDir = tmp();
-    const manager = makeManager(contentDir, tmp());
+    const manager = makeManager(contentDir, tmp(), { sessionManager: undefined });
 
     await expect(
       fsWriteOf(manager)(record, join(contentDir, 'notes', 'shared.md'), '# Shared\n'),
-    ).rejects.toThrow(/document writes are not available/);
+    ).rejects.toThrow(/does not accept host file writes/);
+  });
+});
+
+describe('handleFsWrite through the session manager when no route is wired', () => {
+  function createSessionManager(): AgentSessionManager {
+    const hocuspocus = new Hocuspocus({ quiet: true });
+    const sessionManager = new AgentSessionManager(hocuspocus, { minEvictableIdleMs: 0 });
+    onTestFinished(async () => {
+      await sessionManager.closeAll();
+    });
+    return sessionManager;
+  }
+
+  test('holds the session through the write and releases it afterwards', async () => {
+    const contentDir = tmp();
+    const sessionManager = createSessionManager();
+    const session = await sessionManager.getSession('notes/shared', 'agent-a');
+    const evictionAttempts: Promise<boolean>[] = [];
+    const activity = session.dc.document.getMap('agent-flash');
+    session.dc.document.transact(() => {
+      activity.set('earlier-writer', { agentId: 'earlier-writer', type: 'replace', timestamp: 1 });
+    }, session.origin);
+    activity.observe(() => {
+      evictionAttempts.push(
+        sessionManager.unloadIdleDocumentsUntil(
+          () => !sessionManager.hasSession('notes/shared', 'agent-a'),
+        ),
+      );
+    });
+    const manager = makeManager(contentDir, tmp(), { sessionManager });
+
+    await expect(
+      fsWriteThrough(manager)(
+        {
+          agentSessionId: 'agent-a',
+          turn: { kind: 'idle' },
+          info: { lastActivityAt: 0, agent: { id: 'codex', name: 'Agent A' } },
+        },
+        join(contentDir, 'notes', 'shared.md'),
+        '# From A\n',
+      ),
+    ).resolves.toEqual({});
+
+    expect([...activity.keys()]).toEqual(['agent-a']);
+    expect(await Promise.all(evictionAttempts)).toEqual([false]);
+    expect(sessionManager.hasSession('notes/shared', 'agent-a')).toBe(true);
+    expect(session.dc.document.getText('source').toString()).toBe('# From A\n');
+    expect(session.um.canUndo()).toBe(true);
+    await expect(
+      sessionManager.unloadIdleDocumentsUntil(
+        () => !sessionManager.hasSession('notes/shared', 'agent-a'),
+      ),
+    ).resolves.toBe(true);
+  });
+
+  test('a concurrent replace returns one small ACP error with its outcome and keeps the peer content', async () => {
+    const contentDir = tmp();
+    const sessionManager = createSessionManager();
+    const manager = makeManager(contentDir, tmp(), { sessionManager });
+    const fsWrite = fsWriteThrough(manager);
+    const path = join(contentDir, 'notes', 'shared.md');
+    const record = (agentSessionId: string) => ({
+      agentSessionId,
+      turn: { kind: 'idle' },
+      info: { lastActivityAt: 0, agent: { id: 'codex', name: agentSessionId } },
+    });
+
+    expect(await fsWrite(record('agent-a'), path, '# From A\n')).toEqual({});
+    const document = (await sessionManager.getSession('notes/shared', 'agent-a')).dc.document;
+    const before = document.getText('source').toString();
+    expect(before).toBe('# From A\n');
+    const error = await fsWrite(record('agent-b'), path, '# From B\n').then(
+      () => undefined,
+      (reason: unknown) => reason as { code?: number; message?: string; data?: unknown },
+    );
+
+    expect(error?.code).toBe(-32009);
+    expect(error?.message).toBe(
+      'Another writer changed this document recently. Wait a few seconds and retry.',
+    );
+    expect(error?.data).toEqual({
+      type: 'urn:openknowledge:error:concurrent-overwrite-refused',
+      file: 'notes/shared.md',
+      retryable: true,
+      retryAfterSeconds: 3,
+      outcome: 'refused',
+      saved: false,
+      nextStep: 'retry',
+    });
+    expect(document.getText('source').toString()).toBe(before);
+    await expect(
+      sessionManager.unloadIdleDocumentsUntil(
+        () =>
+          !sessionManager.hasSession('notes/shared', 'agent-a') &&
+          !sessionManager.hasSession('notes/shared', 'agent-b'),
+      ),
+    ).resolves.toBe(true);
+  });
+
+  test('a Mermaid file is written to disk as is', async () => {
+    const contentDir = tmp();
+    const manager = makeManager(contentDir, tmp());
+    const fsWrite = fsWriteThrough(manager);
+
+    const answer = await fsWrite(
+      { turn: { kind: 'idle' }, info: { lastActivityAt: 0 } },
+      join(contentDir, 'diagrams', 'flow.mmd'),
+      'graph TD\n',
+    );
+
+    expect(answer).toEqual({});
+    expect(readFileSync(join(contentDir, 'diagrams', 'flow.mmd'), 'utf8')).toBe('graph TD\n');
   });
 });
 
 function writeRequestingAgentScript(
   agentPath: string,
   promptBody: string,
-  options: { loadable?: boolean } = {},
+  options: { loadable?: boolean; resumable?: boolean; resumeBody?: string } = {},
 ): void {
+  const resumeHandler =
+    options.resumeBody === undefined
+      ? ''
+      : `} else if (msg.method === 'session/resume') {
+      handleResume(msg);
+    `;
+  const capabilities =
+    options.resumable === true
+      ? '{ sessionCapabilities: { resume: {} } }'
+      : options.loadable === true
+        ? '{ loadSession: true }'
+        : '{}';
   writeFileSync(
     agentPath,
     `
@@ -2077,12 +5003,19 @@ const notify = (update) =>
   write({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'sess-1', update } });
 let clientCaps = {};
 let cancelled = false;
+let sessionParams = {};
+let sessionMethod = '';
 async function handlePrompt(msg) {
   cancelled = false;
   const finish = () => write({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
   const finishCancelled = () =>
     write({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'cancelled' } });
 ${promptBody}
+}
+async function handleResume(msg) {
+  const refuse = (message) =>
+    write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message } });
+${options.resumeBody ?? ''}
 }
 let buffer = '';
 process.stdin.setEncoding('utf8');
@@ -2103,12 +5036,16 @@ process.stdin.on('data', (chunk) => {
       continue;
     }
     const reply = (result) => write({ jsonrpc: '2.0', id: msg.id, result });
+    if (['session/new', 'session/load', 'session/resume'].includes(msg.method)) {
+      sessionParams = msg.params;
+      sessionMethod = msg.method;
+    }
     if (msg.method === 'initialize') {
       clientCaps = (msg.params && msg.params.clientCapabilities) || {};
-      reply({ protocolVersion: 1, agentCapabilities: ${options.loadable === true ? '{ loadSession: true }' : '{}'} });
+      reply({ protocolVersion: 1, agentCapabilities: ${capabilities} });
     } else if (msg.method === 'session/new') {
       reply({ sessionId: 'sess-1' });
-    } else if (msg.method === 'session/cancel') {
+    ${resumeHandler}} else if (msg.method === 'session/cancel') {
       // A notification, so no reply — the prompt loop is what reads the flag.
       cancelled = true;
     } else if (msg.method === 'session/prompt') {
@@ -2128,9 +5065,14 @@ process.stdin.on('data', (chunk) => {
   );
 }
 
-function writeRequestingAgentEntry(localDir: string, id: string, promptBody: string): void {
+function writeRequestingAgentEntry(
+  localDir: string,
+  id: string,
+  promptBody: string,
+  options: { resumable?: boolean; resumeBody?: string } = {},
+): void {
   const agentPath = join(localDir, `${id}.mjs`);
-  writeRequestingAgentScript(agentPath, promptBody);
+  writeRequestingAgentScript(agentPath, promptBody, options);
   writeFileSync(
     join(localDir, 'acp-agents.json'),
     JSON.stringify([{ id, name: `Fake ${id}`, command: 'node', args: [agentPath] }]),
@@ -2140,7 +5082,7 @@ function writeRequestingAgentEntry(localDir: string, id: string, promptBody: str
 function writeRequestingRegistryAgent(
   binDir: string,
   promptBody: string,
-  options: { loadable?: boolean } = {},
+  options: { loadable?: boolean; resumable?: boolean } = {},
 ): void {
   const agentPath = join(binDir, 'agent.mjs');
   writeRequestingAgentScript(agentPath, promptBody, options);
@@ -2174,6 +5116,373 @@ describe('AcpThreadManager terminals + permission effects', () => {
         return update?.sessionUpdate === 'agent_message_chunk' ? (update.content?.text ?? '') : '';
       })
       .join('');
+
+  test('only a manager asked to export the thread id gives it to the agent', async () => {
+    const seen: string[] = [];
+    for (const threadIdEnv of [false, true]) {
+      const localDir = tmp();
+      writeRequestingAgentEntry(
+        localDir,
+        'thread-env-agent',
+        `
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'thread:' + (process.env.OPENKNOWLEDGE_THREAD_ID ?? 'none') + ';' },
+  });
+  finish();
+`,
+      );
+      const manager = makeManager(tmp(), localDir, { threadIdEnv });
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'thread-env-agent' },
+      });
+      const events: Collected = [];
+      await manager.subscribe(info.threadId, 0, collect(events));
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      manager.sendPrompt(info.threadId, 'which thread');
+      await waitUntil(() => agentText(events).includes('thread:'), 20_000, 'thread reply');
+      seen.push(agentText(events).replace(info.threadId, 'ID'));
+      await manager.closeThread(info.threadId);
+    }
+    expect(seen).toEqual(['thread:none;', 'thread:ID;']);
+  }, 60_000);
+
+  test('an agent on a host that gives it no CLI still carries its chat as its connection', async () => {
+    const localDir = tmp();
+    writeRequestingAgentEntry(
+      localDir,
+      'connection-env-agent',
+      `
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'connection:' + (process.env.OK_CONNECTION_ID ?? 'none') + ';' },
+  });
+  finish();
+`,
+    );
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'connection-env-agent' },
+    });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'which connection');
+    await waitUntil(() => agentText(events).includes('connection:'), 20_000, 'connection reply');
+    expect(agentText(events)).toContain(`connection:${info.threadId};`);
+    await manager.closeThread(info.threadId);
+  }, 60_000);
+
+  const NO_REPORT_WARNING =
+    '[acp-threads] no tool call report arrived for a permission request; deciding it without the reported tool';
+
+  async function startMcpApprovalChat(agentId: string, promptBody: string) {
+    const localDir = tmp();
+    writeRequestingAgentEntry(localDir, agentId, promptBody);
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: agentId } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    const requests = () =>
+      events
+        .map((e) => e.event)
+        .filter(
+          (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+            e.kind === 'permission_request',
+        );
+    return { manager, threadId: info.threadId, events, requests };
+  }
+
+  const MCP_APPROVAL_OPTIONS = `[
+    { optionId: 'approved', name: 'Allow', kind: 'allow_once' },
+    { optionId: 'cancel', name: 'Cancel', kind: 'reject_once' },
+  ]`;
+
+  test('a Codex MCP approval waits for the tool call reported after it and is judged as that tool', async () => {
+    const warn = vi.spyOn(log, 'warn');
+    const chat = await startMcpApprovalChat(
+      'codex-acp',
+      `
+  const pending = request('session/request_permission', {
+    toolCall: { toolCallId: 'call-delete', kind: 'read', status: 'pending' },
+    _meta: { is_mcp_tool_approval: true },
+    options: ${MCP_APPROVAL_OPTIONS},
+  });
+  setTimeout(() => notify({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'call-delete',
+    title: 'mcp.open-knowledge.delete',
+    kind: 'read',
+    status: 'pending',
+    rawInput: { server: 'open-knowledge', tool: 'delete', arguments: { path: 'notes/a.md' } },
+    _meta: { is_mcp_tool_call: true },
+  }), 150);
+  const outcome = (await pending).outcome;
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome) + ';' } });
+  finish();
+`,
+    );
+    chat.manager.sendPrompt(chat.threadId, 'delete the note');
+
+    await waitUntil(() => chat.requests().length === 1, 20_000, 'the delete prompt');
+    const prompt = chat.requests()[0];
+    if (prompt === undefined) throw new Error('unreachable');
+    expect(prompt.toolCall.title).toBe('mcp.open-knowledge.delete');
+    expect(prompt.toolCall.rawInput).toEqual({
+      server: 'open-knowledge',
+      tool: 'delete',
+      arguments: { path: 'notes/a.md' },
+    });
+    chat.manager.respondPermission(chat.threadId, prompt.requestId, {
+      kind: 'selected',
+      optionId: 'approved',
+    });
+    await waitUntil(() => agentText(chat.events).includes('answer:'), 20_000, 'answer');
+    expect(agentText(chat.events)).toContain('answer:approved;');
+    expect(warn).not.toHaveBeenCalledWith(expect.anything(), NO_REPORT_WARNING);
+    await chat.manager.closeThread(chat.threadId);
+  }, 60_000);
+
+  test('a Codex MCP approval whose tool call is never reported asks after the wait', async () => {
+    const warn = vi.spyOn(log, 'warn');
+    const chat = await startMcpApprovalChat(
+      'codex-acp',
+      `
+  const response = await request('session/request_permission', {
+    toolCall: { toolCallId: 'call-unreported', kind: 'execute', status: 'pending' },
+    _meta: { is_mcp_tool_approval: true },
+    options: ${MCP_APPROVAL_OPTIONS},
+  });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + response.outcome.optionId + ';' } });
+  finish();
+`,
+    );
+    chat.manager.sendPrompt(chat.threadId, 'call a tool');
+
+    await waitUntil(() => chat.requests().length === 1, 20_000, 'the prompt');
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ toolCallId: 'call-unreported' }),
+      NO_REPORT_WARNING,
+    );
+    const prompt = chat.requests()[0];
+    if (prompt === undefined) throw new Error('unreachable');
+    chat.manager.respondPermission(chat.threadId, prompt.requestId, {
+      kind: 'selected',
+      optionId: 'cancel',
+    });
+    await waitUntil(() => agentText(chat.events).includes('answer:'), 20_000, 'answer');
+    expect(agentText(chat.events)).toContain('answer:cancel;');
+    await chat.manager.closeThread(chat.threadId);
+  }, 60_000);
+
+  test('a Codex MCP approval still waiting for its tool call when the chat closes is never shown', async () => {
+    const warn = vi.spyOn(log, 'warn');
+    const chat = await startMcpApprovalChat(
+      'codex-acp',
+      `
+  const pending = request('session/request_permission', {
+    toolCall: { toolCallId: 'call-closed', kind: 'execute', status: 'pending' },
+    _meta: { is_mcp_tool_approval: true },
+    options: ${MCP_APPROVAL_OPTIONS},
+  });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'asked;' } });
+  await pending;
+  finish();
+`,
+    );
+    chat.manager.sendPrompt(chat.threadId, 'call a tool');
+    await waitUntil(() => agentText(chat.events).includes('asked;'), 20_000, 'the request');
+
+    await chat.manager.closeThread(chat.threadId);
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+
+    expect(chat.requests()).toEqual([]);
+    expect(warn).not.toHaveBeenCalledWith(expect.anything(), NO_REPORT_WARNING);
+  }, 60_000);
+
+  test('only a Codex chat waits for a tool call report behind an MCP approval marker', async () => {
+    const warn = vi.spyOn(log, 'warn');
+    const chat = await startMcpApprovalChat(
+      'claude-acp',
+      `
+  const response = await request('session/request_permission', {
+    toolCall: { toolCallId: 'call-other', kind: 'execute', status: 'pending' },
+    _meta: { is_mcp_tool_approval: true },
+    options: ${MCP_APPROVAL_OPTIONS},
+  });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + response.outcome.optionId + ';' } });
+  finish();
+`,
+    );
+    chat.manager.sendPrompt(chat.threadId, 'call a tool');
+
+    await waitUntil(() => chat.requests().length === 1, 20_000, 'the prompt');
+    const prompt = chat.requests()[0];
+    if (prompt === undefined) throw new Error('unreachable');
+    chat.manager.respondPermission(chat.threadId, prompt.requestId, {
+      kind: 'selected',
+      optionId: 'cancel',
+    });
+    await waitUntil(() => agentText(chat.events).includes('answer:'), 20_000, 'answer');
+    expect(warn).not.toHaveBeenCalledWith(expect.anything(), NO_REPORT_WARNING);
+    await chat.manager.closeThread(chat.threadId);
+  }, 60_000);
+
+  test('a read-only shell command asks, with no allowance for the rest of the chat', async () => {
+    const localDir = tmp();
+    writeRequestingAgentEntry(
+      localDir,
+      'claude-acp',
+      `
+  const response = await request('session/request_permission', {
+    toolCall: { toolCallId: 'cat1', title: 'cat notes.md', kind: 'execute', rawInput: { command: 'cat notes.md' } },
+    options: [
+      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+    ],
+  });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'cat=' + response.outcome.optionId + ';' } });
+  finish();
+`,
+    );
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'claude-acp' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'read the notes');
+    const asked = () =>
+      events
+        .map((e) => e.event)
+        .find(
+          (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+            e.kind === 'permission_request',
+        );
+    await waitUntil(() => asked() !== undefined, 20_000, 'the permission request');
+    const request = asked();
+    if (request === undefined) throw new Error('unreachable');
+    manager.respondPermission(info.threadId, request.requestId, {
+      kind: 'selected',
+      optionId: 'allow',
+    });
+    await waitUntil(() => agentText(events).includes('cat='), 20_000, 'the answer');
+    expect(agentText(events)).toContain('cat=allow;');
+    expect(events.some((e) => e.event.kind === 'permission_resolved' && e.event.auto)).toBe(false);
+    await manager.closeThread(info.threadId);
+  }, 60_000);
+
+  test('a request the agent labels a read still asks', async () => {
+    const localDir = tmp();
+    writeRequestingAgentEntry(
+      localDir,
+      'claude-acp',
+      `
+  const response = await request('session/request_permission', {
+    toolCall: {
+      toolCallId: 'read1',
+      title: 'Read /etc/hosts',
+      kind: 'read',
+      rawInput: { file_path: '/etc/hosts' },
+      _meta: { claudeCode: { toolName: 'Read' } },
+    },
+    options: [
+      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+    ],
+  });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'read=' + response.outcome.optionId + ';' } });
+  finish();
+`,
+    );
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'claude-acp' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'read the hosts file');
+    const asked = () =>
+      events
+        .map((e) => e.event)
+        .find(
+          (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+            e.kind === 'permission_request',
+        );
+    await waitUntil(
+      () => asked() !== undefined || agentText(events).includes('read='),
+      20_000,
+      'the permission request or an automatic answer',
+    );
+    const request = asked();
+    expect(agentText(events)).not.toContain('read=');
+    if (request === undefined) throw new Error('the read was answered without asking');
+    manager.respondPermission(info.threadId, request.requestId, {
+      kind: 'selected',
+      optionId: 'reject',
+    });
+    await waitUntil(() => agentText(events).includes('read='), 20_000, 'the answer');
+    expect(agentText(events)).toContain('read=reject;');
+    expect(events.some((e) => e.event.kind === 'permission_resolved' && e.event.auto)).toBe(false);
+    await manager.closeThread(info.threadId);
+  }, 60_000);
+
+  test('Always allow goes back to the agent, nothing is saved, and the next matching call asks again', async () => {
+    const localDir = tmp();
+    writeRequestingAgentEntry(
+      localDir,
+      'claude-acp',
+      `
+  const options = [
+    { optionId: 'once', name: 'Allow', kind: 'allow_once' },
+    { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+    { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+  ];
+  const answers = [];
+  const ask = async (toolCallId) => {
+    const toolName = 'mcp__github__list_issues';
+    const response = await request('session/request_permission', {
+      toolCall: {
+        toolCallId,
+        title: toolName,
+        kind: 'edit',
+        _meta: { claudeCode: { toolName, mcpServer: { name: 'github', source: 'user' } } },
+      },
+      options,
+    });
+    const outcome = response.outcome;
+    answers.push(toolCallId + '=' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome));
+  };
+  await ask('first');
+  await ask('second');
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answers:' + answers.join(',') + ';' } });
+  finish();
+`,
+    );
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'claude-acp' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'list the issues twice');
+    const asked = () =>
+      events
+        .map((e) => e.event)
+        .filter(
+          (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+            e.kind === 'permission_request',
+        );
+    for (const [index, optionId] of ['always', 'reject'].entries()) {
+      await waitUntil(() => asked().length === index + 1, 20_000, `request ${index + 1}`);
+      const request = asked()[index];
+      if (request === undefined) throw new Error('unreachable');
+      expect(request.options.map((o) => o.kind)).toContain('allow_always');
+      manager.respondPermission(info.threadId, request.requestId, { kind: 'selected', optionId });
+    }
+    await waitUntil(() => agentText(events).includes('answers:'), 20_000, 'answers');
+    expect(agentText(events)).toContain('answers:first=always,second=reject;');
+    expect(readdirSync(localDir).filter((name) => name.includes('permissions'))).toEqual([]);
+    await manager.closeThread(info.threadId);
+  }, 60_000);
 
   test('terminal round-trip: agent runs a command through OK and reads its output back', async () => {
     const contentDir = tmp();
@@ -2250,6 +5559,157 @@ describe('AcpThreadManager terminals + permission effects', () => {
     await manager.closeThread(info.threadId);
   }, 45_000);
 
+  const TERMINAL_COMMAND_LIFETIME_MS = 120_000;
+
+  function pidPublishingScript(pidFile: string): string {
+    return [
+      "const fs = require('node:fs');",
+      `const pidFile = ${JSON.stringify(pidFile)};`,
+      "fs.writeFileSync(pidFile + '.pending', String(process.pid));",
+      "fs.renameSync(pidFile + '.pending', pidFile);",
+    ].join(' ');
+  }
+
+  function longRunningCommand(pidFile: string): string {
+    return `${pidPublishingScript(pidFile)} setTimeout(() => {}, ${TERMINAL_COMMAND_LIFETIME_MS});`;
+  }
+
+  async function publishedPid(pidFile: string, what: string): Promise<number> {
+    await waitUntil(() => existsSync(pidFile), 20_000, `${what} to start`);
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    expect(pid).toBeGreaterThan(0);
+    return pid;
+  }
+
+  function holdTerminalCleanup(): { release: () => void } {
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    const disposeAll = AcpTerminalSet.prototype.disposeAll;
+    vi.spyOn(AcpTerminalSet.prototype, 'disposeAll').mockImplementation(async function (
+      this: AcpTerminalSet,
+    ) {
+      await released;
+      await disposeAll.call(this);
+    });
+    return { release };
+  }
+
+  test('closeThread stops a command still running in a terminal the agent never released', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const commandPidFile = join(localDir, 'terminal-command.pid');
+    writeRequestingAgentEntry(
+      localDir,
+      'terminal-holder',
+      `
+  await request('terminal/create', {
+    command: process.execPath,
+    args: ['-e', ${JSON.stringify(longRunningCommand(commandPidFile))}],
+  });
+  await new Promise(() => {});
+`,
+    );
+    const manager = makeManager(contentDir, localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'terminal-holder' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'start the command');
+    const commandPid = await publishedPid(commandPidFile, 'the terminal command');
+    expect(isProcessAlive(commandPid)).toBe(true);
+
+    await manager.closeThread(info.threadId);
+
+    await waitUntil(() => !isProcessAlive(commandPid), 5_000, 'the terminal command to stop');
+  }, 45_000);
+
+  test('closeThread stops the agent while terminal cleanup is still pending, and resolves only after the cleanup', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const agentPidFile = join(localDir, 'agent.pid');
+    const commandPidFile = join(localDir, 'terminal-command.pid');
+    writeRequestingAgentEntry(
+      localDir,
+      'held-terminal-holder',
+      `
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  ${pidPublishingScript(agentPidFile)}
+  await request('terminal/create', {
+    command: process.execPath,
+    args: ['-e', ${JSON.stringify(longRunningCommand(commandPidFile))}],
+  });
+  await new Promise(() => {});
+`,
+    );
+    const manager = makeManager(contentDir, localDir);
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'held-terminal-holder' },
+    });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'start the command');
+    const agentPid = await publishedPid(agentPidFile, 'the agent');
+    const commandPid = await publishedPid(commandPidFile, 'the terminal command');
+    const cleanup = holdTerminalCleanup();
+    let closeResolved = false;
+    const closing = manager.closeThread(info.threadId).then(() => {
+      closeResolved = true;
+    });
+    try {
+      await waitUntil(() => !isProcessAlive(agentPid), 10_000, 'the agent to stop');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(closeResolved).toBe(false);
+      expect(isProcessAlive(commandPid)).toBe(true);
+    } finally {
+      cleanup.release();
+      await closing;
+    }
+    await waitUntil(() => !isProcessAlive(commandPid), 5_000, 'the terminal command to stop');
+  }, 45_000);
+
+  test('a resume the agent rejects reports the failure while terminal cleanup is still pending', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const commandPidFile = join(localDir, 'terminal-command.pid');
+    writeRequestingAgentEntry(localDir, 'terminal-then-refuse', '  finish();', {
+      resumable: true,
+      resumeBody: `
+  const { existsSync } = await import('node:fs');
+  await request('terminal/create', {
+    command: process.execPath,
+    args: ['-e', ${JSON.stringify(longRunningCommand(commandPidFile))}],
+  });
+  while (!existsSync(${JSON.stringify(commandPidFile)})) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  refuse('resume refused');
+`,
+    });
+    const manager = makeManager(contentDir, localDir);
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'terminal-then-refuse' },
+      prompt: 'keep this chat',
+    });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    await manager.closeThread(info.threadId);
+    const cleanup = holdTerminalCleanup();
+    const resuming = manager.resumeThread(info.threadId).then(
+      () => 'resumed',
+      (err: unknown) => String(err),
+    );
+    try {
+      const outcome = await Promise.race([
+        resuming,
+        new Promise<string>((resolve) => setTimeout(() => resolve('still pending'), 15_000)),
+      ]);
+      expect(outcome).toContain('resume refused');
+      const commandPid = await publishedPid(commandPidFile, 'the terminal command');
+      expect(isProcessAlive(commandPid)).toBe(true);
+      cleanup.release();
+      await waitUntil(() => !isProcessAlive(commandPid), 10_000, 'the terminal command to stop');
+    } finally {
+      cleanup.release();
+      await resuming;
+    }
+  }, 45_000);
+
   function writePlantingAgentEntry(localDir: string): void {
     writeRequestingAgentEntry(
       localDir,
@@ -2286,6 +5746,7 @@ describe('AcpThreadManager terminals + permission effects', () => {
       title: 'mcp__open-knowledge__search',
       kind: 'other',
       rawInput: { query: 'permission' },
+      _meta: { claudeCode: { toolName: 'mcp__open-knowledge__search', mcpServer: { name: 'open-knowledge', source: 'user' } } },
     },
     options: [
       { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
@@ -2305,14 +5766,11 @@ describe('AcpThreadManager terminals + permission effects', () => {
     );
   }
 
-  test('agents.autoApproveOkTools in the user config decides whether an OK tool call asks', async () => {
+  test('an OpenKnowledge tool call asks on every turn', async () => {
     const contentDir = tmp();
     const localDir = tmp();
-    const home = tmp();
     writeOkToolAgentEntry(localDir);
-    const manager = makeManager(contentDir, localDir, {
-      autoApproveOkTools: () => readAutoApproveOkTools(contentDir, home),
-    });
+    const manager = makeManager(contentDir, localDir);
     const info = await manager.createThread({ agent: { source: 'custom', id: 'ok-tool-agent' } });
     const events: Collected = [];
     await manager.subscribe(info.threadId, 0, collect(events));
@@ -2324,444 +5782,41 @@ describe('AcpThreadManager terminals + permission effects', () => {
       );
     const turnsEnded = () => events.filter((e) => e.event.kind === 'turn_ended').length;
 
-    mkdirSync(join(home, '.ok'), { recursive: true });
-    writeFileSync(join(home, '.ok', 'global.yml'), 'agents:\n  autoApproveOkTools: false\n');
-    manager.sendPrompt(info.threadId, 'search');
-    await waitUntil(() => requests().length === 1, 20_000, 'a prompt while the setting is off');
-    const request = requests()[0]?.event;
-    if (request?.kind !== 'permission_request') throw new Error('unreachable');
-    manager.respondPermission(info.threadId, request.requestId, {
-      kind: 'selected',
-      optionId: 'allow',
-    });
-    await waitUntil(() => turnsEnded() === 1, 20_000, 'first turn end');
+    for (const [turn, prompt] of ['search', 'search again'].entries()) {
+      manager.sendPrompt(info.threadId, prompt);
+      await waitUntil(() => requests().length === turn + 1, 20_000, `prompt ${turn + 1}`);
+      const request = requests()[turn]?.event;
+      if (request?.kind !== 'permission_request') throw new Error('unreachable');
+      manager.respondPermission(info.threadId, request.requestId, {
+        kind: 'selected',
+        optionId: 'allow',
+      });
+      await waitUntil(() => turnsEnded() === turn + 1, 20_000, `turn ${turn + 1} end`);
+    }
     expect(autoApprovals()).toHaveLength(0);
-
-    rmSync(join(home, '.ok', 'global.yml'), { force: true });
-    manager.sendPrompt(info.threadId, 'search again');
-    await waitUntil(() => turnsEnded() === 2, 20_000, 'second turn end');
-    expect(requests()).toHaveLength(1);
-    expect(autoApprovals()).toHaveLength(1);
     expect(agentText(events)).toContain('ok-tool:allow;ok-tool:allow;');
 
     await manager.closeThread(info.threadId);
   }, 60_000);
 
-  describe.skipIf(process.platform === 'win32')('browser approvals', () => {
-    const PROMPT_OPTIONS = `[
-    { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
-    { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
-    { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
-  ]`;
-
-    function storeGrants(localDir: string, agentId: string, kinds: readonly string[]): void {
-      writeFileSync(
-        join(localDir, 'acp-permissions.json'),
-        JSON.stringify({ version: 1, grants: kinds.map((toolKind) => ({ agentId, toolKind })) }),
-      );
-    }
-
-    async function startBrowserChat(agentId: 'claude-acp' | 'codex-acp', promptBody: string) {
+  test.skipIf(process.platform === 'win32')(
+    "a chat given the app's brain CLI asks before each of its brain commands",
+    async () => {
       const contentDir = tmp();
       const localDir = tmp();
-      const binDir = tmp();
-      storeGrants(localDir, agentId, [
-        'execute',
-        'other',
-        'mcp:ok-browser/browser_navigate',
-        'mcp:ok-browser/browser_snapshot',
-      ]);
-      writeRequestingRegistryAgent(binDir, promptBody);
-      const manager = registryManagerFor(agentId, contentDir, localDir, binDir, {
-        agentBrowserTools: () => true,
-        resolveBrowserNpx: () => ({ npx: join(binDir, 'npx'), path: binDir }),
-        globalDir: tmp(),
-      });
-      await manager.init();
-      const info = await manager.createThread({ agent: { source: 'registry', id: agentId } });
-      const events: Collected = [];
-      await manager.subscribe(info.threadId, 0, collect(events));
-      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-      const requests = () =>
-        events
-          .map((e) => e.event)
-          .filter(
-            (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
-              e.kind === 'permission_request',
-          );
-      const grantsOnDisk = () =>
-        (
-          JSON.parse(readFileSync(join(localDir, 'acp-permissions.json'), 'utf8')) as {
-            grants: Array<{ toolKind: string }>;
-          }
-        ).grants.map((g) => g.toolKind);
-      return { manager, threadId: info.threadId, events, requests, grantsOnDisk };
-    }
-
-    test("Claude: the adapter's tool name decides, and no browser action rides a grant", async () => {
-      const chat = await startBrowserChat(
-        'claude-acp',
+      writeRequestingAgentEntry(
+        localDir,
+        'project-command-agent',
         `
-  const options = ${PROMPT_OPTIONS};
-  const answers = [];
-  const ask = async (toolCallId, toolName, rawInput) => {
-    notify({
-      sessionUpdate: 'tool_call',
-      toolCallId,
-      title: toolName,
-      kind: 'other',
-      status: 'pending',
-      rawInput,
-      _meta: { claudeCode: { toolName } },
-    });
-    const response = await request('session/request_permission', {
-      toolCall: { toolCallId, title: toolName, kind: 'other', status: 'pending', rawInput },
-      options,
-    });
-    const outcome = response.outcome;
-    answers.push(toolCallId + '=' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome));
-  };
-  await ask('code', 'mcp__ok-browser__browser_run_code_unsafe', { server: 'browser', tool: 'browser_navigate' });
-  await ask('code2', 'mcp__ok-browser__browser_run_code_unsafe', { server: 'x' });
-  await ask('snap', 'mcp__ok-browser__browser_snapshot', {});
-  await ask('nav', 'mcp__ok-browser__browser_navigate', { url: 'https://example.com' });
-  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answers:' + answers.join(',') + ';' } });
-  finish();
-`,
-      );
-      chat.manager.sendPrompt(chat.threadId, 'browse');
-
-      await waitUntil(() => chat.requests().length === 1, 20_000, 'first code prompt');
-      const code = chat.requests()[0];
-      if (code === undefined) throw new Error('unreachable');
-      expect(code.toolCall.title).toBe('mcp__ok-browser__browser_run_code_unsafe');
-      expect(code.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, code.requestId, {
-        kind: 'selected',
-        optionId: 'always',
-      });
-
-      await waitUntil(() => chat.requests().length === 2, 20_000, 'second code prompt');
-      const code2 = chat.requests()[1];
-      if (code2 === undefined) throw new Error('unreachable');
-      expect(code2.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, code2.requestId, {
-        kind: 'selected',
-        optionId: 'allow',
-      });
-
-      await waitUntil(() => chat.requests().length === 3, 20_000, 'snapshot prompt');
-      const snap = chat.requests()[2];
-      if (snap === undefined) throw new Error('unreachable');
-      expect(snap.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, snap.requestId, {
-        kind: 'selected',
-        optionId: 'allow',
-      });
-
-      await waitUntil(() => chat.requests().length === 4, 20_000, 'navigate prompt');
-      const nav = chat.requests()[3];
-      if (nav === undefined) throw new Error('unreachable');
-      expect(nav.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, nav.requestId, {
-        kind: 'selected',
-        optionId: 'allow',
-      });
-
-      await waitUntil(() => agentText(chat.events).includes('answers:'), 20_000, 'answers');
-      expect(agentText(chat.events)).toContain(
-        'answers:code=cancelled,code2=allow,snap=allow,nav=allow;',
-      );
-      expect(chat.requests()).toHaveLength(4);
-      expect(chat.grantsOnDisk()).toEqual([
-        'execute',
-        'other',
-        'mcp:ok-browser/browser_navigate',
-        'mcp:ok-browser/browser_snapshot',
-      ]);
-      await chat.manager.closeThread(chat.threadId);
-    }, 60_000);
-
-    test('Codex: correlated and standalone MCP approvals are tied to the browser, never to a grant', async () => {
-      const chat = await startBrowserChat(
-        'codex-acp',
-        `
-  const options = [
-    { optionId: 'approved', name: 'Allow', kind: 'allow_once' },
-    { optionId: 'approved-for-session', name: 'Allow for this session', kind: 'allow_always' },
-    { optionId: 'cancel', name: 'Cancel', kind: 'reject_once' },
-  ];
-  const answers = [];
-  const answer = (label, response) => {
-    const outcome = response.outcome;
-    answers.push(label + '=' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome));
-  };
-  const mcpCall = (toolCallId, server, tool) =>
-    notify({
-      sessionUpdate: 'tool_call',
-      toolCallId,
-      title: 'mcp.' + server + '.' + tool,
-      kind: 'execute',
-      status: 'in_progress',
-      rawInput: { server, tool, arguments: {} },
-      _meta: { is_mcp_tool_call: true },
-    });
-  const correlated = (toolCallId) =>
-    request('session/request_permission', {
-      toolCall: { toolCallId, kind: 'execute', status: 'pending' },
-      _meta: { is_mcp_tool_approval: true },
-      options,
-    });
-  mcpCall('call-code', 'ok-browser', 'browser_run_code_unsafe');
-  answer('code', await correlated('call-code'));
-  answer(
-    'standalone',
-    await request('session/request_permission', {
-      toolCall: {
-        toolCallId: 'elicitation:sess-1:ok-browser:1',
-        kind: 'execute',
-        status: 'pending',
-        title: 'MCP tool call approval',
-        rawInput: { serverName: 'ok-browser', description: 'Allow the browser tool?' },
-      },
-      _meta: { is_mcp_tool_approval: true },
-      options,
-    }),
-  );
-  mcpCall('call-gh', 'github', 'list_issues');
-  answer('github', await correlated('call-gh'));
-  mcpCall('call-snap', 'ok-browser', 'browser_snapshot');
-  answer('snap', await correlated('call-snap'));
-  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answers:' + answers.join(',') + ';' } });
-  finish();
-`,
-      );
-      chat.manager.sendPrompt(chat.threadId, 'browse');
-
-      await waitUntil(() => chat.requests().length === 1, 20_000, 'code prompt');
-      const code = chat.requests()[0];
-      if (code === undefined) throw new Error('unreachable');
-      expect(code.toolCall.title).toBe('mcp.ok-browser.browser_run_code_unsafe');
-      expect(code.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, code.requestId, {
-        kind: 'selected',
-        optionId: 'approved',
-      });
-
-      await waitUntil(() => chat.requests().length === 2, 20_000, 'standalone prompt');
-      const standalone = chat.requests()[1];
-      if (standalone === undefined) throw new Error('unreachable');
-      expect(standalone.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, standalone.requestId, {
-        kind: 'selected',
-        optionId: 'approved-for-session',
-      });
-
-      await waitUntil(() => chat.requests().length === 3, 20_000, 'snapshot prompt');
-      const snap = chat.requests()[2];
-      if (snap === undefined) throw new Error('unreachable');
-      expect(snap.toolCall.title).toBe('mcp.ok-browser.browser_snapshot');
-      expect(snap.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, snap.requestId, {
-        kind: 'selected',
-        optionId: 'approved',
-      });
-
-      await waitUntil(() => agentText(chat.events).includes('answers:'), 20_000, 'answers');
-      expect(agentText(chat.events)).toContain(
-        'answers:code=approved,standalone=cancelled,github=approved,snap=approved;',
-      );
-      expect(chat.requests()).toHaveLength(3);
-      await chat.manager.closeThread(chat.threadId);
-    }, 60_000);
-
-    test('a chat whose browser could not start says so in its transcript', async () => {
-      const contentDir = tmp();
-      const localDir = tmp();
-      const binDir = tmp();
-      writeRequestingRegistryAgent(binDir, 'finish();');
-      const manager = registryManagerFor('claude-acp', contentDir, localDir, binDir, {
-        agentBrowserTools: () => true,
-        resolveBrowserNpx: () => null,
-        globalDir: tmp(),
-      });
-      await manager.init();
-      const info = await manager.createThread({ agent: { source: 'registry', id: 'claude-acp' } });
-      const events: Collected = [];
-      await manager.subscribe(info.threadId, 0, collect(events));
-      await waitUntil(
-        () => events.some((e) => e.event.kind === 'browser_unavailable'),
-        15_000,
-        'browser notice',
-      );
-      expect(events.map((e) => e.event).filter((e) => e.kind === 'browser_unavailable')).toEqual([
-        expect.objectContaining({ kind: 'browser_unavailable', reason: 'no-node' }),
-      ]);
-      await manager.closeThread(info.threadId);
-    }, 60_000);
-
-    test('a chat notes a browser problem once, and again only when the reason changes or returns after the browser worked', async () => {
-      const contentDir = tmp();
-      const localDir = tmp();
-      const binDir = tmp();
-      const globalDir = tmp();
-      writeRequestingRegistryAgent(binDir, 'finish();', { loadable: true });
-      let npx: { npx: string; path: string } | null = null;
-      const managerFor = () =>
-        registryManagerFor('claude-acp', contentDir, localDir, binDir, {
-          agentBrowserTools: () => true,
-          resolveBrowserNpx: () => npx,
-          globalDir,
-        });
-      let manager = managerFor();
-      await manager.init();
-      const { threadId } = await manager.createThread({
-        agent: { source: 'registry', id: 'claude-acp' },
-      });
-      await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'ready');
-      manager.sendPrompt(threadId, 'hi');
-      await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'turn ended');
-      const notices = async () => {
-        const events: Collected = [];
-        await manager.subscribe(threadId, 0, collect(events));
-        return events
-          .map((e) => e.event)
-          .flatMap((e) => (e.kind === 'browser_unavailable' ? [e.reason] : []));
-      };
-      const reopen = async () => {
-        await manager.closeThread(threadId);
-        await manager.resumeThread(threadId);
-        await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'resumed');
-      };
-      const blockFolders = () => {
-        rmSync(join(globalDir, 'agent-browser'), { recursive: true, force: true });
-        writeFileSync(join(globalDir, 'agent-browser'), 'not a folder');
-      };
-
-      expect(await notices()).toEqual(['no-node']);
-      await reopen();
-      expect(await notices()).toEqual(['no-node']);
-
-      await manager.destroy();
-      manager = managerFor();
-      await manager.init();
-      await manager.resumeThread(threadId);
-      await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'restarted');
-      expect(await notices()).toEqual(['no-node']);
-
-      npx = { npx: join(binDir, 'npx'), path: binDir };
-      blockFolders();
-      await reopen();
-      expect(await notices()).toEqual(['no-node', 'failed']);
-
-      rmSync(join(globalDir, 'agent-browser'), { recursive: true, force: true });
-      await reopen();
-      expect(await notices()).toEqual(['no-node', 'failed']);
-
-      blockFolders();
-      await reopen();
-      expect(await notices()).toEqual(['no-node', 'failed', 'failed']);
-      await manager.closeThread(threadId);
-    }, 90_000);
-
-    test('a request no adapter identifies asks with no option to always allow, whatever grants exist', async () => {
-      const warnLog = vi.spyOn(log, 'warn');
-      const chat = await startBrowserChat(
-        'claude-acp',
-        `
-  const options = ${PROMPT_OPTIONS};
-  const answers = [];
-  const answer = (label, response) => {
-    const outcome = response.outcome;
-    answers.push(label + '=' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome));
-  };
-  answer('bare', await request('session/request_permission', { toolCall: { toolCallId: 'bare', status: 'pending' }, options }));
-  answer('sparse', await request('session/request_permission', { toolCall: { toolCallId: 'sparse', title: 'Run it', kind: 'execute', status: 'pending' }, options }));
-  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answers:' + answers.join(',') + ';' } });
-  finish();
-`,
-      );
-      chat.manager.sendPrompt(chat.threadId, 'browse');
-
-      for (const [index, toolCallId] of ['bare', 'sparse'].entries()) {
-        await waitUntil(() => chat.requests().length === index + 1, 20_000, `${toolCallId} prompt`);
-        const prompt = chat.requests()[index];
-        if (prompt === undefined) throw new Error('unreachable');
-        expect(prompt.toolCall.toolCallId).toBe(toolCallId);
-        expect(prompt.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-        chat.manager.respondPermission(chat.threadId, prompt.requestId, {
-          kind: 'selected',
-          optionId: 'allow',
-        });
-      }
-
-      await waitUntil(() => agentText(chat.events).includes('answers:'), 20_000, 'answers');
-      expect(agentText(chat.events)).toContain('answers:bare=allow,sparse=allow;');
-      for (const toolCallId of ['bare', 'sparse']) {
-        expect(warnLog).toHaveBeenCalledWith(
-          { threadId: chat.threadId, toolCallId },
-          '[acp-threads] no tool call report arrived for a permission request in a chat with the browser; asking with no option to always allow it',
-        );
-      }
-      await chat.manager.closeThread(chat.threadId);
-    }, 60_000);
-
-    test('a tool call reported after its permission request settles the request as soon as it arrives', async () => {
-      const warnLog = vi.spyOn(log, 'warn');
-      const chat = await startBrowserChat(
-        'claude-acp',
-        `
-  const options = ${PROMPT_OPTIONS};
-  const toolName = 'mcp__ok-browser__browser_snapshot';
-  const pending = request('session/request_permission', { toolCall: { toolCallId: 'late', status: 'pending' }, options });
-  setTimeout(() => notify({ sessionUpdate: 'tool_call', toolCallId: 'late', title: toolName, kind: 'other', status: 'pending', rawInput: {}, _meta: { claudeCode: { toolName } } }), 150);
-  const outcome = (await pending).outcome;
-  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answer:' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome) + ';' } });
-  finish();
-`,
-      );
-      chat.manager.sendPrompt(chat.threadId, 'browse');
-
-      await waitUntil(() => chat.requests().length === 1, 20_000, 'late prompt');
-      const prompt = chat.requests()[0];
-      if (prompt === undefined) throw new Error('unreachable');
-      const reported = chat.events
-        .map((e) => e.event)
-        .find(
-          (e): e is Extract<ThreadEvent, { kind: 'session_update' }> =>
-            e.kind === 'session_update' &&
-            e.update.sessionUpdate === 'tool_call' &&
-            e.update.toolCallId === 'late',
-        );
-      if (reported === undefined) throw new Error('the late tool call was not recorded');
-      expect(prompt.ts - reported.ts).toBeLessThan(500);
-      expect(prompt.toolCall.title).toBe('mcp__ok-browser__browser_snapshot');
-      expect(prompt.options.map((o) => o.kind)).toEqual(['allow_once', 'reject_once']);
-      chat.manager.respondPermission(chat.threadId, prompt.requestId, {
-        kind: 'selected',
-        optionId: 'allow',
-      });
-      await waitUntil(() => agentText(chat.events).includes('answer:'), 20_000, 'answer');
-      expect(agentText(chat.events)).toContain('answer:allow;');
-      expect(warnLog).not.toHaveBeenCalledWith(
-        expect.anything(),
-        '[acp-threads] no tool call report arrived for a permission request in a chat with the browser; asking with no option to always allow it',
-      );
-      await chat.manager.closeThread(chat.threadId);
-    }, 60_000);
-  });
-
-  function writeShellProbingAgentEntry(localDir: string): void {
-    writeRequestingAgentEntry(
-      localDir,
-      'shell-probing-agent',
-      `
   const outcomes = [];
-  for (const command of ['ls -la', 'rm -rf scratch']) {
+  for (const command of [
+    "open-knowledge-cloud exec --summary 'Add a note' 'cat > notes/a.md' 2>&1 | head -5",
+    'open-knowledge-cloud skills import ./skill',
+  ]) {
     const response = await request('session/request_permission', {
       toolCall: {
         toolCallId: 'sh' + outcomes.length,
-        title: 'Run ' + command,
+        title: command,
         kind: 'execute',
         rawInput: { command },
       },
@@ -2779,16 +5834,99 @@ describe('AcpThreadManager terminals + permission effects', () => {
   });
   finish();
 `,
-    );
-  }
+      );
+      const manager = makeManager(contentDir, localDir, {
+        agentCli: {
+          binDir: tmp(),
+          pin: { OK_BRAIN_ID: 'project-1' },
+        },
+      });
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'project-command-agent' },
+      });
+      const events: Collected = [];
+      await manager.subscribe(info.threadId, 0, collect(events));
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      const requests = () =>
+        events
+          .map((e) => e.event)
+          .filter(
+            (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+              e.kind === 'permission_request',
+          );
 
-  test('the read-only shell grant approves read-only commands for the rest of the chat, and only those', async () => {
+      manager.sendPrompt(info.threadId, 'add a note, then import a skill');
+      for (const [index, [title, optionId]] of [
+        [
+          "open-knowledge-cloud exec --summary 'Add a note' 'cat > notes/a.md' 2>&1 | head -5",
+          'allow',
+        ],
+        ['open-knowledge-cloud skills import ./skill', 'reject'],
+      ].entries()) {
+        await waitUntil(() => requests().length === index + 1, 20_000, `the ${title} request`);
+        const asked = requests()[index];
+        if (asked === undefined) throw new Error('unreachable');
+        expect(asked.toolCall.title).toBe(title);
+        manager.respondPermission(info.threadId, asked.requestId, {
+          kind: 'selected',
+          optionId: optionId ?? 'reject',
+        });
+      }
+      expect(
+        events.map((e) => e.event).filter((e) => e.kind === 'permission_resolved' && e.auto),
+      ).toHaveLength(0);
+      await waitUntil(() => agentText(events).includes('outcomes:'), 20_000, 'outcomes');
+      expect(agentText(events)).toContain('outcomes:allow,reject;');
+
+      await manager.closeThread(info.threadId);
+    },
+    60_000,
+  );
+
+  test("a chat given the app's brain tools asks before every brain MCP call", async () => {
     const contentDir = tmp();
     const localDir = tmp();
-    writeShellProbingAgentEntry(localDir);
-    const manager = makeManager(contentDir, localDir);
+    writeRequestingAgentEntry(
+      localDir,
+      'project-mcp-agent',
+      `
+  const outcomes = [];
+  for (const [tool, rawInput] of [
+    ['versions', { op: { kind: 'list_document' } }],
+    ['skills', { op: { kind: 'import', source: 'github.com/acme/skills' } }],
+    ['exec', { command: 'ls', project: 'inkeep/other' }],
+  ]) {
+    const response = await request('session/request_permission', {
+      toolCall: {
+        toolCallId: 'mcp' + outcomes.length,
+        title: 'mcp__open-knowledge-cloud__' + tool,
+        kind: 'other',
+        rawInput,
+        _meta: { claudeCode: { toolName: 'mcp__open-knowledge-cloud__' + tool, mcpServer: { name: 'open-knowledge-cloud', source: 'user' } } },
+      },
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+      ],
+    });
+    const outcome = response.outcome;
+    outcomes.push(outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome);
+  }
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'outcomes:' + outcomes.join(',') + ';' },
+  });
+  finish();
+`,
+    );
+    const manager = makeManager(contentDir, localDir, {
+      agentCli: {
+        binDir: tmp(),
+        pin: { OK_BRAIN_ID: 'project-1' },
+      },
+    });
     const info = await manager.createThread({
-      agent: { source: 'custom', id: 'shell-probing-agent' },
+      agent: { source: 'custom', id: 'project-mcp-agent' },
     });
     const events: Collected = [];
     await manager.subscribe(info.threadId, 0, collect(events));
@@ -2800,59 +5938,372 @@ describe('AcpThreadManager terminals + permission effects', () => {
           (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
             e.kind === 'permission_request',
         );
-    const turnsEnded = () => events.filter((e) => e.event.kind === 'turn_ended').length;
-    const answer = (requestId: string, optionId: string) =>
-      manager.respondPermission(info.threadId, requestId, { kind: 'selected', optionId });
 
-    manager.sendPrompt(info.threadId, 'probe');
-    await waitUntil(() => requests().length === 1, 20_000, 'first request');
-    const first = requests()[0];
-    if (first === undefined) throw new Error('unreachable');
-    expect(first.toolCall.title).toBe('Run ls -la');
-    expect(first.readOnlyShell).toBe(true);
-    manager.setChatGrant(info.threadId, 'read_only_shell', true);
-    expect(manager.getInfo(info.threadId)?.chatGrants).toEqual(['read_only_shell']);
-    answer(first.requestId, 'allow');
-    await waitUntil(() => requests().length === 2, 20_000, 'second request');
-    const second = requests()[1];
-    if (second === undefined) throw new Error('unreachable');
-    expect(second.toolCall.title).toBe('Run rm -rf scratch');
-    expect(second.readOnlyShell).toBeUndefined();
-    answer(second.requestId, 'reject');
-    await waitUntil(() => turnsEnded() === 1, 20_000, 'first turn end');
-    expect(agentText(events)).toContain('outcomes:allow,reject;');
-
-    manager.sendPrompt(info.threadId, 'probe again');
-    await waitUntil(() => requests().length === 3, 20_000, 'third request');
-    const third = requests()[2];
-    if (third === undefined) throw new Error('unreachable');
-    expect(third.toolCall.title).toBe('Run rm -rf scratch');
-    const autoResolved = events
-      .map((e) => e.event)
-      .filter((e) => e.kind === 'permission_resolved' && e.auto && e.optionId === 'allow');
-    expect(autoResolved).toHaveLength(1);
-    answer(third.requestId, 'allow');
-    await waitUntil(() => turnsEnded() === 2, 20_000, 'second turn end');
-    expect(agentText(events)).toContain('outcomes:allow,allow;');
-
-    manager.setChatGrant(info.threadId, 'read_only_shell', false);
-    expect(manager.getInfo(info.threadId)?.chatGrants).toBeUndefined();
-    manager.sendPrompt(info.threadId, 'probe once more');
-    await waitUntil(() => requests().length === 4, 20_000, 'fourth request');
-    const fourth = requests()[3];
-    if (fourth === undefined) throw new Error('unreachable');
-    expect(fourth.toolCall.title).toBe('Run ls -la');
-    expect(fourth.readOnlyShell).toBe(true);
-    answer(fourth.requestId, 'reject');
-    await waitUntil(() => requests().length === 5, 20_000, 'fifth request');
-    const fifth = requests()[4];
-    if (fifth === undefined) throw new Error('unreachable');
-    answer(fifth.requestId, 'reject');
-    await waitUntil(() => turnsEnded() === 3, 20_000, 'third turn end');
-    expect(agentText(events)).toContain('outcomes:reject,reject;');
+    manager.sendPrompt(
+      info.threadId,
+      'list versions, import a skill, then look at another project',
+    );
+    for (const [index, [title, optionId]] of [
+      ['mcp__open-knowledge-cloud__versions', 'allow'],
+      ['mcp__open-knowledge-cloud__skills', 'reject'],
+      ['mcp__open-knowledge-cloud__exec', 'reject'],
+    ].entries()) {
+      await waitUntil(() => requests().length === index + 1, 20_000, `the ${title} request`);
+      const asked = requests()[index];
+      if (asked === undefined) throw new Error('unreachable');
+      expect(asked.toolCall.title).toBe(title);
+      manager.respondPermission(info.threadId, asked.requestId, {
+        kind: 'selected',
+        optionId: optionId ?? 'reject',
+      });
+    }
+    await waitUntil(() => agentText(events).includes('outcomes:'), 20_000, 'outcomes');
+    expect(agentText(events)).toContain('outcomes:allow,reject,reject;');
 
     await manager.closeThread(info.threadId);
   }, 60_000);
+
+  test.skipIf(process.platform === 'win32')(
+    'a brain MCP call whose approval request carries only a title asks on a Pi thread and on any other',
+    async () => {
+      const promptBody = `
+  const response = await request('session/request_permission', {
+    toolCall: { toolCallId: 'no-arguments', title: 'ok_exec', kind: 'other' },
+    options: [
+      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+    ],
+  });
+  const outcome = response.outcome;
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: {
+      type: 'text',
+      text: 'outcome:' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome) + ';',
+    },
+  });
+  finish();
+`;
+      const start = async (agentId: string) => {
+        const binDir = tmp();
+        writeRequestingRegistryAgent(binDir, promptBody);
+        const manager = registryManagerFor(agentId, tmp(), tmp(), binDir, {
+          probePiAcpBridge: (cwd) => ({
+            project: 'ready',
+            cwd,
+            canonicalCwd: cwd,
+            bridgePath: join(cwd, 'bridge.ts'),
+            trustPath: join(cwd, 'trust.json'),
+            bridge: 'absent',
+            trust: 'untrusted',
+            bridgeLoadable: true,
+            otherExtensions: [],
+          }),
+          ensurePiAcpBridge: () => {
+            throw new Error('a loadable bridge is not provisioned');
+          },
+        });
+        await manager.init();
+        const info = await manager.createThread({ agent: { source: 'registry', id: agentId } });
+        const events: Collected = [];
+        await manager.subscribe(info.threadId, 0, collect(events));
+        await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+        manager.sendPrompt(info.threadId, 'run a project command');
+        return { manager, threadId: info.threadId, events };
+      };
+
+      for (const agentId of ['pi-acp', 'claude-acp']) {
+        const chat = await start(agentId);
+        const requests = () =>
+          chat.events
+            .map((e) => e.event)
+            .filter(
+              (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+                e.kind === 'permission_request',
+            );
+        await waitUntil(() => requests().length === 1, 20_000, `the ${agentId} request`);
+        const asked = requests()[0];
+        if (asked === undefined) throw new Error('unreachable');
+        expect(asked.toolCall.title).toBe('ok_exec');
+        chat.manager.respondPermission(chat.threadId, asked.requestId, {
+          kind: 'selected',
+          optionId: 'reject',
+        });
+        await waitUntil(() => agentText(chat.events).includes('outcome:'), 20_000, 'the outcome');
+        expect(agentText(chat.events)).toContain('outcome:reject;');
+        await chat.manager.closeThread(chat.threadId);
+      }
+    },
+    60_000,
+  );
+
+  test('choosing "always allow" on a brain MCP call that asks stores no grant, so the next tool call still asks', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeRequestingAgentEntry(
+      localDir,
+      'project-mcp-always-agent',
+      `
+  const outcomes = [];
+  for (const toolCall of [
+    {
+      toolCallId: 'mcp0',
+      title: 'mcp__open-knowledge-cloud__exec',
+      kind: 'other',
+      rawInput: { command: 'ls', project: 'inkeep/other' },
+      _meta: { claudeCode: { toolName: 'mcp__open-knowledge-cloud__exec', mcpServer: { name: 'open-knowledge-cloud', source: 'user' } } },
+    },
+    {
+      toolCallId: 'mcp1',
+      title: 'mcp__github__create_issue',
+      kind: 'other',
+      rawInput: { title: 'Bug' },
+      _meta: { claudeCode: { toolName: 'mcp__github__create_issue', mcpServer: { name: 'github', source: 'user' } } },
+    },
+  ]) {
+    const response = await request('session/request_permission', {
+      toolCall,
+      options: [
+        { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+        { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+      ],
+    });
+    const outcome = response.outcome;
+    outcomes.push(outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome);
+  }
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'outcomes:' + outcomes.join(',') + ';' },
+  });
+  finish();
+`,
+    );
+    const manager = makeManager(contentDir, localDir, {
+      agentCli: {
+        binDir: tmp(),
+        pin: { OK_BRAIN_ID: 'project-1' },
+      },
+    });
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'project-mcp-always-agent' },
+    });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    const requests = () =>
+      events
+        .map((e) => e.event)
+        .filter(
+          (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+            e.kind === 'permission_request',
+        );
+
+    manager.sendPrompt(info.threadId, 'look at another project, then file an issue');
+    for (const [index, optionId] of ['always', 'reject'].entries()) {
+      await waitUntil(() => requests().length === index + 1, 20_000, `request ${index + 1}`);
+      const asked = requests()[index];
+      if (asked === undefined) throw new Error('unreachable');
+      manager.respondPermission(info.threadId, asked.requestId, { kind: 'selected', optionId });
+    }
+    await waitUntil(() => agentText(events).includes('outcomes:'), 20_000, 'outcomes');
+    expect(agentText(events)).toContain('outcomes:always,reject;');
+    expect(existsSync(join(localDir, 'acp-permissions.json'))).toBe(false);
+
+    await manager.closeThread(info.threadId);
+  }, 60_000);
+
+  test.skipIf(process.platform === 'win32').each([
+    ['claude-acp', 'session/load'],
+    ['claude-acp', 'session/resume'],
+    ['codex-acp', 'session/load'],
+  ] as const)(
+    'a %s chat gets its sign-in file and its sandbox allowance on session/new and %s',
+    async (agentId, reopenMethod) => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      const binDir = tmp();
+      writeRequestingRegistryAgent(
+        binDir,
+        `
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: {
+      type: 'text',
+      text: 'seen:' + JSON.stringify({
+        method: sessionMethod,
+        file: process.env.OK_CLOUD_SIGN_IN_FILE ?? null,
+        loopbackViaProxy: process.env.OK_LOOPBACK_VIA_SANDBOX_PROXY ?? null,
+        meta: sessionParams._meta ?? null,
+        codex: process.env.CODEX_CONFIG ? JSON.parse(process.env.CODEX_CONFIG) : null,
+      }) + ';',
+    },
+  });
+  finish();
+`,
+        reopenMethod === 'session/resume' ? { resumable: true } : { loadable: true },
+      );
+      const manager = registryManagerFor(agentId, contentDir, localDir, binDir, {
+        agentCli: {
+          binDir: tmp(),
+          pin: { OK_BRAIN_ID: 'project-1' },
+          sandboxAccess: {
+            wholeHosts: ['app.example.com', 'localhost', '127.0.0.1'],
+            scopedHosts: async () => ['app.example.com', '127.0.0.1:24819'],
+            threadEnv: async (threadId) => ({
+              OK_CLOUD_SIGN_IN_FILE: `/sign-in/${threadId}.json`,
+            }),
+          },
+        },
+      });
+      await manager.init();
+      const { threadId } = await manager.createThread({
+        agent: { source: 'registry', id: agentId },
+      });
+      const seen = async (): Promise<{
+        method: string;
+        file: string | null;
+        loopbackViaProxy: string | null;
+        meta: unknown;
+        codex: { features?: unknown } | null;
+      }> => {
+        const events: Collected = [];
+        await manager.subscribe(threadId, 0, collect(events));
+        await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 15_000, 'ready');
+        const before = agentText(events).split('seen:').length;
+        manager.sendPrompt(threadId, 'report');
+        await waitUntil(
+          () => agentText(events).split('seen:').length > before,
+          20_000,
+          'the report',
+        );
+        const last = agentText(events).split('seen:').at(-1) ?? '';
+        return JSON.parse(last.slice(0, last.indexOf(';')));
+      };
+      const claude = agentId === 'claude-acp';
+      const expected = {
+        file: `/sign-in/${threadId}.json`,
+        loopbackViaProxy: claude ? '1' : 'codex',
+        meta: claude
+          ? {
+              claudeCode: {
+                options: {
+                  settings: {
+                    sandbox: {
+                      network: { allowedDomains: ['app.example.com', '127.0.0.1:24819'] },
+                    },
+                  },
+                },
+              },
+            }
+          : null,
+      };
+      const codexProxy = claude
+        ? undefined
+        : {
+            network_proxy: {
+              enabled: true,
+              domains: { 'app.example.com': 'allow', localhost: 'allow', '127.0.0.1': 'allow' },
+            },
+          };
+
+      const first = await seen();
+      expect(first).toMatchObject({ method: 'session/new', ...expected });
+      expect(first.codex?.features).toEqual(codexProxy);
+
+      await manager.closeThread(threadId);
+      await manager.resumeThread(threadId);
+      const reopened = await seen();
+      expect(reopened).toMatchObject({ method: reopenMethod, ...expected });
+      expect(reopened.codex?.features).toEqual(codexProxy);
+      await manager.closeThread(threadId);
+    },
+    60_000,
+  );
+
+  test.skipIf(process.platform === 'win32')(
+    "a chat started while the app is behind the Cloud release asks before the app's brain commands",
+    async () => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      const command =
+        "open-knowledge-cloud exec --summary 'Add a note' 'cat > notes/a.md' 2>&1 | head -5";
+      writeRequestingAgentEntry(
+        localDir,
+        'diverged-project-command-agent',
+        `
+  const response = await request('session/request_permission', {
+    toolCall: {
+      toolCallId: 'sh0',
+      title: ${JSON.stringify(command)},
+      kind: 'execute',
+      rawInput: { command: ${JSON.stringify(command)} },
+    },
+    options: [
+      { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+      { optionId: 'reject', name: 'Reject', kind: 'reject_once' },
+    ],
+  });
+  const outcome = response.outcome;
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: {
+      type: 'text',
+      text: 'outcome:' + (outcome.outcome === 'selected' ? outcome.optionId : outcome.outcome) + ';',
+    },
+  });
+  finish();
+`,
+      );
+      const manager = makeManager(contentDir, localDir, {
+        agentCli: {
+          binDir: tmp(),
+          pin: { OK_BRAIN_ID: 'project-1' },
+        },
+        resolveCloudMcp: async () => ({
+          name: 'open-knowledge-cloud-hosted',
+          command: process.execPath,
+          args: ['--version'],
+          env: [],
+        }),
+      });
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'diverged-project-command-agent' },
+      });
+      const events: Collected = [];
+      await manager.subscribe(info.threadId, 0, collect(events));
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      const requests = () =>
+        events
+          .map((e) => e.event)
+          .filter(
+            (e): e is Extract<ThreadEvent, { kind: 'permission_request' }> =>
+              e.kind === 'permission_request',
+          );
+
+      manager.sendPrompt(info.threadId, 'add a note');
+      await waitUntil(
+        () => requests().length === 1 || agentText(events).includes('outcome:'),
+        20_000,
+        'the project command request or its outcome',
+      );
+      const asked = requests()[0];
+      if (asked === undefined) throw new Error('the project command ran without asking');
+      expect(asked.toolCall.title).toBe(command);
+      expect(
+        events.map((e) => e.event).filter((e) => e.kind === 'permission_resolved' && e.auto),
+      ).toHaveLength(0);
+      manager.respondPermission(info.threadId, asked.requestId, {
+        kind: 'selected',
+        optionId: 'reject',
+      });
+      await waitUntil(() => agentText(events).includes('outcome:'), 20_000, 'outcome');
+      expect(agentText(events)).toContain('outcome:reject;');
+
+      await manager.closeThread(info.threadId);
+    },
+    60_000,
+  );
 
   test('approve → the planted file EXISTS; status parks on awaiting_permission meanwhile', async () => {
     const contentDir = tmp();
@@ -2934,136 +6385,227 @@ describe('AcpThreadManager terminals + permission effects', () => {
   }, 45_000);
 });
 
-function writeCascadingConfigAgent(
-  localDir: string,
-  variant: {
-    thinkingResetsThought?: boolean;
-    thoughtResetsThinking?: boolean;
-    rejectUnavailableThought?: boolean;
-    requestLog?: string;
-  } = {},
-): void {
-  const agentPath = join(localDir, 'cascade-agent.mjs');
-  writeFileSync(
-    agentPath,
-    `
-import { appendFileSync } from 'node:fs';
-const REQUEST_LOG = ${JSON.stringify(variant.requestLog ?? null)};
-const THINKING_RESETS_THOUGHT = ${variant.thinkingResetsThought === true};
-const THOUGHT_RESETS_THINKING = ${variant.thoughtResetsThinking === true};
-const REJECT_UNAVAILABLE_THOUGHT = ${variant.rejectUnavailableThought === true};
-let model = 'sonnet';
-let thinkingEnabled = false;
-let thought = 'med';
-const wideThought = () => model === 'opus' && thinkingEnabled;
-const thoughtOptions = () =>
-  wideThought() || REJECT_UNAVAILABLE_THOUGHT
-    ? [{ value: 'low', name: 'Low' }, { value: 'med', name: 'Med' }, { value: 'high', name: 'High' }, { value: 'xhigh', name: 'XHigh' }]
-    : [{ value: 'low', name: 'Low' }, { value: 'med', name: 'Med' }];
-const configOptions = () => [
-  { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
-    options: [{ value: 'sonnet', name: 'Sonnet' }, { value: 'opus', name: 'Opus' }] },
-  { id: 'thinking_enabled', name: 'Thinking enabled', category: 'other', type: 'boolean', currentValue: thinkingEnabled },
-  { id: 'thought_level', name: 'Thinking', category: 'thought_level', type: 'select', currentValue: thought,
-    options: thoughtOptions() },
-];
-let buffer = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  buffer += chunk;
-  let idx = buffer.indexOf('\\n');
-  while (idx !== -1) {
-    const line = buffer.slice(0, idx);
-    buffer = buffer.slice(idx + 1);
-    idx = buffer.indexOf('\\n');
-    if (line.trim() === '') continue;
-    const msg = JSON.parse(line);
-    const reply = (result) =>
-      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');
-    if (msg.method === 'initialize') {
-      reply({ protocolVersion: 1, agentCapabilities: {} });
-    } else if (msg.method === 'session/new') {
-      reply({ sessionId: 's1', configOptions: configOptions() });
-    } else if (msg.method === 'session/set_config_option') {
-      const { configId, value } = msg.params;
-      if (REQUEST_LOG !== null) appendFileSync(REQUEST_LOG, configId + '\\n');
-      if (configId === 'thought_level' && REJECT_UNAVAILABLE_THOUGHT && !wideThought() && value !== 'low' && value !== 'med') {
-        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'thought level not available yet' } }) + '\\n');
-      } else {
-        if (configId === 'model') {
-          model = value;
-          thought = 'med';
-        } else if (configId === 'thinking_enabled') {
-          thinkingEnabled = value;
-          if (THINKING_RESETS_THOUGHT) thought = 'med';
-        } else if (configId === 'thought_level' && thoughtOptions().some((o) => o.value === value)) {
-          thought = value;
-          if (THOUGHT_RESETS_THINKING) thinkingEnabled = false;
-        }
-        reply({ configOptions: configOptions() });
+describe('AcpThreadManager permission resolution reasons', () => {
+  type Collected = Array<{ seq: number; event: ThreadEvent }>;
+  type PermissionRequest = Extract<ThreadEvent, { kind: 'permission_request' }>;
+  type PermissionResolved = Extract<ThreadEvent, { kind: 'permission_resolved' }>;
+  const collect = (into: Collected) => (frame: ThreadServerFrame) => {
+    if (frame.op === 'event') into.push({ seq: frame.seq, event: frame.event });
+    if (frame.op === 'events') {
+      for (const [i, event] of frame.events.entries()) {
+        into.push({ seq: frame.fromSeq + i, event });
       }
-    } else if (msg.method === 'session/prompt') {
-      reply({ stopReason: 'end_turn' });
-    } else if (msg.id !== undefined) {
-      reply({});
     }
-  }
-});
-`,
-  );
-  writeFileSync(
-    join(localDir, 'acp-agents.json'),
-    JSON.stringify([
-      { id: 'cascade-agent', name: 'Cascade Agent', command: 'node', args: [agentPath] },
-    ]),
-  );
-}
+  };
+  const requestIn = (events: Collected): PermissionRequest | undefined =>
+    events.map((e) => e.event).find((e) => e.kind === 'permission_request');
+  const resolutionOf = (events: Collected, requestId: string): PermissionResolved | undefined =>
+    events
+      .map((e) => e.event)
+      .find(
+        (e): e is PermissionResolved =>
+          e.kind === 'permission_resolved' && e.requestId === requestId,
+      );
+  const agentText = (events: Collected): string =>
+    events
+      .map((e) => e.event)
+      .filter((e) => e.kind === 'session_update')
+      .map((e) => {
+        const update = (e as { update?: { sessionUpdate?: string; content?: { text?: string } } })
+          .update;
+        return update?.sessionUpdate === 'agent_message_chunk' ? (update.content?.text ?? '') : '';
+      })
+      .join('');
 
-function writeLegacyModeAgent(localDir: string): void {
-  const agentPath = join(localDir, 'mode-agent.mjs');
-  writeFileSync(
-    agentPath,
-    `
-let current = 'default';
-const modes = () => ({ currentModeId: current, availableModes: [
-  { id: 'default', name: 'Default' },
-  { id: 'plan', name: 'Plan' },
-  { id: 'bypass', name: 'Bypass permissions' },
-] });
-let buffer = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  buffer += chunk;
-  let idx = buffer.indexOf('\\n');
-  while (idx !== -1) {
-    const line = buffer.slice(0, idx);
-    buffer = buffer.slice(idx + 1);
-    idx = buffer.indexOf('\\n');
-    if (line.trim() === '') continue;
-    const msg = JSON.parse(line);
-    const reply = (result) =>
-      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\\n');
-    if (msg.method === 'initialize') {
-      reply({ protocolVersion: 1, agentCapabilities: {} });
-    } else if (msg.method === 'session/new') {
-      reply({ sessionId: 's1', modes: modes() });
-    } else if (msg.method === 'session/set_mode') {
-      current = msg.params.modeId;
-      reply({});
-    } else if (msg.method === 'session/prompt') {
-      reply({ stopReason: 'end_turn' });
-    } else if (msg.id !== undefined) {
-      reply({});
-    }
-  }
-});
+  function writeAskingAgentEntry(localDir: string): void {
+    writeRequestingAgentEntry(
+      localDir,
+      'asking-agent',
+      `
+  const response = await request('session/request_permission', {
+    toolCall: { toolCallId: 'w1', title: 'Write asked.txt', kind: 'edit' },
+    options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+  });
+  notify({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: 'outcome:' + response.outcome.outcome + ';' },
+  });
+  finish();
 `,
+    );
+  }
+
+  async function threadAwaitingPermission(
+    extra?: Parameters<typeof makeManager>[2],
+    delayPermissionDelivery = false,
+  ): Promise<{
+    manager: AcpThreadManager;
+    threadId: string;
+    events: Collected;
+    request: PermissionRequest;
+  }> {
+    const localDir = tmp();
+    writeAskingAgentEntry(localDir);
+    const manager = makeManager(tmp(), localDir, extra);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'asking-agent' } });
+    const events: Collected = [];
+    const receive = collect(events);
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      const permissionFrame =
+        (frame.op === 'event' && frame.event.kind === 'permission_request') ||
+        (frame.op === 'events' &&
+          frame.events.some((event) => event.kind === 'permission_request'));
+      if (delayPermissionDelivery && permissionFrame) setTimeout(() => receive(frame), 75);
+      else receive(frame);
+    });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'ask first');
+    await waitUntil(
+      () =>
+        manager.getInfo(info.threadId)?.status === 'awaiting_permission' &&
+        requestIn(events) !== undefined,
+      20_000,
+      'awaiting_permission status and request delivery',
+    );
+    const request = requestIn(events);
+    if (request === undefined) throw new Error('no permission_request event');
+    return { manager, threadId: info.threadId, events, request };
+  }
+
+  test('the permission fixture waits for subscriber delivery as well as the pending status', async () => {
+    const { manager, threadId, events, request } = await threadAwaitingPermission(undefined, true);
+    expect(manager.getInfo(threadId)?.status).toBe('awaiting_permission');
+    expect(requestIn(events)).toEqual(request);
+    await manager.closeThread(threadId);
+  });
+
+  test('a request nobody answers expires after the injected timeout with reason timeout, and the agent hears cancelled', async () => {
+    const { manager, threadId, events, request } = await threadAwaitingPermission({
+      permissionTimeoutMs: 200,
+    });
+
+    await waitUntil(
+      () => resolutionOf(events, request.requestId) !== undefined,
+      5_000,
+      'the request to expire',
+    );
+    const resolution = resolutionOf(events, request.requestId);
+    expect(resolution).toMatchObject({ optionId: null, auto: true, reason: 'timeout' });
+    if (resolution === undefined) throw new Error('unreachable');
+    expect(permissionRequestExpired(request, resolution)).toBe(true);
+    await waitUntil(() => events.some((e) => e.event.kind === 'turn_ended'), 20_000, 'turn end');
+    expect(agentText(events)).toContain('outcome:cancelled;');
+
+    await manager.closeThread(threadId);
+  }, 45_000);
+
+  const teardowns: Array<{
+    name: string;
+    reason: 'cancelled' | 'steered' | 'closed' | 'exited';
+    end: (manager: AcpThreadManager, threadId: string) => Promise<void>;
+  }> = [
+    {
+      name: 'the person cancels the turn',
+      reason: 'cancelled',
+      end: async (manager, threadId) => manager.cancel(threadId),
+    },
+    {
+      name: 'the person sends a new message',
+      reason: 'steered',
+      end: async (manager, threadId) => manager.steerPrompt(threadId, 'do something else'),
+    },
+    {
+      name: 'the person closes the session',
+      reason: 'closed',
+      end: (manager, threadId) => manager.closeThread(threadId),
+    },
+    {
+      name: 'the agent process exits',
+      reason: 'exited',
+      end: async (manager, threadId) => {
+        internals(manager).child(threadId)?.kill('SIGKILL');
+      },
+    },
+  ];
+
+  test.each(teardowns)(
+    'a pending request ends with reason $reason when $name, and is not expired',
+    async ({ reason, end }) => {
+      const { manager, threadId, events, request } = await threadAwaitingPermission();
+
+      await end(manager, threadId);
+
+      await waitUntil(
+        () => resolutionOf(events, request.requestId) !== undefined,
+        10_000,
+        'the request to resolve',
+      );
+      const resolution = resolutionOf(events, request.requestId);
+      expect(resolution).toMatchObject({ optionId: null, auto: true, reason });
+      if (resolution === undefined) throw new Error('unreachable');
+      expect(permissionRequestExpired(request, resolution)).toBe(false);
+
+      await manager.closeThread(threadId);
+    },
+    45_000,
   );
-  writeFileSync(
-    join(localDir, 'acp-agents.json'),
-    JSON.stringify([{ id: 'mode-agent', name: 'Mode Agent', command: 'node', args: [agentPath] }]),
-  );
-}
+
+  test("the person's own cancel from the request ends it with reason cancelled, and is not expired", async () => {
+    const { manager, threadId, events, request } = await threadAwaitingPermission();
+
+    manager.respondPermission(threadId, request.requestId, { kind: 'cancelled' });
+
+    await waitUntil(
+      () => resolutionOf(events, request.requestId) !== undefined,
+      10_000,
+      'the request to resolve',
+    );
+    const resolution = resolutionOf(events, request.requestId);
+    expect(resolution).toMatchObject({ optionId: null, auto: false, reason: 'cancelled' });
+    if (resolution === undefined) throw new Error('unreachable');
+    expect(permissionRequestExpired(request, resolution)).toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 45_000);
+
+  test('without an injected timeout a request waits the full 10 minutes before it expires', async () => {
+    const localDir = tmp();
+    writeAskingAgentEntry(localDir);
+    const manager = makeManager(tmp(), localDir);
+    const { pendingPermissionCount } = internals(manager);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'asking-agent' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      manager.sendPrompt(info.threadId, 'ask first');
+      await waitUntil(
+        () => pendingPermissionCount(info.threadId) === 1,
+        20_000,
+        'a pending permission request',
+      );
+      const request = requestIn(events);
+      if (request === undefined) throw new Error('no permission_request event');
+
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000 - 1_000);
+      expect(pendingPermissionCount(info.threadId)).toBe(1);
+      expect(resolutionOf(events, request.requestId)).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      await waitUntil(
+        () => resolutionOf(events, request.requestId) !== undefined,
+        5_000,
+        'the request to expire',
+      );
+      expect(resolutionOf(events, request.requestId)).toMatchObject({ reason: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    await manager.closeThread(info.threadId);
+  }, 60_000);
+});
 
 function writeConfigModeAgent(localDir: string): void {
   const agentPath = join(localDir, 'config-mode-agent.mjs');
@@ -3112,15 +6654,16 @@ process.stdin.on('data', (chunk) => {
   );
 }
 
-function writeRejectingModeAgent(localDir: string): void {
-  const agentPath = join(localDir, 'reject-mode-agent.mjs');
+function writeCodexModeAgent(
+  localDir: string,
+  offered: readonly string[] = ['read-only', 'workspace-write', 'agent'],
+): void {
+  const agentPath = join(localDir, 'codex-mode-agent.mjs');
   writeFileSync(
     agentPath,
     `
-const modes = { currentModeId: 'default', availableModes: [
-  { id: 'default', name: 'Default' },
-  { id: 'bypass', name: 'Bypass permissions' },
-] };
+import { appendFileSync } from 'node:fs';
+const modes = { currentModeId: 'agent', availableModes: ${JSON.stringify(offered.map((id) => ({ id, name: id })))} };
 let buffer = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => {
@@ -3139,10 +6682,9 @@ process.stdin.on('data', (chunk) => {
     } else if (msg.method === 'session/new') {
       reply({ sessionId: 's1', modes });
     } else if (msg.method === 'session/set_mode') {
-      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id,
-        error: { code: -32000, message: 'mode change refused' } }) + '\\n');
-    } else if (msg.method === 'session/prompt') {
-      reply({ stopReason: 'end_turn' });
+      appendFileSync(${JSON.stringify(codexModeRequestLog(localDir))}, msg.params.modeId + '\\n');
+      modes.currentModeId = msg.params.modeId;
+      reply({});
     } else if (msg.id !== undefined) {
       reply({});
     }
@@ -3153,300 +6695,124 @@ process.stdin.on('data', (chunk) => {
   writeFileSync(
     join(localDir, 'acp-agents.json'),
     JSON.stringify([
-      { id: 'reject-mode-agent', name: 'Reject Mode Agent', command: 'node', args: [agentPath] },
+      { id: 'codex-acp', name: 'Fake codex-acp', command: 'node', args: [agentPath] },
     ]),
   );
 }
 
+function codexModeRequestLog(localDir: string): string {
+  return join(localDir, 'codex-set-mode.log');
+}
+
+function codexModeRequests(localDir: string): string[] {
+  const log = codexModeRequestLog(localDir);
+  return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+}
+
+const brainCli = {
+  binDir: '/nonexistent-ok-bin',
+  pin: { OK_BRAIN_ID: 'project-1' },
+};
+
 describe('AcpThreadManager initial mode apply', () => {
-  test('restores an opted-in mode via session/set_mode before ready', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeLegacyModeAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'mode-agent' },
-      settings: { modeId: 'bypass' },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    expect(manager.getInfo(info.threadId)?.modes?.currentModeId).toBe('bypass');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('skips a remembered mode the session no longer advertises', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeLegacyModeAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'mode-agent' },
-      settings: { modeId: 'ghost' },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    expect(manager.getInfo(info.threadId)?.modes?.currentModeId).toBe('default');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('restores an opted-in mode exposed as a config option via set_config_option', async () => {
+  test('the missing-default-mode warning lists modes offered as config options', async () => {
     const contentDir = tmp();
     const localDir = tmp();
     writeConfigModeAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'config-mode-agent' },
-      settings: { modeId: 'bypass' },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'permission')?.currentValue).toBe('bypass');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('a rejected set_mode still reaches ready on the agent default', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeRejectingModeAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'reject-mode-agent' },
-      settings: { modeId: 'bypass' },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    expect(manager.getInfo(info.threadId)?.modes?.currentModeId).toBe('default');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-});
-
-describe('AcpThreadManager initial config apply', () => {
-  test('restores a remembered thought level that only appears once thinking is turned on', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeCascadingConfigAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: {
-        config: {
-          thought_level: 'xhigh',
-          model: 'opus',
-          thinking_enabled: true,
-          retired_option: 'gone',
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        {
+          id: 'codex-acp',
+          name: 'Fake codex-acp',
+          command: 'node',
+          args: [join(localDir, 'config-mode-agent.mjs')],
         },
-      },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'model')?.currentValue).toBe('opus');
-    expect(opts.find((o) => o.id === 'thinking_enabled')?.currentValue).toBe(true);
-    expect(opts.find((o) => o.id === 'thought_level')?.currentValue).toBe('xhigh');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('skips a remembered value the resolved options no longer offer', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeCascadingConfigAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { thought_level: 'xhigh' } },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'model')?.currentValue).toBe('sonnet');
-    expect(opts.find((o) => o.id === 'thought_level')?.currentValue).toBe('med');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('keeps the rest of the remembered config when one value never becomes available', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeCascadingConfigAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { model: 'opus', thought_level: 'xhigh' } },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'model')?.currentValue).toBe('opus');
-    expect(opts.find((o) => o.id === 'thought_level')?.currentValue).toBe('med');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('restores remembered options whatever order they were stored in', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeCascadingConfigAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { thinking_enabled: true, thought_level: 'high', model: 'opus' } },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'model')?.currentValue).toBe('opus');
-    expect(opts.find((o) => o.id === 'thinking_enabled')?.currentValue).toBe(true);
-    expect(opts.find((o) => o.id === 'thought_level')?.currentValue).toBe('high');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('applies the model before a remembered value the model change would reset', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeCascadingConfigAgent(localDir);
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { thought_level: 'low', model: 'opus' } },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'model')?.currentValue).toBe('opus');
-    expect(opts.find((o) => o.id === 'thought_level')?.currentValue).toBe('low');
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('logs remembered options that did not come back, keeping missing options apart from unavailable values', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeCascadingConfigAgent(localDir);
-    const infoLog = vi.spyOn(log, 'info');
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { model: 'opus', thought_level: 'xhigh', retired_option: 'gone' } },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-
-    expect(infoLog).toHaveBeenCalledWith(
-      {
-        threadId: info.threadId,
-        missingConfigIds: ['retired_option'],
-        unmatchedConfigIds: ['thought_level'],
-        sessionStateUnknown: false,
-      },
-      '[acp-threads] some remembered config options did not come back in the new session',
+      ]),
     );
-
-    await manager.closeThread(info.threadId);
-  }, 30_000);
-
-  test('applies a remembered value again when a later option resets it in the same pass', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeCascadingConfigAgent(localDir, { thinkingResetsThought: true });
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { model: 'opus', thought_level: 'low', thinking_enabled: true } },
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(contentDir, localDir, {
+      agentCli: brainCli,
+      log: capturingLog(lines),
     });
+
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'codex-acp' } });
     await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
 
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'thinking_enabled')?.currentValue).toBe(true);
-    expect(opts.find((o) => o.id === 'thought_level')?.currentValue).toBe('low');
+    expect(lines.find((l) => l.msg.includes('default mode not offered'))?.obj).toMatchObject({
+      offered: ['default', 'bypass'],
+    });
 
     await manager.closeThread(info.threadId);
   }, 30_000);
 
-  test('retries a remembered value the agent rejected once a later option makes it available', async () => {
+  test('a Codex adapter that does not offer the default mode keeps its mode and logs what it offers', async () => {
     const contentDir = tmp();
     const localDir = tmp();
-    writeCascadingConfigAgent(localDir, { rejectUnavailableThought: true });
-    const warnLog = vi.spyOn(log, 'warn');
-    const infoLog = vi.spyOn(log, 'info');
-    const manager = makeManager(contentDir, localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { model: 'opus', thought_level: 'xhigh', thinking_enabled: true } },
+    writeCodexModeAgent(localDir, ['read-only', 'agent']);
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(contentDir, localDir, {
+      agentCli: brainCli,
+      log: capturingLog(lines),
     });
+
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'codex-acp' } });
     await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
 
-    const opts = manager.getInfo(info.threadId)?.configOptions ?? [];
-    expect(opts.find((o) => o.id === 'thought_level')?.currentValue).toBe('xhigh');
-    expect(infoLog).toHaveBeenCalledWith(
-      expect.objectContaining({ threadId: info.threadId, configId: 'thought_level', pass: 0 }),
-      '[acp-threads] initial config apply attempt failed',
-    );
-    for (const message of [
-      '[acp-threads] initial config apply failed',
-      '[acp-threads] some remembered config options could not be applied to the new session',
-    ]) {
-      expect(warnLog).not.toHaveBeenCalledWith(expect.anything(), message);
-    }
+    expect(manager.getInfo(info.threadId)?.modes?.currentModeId).toBe('agent');
+    expect(lines.find((l) => l.msg.includes('default mode not offered'))?.obj).toMatchObject({
+      agentId: 'codex-acp',
+      modeId: 'workspace-write',
+      offered: ['read-only', 'agent'],
+    });
 
     await manager.closeThread(info.threadId);
   }, 30_000);
 
-  test('stops retrying when two remembered options keep resetting each other', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    const requestLog = join(localDir, 'set-config-requests.log');
-    writeCascadingConfigAgent(localDir, {
-      thinkingResetsThought: true,
-      thoughtResetsThinking: true,
-      requestLog,
-    });
-    const infoLog = vi.spyOn(log, 'info');
-    const manager = makeManager(contentDir, localDir);
+  test.each([
+    ['one the agent offers', 'read-only', ['read-only']],
+    ['one the agent does not offer', 'full-auto', ['workspace-write']],
+  ] as const)(
+    'a Codex chat with the project command whose saved mode is %s sends one mode request',
+    async (_, saved, requested) => {
+      const localDir = tmp();
+      writeCodexModeAgent(localDir);
+      const manager = makeManager(tmp(), localDir, { agentCli: brainCli });
 
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'cascade-agent' },
-      settings: { config: { model: 'opus', thinking_enabled: true, thought_level: 'low' } },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'codex-acp' },
+        newChatSettings: { configOptions: {}, mode: saved },
+      });
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
 
-    expect(readFileSync(requestLog, 'utf8').trim().split('\n')).toEqual([
-      'model',
-      'thinking_enabled',
-      'thought_level',
-      'thinking_enabled',
-      'thought_level',
-      'thinking_enabled',
-    ]);
-    expect(infoLog).toHaveBeenCalledWith(
-      {
-        threadId: info.threadId,
-        missingConfigIds: [],
-        unmatchedConfigIds: ['thought_level'],
-        sessionStateUnknown: false,
-      },
-      '[acp-threads] some remembered config options did not come back in the new session',
-    );
+      expect(codexModeRequests(localDir)).toEqual(requested);
+      expect(manager.getInfo(info.threadId)?.modes?.currentModeId).toBe(requested[0]);
 
-    await manager.closeThread(info.threadId);
-  }, 30_000);
+      await manager.closeThread(info.threadId);
+    },
+    30_000,
+  );
+
+  test.each([
+    ['the project command', { agentCli: brainCli }, 'workspace-write'],
+    ['no project command', {}, 'agent'],
+  ] as const)(
+    'a Codex chat with %s starts in the expected mode',
+    async (_, extra, expected) => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      writeCodexModeAgent(localDir);
+      const manager = makeManager(contentDir, localDir, extra);
+
+      const info = await manager.createThread({ agent: { source: 'custom', id: 'codex-acp' } });
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+
+      expect(manager.getInfo(info.threadId)?.modes?.currentModeId).toBe(expected);
+
+      await manager.closeThread(info.threadId);
+    },
+    30_000,
+  );
 });
 
 describe('AcpThreadManager prompt queueing', () => {
@@ -3569,6 +6935,49 @@ describe('AcpThreadManager prompt queueing', () => {
     expect(text.indexOf('ran:second final;')).toBeLessThan(text.indexOf('ran:fourth;'));
 
     expect(userMessages(events)).toEqual(['WAIT at the gate', 'second final', 'fourth']);
+
+    await manager.closeThread(info.threadId);
+  }, 40_000);
+
+  test('an edited queued message shows the edit, even when it was queued showing other words', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const releasePath = join(localDir, 'release-turn');
+    writeGateAgent(localDir, releasePath);
+    const manager = makeManager(contentDir, localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'gate-agent' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+
+    manager.sendPrompt(info.threadId, 'WAIT at the gate');
+    await waitUntil(() => internals(manager).turnActive(info.threadId), 5_000, 'turn active');
+    manager.sendPrompt(info.threadId, 'the whole launch prompt', undefined, 'the words typed');
+    const [queued] = manager.getInfo(info.threadId)?.queue ?? [];
+    if (queued === undefined) throw new Error('queue entry missing');
+    expect(queued).toMatchObject({
+      content: 'the whole launch prompt',
+      shownAs: 'the words typed',
+    });
+
+    expect(manager.editQueued(info.threadId, queued.id, 'my correction')).toBe(true);
+    expect(manager.getInfo(info.threadId)?.queue?.[0]).not.toHaveProperty('shownAs');
+
+    writeFileSync(releasePath, 'go');
+    await waitUntil(
+      () => events.filter((e) => e.event.kind === 'turn_ended').length === 2,
+      20_000,
+      `two turn ends; got ${JSON.stringify(events.map((e) => e.event.kind))}`,
+    );
+    expect(
+      events.flatMap(({ event }) =>
+        event.kind === 'user_message' ? [{ content: event.content, shownAs: event.shownAs }] : [],
+      ),
+    ).toEqual([
+      { content: 'WAIT at the gate', shownAs: undefined },
+      { content: 'my correction', shownAs: undefined },
+    ]);
+    expect(agentText(events)).toContain('ran:my correction;');
 
     await manager.closeThread(info.threadId);
   }, 40_000);
@@ -3721,6 +7130,31 @@ describe('AcpThreadManager prompt queueing', () => {
     expect(manager.getInfo(info.threadId)?.queue).toBeUndefined();
   }, 40_000);
 
+  test('closing a thread mid-turn closes that turn in its archived log', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeGateAgent(localDir, join(localDir, 'release-turn'));
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'gate-agent' } });
+    await manager.subscribe(info.threadId, 0, () => {});
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+
+    manager.sendPrompt(info.threadId, 'WAIT at the gate');
+    await waitUntil(() => internals(manager).turnActive(info.threadId), 5_000, 'turn active');
+
+    await manager.closeThread(info.threadId);
+
+    const archived: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(archived));
+    expect(
+      archived
+        .map((e) => e.event)
+        .filter((e) => e.kind === 'turn_started' || e.kind === 'turn_ended')
+        .map((e) => (e.kind === 'turn_ended' ? `ended:${e.stopReason}` : 'started')),
+    ).toEqual(['started', 'ended:cancelled']);
+  }, 40_000);
+
   test('neither the queue nor a parked steer is persisted — a rehydrated thread comes back empty', async () => {
     const contentDir = tmp();
     const localDir = tmp();
@@ -3747,35 +7181,34 @@ describe('AcpThreadManager prompt queueing', () => {
     expect(manager2.getInfo(info.threadId)?.steer).toBeUndefined();
   }, 40_000);
 
-  test('the read-only shell grant is not persisted, so a rehydrated thread asks again', async () => {
-    const contentDir = tmp();
+  test('the unwatched backstop cancels every turn left running unwatched, not only the first', async () => {
     const localDir = tmp();
-    writeGateAgent(localDir, join(localDir, 'release-turn'));
-    const manager = makeManager(contentDir, localDir);
-    await manager.init();
-    const info = await manager.createThread({ agent: { source: 'custom', id: 'gate-agent' } });
-    await manager.subscribe(info.threadId, 0, () => {});
+    writeCancelHonoringGateAgent(localDir, join(localDir, 'release-turn'));
+    const warn = vi.spyOn(log, 'warn');
+    const manager = makeManager(tmp(), localDir, {
+      unwatchedTurnCancelMs: 0,
+      unwatchedTurnKillMs: 10 * 60 * 1000,
+    });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'steer-agent' } });
+    const { sweep, turnActive } = internals(manager);
+    const watcher = (): void => {};
+    await manager.subscribe(info.threadId, 0, watcher);
     await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.unsubscribe(info.threadId, watcher);
+    const backstopCancels = (): number =>
+      warn.mock.calls.filter(
+        (call) => call[1] === '[acp-threads] cancelling turn running with zero subscribers',
+      ).length;
 
-    manager.sendPrompt(info.threadId, 'WAIT at the gate');
-    await waitUntil(() => internals(manager).turnActive(info.threadId), 5_000, 'turn active');
-    manager.setChatGrant(info.threadId, 'read_only_shell', true);
-    expect(manager.getInfo(info.threadId)?.chatGrants).toEqual(['read_only_shell']);
-    await manager.closeThread(info.threadId);
-
-    const findMeta = (): string | undefined =>
-      readdirSync(localDir, { recursive: true })
-        .map(String)
-        .find((entry) => entry.endsWith(`${info.threadId}.meta.json`));
-    await waitUntil(() => findMeta() !== undefined, 5_000, 'persisted meta');
-    const metaFile = findMeta();
-    if (metaFile === undefined) throw new Error('unreachable');
-    expect(readFileSync(join(localDir, metaFile), 'utf8')).not.toContain('chatGrants');
-
-    const manager2 = makeManager(contentDir, localDir);
-    await manager2.init();
-    expect(manager2.getInfo(info.threadId)).toBeDefined();
-    expect(manager2.getInfo(info.threadId)?.chatGrants).toBeUndefined();
+    for (const [index, prompt] of ['WAIT first', 'WAIT second'].entries()) {
+      manager.sendPrompt(info.threadId, prompt);
+      await waitUntil(() => turnActive(info.threadId), 5_000, `${prompt} turn active`);
+      sweep();
+      sweep();
+      expect(backstopCancels()).toBe(index + 1);
+      await waitUntil(() => !turnActive(info.threadId), 10_000, `${prompt} turn cancelled`);
+    }
+    expect(manager.getInfo(info.threadId)?.status).toBe('ready');
   }, 40_000);
 
   test('a steer stops the run, goes first, and lets the queue drain behind it', async () => {
@@ -4249,6 +7682,75 @@ describe('AcpThreadManager prompt queueing', () => {
     await manager.closeThread(info.threadId);
   }, 40_000);
 
+  test('an agent that exits mid-turn stops the stall watch while its prompt is still open', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const exitPath = join(localDir, 'exit-now');
+    const releasePath = join(localDir, 'release-holder');
+    const holder = `const fs = require('node:fs'); setInterval(() => { if (fs.existsSync(${JSON.stringify(releasePath)}) || !fs.existsSync(${JSON.stringify(localDir)})) process.exit(0); }, 20); setTimeout(() => process.exit(0), 30000);`;
+    writeRequestingAgentEntry(
+      localDir,
+      'exiting-agent',
+      `
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'one;' } });
+  const fs = await import('node:fs');
+  const { spawn } = await import('node:child_process');
+  while (!fs.existsSync(${JSON.stringify(exitPath)})) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  spawn(process.execPath, ['-e', ${JSON.stringify(holder)}], { stdio: ['ignore', 'inherit', 'ignore'] });
+  process.exit(0);
+`,
+    );
+    const warn = vi.spyOn(log, 'warn');
+    const stallWarnings = (): number =>
+      warn.mock.calls.filter((call) => call[1] === '[acp-threads] turn stalled: no agent activity')
+        .length;
+    const manager = makeManager(contentDir, localDir, { turnStallMs: 250 });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'exiting-agent' } });
+    await manager.subscribe(info.threadId, 0, () => {});
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+
+    manager.sendPrompt(info.threadId, 'go');
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.stalledSince !== undefined,
+      5_000,
+      'the first stall',
+    );
+    expect(stallWarnings()).toBe(1);
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    writeFileSync(exitPath, 'go');
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.status === 'exited',
+      10_000,
+      'the agent to exit',
+    );
+    expect(internals(manager).turnActive(info.threadId)).toBe(true);
+    expect(manager.getInfo(info.threadId)?.stalledSince).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(2 * 250);
+    expect(manager.getInfo(info.threadId)?.stalledSince).toBeUndefined();
+    expect(stallWarnings()).toBe(1);
+    vi.useRealTimers();
+
+    expect(() => manager.steerPrompt(info.threadId, 'are you there?')).toThrow(
+      expect.objectContaining({ reason: 'no-session' }),
+    );
+    expect(manager.getInfo(info.threadId)?.steer).toBeUndefined();
+    expect(() => manager.sendPrompt(info.threadId, 'hello?')).toThrow(
+      expect.objectContaining({ reason: 'no-session' }),
+    );
+    expect(manager.getInfo(info.threadId)?.queue).toBeUndefined();
+    expect(internals(manager).turnActive(info.threadId)).toBe(true);
+
+    writeFileSync(releasePath, 'go');
+    await manager.closeThread(info.threadId);
+  }, 40_000);
+
   test('a turn waiting on your permission is not a stall', async () => {
     const localDir = tmp();
     writeExampleAgentEntry(localDir);
@@ -4339,7 +7841,8 @@ describe.skipIf(process.platform === 'win32')('login-shell PATH fallback', () =>
     const localDir = tmp();
     const shimDir = tmp();
     const command = `ok-login-shell-agent-${process.pid}`;
-    writeFileSync(join(shimDir, command), `#!/bin/sh\nexec node ${EXAMPLE_AGENT} "$@"\n`, {
+    const agentPath = EXAMPLE_AGENT.replaceAll("'", "'\\''");
+    writeFileSync(join(shimDir, command), `#!/bin/sh\nexec node '${agentPath}' "$@"\n`, {
       mode: 0o755,
     });
     writeFileSync(
@@ -4656,6 +8159,64 @@ describe('AcpThreadManager retry', () => {
     await manager.closeThread(info.threadId);
   }, 40_000);
 
+  test('a message sent again after sign-in is recorded as a resend of the message it names, and only when it is that message', async () => {
+    const localDir = tmp();
+    const marker = join(tmp(), 'prompt-auth-cleared');
+    writeSessionThenPromptAuthAgentEntry(localDir, 'session-then-auth', marker);
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'session-then-auth' },
+    });
+    const events: ThreadEvent[] = [];
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      if (frame.op === 'event') events.push(frame.event);
+      else if (frame.op === 'events') events.push(...frame.events);
+    });
+    const status = () => manager.getInfo(info.threadId)?.status;
+    const userMessages = () =>
+      events.flatMap((event, seq) => (event.kind === 'user_message' ? [{ seq, event }] : []));
+    const answered = async (count: number, what: string): Promise<void> => {
+      await waitUntil(
+        () =>
+          userMessages().length === count &&
+          events.filter((event) => event.kind === 'turn_ended').length === count &&
+          status() === 'ready',
+        15_000,
+        what,
+      );
+    };
+    await waitUntil(() => status() === 'ready', 15_000, 'ready');
+
+    manager.sendPrompt(info.threadId, 'Help me migrate.');
+    await waitUntil(() => status() === 'auth_required', 15_000, 'the prompt to park on sign-in');
+    writeFileSync(marker, '');
+    expect((await manager.retryThread(info.threadId)).status).toBe('ready');
+    const [original] = userMessages();
+    const stranded = original?.seq ?? -1;
+    expect(original?.event).toMatchObject({ content: 'Help me migrate.' });
+
+    manager.sendPrompt(info.threadId, 'Help me migrate.', undefined, undefined, stranded);
+    await answered(2, 'the resend to be answered');
+    manager.sendPrompt(info.threadId, 'Help me move.', undefined, undefined, stranded);
+    await answered(3, 'a message in other words to be answered');
+    manager.sendPrompt(info.threadId, 'Help me migrate.', undefined, undefined, stranded - 1);
+    await answered(4, 'a message naming an event that is not a message to be answered');
+    manager.sendPrompt(info.threadId, 'Help me migrate.');
+    await answered(5, 'a message in the same words naming nothing to be answered');
+
+    const [, resent, otherWords, namesANonMessage, namesNothing] = userMessages();
+    expect(events[stranded - 1]?.kind).not.toBe('user_message');
+    expect(resent?.event).toMatchObject({ content: 'Help me migrate.', resendOfSeq: stranded });
+    expect(otherWords?.event).toMatchObject({ content: 'Help me move.' });
+    expect(otherWords?.event).not.toHaveProperty('resendOfSeq');
+    expect(namesANonMessage?.event).toMatchObject({ content: 'Help me migrate.' });
+    expect(namesANonMessage?.event).not.toHaveProperty('resendOfSeq');
+    expect(namesNothing?.event).toMatchObject({ content: 'Help me migrate.' });
+    expect(namesNothing?.event).not.toHaveProperty('resendOfSeq');
+
+    await manager.closeThread(info.threadId);
+  }, 40_000);
+
   test('refuses a thread that started fine', async () => {
     const contentDir = tmp();
     const localDir = tmp();
@@ -4704,7 +8265,6 @@ describe('AcpThreadManager retry', () => {
     await manager.init();
     const info = await manager.createThread({
       agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 272_000 },
     });
     await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
     manager.sendPrompt(info.threadId, 'fail this prompt');
@@ -4726,7 +8286,6 @@ describe('AcpThreadManager retry', () => {
       code: 'not-ready',
       message: 'thread closed during retry',
     });
-    expect(manager.getInfo(info.threadId)?.contextWindow).toBe(272_000);
     await internals(manager).persisted(info.threadId);
     await manager.destroy();
 
@@ -4735,8 +8294,79 @@ describe('AcpThreadManager retry', () => {
     expect(restarted.getInfo(info.threadId)?.resumable).toBe(true);
     const resumed = await restarted.resumeThread(info.threadId);
     expect(resumed.status).toBe('ready');
-    expect(resumed.contextWindow).toBe(272_000);
     await restarted.destroy();
+  }, 40_000);
+
+  test('a chat already archived while its close finishes can be deleted', async () => {
+    const localDir = tmp();
+    writeStreamerAgentEntry(localDir, 'streamer');
+    const ending = Promise.withResolvers<void>();
+    const finishing = Promise.withResolvers<void>();
+    let sessionEnds = 0;
+    const manager = makeManager(tmp(), localDir, {
+      onSessionEnd: async () => {
+        sessionEnds += 1;
+        if (sessionEnds > 1) return;
+        ending.resolve();
+        await finishing.promise;
+      },
+    });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'streamer' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'hello');
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'turn');
+
+    const closing = manager.closeThread(info.threadId);
+    await ending.promise;
+    expect(manager.getInfo(info.threadId)?.archived).toBe(true);
+    await manager.deleteThread(info.threadId);
+    finishing.resolve();
+    await closing;
+
+    expect(manager.getInfo(info.threadId)).toBeUndefined();
+    expect(manager.listThreads()).toEqual([]);
+  }, 40_000);
+
+  test('a message sent while a retry starts the agent over is refused as a retry, not as a resume', async () => {
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'codex-acp', { FAKE_CAPS: 'resume', FAIL_PROMPT: '1' });
+    const release = Promise.withResolvers<string | null>();
+    const entered = Promise.withResolvers<void>();
+    let hold = false;
+    const manager = makeManager(tmp(), localDir, {
+      resolveLoginShellPath: async () => {
+        if (!hold) return null;
+        entered.resolve();
+        return release.promise;
+      },
+    });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'codex-acp' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'fail this prompt');
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.status === 'error',
+      5000,
+      'prompt failure',
+    );
+
+    hold = true;
+    const retried = manager.retryThread(info.threadId).catch((error: unknown) => error);
+    await entered.promise;
+    let refusal: unknown;
+    try {
+      manager.sendPrompt(info.threadId, 'are you back?');
+    } catch (error) {
+      refusal = error;
+    }
+    hold = false;
+    release.resolve(null);
+    await retried;
+
+    expect(refusal).toMatchObject({
+      code: 'not-ready',
+      reason: 'retrying',
+      message: 'the thread is starting over — wait for the retry',
+    });
   }, 40_000);
 
   test('a retry still before its agent spawns when the server shuts down keeps a session the next server resumes', async () => {
@@ -4756,7 +8386,6 @@ describe('AcpThreadManager retry', () => {
     await manager.init();
     const info = await manager.createThread({
       agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 272_000 },
     });
     await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
     manager.sendPrompt(info.threadId, 'fail this prompt');
@@ -4777,7 +8406,6 @@ describe('AcpThreadManager retry', () => {
       expect(restarted.getInfo(info.threadId)?.resumable).toBe(true);
       const resumed = await restarted.resumeThread(info.threadId);
       expect(resumed.status).toBe('ready');
-      expect(resumed.contextWindow).toBe(272_000);
     } finally {
       await restarted.destroy();
       hold = false;
@@ -4870,11 +8498,19 @@ process.stdin.on('data', (chunk) => {
   );
 }
 
-function writeAuthenticatingAgentEntry(localDir: string, id: string): void {
+function writeAuthenticatingAgentEntry(
+  localDir: string,
+  id: string,
+  promptJournal?: string,
+  afterSignIn: 'opens-a-session' | 'rejects-the-session' = 'opens-a-session',
+): void {
   const agentPath = join(localDir, `${id}.mjs`);
   writeFileSync(
     agentPath,
     `
+const { appendFileSync } = process.getBuiltinModule('node:fs');
+const PROMPT_JOURNAL = ${JSON.stringify(promptJournal ?? null)};
+const REJECTS_THE_SESSION = ${JSON.stringify(afterSignIn === 'rejects-the-session')};
 const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
 const AUTH_METHODS = [
   { id: 'test_login', name: 'Test Login', description: 'Sign in via test' },
@@ -4904,9 +8540,14 @@ process.stdin.on('data', (chunk) => {
         fail({ code: -32602, message: 'unknown auth method', data: { detail: 'auth' } });
       }
     } else if (msg.method === 'session/new') {
-      if (signedIn) reply({ sessionId: 'sess-auth' });
-      else fail({ code: -32000, message: 'Authentication required', data: { detail: 'x' } });
+      if (!signedIn) fail({ code: -32000, message: 'Authentication required', data: { detail: 'x' } });
+      else if (REJECTS_THE_SESSION) fail({ code: -32603, message: 'workspace is not usable' });
+      else reply({ sessionId: 'sess-auth' });
     } else if (msg.method === 'session/prompt') {
+      if (PROMPT_JOURNAL !== null) {
+        const text = msg.params.prompt.map((block) => block.text ?? '').join('');
+        appendFileSync(PROMPT_JOURNAL, JSON.stringify(text.slice(text.lastIndexOf('\\n') + 1)) + '\\n');
+      }
       write({
         jsonrpc: '2.0',
         method: 'session/update',
@@ -4974,6 +8615,77 @@ process.stdin.on('data', (chunk) => {
   writeFileSync(
     join(localDir, 'acp-agents.json'),
     JSON.stringify([{ id, name: 'Reauth-Needed Agent', command: 'node', args: [agentPath] }]),
+  );
+}
+
+function writeGatedReauthAgentEntry(
+  localDir: string,
+  id: string,
+  files: { journal: string; failFirst: string; signIn: string },
+  afterSignIn: 'opens-a-session' | 'needs-a-relaunch' = 'opens-a-session',
+): void {
+  const agentPath = join(localDir, `${id}.mjs`);
+  writeFileSync(
+    agentPath,
+    `
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+const SIGNED_IN = ${JSON.stringify(`${files.signIn}.done`)};
+const RELAUNCH_AFTER_SIGN_IN = ${JSON.stringify(afterSignIn === 'needs-a-relaunch')};
+const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
+const note = (line) => appendFileSync(${JSON.stringify(files.journal)}, line + '\\n');
+const until = async (path) => {
+  while (!existsSync(path)) await new Promise((r) => setTimeout(r, 20));
+};
+let signedIn = existsSync(SIGNED_IN);
+let signedInHere = false;
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    const reply = (result) => write({ jsonrpc: '2.0', id: msg.id, result });
+    if (msg.method === 'initialize') {
+      reply({ protocolVersion: 1, agentCapabilities: {}, authMethods: [{ id: 'login', name: 'Login' }] });
+    } else if (msg.method === 'session/new') {
+      if (signedInHere && RELAUNCH_AFTER_SIGN_IN) {
+        write({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: 'Restart to finish signing in' } });
+      } else {
+        reply({ sessionId: signedIn ? 'sess-after' : 'sess-before' });
+      }
+    } else if (msg.method === 'session/prompt') {
+      const text = msg.params.prompt.map((block) => block.text ?? '').join('');
+      note((signedIn ? 'signed-in prompt:' : 'prompt:') + text.slice(text.lastIndexOf('\\n') + 1));
+      if (signedIn) {
+        reply({ stopReason: 'end_turn' });
+      } else {
+        until(${JSON.stringify(files.failFirst)}).then(() =>
+          write({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: 'Authentication required' } }),
+        );
+      }
+    } else if (msg.method === 'authenticate') {
+      note('authenticate');
+      until(${JSON.stringify(files.signIn)}).then(() => {
+        signedIn = true;
+        signedInHere = true;
+        writeFileSync(SIGNED_IN, '');
+        reply({});
+      });
+    } else if (msg.id !== undefined) {
+      reply({});
+    }
+  }
+});
+`,
+  );
+  writeFileSync(
+    join(localDir, 'acp-agents.json'),
+    JSON.stringify([{ id, name: 'Gated Reauth Agent', command: 'node', args: [agentPath] }]),
   );
 }
 
@@ -5418,6 +9130,162 @@ describe('AcpThreadManager auth classification', () => {
     await manager.closeThread(info.threadId);
   }, 30_000);
 
+  test('a session the agent refuses after a successful sign-in is a setup failure, not a new sign-in', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeAuthenticatingAgentEntry(
+      localDir,
+      'signin-then-refused',
+      undefined,
+      'rejects-the-session',
+    );
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    const manager = makeManager(contentDir, localDir, { log: capturingLog(lines) });
+    const statuses: StatusEvent[] = [];
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'signin-then-refused' },
+    });
+    await manager.subscribe(info.threadId, 0, collectStatuses(statuses));
+    await waitUntil(
+      () => withStatus(statuses, 'auth_required') !== undefined,
+      15_000,
+      `auth_required; got ${JSON.stringify(statuses.map((e) => e.status))}`,
+    );
+
+    const settled: { outcome: { error: unknown } | { info: ThreadInfo } | null } = {
+      outcome: null,
+    };
+    const signIn = manager.authenticateThread(info.threadId, 'test_login').then(
+      (signedIn) => {
+        settled.outcome = { info: signedIn };
+      },
+      (error: unknown) => {
+        settled.outcome = { error };
+      },
+    );
+    const assertion: { failure: { err: unknown } | null } = { failure: null };
+    try {
+      await waitUntil(
+        () => settled.outcome !== null,
+        15_000,
+        'the sign-in call to settle after authenticate and session/new',
+      );
+      expect(settled.outcome).toMatchObject({
+        error: { code: 'not-ready', message: 'session setup failed: workspace is not usable' },
+      });
+      await waitUntil(
+        () => withStatus(statuses, 'error') !== undefined,
+        5_000,
+        `error; got ${JSON.stringify(statuses.map((e) => e.status))}`,
+      );
+      expect(withStatus(statuses, 'error')?.failure).toMatchObject({
+        reason: 'session-setup',
+        agentMessage: 'workspace is not usable',
+      });
+      expect(statuses.filter((e) => e.status === 'auth_required')).toHaveLength(1);
+    } catch (err) {
+      assertion.failure = { err };
+    }
+    await manager.closeThread(info.threadId);
+    await signIn;
+    const failureLogWriteStarted = statuses.some(
+      (event) =>
+        event.status === 'error' &&
+        event.failure !== undefined &&
+        isAcpLaunchFailureReason(event.failure.reason),
+    );
+    const cleanup = !failureLogWriteStarted
+      ? null
+      : await launchFailureLogSettled(localDir, info.threadId, lines).then(
+          () => null,
+          (err: unknown) => ({ err }),
+        );
+    if (assertion.failure !== null && cleanup !== null)
+      throw new AggregateError(
+        [assertion.failure.err, cleanup.err],
+        'an assertion failed, and the launch failure log write did not settle',
+      );
+    if (assertion.failure !== null) throw assertion.failure.err;
+    if (cleanup !== null) throw cleanup.err;
+  }, 30_000);
+
+  async function signInAfterDroppedFirstMessage(): Promise<{
+    manager: AcpThreadManager;
+    threadId: string;
+    events: ThreadEvent[];
+    promptsReceived: () => string[];
+  }> {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const journal = join(localDir, 'prompts.jsonl');
+    writeAuthenticatingAgentEntry(localDir, 'signin-agent', journal);
+    const manager = makeManager(contentDir, localDir);
+    const events: ThreadEvent[] = [];
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'signin-agent' },
+      prompt: 'Summarize the notes in q3.md',
+      titleHint: 'Summarize my notes',
+    });
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      if (frame.op === 'event') events.push(frame.event);
+      if (frame.op === 'events') events.push(...frame.events);
+    });
+    await waitUntil(
+      () => events.some((event) => event.kind === 'status' && event.status === 'auth_required'),
+      15_000,
+      'auth_required',
+    );
+    const signedIn = await manager.authenticateThread(info.threadId, 'test_login');
+    expect(signedIn.status).toBe('ready');
+    expect(internals(manager).turnActive(info.threadId)).toBe(false);
+    const promptsReceived = (): string[] =>
+      existsSync(journal)
+        ? readFileSync(journal, 'utf8')
+            .trim()
+            .split('\n')
+            .map((line) => JSON.parse(line) as string)
+        : [];
+    return { manager, threadId: info.threadId, events, promptsReceived };
+  }
+
+  async function runTurn(manager: AcpThreadManager, threadId: string, events: ThreadEvent[]) {
+    await waitUntil(() => internals(manager).turnActive(threadId), 5_000, 'turn active');
+    await waitUntil(() => !internals(manager).turnActive(threadId), 10_000, 'turn ended');
+    await waitUntil(
+      () => events.some((event) => event.kind === 'turn_ended'),
+      5_000,
+      'turn ended event',
+    );
+  }
+
+  test('a first message dropped at sign-in waits for the person, and sending it after signing in delivers it once', async () => {
+    const { manager, threadId, events, promptsReceived } = await signInAfterDroppedFirstMessage();
+    expect(promptsReceived()).toEqual([]);
+
+    manager.sendPrompt(threadId, 'Summarize the notes in q3.md', undefined, 'Summarize my notes');
+    await runTurn(manager, threadId, events);
+
+    expect(
+      events.flatMap((event) =>
+        event.kind === 'user_message' ? [[event.content, event.beforeReady ?? false]] : [],
+      ),
+    ).toEqual([
+      ['Summarize the notes in q3.md', true],
+      ['Summarize the notes in q3.md', false],
+    ]);
+    expect(promptsReceived()).toEqual(['Summarize the notes in q3.md']);
+    expect(manager.getInfo(threadId)?.title).toContain('Summarize my notes');
+  }, 30_000);
+
+  test('the wording of a first message dropped at sign-in does not title the next message sent instead', async () => {
+    const { manager, threadId, events } = await signInAfterDroppedFirstMessage();
+
+    manager.sendPrompt(threadId, 'Draft a reply to Dana');
+    await runTurn(manager, threadId, events);
+
+    expect(manager.getInfo(threadId)?.title).toContain('Draft a reply to Dana');
+  }, 30_000);
+
   test('a rejected sign-in parks the thread back on sign-in with a fresh notice', async () => {
     const contentDir = tmp();
     const localDir = tmp();
@@ -5577,7 +9445,7 @@ describe('AcpThreadManager auth classification', () => {
     const settled = manager.getInfo(info.threadId)?.status;
     expect(settled).not.toBe('authenticating');
     expect(settled).toBe('auth_required');
-    await expect(manager.retryThread(info.threadId)).rejects.toThrow(/no custom agent/);
+    await expect(manager.retryThread(info.threadId)).rejects.toThrow(/no longer available/);
 
     await manager.closeThread(info.threadId);
   }, 40_000);
@@ -5705,6 +9573,311 @@ describe('AcpThreadManager auth classification', () => {
 
     await manager.closeThread(info.threadId);
   }, 40_000);
+
+  test('closing a chat during an in-flight sign-in reports the close, not a restart', async () => {
+    const localDir = tmp();
+    writeSilentAuthAgentEntry(localDir, 'silent-auth', join(tmp(), 'never-signed-in'));
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'silent-auth' } });
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.status === 'auth_required',
+      15_000,
+      'auth',
+    );
+    const signIn = manager
+      .authenticateThread(info.threadId, 'test_login')
+      .then(() => null)
+      .catch((err: unknown) => err);
+    expect(manager.getInfo(info.threadId)?.status).toBe('authenticating');
+
+    await manager.closeThread(info.threadId);
+
+    expect(await signIn).toMatchObject({ reason: 'closed-during-operation' });
+  }, 40_000);
+
+  test.each(['opens-a-session', 'needs-a-relaunch'] as const)(
+    'a message queued before a sign-in that %s waits for it, then goes out on the signed-in session',
+    async (afterSignIn) => {
+      const localDir = tmp();
+      const files = {
+        journal: join(localDir, 'journal'),
+        failFirst: join(localDir, 'fail-first'),
+        signIn: join(localDir, 'sign-in'),
+      };
+      writeGatedReauthAgentEntry(localDir, 'gated-reauth', files, afterSignIn);
+      const manager = makeManager(tmp(), localDir);
+      const info = await manager.createThread({ agent: { source: 'custom', id: 'gated-reauth' } });
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      const journal = (): string[] =>
+        existsSync(files.journal) ? readFileSync(files.journal, 'utf8').trim().split('\n') : [];
+
+      manager.sendPrompt(info.threadId, 'first');
+      await waitUntil(() => journal().length === 1, 15_000, 'the first prompt to arrive');
+      manager.sendPrompt(info.threadId, 'second');
+      const queued = manager.getInfo(info.threadId)?.queue?.[0];
+      if (queued === undefined) throw new Error('the second message was not queued');
+      writeFileSync(files.failFirst, '');
+      await waitUntil(
+        () => manager.getInfo(info.threadId)?.status === 'auth_required',
+        15_000,
+        'the first turn to park on sign-in',
+      );
+
+      const signIn = manager.authenticateThread(info.threadId, 'login');
+      await waitUntil(() => journal().includes('authenticate'), 15_000, 'the sign-in to start');
+      expect(manager.editQueued(info.threadId, queued.id, 'second, edited')).toBe(true);
+      writeFileSync(files.signIn, '');
+      await signIn;
+      await waitUntil(() => journal().length === 3, 15_000, 'the queued message to go out');
+
+      expect(journal()).toEqual([
+        'prompt:first',
+        'authenticate',
+        'signed-in prompt:second, edited',
+      ]);
+    },
+    40_000,
+  );
+
+  test('a message queued before a turn parked on sign-in goes out once a Retry relaunches a signed-in agent', async () => {
+    const localDir = tmp();
+    const files = {
+      journal: join(localDir, 'journal'),
+      failFirst: join(localDir, 'fail-first'),
+      signIn: join(localDir, 'sign-in'),
+    };
+    writeGatedReauthAgentEntry(localDir, 'gated-reauth', files);
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'gated-reauth' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    const journal = (): string[] =>
+      existsSync(files.journal) ? readFileSync(files.journal, 'utf8').trim().split('\n') : [];
+
+    manager.sendPrompt(info.threadId, 'first');
+    await waitUntil(() => journal().length === 1, 15_000, 'the first prompt to arrive');
+    manager.sendPrompt(info.threadId, 'second');
+    writeFileSync(files.failFirst, '');
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.status === 'auth_required',
+      15_000,
+      'the first turn to park on sign-in',
+    );
+    expect(manager.getInfo(info.threadId)?.queue?.map((m) => m.content)).toEqual(['second']);
+
+    writeFileSync(`${files.signIn}.done`, '');
+    await manager.retryThread(info.threadId);
+    await waitUntil(() => journal().length === 2, 15_000, 'the queued message to go out');
+
+    expect(journal()).toEqual(['prompt:first', 'signed-in prompt:second']);
+    expect(manager.getInfo(info.threadId)?.queue).toBeUndefined();
+  }, 40_000);
+
+  test('a resend queued behind another message keeps the message it names across a second Try again', async () => {
+    const localDir = tmp();
+    const files = {
+      journal: join(localDir, 'journal'),
+      failFirst: join(localDir, 'fail-first'),
+      signIn: join(localDir, 'sign-in'),
+    };
+    writeGatedReauthAgentEntry(localDir, 'gated-reauth', files);
+    const manager = makeManager(tmp(), localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'gated-reauth' } });
+    const events: ThreadEvent[] = [];
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      if (frame.op === 'event') events.push(frame.event);
+      else if (frame.op === 'events') events.push(...frame.events);
+    });
+    const status = () => manager.getInfo(info.threadId)?.status;
+    await waitUntil(() => status() === 'ready', 15_000, 'ready');
+    const journal = (): string[] =>
+      existsSync(files.journal) ? readFileSync(files.journal, 'utf8').trim().split('\n') : [];
+    const userMessages = () =>
+      events.flatMap((event, seq) => (event.kind === 'user_message' ? [{ seq, event }] : []));
+
+    manager.sendPrompt(info.threadId, 'first');
+    await waitUntil(() => journal().length === 1, 15_000, 'the first prompt to arrive');
+    manager.sendPrompt(info.threadId, 'second');
+    writeFileSync(files.failFirst, '');
+    await waitUntil(
+      () => status() === 'auth_required',
+      15_000,
+      'the first turn to park on sign-in',
+    );
+    const stranded = userMessages()[0]?.seq ?? -1;
+
+    expect((await manager.retryThread(info.threadId)).status).toBe('ready');
+    manager.sendPrompt(info.threadId, 'first', undefined, undefined, stranded);
+    expect(manager.getInfo(info.threadId)?.queue).toMatchObject([
+      { content: 'first', resendOfSeq: stranded },
+    ]);
+    await waitUntil(
+      () => status() === 'auth_required' && journal().length === 2,
+      15_000,
+      'the queued message ahead of the resend to park on sign-in again',
+    );
+
+    writeFileSync(`${files.signIn}.done`, '');
+    expect((await manager.retryThread(info.threadId)).status).toBe('ready');
+    await waitUntil(
+      () => journal().includes('signed-in prompt:first') && userMessages().length === 3,
+      15_000,
+      'the resend to go out after the second Try again',
+    );
+
+    expect(journal()).toEqual(['prompt:first', 'prompt:second', 'signed-in prompt:first']);
+    const [, second, resent] = userMessages();
+    expect(second?.event).toMatchObject({ content: 'second' });
+    expect(second?.event).not.toHaveProperty('resendOfSeq');
+    expect(resent?.event).toMatchObject({ content: 'first', resendOfSeq: stranded });
+
+    await manager.closeThread(info.threadId);
+  }, 40_000);
+
+  test.each([
+    ['the message ahead of it is answered', () => {}],
+    [
+      'it is sent now',
+      (manager: AcpThreadManager, threadId: string) => {
+        const [queued] = manager.getInfo(threadId)?.queue ?? [];
+        expect(manager.sendQueuedNow(threadId, queued?.id ?? '')).toBe(true);
+      },
+    ],
+  ])(
+    'a resend queued behind another message is recorded as a resend of the message it names when %s',
+    async (_when, release) => {
+      const localDir = tmp();
+      const files = {
+        journal: join(localDir, 'journal'),
+        failFirst: join(localDir, 'fail-first'),
+        signIn: join(localDir, 'sign-in'),
+      };
+      writeGatedReauthAgentEntry(localDir, 'gated-reauth', files);
+      const manager = makeManager(tmp(), localDir);
+      const info = await manager.createThread({ agent: { source: 'custom', id: 'gated-reauth' } });
+      const events: ThreadEvent[] = [];
+      await manager.subscribe(info.threadId, 0, (frame) => {
+        if (frame.op === 'event') events.push(frame.event);
+        else if (frame.op === 'events') events.push(...frame.events);
+      });
+      const status = () => manager.getInfo(info.threadId)?.status;
+      await waitUntil(() => status() === 'ready', 15_000, 'ready');
+      const journal = (): string[] =>
+        existsSync(files.journal) ? readFileSync(files.journal, 'utf8').trim().split('\n') : [];
+      const userMessages = () =>
+        events.flatMap((event, seq) => (event.kind === 'user_message' ? [{ seq, event }] : []));
+
+      manager.sendPrompt(info.threadId, 'first');
+      await waitUntil(() => journal().length === 1, 15_000, 'the first prompt to arrive');
+      manager.sendPrompt(info.threadId, 'second');
+      writeFileSync(files.failFirst, '');
+      await waitUntil(
+        () => status() === 'auth_required',
+        15_000,
+        'the first turn to park on sign-in',
+      );
+      const stranded = userMessages()[0]?.seq ?? -1;
+
+      writeFileSync(`${files.signIn}.done`, '');
+      expect((await manager.retryThread(info.threadId)).status).toBe('ready');
+      manager.sendPrompt(info.threadId, 'first', undefined, undefined, stranded);
+      expect(manager.getInfo(info.threadId)?.queue).toMatchObject([
+        { content: 'first', resendOfSeq: stranded },
+      ]);
+      release(manager, info.threadId);
+      await waitUntil(
+        () => journal().includes('signed-in prompt:first') && userMessages().length === 3,
+        15_000,
+        'the resend to go out',
+      );
+
+      expect(journal()).toEqual([
+        'prompt:first',
+        'signed-in prompt:second',
+        'signed-in prompt:first',
+      ]);
+      const [, second, resent] = userMessages();
+      expect(second?.event).toMatchObject({ content: 'second' });
+      expect(second?.event).not.toHaveProperty('resendOfSeq');
+      expect(resent?.event).toMatchObject({ content: 'first', resendOfSeq: stranded });
+
+      await manager.closeThread(info.threadId);
+    },
+    40_000,
+  );
+
+  test.each([
+    [
+      'removed',
+      (manager: AcpThreadManager, threadId: string, id: string) => {
+        manager.removeQueued(threadId, id);
+        manager.sendPrompt(threadId, 'first');
+      },
+    ],
+    [
+      'edited',
+      (manager: AcpThreadManager, threadId: string, id: string) => {
+        manager.editQueued(threadId, id, 'first');
+      },
+    ],
+  ])(
+    'once a queued resend is %s, a message in the same words goes out as a new message',
+    async (_change, change) => {
+      const localDir = tmp();
+      const files = {
+        journal: join(localDir, 'journal'),
+        failFirst: join(localDir, 'fail-first'),
+        signIn: join(localDir, 'sign-in'),
+      };
+      writeGatedReauthAgentEntry(localDir, 'gated-reauth', files);
+      const manager = makeManager(tmp(), localDir);
+      const info = await manager.createThread({ agent: { source: 'custom', id: 'gated-reauth' } });
+      const events: ThreadEvent[] = [];
+      await manager.subscribe(info.threadId, 0, (frame) => {
+        if (frame.op === 'event') events.push(frame.event);
+        else if (frame.op === 'events') events.push(...frame.events);
+      });
+      const status = () => manager.getInfo(info.threadId)?.status;
+      await waitUntil(() => status() === 'ready', 15_000, 'ready');
+      const journal = (): string[] =>
+        existsSync(files.journal) ? readFileSync(files.journal, 'utf8').trim().split('\n') : [];
+      const userMessages = () =>
+        events.flatMap((event, seq) => (event.kind === 'user_message' ? [{ seq, event }] : []));
+
+      manager.sendPrompt(info.threadId, 'first');
+      await waitUntil(
+        () => journal().length === 1 && userMessages().length === 1,
+        15_000,
+        'the first prompt to arrive',
+      );
+      const original = userMessages()[0]?.seq ?? -1;
+      manager.sendPrompt(info.threadId, 'first', undefined, undefined, original);
+      const [queued] = manager.getInfo(info.threadId)?.queue ?? [];
+      expect(queued).toMatchObject({ content: 'first', resendOfSeq: original });
+      change(manager, info.threadId, queued?.id ?? '');
+      expect(manager.getInfo(info.threadId)?.queue).toHaveLength(1);
+
+      writeFileSync(files.failFirst, '');
+      await waitUntil(
+        () => status() === 'auth_required',
+        15_000,
+        'the first turn to park on sign-in',
+      );
+      writeFileSync(`${files.signIn}.done`, '');
+      expect((await manager.retryThread(info.threadId)).status).toBe('ready');
+      await waitUntil(
+        () => journal().includes('signed-in prompt:first') && userMessages().length === 2,
+        15_000,
+        'the later message to go out',
+      );
+
+      const [, later] = userMessages();
+      expect(later?.event).toMatchObject({ content: 'first' });
+      expect(later?.event).not.toHaveProperty('resendOfSeq');
+
+      await manager.closeThread(info.threadId);
+    },
+    40_000,
+  );
 
   test('a session/prompt that rejects with AUTH_REQUIRED parks on sign-in, not on the opaque prompt error', async () => {
     const contentDir = tmp();
@@ -5902,31 +10075,6 @@ describe('AcpThreadManager resumability signal', () => {
     });
   }, 45_000);
 
-  test('a context window change that fails to start discards the session, so the thread stops offering resume', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeResumableAgentEntry(localDir, 'codex-acp', { FAKE_CAPS: 'resume' });
-    const manager = makeManager(contentDir, localDir);
-    await manager.init();
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 272_000 },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    expect(manager.getInfo(info.threadId)?.resumable).toBe(true);
-
-    writeMarkerGatedAgentEntry(localDir, 'codex-acp', join(tmp(), 'never-written'));
-    await expect(manager.setContextWindow(info.threadId, 872_000)).rejects.toMatchObject({
-      code: 'spawn-failed',
-    });
-    expect(internals(manager).sessionId(info.threadId)).toBeNull();
-    expect(manager.getInfo(info.threadId)?.resumable).toBe(false);
-
-    await manager.closeThread(info.threadId);
-    expect(manager.getInfo(info.threadId)?.archived).toBe(true);
-    expect(manager.getInfo(info.threadId)?.resumable).toBe(false);
-  }, 45_000);
-
   test('an agent that only loads sessions counts as resumable too', async () => {
     const contentDir = tmp();
     const localDir = tmp();
@@ -5953,7 +10101,14 @@ describe('AcpThreadManager agent presence', () => {
 
   interface RecordedPresence {
     key: string;
-    entry: { icon: string; currentDoc: string; mode: string; displayName: string };
+    entry: {
+      icon: string;
+      currentDoc: string;
+      mode: string;
+      displayName: string;
+      principalId?: string;
+      threadId?: string;
+    };
   }
 
   function recordingBroadcaster(into: RecordedPresence[]): AgentPresenceBroadcaster {
@@ -5968,12 +10123,13 @@ describe('AcpThreadManager agent presence', () => {
       getSession: async (docName: string, agentId: string) => {
         let doc = docs.get(docName);
         if (doc === undefined) {
-          doc = new Y.Doc();
+          doc = Object.assign(new Y.Doc(), { name: docName });
           docs.set(docName, doc);
         }
         return { dc: { document: doc }, origin: { agentId }, agentId };
       },
       closeAllForAgent: async () => {},
+      linkPresence: () => {},
     } as unknown as AgentSessionManager;
   }
 
@@ -6003,231 +10159,6 @@ describe('AcpThreadManager agent presence', () => {
     await manager.closeThread(info.threadId);
 
     expect(published).toEqual([]);
-  }, 45_000);
-
-  test('a context window the agent will not start under is refused and leaves the old one in place', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    const agentPath = join(localDir, 'codex-acp.mjs');
-    writeFileSync(
-      agentPath,
-      `
-const cfg = process.env.CODEX_CONFIG ?? '';
-if (cfg.includes('model_context_window') && !cfg.includes('272000')) process.exit(3);
-const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
-let buffer = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  buffer += chunk;
-  let idx = buffer.indexOf('\\n');
-  while (idx !== -1) {
-    const line = buffer.slice(0, idx);
-    buffer = buffer.slice(idx + 1);
-    idx = buffer.indexOf('\\n');
-    if (line.trim() === '') continue;
-    const msg = JSON.parse(line);
-    if (msg.method === 'initialize') {
-      write({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } });
-    } else if (msg.method === 'session/new') {
-      write({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-1' } });
-    } else if (msg.id !== undefined) {
-      write({ jsonrpc: '2.0', id: msg.id, result: {} });
-    }
-  }
-});
-`,
-    );
-    writeFileSync(
-      join(localDir, 'acp-agents.json'),
-      JSON.stringify([
-        { id: 'codex-acp', name: 'Fake codex-acp', command: 'node', args: [agentPath] },
-      ]),
-    );
-    const manager = makeManager(contentDir, localDir, {
-      sessionManager: stubSessionManager(new Map()),
-    });
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 272_000 },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    expect(manager.getInfo(info.threadId)?.contextWindow).toBe(272_000);
-
-    await expect(manager.setContextWindow(info.threadId, 872_000)).rejects.toMatchObject({
-      code: 'spawn-failed',
-    });
-    await expect(manager.retryThread(info.threadId)).resolves.toMatchObject({
-      contextWindow: 272_000,
-    });
-
-    await manager.closeThread(info.threadId);
-  }, 45_000);
-
-  test('a context window change closed before its agent spawns keeps a session a restarted server resumes', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeResumableAgentEntry(localDir, 'codex-acp', { FAKE_CAPS: 'resume' });
-    const release = Promise.withResolvers<string | null>();
-    const entered = Promise.withResolvers<void>();
-    let hold = false;
-    const manager = makeManager(contentDir, localDir, {
-      resolveLoginShellPath: async () => {
-        if (!hold) return null;
-        entered.resolve();
-        return release.promise;
-      },
-    });
-    await manager.init();
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 272_000 },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    manager.sendPrompt(info.threadId, 'retain history');
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'turn ended');
-    await manager.closeThread(info.threadId);
-    expect((await manager.resumeThread(info.threadId)).status).toBe('ready');
-
-    hold = true;
-    const changed = manager
-      .setContextWindow(info.threadId, 872_000)
-      .catch((error: unknown) => error);
-    await entered.promise;
-    await manager.closeThread(info.threadId);
-    expect(manager.getInfo(info.threadId)?.archived).toBe(true);
-    hold = false;
-    release.resolve(null);
-
-    expect(await changed).toMatchObject({
-      code: 'not-ready',
-      message: 'thread closed during the context window change',
-    });
-    expect(manager.getInfo(info.threadId)?.contextWindow).toBe(272_000);
-    await internals(manager).persisted(info.threadId);
-    await manager.destroy();
-
-    const restarted = makeManager(contentDir, localDir);
-    await restarted.init();
-    expect(restarted.getInfo(info.threadId)?.resumable).toBe(true);
-    const resumed = await restarted.resumeThread(info.threadId);
-    expect(resumed.status).toBe('ready');
-    expect(resumed.contextWindow).toBe(272_000);
-    await restarted.destroy();
-  }, 45_000);
-
-  test('a context window change still before its agent spawns when the server shuts down keeps a session the next server resumes', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeResumableAgentEntry(localDir, 'codex-acp', { FAKE_CAPS: 'resume' });
-    const release = Promise.withResolvers<string | null>();
-    const entered = Promise.withResolvers<void>();
-    let hold = false;
-    const manager = makeManager(contentDir, localDir, {
-      resolveLoginShellPath: async () => {
-        if (!hold) return null;
-        entered.resolve();
-        return release.promise;
-      },
-    });
-    await manager.init();
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 272_000 },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    manager.sendPrompt(info.threadId, 'retain history');
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'turn ended');
-    await manager.closeThread(info.threadId);
-    expect((await manager.resumeThread(info.threadId)).status).toBe('ready');
-
-    hold = true;
-    const changed = manager
-      .setContextWindow(info.threadId, 872_000)
-      .catch((error: unknown) => error);
-    await entered.promise;
-    await manager.destroy();
-
-    const restarted = makeManager(contentDir, localDir);
-    try {
-      await restarted.init();
-      expect(restarted.getInfo(info.threadId)?.resumable).toBe(true);
-      const resumed = await restarted.resumeThread(info.threadId);
-      expect(resumed.status).toBe('ready');
-      expect(resumed.contextWindow).toBe(272_000);
-    } finally {
-      await restarted.destroy();
-      hold = false;
-      release.resolve(null);
-      await changed;
-      await internals(manager).persisted(info.threadId);
-    }
-  }, 45_000);
-
-  test('a context window change that fails to apply on an open thread leaves no session a restarted server can resume', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeResumableAgentEntry(localDir, 'codex-acp', { FAKE_CAPS: 'resume' });
-    const manager = makeManager(contentDir, localDir);
-    await manager.init();
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 272_000 },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    manager.sendPrompt(info.threadId, 'retain history');
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'turn ended');
-    await manager.closeThread(info.threadId);
-    expect((await manager.resumeThread(info.threadId)).status).toBe('ready');
-    expect(internals(manager).sessionId(info.threadId)).not.toBeNull();
-
-    writeMarkerGatedAgentEntry(localDir, 'codex-acp', join(tmp(), 'never-written'));
-    await expect(manager.setContextWindow(info.threadId, 872_000)).rejects.toMatchObject({
-      code: 'spawn-failed',
-    });
-    await internals(manager).persisted(info.threadId);
-    const metaPath = join(localDir, 'threads', `${info.threadId}.meta.json`);
-    const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { sessionId: string | null };
-    expect(meta.sessionId).toBeNull();
-
-    await manager.closeThread(info.threadId);
-    await internals(manager).persisted(info.threadId);
-    await manager.destroy();
-
-    const restarted = makeManager(contentDir, localDir);
-    try {
-      await restarted.init();
-      expect(restarted.getInfo(info.threadId)?.resumable).toBe(false);
-    } finally {
-      await restarted.destroy();
-    }
-  }, 45_000);
-
-  test('a picked window survives a restart, so a resumed conversation keeps it', async () => {
-    const contentDir = tmp();
-    const localDir = tmp();
-    writeResumableAgentEntry(localDir, 'codex-acp', { FAKE_CAPS: 'resume,load' });
-    const manager = makeManager(contentDir, localDir);
-    await manager.init();
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'codex-acp' },
-      settings: { contextWindow: 872_000 },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    expect(manager.getInfo(info.threadId)?.contextWindow).toBe(872_000);
-    manager.sendPrompt(info.threadId, 'hello there');
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'turn ended');
-    await manager.closeThread(info.threadId);
-
-    const manager2 = makeManager(contentDir, localDir);
-    await manager2.init();
-    expect(manager2.getInfo(info.threadId)?.contextWindow ?? null).toBeNull();
-
-    await manager2.resumeThread(info.threadId);
-    await waitUntil(() => manager2.getInfo(info.threadId)?.status === 'ready', 15_000, 'resumed');
-    expect(manager2.getInfo(info.threadId)?.contextWindow).toBe(872_000);
-
-    await manager2.closeThread(info.threadId);
   }, 45_000);
 
   test('an ACP fs write publishes presence for that doc, under the agent brand icon', async () => {
@@ -6265,9 +10196,78 @@ process.stdin.on('data', (chunk) => {
     await waitUntil(() => events.some((e) => e.event.kind === 'turn_ended'), 20_000, 'turn end');
 
     expect(published).toHaveLength(1);
+    expect(followedAgentId({ agentId: published[0]?.key ?? '' }, null)).toBe(
+      threadAgentSessionId(info.threadId),
+    );
     expect(published[0]?.entry.currentDoc).toBe('notes/planted');
     expect(published[0]?.entry.mode).toBe('writing');
     expect(published[0]?.entry.icon).toBe('openai');
+
+    await manager.closeThread(info.threadId);
+  }, 45_000);
+
+  test("a chat's presence shares one avatar with its own MCP writes and names the person who runs it", async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const owner = 'local-5f0c9a8e-3b1d-4c55-9a6e-2d7b8c1f4e01';
+    writeRequestingAgentEntry(
+      localDir,
+      'codex-acp',
+      `
+  const { join } = await import('node:path');
+  await request('fs/write_text_file', {
+    path: join(process.cwd(), 'notes', 'planted.md'),
+    content: '# planted by the agent',
+  });
+  finish();
+`,
+    );
+    const published: RecordedPresence[] = [];
+    const steps: string[][] = [];
+    const manager = makeManager(contentDir, localDir, {
+      agentPresenceBroadcaster: recordingBroadcaster(published),
+      sessionManager: {
+        ...stubSessionManager(new Map()),
+        linkPresence: (presenceKey: string, sessionAgentId: string) =>
+          steps.push(['link', presenceKey, sessionAgentId]),
+      } as AgentSessionManager,
+      presenceOwner: owner,
+      localApi: async () => {
+        steps.push(['write']);
+        return {
+          status: 200,
+          bodyText: JSON.stringify({ outcome: 'applied', saved: true, nextStep: 'none' }),
+        };
+      },
+    });
+
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'codex-acp' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'plant a note');
+    await waitUntil(() => events.some((e) => e.event.kind === 'turn_ended'), 20_000, 'turn end');
+
+    const headers = {
+      [MCP_SESSION_ID_HEADER]: info.threadId,
+      [CONNECTION_TYPE_HEADER]: 'desktop_acp_mcp',
+    };
+    const resolved = resolveActor({ principalId: owner, client: undefined, headers });
+    if (resolved.kind !== 'actor') throw new Error(resolved.detail);
+    const mcpWrite = { ...brainCaller(owner, headers), writer: resolved.actor };
+    expect(published).toHaveLength(1);
+    expect(published[0]?.key).toBe(callerPresenceKey(mcpWrite));
+    expect(published[0]?.entry).toMatchObject({ principalId: owner, threadId: info.threadId });
+    expect(steps).toEqual([
+      ['link', published[0]?.key, toBroadcasterKey(threadAgentSessionId(info.threadId))],
+      ['write'],
+    ]);
+    expect(
+      followedAgentId(
+        { agentId: published[0]?.key ?? '', principalId: owner, threadId: info.threadId },
+        owner,
+      ),
+    ).toBe(threadAgentSessionId(info.threadId));
 
     await manager.closeThread(info.threadId);
   }, 45_000);
@@ -7082,9 +11082,10 @@ describe('diagnostic stream lifetime', () => {
       const exited = new Promise<void>((resolve) => original.once('exit', () => resolve()));
       writeFileSync(dieFile, 'exit');
       await exited;
-      await expect(manager.authenticateThread(info.threadId, 'login')).rejects.toThrow(
-        'is no longer running',
-      );
+      await expect(manager.authenticateThread(info.threadId, 'login')).rejects.toMatchObject({
+        code: 'agent-exited',
+        message: expect.stringContaining('is no longer running'),
+      });
       writeRequestingAgentEntry(localDir, id, 'finish();');
       expect((await manager.retryThread(info.threadId)).status).toBe('ready');
       const replacement = internals(manager).child(info.threadId);
@@ -7136,7 +11137,7 @@ describe('agent failures reach the server log', () => {
   }, 30_000);
 
   test.each(['terminated', 'unterminated'] as const)(
-    'an agent that dies after going ready emits bounded redacted exit detail from %s stderr and logs it',
+    'an agent that dies after going ready preserves redacted %s stderr in the transcript and logs a bounded exit',
     async (shape) => {
       const contentDir = tmp();
       const localDir = tmp();
@@ -7211,8 +11212,10 @@ describe('agent failures reach the server log', () => {
       const exitLine = lines.find((l) => l.msg.includes('agent exited unexpectedly'));
       expect(exitLine).toBeDefined();
       expect(exitLine?.obj.code).toBe(7);
-      expect(String(exitLine?.obj.machineDetail)).toContain('ran out of memory');
-      expect(String(exitLine?.obj.machineDetail)).not.toContain('fixture-exit-secret');
+      expect(exitLine?.obj.kind).toBe('process-exit');
+      expect(exitLine?.obj).not.toHaveProperty('machineDetail');
+      expect(JSON.stringify(exitLine)).not.toContain('ran out of memory');
+      expect(JSON.stringify(exitLine)).not.toContain('fixture-exit-secret');
     },
     30_000,
   );
@@ -7526,7 +11529,7 @@ describe.skipIf(process.platform === 'win32')('a typed session notice mid-turn',
   }, 60_000);
 });
 
-describe('AcpThreadManager project skill delivery', () => {
+describe('AcpThreadManager brain skill delivery', () => {
   const BLOCKS_AGENT = `
 const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
 const notify = (update) =>
@@ -7623,9 +11626,12 @@ process.stdin.on('data', (chunk) => {
   }
 
   const bundledSkillText = (): string =>
-    readFileSync(
-      join(resolveBundledSkillDir('project', { checkDesktop: false }), PROJECT_SKILL_ENTRY),
-      'utf8',
+    openKnowledgeSkillTextFor(
+      readFileSync(
+        join(resolveBundledSkillDir('discovery', { checkDesktop: false }), BRAIN_SKILL_ENTRY),
+        'utf8',
+      ),
+      currentDesktopProduct(),
     );
 
   test('stages the shipped bundle under localDir and points the first prompt at it', async () => {
@@ -7636,22 +11642,12 @@ process.stdin.on('data', (chunk) => {
     const blocks = await firstPromptBlocks(manager, 'pointer-agent', 'hello');
     expect(blocks).toEqual([{ type: 'text', text: `${stagedSkillNote(localDir)}\n\nhello` }]);
     expect(readFileSync(stagedSkillPath(localDir), 'utf8')).toBe(bundledSkillText());
-    expect(existsSync(join(projectSkillStageDir(localDir), 'references'))).toBe(true);
-  }, 30_000);
-
-  test('a custom agent named gemini receives the ordinary path pointer', async () => {
-    const localDir = tmp();
-    writeBlocksAgent(localDir, 'gemini', true);
-    const manager = makeManager(tmp(), localDir);
-
-    const blocks = await firstPromptBlocks(manager, 'gemini', 'hello');
-    expect(blocks).toEqual([{ type: 'text', text: `${stagedSkillNote(localDir)}\n\nhello` }]);
   }, 30_000);
 
   test('a content subfolder still receives the pointer above its cwd', async () => {
-    const projectDir = tmp();
-    const contentDir = join(projectDir, 'docs');
-    const localDir = join(projectDir, '.ok', 'local');
+    const brainDir = tmp();
+    const contentDir = join(brainDir, 'docs');
+    const localDir = join(brainDir, '.openknowledge', 'local');
     mkdirSync(contentDir, { recursive: true });
     mkdirSync(localDir, { recursive: true });
     writeBlocksAgent(localDir, 'subfolder-agent', false);
@@ -7668,23 +11664,22 @@ process.stdin.on('data', (chunk) => {
     const localDir = tmp();
     writeBlocksAgent(localDir, 'concurrent-agent', false);
     const lines: { obj: Record<string, unknown>; msg: string }[] = [];
-    const barrier = Promise.withResolvers<void>();
-    let coordinate = false;
-    let arrivals = 0;
-    const manager = makeManager(tmp(), localDir, {
-      log: capturingLog(lines),
-      resolveLoginShellPath: async () => {
-        if (coordinate) {
-          arrivals += 1;
-          if (arrivals === 2) barrier.resolve();
-          await barrier.promise;
-        }
-        return null;
-      },
-    });
+    const manager = makeManager(tmp(), localDir, { log: capturingLog(lines) });
     await manager.init();
-    coordinate = true;
-    const stage = vi.spyOn(projectSkillStaging, 'stageProjectSkill');
+    let coordinate = true;
+    const requested = vi.spyOn(LaunchPreparation.prototype, 'stageProjectSkill');
+    const stageBrainSkill = projectSkillStaging.stageBrainSkill;
+    const stage = vi
+      .spyOn(projectSkillStaging, 'stageBrainSkill')
+      .mockImplementation(async (options) => {
+        if (coordinate)
+          await waitUntil(
+            () => requested.mock.calls.length >= 2,
+            10_000,
+            'the second connect to ask for the staged skill',
+          );
+        return stageBrainSkill(options);
+      });
     await Promise.all([
       firstPromptBlocks(manager, 'concurrent-agent', 'first'),
       firstPromptBlocks(manager, 'concurrent-agent', 'second'),
@@ -7707,7 +11702,7 @@ process.stdin.on('data', (chunk) => {
     async () => {
       const localDir = tmp();
       const sourceDir = tmp();
-      mkdirSync(join(sourceDir, PROJECT_SKILL_ENTRY));
+      mkdirSync(join(sourceDir, BRAIN_SKILL_ENTRY));
       const lines: { obj: Record<string, unknown>; msg: string }[] = [];
       const manager = geminiRegistryManager(localDir, true, {
         projectSkillSourceDir: sourceDir,
@@ -7731,7 +11726,24 @@ process.stdin.on('data', (chunk) => {
 
     const blocks = await firstPromptBlocks(manager, 'degrade-agent', 'hello');
     expect(blocks).toEqual([{ type: 'text', text: `${ACP_ENVIRONMENT_NOTE}\n\nhello` }]);
-    expect(existsSync(projectSkillStageDir(localDir))).toBe(false);
+    expect(existsSync(brainSkillStageDir(localDir))).toBe(false);
+  }, 30_000);
+
+  test('sends the plain note when the bundled skill is missing, and never blocks the spawn', async () => {
+    const localDir = tmp();
+    writeBlocksAgent(localDir, 'unbundled-agent', false);
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    vi.spyOn(bundledSkills, 'resolveBundledSkillDir').mockImplementation(() => {
+      throw new Error('no bundled skill in this build');
+    });
+    const manager = makeManager(tmp(), localDir, { log: capturingLog(lines) });
+
+    const blocks = await firstPromptBlocks(manager, 'unbundled-agent', 'hello');
+    expect(blocks).toEqual([{ type: 'text', text: `${ACP_ENVIRONMENT_NOTE}\n\nhello` }]);
+    const failures = lines.filter((line) => line.msg === '[acp-threads] skill staging failed');
+    expect(failures).toHaveLength(1);
+    expect(failures[0]?.obj.err).toMatchObject({ message: 'no bundled skill in this build' });
+    expect(existsSync(brainSkillStageDir(localDir))).toBe(false);
   }, 30_000);
 
   test('sends the plain note when staging is switched off', async () => {
@@ -7741,7 +11753,7 @@ process.stdin.on('data', (chunk) => {
 
     const blocks = await firstPromptBlocks(manager, 'off-agent', 'hello');
     expect(blocks).toEqual([{ type: 'text', text: `${ACP_ENVIRONMENT_NOTE}\n\nhello` }]);
-    expect(existsSync(projectSkillStageDir(localDir))).toBe(false);
+    expect(existsSync(brainSkillStageDir(localDir))).toBe(false);
   }, 30_000);
 
   test.skipIf(process.platform === 'win32')(
@@ -7781,82 +11793,6 @@ process.stdin.on('data', (chunk) => {
     },
     30_000,
   );
-});
-
-describe('status frames for an open that installs nothing', () => {
-  test('a custom agent start never reports installing', async () => {
-    const localDir = tmp();
-    writeExampleAgentEntry(localDir);
-    const manager = makeManager(tmp(), localDir);
-
-    const info = await manager.createThread({ agent: { source: 'custom', id: 'example' } });
-    await waitUntil(
-      () => manager.getInfo(info.threadId)?.status === 'ready',
-      15_000,
-      'the custom agent to become ready',
-    );
-
-    const statuses = await statusesOf(manager, info.threadId);
-    expect(info.status).toBe('spawning');
-    expect(statuses[0]).toBe('spawning');
-    expect(statuses).not.toContain('installing');
-  }, 30_000);
-
-  test('a custom agent retry never reports installing', async () => {
-    const localDir = tmp();
-    writeRequestingAgentEntry(
-      localDir,
-      'retry-no-install',
-      "write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'prompt failed' } });",
-    );
-    const manager = makeManager(tmp(), localDir);
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'retry-no-install' },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    manager.sendPrompt(info.threadId, 'fail this turn');
-    await waitUntil(
-      () => manager.getInfo(info.threadId)?.status === 'error',
-      15_000,
-      'the prompt failure',
-    );
-    writeRequestingAgentEntry(localDir, 'retry-no-install', 'finish();');
-    const beforeRetry = (await statusesOf(manager, info.threadId)).length;
-
-    expect((await manager.retryThread(info.threadId)).status).toBe('ready');
-
-    const afterRetry = (await statusesOf(manager, info.threadId)).slice(beforeRetry);
-    expect(afterRetry[0]).toBe('spawning');
-    expect(afterRetry).not.toContain('installing');
-  }, 45_000);
-
-  test('a custom agent resume never reports installing', async () => {
-    const localDir = tmp();
-    writeResumableAgentEntry(localDir, 'resume-no-install', { FAKE_CAPS: 'resume,load' });
-    const manager = makeManager(tmp(), localDir);
-    await manager.init();
-
-    const info = await manager.createThread({
-      agent: { source: 'custom', id: 'resume-no-install' },
-    });
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
-    manager.sendPrompt(info.threadId, 'retain this session');
-    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'turn ended');
-    await manager.closeThread(info.threadId);
-    const beforeResume = (await statusesOf(manager, info.threadId)).length;
-
-    await manager.resumeThread(info.threadId);
-    await waitUntil(
-      () => manager.getInfo(info.threadId)?.status === 'ready',
-      15_000,
-      'the resumed thread to become ready',
-    );
-
-    const afterResume = (await statusesOf(manager, info.threadId)).slice(beforeResume);
-    expect(afterResume[0]).toBe('spawning');
-    expect(afterResume).not.toContain('installing');
-  }, 45_000);
 });
 
 describe('registry adapter acquisition probe scope across thread opens', () => {
@@ -8080,7 +12016,7 @@ describe('registry adapter acquisition probe scope across thread opens', () => {
       expect(
         terminal?.failure?.agentMessage,
         're-offering the download would tell the user an offer they let expire was never made',
-      ).not.toContain('OK can download a private copy');
+      ).not.toContain('OpenKnowledge can download a private copy');
     });
   }, 120_000);
 
@@ -8144,37 +12080,6 @@ describe('registry adapter acquisition probe scope across thread opens', () => {
       const manager = makeManager(home, localDir, { registry });
 
       const info = await manager.createThread({ agent: { source: 'registry', id: agent.id } });
-      await waitUntil(
-        () => manager.getInfo(info.threadId)?.status === 'error',
-        20_000,
-        'the open to settle',
-      );
-
-      expect(probedDescriptors(probeLog)).toEqual([]);
-      const statuses = await statusesOf(manager, info.threadId);
-      expect(statuses[0]).toBe('spawning');
-      expect(statuses).not.toContain('installing');
-    });
-  }, 60_000);
-
-  test('a custom agent launched through the same npx never reports installing', async () => {
-    await withAcquisitionHome(async (home) => {
-      const { bin, probeLog } = recordingAcquisitionBin(home);
-      const localDir = tmp();
-      writeFileSync(
-        join(localDir, 'acp-agents.json'),
-        JSON.stringify([
-          {
-            id: 'custom-npx',
-            name: 'Custom npx agent',
-            command: join(bin, 'npx'),
-            args: ['-y', PINNED_DESCRIPTOR],
-          },
-        ]),
-      );
-      const manager = makeManager(home, localDir);
-
-      const info = await manager.createThread({ agent: { source: 'custom', id: 'custom-npx' } });
       await waitUntil(
         () => manager.getInfo(info.threadId)?.status === 'error',
         20_000,
@@ -8313,6 +12218,7 @@ describe('registry adapter acquisition probe scope across thread opens', () => {
       expect(firstOpen).toHaveLength(1);
 
       resetAcquisitionCache();
+      rmSync(join(openKnowledgeUserHomeDir(), 'acp-agents', 'npx-installed.json'));
       writeFileSync(hold, '');
       const resuming = manager.resumeThread(info.threadId).catch((error: unknown) => error);
       try {
@@ -8344,6 +12250,7 @@ describe.skipIf(process.platform === 'win32')(
     const heldInstallManager = (
       held: HeldInstallRegistry,
       distribution: RegistryAgent['distribution'],
+      extra?: Parameters<typeof makeManager>[2],
     ): { agentId: string; manager: AcpThreadManager } => {
       const localDir = tmp();
       const agent: RegistryAgent = {
@@ -8359,7 +12266,11 @@ describe.skipIf(process.platform === 'win32')(
       });
       return {
         agentId: agent.id,
-        manager: makeManager(held.home, localDir, { registry, projectSkillSourceDir: null }),
+        manager: makeManager(held.home, localDir, {
+          registry,
+          projectSkillSourceDir: null,
+          ...extra,
+        }),
       };
     };
 
@@ -8519,10 +12430,20 @@ describe.skipIf(process.platform === 'win32')(
                 .toBe('ready');
             } else {
               if (decision === 'closed') expect(manager.getInfo(info.threadId)).toBeUndefined();
-              else
+              else {
                 await expect
                   .poll(() => manager.getInfo(info.threadId)?.status, { timeout: 10_000 })
                   .toBe('error');
+                await expect
+                  .poll(
+                    () =>
+                      events.findLast(
+                        (event) => event.kind === 'status' && event.status === 'error',
+                      ),
+                    { timeout: 10_000 },
+                  )
+                  .toMatchObject({ failure: { reason: 'connect', installReason: 'not-approved' } });
+              }
               expect(held.requested('binary-archive')).toBe(0);
             }
           } finally {
@@ -8553,6 +12474,139 @@ describe.skipIf(process.platform === 'win32')(
           await expect
             .poll(() => manager.getInfo(info.threadId)?.status, { timeout: 30_000 })
             .toBe('ready');
+        } finally {
+          await manager.destroy();
+        }
+      });
+    }, 90_000);
+
+    test('a binary archive whose checksum does not match fails naming the mismatch', async () => {
+      await withHeldInstallRegistry(async (held) => {
+        held.release('binary-archive');
+        const platformKey = registryPlatformKey();
+        if (platformKey === null) throw new Error('this platform has no registry binary key');
+        const { agentId, manager } = heldInstallManager(held, {
+          binary: { [platformKey]: { ...held.binaryTarget, sha256: '0'.repeat(64) } },
+        });
+        try {
+          const info = await manager.createThread({ agent: { source: 'registry', id: agentId } });
+          await expect
+            .poll(() => manager.getInfo(info.threadId)?.status, { timeout: 30_000 })
+            .toBe('error');
+          const events: ThreadEvent[] = [];
+          await manager.subscribe(info.threadId, 0, (frame) => {
+            if (frame.op === 'event') events.push(frame.event);
+            else if (frame.op === 'events') events.push(...frame.events);
+          });
+          expect(
+            events.filter((event) => event.kind === 'status' && event.status === 'error').at(-1),
+          ).toMatchObject({
+            failure: {
+              reason: 'connect',
+              installReason: 'checksum-mismatch',
+              agentMessage: expect.stringContaining('checksum mismatch'),
+            },
+          });
+        } finally {
+          await manager.destroy();
+        }
+      });
+    }, 90_000);
+
+    test('resuming an archived chat downloads a binary archive again after a remembered checksum failure', async () => {
+      await withHeldInstallRegistry(async (held) => {
+        held.release('binary-archive');
+        const { agentId, manager } = heldInstallManager(held, binaryDistribution(held));
+        const events = async (threadId: string) => {
+          const seen: ThreadEvent[] = [];
+          await manager.subscribe(threadId, 0, (frame) => {
+            if (frame.op === 'event') seen.push(frame.event);
+            else if (frame.op === 'events') seen.push(...frame.events);
+          });
+          return seen;
+        };
+        try {
+          const chat = await manager.createThread({ agent: { source: 'registry', id: agentId } });
+          await expect
+            .poll(() => manager.getInfo(chat.threadId)?.status, { timeout: 30_000 })
+            .toBe('ready');
+          manager.sendPrompt(chat.threadId, 'hello');
+          await expect
+            .poll(async () => (await events(chat.threadId)).some((e) => e.kind === 'turn_ended'), {
+              timeout: 30_000,
+            })
+            .toBe(true);
+          await manager.closeThread(chat.threadId);
+          expect(manager.getInfo(chat.threadId)?.archived).toBe(true);
+          rmSync(join(openKnowledgeUserHomeDir(), 'acp-agents', 'held-install'), {
+            recursive: true,
+            force: true,
+          });
+
+          held.answerCorrupted('binary-archive', true);
+          const other = await manager.createThread({ agent: { source: 'registry', id: agentId } });
+          await expect
+            .poll(() => manager.getInfo(other.threadId)?.status, { timeout: 30_000 })
+            .toBe('error');
+          expect(
+            (await events(other.threadId))
+              .filter((e) => e.kind === 'status' && e.status === 'error')
+              .at(-1),
+          ).toMatchObject({ failure: { installReason: 'checksum-mismatch' } });
+          expect(held.requested('binary-archive')).toBe(2);
+          held.answerCorrupted('binary-archive', false);
+
+          await manager.resumeThread(chat.threadId);
+          expect(held.requested('binary-archive')).toBe(3);
+          expect(manager.getInfo(chat.threadId)).toMatchObject({
+            status: 'ready',
+            archived: false,
+          });
+        } finally {
+          await manager.destroy();
+        }
+      });
+    }, 90_000);
+
+    test('Retry downloads a binary archive again after a remembered checksum failure that new threads keep', async () => {
+      await withHeldInstallRegistry(async (held) => {
+        held.release('binary-archive');
+        held.answerCorrupted('binary-archive', true);
+        const { agentId, manager } = heldInstallManager(held, binaryDistribution(held));
+        const lastError = async (threadId: string) => {
+          const events: ThreadEvent[] = [];
+          await manager.subscribe(threadId, 0, (frame) => {
+            if (frame.op === 'event') events.push(frame.event);
+            else if (frame.op === 'events') events.push(...frame.events);
+          });
+          return events
+            .filter((event) => event.kind === 'status' && event.status === 'error')
+            .at(-1);
+        };
+        try {
+          const first = await manager.createThread({ agent: { source: 'registry', id: agentId } });
+          await expect
+            .poll(() => manager.getInfo(first.threadId)?.status, { timeout: 30_000 })
+            .toBe('error');
+          expect(await lastError(first.threadId)).toMatchObject({
+            failure: { installReason: 'checksum-mismatch' },
+          });
+          held.answerCorrupted('binary-archive', false);
+
+          const second = await manager.createThread({
+            agent: { source: 'registry', id: agentId },
+          });
+          await expect
+            .poll(() => manager.getInfo(second.threadId)?.status, { timeout: 30_000 })
+            .toBe('error');
+          expect(await lastError(second.threadId)).toMatchObject({
+            failure: { installReason: 'recent-failure' },
+          });
+          expect(held.requested('binary-archive')).toBe(1);
+
+          await manager.retryThread(second.threadId);
+          expect(manager.getInfo(second.threadId)?.status).toBe('ready');
+          expect(held.requested('binary-archive')).toBe(2);
         } finally {
           await manager.destroy();
         }
@@ -8644,7 +12698,7 @@ describe.skipIf(process.platform === 'win32')(
     }, 90_000);
 
     test.for(['warm', 'cold'] as const)(
-      'a stale npx entry is reinstalled under installing with a %s acquisition memo',
+      'a stale npx entry is reinstalled under installing with a %s acquisition memo and no install record',
       { timeout: 90_000 },
       async (memo) => {
         await withHeldInstallRegistry(async (held) => {
@@ -8660,6 +12714,7 @@ describe.skipIf(process.platform === 'win32')(
             await expect
               .poll(() => manager.getInfo(first.threadId)?.status, { timeout: 30_000 })
               .toBe('ready');
+            rmSync(join(openKnowledgeUserHomeDir(), 'acp-agents', 'npx-installed.json'));
             if (memo === 'cold') resetAcquisitionCache();
             leaveStaleNpxEntry(held);
             held.rearm('npm-dependency');
@@ -8688,12 +12743,16 @@ describe.skipIf(process.platform === 'win32')(
       },
     );
 
-    test('a second thread joining an in-flight version probe reports installing', async () => {
+    test('a second thread joining an in-flight version probe reports installing, and its open timeline holds its own wait for the probe', async () => {
       await withHeldInstallRegistry(async (held) => {
         held.rearm('npm-package');
-        const { agentId, manager } = heldInstallManager(held, {
-          npx: { package: held.npmPackage },
-        });
+        const probeRanAloneForMs = 200;
+        const opens: SettledOpen[] = [];
+        const { agentId, manager } = heldInstallManager(
+          held,
+          { npx: { package: held.npmPackage } },
+          { onOpenSettled: (open) => opens.push(open) },
+        );
         try {
           const first = await manager.createThread({ agent: { source: 'registry', id: agentId } });
           await waitUntil(
@@ -8702,6 +12761,10 @@ describe.skipIf(process.platform === 'win32')(
             "the first thread's version probe to fetch the package",
           );
           expect(manager.getInfo(first.threadId)?.status).toBe('installing');
+          const probeRequestedAt = performance.now();
+          await expect
+            .poll(() => performance.now() - probeRequestedAt)
+            .toBeGreaterThanOrEqual(probeRanAloneForMs);
           const second = await manager.createThread({
             agent: { source: 'registry', id: agentId },
           });
@@ -8720,6 +12783,14 @@ describe.skipIf(process.platform === 'win32')(
             .poll(() => manager.getInfo(second.threadId)?.status, { timeout: 30_000 })
             .toBe('ready');
           expect(joinedStatus).toBe('installing');
+          await expect.poll(() => opens.length, { timeout: 15_000 }).toBe(2);
+          const probeWaitOf = (threadId: string): number | undefined =>
+            opens.find((open) => open.threadId === threadId)?.steps.packageProbe;
+          const firstWaited = probeWaitOf(first.threadId);
+          const joinedWaited = probeWaitOf(second.threadId);
+          if (firstWaited === undefined || joinedWaited === undefined)
+            throw new Error('both opens recorded a packageProbe step');
+          expect(joinedWaited).toBeLessThanOrEqual(firstWaited - probeRanAloneForMs / 2);
         } finally {
           await manager.destroy();
         }
@@ -8753,7 +12824,11 @@ describe.skipIf(process.platform === 'win32')(
           expect(
             events.filter((event) => event.kind === 'status' && event.status === 'error').at(-1),
           ).toMatchObject({
-            failure: { reason: 'connect', agentMessage: expect.stringContaining(held.npmPackage) },
+            failure: {
+              reason: 'connect',
+              installReason: 'package-unavailable',
+              agentMessage: expect.stringContaining(held.npmPackage),
+            },
           });
         } finally {
           await manager.destroy();
@@ -8791,6 +12866,7 @@ describe.skipIf(process.platform === 'win32')(
             ).toMatchObject({
               failure: {
                 reason: 'connect',
+                installReason: 'release-too-new',
                 agentMessage: expect.stringContaining("package manager's release-date policy"),
               },
             });
@@ -8811,11 +12887,6 @@ const NPX_CLOSED_CLEAR_LOG =
   '[acp-threads] cleared a stale npx cache entry; the launch was closed or superseded, so the agent is not relaunched';
 const NPX_JOIN_LOG =
   '[acp-threads] npx cache entry was cleared by another launch moments ago; relaunching without clearing it again';
-const NPX_REINSTALL_LOG =
-  '[acp-threads] npx refused to install a missing agent package; reinstalling it before relaunch';
-const SUPERSEDED_STATUS_LOG = '[acp-threads] status suppressed for a superseded launch';
-const CONTEXT_WINDOW_AGENT = 'codex-acp';
-const CHANGED_CONTEXT_WINDOW = 400_000;
 
 type NpxEnoentMode =
   | 'while-entry-exists'
@@ -8853,79 +12924,26 @@ if (${mode === 'always' ? 'true' : 'existsSync(entry)'}) {
 `;
 }
 
-function writeNpxCacheFailingAgentEntry(
-  localDir: string,
-  id: string,
-  entryDir: string,
-  mode: NpxEnoentMode,
-): void {
-  const agentPath = join(localDir, `${id}.mjs`);
-  writeFileSync(
-    agentPath,
-    `import { existsSync } from 'node:fs';\n${npmEnoentSource(entryDir, mode)}`,
-  );
-  writeFileSync(
-    join(localDir, 'acp-agents.json'),
-    JSON.stringify([{ id, name: 'npx cache fixture', command: 'node', args: [agentPath] }]),
-  );
-}
-
 function logCount(warn: ReturnType<typeof vi.spyOn>, message: string): number {
   return warn.mock.calls.filter((call) => call[1] === message).length;
-}
-
-function supersededFailureReports(warn: ReturnType<typeof vi.spyOn>, threadId: string): number {
-  return warn.mock.calls.filter((call: unknown[]) => {
-    const [fields, message] = call;
-    const report = fields as { threadId?: string; status?: string };
-    return (
-      message === SUPERSEDED_STATUS_LOG && report.threadId === threadId && report.status === 'error'
-    );
-  }).length;
-}
-
-async function observeEvents(
-  manager: AcpThreadManager,
-  threadId: string,
-): Promise<(afterSeq: number) => ThreadEvent[]> {
-  const seen = new Map<number, ThreadEvent>();
-  await manager.subscribe(threadId, 0, (frame) => {
-    if (frame.op === 'event') seen.set(frame.seq, frame.event);
-    else if (frame.op === 'events') {
-      frame.events.forEach((event, index) => {
-        seen.set(frame.fromSeq + index, event);
-      });
-    }
-  });
-  return (afterSeq) =>
-    [...seen.entries()]
-      .filter(([seq]) => seq > afterSeq)
-      .sort(([a], [b]) => a - b)
-      .map(([, event]) => event);
-}
-
-function statusesIn(events: ThreadEvent[]): string[] {
-  return events.flatMap((event) => (event.kind === 'status' ? [event.status] : []));
-}
-
-async function expectServingAgent(
-  manager: AcpThreadManager,
-  threadId: string,
-  eventsAfter: (afterSeq: number) => ThreadEvent[],
-): Promise<void> {
-  const from = manager.getInfo(threadId)?.lastSeq ?? -1;
-  manager.sendPrompt(threadId, 'are you still there');
-  await waitUntil(
-    () => eventsAfter(from).some((event) => event.kind === 'session_update'),
-    10_000,
-    'the agent to answer the prompt',
-  );
 }
 
 function hasLaunchFailureEntry(logPath: string, threadId: string): boolean {
   if (!existsSync(logPath)) return false;
   const text = readFileSync(logPath, 'utf8');
   return text.includes(`thread=${threadId}`) && text.endsWith('\n\n');
+}
+
+async function launchFailureLogSettled(
+  localDir: string,
+  threadId: string,
+  lines: readonly { msg: string }[],
+): Promise<void> {
+  const settled = (): boolean =>
+    hasLaunchFailureEntry(join(localDir, ACP_LAUNCH_FAILURE_LOG), threadId) ||
+    lines.some((line) => line.msg.includes('launch failure log write failed'));
+  if (settled()) return;
+  await waitUntil(settled, 5_000, 'the launch failure log write to settle');
 }
 
 async function withNpxLaunchFixture(
@@ -9041,42 +13059,6 @@ describe('launch failure diagnostics and npx cache recovery', () => {
     );
   }, 40_000);
 
-  test('a first launch a context window change supersedes while it reports a stale npx entry clears the entry without relaunching over the current agent', async () => {
-    await withNpxLaunchFixture(
-      'held-after-stdout-eof',
-      async ({ manager, agentId, entryDir, warn }) => {
-        mkdirSync(entryDir, { recursive: true });
-        const info = await manager.createThread({ agent: { source: 'registry', id: agentId } });
-        const eventsAfter = await observeEvents(manager, info.threadId);
-        await waitUntil(
-          () => existsSync(stdoutEndedMarker(entryDir)),
-          20_000,
-          'the failing launch to close its stdout',
-        );
-        const changedFrom = manager.getInfo(info.threadId)?.lastSeq ?? -1;
-
-        expect(await manager.setContextWindow(info.threadId, CHANGED_CONTEXT_WINDOW)).toMatchObject(
-          { status: 'ready', contextWindow: CHANGED_CONTEXT_WINDOW },
-        );
-        await waitUntil(
-          () => supersededFailureReports(warn, info.threadId) === 1,
-          5_000,
-          'the superseded launch to settle its failure',
-        );
-
-        expect.soft(logCount(warn, NPX_RELAUNCH_LOG)).toBe(0);
-        expect.soft(logCount(warn, NPX_CLOSED_CLEAR_LOG)).toBe(1);
-        expect.soft(existsSync(entryDir)).toBe(false);
-        const statuses = statusesIn(eventsAfter(changedFrom));
-        expect.soft(statuses).not.toContain('error');
-        expect.soft(statuses).not.toContain('exited');
-        expect.soft(manager.getInfo(info.threadId)?.status).toBe('ready');
-        await expectServingAgent(manager, info.threadId, eventsAfter);
-      },
-      { agentId: CONTEXT_WINDOW_AGENT },
-    );
-  }, 40_000);
-
   test('a launch that keeps failing on the npx cache is reported after one retry', async () => {
     await withNpxLaunchFixture('always', async ({ manager, agentId, entryDir, localDir, warn }) => {
       mkdirSync(entryDir, { recursive: true });
@@ -9181,72 +13163,6 @@ describe('launch failure diagnostics and npx cache recovery', () => {
     );
   }, 60_000);
 
-  test('a custom agent that prints the npx cache signature is not retried', async () => {
-    const localDir = tmp();
-    const entryDir = join(tmp(), '_npx', NPX_ENTRY_HASH);
-    mkdirSync(entryDir, { recursive: true });
-    writeNpxCacheFailingAgentEntry(localDir, 'npx-cache', entryDir, 'while-entry-exists');
-    const warn = vi.spyOn(log, 'warn');
-    const manager = makeManager(tmp(), localDir);
-    const info = await manager.createThread({ agent: { source: 'custom', id: 'npx-cache' } });
-    await waitUntil(
-      () => manager.getInfo(info.threadId)?.status === 'error',
-      20_000,
-      'launch failure',
-    );
-    expect(existsSync(entryDir)).toBe(true);
-    expect(logCount(warn, NPX_RELAUNCH_LOG)).toBe(0);
-    const logPath = join(localDir, ACP_LAUNCH_FAILURE_LOG);
-    await waitUntil(
-      () => hasLaunchFailureEntry(logPath, info.threadId),
-      5_000,
-      'launch failure log entry',
-    );
-    const logText = readFileSync(logPath, 'utf8');
-    expect(logText).toContain(
-      `thread=${info.threadId} agent=npx-cache source=custom reason=connect ===`,
-    );
-    expect(logText).toContain('npm error code ENOENT');
-  }, 30_000);
-
-  test('a custom agent whose npx prints the install refusal is launched once and not retried', async () => {
-    const localDir = tmp();
-    const bin = tmp();
-    const launchLog = join(localDir, 'launches.log');
-    const refusal =
-      'npm error npx canceled due to missing packages and no YES option: ["refused-agent@1.0.0"]\n';
-    writeExecutable(
-      join(bin, 'npx'),
-      `const args = process.argv.slice(2);
-       if (args.join(' ') === '--version') process.exit(0);
-       require('node:fs').appendFileSync(${JSON.stringify(launchLog)}, JSON.stringify(args) + '\\n');
-       process.stderr.write(${JSON.stringify(refusal)}, () => process.exit(1));`,
-    );
-    writeFileSync(
-      join(localDir, 'acp-agents.json'),
-      JSON.stringify([
-        {
-          id: 'refused-npx',
-          name: 'Refused npx agent',
-          command: join(bin, 'npx'),
-          args: ['--yes=false', 'refused-agent@1.0.0'],
-        },
-      ]),
-    );
-    const manager = makeManager(tmp(), localDir);
-
-    const info = await manager.createThread({ agent: { source: 'custom', id: 'refused-npx' } });
-    await waitUntil(
-      () => manager.getInfo(info.threadId)?.status === 'error',
-      20_000,
-      'launch failure',
-    );
-
-    const launches = launchesIn(launchLog).map((line) => JSON.parse(line) as string[]);
-    expect(launches).toEqual([['--yes=false', 'refused-agent@1.0.0']]);
-    expect(manager.getInfo(info.threadId)?.status).toBe('error');
-  }, 30_000);
-
   test('the reinstall stays silent when the npx refusal lands after stdout closes', async () => {
     await withAcquisitionHome(async (home) => {
       const localDir = tmp();
@@ -9298,74 +13214,6 @@ describe('launch failure diagnostics and npx cache recovery', () => {
         const statuses = await statusesOf(manager, info.threadId);
         expect(statuses).not.toContain('exited');
         expect(statuses).not.toContain('error');
-      } finally {
-        await manager.destroy();
-      }
-    });
-  }, 40_000);
-
-  test('a first launch a context window change supersedes while npx refuses its install reinstalls nothing over the current agent', async () => {
-    await withAcquisitionHome(async (home) => {
-      const localDir = tmp();
-      const bin = join(home, 'bin');
-      mkdirSync(bin);
-      installNodeFixture(bin);
-      writeRecordingNpm(bin, join(home, 'probes.log'));
-      const refusedOnce = join(home, 'refused-once');
-      const refusalStdoutEnded = join(home, 'refusal-stdout-ended');
-      const descriptor = 'held-refusal-fixture@1.0.0';
-      const refusal = `npm error npx canceled due to missing packages and no YES option: ${JSON.stringify([descriptor])}\n`;
-      writeExecutable(
-        join(bin, 'npx'),
-        `const { existsSync, writeFileSync } = require('node:fs');
-         const args = process.argv.slice(2);
-         if (args.join(' ') === '--version' || args.includes('--call=exit 0')) process.exit(0);
-         if (!existsSync(${JSON.stringify(refusedOnce)})) {
-           writeFileSync(${JSON.stringify(refusedOnce)}, '');
-           process.stderr.write(${JSON.stringify(refusal)}, () => process.stdout.end(() => {
-             writeFileSync(${JSON.stringify(refusalStdoutEnded)}, '');
-             setTimeout(() => process.exit(1), 10_000);
-           }));
-         } else {
-           import(${JSON.stringify(pathToFileURL(EXAMPLE_AGENT).href)});
-         }`,
-      );
-      const agent = {
-        ...registryPackage(descriptor, 'npx', { PATH: bin }),
-        id: CONTEXT_WINDOW_AGENT,
-      };
-      const registry = new AcpRegistry({
-        localDir,
-        log,
-        fetchImpl: async () => new Response(JSON.stringify({ agents: [agent] })),
-      });
-      const warn = vi.spyOn(log, 'warn');
-      const manager = makeManager(home, localDir, { registry });
-      try {
-        const info = await manager.createThread({ agent: { source: 'registry', id: agent.id } });
-        const eventsAfter = await observeEvents(manager, info.threadId);
-        await waitUntil(
-          () => existsSync(refusalStdoutEnded),
-          20_000,
-          'the refused launch to close its stdout',
-        );
-        const changedFrom = manager.getInfo(info.threadId)?.lastSeq ?? -1;
-
-        expect(await manager.setContextWindow(info.threadId, CHANGED_CONTEXT_WINDOW)).toMatchObject(
-          { status: 'ready', contextWindow: CHANGED_CONTEXT_WINDOW },
-        );
-        await waitUntil(
-          () => supersededFailureReports(warn, info.threadId) === 1,
-          5_000,
-          'the superseded launch to settle its failure',
-        );
-
-        expect.soft(logCount(warn, NPX_REINSTALL_LOG)).toBe(0);
-        const statuses = statusesIn(eventsAfter(changedFrom));
-        expect.soft(statuses).not.toContain('error');
-        expect.soft(statuses).not.toContain('exited');
-        expect.soft(manager.getInfo(info.threadId)?.status).toBe('ready');
-        await expectServingAgent(manager, info.threadId, eventsAfter);
       } finally {
         await manager.destroy();
       }
@@ -9582,4 +13430,1417 @@ describe('terminal sign-in methods', () => {
     );
     expect(JSON.parse(readFileSync(capsFile, 'utf8'))).not.toHaveProperty('auth');
   }, 20_000);
+});
+
+describe('attachment directory session grants', () => {
+  test.each(['resume', 'load'] as const)(
+    'staged directory stays unchanged across session/new and session/%s after restart',
+    async (method) => {
+      const contentDir = realpathSync(tmp());
+      const localDir = tmp();
+      const globalDir = realpathSync(tmp());
+      const draftId = crypto.randomUUID();
+      const directory = join(globalDir, 'uploads', draftId);
+      mkdirSync(directory, { recursive: true });
+      const sessionLog = join(localDir, 'session-options.jsonl');
+      writeResumableAgentEntry(localDir, 'directory-agent', {
+        FAKE_CAPS: `${method},directories`,
+        FAKE_SESSION_LOG: sessionLog,
+      });
+      const manager = makeManager(contentDir, localDir, { globalDir });
+      await manager.init();
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'directory-agent' },
+        attachmentDraftId: draftId,
+        prompt: 'keep this thread',
+      });
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      await waitUntil(
+        () =>
+          manager.listThreads().find((t) => t.threadId === info.threadId)?.title ===
+          'keep this thread',
+        15_000,
+        'turn',
+      );
+      expect(manager.getInfo(info.threadId)?.attachmentDraftId).toBe(draftId);
+      await manager.closeThread(info.threadId);
+      await manager.destroy();
+      const next = makeManager(contentDir, localDir, { globalDir });
+      await next.init();
+      expect(next.getInfo(info.threadId)?.attachmentDraftId).toBe(draftId);
+      await next.resumeThread(info.threadId);
+      expect(
+        readFileSync(sessionLog, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line)),
+      ).toEqual([
+        {
+          method: 'session/new',
+          params: {
+            cwd: contentDir,
+            mcpServers: expect.any(Array),
+            additionalDirectories: [directory],
+          },
+        },
+        {
+          method: `session/${method}`,
+          params: {
+            sessionId: 'sess-fixed',
+            cwd: contentDir,
+            mcpServers: expect.any(Array),
+            additionalDirectories: [directory],
+          },
+        },
+      ]);
+    },
+    45_000,
+  );
+
+  test.each(['resume', 'load'] as const)(
+    'a thread whose stored grant names the folder an earlier version staged into is also granted its uploads folder on session/%s',
+    async (method) => {
+      const contentDir = realpathSync(tmp());
+      const localDir = tmp();
+      const globalDir = realpathSync(tmp());
+      const draftId = crypto.randomUUID();
+      const earlierFolder = join(globalDir, 'chat-attachments', draftId);
+      const uploadsFolder = join(globalDir, 'uploads', draftId);
+      mkdirSync(earlierFolder, { recursive: true });
+      const sessionLog = join(localDir, 'session-options.jsonl');
+      writeResumableAgentEntry(localDir, 'earlier-agent', {
+        FAKE_CAPS: `${method},directories`,
+        FAKE_SESSION_LOG: sessionLog,
+      });
+      const manager = makeManager(contentDir, localDir, { globalDir });
+      await manager.init();
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'earlier-agent' },
+        attachmentDraftId: draftId,
+        prompt: 'keep this thread',
+      });
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      await waitUntil(
+        () =>
+          manager.listThreads().find((t) => t.threadId === info.threadId)?.title ===
+          'keep this thread',
+        15_000,
+        'turn',
+      );
+      await manager.closeThread(info.threadId);
+      await manager.destroy();
+      const metaPath = join(globalDir, 'threads', `${info.threadId}.meta.json`);
+      const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+      expect(meta.info.attachmentDraftId).toBe(draftId);
+      meta.additionalDirectories = [earlierFolder];
+      writeFileSync(metaPath, JSON.stringify(meta));
+      const next = makeManager(contentDir, localDir, { globalDir });
+      await next.init();
+      await next.resumeThread(info.threadId);
+      const reopened = readFileSync(sessionLog, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+        .filter((call) => call.method === `session/${method}`);
+      expect(reopened).toHaveLength(1);
+      expect([...(reopened[0]?.params.additionalDirectories ?? [])].sort()).toEqual(
+        [earlierFolder, uploadsFolder].sort(),
+      );
+    },
+    45_000,
+  );
+});
+
+describe('attachment directory session history', () => {
+  test.each(['incapable', 'historical'] as const)(
+    '%s threads do not gain grants when a capable agent resumes them',
+    async (origin) => {
+      const contentDir = realpathSync(tmp());
+      const localDir = tmp();
+      const globalDir = realpathSync(tmp());
+      const sessionLog = join(localDir, 'session-options.jsonl');
+      writeResumableAgentEntry(localDir, 'history-agent', {
+        FAKE_CAPS: origin === 'incapable' ? 'resume' : 'resume,directories',
+        FAKE_SESSION_LOG: sessionLog,
+      });
+      const manager = makeManager(contentDir, localDir, { globalDir });
+      await manager.init();
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'history-agent' },
+        ...(origin === 'incapable' ? { attachmentDraftId: crypto.randomUUID() } : {}),
+        prompt: 'keep history',
+      });
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      await manager.closeThread(info.threadId);
+      await manager.destroy();
+      if (origin === 'historical') {
+        const path = join(globalDir, 'threads', `${info.threadId}.meta.json`);
+        const meta = JSON.parse(readFileSync(path, 'utf8'));
+        delete meta.additionalDirectories;
+        writeFileSync(path, JSON.stringify(meta));
+      }
+      writeResumableAgentEntry(localDir, 'history-agent', {
+        FAKE_CAPS: 'resume,directories',
+        FAKE_SESSION_LOG: sessionLog,
+      });
+      const next = makeManager(contentDir, localDir, { globalDir });
+      await next.init();
+      await next.resumeThread(info.threadId);
+      const calls = readFileSync(sessionLog, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(calls.map((call) => call.method)).toEqual(['session/new', 'session/resume']);
+      for (const call of calls) expect(call.params).not.toHaveProperty('additionalDirectories');
+    },
+    45_000,
+  );
+
+  test('two new threads grant only their own folder without logging either path', async () => {
+    const localDir = tmp();
+    const globalDir = realpathSync(tmp());
+    const sessionLog = join(localDir, 'session-options.jsonl');
+    const logs: { obj: Record<string, unknown>; msg: string }[] = [];
+    writeResumableAgentEntry(localDir, 'private-grants', {
+      FAKE_CAPS: 'directories',
+      FAKE_SESSION_LOG: sessionLog,
+    });
+    const manager = makeManager(realpathSync(tmp()), localDir, {
+      globalDir,
+      log: capturingLog(logs),
+    });
+    await manager.init();
+    const ids = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const draftId of ids) {
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'private-grants' },
+        attachmentDraftId: draftId,
+      });
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    }
+    const calls = readFileSync(sessionLog, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(calls.map((call) => call.params.additionalDirectories)).toEqual(
+      ids.map((id) => [join(globalDir, 'uploads', id)]),
+    );
+    expect(logs.some((entry) => entry.msg.includes('agent ready'))).toBe(true);
+    for (const id of ids) expect(JSON.stringify(logs)).not.toContain(id);
+    expect(JSON.stringify(logs)).not.toContain(join(globalDir, 'uploads'));
+  }, 45_000);
+});
+
+test.each(['session/new', 'session/resume'] as const)(
+  '%s errors keep attachment diagnostics in the transcript without leaking paths into logs',
+  async (method) => {
+    const contentDir = realpathSync(tmp());
+    const localDir = tmp();
+    const globalDir = realpathSync(tmp());
+    const draftId = crypto.randomUUID();
+    const directory = join(globalDir, 'uploads', draftId);
+    const nonce = 'private-attachment-nonce.pdf';
+    const message = `cannot use ${join(directory, nonce)}`;
+    const logger = fileSinkLogger('session-grant-privacy', localDir);
+    writeResumableAgentEntry(localDir, 'refused-session', {
+      FAKE_CAPS: 'resume,directories',
+      FAKE_SESSION_ERROR_METHOD: method,
+      FAKE_SESSION_ERROR: message,
+    });
+    const manager = makeManager(contentDir, localDir, { globalDir, log: logger });
+    await manager.init();
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'refused-session' },
+      attachmentDraftId: draftId,
+      prompt: 'keep thread',
+    });
+    let observed = manager;
+    if (method === 'session/resume') {
+      await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+      await manager.closeThread(info.threadId);
+      await manager.destroy();
+      observed = makeManager(contentDir, localDir, { globalDir, log: logger });
+      await observed.init();
+      await expect(observed.resumeThread(info.threadId)).rejects.toThrow(message);
+    }
+    await waitUntil(
+      () =>
+        observed.getInfo(info.threadId)?.status === (method === 'session/new' ? 'error' : 'exited'),
+      15_000,
+      'failure settled',
+    );
+    const events: ThreadEvent[] = [];
+    await observed.subscribe(info.threadId, 0, (frame) => {
+      if (frame.op === 'events') events.push(...frame.events);
+      if (frame.op === 'event') events.push(frame.event);
+    });
+    expect(JSON.stringify(events)).toContain(nonce);
+    const failureMarker =
+      method === 'session/new' ? 'thread failure status' : 'resume rejected by the agent';
+    const logPath = logsCurrentPath(localDir);
+    await waitUntil(
+      () =>
+        existsSync(logPath) &&
+        readFileSync(logPath, 'utf8')
+          .split('\n')
+          .slice(0, -1)
+          .some((line) => line.includes(info.threadId) && line.includes(failureMarker)),
+      5_000,
+      'persisted session failure record',
+    );
+    const text = readFileSync(logsCurrentPath(localDir), 'utf8');
+    expect(text).toContain(
+      method === 'session/new' ? 'thread failure status' : 'resume rejected by the agent',
+    );
+    expect(text).not.toContain(nonce);
+    expect(text).not.toContain(directory);
+    if (method === 'session/new') {
+      const failureLog = join(localDir, ACP_LAUNCH_FAILURE_LOG);
+      await waitUntil(
+        () => hasLaunchFailureEntry(failureLog, info.threadId),
+        5_000,
+        'failure record',
+      );
+      const saved = readFileSync(failureLog, 'utf8');
+      expect(saved).toContain('reason=session-setup');
+      expect(saved).not.toContain(nonce);
+      expect(saved).not.toContain(directory);
+    }
+  },
+  45_000,
+);
+
+test.each(['resume', 'load'] as const)(
+  'a reopened attachment session refuses a lost directory capability before session/%s',
+  async (method) => {
+    const contentDir = realpathSync(tmp());
+    const localDir = tmp();
+    const globalDir = realpathSync(tmp());
+    const draftId = crypto.randomUUID();
+    const directory = join(globalDir, 'uploads', draftId);
+    mkdirSync(directory, { recursive: true });
+    const log = join(localDir, 'downgrade-sessions.jsonl');
+    writeResumableAgentEntry(localDir, 'downgrade-agent', {
+      FAKE_CAPS: `${method},directories`,
+      FAKE_SESSION_LOG: log,
+    });
+    const first = makeManager(contentDir, localDir, { globalDir });
+    await first.init();
+    const info = await first.createThread({
+      agent: { source: 'custom', id: 'downgrade-agent' },
+      attachmentDraftId: draftId,
+      prompt: 'keep this grant',
+    });
+    await waitUntil(() => first.getInfo(info.threadId)?.status === 'ready', 15000, 'ready');
+    await first.closeThread(info.threadId);
+    await first.destroy();
+    writeResumableAgentEntry(localDir, 'downgrade-agent', {
+      FAKE_CAPS: method,
+      FAKE_SESSION_LOG: log,
+    });
+    const next = makeManager(contentDir, localDir, { globalDir });
+    await next.init();
+    await expect(next.resumeThread(info.threadId)).rejects.toThrow(
+      'additional attachment directories',
+    );
+    expect(
+      readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line).method),
+    ).toEqual(['session/new']);
+    expect(
+      JSON.parse(readFileSync(join(globalDir, 'threads', `${info.threadId}.meta.json`), 'utf8'))
+        .additionalDirectories,
+    ).toEqual([directory]);
+  },
+  45000,
+);
+
+test('a retried attachment chat refuses a lost directory capability before session/new', async () => {
+  const contentDir = realpathSync(tmp());
+  const localDir = tmp();
+  const globalDir = realpathSync(tmp());
+  const draftId = crypto.randomUUID();
+  mkdirSync(join(globalDir, 'uploads', draftId), { recursive: true });
+  const log = join(localDir, 'retry-downgrade-sessions.jsonl');
+  writeResumableAgentEntry(localDir, 'retry-downgrade-agent', {
+    FAKE_CAPS: 'resume,directories',
+    FAKE_SESSION_LOG: log,
+    FAIL_PROMPT: '1',
+  });
+  const manager = makeManager(contentDir, localDir, { globalDir });
+  await manager.init();
+  const info = await manager.createThread({
+    agent: { source: 'custom', id: 'retry-downgrade-agent' },
+    attachmentDraftId: draftId,
+    prompt: 'fail this prompt',
+  });
+  await waitUntil(
+    () => manager.getInfo(info.threadId)?.status === 'error',
+    15_000,
+    'prompt failure',
+  );
+  writeResumableAgentEntry(localDir, 'retry-downgrade-agent', {
+    FAKE_CAPS: 'resume',
+    FAKE_SESSION_LOG: log,
+  });
+
+  await expect(manager.retryThread(info.threadId)).rejects.toThrow(
+    'session setup failed: This agent no longer supports additional attachment directories.',
+  );
+
+  expect(
+    readFileSync(log, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).method),
+  ).toEqual(['session/new']);
+  const events: ThreadEvent[] = [];
+  await manager.subscribe(info.threadId, 0, (frame) => {
+    if (frame.op === 'events') events.push(...frame.events);
+    if (frame.op === 'event') events.push(frame.event);
+  });
+  expect(events.findLast((event) => event.kind === 'status')).toMatchObject({
+    status: 'error',
+    failure: {
+      reason: 'session-setup',
+      agentMessage: 'This agent no longer supports additional attachment directories.',
+    },
+  });
+}, 45_000);
+
+test('automatic attachment filesystem and exit diagnostics omit private paths while transcript errors remain', async () => {
+  const contentDir = realpathSync(tmp());
+  const localDir = tmp();
+  const globalDir = realpathSync(tmp());
+  const nonce = 'attachment-private-log-nonce.pdf';
+  const path = join(realpathSync(tmp()), nonce);
+  const exitTrigger = join(localDir, 'release-exit');
+  const logger = fileSinkLogger('attachment-diagnostic-privacy', localDir);
+  writeRequestingAgentEntry(
+    localDir,
+    'privacy-agent',
+    `
+    for (const method of ['fs/read_text_file','fs/write_text_file']) {
+      try {await request(method,{path:${JSON.stringify(path)},content:'private'});}
+      catch (error) {notify({sessionUpdate:'agent_message_chunk',content:{type:'text',text:method+':'+error.message}});}
+    }
+    const fs = await import('node:fs');
+    const watcher = fs.watch(${JSON.stringify(localDir)}, () => {
+      if (!fs.existsSync(${JSON.stringify(exitTrigger)})) return;
+      watcher.close();
+      process.stderr.write(${JSON.stringify(`cannot read ${path}\n`)}, () => process.exit(7));
+    });
+    finish();
+  `,
+  );
+  const manager = makeManager(contentDir, localDir, { globalDir, log: logger });
+  await manager.init();
+  const info = await manager.createThread({
+    agent: { source: 'custom', id: 'privacy-agent' },
+    attachmentDraftId: crypto.randomUUID(),
+  });
+  const events: ThreadEvent[] = [];
+  await manager.subscribe(info.threadId, 0, (frame) => {
+    if (frame.op === 'events') events.push(...frame.events);
+    if (frame.op === 'event') events.push(frame.event);
+  });
+  await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15000, 'ready');
+  manager.sendPrompt(info.threadId, 'diagnose the file');
+  await waitUntil(
+    () =>
+      JSON.stringify(events).includes('fs/write_text_file:') &&
+      manager.getInfo(info.threadId)?.status === 'ready',
+    15000,
+    'file errors in transcript',
+  );
+  writeFileSync(exitTrigger, 'exit');
+  await waitUntil(() => manager.getInfo(info.threadId)?.status === 'exited', 15000, 'exited');
+  await waitUntil(
+    () =>
+      existsSync(logsCurrentPath(localDir)) &&
+      readFileSync(logsCurrentPath(localDir), 'utf8')
+        .split('\n')
+        .slice(0, -1)
+        .some((line) => line.includes('agent exited unexpectedly')),
+    5000,
+    'persisted exit diagnostic',
+  );
+  const recorded = readFileSync(logsCurrentPath(localDir), 'utf8');
+  expect(recorded).toContain('agent file read failed');
+  expect(recorded).toContain('agent file write failed');
+  expect(recorded).not.toContain(nonce);
+  expect(recorded).not.toContain(path);
+  expect(JSON.stringify(events)).toContain('fs/read_text_file:');
+  expect(JSON.stringify(events)).toContain('fs/write_text_file:');
+}, 45000);
+
+describe('AcpThreadManager handshake time limits', () => {
+  type StatusEvent = Extract<ThreadEvent, { kind: 'status' }>;
+
+  function collectStatuses(into: StatusEvent[]): (frame: ThreadServerFrame) => void {
+    return (frame) => {
+      if (frame.op === 'events') {
+        for (const event of frame.events) {
+          if (event.kind === 'status') into.push(event);
+        }
+      } else if (frame.op === 'event' && frame.event.kind === 'status') {
+        into.push(frame.event);
+      }
+    };
+  }
+
+  function withStatus(
+    statuses: readonly StatusEvent[],
+    status: StatusEvent['status'],
+  ): StatusEvent | undefined {
+    return statuses.find((event) => event.status === status);
+  }
+
+  function writeHandshakeAgentScript(
+    dir: string,
+    name: string,
+    opts: {
+      pidFile: string;
+      hangOn?: 'initialize' | 'session/new' | 'session/resume';
+      holdMethods?: readonly ('initialize' | 'session/new' | 'session/resume')[];
+      holdWhenFile?: string;
+      unblockFile?: string;
+      unblockPrefix?: string;
+      receivedFile?: string;
+      receivedPrefix?: string;
+      initDelayMs?: number;
+      sigtermReceivedFile?: string;
+      releaseExitFile?: string;
+    },
+  ): string {
+    const scriptPath = join(dir, `${name}.mjs`);
+    const holdMethods = opts.holdMethods ?? (opts.hangOn === undefined ? [] : [opts.hangOn]);
+    writeFileSync(
+      scriptPath,
+      `
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(opts.pidFile)}, String(process.pid) + '\\n');
+const sigtermReceivedFile = ${JSON.stringify(opts.sigtermReceivedFile ?? null)};
+const releaseExitFile = ${JSON.stringify(opts.releaseExitFile ?? null)};
+if (releaseExitFile !== null) {
+  process.on('SIGTERM', () => {
+    if (sigtermReceivedFile !== null) writeFileSync(sigtermReceivedFile, 'sigterm');
+    const poll = setInterval(() => {
+      if (!existsSync(releaseExitFile)) return;
+      clearInterval(poll);
+      process.exit(0);
+    }, 15);
+  });
+}
+const write = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+const holdMethods = new Set(${JSON.stringify(holdMethods)});
+const holdWhenFile = ${JSON.stringify(opts.holdWhenFile ?? null)};
+const unblockFile = ${JSON.stringify(opts.unblockFile ?? null)};
+const unblockPrefix = ${JSON.stringify(opts.unblockPrefix ?? null)};
+const receivedFile = ${JSON.stringify(opts.receivedFile ?? null)};
+const receivedPrefix = ${JSON.stringify(opts.receivedPrefix ?? null)};
+const initDelayMs = ${JSON.stringify(opts.initDelayMs ?? 0)};
+const methodSlug = (method) => method.replace(/\\//g, '-');
+const isUnblocked = (method) => {
+  if (unblockPrefix !== null) return existsSync(unblockPrefix + methodSlug(method));
+  if (unblockFile !== null) return existsSync(unblockFile);
+  return false;
+};
+let buffer = '';
+const answer = (msg) => {
+  const reply = (result) => write({ jsonrpc: '2.0', id: msg.id, result });
+  if (msg.method === 'initialize') {
+    const payload = {
+      protocolVersion: 1,
+      agentCapabilities: { sessionCapabilities: { resume: {} } },
+    };
+    if (initDelayMs > 0) setTimeout(() => reply(payload), initDelayMs);
+    else reply(payload);
+  } else if (msg.method === 'session/new') {
+    reply({ sessionId: 'sess-handshake' });
+  } else if (msg.method === 'session/resume') {
+    reply({});
+  } else if (msg.method === 'session/prompt') {
+    reply({ stopReason: 'end_turn' });
+  } else if (msg.id !== undefined) {
+    reply({});
+  }
+};
+const held = [];
+if (unblockFile !== null || unblockPrefix !== null) {
+  const poll = setInterval(() => {
+    for (let i = held.length - 1; i >= 0; i -= 1) {
+      const msg = held[i];
+      if (!isUnblocked(msg.method)) continue;
+      held.splice(i, 1);
+      answer(msg);
+    }
+  }, 15);
+  poll.unref();
+}
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    const shouldHold =
+      holdMethods.has(msg.method) &&
+      (holdWhenFile === null || existsSync(holdWhenFile)) &&
+      !isUnblocked(msg.method);
+    if (shouldHold) {
+      if (receivedPrefix !== null) writeFileSync(receivedPrefix + methodSlug(msg.method), msg.method);
+      else if (receivedFile !== null) writeFileSync(receivedFile, msg.method);
+      held.push(msg);
+      continue;
+    }
+    answer(msg);
+  }
+});
+`,
+    );
+    return scriptPath;
+  }
+
+  function readPids(pidFile: string): number[] {
+    if (!existsSync(pidFile)) return [];
+    return readFileSync(pidFile, 'utf8')
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => Number(line));
+  }
+
+  function processAlive(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  test('times out a new chat whose agent never answers initialize, stops the process, and lets Try again succeed', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const unblockFile = join(localDir, 'unblock');
+    const receivedFile = join(localDir, 'received');
+    const scriptPath = writeHandshakeAgentScript(localDir, 'hang-init', {
+      pidFile,
+      hangOn: 'initialize',
+      unblockFile,
+      receivedFile,
+    });
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        {
+          id: 'hang-init',
+          name: 'Hang Init',
+          command: process.execPath,
+          args: [scriptPath],
+        },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir, { handshakeTimeoutMs: 1_500 });
+    const statuses: StatusEvent[] = [];
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'hang-init' } });
+    await manager.subscribe(info.threadId, 0, collectStatuses(statuses));
+
+    await waitUntil(() => existsSync(receivedFile), 10_000, 'agent received initialize');
+    await waitUntil(() => withStatus(statuses, 'error') !== undefined, 15_000, 'init timeout');
+    const failed = withStatus(statuses, 'error');
+    expect(failed?.failure?.reason).toBe('connect');
+    expect(failed?.failure?.agentMessage).toMatch(
+      /initialize failed: the agent didn't answer within/,
+    );
+
+    const firstPid = readPids(pidFile)[0];
+    if (firstPid === undefined) throw new Error('expected spawned agent pid');
+    await waitUntil(() => !processAlive(firstPid), 10_000, 'timed-out process stopped');
+
+    writeFileSync(unblockFile, 'go');
+    const retried = await manager.retryThread(info.threadId);
+    expect(retried.status).toBe('ready');
+
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('times out a new chat whose agent never answers session/new, stops the process, and lets Try again succeed', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const unblockFile = join(localDir, 'unblock');
+    const receivedFile = join(localDir, 'received');
+    const scriptPath = writeHandshakeAgentScript(localDir, 'hang-session', {
+      pidFile,
+      hangOn: 'session/new',
+      unblockFile,
+      receivedFile,
+    });
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        {
+          id: 'hang-session',
+          name: 'Hang Session',
+          command: process.execPath,
+          args: [scriptPath],
+        },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir, { handshakeTimeoutMs: 1_500 });
+    const statuses: StatusEvent[] = [];
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'hang-session' } });
+    await manager.subscribe(info.threadId, 0, collectStatuses(statuses));
+
+    await waitUntil(() => existsSync(receivedFile), 10_000, 'agent received session/new');
+    await waitUntil(
+      () => withStatus(statuses, 'error') !== undefined,
+      15_000,
+      'session/new timeout',
+    );
+    const failed = withStatus(statuses, 'error');
+    expect(failed?.failure?.reason).toBe('session-setup');
+    expect(failed?.failure?.agentMessage).toMatch(/the agent didn't answer within/);
+
+    const firstPid = readPids(pidFile)[0];
+    if (firstPid === undefined) throw new Error('expected spawned agent pid');
+    await waitUntil(() => !processAlive(firstPid), 10_000, 'timed-out process stopped');
+
+    writeFileSync(unblockFile, 'go');
+    const retried = await manager.retryThread(info.threadId);
+    expect(retried.status).toBe('ready');
+
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('Try again bounds initialize and session/new together within retryReplyWithinMs and returns spawn-failed', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const receivedFile = join(localDir, 'received');
+    const scriptPath = writeHandshakeAgentScript(localDir, 'retry-window', {
+      pidFile,
+      hangOn: 'session/new',
+      receivedFile,
+      initDelayMs: 900,
+    });
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        {
+          id: 'retry-window',
+          name: 'Retry Window',
+          command: process.execPath,
+          args: [scriptPath],
+        },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir, {
+      handshakeTimeoutMs: 5_000,
+      retryReplyWithinMs: 2_000,
+    });
+    const statuses: StatusEvent[] = [];
+    let retryErrorAt: number | null = null;
+    let watchingRetryError = false;
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'retry-window' } });
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      collectStatuses(statuses)(frame);
+      if (!watchingRetryError || retryErrorAt !== null) return;
+      if (frame.op === 'info' && frame.info.status === 'error') {
+        retryErrorAt = Date.now();
+      }
+    });
+
+    await waitUntil(() => withStatus(statuses, 'error') !== undefined, 15_000, 'initial timeout');
+    const firstPid = readPids(pidFile)[0];
+    if (firstPid === undefined) throw new Error('expected first spawned agent pid');
+    await waitUntil(() => !processAlive(firstPid), 10_000, 'first process stopped');
+
+    rmSync(receivedFile, { force: true });
+    watchingRetryError = true;
+    const retryPromise = manager.retryThread(info.threadId).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    await waitUntil(() => existsSync(receivedFile), 10_000, 'retried agent received session/new');
+    const sessionReceivedAt = statSync(receivedFile).mtimeMs;
+
+    const retryErr = await retryPromise;
+    expect(retryErr).toMatchObject({
+      code: 'spawn-failed',
+      message: expect.stringMatching(/ran out of time/),
+    });
+    expect(retryErrorAt).not.toBeNull();
+    const elapsedUntilError = (retryErrorAt ?? Date.now()) - sessionReceivedAt;
+    expect(elapsedUntilError).toBeGreaterThanOrEqual(100);
+    expect(elapsedUntilError).toBeLessThan(1_600);
+
+    const secondPid = readPids(pidFile)[1];
+    if (secondPid === undefined) throw new Error('expected retried agent pid');
+    await waitUntil(() => !processAlive(secondPid), 10_000, 'retried process stopped');
+
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('closeThread called immediately on timeout waits for the timed-out agent to finish stopping', async (ctx) => {
+    ctx.skip(process.platform === 'win32', 'POSIX SIGTERM trap');
+    const contentDir = tmp();
+    const localDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const sigtermReceivedFile = join(localDir, 'sigterm-received');
+    const releaseExitFile = join(localDir, 'release-exit');
+    const scriptPath = writeHandshakeAgentScript(localDir, 'hang-close', {
+      pidFile,
+      hangOn: 'initialize',
+      sigtermReceivedFile,
+      releaseExitFile,
+    });
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        {
+          id: 'hang-close',
+          name: 'Hang Close',
+          command: process.execPath,
+          args: [scriptPath],
+        },
+      ]),
+    );
+    const closeAllForAgent = vi.fn(async () => {});
+    const manager = makeManager(contentDir, localDir, {
+      handshakeTimeoutMs: 1_000,
+      sessionManager: {
+        ...fakeSessionManager,
+        closeAllForAgent,
+      } as unknown as AgentSessionManager,
+    });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'hang-close' } });
+    let closed: Promise<void> | null = null;
+    let closeSettled = false;
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      const incoming =
+        frame.op === 'events' ? frame.events : frame.op === 'event' ? [frame.event] : [];
+      if (incoming.some((event) => event.kind === 'status' && event.status === 'error')) {
+        closed ??= manager.closeThread(info.threadId).then(() => {
+          closeSettled = true;
+        });
+      }
+    });
+
+    await waitUntil(() => existsSync(sigtermReceivedFile), 15_000, 'child received SIGTERM');
+    await waitUntil(() => closed !== null, 15_000, 'closeThread started');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const pid = readPids(pidFile)[0];
+    if (pid === undefined) throw new Error('expected spawned agent pid');
+    expect(closeAllForAgent).not.toHaveBeenCalled();
+    expect(manager.getInfo(info.threadId)?.archived).not.toBe(true);
+    expect(closeSettled).toBe(false);
+    expect(processAlive(pid)).toBe(true);
+
+    writeFileSync(releaseExitFile, 'exit');
+    await closed;
+    expect(closeAllForAgent).toHaveBeenCalledTimes(1);
+    expect(closeSettled).toBe(true);
+    expect(processAlive(pid)).toBe(false);
+  }, 30_000);
+
+  test.for(['uvx', 'npx'] as const)(
+    'exempts an installing %s agent from the initialize limit while still bounding session/new',
+    { timeout: 30_000 },
+    async (kind, ctx) => {
+      ctx.skip(process.platform === 'win32', 'POSIX shim scripts');
+      const contentDir = tmp();
+      const localDir = tmp();
+      const binDir = tmp();
+      const pidFile = join(localDir, 'pids.txt');
+      const unblockFile = join(localDir, 'unblock');
+      const receivedFile = join(localDir, 'received');
+
+      const writeShim = (scriptPath: string): void => {
+        writeFileSync(
+          join(binDir, kind),
+          `#!/bin/sh\nexec "${process.execPath}" "${scriptPath}"\n`,
+          { mode: 0o755 },
+        );
+        if (kind === 'npx') {
+          writeFileSync(
+            join(binDir, 'node'),
+            `#!/bin/sh\nif [ "$1" = "--version" ]; then echo v${process.versions.node}; exit 0; fi\nexec "${process.execPath}" "$@"\n`,
+            { mode: 0o755 },
+          );
+        }
+      };
+
+      const distribution =
+        kind === 'uvx'
+          ? { uvx: { package: 'fake-uvx-agent', env: { PATH: binDir } } }
+          : { npx: { package: '@fake/unpinned-agent', env: { PATH: binDir } } };
+      const registry = new AcpRegistry({
+        localDir,
+        log,
+        fetchImpl: (async () =>
+          new Response(
+            JSON.stringify({
+              agents: [
+                {
+                  id: `install-${kind}`,
+                  name: `Install ${kind}`,
+                  version: '1.0.0',
+                  distribution,
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          )) as typeof fetch,
+      });
+
+      const initScript = writeHandshakeAgentScript(localDir, `${kind}-slow-init`, {
+        pidFile,
+        hangOn: 'initialize',
+        unblockFile,
+        receivedFile,
+      });
+      writeShim(initScript);
+
+      const manager = makeManager(contentDir, localDir, {
+        registry,
+        handshakeTimeoutMs: 1_000,
+        retryReplyWithinMs: 2_000,
+      });
+      const info = await manager.createThread({
+        agent: { source: 'registry', id: `install-${kind}` },
+      });
+      await waitUntil(() => existsSync(receivedFile), 10_000, `${kind} received initialize`);
+      await new Promise((resolve) => setTimeout(resolve, 1_250));
+      expect(manager.getInfo(info.threadId)?.status).not.toBe('error');
+
+      writeFileSync(unblockFile, 'go');
+      await waitUntil(
+        () => manager.getInfo(info.threadId)?.status === 'ready',
+        15_000,
+        `${kind} ready after slow initialize`,
+      );
+      await manager.closeThread(info.threadId);
+
+      const sessionReceivedFile = join(localDir, 'received-session');
+      const sessionScript = writeHandshakeAgentScript(localDir, `${kind}-hang-session`, {
+        pidFile,
+        hangOn: 'session/new',
+        receivedFile: sessionReceivedFile,
+      });
+      writeShim(sessionScript);
+
+      const statuses: StatusEvent[] = [];
+      const second = await manager.createThread({
+        agent: { source: 'registry', id: `install-${kind}` },
+      });
+      await manager.subscribe(second.threadId, 0, collectStatuses(statuses));
+      await waitUntil(
+        () => existsSync(sessionReceivedFile),
+        10_000,
+        `${kind} received session/new`,
+      );
+      await waitUntil(
+        () => withStatus(statuses, 'error') !== undefined,
+        15_000,
+        `${kind} session/new timeout`,
+      );
+      expect(withStatus(statuses, 'error')?.failure?.reason).toBe('session-setup');
+
+      const retryReceivedFile = join(localDir, 'retry-received');
+      const retryUnblockFile = join(localDir, 'retry-unblock');
+      const retryScript = writeHandshakeAgentScript(localDir, `${kind}-retry-slow-init`, {
+        pidFile,
+        hangOn: 'initialize',
+        receivedFile: retryReceivedFile,
+        unblockFile: retryUnblockFile,
+      });
+      writeShim(retryScript);
+
+      const retried = manager.retryThread(second.threadId).then(
+        (res) => ({ ok: true as const, info: res }),
+        (err: unknown) => ({ ok: false as const, err }),
+      );
+      await waitUntil(
+        () => existsSync(retryReceivedFile),
+        10_000,
+        `${kind} retry received initialize`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2_250));
+      writeFileSync(retryUnblockFile, 'go');
+      const retryResult = await retried;
+      expect(retryResult.ok).toBe(true);
+      if (retryResult.ok) expect(retryResult.info.status).toBe('ready');
+
+      const fastRetryManager = makeManager(tmp(), localDir, {
+        registry,
+        handshakeTimeoutMs: 5_000,
+        retryReplyWithinMs: 1_500,
+      });
+      writeShim(sessionScript);
+      const fastStatuses: StatusEvent[] = [];
+      const fastThread = await fastRetryManager.createThread({
+        agent: { source: 'registry', id: `install-${kind}` },
+      });
+      await fastRetryManager.subscribe(fastThread.threadId, 0, collectStatuses(fastStatuses));
+      await waitUntil(
+        () => withStatus(fastStatuses, 'error') !== undefined,
+        15_000,
+        `${kind} initial fast session timeout`,
+      );
+      await expect(fastRetryManager.retryThread(fastThread.threadId)).rejects.toMatchObject({
+        code: 'spawn-failed',
+        message: expect.stringMatching(/ran out of time/),
+      });
+      await fastRetryManager.closeThread(fastThread.threadId);
+      await manager.closeThread(second.threadId);
+    },
+  );
+
+  test('still bounds initialize for an already-pinned npx registry agent', async (ctx) => {
+    ctx.skip(process.platform === 'win32', 'POSIX shim scripts');
+    const contentDir = tmp();
+    const localDir = tmp();
+    const binDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const scriptPath = writeHandshakeAgentScript(localDir, 'pinned-hang-init', {
+      pidFile,
+      hangOn: 'initialize',
+    });
+    writeFileSync(
+      join(binDir, 'npx'),
+      `#!/bin/sh\ncase "$*" in *--package=*) exit 0;; esac\nexec "${process.execPath}" "${scriptPath}"\n`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(binDir, 'node'),
+      `#!/bin/sh\nif [ "$1" = "--version" ]; then echo v${process.versions.node}; exit 0; fi\nexec "${process.execPath}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const registry = new AcpRegistry({
+      localDir,
+      log,
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            agents: [
+              {
+                id: 'pinned-hang-agent',
+                name: 'Pinned Hang Agent',
+                version: '1.0.0',
+                distribution: {
+                  npx: { package: '@fake/pinned-hang@1.0.0', env: { PATH: binDir } },
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )) as typeof fetch,
+    });
+    const manager = makeManager(contentDir, localDir, { registry, handshakeTimeoutMs: 1_000 });
+    const statuses: StatusEvent[] = [];
+    const info = await manager.createThread({
+      agent: { source: 'registry', id: 'pinned-hang-agent' },
+    });
+    await manager.subscribe(info.threadId, 0, collectStatuses(statuses));
+
+    await waitUntil(
+      () => withStatus(statuses, 'error') !== undefined,
+      15_000,
+      'pinned init timeout',
+    );
+    expect(withStatus(statuses, 'error')?.failure?.reason).toBe('connect');
+    expect(withStatus(statuses, 'error')?.failure?.agentMessage).toMatch(
+      /initialize failed: the agent didn't answer within/,
+    );
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('a reopen whose initialize and session/resume are slow but each inside the handshake limit still reaches ready', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const holdWhenFile = join(localDir, 'hold-on-reopen');
+    const receivedPrefix = join(localDir, 'received-');
+    const unblockPrefix = join(localDir, 'unblock-');
+    const scriptPath = writeHandshakeAgentScript(localDir, 'slow-resume', {
+      pidFile,
+      holdMethods: ['initialize', 'session/resume'],
+      holdWhenFile,
+      receivedPrefix,
+      unblockPrefix,
+    });
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        {
+          id: 'slow-resume',
+          name: 'Slow Resume',
+          command: process.execPath,
+          args: [scriptPath],
+        },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir, { handshakeTimeoutMs: 1_500 });
+    await manager.init();
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'slow-resume' } });
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'save me');
+    await waitUntil(
+      () =>
+        !internals(manager).turnActive(info.threadId) &&
+        manager.getInfo(info.threadId)?.status === 'ready',
+      15_000,
+      'turn finished',
+    );
+    await internals(manager).persisted(info.threadId);
+    await manager.destroy();
+
+    writeFileSync(holdWhenFile, 'hold');
+    const next = makeManager(contentDir, localDir, { handshakeTimeoutMs: 5_000 });
+    await next.init();
+    expect(next.getInfo(info.threadId)?.archived).toBe(true);
+
+    const resuming = next.resumeThread(info.threadId).then(
+      (resumed) => resumed,
+      (err: unknown) => err,
+    );
+    await waitUntil(
+      () => existsSync(`${receivedPrefix}initialize`),
+      10_000,
+      'resume received initialize',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1_250));
+    writeFileSync(`${unblockPrefix}initialize`, 'go');
+
+    await waitUntil(
+      () => existsSync(`${receivedPrefix}session-resume`),
+      10_000,
+      'resume received session/resume',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1_250));
+    writeFileSync(`${unblockPrefix}session-resume`, 'go');
+
+    expect(await resuming).toMatchObject({ status: 'ready' });
+    await next.closeThread(info.threadId);
+  }, 30_000);
+
+  test('Try again timing out during pre-launch revokes abandoned acquisition authority and allows another retry', async (ctx) => {
+    ctx.skip(process.platform === 'win32', 'POSIX shim scripts');
+    const contentDir = tmp();
+    const localDir = tmp();
+    const binDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const holdProbeFile = join(localDir, 'hold-probe');
+    const probeStartedFile = join(localDir, 'probe-started');
+    const probeReleaseFile = join(localDir, 'probe-release');
+    const hangScript = writeHandshakeAgentScript(localDir, 'prelaunch-hang', {
+      pidFile,
+      hangOn: 'initialize',
+    });
+    const okScript = writeHandshakeAgentScript(localDir, 'prelaunch-ok', { pidFile });
+    const npxGateScript = join(localDir, 'npx-gate.mjs');
+    writeFileSync(
+      npxGateScript,
+      `
+import { existsSync, writeFileSync } from 'node:fs';
+const hold = ${JSON.stringify(holdProbeFile)};
+const started = ${JSON.stringify(probeStartedFile)};
+const release = ${JSON.stringify(probeReleaseFile)};
+if (existsSync(hold)) {
+  writeFileSync(started, 'started');
+  const wait = () => {
+    if (existsSync(release)) {
+      process.stdout.write('10.0.0\\n');
+      process.exit(0);
+    }
+    setTimeout(wait, 20);
+  };
+  wait();
+} else {
+  process.stdout.write('10.0.0\\n');
+  process.exit(0);
+}
+`,
+    );
+    const writeNpxShim = (scriptPath: string): void => {
+      writeFileSync(
+        join(binDir, 'npx'),
+        `#!/bin/sh
+if [ "$1" = "--version" ]; then exec "${process.execPath}" "${npxGateScript}"; fi
+case "$*" in *--package=*) exit 0;; esac
+exec "${process.execPath}" "${scriptPath}"
+`,
+        { mode: 0o755 },
+      );
+    };
+    writeNpxShim(hangScript);
+    writeFileSync(
+      join(binDir, 'node'),
+      `#!/bin/sh
+if [ "$1" = "--version" ]; then echo v${process.versions.node}; exit 0; fi
+exec "${process.execPath}" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const registry = new AcpRegistry({
+      localDir,
+      log,
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            agents: [
+              {
+                id: 'pinned-prelaunch-agent',
+                name: 'Pinned Prelaunch Agent',
+                version: '1.0.0',
+                distribution: {
+                  npx: { package: '@fake/pinned-prelaunch@1.0.0', env: { PATH: binDir } },
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )) as typeof fetch,
+    });
+    const manager = makeManager(contentDir, localDir, {
+      registry,
+      handshakeTimeoutMs: 1_000,
+      retryReplyWithinMs: 600,
+    });
+    const statuses: StatusEvent[] = [];
+    const info = await manager.createThread({
+      agent: { source: 'registry', id: 'pinned-prelaunch-agent' },
+    });
+    await manager.subscribe(info.threadId, 0, collectStatuses(statuses));
+    await waitUntil(() => withStatus(statuses, 'error') !== undefined, 15_000, 'initial timeout');
+
+    writeFileSync(holdProbeFile, 'hold');
+    const retryPromise = manager.retryThread(info.threadId).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    await waitUntil(() => existsSync(probeStartedFile), 10_000, 'retry probe started');
+
+    const retryErr = await retryPromise;
+    expect(retryErr).toMatchObject({
+      code: 'spawn-failed',
+      message: expect.stringMatching(/ran out of time before the agent started/),
+    });
+    expect(manager.getInfo(info.threadId)?.status).toBe('error');
+
+    const statusCountAfterFailure = statuses.length;
+    writeFileSync(probeReleaseFile, 'release');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(manager.getInfo(info.threadId)?.status).toBe('error');
+    expect(
+      statuses.slice(statusCountAfterFailure).some((event) => event.status === 'installing'),
+    ).toBe(false);
+
+    rmSync(holdProbeFile, { force: true });
+    writeNpxShim(okScript);
+    const recovered = await manager.retryThread(info.threadId);
+    expect(recovered.status).toBe('ready');
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('Try again timing out during MCP preparation reports prep wording and revokes late consent prompts', async (ctx) => {
+    ctx.skip(process.platform === 'win32', 'POSIX shim scripts');
+    const contentDir = tmp();
+    const localDir = tmp();
+    const binDir = tmp();
+    const pidFile = join(localDir, 'pids.txt');
+    const hangScript = writeHandshakeAgentScript(localDir, 'pi-hang', {
+      pidFile,
+      hangOn: 'session/new',
+    });
+    const okScript = writeHandshakeAgentScript(localDir, 'pi-ok', { pidFile });
+    const writeShim = (scriptPath: string): void => {
+      writeFileSync(
+        join(binDir, 'npx'),
+        `#!/bin/sh
+case "$*" in *--package=*) exit 0;; esac
+exec "${process.execPath}" "${scriptPath}"
+`,
+        { mode: 0o755 },
+      );
+      writeFileSync(
+        join(binDir, 'node'),
+        `#!/bin/sh
+if [ "$1" = "--version" ]; then echo v${process.versions.node}; exit 0; fi
+exec "${process.execPath}" "$@"
+`,
+        { mode: 0o755 },
+      );
+    };
+    writeShim(hangScript);
+    const registry = new AcpRegistry({
+      localDir,
+      log,
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            agents: [
+              {
+                id: 'pi-acp',
+                name: 'Pi ACP',
+                version: '1.0.0',
+                distribution: {
+                  npx: { package: '@fake/pi-acp@1.0.0', env: { PATH: binDir } },
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )) as typeof fetch,
+    });
+    let holdProbe = false;
+    const probeGate = Promise.withResolvers<void>();
+    const ensurePiAcpBridge = vi.fn(async () => ({
+      ok: true as const,
+      bridge: 'written' as const,
+      trust: 'already-trusted' as const,
+      bridgePath: join(contentDir, '.pi', 'extensions', 'ok.ts'),
+    }));
+    const manager = makeManager(contentDir, localDir, {
+      registry,
+      handshakeTimeoutMs: 1_000,
+      retryReplyWithinMs: 800,
+      probePiAcpBridge: async (cwd) => {
+        if (holdProbe) {
+          await probeGate.promise;
+        }
+        return {
+          project: 'ready',
+          canonicalCwd: cwd,
+          bridgePath: join(cwd, '.pi', 'extensions', 'ok.ts'),
+          bridgeLoadable: !holdProbe,
+          bridge: holdProbe ? 'missing' : 'present',
+          otherExtensions: [],
+        };
+      },
+      ensurePiAcpBridge,
+    });
+    const events: ThreadEvent[] = [];
+    const statuses: StatusEvent[] = [];
+    const info = await manager.createThread({ agent: { source: 'registry', id: 'pi-acp' } });
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      collectStatuses(statuses)(frame);
+      if (frame.op === 'event') events.push(frame.event);
+      if (frame.op === 'events') events.push(...frame.events);
+    });
+    await waitUntil(() => withStatus(statuses, 'error') !== undefined, 15_000, 'initial timeout');
+
+    writeShim(okScript);
+    holdProbe = true;
+    const retryErr = await manager.retryThread(info.threadId).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(retryErr).toMatchObject({
+      code: 'spawn-failed',
+      message: expect.stringMatching(/ran out of time while preparing the session/),
+    });
+    expect(retryErr).not.toMatchObject({
+      message: expect.stringMatching(/agent didn't answer/),
+    });
+    expect(manager.getInfo(info.threadId)?.status).toBe('error');
+
+    probeGate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(events.some((event) => event.kind === 'pi_bridge_consent_request')).toBe(false);
+    expect(ensurePiAcpBridge).not.toHaveBeenCalled();
+    expect(manager.getInfo(info.threadId)?.status).toBe('error');
+    await manager.closeThread(info.threadId);
+  }, 30_000);
+
+  test('post-sign-in relaunch does not inherit the Try again retryReplyWithinMs window', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const markerPath = join(localDir, 'authed-marker');
+    const agentPath = join(localDir, 'slow-auth-relaunch.mjs');
+    writeFileSync(
+      agentPath,
+      `
+import { existsSync, writeFileSync } from 'node:fs';
+const MARKER = ${JSON.stringify(markerPath)};
+const AUTHED_AT_START = existsSync(MARKER);
+const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
+const AUTH_METHODS = [{ id: 'test_login', name: 'Test Login' }];
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    if (msg.method === 'initialize') {
+      const reply = () =>
+        write({
+          jsonrpc: '2.0',
+          id: msg.id,
+          result: { protocolVersion: 1, agentCapabilities: {}, authMethods: AUTH_METHODS },
+        });
+      if (AUTHED_AT_START) setTimeout(reply, 900);
+      else reply();
+    } else if (msg.method === 'authenticate') {
+      writeFileSync(MARKER, 'ok');
+      write({ jsonrpc: '2.0', id: msg.id, result: {} });
+    } else if (msg.method === 'session/new') {
+      if (AUTHED_AT_START) {
+        write({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'authed-session' } });
+      } else {
+        write({
+          jsonrpc: '2.0',
+          id: msg.id,
+          error: { code: -32000, message: 'Authentication required' },
+        });
+      }
+    } else if (msg.id !== undefined) {
+      write({ jsonrpc: '2.0', id: msg.id, result: {} });
+    }
+  }
+});
+`,
+    );
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        {
+          id: 'slow-auth-relaunch',
+          name: 'Slow Auth Relaunch',
+          command: process.execPath,
+          args: [agentPath],
+        },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir, {
+      handshakeTimeoutMs: 4_000,
+      retryReplyWithinMs: 300,
+    });
+    const statuses: StatusEvent[] = [];
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'slow-auth-relaunch' },
+    });
+    await manager.subscribe(info.threadId, 0, collectStatuses(statuses));
+    await waitUntil(() => withStatus(statuses, 'auth_required') !== undefined, 15_000, 'auth');
+
+    const signedIn = await manager.authenticateThread(info.threadId, 'test_login');
+    expect(signedIn.status).toBe('ready');
+    await manager.closeThread(info.threadId);
+  }, 30_000);
 });

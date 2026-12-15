@@ -1,8 +1,8 @@
-import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { currentDesktopProduct } from '@inkeep/open-knowledge-core';
-import { createContentFilter } from '@inkeep/open-knowledge-server';
-import { OK_DIR } from '../constants.ts';
+import { currentCliCommandName, currentSetUpCommand } from '@inkeep/openknowledge-core';
+import { brainSettingsFilePath, inspectBrainSettingsPath } from '@inkeep/openknowledge-core/server';
+import { createContentFilter } from '@inkeep/openknowledge-server';
 
 interface PreviewOptions {
   projectDir: string;
@@ -20,7 +20,7 @@ export interface PreviewResult {
 const DEFAULT_SAMPLE_CAP = 5;
 
 export function previewContent(opts: PreviewOptions): PreviewResult {
-  const { projectDir, contentDir, sampleCap = DEFAULT_SAMPLE_CAP } = opts;
+  const { projectDir: brainDir, contentDir, sampleCap = DEFAULT_SAMPLE_CAP } = opts;
   const warnings: string[] = [];
   const files: string[] = [];
 
@@ -39,7 +39,7 @@ export function previewContent(opts: PreviewOptions): PreviewResult {
   let filter: ReturnType<typeof createContentFilter>;
   try {
     filter = createContentFilter({
-      projectDir,
+      projectDir: brainDir,
       contentDir,
     });
   } catch (e) {
@@ -138,18 +138,17 @@ export function formatPreviewBlock(result: PreviewResult, cwd: string): string {
   }
 
   lines.push('');
-  const configPath = join(cwd, OK_DIR, 'config.yml');
-  if (existsSync(configPath)) {
-    lines.push('  To adjust scope, add patterns to .okignore at the project root.');
-    lines.push(`  To change the content root, edit ${OK_DIR}/config.yml → content.dir.`);
-  } else {
+  const configPath = brainSettingsFilePath(cwd);
+  if (inspectBrainSettingsPath(configPath) !== 'missing') {
     lines.push(
-      `  Run \`${currentDesktopProduct().cliCommandNames[1]} init\` to scaffold config + .okignore.`,
+      '  To leave files out, list them in .gitignore (Git also ignores them unless already tracked).',
     );
+  } else {
+    lines.push(`  Run \`${currentSetUpCommand()}\` to scaffold config.`);
   }
 
   lines.push('');
-  lines.push(`  Re-check anytime: ${currentDesktopProduct().cliCommandNames[1]} preview`);
+  lines.push(`  Re-check anytime: ${currentCliCommandName()} preview`);
 
   return lines.join('\n');
 }

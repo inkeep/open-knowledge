@@ -1,4 +1,5 @@
-import { parseWikiLink } from '@inkeep/open-knowledge-core/extensions/wiki-link';
+import { parseWikiLink } from '@inkeep/openknowledge-core/extensions/wiki-link';
+import { markdownDestinationScanner } from '@inkeep/openknowledge-core/markdown/inline-link';
 
 export type PropertyInlineSegment =
   | { type: 'text'; value: string }
@@ -12,28 +13,45 @@ export type PropertyInlineSegment =
   | { type: 'link'; raw: string; text: string; url: string }
   | { type: 'autolink'; raw: string; url: string };
 
-function parseMarkdownLink(src: string): { raw: string; text: string; url: string } | null {
-  if (src[0] !== '[') return null;
-  let i = 1;
-  let textEnd = -1;
-  while (i < src.length) {
-    const ch = src[i];
-    if (ch === ']') {
-      textEnd = i;
-      break;
+function firstParenthesisReader(
+  text: string,
+): (start: number) => { url: string; end: number } | null {
+  let noCloseFrom = text.length;
+  return (start) => {
+    let close = start;
+    while (close < noCloseFrom && text[close] !== ')') close++;
+    if (close >= noCloseFrom) {
+      noCloseFrom = Math.min(noCloseFrom, start);
+      return null;
     }
-    if (ch === '[') return null;
-    i++;
-  }
-  if (textEnd < 0) return null;
-  if (src[textEnd + 1] !== '(') return null;
-  const urlStart = textEnd + 2;
-  const urlEnd = src.indexOf(')', urlStart);
-  if (urlEnd < 0) return null;
-  const text = src.slice(1, textEnd);
-  const url = src.slice(urlStart, urlEnd).trim();
-  if (!url) return null;
-  return { raw: src.slice(0, urlEnd + 1), text, url };
+    return { url: text.slice(start, close).trim(), end: close + 1 };
+  };
+}
+
+function markdownLinkReader(
+  text: string,
+): (start: number) => { raw: string; text: string; url: string } | null {
+  const readDestination = markdownDestinationScanner(text);
+  const readUntilFirstParenthesis = firstParenthesisReader(text);
+  return (start) => {
+    let textEnd = start + 1;
+    while (textEnd < text.length && text[textEnd] !== ']') {
+      if (text[textEnd] === '[') return null;
+      textEnd++;
+    }
+    if (text[textEnd + 1] !== '(') return null;
+    const urlStart = textEnd + 2;
+    const link = readDestination(start, urlStart);
+    const destination = link
+      ? { url: link.href.trim(), end: link.end }
+      : readUntilFirstParenthesis(urlStart);
+    if (!destination?.url) return null;
+    return {
+      raw: text.slice(start, destination.end),
+      text: text.slice(start + 1, textEnd),
+      url: destination.url,
+    };
+  };
 }
 
 const AUTOLINK_RE = /^https?:\/\/[^\s<>"'`]+/i;
@@ -53,6 +71,7 @@ function parseAutolink(src: string): { raw: string; url: string } | null {
 
 export function tokenizePropertyInlineLinks(text: string): PropertyInlineSegment[] {
   const out: PropertyInlineSegment[] = [];
+  const markdownLinkAt = markdownLinkReader(text);
   let i = 0;
   let plainStart = 0;
 
@@ -78,7 +97,7 @@ export function tokenizePropertyInlineLinks(text: string): PropertyInlineSegment
       }
     }
     if (text[i] === '[') {
-      const md = parseMarkdownLink(text.slice(i));
+      const md = markdownLinkAt(i);
       if (md) {
         flushPlain(i);
         out.push({ type: 'link', raw: md.raw, text: md.text, url: md.url });

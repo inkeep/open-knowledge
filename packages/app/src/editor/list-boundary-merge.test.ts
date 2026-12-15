@@ -1,4 +1,4 @@
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { Editor, Extension, type JSONContent } from '@tiptap/core';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
@@ -236,7 +236,7 @@ describe('preserved stock behaviors (controls — must hold before and after the
   });
 });
 
-describe('keymap layering (precedent #48 control)', () => {
+describe('keymap layering (precedent #structural-keyboard-contract control)', () => {
   function keyConsumerProbe(seen: string[]): Extension {
     return Extension.create({
       name: 'keyConsumerProbe',

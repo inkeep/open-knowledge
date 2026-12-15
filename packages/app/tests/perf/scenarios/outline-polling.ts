@@ -1,14 +1,16 @@
 import { installLongtaskObserver } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const DOC = 'README';
+const DOC_PATH = 'README.md';
+const DOC = pageNameOf(DOC_PATH);
 const IDLE_MS = 30_000;
-const HEADINGS_API = '/api/page-headings';
+const HEADINGS_API = /\/documents\/[^/]+\/headings$/;
 
 export default defineScenario({
   name: 'outline-polling',
   description:
-    'S4 repro: measure /api/page-headings request count over a 30s idle window after README loads.',
+    'S4 repro: measure listDocumentHeadings request count over a 30s idle window after README loads.',
 
   async run(ctx) {
     const { page, opts } = ctx;
@@ -17,12 +19,12 @@ export default defineScenario({
 
     const headingRequestsAt: number[] = [];
     page.on('response', (resp) => {
-      if (resp.url().includes(HEADINGS_API)) {
+      if (HEADINGS_API.test(new URL(resp.url()).pathname)) {
         headingRequestsAt.push(Date.now());
       }
     });
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -49,7 +51,7 @@ export default defineScenario({
     }
     const initialCount = headingRequestsAt.length;
     if (initialCount === 0) {
-      ctx.note('OutlinePanel did not fire an initial /api/page-headings within 10s');
+      ctx.note('OutlinePanel did not fire an initial listDocumentHeadings request within 10s');
     }
 
     const idleStart = Date.now();

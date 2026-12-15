@@ -1,6 +1,6 @@
 /**
  * Marked inline leaf nodes survive the live server bridge. Losing the mark on the PM to
- * Y.XmlFragment hop breaks precedent #38: the fragment stops deriving from Y.Text, so the
+ * Y.XmlFragment hop breaks precedent #ytext-is-truth: the fragment stops deriving from Y.Text, so the
  * write-back reports a bridge-invariant violation and the doc never converges.
  */
 import { randomUUID } from 'node:crypto';
@@ -37,7 +37,7 @@ afterAll(async () => {
 async function writeAndSettle(docName: string, markdown: string) {
   await agentWriteMd(server.port, markdown, { docName, position: 'replace' });
 
-  const doc = server.instance.hocuspocus.documents.get(docName);
+  const doc = server.hocuspocus.documents.get(docName);
   if (!doc) throw new Error(`server never opened ${docName}`);
   await awaitDocQuiescence(doc, { timeoutMs: 5000 });
   await pollUntil(() => readTestDoc(server.contentDir, docName).length > 0);

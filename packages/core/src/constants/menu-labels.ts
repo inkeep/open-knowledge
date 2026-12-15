@@ -1,8 +1,8 @@
 export const MENU_LABELS = {
   newFile: 'New file',
   newFolder: 'New folder',
-  newFromTemplate: 'New from template',
-  newProject: 'New project',
+  newWindow: 'New window',
+  newProject: 'New brain',
   openFolder: 'Open folder',
   openFile: 'Open file',
   duplicate: 'Duplicate',
@@ -13,9 +13,6 @@ export const MENU_LABELS = {
   fullPath: 'Full path',
   relativePath: 'Relative path',
   showHiddenFiles: 'Show hidden files',
-  showOkFolders: 'Show .ok folders',
-  showOnlyMarkdownFiles: 'Show only markdown files',
-  showSkillsSection: 'Skills section',
   expandAll: 'Expand all',
   collapseAll: 'Collapse all',
   moveToTrash: 'Move to Trash',
@@ -24,8 +21,6 @@ export const MENU_LABELS = {
   checkForUpdates: 'Check for updates',
   setUpIntegrations: 'Set up OpenKnowledge integrations',
   closeTab: 'Close tab',
-  newWorktree: 'New worktree',
-  switchWorktree: 'Switch worktree',
   newTerminal: 'New Terminal',
   killTerminal: 'Kill Terminal',
   checkSpelling: 'Check spelling while typing',
@@ -35,15 +30,11 @@ export const MENU_LABELS = {
   reportBug: 'Report a bug',
   bugReportHistory: 'Bug report history',
   sendFeedback: 'Send feedback',
-  switchProject: 'Switch project',
   openSkills: 'Skills',
   settings: 'Settings',
-  openFolderOnDisk: 'Open folder on disk',
-  openFileOnDisk: 'Open file on disk',
   openGraph: 'Open graph',
   openInNewWindow: 'Open in New Window',
   blobRun: 'Blob Run',
-  initializeStarterPack: 'Initialize starter pack',
   newSkill: 'New skill',
   sidebarShow: 'Show sidebar',
   sidebarHide: 'Hide sidebar',
@@ -58,8 +49,6 @@ export const MENU_LABELS = {
   terminalHide: 'Hide Terminal',
   terminalMoveRight: 'Move Terminal to right',
   terminalMoveBottom: 'Move Terminal to bottom',
-  editorShow: 'Show Editor',
-  editorHide: 'Hide Editor',
   agentPanelShow: 'Show Agents',
   agentPanelHide: 'Hide Agents',
   agentPanelAskSelection: 'Ask AI About Selection',
@@ -75,7 +64,6 @@ export const MENU_LABELS = {
   terminalMoveToRightEdge: 'Move Terminal to the right edge of the window',
   terminalMoveToTopEdge: 'Move Terminal to the top edge of the window',
   terminalMoveToBottomEdge: 'Move Terminal to the bottom edge of the window',
-  installClaudeDesktop: 'Install for Claude Chat & Cowork (Desktop App)',
 } as const satisfies Record<string, string>;
 
 export type MenuLabelKey = keyof typeof MENU_LABELS;
@@ -84,7 +72,6 @@ export const PLATFORM_MENU_LABELS: Partial<
   Record<MenuLabelKey, Partial<Record<'win32' | 'linux', string>>>
 > = {
   revealInFinder: { win32: 'Reveal in File Explorer', linux: 'Open containing folder' },
-  moveToTrash: { win32: 'Move to Recycle Bin' },
 };
 
 export function menuLabelForPlatform(key: MenuLabelKey, platform: string): string {
@@ -96,6 +83,7 @@ export function menuLabelForPlatform(key: MenuLabelKey, platform: string): strin
   return MENU_LABELS[key];
 }
 
-export const OPEN_KNOWLEDGE_GITHUB_URL = 'https://github.com/inkeep/open-knowledge';
-export const OPEN_KNOWLEDGE_DOCS_URL = 'https://openknowledge.ai/docs';
+export const OPEN_KNOWLEDGE_GITHUB_URL = 'https://github.com/inkeep/openknowledge';
+export const OPEN_KNOWLEDGE_DOCS_URL = 'https://docs.openknowledge.com';
+export const OPEN_KNOWLEDGE_V0_DOCS_URL = 'https://openknowledge.ai/docs';
 export const OPEN_KNOWLEDGE_DISCORD_URL = 'https://discord.gg/VRKk2EaGHN';

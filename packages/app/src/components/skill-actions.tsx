@@ -1,23 +1,20 @@
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
-import { EDITOR_LABELS } from '@inkeep/open-knowledge-core/constants/editors';
-import type {
-  SkillInstallWarningCode,
-  SkillScope,
-  SkillsListEntry,
-} from '@inkeep/open-knowledge-core/schemas/api';
+import type { SkillScope, SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { isReservedSkillName } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   ArrowLeftRight,
   Copy,
   CopyPlus,
-  DownloadCloud,
+  Eye,
   FilePlus,
+  FolderInput,
   FolderOpen,
+  GitMerge,
   PencilLine,
   Trash2,
 } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useState } from 'react';
-import { toast } from 'sonner';
+import { Fragment, type ReactNode, useState } from 'react';
+import { EntityName } from '@/components/entity-name';
 import { OpenInAgentContextSubmenu } from '@/components/handoff/OpenInAgentContextSubmenu';
 import { OpenInAgentEmptySpaceSubmenu } from '@/components/handoff/OpenInAgentEmptySpaceSubmenu';
 import {
@@ -38,54 +35,37 @@ import {
   SkillFileRenameDialog,
   type SkillFileRenameTarget,
 } from '@/components/SkillFileRenameDialog';
-import type { SkillForkTarget } from '@/components/SkillForkDialog';
-import {
-  SKILL_INSTALL_MENU_WIDTH,
-  SkillInstallMenuItems,
-  useSkillHostToggles,
-} from '@/components/SkillInstallMenu';
+import { SkillForkResolveDialog } from '@/components/SkillForkResolveDialog';
 import { SkillRenameDialog } from '@/components/SkillRenameDialog';
 import { SkillScopeMoveDialog, type SkillScopeMoveTarget } from '@/components/SkillScopeMoveDialog';
 import {
   SkillMenuGroup,
   SkillMenuItem,
   type SkillMenuKind,
-  SkillMenuLabel,
   SkillMenuSeparator,
   SkillMenuSub,
   SkillMenuSubContent,
   SkillMenuSubTrigger,
 } from '@/components/skill-menu-primitives';
 import { useOpenSkill } from '@/hooks/use-open-skill';
+import { copyFullPathWithToast, copyRelativePathWithToast } from '@/lib/copy-text-with-toast';
+import { machineSkillsHidden } from '@/lib/device-skills';
 import { beginSkillWrite, endSkillWrite } from '@/lib/documents-events';
 import { revealInFileManagerLabel } from '@/lib/platform-labels';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
-import { skillDir, useSkillScopeLabels } from '@/lib/skill-scope';
+import { useCanChangeSkillsIn } from '@/lib/skill-change-access';
+import { useSkillMoveToAgents } from '@/lib/skill-move-to-agents';
 import {
-  convertSkillLocation,
-  duplicateSkill,
-  installSkill,
-  reimportSkillsBulk,
-} from '@/lib/skills-api';
-import { useWorkspace } from '@/lib/use-workspace';
-
-const LazySkillForkDialog = lazy(async () => {
-  const mod = await import('@/components/SkillForkDialog');
-  return { default: mod.SkillForkDialog };
-});
+  isBrainBehaviorSkill,
+  isGlobalSkillFork,
+  skillCopyHost,
+  skillDir,
+  useSkillScopeLabels,
+} from '@/lib/skill-scope';
+import { duplicateSkill, reimportSkillsBulk } from '@/lib/skills-api';
+import { toast } from '@/lib/toast';
+import { useBrain } from '@/lib/use-brain';
 
 export interface SkillActions {
-  installingName: string | null;
-  install: (
-    skill: SkillsListEntry,
-    targets?: readonly string[],
-    opts?: { linkMode?: boolean },
-  ) => Promise<Awaited<ReturnType<typeof installSkill>>>;
-  convertLocations: (
-    skill: SkillsListEntry,
-    targets: readonly { target: string; mode: 'copy' | 'link' }[],
-  ) => Promise<void>;
-  runLocationWrite: <T>(skill: SkillsListEntry, run: () => Promise<T>) => Promise<T>;
   duplicate: (skill: SkillsListEntry, existingNames: ReadonlySet<string>) => Promise<void>;
   updateAllFromSource: (input: {
     scope: SkillScope;
@@ -93,19 +73,19 @@ export interface SkillActions {
     sourceLabel: string;
   }) => Promise<void>;
   requestDelete: (skill: SkillsListEntry) => void;
+  requestResolveFork: (skill: SkillsListEntry) => void;
   requestRename: (skill: SkillsListEntry, existingNames: ReadonlySet<string>) => void;
   requestScopeMove: (skill: SkillsListEntry, toScope: SkillScope) => void;
   requestFileRename: (skill: SkillsListEntry, filePath: string) => void;
   requestFileDelete: (skill: SkillsListEntry, filePath: string) => void;
   requestFileCreate: (skill: SkillsListEntry, prefix?: string) => void;
-  requestForkResolve: (skill: SkillsListEntry, editor: string) => void;
   dialogs: ReactNode;
 }
 
 export function useSkillActions(): SkillActions {
-  const { t } = useLingui();
   const openSkill = useOpenSkill();
   const [deleteTarget, setDeleteTarget] = useState<SkillsListEntry | null>(null);
+  const [forkTarget, setForkTarget] = useState<SkillsListEntry | null>(null);
   const [renameTarget, setRenameTarget] = useState<{
     skill: SkillsListEntry;
     existingNames: ReadonlySet<string>;
@@ -114,105 +94,30 @@ export function useSkillActions(): SkillActions {
   const [fileRenameTarget, setFileRenameTarget] = useState<SkillFileRenameTarget | null>(null);
   const [fileDeleteTarget, setFileDeleteTarget] = useState<SkillFileDeleteTarget | null>(null);
   const [fileCreateTarget, setFileCreateTarget] = useState<SkillFileCreateTarget | null>(null);
-  const [forkTarget, setForkTarget] = useState<SkillForkTarget | null>(null);
-  const [installingName, setInstallingName] = useState<string | null>(null);
-
-  async function install(
-    skill: SkillsListEntry,
-    targets?: readonly string[],
-    opts?: { linkMode?: boolean },
-  ) {
-    setInstallingName(skill.name);
-    beginSkillWrite(skill.scope, skill.name);
-    const result = await installSkill({
-      scope: skill.scope,
-      name: skill.name,
-      ...(targets ? { targets: [...targets] } : {}),
-      ...(opts?.linkMode !== undefined ? { linkMode: opts.linkMode } : {}),
-    });
-    endSkillWrite(skill.scope, skill.name);
-    setInstallingName(null);
-    if (!result.ok) {
-      toast.error(t`Couldn't install skill: ${result.error}`);
-      return result;
-    }
-    const label = (ids: readonly string[]) =>
-      ids.map((id) => EDITOR_LABELS[id as keyof typeof EDITOR_LABELS] ?? id).join(', ');
-    const now = new Set(result.hosts);
-    const added = result.hosts.filter((h) => !skill.hosts.includes(h));
-    const removed = skill.hosts.filter((h) => !now.has(h));
-
-    const messageFor = (code: SkillInstallWarningCode): string | undefined => {
-      const i = result.warningCodes.indexOf(code);
-      return i >= 0 ? result.warnings[i] : undefined;
-    };
-    const noTargetsWarning = messageFor('no-targets');
-    if (noTargetsWarning) {
-      toast.warning(noTargetsWarning);
-      return result;
-    }
-    if (added.length > 0) {
-      const scriptsWarning = messageFor('scripts-present');
-      if (scriptsWarning) toast.warning(scriptsWarning);
-      const noDescriptionWarning = messageFor('no-description');
-      if (noDescriptionWarning) toast.warning(noDescriptionWarning);
-    }
-
-    if (result.hosts.length === 0) {
-      toast.success(
-        t`Removed "${skill.name}" from every other location — its source folder still loads`,
-      );
-    } else if (added.length > 0 && removed.length === 0) {
-      toast.success(t`Installed "${skill.name}" into ${label(added)}`);
-    } else if (removed.length > 0 && added.length === 0) {
-      toast.success(t`Uninstalled "${skill.name}" from ${label(removed)}`);
-    } else if (added.length > 0 && removed.length > 0) {
-      toast.success(t`Updated "${skill.name}": added ${label(added)}, removed ${label(removed)}`);
-    } else {
-      toast.success(t`"${skill.name}" install refreshed (${label(result.hosts)})`);
-    }
-    return result;
-  }
-
-  async function convertLocations(
-    skill: SkillsListEntry,
-    targets: readonly { target: string; mode: 'copy' | 'link' }[],
-  ) {
-    if (targets.length === 0) return;
-    setInstallingName(skill.name);
-    beginSkillWrite(skill.scope, skill.name);
-    for (const { target, mode } of targets) {
-      const result = await convertSkillLocation({
-        scope: skill.scope,
-        name: skill.name,
-        target,
-        mode,
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        break;
-      }
-    }
-    endSkillWrite(skill.scope, skill.name);
-    setInstallingName(null);
-  }
-
-  async function runLocationWrite<T>(skill: SkillsListEntry, run: () => Promise<T>): Promise<T> {
-    setInstallingName(skill.name);
-    beginSkillWrite(skill.scope, skill.name);
-    const result = await run();
-    endSkillWrite(skill.scope, skill.name);
-    setInstallingName(null);
-    return result;
-  }
 
   async function duplicate(skill: SkillsListEntry, existingNames: ReadonlySet<string>) {
-    const result = await duplicateSkill({ scope: skill.scope, name: skill.name, existingNames });
+    const host = skill.scope === 'project' ? skillCopyHost(skill) : undefined;
+    const result = await duplicateSkill({
+      scope: skill.scope,
+      name: skill.name,
+      ...(host === undefined ? {} : { host }),
+      existingNames,
+    });
     if (!result.ok) {
-      toast.error(t`Couldn't duplicate "${skill.name}": ${result.error}`);
+      const skillName = <EntityName>{skill.name}</EntityName>;
+      const detail = <>{result.error}</>;
+      toast.show({
+        title: (
+          <Trans>
+            Couldn't duplicate {skillName}: {detail}
+          </Trans>
+        ),
+        tone: 'error',
+      });
       return;
     }
-    toast.success(t`Duplicated to "${result.name}"`);
+    const duplicateName = <EntityName>{result.name}</EntityName>;
+    toast.show({ title: <Trans>Duplicated to {duplicateName}</Trans>, tone: 'success' });
     openSkill(skill.scope, result.name);
   }
 
@@ -224,35 +129,62 @@ export function useSkillActions(): SkillActions {
     const names = [...input.names];
     if (names.length === 0) return;
     for (const name of names) beginSkillWrite(input.scope, name);
-    setInstallingName(names[0] ?? null);
     const result = await reimportSkillsBulk({ scope: input.scope, names });
     for (const name of names) endSkillWrite(input.scope, name);
-    setInstallingName(null);
+    const source = <EntityName>{input.sourceLabel}</EntityName>;
     if (!result.ok) {
-      toast.error(t`Couldn't update from ${input.sourceLabel}: ${result.error}`);
+      const detail = <>{result.error}</>;
+      toast.show({
+        title: (
+          <Trans>
+            Couldn't update from {source}: {detail}
+          </Trans>
+        ),
+        tone: 'error',
+      });
       return;
     }
     const failures = result.results.filter(
       (r) => r.status === 'failed' || r.status === 'not-found',
     );
-    const source = input.sourceLabel;
     const updated = result.updated;
     const upToDate = result.upToDate;
     if (failures.length > 0) {
-      const detail = failures
-        .map((r) => (r.error ? `${r.requested} (${r.error})` : r.requested))
-        .join(', ');
-      const failed = failures.length;
-      toast.warning(
-        t`${source}: ${updated} updated, ${upToDate} already up to date, ${failed} failed — ${detail}`,
+      const detail = (
+        <>
+          {failures.map(({ requested, error }, index) => (
+            <Fragment key={requested}>
+              <span>{index === 0 ? '' : ', '}</span>
+              <EntityName>{requested}</EntityName>
+              {error ? <span> ({error})</span> : null}
+            </Fragment>
+          ))}
+        </>
       );
-      return;
+      const failed = failures.length;
+      toast.show({
+        title: (
+          <Trans>
+            {source}: {updated} updated, {upToDate} already up to date, {failed} failed — {detail}
+          </Trans>
+        ),
+        tone: 'warning',
+      });
+    } else {
+      toast.show({
+        title:
+          updated > 0 ? (
+            <Trans>
+              {source}: {updated} updated, {upToDate} already up to date
+            </Trans>
+          ) : (
+            <Trans>Everything from {source} is already up to date</Trans>
+          ),
+        tone: 'success',
+      });
     }
-    toast.success(
-      updated > 0
-        ? t`${source}: ${updated} updated, ${upToDate} already up to date`
-        : t`Everything from ${source} is already up to date`,
-    );
+    for (const warning of new Set(result.results.flatMap((row) => row.warnings)))
+      toast.show({ title: warning, tone: 'warning' });
   }
 
   const dialogs = (
@@ -263,6 +195,12 @@ export function useSkillActions(): SkillActions {
           if (!open) setDeleteTarget(null);
         }}
         onDeleted={() => setDeleteTarget(null)}
+      />
+      <SkillForkResolveDialog
+        skill={forkTarget}
+        onOpenChange={(open) => {
+          if (!open) setForkTarget(null);
+        }}
       />
       <SkillRenameDialog
         skill={renameTarget?.skill ?? null}
@@ -296,27 +234,14 @@ export function useSkillActions(): SkillActions {
           if (!open) setFileCreateTarget(null);
         }}
       />
-      {forkTarget ? (
-        <Suspense fallback={null}>
-          <LazySkillForkDialog
-            target={forkTarget}
-            onOpenChange={(open) => {
-              if (!open) setForkTarget(null);
-            }}
-          />
-        </Suspense>
-      ) : null}
     </>
   );
 
   return {
-    installingName,
-    install,
-    convertLocations,
-    runLocationWrite,
     duplicate,
     updateAllFromSource,
     requestDelete: setDeleteTarget,
+    requestResolveFork: setForkTarget,
     requestRename: (skill, existingNames) => setRenameTarget({ skill, existingNames }),
     requestScopeMove: (skill, toScope) =>
       setScopeMoveTarget({ scope: skill.scope, name: skill.name, toScope }),
@@ -324,7 +249,6 @@ export function useSkillActions(): SkillActions {
     requestFileDelete: (skill, filePath) => setFileDeleteTarget({ skill, filePath }),
     requestFileCreate: (skill, prefix) =>
       setFileCreateTarget(prefix !== undefined ? { skill, prefix } : { skill }),
-    requestForkResolve: (skill, editor) => setForkTarget({ skill, editor }),
     dialogs,
   };
 }
@@ -338,16 +262,51 @@ export function SkillRevealMenuItem({
   absolutePath: string | undefined;
   menuKind?: SkillMenuKind;
 }) {
+  const { t } = useLingui();
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
   if (!bridge || !absolutePath) return null;
   return (
     <SkillMenuItem
       menuKind={menuKind}
-      onSelect={() => void bridge.shell.showItemInFolder(absolutePath)}
+      onClick={() => void bridge.shell.showItemInFolder(absolutePath)}
     >
       <FolderOpen aria-hidden />
-      {revealInFileManagerLabel(bridge.platform)}
+      {revealInFileManagerLabel(bridge.platform, t)}
     </SkillMenuItem>
+  );
+}
+
+function SkillCopyPathSubmenu({
+  menuKind,
+  fullPath,
+  relativePath,
+}: {
+  menuKind: SkillMenuKind;
+  fullPath: string | undefined;
+  relativePath: string;
+}) {
+  return (
+    <SkillMenuSub menuKind={menuKind}>
+      <SkillMenuSubTrigger menuKind={menuKind}>
+        <Copy aria-hidden />
+        <Trans>Copy path</Trans>
+      </SkillMenuSubTrigger>
+      <SkillMenuSubContent menuKind={menuKind}>
+        <SkillMenuGroup menuKind={menuKind}>
+          {fullPath ? (
+            <SkillMenuItem menuKind={menuKind} onClick={() => copyFullPathWithToast(fullPath)}>
+              <Trans>Full path</Trans>
+            </SkillMenuItem>
+          ) : null}
+          <SkillMenuItem
+            menuKind={menuKind}
+            onClick={() => copyRelativePathWithToast(relativePath)}
+          >
+            <Trans>Relative path</Trans>
+          </SkillMenuItem>
+        </SkillMenuGroup>
+      </SkillMenuSubContent>
+    </SkillMenuSub>
   );
 }
 
@@ -362,62 +321,47 @@ export function SkillFileContextMenuItems({
   actions: SkillActions;
   menuKind?: SkillMenuKind;
 }) {
-  const { t } = useLingui();
+  const machineHidden = machineSkillsHidden();
+  const canChange = useCanChangeSkillsIn()(skill.scope);
   const absoluteFile = skill.absolutePath
     ? `${skillDir(skill.absolutePath)}/${filePath}`
     : undefined;
   const relativeFile = `${skillDir(skill.path)}/${filePath}`;
 
-  async function copy(text: string) {
-    try {
-      await scheduleClipboardWrite(text);
-      toast.success(t`Copied path`);
-    } catch {
-      toast.error(t`Couldn't copy path`);
-    }
-  }
-
   return (
     <>
       <SkillMenuGroup menuKind={menuKind}>
-        <SkillMenuItem
-          menuKind={menuKind}
-          onSelect={() => actions.requestFileRename(skill, filePath)}
-        >
-          <PencilLine aria-hidden />
-          <Trans>Rename</Trans>
-        </SkillMenuItem>
+        {!canChange || (skill.scope === 'global' && machineHidden) ? null : (
+          <SkillMenuItem
+            menuKind={menuKind}
+            onClick={() => actions.requestFileRename(skill, filePath)}
+          >
+            <PencilLine aria-hidden />
+            <Trans>Rename</Trans>
+          </SkillMenuItem>
+        )}
         <SkillRevealMenuItem absolutePath={absoluteFile} menuKind={menuKind} />
-        <SkillMenuSub menuKind={menuKind}>
-          <SkillMenuSubTrigger menuKind={menuKind}>
-            <Copy aria-hidden />
-            <Trans>Copy Path</Trans>
-          </SkillMenuSubTrigger>
-          <SkillMenuSubContent menuKind={menuKind}>
-            <SkillMenuGroup menuKind={menuKind}>
-              {absoluteFile ? (
-                <SkillMenuItem menuKind={menuKind} onSelect={() => void copy(absoluteFile)}>
-                  <Trans>Full Path</Trans>
-                </SkillMenuItem>
-              ) : null}
-              <SkillMenuItem menuKind={menuKind} onSelect={() => void copy(relativeFile)}>
-                <Trans>Relative Path</Trans>
-              </SkillMenuItem>
-            </SkillMenuGroup>
-          </SkillMenuSubContent>
-        </SkillMenuSub>
-      </SkillMenuGroup>
-      <SkillMenuSeparator menuKind={menuKind} />
-      <SkillMenuGroup menuKind={menuKind}>
-        <SkillMenuItem
+        <SkillCopyPathSubmenu
           menuKind={menuKind}
-          variant="destructive"
-          onSelect={() => actions.requestFileDelete(skill, filePath)}
-        >
-          <Trash2 aria-hidden />
-          <Trans>Delete</Trans>
-        </SkillMenuItem>
+          fullPath={absoluteFile}
+          relativePath={relativeFile}
+        />
       </SkillMenuGroup>
+      {canChange ? (
+        <>
+          <SkillMenuSeparator menuKind={menuKind} />
+          <SkillMenuGroup menuKind={menuKind}>
+            <SkillMenuItem
+              menuKind={menuKind}
+              variant="destructive"
+              onClick={() => actions.requestFileDelete(skill, filePath)}
+            >
+              <Trash2 aria-hidden />
+              <Trans>Delete</Trans>
+            </SkillMenuItem>
+          </SkillMenuGroup>
+        </>
+      ) : null}
     </>
   );
 }
@@ -425,79 +369,39 @@ export function SkillFileContextMenuItems({
 export function SkillManagedContextMenuItems({
   skill,
   actions,
-  beforeDelete,
 }: {
   skill: SkillsListEntry;
   actions: SkillActions;
-  beforeDelete?: ReactNode;
 }) {
-  const { t } = useLingui();
-  const hostToggles = useSkillHostToggles(skill, actions);
   const absolutePath = skill.absolutePath;
-
-  async function copy(text: string) {
-    try {
-      await scheduleClipboardWrite(text);
-      toast.success(t`Copied path`);
-    } catch {
-      toast.error(t`Couldn't copy path`);
-    }
-  }
+  const storeBuiltin = isBrainBehaviorSkill(skill);
+  const canChange = useCanChangeSkillsIn()(skill.scope);
 
   return (
     <>
       <SkillMenuGroup menuKind="dropdown">
         <SkillRevealMenuItem absolutePath={absolutePath} />
-        <SkillMenuSub menuKind="dropdown">
-          <SkillMenuSubTrigger menuKind="dropdown">
-            <Copy aria-hidden />
-            <Trans>Copy Path</Trans>
-          </SkillMenuSubTrigger>
-          <SkillMenuSubContent menuKind="dropdown">
-            <SkillMenuGroup menuKind="dropdown">
-              {absolutePath ? (
-                <SkillMenuItem menuKind="dropdown" onSelect={() => void copy(absolutePath)}>
-                  <Trans>Full Path</Trans>
-                </SkillMenuItem>
-              ) : null}
-              <SkillMenuItem menuKind="dropdown" onSelect={() => void copy(skill.path)}>
-                <Trans>Relative Path</Trans>
-              </SkillMenuItem>
-            </SkillMenuGroup>
-          </SkillMenuSubContent>
-        </SkillMenuSub>
-      </SkillMenuGroup>
-      <SkillMenuSeparator menuKind="dropdown" />
-      <SkillMenuGroup menuKind="dropdown">
-        <SkillMenuSub menuKind="dropdown">
-          <SkillMenuSubTrigger menuKind="dropdown">
-            <DownloadCloud aria-hidden />
-            <Trans>Install</Trans>
-          </SkillMenuSubTrigger>
-          <SkillMenuSubContent menuKind="dropdown" className={SKILL_INSTALL_MENU_WIDTH}>
-            <SkillMenuGroup menuKind="dropdown">
-              <SkillInstallMenuItems
-                toggles={hostToggles}
-                skill={skill}
-                menuKind="dropdown"
-                onResolveFork={(editor) => actions.requestForkResolve(skill, editor)}
-              />
-            </SkillMenuGroup>
-          </SkillMenuSubContent>
-        </SkillMenuSub>
-      </SkillMenuGroup>
-      {beforeDelete}
-      <SkillMenuSeparator menuKind="dropdown" />
-      <SkillMenuGroup menuKind="dropdown">
-        <SkillMenuItem
+        <SkillCopyPathSubmenu
           menuKind="dropdown"
-          variant="destructive"
-          onSelect={() => actions.requestDelete(skill)}
-        >
-          <Trash2 aria-hidden />
-          <Trans>Delete</Trans>
-        </SkillMenuItem>
+          fullPath={absolutePath}
+          relativePath={skill.path}
+        />
       </SkillMenuGroup>
+      {canChange ? (
+        <>
+          <SkillMenuSeparator menuKind="dropdown" />
+          <SkillMenuGroup menuKind="dropdown">
+            <SkillMenuItem
+              menuKind="dropdown"
+              variant="destructive"
+              onClick={() => actions.requestDelete(skill)}
+            >
+              <Trash2 aria-hidden />
+              {storeBuiltin ? <Trans>Remove</Trans> : <Trans>Delete</Trans>}
+            </SkillMenuItem>
+          </SkillMenuGroup>
+        </>
+      ) : null}
     </>
   );
 }
@@ -507,13 +411,15 @@ export function SkillContextMenuItems({
   actions,
   existingNames,
   menuKind = 'dropdown',
+  onOpen,
 }: {
   skill: SkillsListEntry;
   actions: SkillActions;
   existingNames: ReadonlySet<string>;
   menuKind?: SkillMenuKind;
+  onOpen?: () => void;
 }) {
-  const workspace = useWorkspace();
+  const workspace = useBrain();
   const installStates = useInstalledAgents().states;
   const { dispatch } = useHandoffDispatch();
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
@@ -529,6 +435,7 @@ export function SkillContextMenuItems({
       existingNames={existingNames}
       menuKind={menuKind}
       skill={skill}
+      onOpen={onOpen}
       openWithAi={
         menuKind === 'context' ? (
           <OpenInAgentEmptySpaceSubmenu
@@ -553,107 +460,101 @@ function SkillTargetMenuItems({
   actions,
   existingNames,
   menuKind,
+  onOpen,
   openWithAi,
   skill,
 }: {
   actions: SkillActions;
   existingNames: ReadonlySet<string>;
   menuKind: SkillMenuKind;
+  onOpen: (() => void) | undefined;
   openWithAi: ReactNode;
   skill: SkillsListEntry;
 }) {
-  const { t } = useLingui();
   const scopeLabels = useSkillScopeLabels();
-  const hostToggles = useSkillHostToggles(skill, actions);
+  const machineHidden = machineSkillsHidden();
+  const moveToAgents = useSkillMoveToAgents(skill);
   const absolutePath = skill.absolutePath;
-  const nonDefaultBundle = skill.hostQualifier !== undefined;
+  const canChangeSkillsIn = useCanChangeSkillsIn();
+  const canChange = canChangeSkillsIn(skill.scope);
+  const moveTarget: SkillScope = skill.scope === 'project' ? 'global' : 'project';
 
-  async function copy(text: string) {
-    try {
-      await scheduleClipboardWrite(text);
-      toast.success(t`Copied path`);
-    } catch {
-      toast.error(t`Couldn't copy path`);
-    }
-  }
+  if (isGlobalSkillFork(skill))
+    return (
+      <SkillMenuGroup menuKind={menuKind}>
+        {onOpen ? (
+          <SkillMenuItem menuKind={menuKind} onClick={onOpen}>
+            <Eye aria-hidden />
+            <Trans>Open</Trans>
+          </SkillMenuItem>
+        ) : null}
+        {canChange ? (
+          <SkillMenuItem menuKind={menuKind} onClick={() => actions.requestResolveFork(skill)}>
+            <GitMerge aria-hidden />
+            <Trans>Resolve</Trans>
+          </SkillMenuItem>
+        ) : null}
+      </SkillMenuGroup>
+    );
+
+  const readOnlyItems = (
+    <SkillMenuGroup menuKind={menuKind}>
+      <SkillRevealMenuItem absolutePath={absolutePath} menuKind={menuKind} />
+      {openWithAi}
+      <SkillCopyPathSubmenu menuKind={menuKind} fullPath={absolutePath} relativePath={skill.path} />
+    </SkillMenuGroup>
+  );
+  if (!canChange) return readOnlyItems;
 
   return (
     <>
-      <SkillMenuGroup menuKind={menuKind}>
-        <SkillRevealMenuItem absolutePath={absolutePath} menuKind={menuKind} />
-        {openWithAi}
-        <SkillMenuSub menuKind={menuKind}>
-          <SkillMenuSubTrigger menuKind={menuKind}>
-            <Copy aria-hidden />
-            <Trans>Copy Path</Trans>
-          </SkillMenuSubTrigger>
-          <SkillMenuSubContent menuKind={menuKind}>
-            <SkillMenuGroup menuKind={menuKind}>
-              {absolutePath ? (
-                <SkillMenuItem menuKind={menuKind} onSelect={() => void copy(absolutePath)}>
-                  <Trans>Full Path</Trans>
-                </SkillMenuItem>
-              ) : null}
-              <SkillMenuItem menuKind={menuKind} onSelect={() => void copy(skill.path)}>
-                <Trans>Relative Path</Trans>
-              </SkillMenuItem>
-            </SkillMenuGroup>
-          </SkillMenuSubContent>
-        </SkillMenuSub>
-      </SkillMenuGroup>
+      {readOnlyItems}
       <SkillMenuSeparator menuKind={menuKind} />
-      {nonDefaultBundle ? (
-        <SkillMenuGroup menuKind={menuKind}>
-          <SkillMenuLabel
-            menuKind={menuKind}
-            className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs"
-          >
-            <Trans>
-              A second skill with this name — rename it (or delete one) to manage it fully.
-            </Trans>
-          </SkillMenuLabel>
-        </SkillMenuGroup>
-      ) : (
-        <SkillMenuGroup menuKind={menuKind}>
+      <SkillMenuGroup menuKind={menuKind}>
+        {skill.scope === 'global' && machineHidden ? null : (
+          <>
+            {isReservedSkillName(skill.name) ? null : (
+              <SkillMenuItem
+                menuKind={menuKind}
+                onClick={() => void actions.duplicate(skill, existingNames)}
+              >
+                <CopyPlus aria-hidden />
+                <Trans>Duplicate</Trans>
+              </SkillMenuItem>
+            )}
+            <SkillMenuItem
+              menuKind={menuKind}
+              onClick={() => actions.requestRename(skill, existingNames)}
+            >
+              <PencilLine aria-hidden />
+              <Trans>Rename</Trans>
+            </SkillMenuItem>
+          </>
+        )}
+        <SkillMenuItem menuKind={menuKind} onClick={() => actions.requestFileCreate(skill)}>
+          <FilePlus aria-hidden />
+          <Trans>New file</Trans>
+        </SkillMenuItem>
+        {moveToAgents.offered ? (
           <SkillMenuItem
             menuKind={menuKind}
-            onSelect={() => void actions.duplicate(skill, existingNames)}
+            disabled={moveToAgents.state.kind === 'moving'}
+            onClick={moveToAgents.move}
           >
-            <CopyPlus aria-hidden />
-            <Trans>Duplicate</Trans>
+            <FolderInput aria-hidden />
+            {moveToAgents.state.kind === 'moving' ? (
+              <Trans>Moving to .agents</Trans>
+            ) : (
+              <Trans>Move to .agents</Trans>
+            )}
           </SkillMenuItem>
+        ) : null}
+        {machineHidden ||
+        isReservedSkillName(skill.name) ||
+        !canChangeSkillsIn(moveTarget) ? null : (
           <SkillMenuItem
             menuKind={menuKind}
-            onSelect={() => actions.requestRename(skill, existingNames)}
-          >
-            <PencilLine aria-hidden />
-            <Trans>Rename</Trans>
-          </SkillMenuItem>
-          <SkillMenuItem menuKind={menuKind} onSelect={() => actions.requestFileCreate(skill)}>
-            <FilePlus aria-hidden />
-            <Trans>New file</Trans>
-          </SkillMenuItem>
-          <SkillMenuSub menuKind={menuKind}>
-            <SkillMenuSubTrigger menuKind={menuKind}>
-              <DownloadCloud aria-hidden />
-              <Trans>Install</Trans>
-            </SkillMenuSubTrigger>
-            <SkillMenuSubContent menuKind={menuKind} className={SKILL_INSTALL_MENU_WIDTH}>
-              <SkillMenuGroup menuKind={menuKind}>
-                <SkillInstallMenuItems
-                  toggles={hostToggles}
-                  skill={skill}
-                  menuKind={menuKind}
-                  onResolveFork={(editor) => actions.requestForkResolve(skill, editor)}
-                />
-              </SkillMenuGroup>
-            </SkillMenuSubContent>
-          </SkillMenuSub>
-          <SkillMenuItem
-            menuKind={menuKind}
-            onSelect={() =>
-              actions.requestScopeMove(skill, skill.scope === 'project' ? 'global' : 'project')
-            }
+            onClick={() => actions.requestScopeMove(skill, moveTarget)}
           >
             <ArrowLeftRight aria-hidden />
             {skill.scope === 'project' ? (
@@ -662,14 +563,14 @@ function SkillTargetMenuItems({
               <Trans>Move to {scopeLabels.project}</Trans>
             )}
           </SkillMenuItem>
-        </SkillMenuGroup>
-      )}
+        )}
+      </SkillMenuGroup>
       <SkillMenuSeparator menuKind={menuKind} />
       <SkillMenuGroup menuKind={menuKind}>
         <SkillMenuItem
           menuKind={menuKind}
           variant="destructive"
-          onSelect={() => actions.requestDelete(skill)}
+          onClick={() => actions.requestDelete(skill)}
         >
           <Trash2 aria-hidden />
           <Trans>Delete</Trans>

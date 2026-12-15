@@ -56,13 +56,14 @@ export function measureCoverage({ locale, sourceMessages, catalog, isSource = fa
   return { locale, total, translated: total - untranslated.length, untranslated, pluralGaps };
 }
 
-const percent = ({ total, translated }) => (total === 0 ? 100 : Math.floor((translated / total) * 100));
+const percent = ({ total, translated }) =>
+  total === 0 ? 100 : Math.floor((translated / total) * 100);
 
 export function formatCoverageTable(rows) {
   const width = Math.max(...rows.map((row) => row.locale.length));
   return rows
     .map((row) => {
-      const marker = row.gated ? 'picker' : '';
+      const marker = row.offered ? 'picker' : '';
       const coverage = row.missingCatalog ? 'no catalog' : `${percent(row)}%`;
       return `  ${row.locale.padEnd(width)}  ${String(row.translated).padStart(5)}/${row.total}  ${coverage.padStart(10)}  ${marker}`;
     })
@@ -82,7 +83,9 @@ export function formatShortfalls(rows) {
       for (const id of row.untranslated.slice(0, 5)) lines.push(`      ${JSON.stringify(id)}`);
     }
     for (const gap of row.pluralGaps.slice(0, 5)) {
-      lines.push(`    ${JSON.stringify(gap.id)} is missing plural categories: ${gap.missing.join(', ')}`);
+      lines.push(
+        `    ${JSON.stringify(gap.id)} is missing plural categories: ${gap.missing.join(', ')}`,
+      );
     }
   }
   return lines.join('\n');
@@ -106,7 +109,7 @@ function main() {
         catalog,
         isSource: locale === SOURCE_LOCALE,
       }),
-      gated: picker.has(locale),
+      offered: picker.has(locale),
     };
   });
 
@@ -114,19 +117,22 @@ function main() {
   console.log(formatCoverageTable(rows));
 
   const shortfalls = rows.filter(
-    (row) => row.gated && (row.missingCatalog || row.untranslated.length > 0 || row.pluralGaps.length > 0),
+    (row) => row.missingCatalog || row.untranslated.length > 0 || row.pluralGaps.length > 0,
   );
   if (shortfalls.length === 0) {
-    console.log(`\nAll ${picker.size} picker locale(s) complete.`);
+    console.log(`\nAll ${rows.length} supported locale(s) complete.`);
     return 0;
   }
 
-  console.error('\nERROR: a locale offered in the Settings picker is incomplete.');
+  console.error('\nERROR: a supported locale is incomplete.');
   console.error('');
   console.error(formatShortfalls(shortfalls));
   console.error('');
-  console.error('  Either finish the catalog, or take the locale out of PICKER_LOCALES');
-  console.error(`  in ${LOCALES_TS} until someone who reads it has reviewed it.`);
+  console.error(
+    '  Fill each missing msgstr, with every plural category the locale needs, in every',
+  );
+  console.error(`  locale listed. A new locale joins SUPPORTED_LOCALES in ${LOCALES_TS} once its`);
+  console.error('  catalog is complete.');
   console.error('  Review and promotion process: packages/app/src/locales/REVIEW.md');
   console.error('  Locked terminology: packages/app/src/locales/GLOSSARY.md');
   return 1;

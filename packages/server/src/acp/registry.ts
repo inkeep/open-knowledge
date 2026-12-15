@@ -5,9 +5,20 @@ import {
   ACP_AGENT_EDITOR_ID_MAP,
   ACP_FEATURED_AGENT_IDS,
   type EditorId,
-} from '@inkeep/open-knowledge-core';
-import { type Dispatcher, EnvHttpProxyAgent } from 'undici';
+} from '@inkeep/openknowledge-core';
+import { acpRegistryAgentName } from '@inkeep/openknowledge-core/agent-registry';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import {
+  atomicWriteFile,
+  isInsideTestSandbox,
+  openKnowledgeAgentsDir,
+  openKnowledgeUserHomeDir,
+} from '@inkeep/openknowledge-core/server';
+import type { Dispatcher } from 'undici';
+import { z } from 'zod';
+import { tracedAtomicFs, tracedMkdir } from '../fs-traced.ts';
 import type { PinoLogger } from '../logger.ts';
+import { envProxyDispatcher } from './env-proxy.ts';
 
 const ACP_REGISTRY_URL = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json';
 
@@ -49,7 +60,7 @@ export interface RegistryAgent {
   distribution: RegistryDistribution;
 }
 
-export interface CustomAgentEntry {
+export interface TestAgentEntry {
   id: string;
   name: string;
   command: string;
@@ -63,9 +74,9 @@ export interface CatalogResult {
   stale: boolean;
 }
 
-const CUSTOM_AGENTS_FILE = 'acp-agents.json';
 const REGISTRY_CACHE_FILE = 'acp-registry-cache.json';
 const DEFAULT_TTL_MS = 60 * 60 * 1000;
+const OFFLINE_RETRY_MS = 60 * 1000;
 
 export function registryPlatformKey(): string | null {
   const os = platform();
@@ -90,20 +101,45 @@ export function normalizeAgentDisplayName(id: string, name: string): string {
     .join(' ');
 }
 
-function isRegistryAgent(value: unknown): value is RegistryAgent {
-  if (typeof value !== 'object' || value === null) return false;
-  const a = value as Record<string, unknown>;
-  return (
-    typeof a.id === 'string' &&
-    a.id.length > 0 &&
-    typeof a.name === 'string' &&
-    typeof a.version === 'string' &&
-    typeof a.distribution === 'object' &&
-    a.distribution !== null
-  );
-}
+const stringRecordSchema = z.record(z.string(), z.string());
 
-function parseCatalogJson(text: string): RegistryAgent[] | null {
+const packageDistributionSchema = z.looseObject({
+  package: z.string(),
+  args: z.array(z.string()).optional(),
+  env: stringRecordSchema.optional(),
+});
+
+const registryAgentSchema: z.ZodType<RegistryAgent> = z.looseObject({
+  id: z.string().min(1),
+  name: z.string(),
+  version: z.string(),
+  description: z.string().optional(),
+  repository: z.string().optional(),
+  website: z.string().optional(),
+  authors: z.array(z.string()).optional(),
+  license: z.string().optional(),
+  icon: z.string().optional(),
+  distribution: z.looseObject({
+    npx: packageDistributionSchema.optional(),
+    uvx: packageDistributionSchema.optional(),
+    binary: z
+      .record(
+        z.string(),
+        z.looseObject({
+          archive: z.string(),
+          sha256: z.string().optional(),
+          cmd: z.string(),
+          args: z.array(z.string()).optional(),
+          env: stringRecordSchema.optional(),
+        }),
+      )
+      .optional(),
+  }),
+});
+
+const registryAgentIdSchema = z.object({ id: z.string() });
+
+function parseCatalogJson(text: string, source: string, log: PinoLogger): RegistryAgent[] | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -112,108 +148,159 @@ function parseCatalogJson(text: string): RegistryAgent[] | null {
   }
   const agents = (parsed as { agents?: unknown })?.agents;
   if (!Array.isArray(agents)) return null;
-  return agents
-    .filter(isRegistryAgent)
-    .map((agent) => ({ ...agent, name: normalizeAgentDisplayName(agent.id, agent.name) }));
+  const skipped: (string | null)[] = [];
+  const readable = agents.flatMap((entry) => {
+    const parsed = registryAgentSchema.safeParse(entry);
+    if (!parsed.success) {
+      skipped.push(registryAgentIdSchema.safeParse(entry).data?.id ?? null);
+      return [];
+    }
+    const agent = parsed.data;
+    return [
+      {
+        ...agent,
+        name: acpRegistryAgentName(agent.id, normalizeAgentDisplayName(agent.id, agent.name)),
+      },
+    ];
+  });
+  if (skipped.length > 0)
+    log.warn(
+      { source, skipped },
+      '[acp-registry] skipped registry agents that are not in the expected shape',
+    );
+  if (agents.length > 0 && readable.length === 0) return null;
+  return readable;
 }
 
-const REGISTRY_PROXY_VARIABLES = [
-  'https_proxy',
-  'HTTPS_PROXY',
-  'http_proxy',
-  'HTTP_PROXY',
-] as const;
-
-function envProxyDispatcher(log: PinoLogger): Dispatcher | undefined {
-  const mode = process.env.NODE_USE_ENV_PROXY;
-  if (mode !== undefined && mode !== '1') return undefined;
-  for (const variable of REGISTRY_PROXY_VARIABLES) {
-    const proxy = process.env[variable];
-    if (!proxy) continue;
-    const unusable = (reason: string) => {
-      log.warn(
-        { variable, reason },
-        `[acp-registry] ${variable} is not a usable proxy URL; fetching the registry directly`,
-      );
-      return undefined;
-    };
-    const hasScheme = proxy.includes('://');
-    if (hasScheme && !/^https?:\/\//i.test(proxy)) {
-      return unusable('only http:// and https:// proxies are supported');
-    }
-    const proxyUrl = hasScheme ? proxy : `http://${proxy}`;
-    try {
-      return new EnvHttpProxyAgent({ httpProxy: proxyUrl, httpsProxy: proxyUrl });
-    } catch (err) {
-      return unusable(err instanceof Error ? err.message : 'unparseable');
-    }
-  }
-  return undefined;
+export interface CatalogReadOptions {
+  readonly ignoreCachedFailure?: boolean;
+  readonly serveExpired?: boolean;
 }
 
 export class AcpRegistry {
-  private readonly localDir: string;
+  private readonly cacheDir: string;
+  private readonly cacheReadDirs: readonly string[];
   private readonly log: PinoLogger;
   private readonly ttlMs: number;
   private readonly fetchImpl: typeof fetch;
   private readonly dispatcher: Dispatcher | undefined;
+  private readonly catalogFile: string | undefined;
   private memory: CatalogResult | null = null;
+  private fileCatalog: CatalogResult | null = null;
   private inflight: Promise<CatalogResult> | null = null;
+  private offlineUntil = 0;
+  private unreachableWithNoCopy: Error | null = null;
+  private readonly seenVersions = new Map<string, string>();
+  private readonly newVersionListeners = new Set<(agents: readonly RegistryAgent[]) => void>();
 
   constructor(opts: {
     localDir: string;
+    sharedCacheDir?: string;
     log: PinoLogger;
     ttlMs?: number;
     fetchImpl?: typeof fetch;
+    catalogFile?: string;
   }) {
-    this.localDir = opts.localDir;
+    this.catalogFile = opts.catalogFile;
+    this.cacheDir = opts.sharedCacheDir ?? opts.localDir;
+    this.cacheReadDirs =
+      opts.sharedCacheDir === undefined ? [opts.localDir] : [opts.sharedCacheDir, opts.localDir];
     this.log = opts.log;
     this.ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.dispatcher = envProxyDispatcher(this.log);
   }
 
-  async getCatalog(): Promise<CatalogResult> {
-    if (
-      this.memory !== null &&
-      Date.now() - this.memory.fetchedAt < this.ttlMs &&
-      !this.memory.stale
-    ) {
-      return this.memory;
+  async getCatalog(opts: CatalogReadOptions = {}): Promise<CatalogResult> {
+    if (this.catalogFile !== undefined) {
+      this.fileCatalog = await readCatalogFile(this.catalogFile, this.log);
+      if (this.fileCatalog !== null) return this.observed(this.fileCatalog);
     }
-    if (this.inflight !== null) return this.inflight;
-    this.inflight = this.refresh().finally(() => {
+    const copy = this.memory;
+    if (copy !== null) {
+      const expired = copy.stale
+        ? Date.now() >= this.offlineUntil
+        : Date.now() - copy.fetchedAt >= this.ttlMs;
+      if (!expired) return copy;
+      if (opts.serveExpired === true) {
+        void this.refreshOnce().catch(() => {});
+        return copy;
+      }
+    }
+    if (
+      opts.ignoreCachedFailure !== true &&
+      this.unreachableWithNoCopy !== null &&
+      Date.now() < this.offlineUntil
+    ) {
+      throw this.unreachableWithNoCopy;
+    }
+    return this.refreshOnce();
+  }
+
+  private refreshOnce(): Promise<CatalogResult> {
+    this.inflight ??= this.refresh().finally(() => {
       this.inflight = null;
     });
     return this.inflight;
   }
 
-  async getAgent(id: string): Promise<RegistryAgent | undefined> {
-    const { agents } = await this.getCatalog();
+  onNewVersions(listener: (agents: readonly RegistryAgent[]) => void): () => void {
+    this.newVersionListeners.add(listener);
+    return () => this.newVersionListeners.delete(listener);
+  }
+
+  private observed(catalog: CatalogResult): CatalogResult {
+    const listed = new Set<string>();
+    const changed = catalog.agents.filter((agent) => {
+      if (listed.has(agent.id)) return false;
+      listed.add(agent.id);
+      const seen = this.seenVersions.get(agent.id);
+      this.seenVersions.set(agent.id, agent.version);
+      return seen !== undefined && seen !== agent.version;
+    });
+    if (changed.length > 0) for (const listener of this.newVersionListeners) listener(changed);
+    return catalog;
+  }
+
+  knownAgent(id: string): RegistryAgent | undefined {
+    return (this.fileCatalog ?? this.memory)?.agents.find((a) => a.id === id);
+  }
+
+  async getAgent(id: string, opts: CatalogReadOptions = {}): Promise<RegistryAgent | undefined> {
+    const { agents } = await this.getCatalog(opts);
     return agents.find((a) => a.id === id);
   }
 
   private async refresh(): Promise<CatalogResult> {
+    this.unreachableWithNoCopy = null;
     try {
       const init = { signal: AbortSignal.timeout(15_000), dispatcher: this.dispatcher };
       const res = await this.fetchImpl(ACP_REGISTRY_URL, init);
       if (!res.ok) throw new Error(`registry fetch failed: HTTP ${res.status}`);
       const text = await res.text();
-      const agents = parseCatalogJson(text);
+      const agents = parseCatalogJson(text, ACP_REGISTRY_URL, this.log);
       if (agents === null) throw new Error('registry payload did not parse as a catalog');
-      this.memory = { agents, fetchedAt: Date.now(), stale: false };
+      this.memory = this.observed({ agents, fetchedAt: Date.now(), stale: false });
       try {
-        const { tracedMkdir, tracedWriteFile } = await import('../fs-traced.ts');
-        await tracedMkdir(this.localDir, { recursive: true });
-        await tracedWriteFile(join(this.localDir, REGISTRY_CACHE_FILE), text);
+        await tracedMkdir(this.cacheDir, {
+          recursive: true,
+          mode: cloudStateDirectoryMode(this.cacheDir),
+        });
+        await atomicWriteFile(join(this.cacheDir, REGISTRY_CACHE_FILE), text, {
+          fs: tracedAtomicFs,
+        });
       } catch (err) {
         this.log.warn({ err }, '[acp-registry] disk cache write failed');
       }
       return this.memory;
     } catch (err) {
       const fallback = await this.readDiskCache();
+      this.offlineUntil = Date.now() + OFFLINE_RETRY_MS;
       if (fallback !== null) {
         this.log.warn({ err }, '[acp-registry] CDN unreachable — serving disk cache');
+        for (const agent of fallback.agents) {
+          if (!this.seenVersions.has(agent.id)) this.seenVersions.set(agent.id, agent.version);
+        }
         this.memory = fallback;
         return fallback;
       }
@@ -222,113 +309,115 @@ export class AcpRegistry {
         this.memory = { ...this.memory, stale: true };
         return this.memory;
       }
-      throw err instanceof Error ? err : new Error(String(err));
+      this.log.warn({ err }, '[acp-registry] CDN unreachable and no usable copy is saved');
+      this.unreachableWithNoCopy = err instanceof Error ? err : new Error(String(err));
+      throw this.unreachableWithNoCopy;
     }
   }
 
   private async readDiskCache(): Promise<CatalogResult | null> {
-    try {
-      const text = await readFile(join(this.localDir, REGISTRY_CACHE_FILE), 'utf8');
-      const agents = parseCatalogJson(text);
-      if (agents === null) return null;
-      return { agents, fetchedAt: 0, stale: true };
-    } catch {
-      return null;
+    for (const dir of this.cacheReadDirs) {
+      const path = join(dir, REGISTRY_CACHE_FILE);
+      let text: string;
+      try {
+        text = await readFile(path, 'utf8');
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+          this.log.warn({ err, path }, '[acp-registry] saved registry copy could not be read');
+        }
+        continue;
+      }
+      const agents = parseCatalogJson(text, path, this.log);
+      if (agents !== null) return { agents, fetchedAt: 0, stale: true };
+      this.log.warn({ path }, '[acp-registry] saved registry copy is not a catalog');
     }
+    return null;
   }
 }
 
-export async function loadCustomAgents(
-  localDir: string,
-  log: PinoLogger,
-): Promise<CustomAgentEntry[]> {
+async function readCatalogFile(file: string, log: PinoLogger): Promise<CatalogResult | null> {
   let text: string;
   try {
-    text = await readFile(join(localDir, CUSTOM_AGENTS_FILE), 'utf8');
-  } catch {
-    return [];
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
+    text = await readFile(file, 'utf8');
   } catch (err) {
-    log.warn(
-      { error: err instanceof Error ? err.name : 'unknown', position: jsonErrorPosition(err) },
-      `[acp-registry] ${CUSTOM_AGENTS_FILE} is not valid JSON — ignoring`,
-    );
-    return [];
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
   }
-  if (!Array.isArray(parsed)) {
-    log.warn(
-      { topLevel: parsed === null ? 'null' : typeof parsed },
-      `[acp-registry] ${CUSTOM_AGENTS_FILE} must be a JSON array of agents — ignoring`,
-    );
-    return [];
-  }
-  const valid: CustomAgentEntry[] = [];
-  for (const [index, raw] of parsed.entries()) {
-    const result = parseCustomAgentEntry(raw);
-    if (result.ok) {
-      valid.push(result.entry);
-    } else {
-      log.warn(
-        { index, id: result.id, problem: result.problem },
-        `[acp-registry] dropping malformed ${CUSTOM_AGENTS_FILE} entry`,
-      );
-    }
-  }
-  return valid;
+  const agents = parseCatalogJson(text, file, log);
+  if (agents === null) throw new Error(`${file} is not a valid test registry file`);
+  return { agents, fetchedAt: Date.now(), stale: false };
 }
 
-function jsonErrorPosition(err: unknown): number | undefined {
-  if (!(err instanceof Error)) return undefined;
-  const match = /at position (\d+)/.exec(err.message);
-  return match === null ? undefined : Number(match[1]);
+export function createBrainAcpRegistry(opts: {
+  readonly lockDir: string;
+  readonly homeDir: string | undefined;
+  readonly log: PinoLogger;
+  readonly fetchImpl?: typeof fetch;
+}): AcpRegistry {
+  return new AcpRegistry({
+    localDir: opts.lockDir,
+    sharedCacheDir: openKnowledgeAgentsDir(openKnowledgeUserHomeDir(opts.homeDir)),
+    log: opts.log,
+    fetchImpl: opts.fetchImpl,
+    catalogFile: testRegistryFileFromEnv(process.env, (message) =>
+      opts.log.warn({ reason: 'outside-test-sandbox' }, message),
+    ),
+  });
 }
 
-type ParsedCustomAgentEntry =
-  | { ok: true; entry: CustomAgentEntry }
-  | { ok: false; id: string | undefined; problem: string };
+export const OK_TEST_ACP_AGENTS_FILE_ENV = 'OK_TEST_ACP_AGENTS_FILE';
 
-function parseCustomAgentEntry(raw: unknown): ParsedCustomAgentEntry {
-  const e = (typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : {}) as Record<
-    string,
-    unknown
-  >;
-  const id = typeof e.id === 'string' ? e.id : undefined;
-  const reject = (problem: string): ParsedCustomAgentEntry => ({ ok: false, id, problem });
-  if (id === undefined || !/^[a-zA-Z0-9_-]+$/.test(id)) {
-    return reject('id must use only letters, digits, _ and -');
+const TestAgentsSchema = z.array(
+  z.object({
+    id: z.string().min(1),
+    name: z.string(),
+    command: z.string().min(1),
+    args: z.array(z.string()).optional(),
+    env: z.record(z.string(), z.string()).optional(),
+  }),
+);
+
+export const OK_TEST_ACP_REGISTRY_FILE_ENV = 'OK_TEST_ACP_REGISTRY_FILE';
+
+function sandboxedTestFileFromEnv(
+  name: string,
+  env: NodeJS.ProcessEnv,
+  onIgnored: ((message: string) => void) | undefined,
+): string | undefined {
+  const file = env[name];
+  if (file === undefined || file === '') return undefined;
+  if (isInsideTestSandbox(file)) return file;
+  onIgnored?.(`${name}=${file} is ignored because it is not inside a test sandbox`);
+  return undefined;
+}
+
+export function testAgentsFileFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  onIgnored?: (message: string) => void,
+): string | undefined {
+  return sandboxedTestFileFromEnv(OK_TEST_ACP_AGENTS_FILE_ENV, env, onIgnored);
+}
+
+export function testRegistryFileFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  onIgnored?: (message: string) => void,
+): string | undefined {
+  return sandboxedTestFileFromEnv(OK_TEST_ACP_REGISTRY_FILE_ENV, env, onIgnored);
+}
+
+export async function loadTestAgents(file: string): Promise<TestAgentEntry[]> {
+  let text: string;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
   }
-  if (typeof e.name !== 'string') return reject('name must be a string');
-  if (typeof e.command !== 'string' || e.command.length === 0) {
-    return reject('command must be a non-empty string');
+  try {
+    return TestAgentsSchema.parse(JSON.parse(text));
+  } catch (err) {
+    throw new Error(
+      `${file} is not a valid test agents file: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
-  if (
-    e.args !== undefined &&
-    !(Array.isArray(e.args) && e.args.every((a) => typeof a === 'string'))
-  ) {
-    return reject('args must be an array of strings');
-  }
-  if (
-    e.env !== undefined &&
-    !(
-      typeof e.env === 'object' &&
-      e.env !== null &&
-      !Array.isArray(e.env) &&
-      Object.values(e.env).every((v) => typeof v === 'string')
-    )
-  ) {
-    return reject('env must be an object of string values');
-  }
-  return {
-    ok: true,
-    entry: {
-      id,
-      name: e.name,
-      command: e.command,
-      args: e.args as string[] | undefined,
-      env: (e.env as Record<string, string> | undefined) ?? undefined,
-    },
-  };
 }

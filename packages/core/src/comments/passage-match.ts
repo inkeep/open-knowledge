@@ -170,12 +170,14 @@ export function findAllPassages(
 
     let hi = start;
     let ni = 0;
+    let covered = start;
     while (hi < haystack.length && ni < needle.length) {
       const hc = haystack[hi] as string;
       const nc = needle[ni] as string;
       if (hc === nc) {
         hi += 1;
         ni += 1;
+        covered = hi;
         continue;
       }
       if (isSpace(nc)) {
@@ -216,12 +218,13 @@ export function findAllPassages(
           ni += decoded.length;
           hi = oi;
         }
+        covered = hi;
         continue;
       }
       break;
     }
     while (ni < needle.length && isSpace(needle[ni] as string)) ni += 1;
-    if (ni === needle.length) out.push({ start, end: hi });
+    if (ni === needle.length) out.push({ start, end: covered });
   }
   return out;
 }
@@ -319,13 +322,15 @@ export function contextEvidenceFloor(
     readonly prefix?: string;
     readonly suffix?: string;
   },
-  { syntaxInContext = false }: { readonly syntaxInContext?: boolean } = {},
+  {
+    syntaxInContext = false,
+    cap = 8,
+  }: { readonly syntaxInContext?: boolean; readonly cap?: number } = {},
 ): number {
-  const MAX_FLOOR = 8;
   const available =
     condense(context.prefix ?? '', 0, Number.POSITIVE_INFINITY, syntaxInContext).length +
     condense(context.suffix ?? '', 0, Number.POSITIVE_INFINITY, syntaxInContext).length;
-  return Math.min(MAX_FLOOR, available);
+  return Math.min(cap, available);
 }
 
 export function rewriteCeiling(quoteLength: number): number {

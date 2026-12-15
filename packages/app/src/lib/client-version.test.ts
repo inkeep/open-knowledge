@@ -1,3 +1,4 @@
+import { FRAGMENT_FORMAT_VERSION } from '@inkeep/openknowledge-core/protocol-version';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const CHROME_UA =
@@ -18,35 +19,35 @@ afterEach(() => {
 });
 
 describe('browser client-version reader', () => {
-  test('a plain browser tab sends kind=browser on headers and the collab token', async () => {
+  test('a plain browser tab sends browser on headers and the collab token', async () => {
     const mod = await loadInSurface({ userAgent: CHROME_UA });
-    expect(mod.CLIENT_SURFACE).toBe('browser');
+    expect(mod.APP_CONNECTION_TYPE).toBe('browser');
     expect(mod.browserClientVersionHeaders()).toEqual({
-      'x-ok-client-protocol': '2',
-      'x-ok-client-runtime': mod.BROWSER_RUNTIME_VERSION,
-      'x-ok-client-kind': 'browser',
+      'openknowledge-client-protocol': '2',
+      'openknowledge-client-runtime': mod.BROWSER_RUNTIME_VERSION,
+      'openknowledge-connection-type': 'browser',
     });
     const fields = mod.browserClientVersionTokenFields();
     expect(fields).toEqual({
       clientProtocolVersion: 2,
+      clientFragmentFormat: FRAGMENT_FORMAT_VERSION,
       clientRuntimeVersion: mod.BROWSER_RUNTIME_VERSION,
-      clientKind: 'browser',
+      clientConnectionType: 'browser',
     });
     expect(typeof fields.clientProtocolVersion).toBe('number');
   });
 
-  test('the OK Desktop window sends kind=desktop', async () => {
+  test('the OpenKnowledge app window sends desktop', async () => {
     const mod = await loadInSurface({ userAgent: CHROME_UA, okDesktop: {} });
-    expect(mod.CLIENT_SURFACE).toBe('desktop');
-    expect(mod.browserClientVersionHeaders()['x-ok-client-kind']).toBe('desktop');
-    expect(mod.browserClientVersionTokenFields().clientKind).toBe('desktop');
+    expect(mod.APP_CONNECTION_TYPE).toBe('desktop');
+    expect(mod.browserClientVersionHeaders()['openknowledge-connection-type']).toBe('desktop');
+    expect(mod.browserClientVersionTokenFields().clientConnectionType).toBe('desktop');
   });
 
-  test('an agent host pane sends its embedded host', async () => {
+  test('an agent host pane is a browser', async () => {
     const mod = await loadInSurface({ userAgent: CURSOR_PANE_UA });
-    expect(mod.CLIENT_SURFACE).toBe('embedded:cursor');
-    expect(mod.browserClientVersionHeaders()['x-ok-client-kind']).toBe('embedded:cursor');
-    expect(mod.browserClientVersionTokenFields().clientKind).toBe('embedded:cursor');
+    expect(mod.APP_CONNECTION_TYPE).toBe('browser');
+    expect(mod.browserClientVersionHeaders()['openknowledge-connection-type']).toBe('browser');
   });
 
   test('runtime resolves to a non-empty string', async () => {

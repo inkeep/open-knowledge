@@ -1,10 +1,13 @@
+import { parse } from 'smol-toml';
 import { describe, expect, test } from 'vitest';
 import {
   CODEX_CONFIG_ENV,
+  codexTerminalSessionArgs,
   contextChoicesFor,
   effectiveContextTokens,
   parseCodexConfigEnv,
   withCodexContextWindow,
+  withCodexNetworkAccess,
 } from './codex-context.ts';
 
 const sol = { maxContextWindow: 872_000, effectivePercent: 95 };
@@ -78,38 +81,119 @@ describe('what a model offers to choose between', () => {
 });
 
 describe('the config the adapter reads at startup', () => {
-  test('the requested window rides in CODEX_CONFIG', () => {
-    const env = withCodexContextWindow({ PATH: '/usr/bin' }, 500_000);
-    expect(JSON.parse(env[CODEX_CONFIG_ENV] as string)).toEqual({ model_context_window: 500_000 });
-    expect(env.PATH).toBe('/usr/bin');
-  });
-
-  test('an existing config keeps its other keys', () => {
-    const env = withCodexContextWindow(
-      { [CODEX_CONFIG_ENV]: '{"model":"gpt-5.6-sol","sandbox_mode":"read-only"}' },
-      500_000,
-    );
-    expect(JSON.parse(env[CODEX_CONFIG_ENV] as string)).toEqual({
-      model: 'gpt-5.6-sol',
-      sandbox_mode: 'read-only',
-      model_context_window: 500_000,
-    });
-  });
-
-  test('no choice leaves the environment untouched', () => {
-    const env = { [CODEX_CONFIG_ENV]: '{"model":"gpt-5.6-sol"}' };
-    expect(withCodexContextWindow(env, null)).toBe(env);
-    expect(withCodexContextWindow(env, 0)).toBe(env);
-  });
-
-  test('a corrupt existing config is replaced rather than propagated', () => {
-    const env = withCodexContextWindow({ [CODEX_CONFIG_ENV]: 'not json' }, 400_000);
-    expect(JSON.parse(env[CODEX_CONFIG_ENV] as string)).toEqual({ model_context_window: 400_000 });
-  });
-
   test('parsing tolerates every shape that is not an object', () => {
     for (const raw of [undefined, '', '   ', 'null', '[]', '"str"', '7']) {
       expect(parseCodexConfigEnv(raw)).toEqual({});
     }
+  });
+
+  test('a saved context window joins the config the adapter already has', () => {
+    const env = withCodexContextWindow(
+      {
+        PATH: '/bin',
+        [CODEX_CONFIG_ENV]: JSON.stringify({ sandbox_workspace_write: { network_access: true } }),
+      },
+      872000,
+    );
+    expect(env.PATH).toBe('/bin');
+    expect(JSON.parse(env[CODEX_CONFIG_ENV] ?? '')).toEqual({
+      sandbox_workspace_write: { network_access: true },
+      model_context_window: 872000,
+    });
+  });
+});
+
+function asCodexReadsThem(args: readonly string[]) {
+  const config: Record<string, unknown> = {};
+  const flags: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? '';
+    if (arg !== '-c') {
+      flags.push(arg);
+      continue;
+    }
+    index += 1;
+    const override = args[index] ?? '';
+    const split = override.indexOf('=');
+    const keys = override.slice(0, split).split('.');
+    const leaf = keys.pop() ?? '';
+    let table = config;
+    for (const key of keys) {
+      table[key] ??= {};
+      table = table[key] as Record<string, unknown>;
+    }
+    table[leaf] = parse(`value = ${override.slice(split + 1)}`).value;
+  }
+  return { config, flags };
+}
+
+describe('the codex arguments a terminal session runs with', () => {
+  test("Codex runs in the chats' sandbox mode and reaches only the hosts it is given, each host one key however many dots it has", () => {
+    const { config, flags } = asCodexReadsThem(
+      codexTerminalSessionArgs({ allowedHosts: ['app.example.com', 'localhost', '127.0.0.1'] }),
+    );
+
+    expect(config).toEqual({
+      sandbox_mode: 'workspace-write',
+      sandbox_workspace_write: { network_access: true },
+      features: {
+        network_proxy: {
+          enabled: true,
+          domains: { 'app.example.com': 'allow', localhost: 'allow', '127.0.0.1': 'allow' },
+        },
+      },
+    });
+    expect(flags).toEqual(['--no-daemon']);
+  });
+
+  test.each([[['app.example.com', 'localhost', '127.0.0.1']], [['localhost', '127.0.0.1']]])(
+    "a terminal's Codex gets the same network settings an in-app Codex chat gets for %j",
+    (hosts) => {
+      const {
+        config: { sandbox_mode, ...network },
+      } = asCodexReadsThem(codexTerminalSessionArgs({ allowedHosts: hosts }));
+
+      expect(sandbox_mode).toBe('workspace-write');
+      expect(network).toEqual(
+        JSON.parse(withCodexNetworkAccess({}, hosts)[CODEX_CONFIG_ENV] ?? ''),
+      );
+    },
+  );
+
+  test('with no host to reach, Codex gets no network setting, as a chat does', () => {
+    expect(asCodexReadsThem(codexTerminalSessionArgs({ allowedHosts: [] }))).toEqual({
+      config: { sandbox_mode: 'workspace-write' },
+      flags: ['--no-daemon'],
+    });
+    expect(withCodexNetworkAccess({ PATH: '/bin' }, [])).toEqual({ PATH: '/bin' });
+  });
+
+  test('a pinned MCP server reaches Codex as given, even when its command and arguments hold spaces, quotes, backslashes and control characters', () => {
+    const mcpServer = {
+      name: 'open-knowledge-cloud',
+      command: '/Applications/Open Knowledge "Cloud".app/C:\\bin\\open-knowledge-cloud',
+      args: ['mcp', '--brain-id', 'brain one', 'tab\there', 'line\nbreak', 'del\u007fend'],
+      env: { OK_NOTE: 'a "quoted" \\ value' },
+    };
+
+    const { config, flags } = asCodexReadsThem(
+      codexTerminalSessionArgs({ allowedHosts: ['localhost', '127.0.0.1'], mcpServer }),
+    );
+
+    expect(config).toEqual({
+      sandbox_mode: 'workspace-write',
+      sandbox_workspace_write: { network_access: true },
+      features: {
+        network_proxy: { enabled: true, domains: { localhost: 'allow', '127.0.0.1': 'allow' } },
+      },
+      mcp_servers: {
+        'open-knowledge-cloud': {
+          command: mcpServer.command,
+          args: mcpServer.args,
+          env: mcpServer.env,
+        },
+      },
+    });
+    expect(flags).toEqual(['--no-daemon']);
   });
 });

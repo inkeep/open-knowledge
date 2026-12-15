@@ -1,14 +1,17 @@
+export { propToMdxJsxAttribute } from '../markdown/serialize-helpers.ts';
 export { builtInComponents } from './built-ins.ts';
-export {
-  COMPONENT_PROPS_BUDGET_ERROR,
-  componentPropsBudgetError,
-} from './component-props-budget.ts';
 export { type JsxAttributeValueSource, jsxAttributeValue } from './jsx-attribute-value.ts';
 export { propDescription, resolveLegacyProps } from './legacy-props.ts';
 
 import { emitMdxJsx } from '../markdown/serialize-helpers.ts';
 import { builtInComponents } from './built-ins.ts';
 import type { JsxComponentMeta } from './types.ts';
+
+export const UNREGISTERED_COMPONENT_REASON_PREFIX = 'Unregistered component:';
+
+export function unregisteredComponentReason(componentName: string): string {
+  return `${UNREGISTERED_COMPONENT_REASON_PREFIX} ${componentName}`;
+}
 
 export const wildcardMeta: JsxComponentMeta = {
   name: '*',

@@ -1,5 +1,36 @@
 import { describe, expect, test } from 'vitest';
-import { scanHeadingLine } from './heading-scan.ts';
+import { extractHeadings, resolveHeadingMentions, scanHeadingLine } from './heading-scan.ts';
+
+describe('resolveHeadingMentions', () => {
+  const names = new Map([
+    ['usr_7km2xp9qa4ls', 'Alex'],
+    ['usr_123456789abc', 'Grace'],
+  ]);
+  const resolveName = (id: string) => names.get(id) ?? 'Unknown';
+
+  test('resolves multiple people without changing the surrounding Markdown', () => {
+    expect(
+      resolveHeadingMentions('**<@usr_7km2xp9qa4ls>** and <@usr_123456789abc>', resolveName),
+    ).toBe('**Alex** and Grace');
+  });
+
+  test('keeps escaped, inline-code, and invalid tokens literal', () => {
+    const text = '\\<@usr_7km2xp9qa4ls> `<@usr_7km2xp9qa4ls>` <@bad> <@usr_7km2xp9qa4ls>';
+    expect(resolveHeadingMentions(text, resolveName)).toBe(
+      '\\<@usr_7km2xp9qa4ls> `<@usr_7km2xp9qa4ls>` <@bad> Alex',
+    );
+  });
+
+  test('does not resolve tokens in link destinations', () => {
+    expect(
+      resolveHeadingMentions('[person](https://example.com/<@usr_7km2xp9qa4ls>)', resolveName),
+    ).toBe('[person](https://example.com/<@usr_7km2xp9qa4ls>)');
+  });
+
+  test('uses the resolver fallback for a person missing from the directory', () => {
+    expect(resolveHeadingMentions('Owner <@usr_unknown12345>', resolveName)).toBe('Owner Unknown');
+  });
+});
 
 function counts(): Map<string, number> {
   return new Map();
@@ -90,5 +121,112 @@ describe('scanHeadingLine', () => {
   test('slugs non-ASCII text without transliterating it away', () => {
     expect(scanHeadingLine('## 東京', counts())?.slug).toBe('東京');
     expect(scanHeadingLine('## Café', counts())?.slug).toBe('cafe');
+  });
+});
+
+describe('extractHeadings', () => {
+  test('deduplicates repeated heading slugs and strips frontmatter before scanning', () => {
+    const content = [
+      '---',
+      'title: Duplicate Heading Test',
+      '---',
+      '',
+      '# Notes',
+      '',
+      '## Notes',
+      '',
+      '## 東京',
+      '',
+      '## 東京',
+    ].join('\n');
+
+    expect(extractHeadings(content)).toEqual([
+      { level: 1, text: 'Notes', slug: 'notes' },
+      { level: 2, text: 'Notes', slug: 'notes-1' },
+      { level: 2, text: '東京', slug: '東京' },
+      { level: 2, text: '東京', slug: '東京-1' },
+    ]);
+  });
+
+  test('ignores `#` comments inside fenced code blocks (parity with TipTap DOM output)', () => {
+    const content = [
+      '# Top',
+      '',
+      '## Section 8.9',
+      '',
+      '```yaml',
+      '# electron-builder.yml',
+      'appId: com.example',
+      '```',
+      '',
+      '## Section 9 Risks',
+      '',
+      '## Section 10 Decision Log',
+    ].join('\n');
+
+    expect(extractHeadings(content)).toEqual([
+      { level: 1, text: 'Top', slug: 'top' },
+      { level: 2, text: 'Section 8.9', slug: 'section-8-9' },
+      { level: 2, text: 'Section 9 Risks', slug: 'section-9-risks' },
+      { level: 2, text: 'Section 10 Decision Log', slug: 'section-10-decision-log' },
+    ]);
+  });
+
+  test('ignores `#` comments inside tilde-fenced code blocks too', () => {
+    const content = ['# Top', '~~~bash', '# not a heading', '~~~', '## After'].join('\n');
+    expect(extractHeadings(content)).toEqual([
+      { level: 1, text: 'Top', slug: 'top' },
+      { level: 2, text: 'After', slug: 'after' },
+    ]);
+  });
+
+  test('an unclosed fence swallows the rest of the document', () => {
+    const content = ['# Real', '```js', '# inside', '## still inside'].join('\n');
+    expect(extractHeadings(content)).toEqual([{ level: 1, text: 'Real', slug: 'real' }]);
+  });
+
+  test('strips frontmatter whose opening fence carries a trailing space', () => {
+    const content = [
+      '--- ',
+      'title: Fence hazard',
+      '# yaml comment, not a heading',
+      '---',
+      '',
+      '# Real Heading',
+    ].join('\n');
+
+    expect(extractHeadings(content)).toEqual([
+      { level: 1, text: 'Real Heading', slug: 'real-heading' },
+    ]);
+  });
+
+  test('strips frontmatter whose opening fence carries a trailing tab', () => {
+    const content = [
+      '---\t',
+      'title: Fence hazard',
+      '# yaml comment, not a heading',
+      '---',
+      '',
+      '# Real Heading',
+    ].join('\n');
+
+    expect(extractHeadings(content)).toEqual([
+      { level: 1, text: 'Real Heading', slug: 'real-heading' },
+    ]);
+  });
+
+  test('strips frontmatter whose closing fence carries trailing whitespace', () => {
+    const content = [
+      '---',
+      'title: Fence hazard',
+      '# yaml comment, not a heading',
+      '--- ',
+      '',
+      '# Real Heading',
+    ].join('\n');
+
+    expect(extractHeadings(content)).toEqual([
+      { level: 1, text: 'Real Heading', slug: 'real-heading' },
+    ]);
   });
 });

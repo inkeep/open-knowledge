@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
-import { captureEffect, type EffectValue } from './activity-log.ts';
+import {
+  captureEffect,
+  type EffectValue,
+  effectChars,
+  MAX_EFFECT_DELTA_CHARS,
+} from './activity-log.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
 
 const WRITE_ORIGIN = Object.freeze({ source: 'local', context: { origin: 'test-write' } });
@@ -27,7 +32,7 @@ describe('captureEffect — happy path', () => {
     expect(effectsMap.size).toBe(1);
 
     const [key, value] = [...effectsMap.entries()][0] as [string, EffectValue];
-    expect(key).toMatch(/^agent-test:\d+$/);
+    expect(key).toMatch(/^agent-test:[0-9a-f]{12}:\d+$/);
     expect(value.sessionId).toBe('agent-test');
     expect(value.color_seed).toBe('claude-code');
     expect(Array.isArray(value.delta)).toBe(true);
@@ -103,6 +108,100 @@ describe('captureEffect — ring-buffer eviction', () => {
 
     const effectsMap = doc.getMap<EffectValue>('agent-effects');
     expect(effectsMap.size).toBe(50);
+  });
+
+  test('a fresh module instance, as after a restart, does not collide with persisted keys', async () => {
+    const { doc, ytext } = makeDoc();
+    vi.resetModules();
+    const first = await import('./activity-log.ts');
+    const disarmFirst = first.captureEffect(ytext, 'agent-a', WRITE_ORIGIN, 'seed');
+    doc.transact(() => {
+      ytext.insert(0, 'one');
+    }, WRITE_ORIGIN);
+    disarmFirst();
+
+    const effectsMap = doc.getMap<EffectValue>('agent-effects');
+    expect(effectsMap.size).toBe(1);
+    const [persistedKey] = [...effectsMap.keys()];
+
+    vi.resetModules();
+    const restarted = await import('./activity-log.ts');
+    const disarmSecond = restarted.captureEffect(ytext, 'agent-a', WRITE_ORIGIN, 'seed');
+    doc.transact(() => {
+      ytext.insert(0, 'two');
+    }, WRITE_ORIGIN);
+    disarmSecond();
+
+    expect(effectsMap.size).toBe(2);
+    const freshKeys = [...effectsMap.keys()].filter((k) => k !== persistedKey);
+    expect(freshKeys).toHaveLength(1);
+    expect(freshKeys[0]).toMatch(/^agent-a:[0-9a-f]{12}:\d+$/);
+    expect(freshKeys[0]).not.toBe(persistedKey);
+  });
+
+  test('generates no random value until a write is captured, so a Worker can load the module', async () => {
+    const randomUUID = vi.spyOn(globalThis.crypto, 'randomUUID');
+    try {
+      vi.resetModules();
+      const loaded = await import('./activity-log.ts');
+      expect(randomUUID).not.toHaveBeenCalled();
+
+      const { doc, ytext } = makeDoc();
+      loaded.captureEffect(ytext, 'agent-a', WRITE_ORIGIN, 'seed');
+      expect(randomUUID).not.toHaveBeenCalled();
+      doc.transact(() => {
+        ytext.insert(0, 'one');
+      }, WRITE_ORIGIN);
+      expect(randomUUID).toHaveBeenCalledTimes(1);
+    } finally {
+      randomUUID.mockRestore();
+    }
+  });
+
+  test('caps a retained delta at MAX_EFFECT_DELTA_CHARS inserted characters', () => {
+    const { doc, ytext } = makeDoc();
+    captureEffect(ytext, 'agent-big', WRITE_ORIGIN, 'seed');
+    doc.transact(() => {
+      ytext.insert(0, 'x'.repeat(MAX_EFFECT_DELTA_CHARS * 2));
+    }, WRITE_ORIGIN);
+
+    const value = [...doc.getMap<EffectValue>('agent-effects').values()][0] as EffectValue;
+    expect(value.truncated).toBe(true);
+    const insertedChars = value.delta.reduce(
+      (sum, op) => sum + (typeof op.insert === 'string' ? op.insert.length : 0),
+      0,
+    );
+    expect(insertedChars).toBeLessThanOrEqual(MAX_EFFECT_DELTA_CHARS);
+    expect(value.insertedChars).toBe(MAX_EFFECT_DELTA_CHARS * 2);
+    expect(value.deletedChars).toBe(0);
+  });
+
+  test('keeps the exact counts and the delete op of a write that inserts again past the cap budget', () => {
+    const { doc, ytext } = makeDoc();
+    ytext.insert(0, 'ABCD');
+    captureEffect(ytext, 'agent-mix', WRITE_ORIGIN, 'seed');
+    doc.transact(() => {
+      ytext.insert(0, 'y'.repeat(MAX_EFFECT_DELTA_CHARS * 2));
+      ytext.insert(MAX_EFFECT_DELTA_CHARS * 2 + 1, 'M');
+      ytext.delete(MAX_EFFECT_DELTA_CHARS * 2 + 3, 1);
+    }, WRITE_ORIGIN);
+
+    const value = [...doc.getMap<EffectValue>('agent-effects').values()][0] as EffectValue;
+    expect(value.truncated).toBe(true);
+    expect(value.insertedChars).toBe(MAX_EFFECT_DELTA_CHARS * 2 + 1);
+    expect(value.deletedChars).toBe(1);
+    expect(JSON.stringify(value.delta)).toContain('"delete"');
+    expect(effectChars(value)).toEqual({
+      insertedChars: MAX_EFFECT_DELTA_CHARS * 2 + 1,
+      deletedChars: 1,
+    });
+  });
+
+  test('effectChars sums an untruncated legacy row from its delta', () => {
+    const legacy = {
+      delta: [{ insert: 'abc' }, { retain: 2 }, { delete: 4 }] as EffectValue['delta'],
+    };
+    expect(effectChars(legacy)).toEqual({ insertedChars: 3, deletedChars: 4 });
   });
 
   test('evicts OLDEST entries by timestamp when over 50', () => {

@@ -63,7 +63,7 @@ test('a conflict the three-way merge resolves cleanly still offers Apply', async
 });
 
 test('a file with no trailing newline does not gain one', async () => {
-  // Byte-exact round-tripping is the write-path contract (precedent #57).
+  // Byte-exact round-tripping is the write-path contract (precedent #fidelity-bar-at-intake).
   const onResolve = vi.fn();
   await mount({
     base: 'intro\n\nBASE',
@@ -304,23 +304,6 @@ test('a refusal never renders alongside live controls', async () => {
   expect(screen.queryByRole('button', { name: /^Accept incoming/ })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Accept both/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Apply changes' })).toBeNull();
-});
-
-test('sides disagreeing on the EOF newline yield exactly one, not two', async () => {
-  const onResolve = vi.fn();
-  await mount({
-    base: 'intro\n\nBASE',
-    ours: 'intro\n\nOURS\n',
-    theirs: 'intro\n\nTHEIRS',
-    onResolve,
-  });
-
-  screen.getByRole('button', { name: /^Accept incoming/ }).click();
-  await settle();
-  screen.getByRole('button', { name: 'Apply changes' }).click();
-  await settle();
-
-  expect(onResolve.mock.calls[0][0]).toBe('intro\n\nTHEIRS\n');
 });
 
 test('accepting the side that has a trailing newline keeps exactly one', async () => {

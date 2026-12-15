@@ -1,6 +1,12 @@
-export type MenuTranslator = (message: string, values?: Record<string, string>) => string;
+export type MenuTranslatorValues = Readonly<Record<string, string | number>>;
 
-export function translateEnglish(message: string, values?: Record<string, string>): string {
+export type MenuTranslator = (
+  message: string,
+  values?: MenuTranslatorValues,
+  context?: string,
+) => string;
+
+export function translateEnglish(message: string, values?: MenuTranslatorValues): string {
   if (values === undefined) return message;
-  return message.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return message.replace(/\{(\w+)\}/g, (whole, name: string) => String(values[name] ?? whole));
 }

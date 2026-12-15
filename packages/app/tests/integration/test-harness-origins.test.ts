@@ -1,5 +1,5 @@
 import type { LocalTransactionOrigin } from '@hocuspocus/server';
-import { isPairedWriteOrigin } from '@inkeep/open-knowledge-server';
+import { isPairedWriteOrigin } from '@inkeep/openknowledge-server';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 
@@ -25,7 +25,7 @@ describe('US-028: test harness migration — structural isPairedWriteOrigin', ()
 
     expect(isPairedWriteOrigin(o1)).toBe(true);
     expect(isPairedWriteOrigin(o2)).toBe(true);
-    // Object-identity-unique per precedent #1
+    // Object-identity-unique per precedent #typed-transaction-origins
     expect(o1).not.toBe(o2);
   });
 

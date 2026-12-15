@@ -1,28 +1,50 @@
-import {
-  ProblemDetailsSchema,
-  UploadAssetSuccessSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
-import { HttpResponseParseError } from '../http-client.ts';
-import { getCurrentDocName } from './current-doc-name.ts';
+import { CLOUD_ASSET_LINK_WAIT_MS } from '@inkeep/openknowledge-core/desktop-bridge';
+import { t } from '@lingui/core/macro';
+import type { Editor } from '@tiptap/core';
+import { getEditorForDoc } from '@/editor/active-editor';
+import { getEditorPageId } from '@/editor/extensions/doc-context';
+import { currentRoute } from '@/lib/app-route';
+import { recordAssetLinkInserted } from '@/lib/asset-link-telemetry';
+import { waitForCreated, waitForLinkTarget, waitForSettled } from '@/lib/asset-upload-status';
+import { holdDaemonLinkLease } from '@/lib/daemon-link-lease';
+import { writeThroughDaemon } from '@/lib/daemon-upload-path';
+import { pageNameFromHash } from '@/lib/doc-hash';
+import { currentDocumentIndex } from '../page-list-cache';
+import { mediaSrcOfAssetPath } from '../utils/media-src';
+import { cloudUploadQueue } from './cloud-upload-queue.ts';
+import type { CloudUploadFailure } from './cloud-upload-queue-state.ts';
+import { daemonWriteRefusalCopy } from './daemon-upload-failure.ts';
+import { pageLinkedAssetPaths } from './page-linked-asset-paths.ts';
 import { singleFileUploadMessage } from './upload-admission.ts';
 import {
-  attachmentFolderRefusalMessage,
-  reportUploadFailure,
+  noteCloudUploadSettled,
+  noteDaemonUploadSettled,
+  noteUploadAttempt,
+  type PickerUploadEntry,
+  type UploadAttempt,
+} from './upload-breadcrumbs.ts';
+import {
   UploadFailedError,
-  type UploadFailureReport,
-  UploadRejectedError,
+  type UploadFailureKind,
+  uploadCancelledOnLeaveMessage,
 } from './upload-failure.ts';
+import { uploadFailureText } from './upload-refusal-copy.ts';
 
 interface UploadFileResult {
   url: string;
 }
 
-const UPLOAD_ENDPOINT = '/api/upload';
+export interface UploadPathFollow {
+  readonly signal: AbortSignal;
+  readonly onMoved: (fromUrl: string, toUrl: string) => void;
+}
 
 interface UploadFileDeps {
-  fetch?: typeof fetch;
+  entry?: PickerUploadEntry;
   docName?: string | null;
+  follow?: UploadPathFollow;
   singleFile?: boolean;
+  onWaiting?: (waiting: boolean) => void;
 }
 
 export async function uploadFile(
@@ -31,74 +53,156 @@ export async function uploadFile(
   accept: readonly string[],
   deps: UploadFileDeps = {},
 ): Promise<UploadFileResult> {
-  if (deps.singleFile) throw new UploadFailedError(singleFileUploadMessage(), 'single-file-mode');
-  const fetchImpl = deps.fetch ?? globalThis.fetch;
-  const sizeAtPick = file.size;
+  if (deps.entry === 'cover') return uploadStoredFile(file, deps);
+  const follow = deps.follow;
+  const { url } = await uploadStoredFile(file, {
+    ...deps,
+    ...(follow === undefined
+      ? {}
+      : {
+          follow: {
+            signal: follow.signal,
+            onMoved: (fromUrl: string, toUrl: string) =>
+              follow.onMoved(srcOfStoredUrl(fromUrl), srcOfStoredUrl(toUrl)),
+          },
+        }),
+  });
+  return { url: srcOfStoredUrl(url) };
+}
 
-  const docName = deps.docName !== undefined ? deps.docName : getCurrentDocName();
+function srcOfStoredUrl(url: string): string {
+  return mediaSrcOfAssetPath(url.slice(1));
+}
+
+async function uploadStoredFile(file: File, deps: UploadFileDeps): Promise<UploadFileResult> {
+  if (deps.singleFile) throw new UploadFailedError(singleFileUploadMessage(), 'single-file-mode');
+
+  const index = currentDocumentIndex();
+  const docName =
+    deps.docName !== undefined ? deps.docName : pageNameFromHash(currentRoute(), index);
   if (!docName) {
     throw new Error('No document is open');
   }
 
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('parentDocName', `${docName}.md`);
+  const attempt = noteUploadAttempt(file, deps.entry, { docName });
+  return uploadCloudFile(file, docName, deps, attempt);
+}
 
-  let res: Response;
-  try {
-    res = await fetchImpl(UPLOAD_ENDPOINT, { method: 'POST', body: formData });
-  } catch (networkError) {
-    let report: UploadFailureReport | undefined;
-    try {
-      report = await reportUploadFailure({ file, sizeAtDrop: sizeAtPick, error: networkError });
-    } catch (reportError) {
-      console.error('[uploadFile] upload failed, and diagnosing it failed too', {
-        docName,
-        networkError,
-        reportError,
-      });
-    }
-    if (!report) {
-      throw new Error(networkError instanceof Error ? networkError.message : String(networkError));
-    }
-    console.error('[uploadFile] upload failed before reaching the server', {
-      ...report.log,
+function failureKind(failure: CloudUploadFailure): UploadFailureKind | 'refused' {
+  if (failure.kind === 'unreadable') return 'file-unreadable';
+  if (failure.kind === 'refused' && failure.failure.kind === 'network') return 'network';
+  return 'refused';
+}
+
+function assetUrl(path: string): string {
+  return path.startsWith('/') ? path : `/${path}`;
+}
+
+async function linkDaemonWrite(
+  written: { readonly projectUrl: string; readonly path: string; readonly deduped: boolean },
+  docName: string,
+  follow: UploadPathFollow | undefined,
+): Promise<UploadFileResult> {
+  if (written.deduped) {
+    recordAssetLinkInserted('existing');
+    return { url: assetUrl(written.path) };
+  }
+  const releaseLease =
+    follow === undefined
+      ? undefined
+      : holdDaemonLinkLease(written.projectUrl, written.path, docName);
+  const reserved = await waitForLinkTarget(written.path, CLOUD_ASSET_LINK_WAIT_MS, follow?.signal);
+  recordAssetLinkInserted(reserved === null ? 'local' : 'reserved');
+  const linked = reserved?.path ?? written.path;
+  if (follow !== undefined && reserved?.deduped !== true) {
+    void followDaemonPath(written.path, linked, follow).finally(() => releaseLease?.());
+  } else {
+    releaseLease?.();
+  }
+  return { url: assetUrl(linked) };
+}
+
+async function followDaemonPath(
+  localPath: string,
+  linkedPath: string,
+  follow: UploadPathFollow,
+): Promise<void> {
+  let linked = linkedPath;
+  const move = (path: string | null): void => {
+    if (path === null || path === linked) return;
+    follow.onMoved(assetUrl(linked), assetUrl(path));
+    linked = path;
+  };
+  const reserved = await waitForCreated(localPath, Number.POSITIVE_INFINITY, follow.signal);
+  move(reserved?.path ?? null);
+  if (reserved === null || reserved.deduped) return;
+  move(await waitForSettled(localPath, follow.signal));
+}
+
+function linkedAssetPathsOf(docName: string): readonly string[] {
+  const editor = getEditorForDoc(docName);
+  return editor === null ? [] : pageLinkedAssetPaths(editor);
+}
+
+async function uploadThroughQueue(
+  file: File,
+  docName: string,
+  page: Editor | null,
+  onWaiting: ((waiting: boolean) => void) | undefined,
+  attempt: UploadAttempt,
+): Promise<UploadFileResult> {
+  let leftPage = false;
+  const handle = cloudUploadQueue().enqueue(
+    file,
+    { parentDocName: `${docName}.md` },
+    onWaiting === undefined ? {} : { onWaiting },
+  );
+  const leave = () => {
+    leftPage = true;
+    handle.cancel();
+  };
+  if (page?.isDestroyed === true) leave();
+  else page?.on('destroy', leave);
+  const result = await handle.settled;
+  page?.off('destroy', leave);
+  noteCloudUploadSettled(attempt, result);
+  if (result.kind === 'done') return { url: assetUrl(result.path) };
+  if (result.kind === 'failed') {
+    console.error('[uploadFile] cloud upload failed', {
+      uploadId: attempt.id,
       docName,
+      failure: result.failure,
     });
-    throw new UploadFailedError(report.message, report.kind);
+    throw new UploadFailedError(
+      uploadFailureText(result.copy),
+      failureKind(result.failure),
+      result.copy.outOfStorage,
+    );
   }
+  if (leftPage && result.kind === 'cancelled')
+    throw new UploadFailedError(uploadCancelledOnLeaveMessage(file.name), 'left-page');
+  throw new UploadFailedError(t`The upload stopped before it finished.`, 'stopped');
+}
 
-  let rawBody: unknown;
-  try {
-    rawBody = await res.json();
-  } catch (parseError) {
-    throw new HttpResponseParseError('Upload response is not JSON.', {
-      cause: parseError,
-      status: res.status,
-    });
-  }
-
-  if (!res.ok) {
-    const problem = ProblemDetailsSchema.safeParse(rawBody);
-    if (!problem.success) {
-      throw new HttpResponseParseError('Upload error response did not match ProblemDetails.', {
-        cause: problem.error,
-        status: res.status,
-      });
-    }
-    const refusal = attachmentFolderRefusalMessage(problem.data);
-    if (refusal) throw new UploadRejectedError(refusal);
-    throw new Error(problem.data.title);
-  }
-
-  const success = UploadAssetSuccessSchema.safeParse(rawBody);
-  if (!success.success) {
-    throw new HttpResponseParseError('Upload success response did not match UploadAssetSuccess.', {
-      cause: success.error,
-      status: res.status,
-    });
-  }
-  const resolved = success.data.path ?? success.data.src;
-  const url = resolved.startsWith('/') ? resolved : `/${resolved}`;
-  return { url };
+async function uploadCloudFile(
+  file: File,
+  docName: string,
+  deps: UploadFileDeps,
+  attempt: UploadAttempt,
+): Promise<UploadFileResult> {
+  const editor = getEditorForDoc(docName);
+  const pageId = editor === null ? null : getEditorPageId(editor);
+  const written = await writeThroughDaemon(
+    file,
+    { parentDocName: docName, linksPage: true, ...(pageId === null ? {} : { pageId }) },
+    { linkedAssetPaths: () => linkedAssetPathsOf(docName) },
+  );
+  if (written.kind === 'not-active')
+    return uploadThroughQueue(file, docName, editor, deps.onWaiting, attempt);
+  noteDaemonUploadSettled(attempt, written);
+  if (written.kind === 'written') return linkDaemonWrite(written, docName, deps.follow);
+  throw new UploadFailedError(
+    uploadFailureText(daemonWriteRefusalCopy(written.refusal, file.name)),
+    written.refusal.reason === 'unreadable' ? 'file-unreadable' : 'refused',
+  );
 }

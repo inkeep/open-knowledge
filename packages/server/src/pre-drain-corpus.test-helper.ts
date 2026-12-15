@@ -2,9 +2,9 @@ import type { Document } from '@hocuspocus/server';
 import {
   documentBodyLineEnding,
   type MarkdownManager,
+  parsedBodyOf,
   sharedExtensions,
-  stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
@@ -14,12 +14,15 @@ import {
   AgentSessionManager,
   applyAgentMarkdownWrite,
 } from './agent-sessions.ts';
+import { createDocExtensions } from './doc-extensions.ts';
 import { mdManager as productionMdManager } from './md-manager.ts';
 import {
   type AgentWritePosition,
   type PreDrainVerdict,
   planPreDrain,
 } from './pre-drain-discriminator.ts';
+
+const docExtensions = createDocExtensions();
 
 const schema = getSchema(sharedExtensions);
 const EMPTY_UPDATE_META = () => ({ mapping: new Map(), isOMark: new Map() });
@@ -92,7 +95,7 @@ export async function createDiscriminatorRig(baseMd: string): Promise<Discrimina
 
   const bodyState = (): { body: string; fmPrefixLen: number } => {
     const full = ytext.toString();
-    const { body } = stripFrontmatter(full);
+    const body = parsedBodyOf(full);
     return { body, fmPrefixLen: full.length - body.length };
   };
   const fragmentJson = () => yXmlFragmentToProseMirrorRootNode(frag, schema).toJSON();
@@ -103,7 +106,16 @@ export async function createDiscriminatorRig(baseMd: string): Promise<Discrimina
     serializeFragment,
     agentWrite: (markdown, position) => {
       doc.transact(() => {
-        applyAgentMarkdownWrite(doc, markdown, position);
+        applyAgentMarkdownWrite(
+          docExtensions,
+          doc,
+          markdown,
+          position,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+        );
       }, session.origin);
     },
     stageKeystroke: (mutate) => {

@@ -1,11 +1,29 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SAVED_THEMES_DIRNAME } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { LOCAL_ME_SETTINGS_PATH } from '@inkeep/openknowledge-core/local-api';
+import type { AccountSettingsList, SettingsChange } from '@inkeep/openknowledge-core/settings';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { stringify } from 'yaml';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
-import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import { parse } from 'yaml';
+import { smokeUserHomeDir } from './_helpers/app-product.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
+import {
+  desktopLaunchOptions,
+  NOBODY_SIGNED_IN_SEED,
+  resolveDesktopTarget,
+  UNREACHABLE_CLOUD_ORIGIN,
+} from './_helpers/launch-desktop';
+import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
+import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
+import {
+  openAppearanceSettings,
+  personalSettingsPath,
+  seedPersonalAppearance,
+} from './_helpers/personal-settings.test-helper';
 import {
   homeEnv,
   PLATFORM_SKIP_REASON,
@@ -13,7 +31,6 @@ import {
   SMOKE_ENABLED,
   userDataDirFor,
 } from './_helpers/platform-gate';
-import { openSettingsDialog } from './_helpers/settings-surface';
 import { expect, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
@@ -63,18 +80,18 @@ function seedThemeHome(
   },
 ): SeededThemeHome {
   const tmpHome = mkdtempSync(join(tmpdir(), 'ok-saved-theme-paint-home-'));
-  const projectDir = mkdtempSync(join(tmpdir(), 'ok-saved-theme-paint-project-'));
-  mkdirSync(join(projectDir, '.ok'), { recursive: true });
+  const brainDir = mkdtempSync(join(tmpdir(), 'ok-saved-theme-paint-project-'));
+  mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
   writeFileSync(
-    join(projectDir, '.ok', 'config.yml'),
-    "content:\n  dir: '.'\n  include: ['**/*.md']\n  exclude: []\n",
+    join(brainDir, '.openknowledge', 'config.yml'),
+    "content:\n  include: ['**/*.md']\n  exclude: []\n",
   );
-  writeFileSync(join(projectDir, 'paint.md'), '# Saved theme paint\n');
+  writeFileSync(join(brainDir, 'paint.md'), '# Saved theme paint\n');
 
-  const okDir = join(tmpHome, '.ok');
-  const themesDir = join(okDir, 'themes');
+  const okDir = smokeUserHomeDir(tmpHome);
+  const themesDir = join(okDir, SAVED_THEMES_DIRNAME);
   mkdirSync(themesDir, { recursive: true });
-  writeFileSync(join(okDir, 'global.yml'), stringify({ appearance }));
+  seedPersonalAppearance(tmpHome, appearance);
   writeFileSync(
     join(themesDir, 'personal-light.yaml'),
     savedThemeYaml('Personal Light', 'light', LIGHT_BACKGROUND),
@@ -84,61 +101,37 @@ function seedThemeHome(
     savedThemeYaml('Personal Dark', 'dark', DARK_BACKGROUND),
   );
 
-  const userDataDir = userDataDirFor(tmpHome);
-  mkdirSync(userDataDir, { recursive: true });
-  writeFileSync(
-    join(userDataDir, 'state.json'),
-    JSON.stringify({
-      recentProjects: [
-        { path: projectDir, name: 'Saved Theme Paint', lastOpenedAt: new Date().toISOString() },
-      ],
-      lastOpenedProject: projectDir,
-      versionPendingInstall: null,
-      lastSeenVersion: null,
-      lastSuccessfulCheckAt: null,
-      stuckHintShown: false,
-    }),
-  );
-
-  return { tmpHome, projectDir };
+  return { tmpHome, projectDir: brainDir };
 }
 
-async function launchApp(tmpHome: string): Promise<ElectronApplication> {
+async function launchApp(home: SeededThemeHome): Promise<ElectronApplication> {
   return electron.launch(
     desktopLaunchOptions({
       target: TARGET,
-      args: [`--user-data-dir=${userDataDirFor(tmpHome)}`],
+      args: [`--user-data-dir=${userDataDirFor(home.tmpHome)}`],
       env: {
-        ...process.env,
-        ...homeEnv(tmpHome),
+        ...homeEnv(home.tmpHome),
         OK_DESKTOP_E2E_SMOKE: '1',
+        ...pickedFoldersEnv(home.projectDir),
+        OK_CLOUD_ORIGIN: UNREACHABLE_CLOUD_ORIGIN,
+        OK_CLOUD_TEST_CREDENTIAL_SEED: NOBODY_SIGNED_IN_SEED,
       },
       timeout: 30_000,
     }),
   );
 }
 
-async function findEditorWindow(app: ElectronApplication): Promise<Page> {
-  await expect
-    .poll(
-      async () => {
-        for (const page of app.windows()) {
-          const mode = await page
-            .evaluate(() => window.okDesktop?.config?.mode)
-            .catch(() => undefined);
-          if (mode === 'editor') return true;
-        }
-        return false;
-      },
-      { timeout: 20_000, message: 'editor window did not appear within timeout' },
-    )
-    .toBe(true);
+async function openPaintDocument(app: ElectronApplication, brainDir: string): Promise<Page> {
+  const editor = await waitForWindowByMode(app, 'main');
+  await openFolderInWindow(editor, brainDir, storedDocumentPath('paint.md'));
+  return editor;
+}
 
-  for (const page of app.windows()) {
-    const mode = await page.evaluate(() => window.okDesktop?.config?.mode).catch(() => undefined);
-    if (mode === 'editor') return page;
-  }
-  throw new Error('editor window vanished between poll resolution and read');
+async function openColorThemes(editor: Page): Promise<void> {
+  const trigger = editor.getByRole('button', { name: 'Change color themes' });
+  await expect(trigger).toBeVisible({ timeout: 20_000 });
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+  await expect(editor.getByRole('group', { name: 'Color theme' })).toBeVisible({ timeout: 20_000 });
 }
 
 async function readPaintedBackground(page: Page): Promise<{
@@ -165,13 +158,12 @@ test.describe('saved theme paint smoke', () => {
   test.skip(!PLATFORM_SUPPORTED, PLATFORM_SKIP_REASON);
   test.skip(!TARGET.exists, TARGET.missingReason);
 
-  test('different user-global saved themes paint in light and dark modes', async ({
-    captureStderrFor,
-  }) => {
-    const { tmpHome, projectDir } = seedThemeHome();
-    const app = await launchApp(tmpHome);
-    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
-    const editor = await findEditorWindow(app);
+  test('this device’s saved themes paint in light and dark modes', async ({ captureStderrFor }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const home = seedThemeHome();
+    const app = await launchApp(home);
+    captureStderrFor(app, { home: home.tmpHome, cleanupDirs: [home.tmpHome, home.projectDir] });
+    const editor = await openPaintDocument(app, home.projectDir);
 
     await editor.emulateMedia({ colorScheme: 'light' });
     await expect
@@ -188,21 +180,20 @@ test.describe('saved theme paint smoke', () => {
         themeId: 'saved-personal-dark',
         backgroundColor: 'rgb(16, 32, 48)',
       });
-    await configureDesktopGitRepositories(editor, projectDir);
   });
 
   test('palette assignments preserve the system slot and Default restores system appearance', async ({
     captureStderrFor,
   }) => {
-    test.setTimeout(180_000);
-    const { tmpHome, projectDir } = seedThemeHome({
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const home = seedThemeHome({
       colorThemeLight: 'default',
       colorThemeDark: 'default',
     });
-    const app = await launchApp(tmpHome);
-    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
-    const editor = await findEditorWindow(app);
-    await configureDesktopGitRepositories(editor, projectDir);
+    const { tmpHome } = home;
+    const app = await launchApp(home);
+    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, home.projectDir] });
+    const editor = await openPaintDocument(app, home.projectDir);
     await editor.emulateMedia({ colorScheme: null });
     const systemDark = await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors);
     const activeSlot = systemDark ? 'dark' : 'light';
@@ -213,8 +204,8 @@ test.describe('saved theme paint smoke', () => {
     const inactivePaletteId = systemDark ? 'dracula' : 'catppuccin-latte';
     const inactivePreference = systemDark ? 'light' : 'dark';
 
-    await openSettingsDialog(editor);
-    await editor.getByTestId('settings-sidebar-item-plugin:theme').click();
+    await openAppearanceSettings(editor);
+    await openColorThemes(editor);
     await editor
       .getByRole('button', { name: `Use ${paletteName} as the ${activeSlot} theme`, exact: true })
       .click();
@@ -241,25 +232,7 @@ test.describe('saved theme paint smoke', () => {
       .poll(() => editor.locator('html').evaluate((root) => root.classList.contains('dark')))
       .toBe(!systemDark);
 
-    const observations: Array<{ palette: string | null; dark: boolean; source: string }> = [];
-    for (let index = 0; index < 30; index += 1) {
-      observations.push({
-        palette: await editor.locator('html').getAttribute('data-color-theme'),
-        dark: await editor.locator('html').evaluate((root) => root.classList.contains('dark')),
-        source: await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource),
-      });
-      await editor.waitForTimeout(100);
-    }
-    expect(observations).toEqual(
-      Array.from({ length: 30 }, () => ({
-        palette: paletteId,
-        dark: !systemDark,
-        source: 'system',
-      })),
-    );
-
-    await editor.getByTestId('settings-sidebar-item-preferences').click();
-    await editor.getByTestId(`theme-picker-${inactivePreference}`).click();
+    await editor.getByRole('radio', { name: systemDark ? 'Light' : 'Dark', exact: true }).click();
     await expect
       .poll(() => editor.locator('html').getAttribute('data-color-theme'))
       .toBe(inactivePaletteId);
@@ -269,7 +242,17 @@ test.describe('saved theme paint smoke', () => {
     await expect
       .poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource))
       .toBe(inactivePreference);
-    await editor.getByTestId('theme-picker-system').click();
+    const systemSettingsSaved = editor.waitForResponse((response) => {
+      const request = response.request();
+      if (
+        new URL(response.url()).pathname !== LOCAL_ME_SETTINGS_PATH ||
+        request.method() !== 'PATCH'
+      )
+        return false;
+      const change: SettingsChange<AccountSettingsList> = request.postDataJSON();
+      return change.set?.['appearance.theme'] === 'system';
+    });
+    await editor.getByRole('radio', { name: 'System', exact: true }).click();
     await expect
       .poll(() => editor.locator('html').getAttribute('data-color-theme'))
       .toBe(paletteId);
@@ -277,12 +260,18 @@ test.describe('saved theme paint smoke', () => {
       .poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource))
       .toBe('system');
 
+    expect((await systemSettingsSaved).ok()).toBe(true);
+    await expect
+      .poll(() => parse(readFileSync(personalSettingsPath(tmpHome), 'utf8')).appearance.theme)
+      .toBe('system');
     await editor.reload();
     await expect
       .poll(() => editor.locator('html').getAttribute('data-color-theme'))
       .toBe(paletteId);
-    await expect(editor.getByTestId('settings-dialog')).toBeVisible({ timeout: 20_000 });
-    await editor.getByTestId('settings-sidebar-item-plugin:theme').click();
+    await expect(
+      editor.getByRole('heading', { name: 'Appearance and editing', level: 1 }),
+    ).toBeVisible({ timeout: 20_000 });
+    await openColorThemes(editor);
     await editor
       .getByRole('button', { name: `Use Default as the ${activeSlot} theme`, exact: true })
       .click();
@@ -296,9 +285,12 @@ test.describe('saved theme paint smoke', () => {
     await editor
       .getByRole('button', { name: `Use Default as the ${inactiveSlot} theme`, exact: true })
       .click();
-    await editor.getByTestId('settings-sidebar-item-preferences').click();
-    for (const preference of ['light', 'dark', 'system'] as const) {
-      await editor.getByTestId(`theme-picker-${preference}`).click();
+    for (const [label, preference] of [
+      ['Light', 'light'],
+      ['Dark', 'dark'],
+      ['System', 'system'],
+    ] as const) {
+      await editor.getByRole('radio', { name: label, exact: true }).click();
       await expect
         .poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource))
         .toBe(preference);

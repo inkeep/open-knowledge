@@ -1,58 +1,38 @@
 import type { Page } from '@playwright/test';
-import type { TerminalPlacement } from '../../src/lib/terminal-placement-store';
-import type { ApiHelpers, WorkerServer } from './_helpers';
+import type { ApiHelpers } from './_helpers';
 import {
+  test as baseTest,
   CHAT_PANE_CARD,
-  dockSeam,
-  dragDockSeam,
   EDITOR_PANE_CARD,
   expect,
-  expectDockUnitOff,
   expectEditorHidden,
   headerPaneButton,
-  openDesktopHeader,
-  presetTerminalPlacement,
+  selectText,
   setHeaderPane,
   stubAgentCatalog,
-  terminalPaneCard,
-  test,
   waitForActiveProviderSynced,
 } from './_helpers';
+import {
+  type startHiddenChatAgent,
+  withHiddenChatAgent,
+} from './hidden-chat-transport.test-helper';
 
-type Box = {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-};
+type LiveThread = Awaited<ReturnType<typeof startHiddenChatAgent>>;
 
-const RIGHT_TERMINAL_PANE_CARD = terminalPaneCard('right');
+const test = baseTest.extend<{ liveThread: LiveThread }>({
+  liveThread: async ({ workerServer }, use) => {
+    await withHiddenChatAgent(workerServer, use, 'Editor Pane');
+  },
+});
+
 const BOOT_TIMEOUT_MS = 30_000;
 const THREAD_FIRST_RENDER_TIMEOUT_MS = 60_000;
 const DOC_TEXT = 'The quick brown fox jumps over the lazy dog.';
-const BOTTOM_TERMINAL_CARD =
-  '[data-slot="pane-card"][data-pane="terminal"][data-placement="bottom"]';
-const PANELS = '[data-editor-area-panels]';
 const EDITOR_REGION = '[data-editor-region]';
-const FILE_LIST_SLOT = '[data-editor-file-list-slot]';
-const MIN_CARD_PX = 100;
-
-async function boxOf(page: Page, selector: string): Promise<Box> {
-  const box = await page.locator(selector).first().boundingBox();
-  if (box === null) throw new Error(`${selector} has no layout box`);
-  return box;
-}
+const NARROW_VIEWPORT = { width: 767, height: 900 };
 
 function threadRootSelector(threadId: string): string {
   return `[data-session-id="${threadId}"] [data-agent-thread-root]`;
-}
-
-async function widthOf(page: Page, selector: string): Promise<number> {
-  return await page.evaluate((s) => {
-    const element = document.querySelector(s);
-    if (element === null) throw new Error(`${s} is not rendered`);
-    return element.getBoundingClientRect().width;
-  }, selector);
 }
 
 function otherDocName(slug: string): string {
@@ -79,64 +59,84 @@ async function waitForDocument(page: Page): Promise<void> {
   });
 }
 
+async function addCommentInEditor(
+  page: Page,
+  docName: string,
+  passage: string,
+  body: string,
+): Promise<void> {
+  const editor = page.locator('.tiptap-editor .ProseMirror').first();
+  await expect(editor).toContainText(passage);
+  await selectText(page, passage);
+  await page.getByTestId('comment-bubble-button').click();
+  await page
+    .getByRole('textbox', { name: /add a comment/i })
+    .last()
+    .click();
+  await page.keyboard.type(body);
+  await page.getByRole('button', { name: 'Add Comment (Enter)' }).click();
+  await expect
+    .poll(async () => {
+      const response = await page.request.get('/v1/brains/local/comments', {
+        headers: { 'openknowledge-connection-type': 'browser' },
+      });
+      const listed = (await response.json()) as {
+        items: { path?: string; messages: { body: string }[] }[];
+      };
+      return listed.items.some(
+        (thread) =>
+          thread.path === `${docName}.md` &&
+          thread.messages.some((message) => message.body === body),
+      );
+    })
+    .toBe(true);
+  await page.waitForFunction(() => {
+    const provider = window.__activeProvider;
+    const active = window.__activeEditor;
+    if (!provider || !active || provider.hasUnsyncedChanges) return false;
+    let marked = false;
+    active.state.doc.descendants((node) => {
+      if (node.marks.some((mark) => mark.type.name === 'commentThread')) marked = true;
+    });
+    return marked;
+  });
+}
+
 async function openWeb(page: Page, api: ApiHelpers, slug: string, extraParagraphs = 0) {
   const name = await seedDoc(api, slug, extraParagraphs);
   await stubAgentCatalog(page);
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
-  await expect(headerPaneButton(page, 'editor')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
+  await expect(headerPaneButton(page, 'agents')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
   await waitForDocument(page);
   return name;
 }
 
-async function openDesktop(
-  page: Page,
-  api: ApiHelpers,
-  workerServer: WorkerServer,
-  slug: string,
-  placement: TerminalPlacement,
-) {
-  const name = await seedDoc(api, slug);
-  await stubAgentCatalog(page);
-  await presetTerminalPlacement(page, placement);
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await openDesktopHeader(page, workerServer, name, {});
-  await expect(headerPaneButton(page, 'terminal')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
-  await waitForDocument(page);
-  return name;
+async function hideEditor(page: Page): Promise<void> {
+  await page.setViewportSize(NARROW_VIEWPORT);
+  await setHeaderPane(page, 'agents', true);
+  await expectEditorHidden(page);
 }
 
-async function expectFillsRow(page: Page, selectors: readonly string[]): Promise<void> {
-  await expect
-    .poll(async () => {
-      const boxes = await Promise.all(selectors.map((s) => boxOf(page, s)));
-      return Math.min(...boxes.flatMap((b) => [b.width, b.height]));
-    })
-    .toBeGreaterThanOrEqual(MIN_CARD_PX);
-  await expect
-    .poll(async () => {
-      const panels = await boxOf(page, PANELS);
-      const boxes = await Promise.all(selectors.map((s) => boxOf(page, s)));
-      const left = Math.min(...boxes.map((b) => b.x));
-      const right = Math.max(...boxes.map((b) => b.x + b.width));
-      return Math.round(Math.abs(left - panels.x) + Math.abs(panels.x + panels.width - right));
-    })
-    .toBeLessThanOrEqual(2);
+async function panelButtonNames(page: Page): Promise<(string | null)[]> {
+  return page
+    .getByRole('group', { name: 'Panels' })
+    .getByRole('button')
+    .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')));
 }
 
 test.describe('the Editor header button', () => {
-  test('sits first in the Panels group, names itself Editor and shows no shortcut', async ({
+  test('appears first in the Panels group only below 48rem, names itself Editor and shows no shortcut', async ({
     page,
     api,
   }) => {
     await openWeb(page, api, 'order');
-    const names = await page
-      .getByRole('group', { name: 'Panels' })
-      .getByRole('button')
-      .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')));
-    expect(names).toEqual(['Editor', 'Agents']);
+    expect(await panelButtonNames(page)).toEqual(['Agents']);
+
+    await page.setViewportSize(NARROW_VIEWPORT);
     await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
+    expect(await panelButtonNames(page)).toEqual(['Editor', 'Agents']);
 
     await headerPaneButton(page, 'editor').hover();
     const tooltip = page.getByRole('tooltip');
@@ -144,28 +144,32 @@ test.describe('the Editor header button', () => {
     await expect(tooltip.locator('[data-slot="kbd"]')).toHaveCount(0);
   });
 
-  test('keyboard activation hides the editor keeping focus on the button, and shows it moving focus into the editor', async ({
+  test('keyboard activation shows the editor and moves focus into it, and does nothing once it is shown', async ({
     page,
     api,
   }) => {
     await openWeb(page, api, 'keyboard');
-    await headerPaneButton(page, 'editor').focus();
-    await page.keyboard.press('Enter');
-    await expectEditorHidden(page);
-    await expect(headerPaneButton(page, 'editor')).toBeFocused();
-
+    await hideEditor(page);
+    const button = headerPaneButton(page, 'editor');
+    await button.focus();
     await page.keyboard.press('Space');
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator(EDITOR_PANE_CARD)).not.toHaveAttribute('inert', '');
     await expect(page.locator(EDITOR_REGION)).toBeFocused();
+
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator(EDITOR_PANE_CARD)).not.toHaveAttribute('inert', '');
   });
 
-  test('hiding and showing brings back the same editor, tabs and scroll position without reloading', async ({
+  test('leaving for Agents and coming back keeps the same editor, tabs and scroll position without reloading', async ({
     page,
     api,
   }) => {
     await openWeb(page, api, 'same-instance', 80);
-    await setHeaderPane(page, 'agents', true);
+    await page.setViewportSize(NARROW_VIEWPORT);
     const scroller = page.getByTestId('editor-scroll-container').first();
     await expect(scroller).toBeVisible();
     await scroller.evaluate((el) => {
@@ -186,8 +190,7 @@ test.describe('the Editor header button', () => {
     const scrollBefore = await scroller.evaluate((el) => el.scrollTop);
     expect(scrollBefore).toBeGreaterThan(0);
 
-    await setHeaderPane(page, 'editor', false);
-    await expectEditorHidden(page);
+    await hideEditor(page);
     await setHeaderPane(page, 'editor', true);
 
     await expect(page.locator(EDITOR_PANE_CARD)).not.toHaveAttribute('inert', '');
@@ -206,156 +209,24 @@ test.describe('the Editor header button', () => {
     expect(after.tabs).toEqual(before.tabs);
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(scrollBefore);
   });
-
-  test('chat alone fills the row, and the file list, checkout line and Ask AI box go with the editor', async ({
-    page,
-    api,
-  }) => {
-    await openWeb(page, api, 'chat-alone');
-    await setHeaderPane(page, 'agents', true);
-    const chatWidthBefore = await widthOf(page, CHAT_PANE_CARD);
-    await expect(page.locator(FILE_LIST_SLOT)).toBeVisible();
-
-    await setHeaderPane(page, 'editor', false);
-    await expectEditorHidden(page);
-    await expectDockUnitOff(page, 'editor');
-    await expectFillsRow(page, [CHAT_PANE_CARD]);
-    await expect(page.locator(FILE_LIST_SLOT)).toBeHidden();
-    await expect(
-      page.getByRole('region', { name: /Document statistics|Editor status bar/ }),
-    ).not.toBeVisible();
-
-    await setHeaderPane(page, 'editor', true);
-    await expect.poll(() => widthOf(page, CHAT_PANE_CARD)).toBeCloseTo(chatWidthBefore, 0);
-  });
 });
 
-test.describe('filling the space on the mocked desktop', () => {
-  async function expectBottomTerminalBesideChat(page: Page): Promise<void> {
-    await expectFillsRow(page, [BOTTOM_TERMINAL_CARD, CHAT_PANE_CARD]);
-    await expect
-      .poll(
-        async () =>
-          (await boxOf(page, PANELS)).height - (await boxOf(page, BOTTOM_TERMINAL_CARD)).height,
-      )
-      .toBeLessThanOrEqual(2);
-    await expect(headerPaneButton(page, 'terminal')).toHaveAttribute('aria-pressed', 'true');
-    await expect(headerPaneButton(page, 'agents')).toHaveAttribute('aria-pressed', 'true');
-  }
-
-  test('a bottom terminal takes the full height alone, then keeps its column beside chat', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'bottom', 'bottom');
-    await setHeaderPane(page, 'terminal', true);
-    const heightBefore = (await boxOf(page, BOTTOM_TERMINAL_CARD)).height;
-
-    await setHeaderPane(page, 'editor', false);
-    await expectEditorHidden(page);
-    await expect
-      .poll(async () => {
-        const panels = await boxOf(page, PANELS);
-        const terminal = await boxOf(page, BOTTOM_TERMINAL_CARD);
-        return Math.round(Math.abs(panels.height - terminal.height));
-      })
-      .toBeLessThanOrEqual(2);
-    await expectFillsRow(page, [BOTTOM_TERMINAL_CARD]);
-
-    await setHeaderPane(page, 'agents', true);
-    await expectBottomTerminalBesideChat(page);
-
-    await setHeaderPane(page, 'editor', true);
-    await expect
-      .poll(async () => (await boxOf(page, BOTTOM_TERMINAL_CARD)).height)
-      .toBeCloseTo(heightBefore, 0);
-  });
-
-  test('hiding the editor beside chat, or opening a bottom terminal beside chat alone, keeps the terminal on screen', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'bottom-chat-first', 'bottom');
-    await setHeaderPane(page, 'terminal', true);
-    await setHeaderPane(page, 'agents', true);
-    await setHeaderPane(page, 'editor', false);
-    await expectEditorHidden(page);
-    await expectBottomTerminalBesideChat(page);
-
-    await setHeaderPane(page, 'terminal', false);
-    await expectFillsRow(page, [CHAT_PANE_CARD]);
-    await setHeaderPane(page, 'terminal', true);
-    await expectBottomTerminalBesideChat(page);
-  });
-
-  test('a right terminal alone fills the row', async ({ page, api, workerServer }) => {
-    await openDesktop(page, api, workerServer, 'right-alone', 'right');
-    await setHeaderPane(page, 'terminal', true);
-
-    await setHeaderPane(page, 'editor', false);
-    await expectEditorHidden(page);
-    await expectDockUnitOff(page, 'editor');
-    await expectFillsRow(page, [RIGHT_TERMINAL_PANE_CARD]);
-  });
-
-  test('a right terminal and chat share the row in proportion, and a drag between them while the editor is hidden gives the editor back its width on show', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'right-and-chat', 'right');
-    await setHeaderPane(page, 'terminal', true);
-    await setHeaderPane(page, 'agents', true);
-    const editorBefore = await widthOf(page, EDITOR_PANE_CARD);
-    const terminalBefore = await widthOf(page, RIGHT_TERMINAL_PANE_CARD);
-    const chatBefore = await widthOf(page, CHAT_PANE_CARD);
-    const sidePanelBefore = await widthOf(page, '#doc-panel');
-
-    await setHeaderPane(page, 'editor', false);
-    await expectEditorHidden(page);
-    await expectDockUnitOff(page, 'editor');
-    await expectFillsRow(page, [RIGHT_TERMINAL_PANE_CARD, CHAT_PANE_CARD]);
-    await expect
-      .poll(
-        async () =>
-          (await widthOf(page, RIGHT_TERMINAL_PANE_CARD)) / (await widthOf(page, CHAT_PANE_CARD)),
-      )
-      .toBeCloseTo(terminalBefore / chatBefore, 1);
-
-    const chatHidden = await widthOf(page, CHAT_PANE_CARD);
-    await dragDockSeam(page, dockSeam(page, 'agents'), { dx: 150 });
-    await expect.poll(() => widthOf(page, CHAT_PANE_CARD)).toBeLessThan(chatHidden - 100);
-    await expectFillsRow(page, [RIGHT_TERMINAL_PANE_CARD, CHAT_PANE_CARD]);
-
-    await setHeaderPane(page, 'editor', true);
-    await expect.poll(() => widthOf(page, EDITOR_PANE_CARD)).toBeCloseTo(editorBefore, 0);
-    await expect.poll(() => widthOf(page, '#doc-panel')).toBeCloseTo(sidePanelBefore, 0);
-    expect(await widthOf(page, CHAT_PANE_CARD)).toBeLessThan(chatBefore);
-    expect(await widthOf(page, RIGHT_TERMINAL_PANE_CARD)).toBeGreaterThan(terminalBefore);
-    expect(
-      Math.abs(
-        (await widthOf(page, CHAT_PANE_CARD)) +
-          (await widthOf(page, RIGHT_TERMINAL_PANE_CARD)) -
-          (chatBefore + terminalBefore),
-      ),
-    ).toBeLessThanOrEqual(2);
-  });
-});
-
-async function openThread(page: Page, title: string): Promise<string> {
+async function openThread(
+  page: Page,
+  title: string,
+  { threadId, agent }: LiveThread,
+): Promise<string> {
   await page.waitForFunction(() => Boolean(window.__acpThreadHarness), null, {
     timeout: BOOT_TIMEOUT_MS,
   });
-  const threadId = await page.evaluate((threadTitle) => {
-    const harness = window.__acpThreadHarness;
-    if (harness === undefined) throw new Error('ACP thread harness is not installed');
-    return harness.openThread({
-      agent: { id: 'editor-pane-agent', name: 'Editor Pane Agent', source: 'registry' },
-      title: threadTitle,
-    });
-  }, title);
+  await page.evaluate(
+    (options) => {
+      const harness = window.__acpThreadHarness;
+      if (harness === undefined) throw new Error('ACP thread harness is not installed');
+      harness.openThread(options);
+    },
+    { threadId, agent, title },
+  );
   await expect(page.locator(threadRootSelector(threadId))).toBeVisible({
     timeout: THREAD_FIRST_RENDER_TIMEOUT_MS,
   });
@@ -375,141 +246,31 @@ async function pushAgentMessage(page: Page, threadId: string, text: string): Pro
   );
 }
 
-type ThreadColumnPart = 'header' | 'transcript' | 'composer';
-
-async function threadColumn(
-  page: Page,
-  threadId: string,
-  part: ThreadColumnPart = 'header',
-): Promise<{ width: number; centerOffset: number }> {
-  return await page.locator(threadRootSelector(threadId)).evaluate((root, which) => {
-    if (!(root instanceof HTMLElement)) throw new Error('no thread root');
-    const rootBox = root.getBoundingClientRect();
-    const contentBox = (element: Element | null | undefined) => {
-      if (!(element instanceof HTMLElement)) throw new Error(`no thread ${which}`);
-      const box = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      const left = box.left + Number.parseFloat(style.paddingLeft);
-      const right = box.right - Number.parseFloat(style.paddingRight);
-      return { left, width: right - left };
-    };
-    const composer = root.querySelector('[data-testid="agent-thread-composer"]');
-    const box =
-      which === 'header'
-        ? contentBox(root.firstElementChild)
-        : which === 'transcript'
-          ? contentBox(root.querySelector('[data-testid="agent-thread-transcript"]'))
-          : contentBox(
-              [...root.children].find((child) => composer !== null && child.contains(composer)),
-            );
-    return {
-      width: box.width,
-      centerOffset: Math.abs(box.left + box.width / 2 - (rootBox.left + rootBox.width / 2)),
-    };
-  }, part);
-}
-
-test.describe('chat on its own', () => {
-  test('opens the requested thread when another thread stays mounted', async ({ page, api }) => {
+test.describe('agent threads', () => {
+  test('opens the requested thread when another thread stays mounted', async ({
+    page,
+    api,
+    liveThread,
+  }) => {
+    const requested = await liveThread.createThread();
     await openWeb(page, api, 'thread-root-scope');
     await setHeaderPane(page, 'agents', true);
-    const backgroundThreadId = await openThread(page, 'Background');
-    await openThread(page, 'Requested');
-    await expect(page.locator(threadRootSelector(backgroundThreadId))).toHaveCount(1);
-  });
 
-  test('keeps its conversation at a reading width, centered, and goes back to full width beside another pane', async ({
-    page,
-    api,
-  }) => {
-    await openWeb(page, api, 'reading-width');
-    const threadId = await openThread(page, 'Reading width');
-    await expect(headerPaneButton(page, 'agents')).toHaveAttribute('aria-pressed', 'true');
-    const besideEditor = await threadColumn(page, threadId);
+    const agents = page.locator(CHAT_PANE_CARD);
+    const backgroundThread = page.locator(threadRootSelector(liveThread.threadId));
+    const requestedThread = page.locator(threadRootSelector(requested));
+    await expect(requestedThread).toHaveCount(1);
+    await agents.locator(`[role="tab"][data-tab-id="${liveThread.threadId}"]`).click();
+    await expect(backgroundThread).toBeVisible({ timeout: THREAD_FIRST_RENDER_TIMEOUT_MS });
 
-    await setHeaderPane(page, 'editor', false);
-    await expectFillsRow(page, [CHAT_PANE_CARD]);
-    for (const part of ['header', 'transcript', 'composer'] as const) {
-      await expect
-        .poll(async () => (await threadColumn(page, threadId, part)).width)
-        .toBeLessThanOrEqual(768);
-      expect((await threadColumn(page, threadId, part)).centerOffset).toBeLessThanOrEqual(1);
-    }
-    expect(await widthOf(page, CHAT_PANE_CARD)).toBeGreaterThan(1200);
-
-    const dataTransfer = await page.evaluateHandle(() => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File(['hello'], 'hello.txt', { type: 'text/plain' }));
-      return transfer;
-    });
-    const rootSelector = threadRootSelector(threadId);
-    await page.locator(rootSelector).dispatchEvent('dragenter', { dataTransfer });
-    const overlay = page.getByTestId('agent-thread-drop-overlay');
-    await expect(overlay).toBeVisible();
-    const rootBox = await boxOf(page, rootSelector);
-    const overlayBox = await boxOf(page, '[data-testid="agent-thread-drop-overlay"]');
-    expect(Math.abs(overlayBox.x - rootBox.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(overlayBox.width - rootBox.width)).toBeLessThanOrEqual(1);
-    await overlay.click();
-
-    await setHeaderPane(page, 'editor', true);
-    await expect
-      .poll(async () => (await threadColumn(page, threadId)).width)
-      .toBeCloseTo(besideEditor.width, 0);
-  });
-});
-
-test.describe('Nothing open', () => {
-  test('appears when every pane is hidden, with no Ask AI box, and each button opens its pane', async ({
-    page,
-    api,
-  }) => {
-    await openWeb(page, api, 'nothing-open');
-    await setHeaderPane(page, 'editor', false);
-    const screenRegion = page.getByRole('region', { name: 'Nothing open' });
-    await expect(screenRegion).toBeVisible();
-    await expect(screenRegion).toContainText('Nothing open');
-    await expect(screenRegion.getByRole('button')).toHaveText(['Open editor', 'Open agents']);
-    await expect(page.getByRole('textbox', { name: /Ask AI/i })).toHaveCount(0);
-
-    await screenRegion.getByRole('button', { name: 'Open agents' }).click();
-    await expect(headerPaneButton(page, 'agents')).toHaveAttribute('aria-pressed', 'true');
-    await expect(screenRegion).toHaveCount(0);
-    await expectFillsRow(page, [CHAT_PANE_CARD]);
-
-    await setHeaderPane(page, 'agents', false);
-    await expect(screenRegion).toBeVisible();
-    await screenRegion.getByRole('button', { name: 'Open editor' }).focus();
-    await page.keyboard.press('Enter');
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-    await expect(screenRegion).toHaveCount(0);
-    await expect(page.locator(EDITOR_REGION)).toBeFocused();
-    await waitForDocument(page);
-  });
-
-  test('offers Open terminal on the desktop, and it opens the terminal', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'nothing-open-desktop', 'bottom');
-    await setHeaderPane(page, 'editor', false);
-    const screenRegion = page.getByRole('region', { name: 'Nothing open' });
-    await expect(screenRegion.getByRole('button')).toHaveText([
-      'Open editor',
-      'Open agents',
-      'Open terminal',
-    ]);
-
-    await screenRegion.getByRole('button', { name: 'Open terminal' }).click();
-    await expect(headerPaneButton(page, 'terminal')).toHaveAttribute('aria-pressed', 'true');
-    await expect(screenRegion).toHaveCount(0);
-    await expectFillsRow(page, [BOTTOM_TERMINAL_CARD]);
+    await agents.locator(`[role="tab"][data-tab-id="${requested}"]`).click();
+    await expect(requestedThread).toBeVisible({ timeout: THREAD_FIRST_RENDER_TIMEOUT_MS });
+    await expect(backgroundThread).toHaveCount(1);
   });
 });
 
 async function expectEditorShownOn(page: Page, docName: string): Promise<void> {
-  await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator(EDITOR_PANE_CARD)).toBeVisible();
   await expect(page.locator(EDITOR_PANE_CARD)).not.toHaveAttribute('inert', '');
   await expect
     .poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)))
@@ -529,12 +290,7 @@ async function quickOpen(page: Page, docName: string): Promise<void> {
   await expect(page.locator('[data-slot="command-list"]')).toBeHidden();
 }
 
-async function hideEditor(page: Page): Promise<void> {
-  await setHeaderPane(page, 'editor', false);
-  await expectEditorHidden(page);
-}
-
-test.describe('deliberate opens show a hidden editor', () => {
+test.describe('deliberate opens show an editor hidden behind Agents', () => {
   test('quick open of another document and of the active one both show the editor on it', async ({
     page,
     api,
@@ -558,7 +314,7 @@ test.describe('deliberate opens show a hidden editor', () => {
     for (const docName of [second, first]) {
       await page.evaluate((hash) => {
         window.location.hash = hash;
-      }, `#/${docName}`);
+      }, `#/${docName}.md`);
       await expectEditorShownOn(page, docName);
     }
 
@@ -570,11 +326,12 @@ test.describe('deliberate opens show a hidden editor', () => {
   test('a link in an agent message to the document already open shows the editor', async ({
     page,
     api,
+    liveThread,
   }) => {
     const name = await openWeb(page, api, 'agent-link');
     await setHeaderPane(page, 'agents', true);
-    const threadId = await openThread(page, 'Agent link');
-    await pushAgentMessage(page, threadId, `See [the notes](#/${name}).`);
+    const threadId = await openThread(page, 'Agent link', liveThread);
+    await pushAgentMessage(page, threadId, `See [the notes](#/${name}.md).`);
     const link = page.getByTestId('agent-thread-doc-link');
     await expect(link).toBeVisible();
 
@@ -586,23 +343,21 @@ test.describe('deliberate opens show a hidden editor', () => {
   test('follow-the-agent navigation to another document shows the editor', async ({
     page,
     api,
+    liveThread,
   }) => {
     await openWeb(page, api, 'follow');
     const second = otherDocName('follow');
     await setHeaderPane(page, 'agents', true);
-    const threadId = await openThread(page, 'Follow');
-    await page.evaluate((id) => {
-      const harness = window.__acpThreadHarness;
-      if (harness === undefined) throw new Error('ACP thread harness is not installed');
-      harness.frame({
-        op: 'event',
-        threadId: id,
-        seq: 0,
-        event: { kind: 'turn_started', ts: Date.now() },
-      });
-    }, threadId);
-
+    const threadId = await openThread(page, 'Follow', liveThread);
+    const thread = page.locator(threadRootSelector(threadId));
     await hideEditor(page);
+    await thread.locator('[data-testid="agent-thread-composer"]:visible').fill('Edit the notes');
+    await thread.locator('[data-testid="agent-thread-send"]:visible').click();
+    await expect(thread.locator('[data-testid="agent-thread-transcript"]:visible')).toContainText(
+      'Streaming',
+    );
+    await expect(page.locator('[data-follow-pill]')).toHaveText('Following Editor Pane');
+
     await page.evaluate(
       ({ id, docName }) => {
         const harness = window.__acpThreadHarness;
@@ -614,7 +369,8 @@ test.describe('deliberate opens show a hidden editor', () => {
             title: 'Edit the other document',
             kind: 'edit',
             status: 'completed',
-            rawInput: { tool: 'edit', arguments: { docName } },
+            rawInput: { docName },
+            _meta: { claudeCode: { toolName: 'mcp__open-knowledge__edit' } },
           },
         ] as Parameters<typeof harness.pushUpdates>[1]);
       },
@@ -628,10 +384,9 @@ test.describe('deliberate opens show a hidden editor', () => {
     api,
   }) => {
     const name = await openWeb(page, api, 'comment-marker');
-    const created = await page.request.post('/api/comments', {
-      data: { docName: name, quote: 'brown fox', body: 'Is the fox brown?' },
-    });
-    expect(created.ok()).toBe(true);
+    await addCommentInEditor(page, name, 'brown fox', 'Is the fox brown?');
+    await page.reload();
+    await waitForActiveProviderSynced(page);
     const marker = page.getByRole('button', { name: 'Open comment', exact: true });
     await expect(marker).toBeVisible();
 
@@ -644,7 +399,7 @@ test.describe('deliberate opens show a hidden editor', () => {
 
   test('the bubble menu over a selection leaves with the editor', async ({ page, api }) => {
     await openWeb(page, api, 'bubble-menu');
-    await page.locator('.tiptap-editor .ProseMirror p').first().selectText();
+    await page.getByText(DOC_TEXT, { exact: true }).click({ clickCount: 3 });
     const bubbleMenu = page.getByTestId('bubble-menu-bar');
     await expect(bubbleMenu).toBeVisible();
 
@@ -672,6 +427,7 @@ test.describe('deliberate opens show a hidden editor', () => {
 
     const renamed = `${second}-renamed`;
     const response = await page.request.post('/api/rename-path', {
+      headers: { 'openknowledge-connection-type': 'browser' },
       data: { kind: 'file', fromPath: second, toPath: renamed },
     });
     expect(response.ok()).toBe(true);
@@ -693,7 +449,7 @@ test.describe('deliberate opens show a hidden editor', () => {
 
     await page.evaluate((hash) => {
       window.location.hash = hash;
-    }, `#/${first}`);
+    }, `#/${first}.md`);
     await expectEditorShownOn(page, first);
   });
 
@@ -726,27 +482,11 @@ test.describe('deliberate opens show a hidden editor', () => {
     await expect(page.getByTestId('skills-dock')).toBeVisible();
   });
 
-  test('the sidebar view and tree commands from the palette show the editor', async ({
-    page,
-    api,
-  }) => {
+  test('Expand all from the palette shows the editor', async ({ page, api }) => {
     await openWeb(page, api, 'tree-commands');
     await hideEditor(page);
     await runPaletteCommand(page, 'expand', 'expand-all-tree');
     await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-
-    await hideEditor(page);
-    await runPaletteCommand(page, 'hidden', 'toggle-show-hidden-files');
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-
-    const treeOptions = page.getByRole('button', { name: 'Tree view options' });
-    const hiddenFiles = page.getByTestId('tree-options-show-hidden-files');
-    await treeOptions.click();
-    if (await hiddenFiles.isChecked()) {
-      await hiddenFiles.click();
-      await treeOptions.click();
-    }
-    await expect(hiddenFiles).not.toBeChecked();
   });
 
   test('a file created from the palette opens with the editor shown', async ({ page, api }) => {
@@ -772,7 +512,7 @@ test.describe('deliberate opens show a hidden editor', () => {
   });
 });
 
-test.describe('editor shortcuts show a hidden editor before acting', () => {
+test.describe('editor shortcuts show an editor hidden behind Agents before acting', () => {
   test('the next-tab shortcut shows the editor and switches tabs', async ({ page, api }) => {
     const first = await openWeb(page, api, 'next-tab');
     const second = otherDocName('next-tab');
@@ -790,23 +530,6 @@ test.describe('editor shortcuts show a hidden editor before acting', () => {
     await expectEditorShownOn(page, first);
   });
 
-  test('Rename from the palette shows the editor first, so the inline name field is visible and focused', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    const name = await openDesktop(page, api, workerServer, 'rename-inline', 'bottom');
-    await hideEditor(page);
-    await page.keyboard.press('ControlOrMeta+k');
-    await page.locator('[data-slot="command-input"]').fill('Rename');
-    await page.getByTestId('command-palette-rename').click();
-
-    const nameField = page.getByRole('textbox', { name: new RegExp(`rename ${name}\\.md`, 'i') });
-    await expect(nameField).toBeVisible();
-    await expect(nameField).toBeFocused();
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-  });
-
   test('the side panel and file list shortcuts show the editor', async ({ page, api }) => {
     await openWeb(page, api, 'panel-shortcuts');
     await hideEditor(page);
@@ -819,83 +542,19 @@ test.describe('editor shortcuts show a hidden editor before acting', () => {
   });
 });
 
-test.describe('the editor level is remembered', () => {
-  test('a reload keeps a hidden editor hidden, with the document in the address, and reopens to Nothing open', async ({
-    page,
-    api,
-  }) => {
-    const name = await openWeb(page, api, 'reload');
-    await hideEditor(page);
-    await expect(page.getByRole('region', { name: 'Nothing open' })).toBeVisible();
-
-    await page.reload();
-    await waitForActiveProviderSynced(page);
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('region', { name: 'Nothing open' })).toBeVisible();
-    expect(await page.evaluate(() => decodeURIComponent(window.location.hash))).toContain(name);
-
-    await page
-      .getByRole('region', { name: 'Nothing open' })
-      .getByRole('button', {
-        name: 'Open editor',
-      })
-      .click();
-    await page.reload();
-    await waitForActiveProviderSynced(page);
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-    await waitForDocument(page);
-  });
-
-  test('the palette offers Hide Editor, then Show Editor once hidden', async ({ page, api }) => {
-    await openWeb(page, api, 'palette-label');
-    await page.keyboard.press('ControlOrMeta+k');
-    const input = page.locator('[data-slot="command-input"]');
-    await input.fill('editor');
-    await expect(page.getByTestId('command-palette-toggle-editor')).toContainText('Hide Editor');
-    await page.getByTestId('command-palette-toggle-editor').click();
-    await expectEditorHidden(page);
-
-    await page.keyboard.press('ControlOrMeta+k');
-    await input.fill('editor');
-    await expect(page.getByTestId('command-palette-toggle-editor')).toContainText('Show Editor');
-    await page.getByTestId('command-palette-toggle-editor').click();
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-  });
-});
-
 test.describe('dialogs that ride the address bar', () => {
   test('opening and closing Settings leaves a hidden editor hidden', async ({ page, api }) => {
-    const name = await openWeb(page, api, 'settings-dialog');
+    const name = await openWeb(page, api, 'brain-settings');
     await hideEditor(page);
 
-    await page.evaluate(() => {
-      window.location.hash = '#settings';
-    });
-    await expect(page.getByTestId('settings-dialog')).toBeVisible();
+    await page.getByTestId('header-settings-button').click();
+    await expect(page.getByRole('dialog', { name: 'Brain settings' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Brain settings' })).toHaveCount(0);
     await expect
       .poll(() => page.evaluate(() => decodeURIComponent(window.location.hash)))
       .toContain(name);
 
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('region', { name: 'Nothing open' })).toBeVisible();
-  });
-
-  test('a template created from Settings opens with the editor shown', async ({ page, api }) => {
-    await openWeb(page, api, 'settings-open');
-    await hideEditor(page);
-
-    await page.evaluate(() => {
-      window.location.hash = '#settings/project-templates';
-    });
-    await expect(page.getByTestId('settings-dialog')).toBeVisible();
-    await page.getByTestId('settings-project-templates-new-button').click();
-    const templateName = `pane-template-${test.info().workerIndex}`;
-    await page.getByTestId('template-name-input').fill(templateName);
-    await page.getByRole('button', { name: 'Create template' }).click();
-
-    await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
-    await expectEditorShownOn(page, `.ok/templates/${templateName}`);
+    await expectEditorHidden(page);
   });
 });

@@ -3,7 +3,7 @@ import type {
   OkBugReportSendMetadata,
   OkBugReportSendResult,
   ReportBundleSummary,
-} from '@inkeep/open-knowledge-core/logger-types';
+} from '@inkeep/openknowledge-core/logger-types';
 import {
   type BugReportSendSpan,
   beginBugReportSendSpan,
@@ -52,9 +52,10 @@ export type BugReportSendRequest =
       readonly note?: string;
       readonly includeScreenshot: boolean;
       readonly includeAttachments?: boolean;
+      readonly includeRecording?: boolean;
       readonly email?: string;
     }
-  | { readonly kind: 'history-row'; readonly row: OkBugReportListRow };
+  | { readonly kind: 'history-row'; readonly row: OkBugReportListRow; readonly email?: string };
 
 export interface BugReportSendManager {
   startBugReportSend(request: BugReportSendRequest): BugReportSendOperation;
@@ -70,6 +71,7 @@ interface SendInput {
   readonly metadata: OkBugReportSendMetadata;
   readonly includeScreenshot?: boolean;
   readonly includeAttachments?: boolean;
+  readonly includeRecording?: boolean;
 }
 
 function toSendInput(
@@ -78,7 +80,7 @@ function toSendInput(
 ): SendInput {
   if (request.kind === 'history-row') {
     const { row } = request;
-    const remembered = store.getSnapshot().email;
+    const remembered = request.email ?? store.getSnapshot().email;
     return {
       zipPath: row.zipPath,
       zipSizeBytes: row.zipBytes,
@@ -91,7 +93,7 @@ function toSendInput(
       },
     };
   }
-  const { report, note, includeScreenshot, includeAttachments, email } = request;
+  const { report, note, includeScreenshot, includeAttachments, includeRecording, email } = request;
   return {
     zipPath: report.zipPath,
     zipSizeBytes: report.zipSizeBytes,
@@ -104,6 +106,7 @@ function toSendInput(
     },
     includeScreenshot,
     ...(includeAttachments !== undefined ? { includeAttachments } : {}),
+    ...(includeRecording !== undefined ? { includeRecording } : {}),
   };
 }
 
@@ -254,6 +257,9 @@ export function createBugReportSendManager(
           : {}),
         ...(input.includeAttachments !== undefined
           ? { includeAttachments: input.includeAttachments }
+          : {}),
+        ...(input.includeRecording !== undefined
+          ? { includeRecording: input.includeRecording }
           : {}),
         ...(traceparent === undefined ? {} : { traceparent }),
       });

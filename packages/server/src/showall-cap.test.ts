@@ -1,8 +1,9 @@
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { DocumentListEntry } from '@inkeep/open-knowledge-core';
+import type { DocumentListEntry } from '@inkeep/openknowledge-core';
 import { afterAll, afterEach, describe, expect, test } from 'vitest';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
+import { createContentFilter } from './content-filter.ts';
 import {
   __getShowAllWalkStatsForTesting,
   __resetShowAllWalkStatsForTesting,
@@ -10,8 +11,7 @@ import {
   getShowAllMaxEntries,
   streamShowAllEntries,
   walkContentDirForShowAll,
-} from './api-extension.ts';
-import { createContentFilter } from './content-filter.ts';
+} from './show-all-walk.ts';
 
 const makeTempDir = createTempDirFactory(afterAll);
 
@@ -36,7 +36,7 @@ async function walkFixture(dir: string, maxEntries: number) {
 }
 
 describe('getShowAllMaxEntries — env-parse fallback (QA-006)', () => {
-  const KEY = 'OK_SHOWALL_MAX_ENTRIES';
+  const KEY = 'OPENKNOWLEDGE_SHOWALL_MAX_ENTRIES';
   const prev = process.env[KEY];
   afterEach(() => {
     if (prev === undefined) delete process.env[KEY];
@@ -184,5 +184,53 @@ describe('walkContentDirForShowAll — abort-on-disconnect (PRD-6854)', () => {
     const stats = __getShowAllWalkStatsForTesting();
     expect(stats.invocations).toBe(1);
     expect(stats.aborts).toBe(0);
+  });
+});
+
+describe('walkContentDirForShowAll — start directory containment', () => {
+  test('a path whose start directory is a symlink out of the content dir lists nothing', async () => {
+    const outside = realpathSync(makeTempDir('ok-showall-outside-'));
+    writeFileSync(join(outside, 'secret.md'), '# Secret\n');
+    const dir = makeFlatFixture(1);
+    symlinkSync(outside, join(dir, 'escape'));
+    const documents: DocumentListEntry[] = [];
+    const { truncated } = await walkContentDirForShowAll({
+      contentDir: dir,
+      contentFilter: createContentFilter({ projectDir: dir, contentDir: dir }),
+      dirFilter: 'escape',
+      documents,
+      maxEntries: 100,
+    });
+    expect(truncated).toBe(false);
+    expect(documents).toEqual([]);
+  });
+
+  test('a path whose start directory is a symlink inside the content dir is walked', async () => {
+    const dir = makeFlatFixture(0);
+    mkdirSync(join(dir, 'real'));
+    writeFileSync(join(dir, 'real', 'note.md'), '# Note\n');
+    symlinkSync(join(dir, 'real'), join(dir, 'alias'));
+    const documents: DocumentListEntry[] = [];
+    await walkContentDirForShowAll({
+      contentDir: dir,
+      contentFilter: createContentFilter({ projectDir: dir, contentDir: dir }),
+      dirFilter: 'alias',
+      documents,
+      maxEntries: 100,
+    });
+    expect(documents.map((entry) => entry.docName)).toEqual(['alias/note']);
+  });
+
+  test('a path that does not exist lists nothing', async () => {
+    const dir = makeFlatFixture(1);
+    const documents: DocumentListEntry[] = [];
+    await walkContentDirForShowAll({
+      contentDir: dir,
+      contentFilter: createContentFilter({ projectDir: dir, contentDir: dir }),
+      dirFilter: 'missing',
+      documents,
+      maxEntries: 100,
+    });
+    expect(documents).toEqual([]);
   });
 });

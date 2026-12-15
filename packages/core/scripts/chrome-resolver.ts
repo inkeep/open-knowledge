@@ -75,9 +75,9 @@ function resolveToHex(cssColor: string, label: string): string {
   return hex;
 }
 
-const SIDEBAR_LIGHTNESS_OFFSET = /^oklch\(from var\(--sidebar\) calc\(l - (\d*\.?\d+)\) c h\)$/;
+const SIDEBAR_LIGHTNESS_OFFSET = /^oklab\(from var\(--sidebar\) calc\(l - (\d*\.?\d+)\) a b\)$/;
 
-const toOklch = converter('oklch');
+const toOklab = converter('oklab');
 
 function resolveSidebarOffsetToHex(
   offsetValue: string,
@@ -87,7 +87,7 @@ function resolveSidebarOffsetToHex(
   const offset = offsetValue.match(SIDEBAR_LIGHTNESS_OFFSET)?.[1];
   if (offset === undefined) {
     throw new Error(
-      `chrome-resolver: ${label} must be oklch(from var(--sidebar) calc(l - <n>) c h), got: ${offsetValue}`,
+      `chrome-resolver: ${label} must be oklab(from var(--sidebar) calc(l - <n>) a b), got: ${offsetValue}`,
     );
   }
   const sidebar = parseColor(sidebarValue);
@@ -96,7 +96,7 @@ function resolveSidebarOffsetToHex(
       `chrome-resolver: culori failed to parse ${label} base --sidebar: ${sidebarValue}`,
     );
   }
-  const base = toOklch(sidebar);
+  const base = toOklab(sidebar);
   const hex = formatHex({ ...base, l: base.l - Number(offset) });
   if (hex === undefined) {
     throw new Error(
@@ -138,5 +138,7 @@ export const APP_HEADER_HEIGHT = \`\${APP_HEADER_HEIGHT_PX / ROOT_FONT_SIZE_PX}r
 export const REDUCED_CHROME_HEADER_HEIGHT_PX = 48;
 
 export const REDUCED_CHROME_HEADER_HEIGHT = \`\${REDUCED_CHROME_HEADER_HEIGHT_PX / ROOT_FONT_SIZE_PX}rem\`;
+
+export const DESKTOP_WINDOW_DEFAULT_SIZE = { width: 1280, height: 800 } as const;
 `;
 }

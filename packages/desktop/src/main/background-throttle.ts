@@ -1,10 +1,9 @@
 export interface BackgroundThrottleSignal {
   hasPendingWork: boolean;
-  enabled: boolean;
 }
 
 export function computeBackgroundThrottlingAllowed(signal: BackgroundThrottleSignal): boolean {
-  return !(signal.enabled && signal.hasPendingWork);
+  return !signal.hasPendingWork;
 }
 
 export interface ThrottleableWebContents {

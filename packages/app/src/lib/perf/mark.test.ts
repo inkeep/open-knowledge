@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { __resetCardinalityWarnings, getCollector, getHistogramSnapshot } from './collector';
-import { mark, validatePerfMarkName } from './mark';
+import { MEASURES_KEPT_PER_NAME, mark, validatePerfMarkName } from './mark';
 
 describe('validatePerfMarkName', () => {
   test('accepts canonical ok/<subsystem>/<event>', () => {
@@ -198,5 +198,55 @@ describe('mark.histogram', () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+});
+
+describe('mark measure buffer', () => {
+  const SESSION_MARKS = 25_000;
+  const SESSION_RETENTION_BUDGET = SESSION_MARKS / 5;
+
+  afterEach(() => {
+    performance.clearMeasures();
+    getCollector()?.reset();
+  });
+
+  function seqOf(entry: PerformanceEntry | undefined): string | undefined {
+    const detail = (entry as PerformanceMeasure | undefined)?.detail as
+      | { devtools: { properties?: Array<[string, string]> } }
+      | undefined;
+    return Object.fromEntries(detail?.devtools.properties ?? []).seq;
+  }
+
+  test('a long session of marks under one name keeps a bounded buffer with the newest mark readable', () => {
+    const name = 'ok/test/long-session';
+    let peak = 0;
+    for (let seq = 0; seq < SESSION_MARKS; seq += 1) {
+      mark(name, { seq });
+      peak = Math.max(peak, performance.getEntriesByName(name, 'measure').length);
+    }
+
+    expect(peak).toBeLessThanOrEqual(SESSION_RETENTION_BUDGET);
+    expect(peak).toBeLessThanOrEqual(MEASURES_KEPT_PER_NAME);
+    const entries = performance.getEntriesByName(name, 'measure');
+    expect(seqOf(entries.at(-1))).toBe(String(SESSION_MARKS - 1));
+  });
+
+  test('a mark under another name stays readable while one name runs a long session', () => {
+    mark('ok/test/emitted-once');
+    for (let seq = 0; seq < SESSION_MARKS; seq += 1) mark('ok/test/busy-name', { seq });
+
+    expect(performance.getEntriesByName('ok/test/emitted-once', 'measure')).toHaveLength(1);
+  });
+
+  test('a reader that clears a name and then counts its own marks sees every one of them', () => {
+    const name = 'ok/test/cleared-by-reader';
+    const half = MEASURES_KEPT_PER_NAME / 2;
+    for (let seq = 0; seq < SESSION_MARKS + half; seq += 1) mark(name, { seq });
+
+    performance.clearMeasures(name);
+    const counted = MEASURES_KEPT_PER_NAME - 1;
+    for (let seq = 0; seq < counted; seq += 1) mark(name, { seq });
+
+    expect(performance.getEntriesByName(name, 'measure')).toHaveLength(counted);
   });
 });

@@ -1,52 +1,23 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./cmd-f.css";
+@import "./components/file-status-dot.css";
 /* IDE color-theme palettes (Dracula, Nord, …). Generated from
    src/lib/color-themes.ts — `html[data-color-theme="…"]` rules out-specify the
    base :root/.dark blocks below. See color-themes.ts for the generator. */
 @import "./color-themes.generated.css";
+@import "@inkeep/openknowledge-core/editor-content.css";
 @plugin "tailwind-scrollbar";
 
-/* react-medium-image-zoom hardcodes rgba(255,255,255,1) for the visible
-   overlay — the lightbox flashes white in dark mode without this override.
-   The unprefixed library rule remains correct for light mode (white ≈ the
-   light-mode --background by construction). */
-.dark [data-rmiz-modal-overlay="visible"] {
-  background-color: var(--background);
-}
-
-[data-editor-hidden] [data-rmiz-content] {
-  /* biome-ignore lint/complexity/noImportantStyles: react-medium-image-zoom writes visibility: visible as an inline style, which no selector specificity can outrank. */
-  visibility: hidden !important;
-}
-
-/*
- * Explicit source root for Tailwind v4 content scanning.
- *
- * packages/app's own `bun run dev` runs with CWD=packages/app, and Tailwind
- * v4 auto-detects sources via a package.json walk from there — that default
- * works for the web distribution. The `@source` below is load-bearing for
- * the desktop case only:
- *
- * When packages/desktop's `electron-vite dev` serves this CSS with
- * `root: packages/app` (electron-vite resolves its own config from the desktop
- * package and does not use the app's vite.config.ts), Vite runs with
- * CWD=packages/desktop so Tailwind's auto-detection scans packages/desktop/**
- * — which has no .tsx
- * files, so zero utility classes get emitted. The @source directive below
- * anchors the scan to packages/app/src/** (relative to this CSS file) and is
- * inert for packages/app's own dev because the same paths are already
- * auto-covered. (Pre-US-004 a second Tailwind-source directive pointed at
- * the fumadocs dist tree; removed alongside the per-component CSS-variable
- * token bridge in D-MF2 / FR-14.)
- */
 @source "./**/*.{tsx,ts,jsx,js}";
+@source not "./**/*.stories.tsx";
+@source "./components/icons/*.svg";
 
 /*
  * Streamdown (ACP thread markdown) ships its utility classes inside its
- * prebuilt dist chunks, which no auto-detected source root covers — without
- * these lines its blocks render unstyled. Globs (not index.js) because the
+ * prebuilt dist chunks, outside the src glob above — without these lines its
+ * blocks render unstyled. Globs (not index.js) because the
  * class strings live in the hashed chunk files, not the entry. The paths are
  * pnpm-isolated (the packages/app/node_modules symlinks), NOT root-hoisted:
  * a root-relative ../../../node_modules glob matches nothing under pnpm and
@@ -58,18 +29,23 @@
 
 /*
  * The HTML entries are the only place the `antialiased` body class is used,
- * and they sit outside the src glob above. Under packages/app's own
- * `bun run dev` / `vite build` they're covered by the Vite HTML entries, but
- * electron-vite dev (CWD=packages/desktop; the app's vite.config.ts is not
- * used) relies solely on these @source
- * directives — without these lines `.antialiased` is never emitted there and
- * desktop-dev text renders heavier than production. Keep in sync with the
- * classes in index.html / uninstall.html.
+ * and they sit outside the src glob above. Keep in sync with the classes in
+ * index.html / uninstall.html.
  */
 @source "../index.html";
 @source "../uninstall.html";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant item-highlighted (
+  &:is([data-selected="true"], [data-highlighted], [role="menuitem"]:focus)
+);
+@custom-variant under-modal (
+  body:has(
+      [data-slot="dialog-overlay"]:not([data-ok-parked] *),
+      [data-slot="alert-dialog-overlay"]:not([data-ok-parked] *)
+    )
+    &
+);
 
 /* Opt a single utility into the reduced-transparency fallback. The @media
    block further down strips `backdrop-filter` from every slot that opts into a
@@ -262,103 +238,13 @@
   }
 
   --animate-sidebar-push-pulse: sidebar-push-pulse 700ms ease-out;
-
-  /* Settings field flash — red briefly to signal a non-pane writer
-     (CLI/MCP/hand-edit) caused L3 validation rejection.
-     Outline-only so the field input itself is untouched. */
-  @keyframes settings-flash {
-    0% {
-      outline: 2px solid color-mix(in oklab, var(--destructive) 0%, transparent);
-      outline-offset: 2px;
-    }
-    20% {
-      outline: 2px solid color-mix(in oklab, var(--destructive) 70%, transparent);
-      outline-offset: 2px;
-    }
-    100% {
-      outline: 2px solid color-mix(in oklab, var(--destructive) 0%, transparent);
-      outline-offset: 2px;
-    }
-  }
-
-  --animate-settings-flash: settings-flash 600ms ease-out;
-
-  /* Navigation highlight — played once when the settings search jumps to a
-     field. Neutral primary outline (not the destructive red of settings-flash,
-     which signals a validation error). A dedicated one-shot class so the
-     imperative classList toggle can't collide with a field's own React
-     className. */
-  @keyframes settings-nav-flash {
-    0% {
-      outline: 2px solid color-mix(in oklab, var(--primary) 0%, transparent);
-      outline-offset: 2px;
-    }
-    25% {
-      outline: 2px solid color-mix(in oklab, var(--primary) 70%, transparent);
-      outline-offset: 2px;
-    }
-    100% {
-      outline: 2px solid color-mix(in oklab, var(--primary) 0%, transparent);
-      outline-offset: 2px;
-    }
-  }
-
-  --animate-settings-nav-flash: settings-nav-flash 700ms ease-out;
-
-  @keyframes v1-type-line {
-    0% {
-      transform: scaleX(0.14);
-    }
-    60%,
-    100% {
-      transform: scaleX(1);
-    }
-  }
-
-  @keyframes v1-cursor-drift {
-    0% {
-      transform: translate(0, 0);
-    }
-    45% {
-      transform: translate(2.6em, 0.4em);
-    }
-    100% {
-      transform: translate(0.8em, 1em);
-    }
-  }
-
-  @keyframes v1-cursor-drift-alt {
-    0% {
-      transform: translate(0, 0);
-    }
-    50% {
-      transform: translate(-2.4em, -0.6em);
-    }
-    100% {
-      transform: translate(-0.6em, 0.3em);
-    }
-  }
-
-  --animate-v1-type-line: v1-type-line 4.2s ease-in-out infinite;
-  --animate-v1-cursor-drift: v1-cursor-drift 6s ease-in-out infinite alternate;
-  --animate-v1-cursor-drift-alt: v1-cursor-drift-alt 7s ease-in-out infinite alternate;
 }
 
-/* Push-mode pulse hint — plays once when an in-sidebar action (file pick,
-   wiki-link follow) lands while the sidebar is open at small width.
-   Honors prefers-reduced-motion. The selector targets the SidebarInset's
-   data-push-pulse attribute set by SidebarProvider. */
-[data-slot="sidebar-inset"][data-push-pulse] {
+[data-files-inset][data-push-pulse] {
   animation: var(--animate-sidebar-push-pulse);
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="sidebar-inset"][data-push-pulse] {
-    animation: none;
-  }
-  .animate-settings-flash {
-    animation: none;
-  }
-  .animate-settings-nav-flash {
+  [data-files-inset][data-push-pulse] {
     animation: none;
   }
 }
@@ -378,36 +264,9 @@
 @media (prefers-reduced-transparency: reduce) {
   [data-slot="dialog-overlay"],
   [data-slot="sheet-overlay"],
-  [data-slot="alert-dialog-overlay"],
-  [data-slot="pack-card-reveal"] {
+  [data-slot="alert-dialog-overlay"] {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-}
-
-/* Radix Collapsible content height + opacity. Height drives the reflow of
-   surrounding content; opacity hides children early so the eye never lingers
-   on partially-laid-out widgets. Closing easing front-loaded (ease-in) so the
-   fade leads the height collapse — content reads as "gone" before the gap
-   finishes closing. */
-@keyframes collapsible-down {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-  to {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-}
-@keyframes collapsible-up {
-  from {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-  to {
-    height: 0;
-    opacity: 0;
   }
 }
 
@@ -487,6 +346,15 @@
   @apply rounded-lg border border-border bg-card shadow-[0_2px_8px_0_rgb(0_0_0/0.08),0_1px_2px_-1px_rgb(0_0_0/0.1)];
 }
 
+@utility section-label {
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
 @utility corner-card-column {
   & .floating-card-surface {
     pointer-events: auto;
@@ -498,31 +366,8 @@ body[style*="pointer-events: none"] .corner-card-column .floating-card-surface {
   pointer-events: none;
 }
 
-/* Reduced-motion override — keep the opacity crossfade as a comprehension
-   aid (the panel still appears/disappears) but pin the height so the
-   layout-triggering animation doesn't fire. Matches the rest of this
-   file's reduced-motion discipline. */
-@media (prefers-reduced-motion: reduce) {
-  @keyframes collapsible-down {
-    from {
-      height: var(--radix-collapsible-content-height);
-      opacity: 0;
-    }
-    to {
-      height: var(--radix-collapsible-content-height);
-      opacity: 1;
-    }
-  }
-  @keyframes collapsible-up {
-    from {
-      height: var(--radix-collapsible-content-height);
-      opacity: 1;
-    }
-    to {
-      height: var(--radix-collapsible-content-height);
-      opacity: 0;
-    }
-  }
+body:has([data-slot="shell-sidebar"] :focus-visible) .corner-card-column .floating-card-surface {
+  visibility: hidden;
 }
 
 /* Base styles */
@@ -556,7 +401,7 @@ body[style*="pointer-events: none"] .corner-card-column .floating-card-surface {
    both are widget decorations that render as a direct .ProseMirror child at the document end.
    Counting either would shift the append flash one block up while it is showing. CSS cannot
    import OK_TRAILING_AFFORDANCE_CLASS from editor/extensions/trailing-affordance.ts, so this
-   list is the one place carrying the names literally; globals.test.ts pins them together.
+   list is the one place carrying the names literally; globals.invariants.test.ts pins them together.
 
    The append and prepend halves are separate rules on purpose rather than one comma-joined
    prelude. A selector list is invalidated as a whole, so on a UA that cannot parse `of S` the
@@ -687,6 +532,194 @@ body[style*="pointer-events: none"] .corner-card-column .floating-card-surface {
     > *:nth-child(-n + 3) {
     animation: ok-agent-flash-bar 2s ease forwards;
     box-shadow: inset 3px 0 0 var(--color-agent);
+  }
+}
+
+@keyframes ok-home-blob-peek {
+  0%,
+  30%,
+  70%,
+  100% {
+    transform: translateY(8px);
+  }
+  38%,
+  62% {
+    transform: translateY(0);
+  }
+}
+.ok-home-blob-peek {
+  animation: ok-home-blob-peek 7s ease-in-out infinite;
+}
+.ok-home-blob-peek[data-watching] {
+  animation: none;
+  transform: translateY(-4px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ok-home-blob-peek {
+    transition: translate 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ok-home-blob-peek[data-watching] {
+    transition:
+      transform 0.25s ease-out,
+      translate 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+.ok-home-blob-peek-spot:hover .ok-home-blob-peek {
+  animation-play-state: paused;
+  translate: 0 -8px;
+}
+.ok-blob-backdrop {
+  fill: color-mix(in oklab, var(--color-azure-blue) 12%, var(--background));
+}
+.dark .ok-blob-backdrop {
+  fill: color-mix(in oklab, var(--color-sky-blue) 16%, var(--background));
+}
+.ok-home-blob-bubble {
+  opacity: 0;
+  scale: 0.85;
+  transform-origin: 50% 100%;
+}
+.ok-home-blob-bubble[data-showing] {
+  opacity: 1;
+  scale: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ok-home-blob-bubble {
+    transition:
+      opacity 0.18s ease,
+      scale 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ok-home-blob-peek {
+    animation: none;
+  }
+}
+
+[data-slot="ok-blob-runner"] {
+  --run-ink: var(--color-azure-blue);
+  --run-accent: var(--color-azure-blue);
+  --run-paper: color-mix(in oklab, var(--color-azure-blue) 12%, var(--background));
+}
+.dark [data-slot="ok-blob-runner"] {
+  --run-paper: color-mix(in oklab, var(--color-sky-blue) 16%, var(--background));
+}
+[data-slot="ok-blob-runner"][data-season="spring"] {
+  --run-ink: #e46b93;
+  --run-accent: #4f9d69;
+}
+[data-slot="ok-blob-runner"][data-season="summer"] {
+  --run-ink: #ef6b57;
+  --run-accent: #3a8fd6;
+}
+[data-slot="ok-blob-runner"][data-season="fall"] {
+  --run-ink: #d9772e;
+  --run-accent: #9a6a4a;
+}
+[data-slot="ok-blob-runner"][data-season="winter"] {
+  --run-ink: #6f9fd8;
+  --run-accent: #3f8a62;
+}
+[data-slot="ok-blob-runner"][data-holiday="halloween"] {
+  --run-ink: #ef8a2c;
+  --run-accent: #8b6cc9;
+}
+[data-slot="ok-blob-runner"][data-holiday="christmas"] {
+  --run-ink: #e0524a;
+  --run-accent: #3f9b62;
+}
+[data-slot="ok-blob-runner-hat"] {
+  left: 14%;
+  top: -27%;
+  width: 62%;
+  rotate: -12deg;
+  z-index: 1;
+}
+[data-slot="ok-blob-runner-obstacle"] > [data-art] {
+  display: none;
+  position: absolute;
+  inset: 0 -70%;
+}
+[data-slot="ok-blob-runner-obstacle"] > [data-art^="flyer"] {
+  inset: -10% -20%;
+}
+[data-slot="ok-blob-runner-obstacle"] > [data-art="hanging"] {
+  inset: 0 -30%;
+}
+[data-slot="ok-blob-runner-obstacle"][data-art="ground-0"] > [data-art="ground-0"],
+[data-slot="ok-blob-runner-obstacle"][data-art="ground-1"] > [data-art="ground-1"],
+[data-slot="ok-blob-runner-obstacle"][data-art="flyer-0"] > [data-art="flyer-0"],
+[data-slot="ok-blob-runner-obstacle"][data-art="flyer-1"] > [data-art="flyer-1"],
+[data-slot="ok-blob-runner-obstacle"][data-art="hanging"] > [data-art="hanging"] {
+  display: block;
+}
+.ok-run-spin {
+  animation: ok-run-spin 1.2s linear infinite reverse;
+}
+@keyframes ok-run-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ok-run-spin {
+    animation: none;
+  }
+}
+[data-slot="ok-blob-runner-weather"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+[data-slot="ok-blob-runner-weather"] span {
+  position: absolute;
+  top: -10px;
+  left: var(--x);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--run-ink);
+  opacity: 0.35;
+  animation: ok-run-fall var(--duration) linear var(--delay) infinite;
+}
+[data-slot="ok-blob-runner-weather"]:where([data-season="fall"]) span {
+  width: 6px;
+  height: 3px;
+  border-radius: 1px 4px;
+}
+[data-slot="ok-blob-runner-weather"]:where([data-season="spring"]) span {
+  width: 5px;
+  border-radius: 50% 0;
+}
+[data-slot="ok-blob-runner-weather"]:where([data-season="summer"]) span {
+  background: #f0c040;
+  opacity: 0.8;
+  box-shadow: 0 0 6px 1px #f0c040;
+  width: 3px;
+  height: 3px;
+  animation-name: ok-run-rise;
+}
+@keyframes ok-run-fall {
+  to {
+    transform: translate(var(--drift), 170px) rotate(var(--spin));
+  }
+}
+@keyframes ok-run-rise {
+  0% {
+    transform: translate(0, 160px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(var(--drift), 20px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="ok-blob-runner-weather"] {
+    display: none;
   }
 }
 
@@ -1093,13 +1126,17 @@ body[style*="pointer-events: none"] .corner-card-column .floating-card-surface {
 
 /* Collaboration cursor styles (WYSIWYG — TipTap) */
 .collaboration-cursor__caret {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
   margin-left: -1px;
-  margin-right: -1px;
-  border-left: 2px solid;
-  border-right: 0;
-  word-break: normal;
-  pointer-events: none;
+  border-left: 1px solid var(--presence-caret);
+  pointer-events: auto;
+}
+
+.dark .collaboration-cursor__caret {
+  border-left-color: var(--presence-fill);
 }
 
 .collaboration-cursor__label-layer {
@@ -1115,45 +1152,160 @@ body[style*="pointer-events: none"] .corner-card-column .floating-card-surface {
   left: 0;
   padding: 1.5px 6px;
   border-radius: 5px 5px 5px 0;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.4;
   color: #fff;
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.collaboration-cursor__label.is-caret-hovered,
+.collaboration-cursor__label.is-temporarily-visible,
+.collaboration-cursor__label.has-active-selection {
+  opacity: 1;
+}
+
+.collaboration-cursor__selection {
+  border-radius: 2px;
+  background-color: color-mix(in srgb, var(--presence-fill, var(--primary)) 60%, transparent);
+}
+
+.dark .collaboration-cursor__selection {
+  background-color: color-mix(in srgb, var(--presence-fill, var(--primary)) 30%, transparent);
+}
+
+[data-slot="pane-card"][data-pane="editor"] {
+  anchor-name: --ok-editor-card;
+}
+
+.follow-pill {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+}
+
+@supports (anchor-name: --ok-editor-card) {
+  .follow-pill {
+    position: fixed;
+    position-anchor: --ok-editor-card;
+    top: anchor(top);
+    left: anchor(center);
+    translate: -50% -50%;
+  }
+}
+
+.presence-stack {
+  --presence-ring: var(--desk);
+}
+
+.presence-stack > [data-slot="presence-overflow"] {
+  background-color: oklab(from var(--desk) calc(l - 0.05) a b);
+}
+
+.dark .presence-stack > [data-slot="presence-overflow"] {
+  background-color: oklab(from var(--desk) calc(l + 0.07) a b);
+}
+
+.presence-stack > * {
+  position: relative;
+  transition: box-shadow 160ms var(--ease-out-strong);
+}
+
+.presence-stack > :is(:hover, :focus-visible) {
+  z-index: 10;
+  --tw-shadow: 0 4px 10px -2px oklch(0 0 0 / 0.22);
+  transition: box-shadow 220ms var(--ease-out-strong);
+}
+
+.presence-stack > [data-presence-following="true"] {
+  z-index: 20;
+}
+
+[data-presence-badge="human"][data-presence-following="true"] {
+  --tw-ring-color: var(--presence-caret);
+}
+
+.dark [data-presence-badge="human"][data-presence-following="true"] {
+  --tw-ring-color: var(--presence-fill);
+}
+
+.presence-stack > [data-presence-following="true"] {
+  --tw-shadow: 0 4px 10px -2px oklch(0 0 0 / 0.22);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .presence-stack > * {
+    transition:
+      translate 160ms var(--ease-out-strong),
+      scale 160ms var(--ease-out-strong),
+      box-shadow 160ms var(--ease-out-strong);
+  }
+
+  .presence-stack > :is(:hover, :focus-visible) {
+    translate: 0 -2px;
+    scale: 1.08;
+    transition:
+      translate 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      scale 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      box-shadow 220ms var(--ease-out-strong);
+  }
+
+  .presence-stack > [data-presence-following="true"] {
+    translate: 0 -2px;
+    scale: 1.08;
+  }
+
+  .presence-stack > :active {
+    scale: 0.96;
+    transition-duration: 100ms;
+    transition-timing-function: var(--ease-out-strong);
+  }
 }
 
 /* CodeMirror cursor styles (Source mode) */
-.cm-ySelectionCaret {
+.cm-editor .cm-ySelectionCaret {
   position: relative;
-  border-left: 2px solid;
+  border-left: 1px solid;
+  border-right: 0;
   margin-left: -1px;
-  margin-right: -1px;
-  pointer-events: none;
+  margin-right: 0;
+  pointer-events: auto;
   word-break: normal;
 }
 
-.cm-ySelectionInfo {
+.cm-editor .cm-ySelectionCaretDot {
+  display: none;
+}
+
+.cm-editor .cm-ySelectionInfo {
   position: absolute;
   top: -1.4em;
   left: -1px;
   padding: 1px 6px;
   border-radius: 6px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.4;
   color: #fff;
   white-space: nowrap;
   user-select: none;
   pointer-events: none;
   z-index: 10;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
 }
 
-.cm-ySelection {
-  opacity: 0.3;
+.cm-editor .cm-ySelectionCaret:hover > .cm-ySelectionInfo,
+.cm-editor .cm-ySelectionInfo.is-temporarily-visible,
+.cm-editor .cm-ySelectionInfo.has-active-selection {
+  opacity: 1;
 }
 
 section[data-editor-pane-id] {
@@ -1167,6 +1319,7 @@ section[data-editor-pane-id] {
   --margin-width: 4rem;
   display: grid;
   width: 100%;
+  container-type: inline-size;
   grid-template-columns:
     [full-start] minmax(var(--margin-left-width, var(--margin-width)), 1fr)
     [content-start] minmax(0, min(var(--content-max-width), 100%))
@@ -1229,6 +1382,14 @@ section[data-editor-pane-id] {
    space is reclaimed with no class to fall out of sync. */
 [data-mermaid-doc-editor] {
   padding-bottom: var(--ask-composer-height, 0px);
+}
+
+[data-slide-deck-editor] {
+  padding-bottom: var(--ask-composer-height, 0px);
+}
+
+[data-excalidraw-doc-editor] .layer-ui__wrapper__footer {
+  transform: translateY(calc(-1 * var(--ask-composer-height, 0px)));
 }
 
 /* Conflict surface scroller: same composer inset so the last hunks (and
@@ -1360,7 +1521,6 @@ section[data-editor-pane-id] {
 .ProseMirror {
   outline: none;
   min-height: 200px;
-  line-height: 1.7;
   /* Trailing dead zone — the click target `TrailingAffordance` engages in, and
      the reason it is a token rather than incidental slack. The extension reads
      the band between the last block's bottom and this element's bottom, and a
@@ -1403,7 +1563,6 @@ section[data-editor-pane-id] {
      block stay put) gives the right border the same slack the left already has. */
   margin-right: -2.5rem;
   padding-right: 2.5rem;
-  color: var(--ok-editor-text);
 }
 
 /* The dead zone, granted only where the affordance can actually engage. The
@@ -1422,12 +1581,12 @@ section[data-editor-pane-id] {
   .tiptap-editor,
   .property-panel {
     --margin-left-width: 3.75rem;
-    --margin-right-width: 1rem;
+    --margin-right-width: 2.5rem;
   }
 
   .tiptap-editor:where(:dir(rtl)),
   .property-panel:where(:dir(rtl)) {
-    --margin-left-width: 1rem;
+    --margin-left-width: 2.5rem;
     --margin-right-width: 3.75rem;
   }
 
@@ -1442,11 +1601,29 @@ section[data-editor-pane-id] {
   }
 }
 
+@media (width < 40rem) {
+  .editor-content-aligned[data-find-overlay] {
+    --margin-left-width: 0px;
+    --margin-right-width: 0px;
+  }
+}
+
 @media (width < 40rem) and (pointer: coarse) {
   .tiptap-editor,
   .editor-content-aligned {
     --margin-width: 1rem;
     --margin-left-width: 1rem;
+    --margin-right-width: 1rem;
+  }
+
+  .tiptap-editor[data-comment-markers],
+  .editor-doc-scroll:has([data-comment-markers]) .property-panel {
+    --margin-right-width: 2.5rem;
+  }
+
+  .tiptap-editor[data-comment-markers]:where(:dir(rtl)),
+  .editor-doc-scroll:has([data-comment-markers]) .property-panel:where(:dir(rtl)) {
+    --margin-left-width: 2.5rem;
     --margin-right-width: 1rem;
   }
 
@@ -1456,34 +1633,21 @@ section[data-editor-pane-id] {
     margin-right: -1rem;
     padding-right: 1rem;
   }
+
+  .tiptap-editor .ProseMirror {
+    padding-top: 0.25rem;
+  }
 }
 
-.ProseMirror p {
-  margin-bottom: 0.5em;
-}
-
-/* Document text takes its writing direction from what the user wrote, never
-   from the interface language. `<html dir>` carries the chrome's direction and
-   `direction` inherits, so without this an Arabic interface would lay out an
-   English paragraph right-to-left, and an English interface would flatten
-   Arabic prose to left-to-right. `plaintext` resolves each block's base
-   direction from its own first strong character — the CSS form of `dir="auto"`,
-   and the only form available here because ProseMirror and CodeMirror own this
-   DOM and emit no attributes we could set.
-
-   Scoped to block-level nodes on purpose. `unicode-bidi` does not inherit, so
-   the editor root alone would only cover text directly inside it; applying it
-   to every descendant instead would isolate each inline mark as its own run and
-   reorder mixed-direction text WITHIN a sentence, which is the opposite of what
-   this is for.
-
-   WYSIWYG only. Source mode's direction comes from CodeMirror's
-   `perLineTextDirection` facet, not from here — CodeMirror keeps its own model
-   of the bidi order to place the caret, so a CSS-only override would move the
-   glyphs out from under the cursor. */
-.ProseMirror,
-.ProseMirror :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, dt, dd, figcaption) {
-  unicode-bidi: plaintext;
+@media (pointer: coarse) {
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    textarea,
+    select,
+    .composer-prosemirror
+  ):not(.text-lg) {
+    font-size: 1rem;
+  }
 }
 
 /* The bottom "Ask AI" composer reuses a ProseMirror view but is a slim prompt
@@ -1507,6 +1671,10 @@ section[data-editor-pane-id] {
 
 .ProseMirror.composer-prosemirror p {
   margin-bottom: 0;
+}
+
+.ProseMirror.composer-prosemirror.comment-mention-prosemirror {
+  padding-inline: 0.625rem;
 }
 
 /* Inline `@`-mention chip in the composer — VISUALLY INDISTINGUISHABLE from the
@@ -1657,12 +1825,6 @@ section[data-editor-pane-id] {
   @apply truncate;
 }
 
-.ProseMirror mark {
-  color: inherit;
-  background: color-mix(in oklab, var(--syntax-type) 28%, var(--background));
-  @apply py-0.5 px-1 rounded-sm;
-}
-
 /* Authoring annotations (`%%…%%`, `<!-- … -->`). The editing surface shows
  * them dimmed rather than hiding them: the comment promoter claims literal
  * comment syntax wherever it appears in the bytes, including prose a user
@@ -1731,106 +1893,30 @@ section[data-editor-pane-id] {
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 55%, transparent);
 }
 
-.ProseMirror h1,
-.ProseMirror h2,
-.ProseMirror h3 {
-  font-weight: 600;
-  margin-top: 1em;
-  margin-bottom: 0.4em;
+::highlight(ok-find-node-match) {
+  background-color: color-mix(in oklab, var(--ok-find-match) 28%, transparent);
 }
 
-.ProseMirror > h1:first-child,
-.ProseMirror > h2:first-child,
-.ProseMirror > h3:first-child {
-  margin-top: 0;
+::highlight(ok-find-node-match-active) {
+  background-color: color-mix(in oklab, var(--ok-find-match-active) 34%, transparent);
 }
 
-.ProseMirror h1 {
-  font-size: 1.5em;
-  @apply tracking-tighter;
-}
-.ProseMirror h2 {
-  font-size: 1.25em;
-  @apply tracking-tight;
-}
-.ProseMirror h3 {
-  font-size: 1.1em;
-  @apply tracking-tight;
+::highlight(ok-find-comment-match) {
+  background-color: color-mix(in oklab, var(--ok-find-match) 28%, transparent);
 }
 
-/* Lists */
-.ProseMirror ul {
-  list-style-type: disc;
-  padding-left: 1.5em;
-  margin-bottom: 0.5em;
-}
-
-.ProseMirror ol {
-  list-style-type: decimal;
-  /* Wide enough for 3-digit markers (`100.`). The previous 1.5em fits
-     single-digit items only; 2-digit markers (`20.`/`21.`/`22.`) overflow
-     into the negative inline-start area where the surrounding canvas
-     container's clip horizon truncates the leading digit (PRD-7113). */
-  padding-left: 2.5em;
-  margin-bottom: 0.5em;
-}
-
-.ProseMirror li {
-  margin-bottom: 0.15em;
-}
-
-.ProseMirror li > p {
-  margin-bottom: 0.15em;
-}
-
-/* Nested lists */
-.ProseMirror ul ul {
-  list-style-type: circle;
-  margin-bottom: 0;
-}
-
-.ProseMirror ul ul ul {
-  list-style-type: square;
+::highlight(ok-find-comment-match-active) {
+  background-color: color-mix(in oklab, var(--ok-find-match-active) 34%, transparent);
 }
 
 /* Task lists — unified List extension emits <li data-type="taskItem"> */
-.ProseMirror ul:has(> li[data-type="taskItem"]):not(:has(> li:not([data-type="taskItem"]))) {
-  list-style: none;
-  padding-left: 0;
-}
-
-.ProseMirror li[data-type="taskItem"] {
-  list-style-type: none;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5em;
-  margin-bottom: 0.1em;
-}
-
-.ProseMirror li[data-type="taskItem"] > label {
-  flex-shrink: 0;
-  margin-top: 0.3em;
-}
 
 .ProseMirror li[data-type="taskItem"] > label input[type="checkbox"] {
-  appearance: none;
-  width: 1rem;
-  height: 1rem;
-  border: 1.5px solid var(--border);
-  border-radius: calc(var(--radius) * 0.4);
   background: transparent;
   cursor: pointer;
-  display: grid;
-  place-content: center;
-  margin: 0;
   transition:
     background-color 150ms,
     border-color 150ms;
-}
-
-.ProseMirror li[data-type="taskItem"] > label input[type="checkbox"]:checked {
-  background-color: var(--color-primary);
-  border-color: var(--color-primary);
 }
 
 .ProseMirror li[data-type="taskItem"] > label input[type="checkbox"]:checked::after {
@@ -1849,59 +1935,21 @@ section[data-editor-pane-id] {
 }
 
 .ProseMirror li[data-type="taskItem"] > div {
-  flex: 1;
-}
-
-.ProseMirror li[data-type="taskItem"] > div p {
-  margin-bottom: 0;
-}
-
-.ProseMirror li[data-type="taskItem"][data-checked="true"] > div {
-  text-decoration: line-through;
-  color: var(--muted-foreground);
-}
-
-/* Blockquote */
-.ProseMirror blockquote {
-  border-left: 3px solid var(--callout-quote-color);
-  padding-left: 1em;
-  margin-left: 0;
-  margin-bottom: 0.5em;
-  color: var(--muted-foreground);
+  min-width: 0;
 }
 
 /* Code blocks — fallback for any <pre> not wrapped by the .ok-codeblock NodeView */
 .ProseMirror pre {
-  background: var(--syntax-bg);
-  padding: 0.75em 1em;
-  margin-bottom: 0.5em;
-  overflow-x: auto;
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-  line-height: 1.6;
-  @apply scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 dark:scrollbar-thumb-muted-foreground/50 rounded-lg;
-}
-
-/* .ok-codeblock — zero permanent chrome (precedent #30). Single rounded
-   container, generous padding, no border. Hover/selection reveals a chrome
-   bar floating above the block edge. Dark theme inverts the surface so
-   the block reads as a code surface in either color mode. */
-.ProseMirror .ok-codeblock {
-  position: relative;
-}
-
-.ProseMirror .ok-codeblock-pre {
-  background: var(--syntax-bg);
-  color: var(--foreground);
-  border: 0;
   @apply scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 dark:scrollbar-thumb-muted-foreground/50;
 }
 
-/* Strip the outer-pre fallback chrome — the NodeView's own .ok-codeblock-pre
-   carries the box. */
-.ProseMirror .ok-codeblock pre.ok-codeblock-pre {
-  margin: 0;
-  border-radius: 0.5rem;
+/* .ok-codeblock — zero permanent chrome (precedent #no-hidden-content). Single rounded
+   container, generous padding, no border. Hover/selection reveals a chrome
+   bar floating above the block edge. Dark theme inverts the surface so
+   the block reads as a code surface in either color mode. */
+
+.ProseMirror .ok-codeblock-pre {
+  @apply scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 dark:scrollbar-thumb-muted-foreground/50;
 }
 
 /* Title strip above the code body when the fence carries `title="…"`
@@ -1909,31 +1957,7 @@ section[data-editor-pane-id] {
    inside the chrome's settings popover. The strip and the `<pre>` below
    it form one visual card by squaring the pre's top corners (rule below). */
 .ok-codeblock-title {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 1rem;
-  background: var(--ok-codeblock-title-bg);
-  border: 1px solid var(--border);
-  border-bottom: 0;
-  border-radius: 0.5rem 0.5rem 0 0;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--ok-codeblock-title-foreground);
   user-select: none;
-}
-
-.ok-codeblock-title-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-/* Square the pre's top corners when a title strip is rendered above it
-   so the two surfaces share a single visual edge. */
-.ProseMirror .ok-codeblock:has(> .ok-codeblock-title) pre.ok-codeblock-pre {
-  border-radius: 0 0 0.5rem 0.5rem;
 }
 
 /* Hover-revealed chrome bar hosting the language picker, edit-source,
@@ -1986,6 +2010,11 @@ section[data-editor-pane-id] {
   pointer-events: auto;
 }
 
+.ProseMirror .ok-codeblock > .ok-codeblock-chrome[data-copy-feedback] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .ok-codeblock-chrome-btn {
   display: inline-flex;
   align-items: center;
@@ -2007,7 +2036,7 @@ section[data-editor-pane-id] {
 }
 
 .ok-codeblock-chrome-btn:hover:not(:disabled),
-.ok-codeblock-chrome-btn[data-state="open"] {
+.ok-codeblock-chrome-btn[aria-expanded="true"] {
   background: var(--accent);
   color: var(--accent-foreground);
 }
@@ -2097,109 +2126,10 @@ section[data-editor-pane-id] {
   pointer-events: none;
 }
 
-/* Inline code */
-.ProseMirror code {
-  background: var(--syntax-bg);
-  border-radius: 0.25em;
-  padding: 0.15em 0.35em;
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-}
-
-.ProseMirror pre code {
-  background: none;
-  padding: 0;
-  border-radius: 0;
-  font-size: inherit;
-  color: inherit;
-}
-
-/* ----------------------------------------------------------------------
- * Syntax highlighting tokens — highlight.js class names emitted by lowlight
- * via ProseMirror Decoration.inline. Light & dark palettes mirror the
- * `github` / `github-dark` hljs themes, tuned to our color tokens.
- * ---------------------------------------------------------------------- */
-.ProseMirror .ok-codeblock code .hljs-comment,
-.ProseMirror .ok-codeblock code .hljs-quote {
-  color: var(--syntax-comment);
-  font-style: italic;
-}
-
-.ProseMirror .ok-codeblock code .hljs-keyword,
-.ProseMirror .ok-codeblock code .hljs-selector-tag,
-.ProseMirror .ok-codeblock code .hljs-doctag,
-.ProseMirror .ok-codeblock code .hljs-formula {
-  color: var(--syntax-keyword);
-}
-
-.ProseMirror .ok-codeblock code .hljs-name,
-.ProseMirror .ok-codeblock code .hljs-section,
-.ProseMirror .ok-codeblock code .hljs-tag,
-.ProseMirror .ok-codeblock code .hljs-template-variable,
-.ProseMirror .ok-codeblock code .hljs-variable {
-  color: var(--syntax-var);
-}
-
-.ProseMirror .ok-codeblock code .hljs-attr {
-  color: var(--syntax-attr);
-}
-
-.ProseMirror .ok-codeblock code .hljs-string,
-.ProseMirror .ok-codeblock code .hljs-regexp,
-.ProseMirror .ok-codeblock code .hljs-literal,
-.ProseMirror .ok-codeblock code .hljs-meta-string,
-.ProseMirror .ok-codeblock code .hljs-symbol,
-.ProseMirror .ok-codeblock code .hljs-bullet,
-.ProseMirror .ok-codeblock code .hljs-addition {
-  color: var(--syntax-string);
-}
-
-.ProseMirror .ok-codeblock code .hljs-number,
-.ProseMirror .ok-codeblock code .hljs-built_in,
-.ProseMirror .ok-codeblock code .hljs-link {
-  color: var(--syntax-number);
-}
-
-.ProseMirror .ok-codeblock code .hljs-type {
-  color: var(--syntax-type);
-}
-
-.ProseMirror .ok-codeblock code .hljs-title,
-.ProseMirror .ok-codeblock code .hljs-attribute,
-.ProseMirror .ok-codeblock code .hljs-meta {
-  color: var(--syntax-func);
-}
-
-/* Descendant-combinator selectors come AFTER the simple-class rules so
-   document order matches specificity order (biome's noDescendingSpecificity).
-   `.hljs-class .hljs-title` paints class names as types; `.hljs-function
-   .hljs-title` keeps function names in the function slot. */
-.ProseMirror .ok-codeblock code .hljs-class .hljs-title {
-  color: var(--syntax-type);
-}
-
-.ProseMirror .ok-codeblock code .hljs-function .hljs-title {
-  color: var(--syntax-func);
-}
-
-.ProseMirror .ok-codeblock code .hljs-deletion {
-  color: var(--diff-removed);
-  background: color-mix(in oklab, var(--diff-removed) 15%, transparent);
-}
-
-.ProseMirror .ok-codeblock code .hljs-emphasis {
-  font-style: italic;
-}
-
-.ProseMirror .ok-codeblock code .hljs-strong {
-  font-weight: 600;
-}
-
 /* Links */
 .ProseMirror a {
-  color: var(--link-color);
   cursor: pointer;
-  @apply font-medium hover:underline hover:underline-offset-2;
+  @apply hover:underline hover:underline-offset-2;
 }
 /* Chrome-bar anchor items (Embed, Mirror) must NOT inherit the prose-link
  * blue color or hover underline — they're icon buttons in the
@@ -2213,7 +2143,7 @@ section[data-editor-pane-id] {
 }
 
 /* -------------------------------------------------------------------------
- * V2 InteractionLayer chips — InternalLink + WikiLink (precedent #27(h))
+ * V2 InteractionLayer chips — InternalLink + WikiLink (precedent #editor-cache-and-chunked-render(chip-orchestration))
  *
  * Pre-V2: per-instance React MarkViews rendered styled chrome around each
  * link mark. V2 moves to plain-DOM `<span data-link>` / `<span data-wiki-link>`
@@ -2254,27 +2184,6 @@ section[data-editor-pane-id] {
    * chips which have a subtle background). */
   outline-offset: 1px;
   border-radius: 2px;
-}
-
-/* Wiki-link chip icon prefix — emoji or `<img>` inside the chip, before
-   the visible label. The slot is always rendered (so DOM shape stays
-   stable across icon changes) but `:empty` collapses it to zero width
-   when no icon is set — most docs have no `icon:` frontmatter so the
-   common case carries no layout cost. `text-decoration: none` opts the
-   icon out of the chip's underline; `vertical-align: -2px` nudges the
-   inline-block down so emoji glyphs and small images sit on the text
-   baseline rather than floating above it. */
-.ProseMirror [data-wiki-link-icon]:empty {
-  display: none;
-}
-
-.ProseMirror [data-wiki-link-icon] {
-  display: inline-block;
-  margin-right: 0.25rem;
-  text-decoration: none;
-  vertical-align: -2px;
-  line-height: 1;
-  font-size: 0.95em;
 }
 
 /* `/skill-name` references in skill-doc prose: installed reads as a link;
@@ -2324,10 +2233,6 @@ section[data-editor-pane-id] {
    at PM render time. Selectors are specific enough to override the base
    chip color when present. */
 
-.ProseMirror [data-resolution-state="resolved"] {
-  color: var(--link-color);
-}
-
 /* Folder chip — doc-reference to a directory rather than a page. Italicize
    to differentiate from a resolved page link. */
 .ProseMirror [data-resolution-state="folder"] {
@@ -2350,43 +2255,14 @@ section[data-editor-pane-id] {
   text-decoration-style: dotted;
 }
 
-/* External — leaves-the-workspace visual. Find decorations and remote caret
-   widgets split a single link into sibling fragments inside its `[data-link]`
-   wrapper; only the final fragment gets the cue. Wiki-link chips are
-   paragraph-level siblings of each other, so they stay out of this rule. */
+.ProseMirror [data-resolution-state="external"][data-link-continues]::after,
 .ProseMirror
   [data-link]
-  [data-resolution-state="external"]:has(~ [data-resolution-state="external"])::after {
+  [data-resolution-state="external"]:has(~ [data-resolution-state="external"]:not(br))::after {
   content: none;
-}
-
-.ProseMirror [data-resolution-state="external"]::after {
-  content: " ↗";
-  font-size: 0.85em;
-  opacity: 0.6;
-}
-
-/* In-doc anchor — no external navigation. Keep base link color; just drop
-   the ↗ glyph. Selector intentionally LAST so it overrides `external`'s
-   ::after if both flags ever coexist. */
-.ProseMirror [data-resolution-state="anchor"]::after {
-  content: none;
-}
-
-/* Horizontal rule */
-.ProseMirror hr {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: 1em 0;
 }
 
 /* Images */
-.ProseMirror img {
-  max-width: 100%;
-  height: auto;
-  margin: 0.5em 0;
-  @apply rounded-lg;
-}
 
 .ProseMirror img.ProseMirror-selectednode {
   outline: 2px solid var(--ring);
@@ -2401,62 +2277,61 @@ section[data-editor-pane-id] {
   display: inline-block;
 }
 
-/* Wiki-link chip icon — the `<img>` inside `[data-wiki-link-icon]`. Lives
-   AFTER `.ProseMirror img` so source order matches the descending-
-   specificity ratchet (biome's noDescendingSpecificity). Overrides
-   the chip-image defaults (`max-width: 100%; height: auto; margin:
-   0.5em 0; rounded-lg`) with the tight inline glyph sizing the chip
-   needs. */
-.ProseMirror [data-wiki-link-icon] img {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
-  max-width: none;
-  margin: 0;
-  border-radius: 2px;
-  object-fit: cover;
-  vertical-align: baseline;
-}
-
 /* Tables */
 .ProseMirror .tableWrapper {
-  overflow-x: auto;
   /* Extra bottom room so the TableInsertControls "add row" bar (≈20px below
      the table: EDGE_GAP + bar thickness) clears the following block. */
-  margin: 0.5em 0 1.75em;
   @apply scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 dark:scrollbar-thumb-muted-foreground/50;
 }
 
-.ProseMirror table {
-  border-collapse: collapse;
-  width: 100%;
-  table-layout: fixed;
-  /* `clip`, not `hidden`: overflow:hidden makes the table itself a scroll
-     container, which would capture the first-column `position: sticky` cells
-     below (sticky constrains to the nearest scrollport — the cells must reach
-     .tableWrapper's). clip clips identically without creating a scrollport. */
-  overflow: clip;
+.ok-table-insert-bar,
+.ProseMirror .tableWrapper {
+  --ok-table-bar-gap: 6px;
+  --ok-table-bar-thickness: 16px;
 }
 
-.ProseMirror th,
-.ProseMirror td {
-  border: 1px solid var(--border);
-  padding: 0.4em 0.6em;
-  vertical-align: top;
-  position: relative;
-  min-width: 80px;
-  box-sizing: border-box;
+.tiptap-editor .ProseMirror > .tableWrapper {
+  margin-inline: var(--ok-table-margin, 0px);
 }
 
-.ProseMirror th {
-  background: var(--muted);
-  font-weight: 600;
-  text-align: left;
+@container editor-document (width < 40rem) {
+  .tiptap-editor .ProseMirror .tableWrapper {
+    --ok-table-control-overhang: max(
+      0px,
+      calc(var(--ok-table-bar-gap) + var(--ok-table-bar-thickness) - var(--margin-right-width))
+    );
+  }
+
+  .tiptap-editor .ProseMirror > .tableWrapper {
+    --table-width: calc(100% - 2 * var(--ok-table-control-overhang));
+  }
+
+  .tiptap-editor .ProseMirror * .tableWrapper {
+    margin-right: var(--ok-table-control-overhang);
+  }
 }
 
-.ProseMirror td > p,
-.ProseMirror th > p {
-  margin-bottom: 0;
+@media (width < 40rem) and (pointer: coarse) {
+  .tiptap-editor .ProseMirror > .tableWrapper {
+    --table-width: min(100%, calc(100cqw - 3rem));
+  }
+}
+
+@media (width < 40rem) and (pointer: coarse) {
+  .tiptap-editor
+    .ProseMirror
+    > .tableWrapper
+    > table:not(:has(> colgroup > col:is([style^="width:"], [style*=" width:"])))
+    > tbody
+    > tr
+    > :is(th, td) {
+    min-width: 6rem;
+  }
+
+  .tiptap-editor .ProseMirror > .tableWrapper > table > tbody > tr > :is(th, td) > * {
+    max-inline-size: min(42ch, 60cqw);
+    overflow-wrap: break-word;
+  }
 }
 
 .ProseMirror .selectedCell::after {
@@ -2466,7 +2341,7 @@ section[data-editor-pane-id] {
   background: var(--ok-table-cell-selected);
   opacity: 0.4;
   pointer-events: none;
-  z-index: 2;
+  z-index: 0;
 }
 
 .ProseMirror .column-resize-handle {
@@ -2484,19 +2359,6 @@ section[data-editor-pane-id] {
   cursor: col-resize;
 }
 
-/* First-column sticky freeze (horizontal scroll). Works because .tableWrapper
-   is the CSS scroll container for the x-axis. */
-.ProseMirror .tableWrapper > table > tbody > tr > td:first-child,
-.ProseMirror .tableWrapper > table > tbody > tr > th:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-}
-
-.ProseMirror .tableWrapper > table > tbody > tr > td:first-child {
-  background-color: var(--background);
-}
-
 /* A first row holding any th is the row the freeze translates, every cell of
    it, so it stacks above body rows at every scroll position. The freeze moves
    it with a compositor-driven animation; a stacking flip at the freeze boundary
@@ -2510,11 +2372,64 @@ section[data-editor-pane-id] {
   background-color: var(--background);
 }
 
-/* First-column header cells in body rows (header-column tables) sit above the
-   sticky body column. */
-.ProseMirror .tableWrapper > table > tbody > tr > th:first-child {
-  background-color: var(--muted);
-  z-index: 3;
+.ProseMirror td.ok-table-row-edge {
+  display: none;
+}
+
+@media screen {
+  .tiptap-editor
+    .ProseMirror
+    .tableWrapper
+    > table:has(> tbody > tr:first-child > th)
+    > tbody
+    > tr
+    > td.ok-table-row-edge {
+    display: table-cell;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    pointer-events: none;
+    user-select: none;
+
+    &.has-bottom-edge {
+      border-block-end: 1px solid var(--border);
+    }
+  }
+
+  .tiptap-editor
+    .ProseMirror
+    .tableWrapper
+    > table:has(> tbody > tr:first-child > th)
+    > colgroup
+    > col {
+    border-inline-end: 1px solid var(--border);
+  }
+
+  :where([data-testid="editor-scroll-container"])
+    .tiptap-editor
+    .ProseMirror
+    .tableWrapper
+    > table
+    > tbody
+    > tr:first-child:has(> th + th) {
+    background-color: var(--muted);
+
+    & > th:not(:first-child):is(th + th, :has(+ th)) {
+      background:
+        linear-gradient(var(--muted) 0 0) center / calc(100% - 2px) 100% no-repeat padding-box,
+        var(--muted) content-box;
+    }
+
+    & > th:not(:first-child):has(+ th)::before {
+      inset-inline-end: 0;
+      border-inline-end-width: 0;
+    }
+
+    & > th:not(:first-child) + th::before {
+      inset-inline-start: 0;
+      border-inline-start-width: 0;
+    }
+  }
 }
 
 /* A frozen-row cell's resize handle overhangs its right border; raise the cell
@@ -2534,32 +2449,15 @@ section[data-editor-pane-id] {
   z-index: 4;
 }
 
-/* Occluder behind the frozen header (frozen-table-headers.ts). It rides each
-   header cell's composited layer, so it tracks the freeze transform
-   pixel-for-pixel; a scroll-driven clip-path on the wrapper would update on
-   the main thread and trail the compositor. The extension's scroll-driven
-   opacity flip shows it only while frozen, and the wrapper's overflow clips
-   it at the table's top edge.
-   - Top 80px (keep >= TOOLBAR_HEIGHT, 56px): hides scrolled-past rows in the
-     translucent toolbar-fade slot. ±1px overlap closes the seams over
-     collapsed cell borders.
-   - Below that: the cell's own background, behind its content, so no seam
-     opens where the slot meets the cell.
-   - Bottom border: the table paints a collapsed border where the row sat
-     before the freeze moved it, so this redraws the header's bottom border
-     over an opaque strip, because --border is translucent in the dark theme.
-     Without both, body text shows through at the header's bottom edge. The
-     side borders stay transparent so the column borders still show. */
 .ProseMirror .tableWrapper > table > tbody > tr:first-child:has(> th) > :is(th, td)::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -80px -1px -1px;
+  inset: -1px;
   border-style: solid;
   border-width: 0 1px 1px;
   border-color: transparent transparent var(--border);
   background:
-    linear-gradient(var(--background) 0 0) top / 100% 80px no-repeat border-box,
     linear-gradient(var(--background) 0 0) bottom / 100% 1px no-repeat border-box,
     linear-gradient(transparent 0 0) padding-box;
   background-color: inherit;
@@ -2572,6 +2470,11 @@ section[data-editor-pane-id] {
    header mid-table; !important author declarations override animation
    effects in the cascade, so these win over the fills. */
 @media print {
+  .tiptap-editor .ProseMirror > .tableWrapper {
+    width: 100%;
+    margin-inline: 0;
+  }
+
   .ProseMirror .tableWrapper > table > tbody > tr:first-child:has(> th) > :is(th, td) {
     /* biome-ignore lint/complexity/noImportantStyles: the freeze holds transform in a WAAPI fill, which outranks every normal author declaration. */
     transform: none !important;
@@ -2608,7 +2511,7 @@ section[data-editor-pane-id] {
  * placeholder visible. `:has()` is supported on Chrome 105+, Safari 15.4+,
  * Firefox 121+; older Firefox sees the pre-fix behavior (placeholder still
  * visible behind the panel) as graceful degradation. */
-.tiptap-editor:has(.jsx-component-chrome button[data-slot="popover-trigger"][data-state="open"])
+.tiptap-editor:has(.jsx-component-chrome button[data-slot="popover-trigger"][data-popup-open])
   .ProseMirror
   p.is-empty::before {
   content: none;
@@ -2852,8 +2755,8 @@ body[data-editor-tab-dragging] * {
    cursor is in a cell (TableCellHandles owns that), but the pills only paint
    when the user is actively touching the table — editor focused (covers
    typing, click-to-place-caret, and the post-dismiss pill-focused state, all
-   under `.tiptap-editor:focus-within`), or a handle's Radix dropdown is open
-   (the trigger inside the layer carries `data-state="open"` while focus has
+   under `.tiptap-editor:focus-within`), or a handle's dropdown is open
+   (the trigger inside the layer carries `aria-expanded="true"` while focus has
    moved to the body-portaled menu content). `visibility: hidden` (not
    `display: none`) keeps floating-ui's positioning math live and drops the
    pills out of tab order. */
@@ -2862,14 +2765,14 @@ body[data-editor-tab-dragging] * {
   grid-row: 1;
   align-self: start;
   visibility: hidden;
-  /* Delay the falling edge (visible -> hidden) so Radix's focus-restoration on
+  /* Delay the falling edge (visible -> hidden) so the menu's focus-restoration on
      Escape / dismiss lands on the (still-focusable) pill BEFORE the layer goes
      visibility:hidden. The rising edge stays immediate because the visible
      selectors below override transition-delay to 0s. */
   transition: visibility 0s 150ms;
 }
 .tiptap-editor:focus-within .ok-table-cell-handle-layer,
-.ok-table-cell-handle-layer:has([data-state="open"]) {
+.ok-table-cell-handle-layer:has([aria-haspopup][aria-expanded="true"]) {
   visibility: visible;
   transition-delay: 0s;
 }
@@ -2909,8 +2812,6 @@ body[data-editor-tab-dragging] * {
      visible highlight off it, preserving the visual gap while making the gutter
      itself part of the (hoverable) button, so there's no dead zone between the
      table and the bar. One shared var so the column/row gutters can't drift. */
-  --ok-table-bar-gap: 6px;
-  --ok-table-bar-thickness: 16px;
   background-clip: content-box;
   transition:
     background-color 100ms var(--ease-out-strong),
@@ -2924,6 +2825,10 @@ body[data-editor-tab-dragging] * {
 .ok-table-insert-row {
   height: calc(var(--ok-table-bar-thickness) + var(--ok-table-bar-gap));
   padding-top: var(--ok-table-bar-gap);
+}
+.ok-table-insert-bar:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
 }
 /* Revealed when hovered directly, focused, or when the pointer is in the
    table's last column / last row (`.is-active`, toggled by TableInsertControls). */
@@ -2940,15 +2845,18 @@ body[data-editor-tab-dragging] * {
   background-color: oklch(1 0 0 / 8%);
   color: oklch(0.5 0 0);
 }
-.ok-table-insert-bar:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-}
 
 /* CodeMirror polish */
 .cm-editor {
   font-size: 14px;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+
+@media (pointer: coarse) {
+  .cm-editor {
+    font-size: 1rem;
+  }
 }
 
 /* SourceEditor (full-page source mode) reserves a usable baseline height;
@@ -2989,6 +2897,22 @@ body[data-editor-tab-dragging] * {
 .source-editor .cm-content,
 [data-text-doc-editor] .cm-content {
   padding-bottom: var(--ask-composer-height, 0px);
+}
+
+@media (width < 48rem) {
+  [data-slide-deck-editor] .source-editor .cm-content {
+    padding-bottom: 0;
+  }
+}
+
+.source-editor .cm-content {
+  padding-top: 1.4em;
+}
+
+@media (width < 40rem) and (pointer: coarse) {
+  .source-editor .cm-content {
+    padding-top: 0.25em;
+  }
 }
 
 .cm-editor.cm-focused {
@@ -3184,6 +3108,23 @@ button:active:not(:disabled) {
   mask-image: linear-gradient(to bottom, black calc(100% - 1.5rem), transparent 100%);
 }
 
+[data-editor-tab-scroll][data-overflowing] {
+  --tab-fade-max: min(4rem, var(--tabs-reveal-room, 4rem));
+  --tab-fade-direction: to right;
+  scroll-padding-inline: var(--tab-fade-max);
+  mask-image: linear-gradient(
+    var(--tab-fade-direction),
+    transparent,
+    black min(var(--tab-fade-max), 50%, var(--tabs-hidden-at-start)),
+    black calc(100% - min(var(--tab-fade-max), 50%, var(--tabs-hidden-at-end))),
+    transparent
+  );
+}
+
+[data-editor-tab-scroll][data-overflowing]:dir(rtl) {
+  --tab-fade-direction: to left;
+}
+
 .scroll-fade-mask-x {
   -webkit-mask-image: linear-gradient(
     to right,
@@ -3201,7 +3142,7 @@ button:active:not(:disabled) {
   );
 }
 
-/* shadcn Attachment component utilities (src/components/ui/attachment.tsx).
+/* shadcn Attachment component utilities (src/components/ui/base-attachment.tsx).
    The registry item references these but ships none of them, and the repo's own
    scroll-fade masks use different class names, so they're defined here.
 
@@ -3259,34 +3200,6 @@ button:active:not(:disabled) {
 }
 .scrollbar-none::-webkit-scrollbar {
   display: none;
-}
-
-/* `shimmer` is applied through a `group-data-[state=…]/attachment:shimmer`
-   variant, so it must be a real Tailwind utility (not a plain class) for the
-   variant to resolve. Only the uploading/processing attachment states trigger
-   it — the feedback picker's attachments are always `done`. */
-@utility shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--muted-foreground) 25%,
-    var(--foreground) 50%,
-    var(--muted-foreground) 75%
-  );
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-  animation: shimmer 1.5s linear infinite;
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
 }
 
 @supports (animation-timeline: scroll(self)) {
@@ -3360,59 +3273,6 @@ button:active:not(:disabled) {
   }
 }
 
-/* Horizontal scroll fade scoped to the mobile (< Tailwind `sm`) breakpoint.
-   `.scroll-fade-mask-x` can't be reused directly here because the element it
-   sits on (SettingsDialogShell's section nav) is a horizontal scroller only
-   below `sm` — above it the same element is a vertical sidebar, where a
-   left/right inline mask would fade the first/last 1rem of the labels. */
-@media (width < 40rem) {
-  .scroll-fade-mask-x-max-sm {
-    -webkit-mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      black 1rem,
-      black calc(100% - 1rem),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      black 1rem,
-      black calc(100% - 1rem),
-      transparent 100%
-    );
-  }
-}
-
-@supports (animation-timeline: scroll(self)) {
-  @media (width < 40rem) {
-    .scroll-fade-mask-x-max-sm {
-      -webkit-mask-image: linear-gradient(
-        to right,
-        rgba(0, 0, 0, var(--scroll-fade-left)) 0,
-        black 1rem,
-        black calc(100% - 1rem),
-        rgba(0, 0, 0, var(--scroll-fade-right)) 100%
-      );
-      mask-image: linear-gradient(
-        to right,
-        rgba(0, 0, 0, var(--scroll-fade-left)) 0,
-        black 1rem,
-        black calc(100% - 1rem),
-        rgba(0, 0, 0, var(--scroll-fade-right)) 100%
-      );
-      animation-name: scroll-fade-left-in, scroll-fade-right-out;
-      animation-duration: auto;
-      animation-timing-function: linear;
-      animation-fill-mode: both;
-      animation-timeline: scroll(self inline);
-      animation-range:
-        0 1rem,
-        calc(100% - 1rem) 100%;
-    }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   [data-undo-state="ready"][data-undo-just-enabled="true"] {
     animation: none;
@@ -3438,8 +3298,29 @@ button:active:not(:disabled) {
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-inactive-foreground: var(--sidebar-inactive-foreground);
   --color-sidebar: var(--sidebar);
   --color-desk: var(--desk);
+  --color-desk-hover: var(--desk-hover);
+  --color-desk-ring: var(--desk-ring);
+  --color-desk-selected: var(--desk-selected);
+  --color-desk-muted-foreground: var(--desk-muted-foreground);
+  --shadow-card: var(--card-elevation);
+  --shadow-card-hover: var(--card-hover-elevation);
+  --shadow-popover: var(--popover-elevation);
+  --shadow-dialog: var(--dialog-elevation);
+  --color-avatar-1: var(--avatar-1);
+  --color-avatar-2: var(--avatar-2);
+  --color-avatar-3: var(--avatar-3);
+  --color-avatar-4: var(--avatar-4);
+  --color-avatar-5: var(--avatar-5);
+  --color-avatar-6: var(--avatar-6);
+  --color-avatar-foreground: var(--avatar-foreground);
+  --color-workspace-personal: var(--workspace-personal);
+  --color-workspace-personal-foreground: var(--workspace-personal-foreground);
+  --color-workspace-team: var(--workspace-team);
+  --color-workspace-team-foreground: var(--workspace-team-foreground);
+  --color-decorative-accent: var(--decorative-accent);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -3448,8 +3329,6 @@ button:active:not(:disabled) {
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
   --color-link: var(--link-color);
@@ -3459,7 +3338,9 @@ button:active:not(:disabled) {
   --color-identity-4: var(--identity-4);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
+  --color-popover-current: var(--popover-current);
+  --color-popover-current-highlight: var(--popover-current-highlight);
+  --color-popover-current-foreground: var(--popover-current-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
@@ -3469,6 +3350,7 @@ button:active:not(:disabled) {
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-card-hover: var(--card-hover);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -3480,15 +3362,27 @@ button:active:not(:disabled) {
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+@theme static inline {
+  --color-muted-foreground: var(--muted-foreground);
+  --color-success: var(--success);
+  --color-destructive: var(--destructive);
+}
+
 :root {
   color-scheme: light;
 
   /* Sidebar inset variant applies m-2 (8px top + 8px bottom) to SidebarInset — offset its height accordingly */
   --layout-inset-offset: 16px;
 
+  --ok-sync-dot-size: 6px;
+  --ok-sync-dot-ring-width: 1px;
+  --ok-sync-dot-ring-offset: 1px;
+  --ok-sync-dot-ring-color: color-mix(in oklab, var(--destructive) 70%, transparent);
+
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
+  --card-hover: oklab(from var(--card) calc(l - 0.015) a b);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
@@ -3512,6 +3406,20 @@ button:active:not(:disabled) {
   --success: oklch(0.47 0.118 165.612);
   --warning: oklch(0.473 0.137 46.201);
   --info: oklch(0.488 0.243 264.376);
+  --palette-purple: oklch(0.55 0.18 290);
+  --decorative-accent: var(--palette-purple);
+  --workspace-personal: color-mix(in oklab, var(--primary) 8%, var(--popover));
+  --workspace-personal-foreground: color-mix(
+    in oklab,
+    var(--primary) 90%,
+    var(--popover-foreground)
+  );
+  --workspace-team: color-mix(in oklab, var(--palette-purple) 8%, var(--popover));
+  --workspace-team-foreground: color-mix(
+    in oklab,
+    var(--palette-purple) 90%,
+    var(--popover-foreground)
+  );
   --identity-1: oklch(0.702 0.183 293.541);
   --identity-2: oklch(0.789 0.154 211.53);
   --identity-3: oklch(0.75 0.183 55.934);
@@ -3523,7 +3431,7 @@ button:active:not(:disabled) {
    * browser's native text-selection paint can't reach (their chrome is
    * contentEditable=false). Top-level color token consumed by the soft-
    * halo paint rule; distinct from the instance-scoped `--selection-halo-*`
-   * family (precedent #33) that lives on `.jsx-component-wrapper` and
+   * family (precedent #component-type-css-tokens) that lives on `.jsx-component-wrapper` and
    * gets overridden per `[data-component-type]`. Hue tracks --primary
    * (~259) so the in-range halo reads as brand-coherent; alpha is
    * intentionally lower than the focused `--ring` halo so range-encompass
@@ -3551,13 +3459,29 @@ button:active:not(:disabled) {
   --chart-1: oklch(0.62 0.19 259);
   --chart-2: oklch(0.58 0.14 145);
   --chart-3: oklch(0.62 0.15 70);
-  --chart-4: oklch(0.55 0.18 290);
+  --chart-4: var(--palette-purple);
   --chart-5: oklch(0.58 0.21 25);
   --radius: 0.625rem;
-  --desk: oklch(from var(--sidebar) calc(l - 0.015) c h);
-  --desk-hover: oklch(from var(--sidebar-hover) calc(l - 0.015) c h);
+  --desk: oklab(from var(--sidebar) calc(l - 0.015) a b);
+  --desk-hover: oklab(from var(--sidebar-hover) calc(l - 0.015) a b);
+  --desk-selected: oklab(from var(--desk) calc(l - 0.05) a b);
+  --desk-ring: oklch(0.64 0 0);
+  --desk-muted-foreground: oklch(0.51 0 0);
+  --card-elevation:
+    0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 16px rgb(0 0 0 / 0.04);
+  --card-hover-elevation: 0 4px 14px rgb(0 0 0 / 0.06);
+  --popover-elevation: 0 12px 32px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.06);
+  --dialog-elevation: 0 24px 64px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
+  --avatar-1: #f0ece3;
+  --avatar-2: var(--color-crystal-blue);
+  --avatar-3: var(--color-white-cream);
+  --avatar-4: #ece2fb;
+  --avatar-5: #e2f0e4;
+  --avatar-6: #fde2e4;
+  --avatar-foreground: var(--color-night-sky);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-inactive-foreground: color-mix(in oklab, var(--sidebar-foreground) 75%, transparent);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(
@@ -3569,6 +3493,10 @@ button:active:not(:disabled) {
   --sidebar-hover-foreground: oklch(0.145 0 0);
   --sidebar-hover-muted-foreground: #707070;
   --sidebar-hover-destructive-foreground: var(--destructive);
+  --popover-current: color-mix(in srgb, var(--accent), #000 4%);
+  --popover-current-highlight: color-mix(in srgb, var(--accent), #000 8%);
+  --popover-current-foreground: var(--foreground);
+  --popover-current-muted-foreground: oklch(0.49 0 0);
   --sidebar-selected: color-mix(in oklab, var(--sidebar-hover), #000 2%);
   --sidebar-selected-foreground: #000;
   --sidebar-selected-muted-foreground: #6c6c6c;
@@ -3650,12 +3578,19 @@ button:active:not(:disabled) {
   --ansi-bright-white: #a5a5a5;
 }
 
+@media (width < 40rem) {
+  html:not(.electron-mode) {
+    --layout-inset-offset: 8px;
+  }
+}
+
 .dark {
   color-scheme: dark;
 
   --background: oklch(0.21 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.245 0 0);
+  --card-hover: oklab(from var(--card) calc(l - 0.03) a b);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.225 0 0);
   --popover-foreground: oklch(0.985 0 0);
@@ -3671,6 +3606,7 @@ button:active:not(:disabled) {
   --success: oklch(0.765 0.177 163.223);
   --warning: oklch(0.879 0.169 91.605);
   --info: oklch(0.729 0.165 254.624);
+  --palette-purple: oklch(0.72 0.16 290);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.79 0 0);
@@ -3686,7 +3622,7 @@ button:active:not(:disabled) {
   --chart-1: oklch(0.72 0.14 259);
   --chart-2: oklch(0.73 0.13 145);
   --chart-3: oklch(0.77 0.14 70);
-  --chart-4: oklch(0.72 0.16 290);
+  --chart-4: var(--palette-purple);
   --chart-5: oklch(0.72 0.2 25);
   --sidebar: oklch(0.185 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
@@ -3696,9 +3632,27 @@ button:active:not(:disabled) {
   --sidebar-accent-foreground: var(--color-sky-blue);
   --sidebar-hover: oklch(0.269 0 0 / 50%);
   --desk-hover: var(--sidebar-hover);
+  --desk-selected: oklab(from var(--desk) calc(l + 0.09) a b);
+  --desk-ring: var(--sidebar-ring);
+  --desk-muted-foreground: var(--muted-foreground);
+  --card-elevation: 0 0 0 1px oklch(0.985 0 0 / 0.15), 0 1px 2px rgb(0 0 0 / 0.3);
+  --card-hover-elevation: 0 4px 14px rgb(0 0 0 / 0.4);
+  --popover-elevation: 0 12px 32px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
+  --dialog-elevation: 0 24px 64px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
+  --avatar-1: oklab(from #f0ece3 0.36 calc(a * 2) calc(b * 2));
+  --avatar-2: oklab(from var(--color-crystal-blue) 0.36 calc(a * 2) calc(b * 2));
+  --avatar-3: oklab(from var(--color-white-cream) 0.36 calc(a * 2) calc(b * 2));
+  --avatar-4: oklab(from #ece2fb 0.36 calc(a * 2) calc(b * 2));
+  --avatar-5: oklab(from #e2f0e4 0.36 calc(a * 2) calc(b * 2));
+  --avatar-6: oklab(from #fde2e4 0.36 calc(a * 2) calc(b * 2));
+  --avatar-foreground: oklch(0.985 0 0);
   --sidebar-hover-foreground: oklch(0.985 0 0);
   --sidebar-hover-muted-foreground: var(--muted-foreground);
   --sidebar-hover-destructive-foreground: var(--destructive);
+  --popover-current: color-mix(in srgb, var(--accent), #fff 4%);
+  --popover-current-highlight: color-mix(in srgb, var(--accent), #fff 8%);
+  --popover-current-foreground: var(--foreground);
+  --popover-current-muted-foreground: oklch(0.74 0 0);
   --sidebar-selected: color-mix(in oklab, var(--sidebar-hover), #fff 4%);
   --sidebar-selected-foreground: #fff;
   --sidebar-selected-muted-foreground: var(--muted-foreground);
@@ -3764,15 +3718,21 @@ html.dark:not([data-color-theme]) [data-app-header-leading] [data-variant="secon
   color: var(--muted-foreground);
 }
 
-html.dark [data-app-header] button[data-variant="ghost"]:is(:hover, [data-state="open"]) {
-  background-color: oklch(from var(--desk) calc(l + 0.04) c h);
+html.dark
+  [data-app-header]
+  button[data-variant="ghost"]:is([data-state="open"], [aria-expanded="true"]) {
+  background-color: oklab(from var(--desk) calc(l + 0.04) a b);
 }
 
 @media (hover: hover) {
+  html.dark [data-app-header] button[data-variant="ghost"]:hover {
+    background-color: oklab(from var(--desk) calc(l + 0.04) a b);
+  }
+
   [data-app-header]
     [data-pane-switcher]
     button[data-variant="ghost"]:not([aria-pressed="true"]):hover {
-    background-color: oklch(from var(--foreground) l c h / 0.1);
+    background-color: oklab(from var(--foreground) l a b / 0.1);
   }
 }
 
@@ -3780,36 +3740,9 @@ html.dark
   [data-app-header]
   [data-pane-switcher]
   button[data-variant="ghost"][aria-pressed="true"]:is(:hover, [data-state="open"]) {
-  background-color: oklch(from var(--foreground) l c h / 0.15);
+  background-color: oklab(from var(--foreground) l a b / 0.15);
 }
 
-/*
-  Electron-mode outer-canvas alpha-aware retrofit.
-
-  Triggered by the `electron-mode` class added to <html> by the FOUC inline
-  script in index.html when `window.okDesktop` is present (preload bridge
-  runs before any inline page script). Web mode (no class) leaves the
-  outer canvas solid — visually unchanged from baseline.
-
-  Scope is narrow: ONLY the outer canvas surfaces become alpha-aware
-  so the BrowserWindow's `vibrancy: 'sidebar'` material shows through.
-  Inner editor surfaces (sidebar-inset, card, popover, dialog, tooltip-card,
-  --background) STAY OPAQUE — the visual depth cue. Vibrancy is exposed only
-  through the outer canvas; the inner main island floats opaquely above it.
-
-  The relative-color syntax `oklch(from var(--sidebar) l c h / <alpha>)`
-  reads --sidebar's cascaded value (set in :root for light, .dark for dark)
-  and produces the alpha-aware tint without duplicating OKLCH literals.
-  Single source of truth — when --sidebar moves, the alpha-aware tint moves
-  with it. No drift, no cycle (we override background-color, NOT --sidebar).
-
-  Browser support: relative-color syntax is Chromium 119+ / WebKit 16.4+ /
-  Firefox 128+. Electron 45 ships Chromium 156+ — fully supported.
-
-  prefers-reduced-transparency has its own dedicated fallback path below
-  (the @media (prefers-reduced-transparency: reduce) block) and is
-  intentionally NOT handled here.
-*/
 html.electron-mode {
   background-color: transparent;
   /*
@@ -3837,7 +3770,7 @@ html.electron-mode {
     and so wants nothing added underneath. A bare no-fallback
     `pl-[var(--ok-titlebar-reserve-left)]` is invalid-at-computed-value-time
     on web and collapses `padding-left` to `0`, discarding the consumer's
-    base padding — a regression, not intended behavior. See precedent #49.
+    base padding — a regression, not intended behavior. See precedent #titlebar-reserve-for-overlays.
   */
   --ok-titlebar-reserve-left: 78px;
 }
@@ -3847,24 +3780,16 @@ html.electron-mode {
   script alongside electron-mode, read off `window.okDesktop.platform`).
   No traffic lights on these platforms — collapse the left reserve back to
   the 1rem base padding. The OS window controls instead float via Electron's
-  titleBarOverlay (Window Controls Overlay), so reserve the chrome row's edge
-  for them. Windows always places them top-right; Linux follows the desktop
+  titleBarOverlay (Window Controls Overlay). Windows always places them top-right; Linux follows the desktop
   environment's own title-bar layout, so a DE configured to put them on the
   left gets only the 1rem base reserve and can crowd whatever sits leftmost
   in the row. Verify on a packaged build before assuming the left edge is
-  clear there. The `titlebar-area-*` env() vars are live
-  exactly when WCO is enabled; the fallbacks make the reserve 0 on darwin,
-  web, and any WCO-less window. Consumers use the precedent-#49 fallback
+  clear there. Consumers use the precedent #titlebar-reserve-for-overlays fallback
   form `mr-[var(--ok-titlebar-reserve-right,0px)]`.
 */
 html.electron-mode.electron-platform-win32,
 html.electron-mode.electron-platform-linux {
   --ok-titlebar-reserve-left: 1rem;
-  --ok-titlebar-reserve-right: calc(
-    100vw -
-    env(titlebar-area-x, 0px) -
-    env(titlebar-area-width, 100vw)
-  );
 }
 
 @media (hover: hover) {
@@ -3875,27 +3800,27 @@ html.electron-mode.electron-platform-linux {
 }
 
 [data-app-header]
-  :is([data-variant^="ghost"], [data-slot="menubar-trigger"]):not([aria-pressed="true"]):is(
-    [data-state="open"],
-    [aria-expanded="true"]
-  ) {
+  :is([data-variant^="ghost"], [data-slot="menubar-trigger"]):not(
+    [aria-pressed="true"],
+    [data-slot="shell-sidebar-trigger"]
+  ):is([data-state="open"], [aria-expanded="true"]) {
   background-color: var(--desk-hover);
 }
 
 html.electron-mode body {
-  background-color: oklch(from var(--desk) l c h / 0.85);
+  background-color: oklab(from var(--desk) l a b / 0.85);
 }
 
 html.electron-mode [data-slot="sidebar-wrapper"] {
-  background-color: oklch(from var(--desk) l c h / 0.85);
+  background-color: oklab(from var(--desk) l a b / 0.85);
 }
 
 html.electron-mode [data-app-header] {
-  background-color: oklch(from var(--desk) l c h / 0.85);
+  background-color: oklab(from var(--desk) l a b / 0.85);
 }
 
 html.electron-mode [data-slot="sidebar-inner"] {
-  background-color: oklch(from var(--sidebar) l c h / 0.85);
+  background-color: oklab(from var(--sidebar) l a b / 0.85);
 }
 
 /*
@@ -3947,8 +3872,18 @@ html.electron-mode.electron-platform-linux [data-app-header] {
   --ok-titlebar-reserve-left: 0px;
 }
 
+html.electron-mode.electron-platform-darwin[data-native-fullscreen]
+  [data-slot="shell-top-bar"]
+  > :is([data-app-header-leading], [data-app-header-trailing]) {
+  margin-left: 0;
+}
+
 html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   background-color: var(--sidebar);
+}
+
+html [data-slot="shell-sidebar"] > [data-slot="sidebar-inner"] {
+  background-color: var(--desk);
 }
 
 /* prose-no-margin — margin reset for first/last children inside wrappers.
@@ -4140,6 +4075,38 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   --selection-halo-radius: calc(0.625rem + 2px);
 }
 
+.ProseMirror
+  [data-comment-media]
+  .jsx-component-wrapper
+  :is(.ok-image-slot, video, audio, .ok-video) {
+  outline: 2px solid var(--ok-comment-media-ring);
+  outline-offset: 2px;
+}
+
+.ProseMirror [data-comment-media]:not(:has(:is(.ok-image-slot, video, audio, .ok-video))) {
+  border-radius: 0.375rem;
+  background-color: var(--ok-comment-media-fill);
+}
+
+@media (forced-colors: none) {
+  .ProseMirror
+    [data-comment-media]
+    .jsx-component-wrapper[data-selected="true"]:has(
+      :is(.ok-image-slot, video, audio, .ok-video)
+    )::after {
+    --selection-halo-opacity: 0;
+  }
+
+  .ProseMirror
+    [data-comment-media]
+    .jsx-component-wrapper[data-selected="true"]:not([data-dragging="true"])
+    :is(.ok-image-slot, video, audio, .ok-video) {
+    box-shadow:
+      0 0 0 6px var(--background),
+      0 0 0 8px var(--selection-halo-color);
+  }
+}
+
 /* Math block — KaTeX's default `.math-display` has zero vertical
  * padding, so a block formula sits flush against the surrounding
  * prose (the parent `.jsx-component-wrapper`'s `my-2` covers the
@@ -4265,6 +4232,17 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   background: var(--background);
   border: 1px solid var(--border);
   border-radius: 0.5rem;
+}
+
+.ProseMirror .ok-embed[data-video-player] {
+  height: 26rem;
+}
+
+@media (width < 40rem) and (pointer: coarse) {
+  .ProseMirror .ok-embed[data-video-player] {
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
 }
 
 .ProseMirror .ok-embed-frame {
@@ -4408,8 +4386,8 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 .ProseMirror .ok-embed:hover .ok-resize-handle,
 .ProseMirror .ok-embed:focus-within .ok-resize-handle,
 .ProseMirror .ok-codeblock-preview:hover .ok-resize-handle,
-.ProseMirror .ok-codeblock[data-cursor-inside="true"] .ok-codeblock-preview .ok-resize-handle,
-.ProseMirror .jsx-component-wrapper[data-selected="true"] .ok-resize-handle {
+.ProseMirror .jsx-component-wrapper[data-selected="true"] .ok-resize-handle,
+.ProseMirror .ok-codeblock[data-cursor-inside="true"] .ok-codeblock-preview .ok-resize-handle {
   opacity: 1;
   pointer-events: auto;
   color: var(--ring, oklch(0.55 0.18 250));
@@ -4487,18 +4465,7 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   --callout-quote-color: oklch(0.72 0.04 270);
 }
 
-/* ── Footnotes ───────────────────────────────────────────────────────────────
- *
- * `footnoteReference` PM atom + `footnoteDefinition` PM block.
- * Reference: superscript link to the matching definition. Definition:
- * numbered list at the foot of the document with a back-reference arrow
- * — Obsidian-parity rendering. Both keyed on the `identifier` attr; the
- * `<sup><a href="#fn-{id}">` link points to `<aside id="fn-{id}">`, and
- * the `<a class="footnote-backref" href="#fnref-{id}">` arrow on the
- * definition points back to the reference's `<sup id="fnref-{id}">`.
- */
 .footnote-ref {
-  font-size: 0.75em;
   /* `position: relative; top` instead of `vertical-align: super` keeps
    * the inline box on baseline (so the parent's line-height isn't
    * forced to grow), while rendering visually as a superscript. The
@@ -4509,206 +4476,15 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
    * intrinsic ascender) and on the first line of a block. The
    * relative-position technique is the standard cross-browser fix
    * (used by MDN's reset, Wikipedia's mobile skin, etc.). */
-  vertical-align: baseline;
-  position: relative;
   top: -0.4em;
-  margin: 0 0.05em;
-}
-.footnote-ref-link {
-  color: var(--primary);
-  text-decoration: none;
-}
-.footnote-ref-link:hover {
-  text-decoration: underline;
-}
-
-/* Counter resets at the editor root so all `.footnote-def` blocks in the
- * document share one auto-numbering sequence (1., 2., 3., …) regardless
- * of their identifier strings. */
-.ProseMirror {
-  counter-reset: footnote 0;
 }
 
 .footnote-def {
-  counter-increment: footnote;
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0.25rem 0;
-  font-size: 0.875rem;
-  color: var(--muted-foreground);
-}
-
-/* Auto-numbered marker: `1.`, `2.`, `3.` — generated from the counter
- * rather than the identifier string, matching how Obsidian / GFM
- * renderers display footnotes regardless of the underlying label. */
-.footnote-def::before {
-  content: counter(footnote) ".";
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-  min-width: 1.5em;
-}
-
-/* Visual divider above the first footnote in the document — separates
- * the footnote list from the prose body. CSS has no native "first-of-
- * class" selector, so we apply the divider to ALL `.footnote-def` and
- * then UN-apply it on any `.footnote-def` that has a prior
- * `.footnote-def` SIBLING anywhere earlier in the parent. The general-
- * sibling combinator (`~`) matches across intervening non-footnote
- * elements — PM inserts `<p class="ok-chunk-wrapper">` chunks between
- * every block-level node, so the adjacent-sibling combinator (`+`)
- * would never see a `.footnote-def + .footnote-def` match in practice.
- *
- * Class-keyed rather than `:first-of-type` because `commentBlock` also
- * renders as `<aside>` (see `core/src/extensions/comment-block.ts`) —
- * a comment block before the first footnote would otherwise hide the
- * divider. */
-.footnote-def {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-.footnote-def ~ .footnote-def {
-  margin-top: 0.25rem;
-  padding-top: 0;
-  border-top: none;
-}
-
-.footnote-def .footnote-body {
-  flex: 1;
-}
-.footnote-def .footnote-body > :first-child {
-  margin-top: 0;
-}
-.footnote-def .footnote-body > :last-child {
-  margin-bottom: 0;
-}
-
-.footnote-backref {
-  color: var(--muted-foreground);
-  text-decoration: none;
-  font-size: 0.85em;
-  margin-left: 0.25rem;
-  flex-shrink: 0;
-}
-.footnote-backref:hover {
-  color: var(--primary);
-}
-
-/* Per-type default accent. An inline `--callout-type-color` from the
- * Callout.tsx `color` prop wins over these defaults (inline style has
- * higher specificity than an attribute selector rule). */
-.callout[data-callout-type="note"] {
-  --callout-type-color: var(--callout-note-color);
-}
-.callout[data-callout-type="tip"] {
-  --callout-type-color: var(--callout-tip-color);
-}
-.callout[data-callout-type="important"] {
-  --callout-type-color: var(--callout-important-color);
-}
-.callout[data-callout-type="warning"] {
-  --callout-type-color: var(--callout-warning-color);
-}
-.callout[data-callout-type="caution"] {
-  --callout-type-color: var(--callout-caution-color);
-}
-.callout[data-callout-type="abstract"] {
-  --callout-type-color: var(--callout-abstract-color);
-}
-.callout[data-callout-type="info"] {
-  --callout-type-color: var(--callout-info-color);
-}
-.callout[data-callout-type="todo"] {
-  --callout-type-color: var(--callout-todo-color);
-}
-.callout[data-callout-type="success"] {
-  --callout-type-color: var(--callout-success-color);
-}
-.callout[data-callout-type="question"] {
-  --callout-type-color: var(--callout-question-color);
-}
-.callout[data-callout-type="failure"] {
-  --callout-type-color: var(--callout-failure-color);
-}
-.callout[data-callout-type="danger"] {
-  --callout-type-color: var(--callout-danger-color);
-}
-.callout[data-callout-type="bug"] {
-  --callout-type-color: var(--callout-bug-color);
-}
-.callout[data-callout-type="example"] {
-  --callout-type-color: var(--callout-example-color);
-}
-.callout[data-callout-type="quote"] {
-  --callout-type-color: var(--callout-quote-color);
+  margin-bottom: 0.25rem;
 }
 
 .callout {
-  background: color-mix(in oklab, var(--callout-type-color) 6%, transparent);
-  margin: 0.5rem 0;
-  @apply rounded-lg py-3 px-4 pl-5 relative;
-}
-
-/* Accent line as a pseudo-element so it survives <details> collapse —
-   non-summary children of a closed <details> are hidden by the browser,
-   but ::before is not a child. */
-.callout::before {
-  content: "";
-  position: absolute;
-  top: 0.5rem;
-  bottom: 0.5rem;
-  left: 0.5rem;
-  width: 2px;
-  border-radius: 9999px;
-  background: var(--callout-type-color);
-  pointer-events: none;
-}
-
-.callout .callout-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--callout-type-color);
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.callout .callout-icon {
-  flex: none;
-  color: var(--callout-type-color);
-}
-
-.callout .callout-title {
-  font-size: 0.9rem;
-}
-
-.callout-summary {
-  @apply flex items-center gap-2 justify-between;
-}
-
-.callout-body {
-  color: inherit;
-  margin-top: 0.5rem;
-}
-
-.callout-body > :first-child {
-  margin-top: 0;
-}
-.callout-body > :last-child {
-  margin-bottom: 0;
-}
-
-/* Strip the trailing <p>'s margin-bottom so it doesn't stack on top of the
-   callout's own padding-bottom. ProseMirror wraps content in two NodeView
-   layers (.component-children → [data-node-view-wrapper]) before the <p>,
-   so :last-child is chained down to the deepest-last paragraph and only
-   that one. Fallbacks cover 0/1 wrapper depths. */
-.callout-body > p:last-child,
-.callout-body > :last-child > p:last-child,
-.callout-body > :last-child > :last-child > p:last-child {
-  margin-bottom: 0;
+  @apply py-3 px-4 pl-5;
 }
 
 /* Collapsible variant — native <details>/<summary> with a real <svg> chevron.
@@ -4718,26 +4494,11 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
  * it on the `[open]` attribute, honoring prefers-reduced-motion. */
 .callout-collapsible > summary {
   cursor: pointer;
-  list-style: none;
-  user-select: none;
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.callout-collapsible > summary::-webkit-details-marker {
-  display: none;
 }
 
 .callout-chevron {
-  flex: none;
-  color: var(--callout-type-color);
   transform: rotate(0deg);
   transform-origin: 50% 50%;
-}
-
-.callout-collapsible[open] > summary > .callout-chevron {
-  transform: rotate(-180deg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -5160,6 +4921,32 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   color: var(--muted-foreground);
 }
 
+[data-selected="true"] .ok-file-size,
+.ok-file-attachment:hover .ok-file-size {
+  color: color-mix(in oklab, var(--foreground) 70%, transparent);
+}
+
+.ok-file-missing {
+  --ok-file-missing-accent: color-mix(in oklch, var(--lint-error-color) 82%, var(--foreground));
+
+  border: 1px dashed var(--ok-file-missing-accent);
+  background: color-mix(in oklch, var(--lint-error-color) 8%, transparent);
+  color: var(--foreground);
+}
+
+.ok-file-missing > .ok-file-icon {
+  color: var(--ok-file-missing-accent);
+}
+
+.ok-file-missing > .ok-file-name {
+  text-decoration: underline wavy var(--ok-file-missing-accent);
+  text-underline-offset: 0.2em;
+}
+
+[data-selected="true"] .ok-file-missing {
+  background: color-mix(in oklch, var(--lint-error-color) 16%, transparent);
+}
+
 /* File wrapper takes the full column width (chrome bar sits at the
  * column's right edge, away from the row content). The wrapper-level
  * selection halo (`.jsx-component-wrapper[data-selected="true"]::after`,
@@ -5312,13 +5099,15 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 }
 
 .ok-codepreview-cm .cm-selectionBackground,
-/* `.cm-focused` lands on `.cm-editor` (CM6's wrapper), not on this
- * outer host div — so the focused-selection rule must nest through it.
- * Sibling `.ok-prop-codemirror` uses the same nesting at line 3790. */
-  .ok-codepreview-cm
-  .cm-editor.cm-focused
-  .cm-selectionBackground,
 .ok-codepreview-cm ::selection {
+  background-color: var(--accent);
+}
+
+html:not([data-color-theme]) .cm-editor .cm-selectionBackground {
+  background-color: var(--selection-soft);
+}
+
+.ok-codepreview-cm .cm-editor.cm-focused .cm-selectionBackground {
   background-color: var(--accent);
 }
 
@@ -5494,7 +5283,7 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
  * Active visibility is purely CSS: `Tabs.tsx` writes `data-active-index="N"`
  * on `.tabs-content`; the rules below hide every `.react-renderer` sibling
  * (each PM-rendered child NodeView is wrapped in one) and re-show the
- * N+1-th. PM children stay live (Precedent #30) — they're just `display:
+ * N+1-th. PM children stay live (Precedent #no-hidden-content) — they're just `display:
  * none` when not the active tab.
  *
  * Capacity: nth-of-type rules cover indices 0–19. Beyond that, Tabs.tsx
@@ -5787,28 +5576,23 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   z-index: 50;
   white-space: nowrap;
 }
-/* Only show chrome for the INNERMOST hovered component — prevents
-   parent and child chrome bars from overlapping at the top-right.
-   When hovering a Card inside Cards, only the Card's icons show.
-   When hovering the Cards container gap, only Cards' icons show. */
-.jsx-component-wrapper:hover:not(:has(.component-children .jsx-component-wrapper:hover))
-> .jsx-component-chrome {
+/* precedent #innermost-wins-chrome */
+.jsx-component-wrapper[data-selected="true"]:not([data-has-child-selected="true"])
+  > .jsx-component-chrome {
   opacity: 1;
   pointer-events: auto;
 }
 
-/* Keyboard-selected parity with hover. Keyboard-only users who arrow-key
-   to a component (block-ux/keyboard-nav.ts NodeSelection) get the halo
-   via [data-selected]; this rule mirrors it so the chrome bar's Move /
-   Delete / Settings buttons are reachable without a mouse (WCAG 2.1.1
-   Keyboard). Innermost-wins uses [data-has-child-selected] written by
-   SelectionStatePlugin (precedent #34) — a plain attribute-presence
-   negation, so a parent whose descendant is the selected block doesn't
-   paint chrome on both the parent AND the child. */
-.jsx-component-wrapper[data-selected="true"]:not([data-has-child-selected="true"])
-> .jsx-component-chrome {
+.jsx-component-wrapper:hover:not(:has(.component-children .jsx-component-wrapper:hover))
+  > .jsx-component-chrome {
   opacity: 1;
   pointer-events: auto;
+}
+
+.jsx-component-chrome:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+  transition: none;
 }
 
 /* Unconfigured hint — when the component has settable props AND at least one
@@ -5819,16 +5603,15 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
    styling the gear differently. Hover upgrades the pill to show every
    button via the hover rule above. */
 .jsx-component-wrapper[data-needs-config="true"]:not(
-  :has(.component-children .jsx-component-wrapper:hover)
-) > .jsx-component-chrome {
+    :has(.component-children .jsx-component-wrapper:hover)
+  )
+  > .jsx-component-chrome {
   opacity: 1;
   pointer-events: auto;
 }
 /* In hint mode (not hovering the wrapper itself), hide every chrome button
    except the properties trigger so the gear is the only affordance shown. */
-.jsx-component-wrapper[data-needs-config="true"]:not(:hover):not(
-    :has(.component-children .jsx-component-wrapper:hover)
-  )
+.jsx-component-wrapper[data-needs-config="true"]:not(:hover)
   > .jsx-component-chrome
   > button:not([aria-label*="properties"]) {
   display: none;
@@ -5856,6 +5639,23 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 .jsx-chrome-btn:hover {
   background: var(--accent);
   color: var(--accent-foreground);
+}
+
+@media (pointer: coarse) {
+  .jsx-component-chrome {
+    top: -1.25rem;
+    gap: 0.125rem;
+    padding: 0.125rem;
+  }
+
+  .jsx-chrome-btn {
+    padding: 0.5rem;
+  }
+
+  .ok-codeblock-chrome-btn {
+    height: 2rem;
+    min-width: 2rem;
+  }
 }
 /* Active-state for toggle buttons (image alignment left/center/right —
  * only one is "pressed" at a time, reflecting the current `props.align`).
@@ -5946,11 +5746,6 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 }
 
 /* Sidebar: separate hover (neutral gray) from active (blue accent) */
-
-/* Dark overrides — ProseMirror content surfaces */
-.dark .ProseMirror pre code {
-  background: none;
-}
 
 /* Dark overrides — agent flash keyframes with boosted alpha for dark canvas */
 @keyframes agent-flash-dark {
@@ -6083,87 +5878,6 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   text-decoration-color: var(--broken-link-color);
 }
 
-/* Markdown linter (@codemirror/lint) — re-theme the default diagnostic surfaces
-   onto OK's tokens so warnings/errors read consistently in light and dark. The
-   wavy underline uses text-decoration (the same visual language as broken
-   refs above) rather than the library's SVG background, which doesn't track
-   our oklch palette. Severity colors: amber for warning, red for error. */
-.cm-editor .cm-lintRange-warning {
-  background: none;
-  text-decoration: underline wavy var(--lint-warning-color);
-  text-underline-offset: 0.2em;
-}
-.cm-editor .cm-lintRange-error {
-  background: none;
-  text-decoration: underline wavy var(--lint-error-color);
-  text-underline-offset: 0.2em;
-}
-/* File-tree problem-indicator tokens (file-tree-problem-indicators.ts). The
-   tree renders inside a shadow root, and its CSS names this tree-owned pair
-   rather than the editor's --lint-*-color directly. Aliasing them here at
-   :root is what carries the active theme's lint colors across the shadow
-   boundary — custom properties inherit through it, so both light and dark
-   follow whichever theme resolved --lint-*-color. The var() fallback literals
-   in the shadow CSS only apply if this block is missing. */
-:root {
-  --ok-tree-problem-warning: var(--lint-warning-color);
-  --ok-tree-problem-error: var(--lint-error-color);
-}
-/* Diagnostic tooltip + lint panel onto OK popover tokens. */
-.cm-tooltip.cm-tooltip-lint,
-.cm-panel.cm-panel-lint {
-  background-color: var(--popover);
-  color: var(--popover-foreground);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 0.25rem);
-}
-.cm-diagnostic {
-  border-left-width: 3px;
-}
-.cm-diagnostic-warning {
-  border-left-color: var(--lint-warning-color);
-}
-.cm-diagnostic-error {
-  border-left-color: var(--lint-error-color);
-}
-.cm-diagnosticAction {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
-  border-radius: var(--radius-sm, 0.25rem);
-}
-
-/* WYSIWYG markdown-lint decorations (markdown-lint-decorations.ts). Source mode
-   underlines the exact error range; WYSIWYG has no source columns, so we flag
-   the top-level block a diagnostic falls in with the SAME wavy underline visual
-   language — applied to the block's text via a node decoration. No background
-   fill or accent bar (those read as a heavy full-width highlight); just the
-   recognizable squiggle, reusing the --lint-*-color tokens so the two surfaces
-   match in light and dark. The native `title` tooltip the plugin sets on the
-   block lists the rule + message on hover. */
-.ProseMirror .ok-lint-block {
-  text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-color: var(--lint-warning-color);
-  text-decoration-skip-ink: none;
-  text-underline-offset: 0.2em;
-}
-.ProseMirror .ok-lint-block.ok-lint-block-error {
-  text-decoration-color: var(--lint-error-color);
-}
-/* Textless blocks (thematic break, block image) carry no inline text, so the
-   wavy text-decoration above paints nothing. Swap it for an outline that reads
-   the same warning/error color. The base .ok-lint-block class stays applied for
-   the hover-tooltip lookup; here we cancel its (invisible) underline. */
-.ProseMirror .ok-lint-block-atom {
-  text-decoration: none;
-  outline: 2px dashed var(--lint-warning-color);
-  outline-offset: 3px;
-  border-radius: 3px;
-}
-.ProseMirror .ok-lint-block-atom.ok-lint-block-error {
-  outline-color: var(--lint-error-color);
-}
-
 /* Image failures use the same warning/error language as link audit and source
    diagnostics. A present target that the browser cannot decode is a warning;
    a target proven absent by the project inventory is an error. The labeled
@@ -6200,42 +5914,6 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 .ProseMirror td [data-image-error="true"] {
   display: block;
 }
-/* Hover tooltip for a decorated lint block (markdown-lint-decorations.ts). A
-   styled, instant alternative to the native `title` — OK popover tokens,
-   one diagnostic per line. It DOES take pointer events: the Fix button has to
-   be clickable and the enter/leave handlers keep the box alive while the
-   pointer travels to it, so it also swallows clicks on the region it covers
-   (the line above the hovered one). Any keypress retires it. */
-.ok-lint-tooltip {
-  position: absolute;
-  z-index: 50;
-  max-width: 22rem;
-  padding: 0.375rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 0.25rem);
-  background-color: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: var(--shadow-md, 0 2px 8px oklch(0% 0 0 / 0.15));
-  font-size: 0.75rem;
-  line-height: 1.1rem;
-  white-space: pre-line;
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-}
-.ok-lint-tooltip-message {
-  white-space: pre-line;
-}
-/* Fix button styling comes from the shadcn buttonVariants recipe applied in
-   markdown-lint-decorations.ts; this guard keeps the recipe's inline-flex from
-   overriding the `hidden` attribute on the imperative DOM element. */
-.ok-lint-tooltip-fix[hidden] {
-  display: none;
-}
-.ok-lint-tooltip[hidden] {
-  display: none;
-}
-
 /* Shrink-propagation for pane-clipped suggestion pickers.
 
    The pane cap is an inline `max-width` on the portaled wrapper, and a
@@ -6284,7 +5962,7 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 
    Layering costs the fix nothing: `max-width` constrains `width` at the
    used-value step whichever declaration won the cascade, so a `w-80` root in a
-   284px wrapper shrinks either way. `globals.suggestion-clip-cascade.test.ts`
+   284px wrapper shrinks either way. `globals.invariants.test.ts`
    holds the layer, because no LAYOUT-FREE tier can observe it; a Playwright
    probe injecting a capped descendant would pin it harder and is the rung not
    bought yet. */
@@ -6440,6 +6118,11 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   outline-offset: 1px;
 }
 
+@property --ok-cv-h {
+  syntax: "*";
+  inherits: false;
+}
+
 /* Block-chunked content-visibility:auto for large-doc render. Applied to
    top-level direct doc children via PM Decoration.node from
    `chunk-wrapper-decoration.ts`. Chromium ≥85 / Firefox ≥123 / Safari ≥18
@@ -6492,14 +6175,23 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
    the start of a locked line. Any other rule that sets `transition` on a
    top-level block replaces this deferral, which is why the reduced-motion
    agent flash fades with an animation. Pinned by
-   `tests/stress/new-block-caret.e2e.ts`. */
+   `tests/stress/new-block-caret.e2e.ts`.
+
+   `content-visibility: auto` also applies layout containment, so a block's
+   box keeps the bottom margin of its last list item or quoted paragraph
+   instead of collapsing it into the gap below. The `visible` overrides below
+   drop that containment, so without `contain: layout` here a list that takes
+   the caret, or a remote caret, shrinks by that margin and moves every block
+   under it. Pinned by `tests/stress/caret-block-layout.e2e.ts`. */
 .ProseMirror .ok-chunk-wrapper {
   content-visibility: auto;
+  contain: layout;
   contain-intrinsic-size: 0 var(--ok-cv-h, 80px);
   transition: content-visibility 0s 32ms allow-discrete;
 }
 
-.ProseMirror .ok-chunk-wrapper[data-ok-selection-block] {
+.ProseMirror .ok-chunk-wrapper[data-ok-selection-block],
+.ProseMirror .ok-chunk-wrapper[data-ok-fresh-block] {
   content-visibility: visible;
   transition: none;
 }
@@ -6507,9 +6199,12 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 /* Code-block wrapper needs an unclipped paint area — the block's chrome
    floats above the block edge (see `.ok-codeblock-chrome`). content-visibility
    auto's paint containment would otherwise clip the chrome to the wrapper's box,
-   hiding it entirely. */
+   hiding it entirely. It also opts out of the layout containment above: a
+   code block never switches to `auto`, so it cannot shift, and the `my-3`
+   margins of its node view keep collapsing with the blocks around it. */
 .ProseMirror .ok-chunk-wrapper.node-codeBlock {
   content-visibility: visible;
+  contain: none;
 }
 
 /* Neutralize Electron `-webkit-app-region: drag` regions while a Popper-based
@@ -6517,7 +6212,7 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
    dismissal works on the macOS title-bar zone.
 
    macOS hijacks pointer events in drag regions at the OS chrome level — the
-   DOM never sees the `pointerdown`, so Radix's document-level outside-click
+   DOM never sees the `pointerdown`, so the floater's document-level outside-click
    listener cannot fire. Popper-based components render no overlay and would
    otherwise be undismissable by clicking the chrome rows (EditorHeader,
    EditorTabs, FileSidebar header, the wrapper-strip in `App.tsx`,
@@ -6538,23 +6233,31 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
    into the two chrome rows (`EditorHeader`, `NavigatorApp`), so a menubar
    opened from a chrome row could never be dismissed by clicking that same
    row — a gap that predates the dialog work and is fixed here because the
-   audit that found the `Select` case surfaced it. Tooltip / HoverCard are excluded
-   intentionally — they dismiss on `pointerleave`, not pointerdown, and
-   keeping drag live during a hover preserves the window-drag affordance.
+   audit that found the `Select` case surfaced it.
+
+   Tooltips are here because a hoverable tooltip (Radix and Base UI alike)
+   closes on the first document `pointermove` outside its grace area, not on
+   `pointerleave`. A pointer that leaves a header trigger into the drag strip
+   sends no `pointermove`, so the tooltip stayed open until the pointer left
+   the header. Drag comes back as soon as the tooltip closes. HoverCard is
+   still excluded: it closes on `pointerleave` after its close delay.
 
    `:has()` ships in Chromium 105+; Electron's bundled Chromium is well past
    that. The `@supports` gate keeps the rule a no-op on engines without
    `:has()` rather than risking a stylesheet-parse drop of the whole block. */
 @supports selector(:has(*)) {
   body:has(
-      [data-slot="popover-content"][data-state="open"],
-      [data-slot="dropdown-menu-content"][data-state="open"],
-      [data-slot="dropdown-menu-sub-content"][data-state="open"],
-      [data-slot="context-menu-content"][data-state="open"],
-      [data-slot="context-menu-sub-content"][data-state="open"],
-      [data-slot="select-content"][data-state="open"],
-      [data-slot="menubar-content"][data-state="open"],
-      [data-slot="menubar-sub-content"][data-state="open"]
+      [data-slot="popover-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="dropdown-menu-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="dropdown-menu-sub-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="context-menu-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="context-menu-sub-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="select-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="menubar-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="menubar-sub-content"][data-open]:not([data-ok-parked] *),
+      [data-slot="tooltip-content"][data-state="delayed-open"]:not([data-ok-parked] *),
+      [data-slot="tooltip-content"][data-state="instant-open"]:not([data-ok-parked] *),
+      [data-slot="tooltip-content"][data-open]:not([data-ok-parked] *)
     )
     [data-electron-drag] {
     -webkit-app-region: no-drag;
@@ -6603,6 +6306,16 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   border-bottom: 1px solid var(--border);
 }
 
+.page-header-cover[data-upload-state] {
+  display: grid;
+  height: auto;
+  min-height: 200px;
+}
+
+.page-header[data-has-icon="true"] .page-header-cover[data-upload-state] {
+  padding-bottom: 32px;
+}
+
 .page-header-cover-slider {
   /* The slider is the actual interactive layer that fills the fixed-height
      .page-header-cover container. The img inside is sized 100% × 100% and
@@ -6624,6 +6337,10 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 
 .page-header-cover-slider:focus-visible {
   box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.page-header-cover-slider[aria-disabled="true"] {
+  cursor: default;
 }
 
 .page-header-cover-img {
@@ -6679,20 +6396,51 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   display: block;
 }
 
-/* Sonner toast interactivity under a modal Radix layer.
-   sonner@2 renders its toaster via appendChild onto <body> and never sets
-   pointer-events: auto on the toaster/toasts (its only pointer-events rule
-   is `none` on hidden toasts). When a modal Radix layer is open (Dialog /
-   Sheet / any DismissableLayer with disableOutsidePointerEvents) it
-   sets `body { pointer-events: none }`, which the toast then inherits — so a
-   toast paints on top (z-index 999999999) but its close/action buttons are
-   click-dead. Re-enable pointer events on each toast, and keep the toaster
-   gutter click-through so it doesn't swallow clicks meant for UI beneath it. */
-[data-sonner-toaster] {
-  pointer-events: none;
+[data-slot="toast-viewport"] {
+  --toast-peek: 6px;
 }
-[data-sonner-toast] {
-  pointer-events: auto;
+[data-slot="toast-stack"] > [data-slot="notice-card"] {
+  position: relative;
+  z-index: 2;
+  flex: none;
+}
+[data-slot="toast-stack"] > [data-slot="notice-card"] + [data-slot="notice-card"] {
+  margin-block-end: 14px;
+}
+
+[data-slot="toast-stack"] > [data-slot="notice-card"] + [data-tucked] {
+  z-index: 0;
+  margin-block-end: calc(var(--toast-peek) - var(--toast-height));
+  scale: max(0.88, calc(1 - (var(--toast-index) - 2) * 0.03)) 1;
+  clip-path: inset(0 0 calc(100% - var(--toast-peek)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="toast-stack"] > [data-slot="notice-card"] {
+    transition:
+      opacity 160ms ease-out,
+      scale 160ms ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  [data-slot="toast-stack"] > [data-ending-style] {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: 100ms;
+  }
+  [data-slot="toast-stack"] > [data-ending-style][data-swipe-direction] {
+    transform: translateX(var(--toast-swipe-movement-x));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="toast-viewport"],
+  [data-slot="toast-viewport"] * {
+    animation: none;
+    transition: none;
+  }
 }
 
 .inline-code {
@@ -6762,6 +6510,50 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   color: var(--foreground);
 }
 
+:root .excalidraw,
+:root .excalidraw.theme--dark {
+  --ui-font: var(--font-sans);
+  --color-primary: var(--primary);
+  --color-primary-hover: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+  --color-primary-darker: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+  --color-primary-darkest: color-mix(in oklab, var(--primary) 76%, var(--foreground));
+  --color-primary-light: color-mix(in oklab, var(--primary) 16%, var(--popover));
+  --color-primary-light-darker: color-mix(in oklab, var(--primary) 26%, var(--popover));
+  --color-brand-hover: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+  --color-brand-active: color-mix(in oklab, var(--primary) 76%, var(--foreground));
+  --color-surface-primary-container: color-mix(in oklab, var(--primary) 20%, var(--popover));
+  --color-on-primary-container: var(--popover-foreground);
+  --color-surface-lowest: var(--background);
+  --color-surface-low: var(--muted);
+  --color-surface-mid: var(--secondary);
+  --color-surface-high: var(--accent);
+  --color-on-surface: var(--popover-foreground);
+  --color-border-outline: var(--muted-foreground);
+  --color-border-outline-variant: var(--border);
+  --default-bg-color: var(--background);
+  --island-bg-color: var(--popover);
+  --island-bg-color-alt: var(--popover);
+  --input-bg-color: var(--background);
+  --input-border-color: var(--input);
+  --input-hover-bg-color: var(--accent);
+  --input-label-color: var(--foreground);
+  --popup-secondary-bg-color: var(--muted);
+  --popup-text-color: var(--popover-foreground);
+  --popup-text-inverted-color: var(--popover);
+  --overlay-bg-color: color-mix(in oklab, var(--background) 88%, transparent);
+  --default-border-color: var(--border);
+  --dialog-border-color: var(--border);
+  --sidebar-border-color: var(--border);
+  --avatar-border-color: var(--border);
+  --button-hover-bg: var(--accent);
+  --button-active-bg: var(--accent);
+  --focus-highlight-color: var(--ring);
+  --link-color: var(--primary);
+  --link-color-hover: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+  --select-highlight-color: var(--primary);
+  --keybinding-color: var(--muted-foreground);
+}
+
 /* Mermaid WYSIWYG canvas (`mermaid-wysiwyg` package). The package injects its
    own `<style data-mw>` at runtime with `--mw-*` custom-property hooks for all
    interaction chrome (selection glow, popovers, in-place editors, plus-menus).
@@ -6803,6 +6595,14 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   border: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent);
   box-shadow: none;
 }
+.ok-mermaid-svg.mw-canvas :is(.mw-lifeline-plus, .mw-popover-btn.active) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.ok-mermaid-svg.mw-canvas .mw-popover-btn.danger:hover {
+  background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+}
 /* Selection / hover / connect chrome: the package defaults to a stacked
    drop-shadow bloom, which with OK's near-white `--ring` accent reads as a
    blown-out halo on dark canvases (and puts a glow on text glyphs while
@@ -6826,24 +6626,6 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
 .ok-mermaid-svg.mw-canvas .mw-inplace-editor {
   box-shadow: none;
   background: transparent;
-}
-
-/* A comment highlight inside a property value.
- *
- * The document body tints commented passages with a ProseMirror decoration.
- * A property value is a `<textarea>`, whose text no decoration can reach — so
- * the highlight is the field's own selection, recoloured to match. The fill
- * comes from `--comment-reveal-fill`, set alongside the attribute in
- * `property-row-rect.ts`, so the hue has one definition rather than two that
- * can drift apart.
- *
- * Attribute-scoped on purpose: without it every ordinary selection in the field
- * would read as a comment. */
-[data-comment-reveal]::selection {
-  background-color: var(--comment-reveal-fill);
-}
-[data-comment-reveal]::-moz-selection {
-  background-color: var(--comment-reveal-fill);
 }
 
 /* Pierre diff surface CHROME — maps Pierre's --diffs-* custom properties to
@@ -6931,10 +6713,6 @@ html [data-editor-file-list-slot] [data-slot="sidebar-inner"] {
   );
 }
 
-/* Activity-panel typography: Pierre defaults to 13px sans-serif; the panel uses
-   12px mono throughout to match the text-xs treatment of the rest of the panel.
-   Setting on the outer wrapper lets the vars inherit through the open shadow root
-   of <diffs-container>. */
 .activity-panel-diff {
   --diffs-font-size: 0.75rem;
   --diffs-font-family: var(--font-mono);
@@ -6990,10 +6768,14 @@ html[data-bug-report-capturing] [data-slot="dialog-overlay"]:has(~ [data-bug-rep
 }
 
 html:not([data-color-theme]):not(.dark)
-  .raw-mdx-fallback-wrapper[data-severity="error"]
+  :is(.raw-mdx-fallback-wrapper, [data-raw-mdx-source-text])[data-severity="error"]
   > div
   > span {
   color: #a31524;
+}
+
+[data-sidebar-insert-drag-active] .node-rawMdxFallback * {
+  pointer-events: none;
 }
 
 html:not([data-color-theme]):not(.dark) file-tree-container {
@@ -7005,24 +6787,16 @@ html:not([data-color-theme]) .file-tree-empty-text {
   color: var(--muted-foreground);
 }
 
+[data-slot="shell-sidebar"] {
+  --muted-foreground: var(--desk-muted-foreground);
+}
+
 html:not([data-color-theme]):not(.dark) .cm-gutters {
   color: #606060;
 }
 
-html:not([data-color-theme]) .color-theme-picker [data-state="off"]:not(:hover) {
+html:not([data-color-theme]) .color-theme-picker [aria-pressed="false"]:not(:hover) {
   color: var(--muted-foreground);
-}
-
-html:not([data-color-theme]):not(.dark) .settings-sidebar-group-title {
-  color: #5a5a5a;
-}
-
-html:not([data-color-theme]):not(.dark) .settings-sidebar-group-title[data-disabled] {
-  color: var(--muted-foreground);
-}
-
-html:not([data-color-theme]).dark .settings-sidebar-group-title[data-disabled] {
-  color: color-mix(in oklab, var(--muted-foreground) 80%, transparent);
 }
 
 html:not([data-color-theme]):not(.dark) .cm-content {
@@ -7044,7 +6818,6 @@ html:not([data-color-theme]).dark .cm-selectionLayer {
   --selection-soft: #20364d;
 }
 
-html:not([data-color-theme]) .cm-editor .cm-selectionBackground,
 html:not([data-color-theme])
   .cm-editor.cm-focused
   > .cm-scroller
@@ -7072,24 +6845,6 @@ html:not([data-color-theme]):not(.dark) [data-slot="kbd"] {
   --muted-foreground: #686868;
 }
 
-[data-agents-panel-mount][data-chat-alone]
-  [data-agent-thread-root]
-  > :not(.absolute):not([data-testid="agent-thread-transcript"]):not(
-    :has([data-testid="agent-thread-transcript"])
-  ) {
-  width: 100%;
-  max-width: var(--chat-reading-width);
-  margin-inline: auto;
-}
-
-[data-agents-panel-mount][data-chat-alone] [data-testid="agent-thread-transcript"] {
-  padding-inline: max(0.75rem, calc((100% - var(--chat-reading-width)) / 2 + 0.75rem));
-}
-
-[data-agents-panel-mount] {
-  --chat-reading-width: 48rem;
-}
-
 [data-editor-pane-projected] [data-editor-pane-panel]:not([data-editor-pane-selected]),
 [data-editor-pane-projected] [data-editor-pane-tab-group]:not([data-editor-pane-selected]) {
   position: absolute;
@@ -7114,4 +6869,46 @@ html:not([data-color-theme]):not(.dark) [data-slot="kbd"] {
   color: var(--popover-foreground);
   background: var(--popover);
   box-shadow: var(--shadow-md, 0 2px 8px oklch(0% 0 0 / 0.15));
+}
+
+[data-inline-text-edit] {
+  cursor: text;
+  outline: none;
+  user-select: text;
+}
+
+summary [data-inline-text-edit]:not([role="textbox"]) {
+  cursor: pointer;
+  user-select: none;
+}
+
+[data-inline-text-edit]:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.jsx-component-wrapper:hover > .callout [data-inline-text-edit]:empty::before,
+[data-inline-text-edit]:empty:focus::before {
+  opacity: 1;
+}
+
+.tabs-strip-pill[data-inline-text-edit] {
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.tabs-strip-pill[data-inline-text-edit]:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--primary) 70%, transparent),
+    0 0 0 4px color-mix(in oklab, var(--primary) 22%, transparent);
+}
+
+@media (forced-colors: active) {
+  .tabs-strip-pill[data-inline-text-edit]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
 }

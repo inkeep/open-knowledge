@@ -1,14 +1,16 @@
-import type { SkillsListEntry } from '@inkeep/open-knowledge-core/schemas/api';
-import type { SkillSearchResult } from '@inkeep/open-knowledge-core/skills-catalog/schema';
-import type { SkillCostTiers } from '@inkeep/open-knowledge-core/skills-catalog/skill-cost';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import type { SkillSearchResult } from '@inkeep/openknowledge-core/skills-catalog/schema';
+import type { SkillCostTiers } from '@inkeep/openknowledge-core/skills-catalog/skill-cost';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, Package } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Globe, Package } from 'lucide-react';
+import { useState } from 'react';
+import { BrainIcon } from '@/components/icons/BrainIcon';
 import { formatSkillTokens } from '@/components/SkillCostValue';
 import { SkillDirectoryCard } from '@/components/SkillDirectoryCard';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/base-badge';
 import { formatInstalls } from '@/lib/format-installs';
-import { peekSkillCardCost, resolveSkillCardCost } from '@/lib/skill-card-cost';
+import { peekSkillCardCost } from '@/lib/skill-card-cost';
+import { useSkillScopeLabels } from '@/lib/skill-scope';
 
 function PublisherAvatar({ login }: { login: string | null }) {
   const [ok, setOk] = useState(true);
@@ -32,30 +34,20 @@ function PublisherAvatar({ login }: { login: string | null }) {
 
 export function SkillDirectoryResult({
   result,
-  imported,
+  addedScopes,
   onOpen,
 }: {
   readonly result: SkillSearchResult;
-  readonly imported: SkillsListEntry | null;
+  readonly addedScopes: readonly SkillScope[];
   readonly onOpen: () => void;
 }) {
   const { i18n } = useLingui();
+  const scopeLabels = useSkillScopeLabels();
   const [cost, setCost] = useState<SkillCostTiers | null>(
     () => peekSkillCardCost(result.source, result.name) ?? null,
   );
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
   const onHover = () => {
-    if (peekSkillCardCost(result.source, result.name) !== undefined) return;
-    void resolveSkillCardCost(result.source, result.name).then((tiers) => {
-      if (mounted.current) setCost(tiers);
-    });
+    setCost(peekSkillCardCost(result.source, result.name) ?? null);
   };
 
   return (
@@ -66,9 +58,12 @@ export function SkillDirectoryResult({
       onHover={onHover}
       leading={<PublisherAvatar login={result.publisher} />}
       action={
-        imported ? (
+        addedScopes.length > 0 ? (
           <Badge variant="primary" className="gap-1">
-            <Check aria-hidden />
+            {addedScopes.map((scope) => {
+              const Icon = scope === 'project' ? BrainIcon : Globe;
+              return <Icon key={scope} role="img" aria-label={scopeLabels[scope]} />;
+            })}
             <Trans>Added</Trans>
           </Badge>
         ) : null

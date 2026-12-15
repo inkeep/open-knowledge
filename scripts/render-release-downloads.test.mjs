@@ -7,7 +7,7 @@ import {
   upsertDownloadsBlock,
 } from './render-release-downloads.mjs';
 
-const REPO = 'inkeep/open-knowledge';
+const REPO = 'inkeep/openknowledge';
 const TAG = 'v0.43.0';
 
 const ALL_INSTALLERS = [
@@ -31,13 +31,16 @@ const ALL_ASSETS = [
   'latest-linux-arm64.yml',
 ];
 
-const BETA_BODY = 'Delta since previous beta v0.43.0-beta.4\n\n### Patch Changes\n\n- fix a thing\n\n<!-- ok-consumed-set: ["abc"] -->\n';
+const BETA_BODY =
+  'Delta since previous beta v0.43.0-beta.4\n\n### Patch Changes\n\n- fix a thing\n\n<!-- ok-consumed-set: ["abc"] -->\n';
 
 describe('renderDownloadsBlock', () => {
   test('renders one row per present installer, none for updater plumbing', () => {
     const block = renderDownloadsBlock({ tag: TAG, repo: REPO, assetNames: ALL_ASSETS });
     for (const name of ALL_INSTALLERS) {
-      expect(block).toContain(`[${name}](https://github.com/${REPO}/releases/download/${TAG}/${name})`);
+      expect(block).toContain(
+        `[${name}](https://github.com/${REPO}/releases/download/${TAG}/${name})`,
+      );
     }
     expect(block).not.toContain('mac.zip');
     expect(block).not.toContain('.blockmap');
@@ -83,14 +86,29 @@ describe('upsertDownloadsBlock', () => {
   });
 
   test('is idempotent: re-rendering replaces the previous block, never stacks', () => {
-    const once = upsertDownloadsBlock({ body: BETA_BODY, tag: TAG, repo: REPO, assetNames: ALL_ASSETS });
-    const twice = upsertDownloadsBlock({ body: once, tag: TAG, repo: REPO, assetNames: ALL_ASSETS });
+    const once = upsertDownloadsBlock({
+      body: BETA_BODY,
+      tag: TAG,
+      repo: REPO,
+      assetNames: ALL_ASSETS,
+    });
+    const twice = upsertDownloadsBlock({
+      body: once,
+      tag: TAG,
+      repo: REPO,
+      assetNames: ALL_ASSETS,
+    });
     expect(twice).toBe(once);
     expect(twice.split(DOWNLOADS_START).length).toBe(2);
   });
 
   test('a re-render with fewer assets drops the missing rows', () => {
-    const once = upsertDownloadsBlock({ body: BETA_BODY, tag: TAG, repo: REPO, assetNames: ALL_ASSETS });
+    const once = upsertDownloadsBlock({
+      body: BETA_BODY,
+      tag: TAG,
+      repo: REPO,
+      assetNames: ALL_ASSETS,
+    });
     const rerender = upsertDownloadsBlock({
       body: once,
       tag: TAG,
@@ -108,7 +126,12 @@ describe('upsertDownloadsBlock', () => {
   });
 
   test('a re-render with NO installers strips a previously-rendered block', () => {
-    const withBlock = upsertDownloadsBlock({ body: BETA_BODY, tag: TAG, repo: REPO, assetNames: ALL_ASSETS });
+    const withBlock = upsertDownloadsBlock({
+      body: BETA_BODY,
+      tag: TAG,
+      repo: REPO,
+      assetNames: ALL_ASSETS,
+    });
     const rerender = upsertDownloadsBlock({
       body: withBlock,
       tag: TAG,
@@ -128,7 +151,12 @@ describe('upsertDownloadsBlock', () => {
 
 describe('stripDownloadsBlock', () => {
   test('removes the block and leaves the rest of the body intact', () => {
-    const withBlock = upsertDownloadsBlock({ body: BETA_BODY, tag: TAG, repo: REPO, assetNames: ALL_ASSETS });
+    const withBlock = upsertDownloadsBlock({
+      body: BETA_BODY,
+      tag: TAG,
+      repo: REPO,
+      assetNames: ALL_ASSETS,
+    });
     const stripped = stripDownloadsBlock(withBlock);
     expect(stripped).not.toContain(DOWNLOADS_START);
     expect(stripped).not.toContain('## Downloads');

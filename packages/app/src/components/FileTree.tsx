@@ -1,24 +1,25 @@
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
-
-import type { OkignoreBinding } from '@inkeep/open-knowledge-core/config/bind-okignore-doc';
-import { isDocumentOverOpenByteLimit } from '@inkeep/open-knowledge-core/constants/document-open';
+import { isDocumentOverOpenByteLimit } from '@inkeep/openknowledge-core/constants/document-open';
+import { isTextDocumentName } from '@inkeep/openknowledge-core/constants/upload';
+import type { CloudSyncedItem } from '@inkeep/openknowledge-core/desktop-bridge';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   HandoffOutcome,
   HandoffTarget,
   InstallState,
-} from '@inkeep/open-knowledge-core/handoff';
+} from '@inkeep/openknowledge-core/handoff';
+import { brainKey, identityOf } from '@inkeep/openknowledge-core/names';
+import { directorySortSpecKey } from '@inkeep/openknowledge-core/namespace/order';
+import { isDocumentName } from '@inkeep/openknowledge-core/route-admit';
 import {
   CreateFolderSuccessSchema,
-  CreatePageSuccessSchema,
+  type DeletePathSuccess,
   DeletePathSuccessSchema,
-  DuplicatePathSuccessSchema,
-  RenamePathSuccessSchema,
-  TrashCleanupSuccessSchema,
-  UploadAssetSuccessSchema,
-  WorkspaceSuccessSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
-import { plural, t } from '@lingui/core/macro';
-import { Trans, useLingui } from '@lingui/react/macro';
+  normalizeDeleteReceipt,
+  PublicDuplicatePathSuccessSchema,
+  standingDeleteOf,
+} from '@inkeep/openknowledge-core/schemas/api';
+import { msg, plural } from '@lingui/core/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
   type ContextMenuItem,
   type ContextMenuOpenContext,
@@ -28,10 +29,11 @@ import {
   type FileTree as PierreFileTreeModel,
 } from '@pierre/trees';
 import { FileTree as PierreFileTree, useFileTree } from '@pierre/trees/react';
-import { Info, RefreshCw, TriangleAlert } from 'lucide-react';
+import { FolderOpen, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import {
   type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
@@ -42,21 +44,27 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
-import { toast } from 'sonner';
+import { z } from 'zod';
+import { takeFilesArrivalFocus } from '@/cloud-web/files-arrival';
+import { Confirmation } from '@/components/confirmation/confirmation';
 import { DeleteConfirmationDialog } from '@/components/DeleteConfirmationDialog';
-import { requestDocPanelTab } from '@/components/doc-panel-events';
+import { EntityName, renderEntityName, renderFilePath } from '@/components/entity-name';
 import {
   FileTargetMenuItems,
+  type FileTargetMenuItemsProps,
   type FileTargetMenuPrimitives,
 } from '@/components/FileTargetMenuItems';
-import { FileTreeFilteredToZeroNotice } from '@/components/FileTreeFilteredToZeroNotice';
 import {
   EXCALIDRAW_FILE_ICON_VIEWBOX,
   MARKDOWN_FILE_ICON_VIEWBOX,
 } from '@/components/file-entry-icon';
+import { isReportableFileStatus } from '@/components/file-status-copy';
+import { FileStatusMenuSection } from '@/components/file-status-menu-section';
+import { FileStatusPopover } from '@/components/file-status-popover';
 import {
-  appendSidebarUploadFields,
+  collectionTreePathOf,
   collectTreeFolderPathsFromDocuments,
   computeTreeAncestorPaths,
   computeTreeDropDestinationPath,
@@ -64,12 +72,12 @@ import {
   createTreePlaceholder,
   docNameToTreePath,
   documentsToTreePaths,
-  documentsTreePathSignature,
-  fileEntryFromUploadedPath,
   fileEntryToTreePath,
   filesFromExternalDrop,
+  findEntryByTreePath,
   folderPathToTreeDirectoryPath,
   isExternalFileDrag,
+  namedPlaceholderDestination,
   normalizeTreePathForKind,
   parentFolderPathForTreeItemDropTarget,
   relativePathForTreeItem,
@@ -79,31 +87,54 @@ import {
   treeItemToTarget,
   treePathSignature,
   treePathToAppPath,
-  uploadedPathForSidebarDrop,
 } from '@/components/file-tree-adapter';
+import {
+  anyTreePathOverlaps,
+  type BusyClaim,
+  releaseWhenSettled,
+  rowActionsHeld,
+  treeBusyPlaces,
+} from '@/components/file-tree-busy-places';
+import { startCloudSidebarUpload } from '@/components/file-tree-cloud-upload';
 import { createFileTreeStyle, FILE_TREE_DENSITY_OPTIONS } from '@/components/file-tree-density';
 import { applyExtensionBadges } from '@/components/file-tree-extension-badge';
+import { watchFolderPrefetchIntent } from '@/components/file-tree-folder-loading';
 import {
   AGENT_DECORATION_ICON_ID,
+  BROKEN_LINK_DECORATION_ICON_ID,
   EXCALIDRAW_FILE_ICON_ID,
   FILE_TREE_DECORATION_SPRITE_SHEET,
   LINK_DECORATION_ICON_ID,
   MARKDOWN_FILE_ICON_ID,
 } from '@/components/file-tree-icon-sprite';
-import { buildOkignorePatternFromTarget } from '@/components/file-tree-okignore';
+import {
+  applyLocalOnlyDescriptions,
+  FILE_TREE_LOCAL_ONLY_CSS,
+  openLocalOnlyFile,
+} from '@/components/file-tree-local-only';
+import { entryParentPath, upsertDirectoryEntries } from '@/components/file-tree-merge';
+import {
+  FILE_TREE_OFFLINE_CSS,
+  loadedDocNames,
+  OFFLINE_UNAVAILABLE_ROW_ATTR,
+  offlineUnavailableTreePaths,
+} from '@/components/file-tree-offline';
 import {
   applyDeleteToDocuments,
   applyDuplicateToDocuments,
   applyRenameToDocuments,
   buildRenamedNodePath,
-  buildTrashAbsPath,
   canonicalizeAssetTargetForDelete,
+  entryIdentity,
+  type FileTreeDeleteTarget,
   type FileTreeTarget,
+  knownPathKind,
   type RenamedAssetMapping,
   type RenamedDocExtensionMapping,
   type RenamedDocMapping,
   type RenamedFolderMapping,
   remapActiveDocName,
+  targetIdentity,
 } from '@/components/file-tree-operations';
 import {
   alternateMarkdownTreePath,
@@ -113,6 +144,7 @@ import {
   hasSameStemMarkdownSiblingTreePath,
   isAgentTreePath,
   isEditableKeyboardTarget,
+  localOnlyTreePaths,
   markdownTreeExtension,
   parseAlreadyExistsRenamePath,
   resolveDuplicableKeyboardTarget,
@@ -120,113 +152,275 @@ import {
   selectedTreePathsToDeleteTargets,
 } from '@/components/file-tree-path-helpers';
 import {
-  applyProblemIndicators,
-  FILE_TREE_PROBLEM_CSS,
-  OK_PROBLEM_BADGE_ATTR,
-  OK_PROBLEM_ROW_ATTR,
-} from '@/components/file-tree-problem-indicators';
+  type HeldTreeCreate,
+  holdPendingTreeCreate,
+  onPendingCreatesNeedFolderReread,
+  treePathsAwaitingCreate,
+  usePendingTreeCreates,
+  withPendingTreeCreates,
+} from '@/components/file-tree-pending-creates';
 import {
-  applyRenameInputAffordance,
+  holdPendingTreeRemoval,
+  type PendingTreeRemoval,
+  removalCovers,
+  trackTrash,
+  trashesTouching,
+  usePendingTreeRemovals,
+  withoutPendingTreeRemovals,
+} from '@/components/file-tree-pending-removals';
+import {
+  stillUploadingTreePaths,
+  withPendingUploadRows,
+} from '@/components/file-tree-pending-uploads';
+import {
   FILE_TREE_RENAME_INPUT_CSS,
+  observeRenameInputAffordance,
 } from '@/components/file-tree-rename-chip';
 import {
   getFileExtension,
   hasSupportedDocumentExtension,
   validateAndCoerceRenameDestination,
 } from '@/components/file-tree-rename-validation';
+import { FileTreeRowMenu } from '@/components/file-tree-row-menu';
+import {
+  FILE_TREE_SEARCH_CSS,
+  FILE_TREE_SEARCH_EMPTY_ATTR,
+  FILE_TREE_SEARCH_LOADING_ATTR,
+  keepFileTreeSearchInputLabeled,
+  refreshFileTreeSearch,
+} from '@/components/file-tree-search';
 import {
   previewTabIdForTreePath,
   resolveFileTreeSelection,
   resolveFileTreeSelectionAction,
+  treePathForDocument,
 } from '@/components/file-tree-selection';
-import { OK_FILE_TREE_READONLY_UNSAFE_CSS } from '@/components/file-tree-shared';
-import { selectTrashConfirmCopy, trashTargetDisplayName } from '@/components/file-tree-trash-copy';
 import {
-  classifyEmptyTree,
+  fileTreeCaretHitAreaCss,
+  OK_FILE_TREE_READONLY_UNSAFE_CSS,
+  stampRowTitles,
+} from '@/components/file-tree-shared';
+import { type FileRowStatus, fileStatusesByTreePath } from '@/components/file-tree-status';
+import {
+  fileTreeRowHeight,
+  fileTreeRowMenuComposition,
+  noteFileTreePointer,
+  openFileTreeRowMenuOnTouch,
+} from '@/components/file-tree-touch';
+import {
+  buildTrashConfirmCopyWeb,
+  deleteActionLabel,
+  deleteBlockedByConflictsTitle,
+  deleteFailedDetail,
+  deleteFailedTitle,
+  folderPageThroughLinks,
+  notMovedToTrashDescription,
+  trashTargetDisplayName,
+  treePathDisplayName,
+  useDeleteDestination,
+} from '@/components/file-tree-trash-copy';
+import {
+  applyUploadStateIndicators,
+  assetUploadingRefusalMessage,
+  FILE_TREE_UPLOAD_STATE_CSS,
+} from '@/components/file-tree-upload-state';
+import {
   type DocumentEntry,
   type FileEntry,
-  hasOkPathSegment,
+  hasConfigPathSegment,
   isAssetEntry,
   isDocumentEntry,
   isFolderEntry,
 } from '@/components/file-tree-utils';
-import { NewItemDialog } from '@/components/NewItemDialog';
 import {
   largeFileNavigationTarget,
-  okContentNavigationTarget,
   type ResolvedNavigationTarget,
 } from '@/components/navigation-targets';
 import { usePageList } from '@/components/PageListContext';
+import { RenameLinkWarning } from '@/components/RenameLinkWarning';
 import { RestartServerButton } from '@/components/RestartServerButton';
-import {
-  appendPattern,
-  parseOkignoreDoc,
-  serializeOkignoreDoc,
-} from '@/components/settings/okignore-doc';
 import { sidebarDragPayloadForTreePath } from '@/components/sidebar-drag-payload';
+import { Button } from '@/components/ui/base-button';
 import {
-  coerceTrashFailureReason,
-  type TrashFailedTarget,
-  TrashFailureModal,
-} from '@/components/TrashFailureModal';
-import { TemplateMenuRows } from '@/components/template-menu-rows';
-import { AlertDialog } from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/base-dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { asDirectoryHandle, useSelectionMirror } from '@/components/use-selection-mirror';
-import { getEditorForDoc } from '@/editor/active-editor';
+import {
+  asDirectoryHandle,
+  restoreMirroredSelection,
+  useSelectionMirror,
+} from '@/components/use-selection-mirror';
 import { type OpenTargetOptions, useDocumentContext } from '@/editor/DocumentContext';
-import { assetTabId, docTabId, folderTabId, remapPathForFolderRenames } from '@/editor/editor-tabs';
+import { useDocumentAccess } from '@/editor/document-access';
+import type { DocumentIndex } from '@/editor/document-index';
+import {
+  assetTabId,
+  docTabId,
+  folderTabId,
+  listedTabItems,
+  parseEditorTabId,
+  remapPathForFolderRenames,
+  tabItemKey,
+} from '@/editor/editor-tabs';
+import {
+  useCloudUploadRetryingPaths,
+  useCloudUploadWaitingPaths,
+} from '@/editor/image-upload/cloud-upload-queue';
+import { uploadsWhileSettingUpMessage } from '@/editor/image-upload/upload-admission';
+import { assetStillUploadingMessage } from '@/editor/image-upload/upload-failure';
+import { toastUploadFailure, uploadFailureOfFile } from '@/editor/image-upload/upload-refusal-copy';
+import { openHashHrefInNewTab } from '@/editor/internal-link-helpers';
+import { currentDocumentIndex } from '@/editor/page-list-cache';
 import { previewOpenDisposition } from '@/editor/preview-open-disposition';
 import { requestPreviewTabPromotionForTab } from '@/editor/preview-tab-promotion';
+import {
+  beginExplicitRenameFocus,
+  cancelRenameFocusIntent,
+  resolveExplicitRenameFocus,
+} from '@/editor/rename-focus-intent';
 import { useConflicts } from '@/hooks/use-conflicts';
-import { useFolderConfig } from '@/hooks/use-folder-config';
-import { useGitSyncStatusDetailed } from '@/hooks/use-git-sync-status';
-import { useConfigContext } from '@/lib/config-provider';
+import { useOfflineStatus } from '@/hooks/use-offline-status';
+import { currentRoute } from '@/lib/app-route';
+import { useDroppedUploadRows, useSettledAssetRows } from '@/lib/arriving-asset-links';
+import { useAssetUploadStatuses } from '@/lib/asset-upload-status';
+import {
+  brainCapabilities,
+  getCloudBrain,
+  hasLocalFs,
+  useControlPlane,
+  useLocalFilesConfirmed,
+} from '@/lib/brain-capabilities';
+import { joinBrainPath } from '@/lib/brain-paths';
+import { getShownBrain } from '@/lib/brain-scope';
+import { isCloudBrain } from '@/lib/cloud-connection-copy';
+import {
+  deleteRefusalSentence,
+  deleteStep,
+  finishBeforeUndo,
+  offerFileOpUndo,
+  recordFileOp,
+  registerFileOpPerformer,
+  type TrashedItem,
+  type TreeItem,
+  type TreeMove,
+  toastCutShort,
+  trashedItem,
+  undoOrRedoFileOp,
+} from '@/lib/content-trash';
+import { copyFullPathWithToast, copyRelativePathWithToast } from '@/lib/copy-text-with-toast';
+import { createdPagePath, createPageErrorMessage, showCreatePageError } from '@/lib/create-page';
+
+import { createPageRequest } from '@/lib/create-page-request';
+
 import {
   hashFromAssetPath,
-  hashFromDocName,
+  hashFromDocPath,
   hashFromFolderPath,
+  hashFromListedDoc,
   isSameHash,
   pushHashWithoutNavigation,
 } from '@/lib/doc-hash';
+import { copyLinkForHash } from '@/lib/document-link';
 import { emitDocumentsChanged } from '@/lib/documents-events';
+import { fetchDocumentListShared } from '@/lib/documents-fetch';
+import { resolveErrorMessage } from '@/lib/error-state';
+import {
+  duplicateUnavailableMessage,
+  gatedRowAction,
+  linkOnlyDeletableMessage,
+  mutationRowAction,
+} from '@/lib/file-op-gating';
+import { fileOpShortcutDirection, registerFileOpTreeHost } from '@/lib/file-op-shortcut';
+import {
+  fileOpForTarget,
+  fileOpsWaitForSetup,
+  useFileOpsCapabilities,
+  useFileOpsWaitForSetup,
+} from '@/lib/file-ops-capability-store';
 import {
   subscribeToFileTreeMenuActionDelete,
   subscribeToFileTreeMenuActionDuplicate,
-  subscribeToFileTreeMenuActionImportTemplate,
   subscribeToFileTreeMenuActionRename,
 } from '@/lib/file-tree-menu-action-events';
-import { importTemplate } from '@/lib/folder-config-api';
+import { deepActiveElement } from '@/lib/focus-return';
+import {
+  forgetAwaitedListedAddress,
+  pushDocumentAddressOnceListed,
+} from '@/lib/followed-rename-address';
+import { isNativeImeCompositionKey } from '@/lib/ime-composition';
+import { sendFileDelete, sendKeyedFileChange } from '@/lib/keyed-file-change';
+import { readShownLocalBrainFolder } from '@/lib/local-brain-folder';
+import { messageContent, messageText, type ProseMessage } from '@/lib/named-message';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
+import {
+  appliedBeforeFailing,
+  parseStrandedDocs,
+  refusedBeforeApplying,
+} from '@/lib/parse-api-error';
 import { parseServerResponse, parseSuccessOrWarn } from '@/lib/parse-server-response';
-import { revealInFileManagerLabel, trashNounLabel } from '@/lib/platform-labels';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
+import { presentedPendingBrain, usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
+import { deletePendingDraftPath, renamePendingDraftPath } from '@/lib/pending-draft-file-ops';
+import { revealInFileManagerLabel } from '@/lib/platform-labels';
 import {
-  buildDocShareInput,
-  buildFolderShareInput,
-  runShareAction,
-  type ShareTargetInput,
-} from '@/lib/share/run-share-action';
+  type BrainRequestScope,
+  cutInFlight,
+  takeBrainRequestScope,
+} from '@/lib/public-api-client';
+import { thrownWriteMayHaveApplied, writeOutcomeUnknown } from '@/lib/public-api-failure';
+import { unconfirmedFileChangeGuidance } from '@/lib/public-api-guidance';
+import { recordRenameLinkRepair } from '@/lib/rename-link-repair';
+import { RenamePathReceiptSchema } from '@/lib/rename-path-receipt';
+import { renderLocalizedMessage } from '@/lib/render-localized-message';
+import { brainNameOf } from '@/lib/shown-brain-listing';
 import {
+  forgetSidebarDragPayload,
   hasSidebarDragType,
-  OK_SIDEBAR_DRAG_MIME,
-  serializeSidebarDragPayload,
+  writeSidebarDragPayload,
 } from '@/lib/sidebar-drag';
+import { revealSyncedItem, useSyncedFolderActive } from '@/lib/synced-folder';
+import { toast } from '@/lib/toast';
+import { showUnconfirmedChange } from '@/lib/unconfirmed-change-toast';
+import { useUploadLimits } from '@/lib/upload-limits-store';
 import { cn } from '@/lib/utils';
-import { getValidationSnapshot, subscribeToValidationStore } from '@/lib/validation-store';
-import { joinWorkspacePath } from '@/lib/workspace-paths';
+import { useSettingValue } from '@/settings/root/use-setting';
+import { useFileSidebar } from './FileSidebarProvider';
+import {
+  FILE_TREE_NESTED_FILES_CSS,
+  nestToggleRowPath,
+  watchNestedFileRows,
+} from './file-tree-nested-rows';
+import {
+  type NestedFileParents,
+  type NestedRowState,
+  NO_NESTED_PARENTS,
+  NO_NESTED_ROWS,
+  nestedFileParents,
+  nestedFileView,
+  nestedRowStates,
+  nestedRowStatesSignature,
+  pinnedNestPagesFor,
+  withHiddenTailsOnTheirPage,
+  withNestPageExpanded,
+  withNestPagesExpanded,
+} from './file-tree-nesting';
+import {
+  expandedFoldersMovedBy,
+  type FolderExpansionState,
+  foldersMovedBy,
+  foldersStillCarried,
+  withPendingTreeMoves,
+} from './file-tree-pending-moves';
+import {
+  compareFileTreeCandidates,
+  directoryPagingTailPaths,
+  entryByTreePath,
+  treePathSortCandidate,
+} from './file-tree-sort';
 import { OpenInAgentContextSubmenu } from './handoff/OpenInAgentContextSubmenu';
 import {
   buildFolderHandoffInput,
@@ -237,24 +431,12 @@ import {
 } from './handoff/useHandoffDispatch';
 import { useInstalledAgents } from './handoff/useInstalledAgents';
 import { cancelHoverPrewarm, scheduleHoverPrewarm } from './sidebar-hover-prewarm';
-import { useSidebar } from './ui/sidebar';
 import { useFileTreeListing } from './use-file-tree-listing';
-
-function focusEditorAfterRename(docName: string): void {
-  window.requestAnimationFrame(() => {
-    const editor = getEditorForDoc(docName);
-    if (!editor || editor.isDestroyed) return;
-    try {
-      editor.commands.focus();
-    } catch {}
-  });
-}
 
 interface ExternalFileDropTarget {
   parentDir: string;
   row: HTMLElement | null;
   root: HTMLElement | null;
-  busyPath: string;
 }
 
 interface ExternalFileDropAffordanceRef {
@@ -281,18 +463,6 @@ function setExternalFileDropAffordance(
   target.row?.setAttribute(FILE_TREE_EXTERNAL_FILE_DROP_TARGET_ATTR, 'true');
   target.root?.setAttribute(FILE_TREE_EXTERNAL_FILE_DROP_ROOT_ATTR, 'true');
   ref.current = { row: target.row, root: target.root };
-}
-
-async function copyToClipboard(text: string, kind: 'full' | 'relative'): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(kind === 'full' ? t`Copied full path` : t`Copied relative path`, {
-      description: text,
-    });
-  } catch (err) {
-    console.warn('[FileTree] clipboard write failed:', err);
-    toast.error(kind === 'full' ? t`Could not copy full path` : t`Could not copy relative path`);
-  }
 }
 
 function fileTreeTargetFromNavigationTarget(
@@ -344,6 +514,10 @@ function warnUnsupportedMenuTarget(
   );
 }
 
+const NO_TREE_PATHS: ReadonlySet<string> = new Set();
+
+const ReceivedDeleteSchema = z.preprocess(normalizeDeleteReceipt, DeletePathSuccessSchema);
+
 const FILE_TREE_ROOT_DROP_CSS = `
   [data-file-tree-virtualized-root][data-file-tree-root-drag-target="true"] {
     position: relative;
@@ -371,7 +545,6 @@ const FILE_TREE_ROOT_DROP_CSS = `
 
 const FILE_TREE_EXTERNAL_FILE_DROP_TARGET_ATTR = 'data-ok-external-file-drop-target';
 const FILE_TREE_EXTERNAL_FILE_DROP_ROOT_ATTR = 'data-ok-external-file-drop-root-target';
-const FILE_TREE_EXTERNAL_FILE_DROP_BUSY_PATH = '__external-file-drop__';
 
 const FILE_TREE_EXTERNAL_FILE_DROP_CSS = `
   [data-type="item"][${FILE_TREE_EXTERNAL_FILE_DROP_TARGET_ATTR}="true"] {
@@ -409,55 +582,170 @@ const FILE_TREE_CREATION_CLEARED_CSS = `
   }
 `;
 
+const FILE_TREE_ICONS = {
+  set: 'complete',
+  spriteSheet: FILE_TREE_DECORATION_SPRITE_SHEET,
+  byFileExtension: {
+    md: { name: MARKDOWN_FILE_ICON_ID, viewBox: MARKDOWN_FILE_ICON_VIEWBOX },
+    mdx: { name: MARKDOWN_FILE_ICON_ID, viewBox: MARKDOWN_FILE_ICON_VIEWBOX },
+    excalidraw: {
+      name: EXCALIDRAW_FILE_ICON_ID,
+      viewBox: EXCALIDRAW_FILE_ICON_VIEWBOX,
+    },
+  },
+} as const;
+
 const FILE_TREE_NAME_FOREGROUND_CSS = `
-  [data-type="item"]:not([data-item-selected="true"]):not([data-item-git-status]):not([${OK_PROBLEM_ROW_ATTR}]) > [data-item-section="content"] {
+  [data-type="item"]:not([data-item-selected="true"]):not([data-item-git-status]):not([${OFFLINE_UNAVAILABLE_ROW_ATTR}]) > [data-item-section="content"] {
     color: var(--file-tree-foreground, var(--trees-fg));
+  }
+`;
+
+const FILE_TREE_FOLDER_CARET_CSS = fileTreeCaretHitAreaCss(
+  '[data-type="item"][data-item-type="folder"]:not([data-file-tree-sticky-row="true"]) > [data-item-section="icon"]',
+);
+
+const FILE_TREE_TOUCH_RETAINED_HOVER_ROW_SELECTOR = `[role="treeitem"][aria-selected="false"]:hover:not(
+  [data-item-context-hover="true"],
+  [data-item-focused="true"],
+  :focus-visible,
+  [data-item-drag-target="true"],
+  [data-item-dragging="true"],
+  [${FILE_TREE_EXTERNAL_FILE_DROP_TARGET_ATTR}="true"]
+)`;
+
+const FILE_TREE_TOUCH_RETAINED_HOVER_CSS = `
+  @media (any-hover: none) {
+    ${FILE_TREE_TOUCH_RETAINED_HOVER_ROW_SELECTOR} {
+      --trees-bg-muted: var(--trees-bg);
+    }
+    ${FILE_TREE_TOUCH_RETAINED_HOVER_ROW_SELECTOR}[${OFFLINE_UNAVAILABLE_ROW_ATTR}] [data-item-section="content"] {
+      color: var(--muted-foreground);
+    }
+  }
+`;
+
+const FILE_TREE_ROW_MENU_CSS = `
+  [data-item-context-menu-button-visibility="when-needed"]:not([data-item-has-context-menu-trigger]) > [data-item-section="action"],
+  [data-is-scrolling] [data-item-context-menu-button-visibility="when-needed"] > [data-item-section="action"] {
+    display: none;
+  }
+  [data-type="context-menu-anchor"] {
+    right: auto;
+    inset-inline-end: var(--trees-context-menu-trigger-inline-offset);
   }
 `;
 
 const FILE_TREE_UNSAFE_CSS = [
   OK_FILE_TREE_READONLY_UNSAFE_CSS,
   FILE_TREE_NAME_FOREGROUND_CSS,
-  FILE_TREE_PROBLEM_CSS,
+  FILE_TREE_FOLDER_CARET_CSS,
+  FILE_TREE_TOUCH_RETAINED_HOVER_CSS,
+  FILE_TREE_ROW_MENU_CSS,
+  FILE_TREE_UPLOAD_STATE_CSS,
+  FILE_TREE_OFFLINE_CSS,
+  FILE_TREE_LOCAL_ONLY_CSS,
   FILE_TREE_RENAME_INPUT_CSS,
   FILE_TREE_ROOT_DROP_CSS,
   FILE_TREE_EXTERNAL_FILE_DROP_CSS,
   FILE_TREE_CREATION_CLEARED_CSS,
+  FILE_TREE_NESTED_FILES_CSS,
+  FILE_TREE_SEARCH_CSS,
 ].join('\n');
 
 interface PendingCreate {
-  kind: 'file' | 'folder';
+  readonly kind: 'file' | 'folder';
   renamePath: string;
-  createdPath: string;
-  previousHash: string;
-  disposeCommitListener: () => void;
+  readonly row: HeldTreeCreate;
+  disposeListeners: () => void;
+  watchField: () => void;
+  host: Element | null;
 }
 
-type PendingCreateCleanupIntent = 'discard' | 'detach';
-
-interface PendingCreateCleanupOptions {
-  intent: PendingCreateCleanupIntent;
+function treeGone(pending: PendingCreate): boolean {
+  return pending.host === null || !pending.host.isConnected;
 }
 
-function assertNeverCleanupIntent(intent: never): never {
-  throw new Error(`Unhandled pending-create cleanup intent: ${String(intent)}`);
+function sameTreePath(left: string, right: string): boolean {
+  return left.replace(/\/$/, '') === right.replace(/\/$/, '');
 }
 
-function reportPendingCreateCleanupFailure(
-  kind: PendingCreate['kind'],
-  path: string,
-  cause: unknown,
+type PendingCreateOutcome =
+  | {
+      readonly kind: 'created';
+      readonly path: string;
+      readonly docExt: string;
+      readonly requestedPath?: DocumentPath;
+    }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'unknown'; readonly message: string };
+
+function assertNeverCreateOutcome(outcome: never): never {
+  throw new Error(`Unhandled create outcome: ${JSON.stringify(outcome)}`);
+}
+
+function endPendingCreate(pending: PendingCreate): void {
+  pending.disposeListeners();
+  pending.row.release();
+}
+
+function treeLeafName(treePath: string): string {
+  return treePath.replace(/\/$/, '').split('/').pop() ?? '';
+}
+
+interface RenameTreePathsOutcome {
+  readonly moved: readonly TreeMove[];
+  readonly failure: {
+    readonly message: ProseMessage;
+    readonly offline: boolean;
+    readonly unconfirmed: boolean;
+  } | null;
+  readonly brainLeft: boolean;
+  readonly unconfirmed?: boolean;
+}
+
+interface DeleteOptions {
+  readonly permanent: boolean;
+}
+
+type DeleteFailure = {
+  readonly target: FileTreeTarget;
+  readonly unconfirmed: boolean;
+} & (
+  | { readonly kind: 'refused'; readonly message: ProseMessage }
+  | { readonly kind: 'thrown'; readonly error: unknown }
+);
+
+interface ServerDeletion {
+  readonly brainLeft: boolean;
+  readonly unconfirmed: boolean;
+  readonly deleted: readonly FileTreeTarget[];
+  readonly brain: string | null;
+  readonly trashed: readonly TrashedItem[];
+  readonly failure: DeleteFailure | null;
+}
+
+function refreshAfterUnconfirmedChange(): void {
+  emitDocumentsChanged(['files', 'backlinks', 'graph']);
+}
+
+function toastFileChangeFailure(
+  failure: ProseMessage,
+  unconfirmed: boolean,
+  description?: ReactNode,
 ): void {
-  console.error('[FileTree] pending-create cleanup failed', { kind, path, cause });
+  const message = messageContent(failure);
+  if (unconfirmed) {
+    refreshAfterUnconfirmedChange();
+    showUnconfirmedChange(message, description);
+  } else {
+    toast.show({ scope: 'brain', title: message, tone: 'error', description });
+  }
 }
 
 interface FileTreeDeleteRequest {
-  targets: FileTreeTarget[];
-}
-
-interface TrashFailureRequest {
-  failed: TrashFailedTarget[];
-  originalTargets: FileTreeTarget[];
+  targets: FileTreeDeleteTarget[];
+  askedWhileBusy: boolean;
 }
 
 interface WorkspaceInfo {
@@ -488,17 +776,68 @@ interface FileTreeMenuProps {
     ) => Promise<HandoffOutcome>;
   };
   model: PierreFileTreeModel;
-  okignoreBinding: OkignoreBinding | null;
   onStartCreating: (kind: 'file' | 'folder', parentDir: string) => void;
-  onCreateFromTemplate: (parentDir: string, templateName: string) => void;
+  onStartRenaming: (path: string) => void;
   onDuplicate: (target: FileTreeTarget) => void;
-  onImportTemplate: (target: FileTreeTarget, deleteSource: boolean) => void;
   onDelete: (targets: FileTreeTarget[]) => void;
   onExpandSubtree: (treePath: string) => void;
   onCollapseSubtree: (treePath: string) => void;
   folderTreePaths: readonly string[];
   isAsset: boolean;
   documents: readonly FileEntry[];
+  rowStatus: FileRowStatus | undefined;
+  unlistedUpload: boolean;
+  syncedFolderActive: boolean;
+}
+
+function hashForTreeTarget(target: FileTreeTarget, index: DocumentIndex): string | null {
+  switch (target.kind) {
+    case 'folder':
+      return hashFromFolderPath(target.path);
+    case 'asset':
+      return hashFromAssetPath(target.path);
+    case 'file':
+      return hashFromListedDoc(index, target.path);
+  }
+}
+
+function syncedItemForTreeTarget(target: FileTreeTarget): CloudSyncedItem {
+  switch (target.kind) {
+    case 'folder':
+      return { kind: 'folder', relPath: target.path };
+    case 'asset':
+      return { kind: 'asset', relPath: target.path };
+    case 'file':
+      return { kind: 'document', docName: target.path };
+  }
+}
+
+function LocalOnlyTreeMenu({
+  item,
+  context,
+}: {
+  item: ContextMenuItem;
+  context: ContextMenuOpenContext;
+}) {
+  const { t } = useLingui();
+  const isFolder = item.kind === 'directory';
+  const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
+  const label = isFolder
+    ? ((bridge ? revealInFileManagerLabel(bridge.platform) : null) ?? t`Show in folder`)
+    : t`Open`;
+  return (
+    <FileTreeRowMenu onClose={() => context.close()} className="w-(--anchor-width) min-w-52">
+      <DropdownMenuItem
+        onClick={() => {
+          context.close();
+          void openLocalOnlyFile(relativePathForTreeItem(item));
+        }}
+      >
+        <FolderOpen aria-hidden="true" />
+        <span className="flex-1">{label}</span>
+      </DropdownMenuItem>
+    </FileTreeRowMenu>
+  );
 }
 
 function FileTreeMenu({
@@ -508,38 +847,34 @@ function FileTreeMenu({
   workspace,
   handoff,
   model,
-  okignoreBinding,
   onStartCreating,
-  onCreateFromTemplate,
+  onStartRenaming,
   onDuplicate,
-  onImportTemplate,
   onDelete,
   onExpandSubtree,
   onCollapseSubtree,
   folderTreePaths,
   isAsset,
   documents,
+  rowStatus,
+  unlistedUpload,
+  syncedFolderActive,
 }: FileTreeMenuProps) {
   const { t } = useLingui();
+  const fileOps = useFileOpsCapabilities();
+  const waitsForSetup = useFileOpsWaitForSetup();
+  const { canEdit } = useDocumentAccess();
+  const deletesTo = useDeleteDestination();
   const target = treeItemToTarget(item, documents);
   const isFolder = item.kind === 'directory';
-  const isOkRow = hasOkPathSegment(item.path);
-  const okignoreTarget = target.kind === 'asset' ? null : target;
-  const canHide = okignoreTarget !== null && okignoreBinding !== null;
-  const hideLabel = isFolder ? t`Hide folder` : t`Hide this file`;
   const folderPath = isFolder ? treeDirectoryPathToFolderPath(item.path) : null;
-  const folderConfig = useFolderConfig(folderPath);
-  const folderHasTemplates =
-    folderConfig.state.status === 'ready'
-      ? (folderConfig.state.data.folder.templates_available?.length ?? 0) > 0
-      : true;
   const selectedTreePaths = model.getSelectedPaths();
   const selectedDeleteTargets = selectedTreePaths.includes(target.treePath)
     ? selectedTreePathsToDeleteTargets(selectedTreePaths, documents)
     : [];
   const deleteTargets = selectedDeleteTargets.length > 1 ? selectedDeleteTargets : [target];
-  const deleteLabel = plural(deleteTargets.length, { one: 'Delete', other: 'Delete # items' });
-  const relativePath = relativePathForTreeItem(item);
+  const daemonUpload = rowStatus?.daemon;
+  const relativePath = daemonUpload?.relPath ?? relativePathForTreeItem(item);
   let handoffInput: HandoffDispatchInput | null = null;
   if (isFolder) {
     handoffInput = buildFolderHandoffInput({ folderRelativePath: relativePath, workspace });
@@ -551,35 +886,12 @@ function FileTreeMenu({
   }
   const closeForInlineSurface = () => context.close({ restoreFocus: false });
   const close = () => context.close();
-
-  const { status: gitSyncStatus } = useGitSyncStatusDetailed();
-  const hasRemote = gitSyncStatus?.hasRemote === true;
-  let shareInput: ShareTargetInput | null = null;
-  if (isFolder) {
-    shareInput = buildFolderShareInput(folderPath ?? '');
-  } else if (!isAsset && target.kind !== 'asset') {
-    shareInput = buildDocShareInput(treeFilePathToDocumentDocName(item.path, documents));
-  }
-  const canShare = hasRemote && shareInput !== null;
-
-  function handleShare() {
-    if (!shareInput) return;
-    void runShareAction(
-      {
-        ...shareInput,
-        hasRemote,
-        onClickWhenNoRemote: () => {
-          toast.error(t`Connect this project to GitHub to share.`);
-        },
-      },
-      {
-        clipboardWrite: scheduleClipboardWrite,
-        toastSuccess: (msg) => toast.success(msg),
-        toastError: (msg) => toast.error(msg),
-        logEvent: (msg) => console.log(msg),
-      },
-    );
-  }
+  const cloud = useControlPlane().kind === 'cloud';
+  const cloudWeb = cloud && getCloudBrain() === null;
+  const mutationTargetKind = isAsset ? 'asset' : target.kind;
+  const duplicateFileOp = fileOpForTarget('duplicate', mutationTargetKind);
+  const link = findEntryByTreePath(target.treePath, documents)?.link;
+  const isLink = link !== undefined;
 
   let subtreeFolderCount = 0;
   let subtreeExpandedCount = 0;
@@ -597,252 +909,336 @@ function FileTreeMenu({
   const showSubtreeExpandAll = isFolder && subtreeExpandedCount < subtreeFolderCount;
   const showSubtreeCollapseAll = isFolder && subtreeExpandedCount > 0;
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
+  const localFs = hasLocalFs();
   const revealHint = !workspace ? t`No workspace` : null;
   const revealLabel = bridge ? revealInFileManagerLabel(bridge.platform) : null;
   const revealAriaLabel = revealLabel && revealHint ? `${revealLabel}, ${revealHint}` : revealLabel;
+  const offersSyncedReveal = syncedFolderActive && !localFs;
 
-  function hideTarget() {
-    if (!okignoreBinding || !okignoreTarget) return;
-    close();
-    const pattern = buildOkignorePatternFromTarget(okignoreTarget);
-    const current = okignoreBinding.current();
-    const doc = parseOkignoreDoc(current);
-    const updated = appendPattern(doc, pattern);
-    if (updated === doc) return;
-    okignoreBinding.patch(serializeOkignoreDoc(updated));
-    const basename = okignoreTarget.path.split('/').pop() || okignoreTarget.path;
-    toast.success(isFolder ? t`Hidden folder “${basename}”` : t`Hidden “${basename}”`, {
-      description: t`Manage hidden files in Settings → Ignore patterns.`,
-      duration: 5000,
-    });
+  function revealAction(): FileTargetMenuItemsProps['reveal'] {
+    if (!bridge || revealLabel === null || daemonUpload) return undefined;
+    if (localFs) {
+      return {
+        label: revealLabel,
+        ariaLabel: revealAriaLabel ?? undefined,
+        disabled: !workspace,
+        hint: revealHint,
+        onSelect: () => {
+          if (!workspace) return;
+          close();
+          const full = joinBrainPath(workspace.contentDir, relativePath, workspace.pathSeparator);
+          void bridge.shell.showItemInFolder(full);
+        },
+      };
+    }
+    if (!offersSyncedReveal) return undefined;
+    return {
+      label: revealLabel,
+      onSelect: () => {
+        close();
+        void revealSyncedItem(syncedItemForTreeTarget(target));
+      },
+    };
   }
 
+  function startRenaming() {
+    closeForInlineSurface();
+    onStartRenaming(item.path);
+  }
+
+  function deleteRow() {
+    close();
+    onDelete(deleteTargets);
+  }
+  const deleteAction =
+    !canEdit || (daemonUpload !== undefined && unlistedUpload)
+      ? undefined
+      : mutationRowAction(fileOps, 'delete', mutationTargetKind, deleteRow);
+  const deleteLabel = deleteActionLabel(deletesTo, deleteTargets.length);
+
   return (
-    <DropdownMenu
-      open
-      modal={false}
-      onOpenChange={(open) => {
-        if (!open) close();
-      }}
-    >
-      <DropdownMenuTrigger asChild>
-        <span
-          aria-hidden="true"
-          data-file-tree-context-menu-root="true"
-          className="block size-px"
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        sideOffset={0}
-        align="start"
-        data-file-tree-context-menu-root="true"
-        className="min-w-52"
-      >
-        <FileTargetMenuItems
-          busy={anyActionBusy}
-          deleteLabel={deleteLabel}
-          primitives={DROPDOWN_FILE_TARGET_MENU_PRIMITIVES}
-          workspaceReady={workspace != null}
-          folderCreate={
-            isFolder && !isOkRow && folderPath != null
-              ? {
-                  onNewFile: () => {
-                    closeForInlineSurface();
-                    onStartCreating('file', folderPath);
-                  },
-                  onNewFolder: () => {
-                    closeForInlineSurface();
-                    onStartCreating('folder', folderPath);
-                  },
-                  templateItems: folderHasTemplates ? (
-                    <TemplateMenuRows
-                      parentDir={folderPath}
-                      onSelectTemplate={(templateName) => {
-                        closeForInlineSurface();
-                        onCreateFromTemplate(folderPath, templateName);
-                      }}
-                      ItemComponent={DropdownMenuItem}
-                    />
-                  ) : undefined,
-                }
-              : undefined
-          }
-          reveal={
-            bridge
-              ? {
-                  label: revealLabel,
-                  ariaLabel: revealAriaLabel ?? undefined,
-                  disabled: !workspace,
-                  hint: revealHint,
-                  onSelect: () => {
-                    if (!workspace) return;
-                    close();
-                    const full = joinWorkspacePath(
-                      workspace.contentDir,
-                      relativePath,
-                      workspace.pathSeparator,
-                    );
-                    void bridge.shell.showItemInFolder(full);
-                  },
-                }
-              : undefined
-          }
-          openWithAi={
-            isAsset ? undefined : (
-              <OpenInAgentContextSubmenu
-                input={handoffInput}
-                installStates={handoff.installStates}
-                isElectronHost={handoff.isElectronHost}
-                dispatch={handoff.dispatch}
-                onBeforeLaunch={close}
-                restoreFocus={context.restoreFocus}
-              />
-            )
-          }
-          share={
-            canShare
-              ? {
-                  onSelect: () => {
-                    close();
-                    handleShare();
-                  },
-                }
-              : undefined
-          }
-          onCopyFullPath={() => {
-            if (!workspace) return;
-            close();
-            const full = joinWorkspacePath(
-              workspace.contentDir,
-              relativePath,
-              workspace.pathSeparator,
-            );
-            void copyToClipboard(full, 'full');
-          }}
-          onCopyRelativePath={() => {
-            close();
-            void copyToClipboard(relativePath, 'relative');
-          }}
-          folderTree={
-            isFolder
-              ? {
-                  onExpandAll: showSubtreeExpandAll
-                    ? () => {
-                        close();
-                        onExpandSubtree(item.path);
-                      }
-                    : undefined,
-                  onCollapseAll: showSubtreeCollapseAll
-                    ? () => {
-                        close();
-                        onCollapseSubtree(item.path);
-                      }
-                    : undefined,
-                }
-              : undefined
-          }
-          onImportTemplate={
-            !isFolder && !isAsset && !isOkRow
-              ? (deleteSource) => {
+    <FileTreeRowMenu onClose={close} className="w-(--anchor-width) min-w-52">
+      {rowStatus?.states.map(
+        (state) =>
+          isReportableFileStatus(state) && (
+            <FileStatusMenuSection
+              key={state.kind}
+              state={state}
+              fileName={rowStatus.fileName}
+              daemon={daemonUpload}
+              revealLabel={revealLabel ?? t`Show in folder`}
+              close={close}
+            />
+          ),
+      )}
+      <FileTargetMenuItems
+        busy={anyActionBusy}
+        primitives={DROPDOWN_FILE_TARGET_MENU_PRIMITIVES}
+        folderCreate={
+          isFolder && folderPath != null && (fileOps.createPage || fileOps.createFolder)
+            ? {
+                onNewFile: fileOps.createPage
+                  ? () => {
+                      closeForInlineSurface();
+                      onStartCreating('file', folderPath);
+                    }
+                  : undefined,
+                onNewFolder: fileOps.createFolder
+                  ? () => {
+                      closeForInlineSurface();
+                      onStartCreating('folder', folderPath);
+                    }
+                  : undefined,
+              }
+            : undefined
+        }
+        reveal={revealAction()}
+        openWithAi={
+          isAsset || !localFs ? undefined : (
+            <OpenInAgentContextSubmenu
+              input={handoffInput}
+              installStates={handoff.installStates}
+              isElectronHost={handoff.isElectronHost}
+              dispatch={handoff.dispatch}
+              onBeforeLaunch={close}
+              restoreFocus={context.restoreFocus}
+            />
+          )
+        }
+        copyFullPath={
+          localFs
+            ? {
+                disabled: !workspace,
+                onSelect: () => {
+                  if (!workspace) return;
                   close();
-                  onImportTemplate(target, deleteSource);
-                }
-              : undefined
-          }
-          onDuplicate={
-            !isAsset && !isOkRow
-              ? () => {
+                  const full = joinBrainPath(
+                    workspace.contentDir,
+                    relativePath,
+                    workspace.pathSeparator,
+                  );
+                  copyFullPathWithToast(full);
+                },
+              }
+            : undefined
+        }
+        onOpenInNewTab={
+          cloudWeb && daemonUpload === undefined && !link?.unsupported
+            ? () => {
+                close();
+                const hash = hashForTreeTarget(target, currentDocumentIndex());
+                if (hash !== null) openHashHrefInNewTab(hash);
+              }
+            : undefined
+        }
+        onCopyLink={
+          cloud && daemonUpload === undefined
+            ? () => {
+                close();
+                const hash = hashForTreeTarget(target, currentDocumentIndex());
+                if (hash !== null) copyLinkForHash(hash);
+              }
+            : undefined
+        }
+        onCopyRelativePath={() => {
+          close();
+          copyRelativePathWithToast(relativePath);
+        }}
+        folderTree={
+          isFolder
+            ? {
+                onExpandAll: showSubtreeExpandAll
+                  ? () => {
+                      close();
+                      onExpandSubtree(item.path);
+                    }
+                  : undefined,
+                onCollapseAll: showSubtreeCollapseAll
+                  ? () => {
+                      close();
+                      onCollapseSubtree(item.path);
+                    }
+                  : undefined,
+              }
+            : undefined
+        }
+        duplicate={
+          !canEdit || isLink
+            ? undefined
+            : gatedRowAction(
+                fileOps[duplicateFileOp] === true,
+                duplicateFileOp,
+                () => {
                   close();
                   onDuplicate(target);
-                }
-              : undefined
-          }
-          onRename={
-            !isOkRow
-              ? () => {
-                  closeForInlineSurface();
-                  model.startRenaming(item.path);
-                }
-              : undefined
-          }
-          hide={
-            !isOkRow && okignoreTarget
-              ? { label: hideLabel, disabled: !canHide, onSelect: hideTarget }
-              : undefined
-          }
-          onDelete={
-            !isOkRow
-              ? () => {
-                  close();
-                  onDelete(deleteTargets);
-                }
-              : undefined
-          }
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+                },
+                waitsForSetup,
+              )
+        }
+        rename={
+          !canEdit || isLink
+            ? undefined
+            : mutationRowAction(fileOps, 'rename', mutationTargetKind, startRenaming)
+        }
+        delete={deleteAction && { ...deleteAction, label: deleteLabel }}
+      />
+    </FileTreeRowMenu>
   );
 }
 export interface FileTreeHandle {
   startCreating(kind: 'file' | 'folder', parentDir: string): void;
-  startCreatingFromTemplate(parentDir: string): void;
-  createFromTemplate(parentDir: string, templateName: string): void;
   expandAll(): void;
   collapseAll(): void;
+  openSearch(): void;
   getFolderState(): { folderCount: number; expandedCount: number };
   isCreationTargetCleared(): boolean;
   subscribe(listener: () => void): () => void;
 }
 
+const SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL = { dirs: [] } as const;
+
+interface PendingTreeMoves {
+  readonly moves: readonly TreeMove[];
+  readonly paths: readonly string[];
+  readonly entries: readonly FileEntry[];
+}
+
+interface PendingTreeMovesBatch {
+  current: PendingTreeMoves;
+}
+
+interface DropOperation {
+  readonly sourcePath: string;
+  readonly destinationTreePath: string;
+}
+
+interface UnconfirmedTreeMove {
+  readonly move: TreeMove;
+  readonly paths: readonly string[];
+}
+
+function pathsCoveredByTreeMoves(paths: readonly string[], moves: readonly TreeMove[]): string[] {
+  return paths.filter((path) =>
+    moves.some((move) =>
+      move.from.endsWith('/') ? path.startsWith(move.from) : path === move.from,
+    ),
+  );
+}
+
 export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   const { t, i18n } = useLingui();
+  const renameFailureMessage = (failure: { title: string; body: unknown }) => {
+    const uploading = assetUploadingRefusalMessage(failure.body);
+    if (uploading !== undefined) return uploading;
+    const stranded = parseStrandedDocs(failure.body);
+    if (stranded === null) return failure.title;
+    const sample = stranded.docs.slice(0, 3);
+    const names = sample.join(', ');
+    const overflow = stranded.docs.length - sample.length;
+    const assetPath = stranded.assetPath;
+    const clause =
+      overflow > 0
+        ? t`The file is at ${assetPath}. These documents still link to it by its old path and need updating: ${names}, +${overflow} more`
+        : t`The file is at ${assetPath}. These documents still link to it by its old path and need updating: ${names}`;
+    return `${failure.title} ${clause}`;
+  };
+  const fileOps = useFileOpsCapabilities();
+  const { canEdit } = useDocumentAccess();
+  const syncedFolderActive = useSyncedFolderActive();
+  const fileOpsRef = useRef(fileOps);
+  const canEditRef = useRef(canEdit);
+  useEffect(() => {
+    fileOpsRef.current = fileOps;
+    canEditRef.current = canEdit;
+  }, [fileOps, canEdit]);
   const {
     activeDocName,
     activeTarget,
-    closeTabs,
-    closeDocument,
+    isAutomaticSidebarActivation,
     isNewTabActive,
+    openTabs,
     openTarget,
+    poolEntries,
     prewarm,
+    providerPool,
+    reconcileLocalDraftDiscard,
+    reconcileLocalDraftRename,
     reconcileLocalRemoval,
     reconcileLocalRename,
+    tabMountKeys,
   } = useDocumentContext();
-  const { notifySidebarFileSelected, cover: filesCover } = useSidebar();
+  const offlineStatus = useOfflineStatus();
+  const pendingBrainId = usePresentedPendingBrain();
+  const { notifySidebarFileSelected, cover: filesCover } = useFileSidebar();
   const { resolvedTheme } = useTheme();
-  const { addPage, pageMeta, pages } = usePageList();
-  const { okignoreBinding, merged } = useConfigContext();
-  const showHiddenFiles = merged?.appearance?.sidebar?.showHiddenFiles ?? false;
-  const showOnlyMarkdownFiles = merged?.appearance?.sidebar?.showOnlyMarkdownFiles ?? false;
-  const showOkFolders = merged?.appearance?.sidebar?.showOkFolders ?? false;
-  const previewTabsEnabled = merged?.editor?.previewTabs ?? true;
+  const pageList = usePageList();
+  const { addPage, documentIndex, filePaths, pageMeta, pages } = pageList;
+  const showHiddenFiles = useSettingValue('files.showHidden');
+  const sidebarSort = {
+    order: useSettingValue('files.sortOrder'),
+    lexicographic: useSettingValue('files.nameOrder'),
+    reverse: useSettingValue('files.sortReverse'),
+  };
+  const sidebarSortKey = directorySortSpecKey(sidebarSort);
+  const previewTabsEnabled = useSettingValue('editor.previewTabs');
   const previewDisposition = previewOpenDisposition(previewTabsEnabled);
   const previewOpenOptions = {
     disposition: previewDisposition,
     consumeActiveNewTab: true,
   } satisfies OpenTargetOptions;
-  const couldNotReachServerTitle = t`Could not reach server`;
+  const couldNotReachServerTitle = isCloudBrain()
+    ? t`Can't reach the cloud. Files will load when you reconnect.`
+    : t`Could not reach server`;
   const {
-    documents,
+    documents: listedDocuments,
     setDocuments,
+    transformDocuments,
     recordOptimisticAdd,
+    reread,
     loading,
     error,
     setError,
     reconnecting,
     relaunchInFlight,
     truncatedShownCount,
-    unfilteredRootEntryCount,
     observeExpandedFolderPaths,
+    ensureDirectoriesLoaded,
+    loadMore,
+    prefetchFolder,
+    directoriesWithMore,
+    loadingDirectories,
+    setSearchActive,
+    searchCoverage,
   } = useFileTreeListing({
     showHiddenFiles,
-    showOnlyMarkdownFiles,
-    showOkFolders,
+    sort: sidebarSort,
     messages: {
       fallbackErrorTitle: t`Failed to load documents`,
-      schemaMismatchTitle: t`Documents response did not match expected shape.`,
       couldNotReachServerTitle,
     },
   });
+  const assetUploadStatuses = useAssetUploadStatuses();
+  const waitingUploadPaths = useCloudUploadWaitingPaths();
+  const retryingUploadPaths = useCloudUploadRetryingPaths();
+  const uploadLimits = useUploadLimits();
+  const settledUploadRows = useSettledAssetRows();
+  const droppedUploadRows = useDroppedUploadRows();
+  const pendingUploadVisibility = { showHiddenFiles };
+  const pendingUploadRows = withPendingUploadRows(
+    listedDocuments,
+    assetUploadStatuses,
+    waitingUploadPaths,
+    pendingUploadVisibility,
+    { settled: settledUploadRows, dropped: droppedUploadRows },
+  );
+  const pendingTreeCreates = usePendingTreeCreates();
+  const pendingTreeRemovals = usePendingTreeRemovals();
+  const { pendingPaths: pendingUploadPaths } = pendingUploadRows;
+  const documentsBeforeRemovals = pendingUploadRows.documents;
+  const { documents, pendingPaths: pendingCreatePaths } = withPendingTreeCreates(
+    withoutPendingTreeRemovals(documentsBeforeRemovals, pendingTreeRemovals),
+    pendingTreeCreates,
+  );
   function navigationTargetForDocument(
     docName: string,
     size: number | null | undefined,
@@ -855,45 +1251,95 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       }
     );
   }
-  const [busyPath, setBusyPath] = useState<string | null>(null);
+  const [busyPlaces] = useState(treeBusyPlaces);
+  const busySnapshot = useSyncExternalStore(
+    busyPlaces.subscribe,
+    busyPlaces.snapshot,
+    busyPlaces.snapshot,
+  );
+  const pathsAwaitingCreate = treePathsAwaitingCreate(pendingTreeCreates).join('\n');
+  useEffect(() => {
+    if (pathsAwaitingCreate === '') return;
+    const claim = busyPlaces.claim(pathsAwaitingCreate.split('\n'), { shown: false });
+    return () => claim.release();
+  }, [busyPlaces, pathsAwaitingCreate]);
+  const pendingTreeMovesRef = useRef<readonly PendingTreeMovesBatch[]>([]);
+  const unconfirmedTreeMovesRef = useRef<readonly UnconfirmedTreeMove[]>([]);
+  const movedExpandedFoldersRef = useRef<ReadonlySet<string>>(new Set());
   const [deleteRequest, setDeleteRequest] = useState<FileTreeDeleteRequest | null>(null);
-  const [templateConvertRequest, setTemplateConvertRequest] = useState<FileTreeTarget | null>(null);
-  const [trashFailure, setTrashFailure] = useState<TrashFailureRequest | null>(null);
   const { conflicts: activeConflicts } = useConflicts();
-  const [newItemRequest, setNewItemRequest] = useState<{ parentDir: string } | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceInfo | null>(null);
+  const deletesTo = useDeleteDestination();
+  const localFiles = useLocalFilesConfirmed();
   const [creationDirCleared, setCreationDirCleared] = useState(false);
   const creationDirClearedRef = useRef(creationDirCleared);
   const handleListenersRef = useRef<Set<() => void>>(new Set());
 
   const documentsRef = useRef(documents);
+  const documentsBeforeRemovalsRef = useRef(documentsBeforeRemovals);
+  const stillUploadingPaths = stillUploadingTreePaths(
+    pendingUploadRows,
+    assetUploadStatuses,
+    waitingUploadPaths,
+  );
+  const stillUploadingPathsRef = useRef(stillUploadingPaths);
+  const withPendingRowsRef = useRef((entries: readonly FileEntry[]) => entries);
+  const pendingCreatePathsRef = useRef(pendingCreatePaths);
+  const openTabsRef = useRef(openTabs);
   const pageMetaRef = useRef(pageMeta);
-  const pendingExactFileSelectionRef = useRef<string | null>(null);
+  const documentIndexRef = useRef(documentIndex);
+  const pendingExactFileSelectionRef = useRef<{ path: string; row: HTMLElement } | null>(null);
+  function reportUnsupportedLink() {
+    toast.show({
+      title: t`This version of OpenKnowledge can't open this link.`,
+      tone: 'error',
+    });
+  }
   function navigateWithPulse(
     target:
-      | { kind: 'doc'; docName: string; size?: number; registerPage?: boolean }
+      | { kind: 'doc'; docName: string; size?: number; path?: DocumentPath; itemId?: string }
       | { kind: 'folder'; folderPath: string }
       | { kind: 'asset'; assetPath: string; entries?: readonly FileEntry[] },
+    openingRow?: HTMLElement,
   ) {
     let editorDocName: string | null = null;
     if (target.kind === 'doc') {
-      if (target.registerPage) addPage(target.docName);
       const resolved = navigationTargetForDocument(target.docName, target.size);
-      openTarget(resolved, previewOpenOptions);
-      pushHashWithoutNavigation(hashFromDocName(target.docName), previewDisposition);
+      const itemId =
+        target.itemId ??
+        targetIdentity({ kind: 'file', path: target.docName }, documentsRef.current).id;
+      openTarget(resolved, {
+        ...previewOpenOptions,
+        itemId,
+        ...(openingRow !== undefined && openingRow === deepActiveElement()
+          ? { fileTreeRow: openingRow }
+          : {}),
+      });
+      const hash =
+        target.path === undefined
+          ? hashFromListedDoc(documentIndexRef.current, target.docName)
+          : hashFromDocPath(target.path);
+      if (hash === null) pushDocumentAddressOnceListed(target.docName, previewDisposition);
+      else {
+        forgetAwaitedListedAddress();
+        pushHashWithoutNavigation(hash, previewDisposition);
+      }
       if (resolved.kind === 'doc') editorDocName = resolved.docName;
     } else if (target.kind === 'folder') {
+      const folderPath = folderPageThroughLinks(target.folderPath, documentsRef.current);
+      const itemId = targetIdentity({ kind: 'folder', path: folderPath }, documentsRef.current).id;
       openTarget(
-        { kind: 'folder', target: target.folderPath, folderPath: target.folderPath },
-        previewOpenOptions,
+        { kind: 'folder', target: folderPath, folderPath },
+        { ...previewOpenOptions, itemId },
       );
-      pushHashWithoutNavigation(hashFromFolderPath(target.folderPath), previewDisposition);
+      pushHashWithoutNavigation(hashFromFolderPath(folderPath), previewDisposition);
     } else {
       const currentEntries = target.entries ?? documentsRef.current;
       const entry = currentEntries.find(
         (item): item is Extract<FileEntry, { kind: 'asset' }> =>
           isAssetEntry(item) && item.path === target.assetPath,
       );
+      if (entry?.link?.unsupported) return reportUnsupportedLink();
       openTarget(
         {
           kind: 'asset',
@@ -901,7 +1347,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           assetPath: target.assetPath,
           mediaKind: entry?.mediaKind ?? null,
         },
-        previewOpenOptions,
+        {
+          ...previewOpenOptions,
+          itemId: entry?.uploadState === undefined ? entryIdentity(entry).id : undefined,
+        },
       );
       pushHashWithoutNavigation(hashFromAssetPath(target.assetPath), previewDisposition);
     }
@@ -910,16 +1359,25 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   function activateTreePath(
     treePath: string,
     entries: readonly FileEntry[] = documents,
+    openingRow?: HTMLElement,
   ): 'doc' | 'non-doc' | 'none' {
+    if (isPendingCreatePath(treePath)) return 'none';
+    if (localOnlyPathsRef.current.has(treePath)) {
+      if (!treePath.endsWith('/')) void openLocalOnlyFile(treePath);
+      return 'non-doc';
+    }
     const action = resolveFileTreeSelectionAction(treePath, entries);
     if (action.kind === 'none') {
-      console.debug(
-        '[FileTree] Dropped selection for unknown docName:',
-        treePathToAppPath(treePath),
-      );
+      if (action.reason === 'unsupported-link') reportUnsupportedLink();
+      else
+        console.debug(
+          '[FileTree] Dropped selection for unknown docName:',
+          treePathToAppPath(treePath),
+        );
       return 'none';
     }
     if (action.kind === 'asset') {
+      const row = findEntryByTreePath(treePath, entries);
       openTarget(
         {
           kind: 'asset',
@@ -927,7 +1385,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           assetPath: action.path,
           mediaKind: action.mediaKind,
         },
-        previewOpenOptions,
+        {
+          ...previewOpenOptions,
+          itemId:
+            row && isAssetEntry(row) && row.uploadState === undefined
+              ? entryIdentity(row).id
+              : undefined,
+        },
       );
       pushHashWithoutNavigation(action.hash, previewDisposition);
       notifySidebarFileSelected();
@@ -937,29 +1401,19 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       navigateWithPulse({ kind: 'folder', folderPath: action.path });
       return 'non-doc';
     }
-    const docEntry = entries.find(
-      (item): item is DocumentEntry => isDocumentEntry(item) && item.docName === action.path,
+    const row = findEntryByTreePath(treePath, entries);
+    const docEntry = row && isDocumentEntry(row) ? row : undefined;
+    const docName =
+      docEntry && documentIndexRef.current.pathOf(treePath) === treePath ? treePath : action.path;
+    navigateWithPulse(
+      {
+        kind: 'doc',
+        docName,
+        itemId: entryIdentity(docEntry).id,
+        size: docEntry?.size,
+      },
+      openingRow,
     );
-    const okTarget = okContentNavigationTarget(action.path, {
-      pages,
-      docExt: docEntry?.docExt,
-    });
-    if (okTarget?.kind === 'asset') {
-      openTarget(okTarget, previewOpenOptions);
-      pushHashWithoutNavigation(hashFromAssetPath(okTarget.assetPath), previewDisposition);
-      notifySidebarFileSelected();
-      return 'non-doc';
-    }
-    if (okTarget?.kind === 'doc') {
-      navigateWithPulse({ kind: 'doc', docName: okTarget.docName });
-      return 'doc';
-    }
-    navigateWithPulse({
-      kind: 'doc',
-      docName: action.path,
-      size: docEntry?.size,
-      registerPage: hasSupportedDocumentExtension(action.path),
-    });
     return 'doc';
   }
   const activeDocNameRef = useRef(activeDocName);
@@ -967,15 +1421,74 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     documents.filter(isAssetEntry).map((entry) => fileEntryToTreePath(entry)),
   );
   const assetTreePathsRef = useRef(assetTreePaths);
+  const localOnlyPaths = localOnlyTreePaths(documents);
+  const localOnlyPathsRef = useRef(localOnlyPaths);
+  const localOnlySignature = [...localOnlyPaths].sort().join('\0');
   const rowDecorationIndex = buildRowDecorationIndex(documents);
   const rowDecorationIndexRef = useRef(rowDecorationIndex);
+  const displayedTreePathOf = collectionTreePathOf(documents);
+  const offlineCandidates =
+    pendingBrainId === null &&
+    offlineStatus.cloud &&
+    offlineStatus.connection === 'offline' &&
+    offlineStatus.availability !== null
+      ? offlineUnavailableTreePaths(
+          listedDocuments,
+          offlineStatus.availability,
+          loadedDocNames(poolEntries),
+          pageList,
+          displayedTreePathOf,
+        )
+      : NO_TREE_PATHS;
+  const busyRows = new Set([
+    ...loadingDirectories,
+    ...[...busySnapshot.shown].flatMap((treePath) => [
+      treePath,
+      ...computeTreeAncestorPaths(treePath),
+    ]),
+  ]);
+  const rowStatuses = fileStatusesByTreePath(
+    pendingUploadRows,
+    {
+      daemonStatuses: assetUploadStatuses,
+      waitingPaths: waitingUploadPaths,
+      retryingPaths: retryingUploadPaths,
+      busyPaths: busyRows,
+      offlineUnavailable: offlineCandidates,
+    },
+    displayedTreePathOf,
+  );
   const activeAncestorTreePathsRef = useRef<string[]>([]);
+  const collapsedActiveAncestorsRef = useRef<Set<string>>(new Set());
+  const pinnedFolderClickRef = useRef<{ event: MouseEvent; path: string } | null>(null);
   const pendingCreateRef = useRef<PendingCreate | null>(null);
-  const cleanupPendingCreateRef = useRef<
-    (pending: PendingCreate, options: PendingCreateCleanupOptions) => Promise<void>
-  >(async () => {});
+  const committingCreateRef = useRef<PendingCreate | null>(null);
+  const [createAfterListing, setCreateAfterListing] = useState<{
+    kind: 'file' | 'folder';
+    parentDir: string;
+  } | null>(null);
+  const endNamingRef = useRef<(removedPath?: string) => void>(() => {});
+  const pendingCreateTreePaths = () => [
+    ...pendingCreatePathsRef.current,
+    ...(pendingCreateRef.current === null ? [] : [pendingCreateRef.current.renamePath]),
+    ...(committingCreateRef.current === null ? [] : [committingCreateRef.current.renamePath]),
+  ];
+  const isPendingCreatePath = (treePath: string) =>
+    pendingCreateTreePaths().some((pending) => sameTreePath(pending, treePath));
+  const isSettlingCreatePath = (treePath: string) =>
+    isPendingCreatePath(treePath) &&
+    (pendingCreateRef.current === null ||
+      !sameTreePath(pendingCreateRef.current.renamePath, treePath));
+  const isPendingCreateTarget = (target: FileTreeTarget) =>
+    target.kind !== 'asset' &&
+    pendingCreateTreePaths().some(
+      (treePath) =>
+        treePath.endsWith('/') === (target.kind === 'folder') &&
+        treePathToAppPath(treePath) === target.path,
+    );
   const skipNextResetSignatureRef = useRef<string | null>(null);
   const hoveredPrewarmDocRef = useRef<string | null>(null);
+  const mirroredSelectionPathRef = useRef<string | null>(null);
   const suppressSelectionRef = useRef(false);
   const sidebarDragInProgressRef = useRef(false);
   const sidebarDragClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -983,17 +1496,22 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     row: null,
     root: null,
   });
-  const uploadExternalFilesRef = useRef<
-    (files: readonly File[], parentDir: string, busyPath: string) => void
-  >(() => {});
-  const busyPathRef = useRef<string | null>(null);
+  const uploadExternalFilesRef = useRef<(files: readonly File[], parentDir: string) => void>(
+    () => {},
+  );
+  const isLocalOnlyFolderRef = useRef<(folderPath: string) => boolean>(() => false);
   const copiedKeyboardTargetRef = useRef<FileTreeTarget | null>(null);
   const observeExpandedFolderPathsRef = useRef<(paths: readonly string[]) => void>(() => {});
-  const showOkFoldersRef = useRef<boolean>(false);
+  const sidebarSortRef = useRef(sidebarSort);
+  const entryByTreePathRef = useRef<ReadonlyMap<string, FileEntry>>(new Map());
+  const nestedParentsRef = useRef<NestedFileParents>(NO_NESTED_PARENTS);
+  const [expandedNestPages, setExpandedNestPages] = useState<ReadonlySet<string>>(() => new Set());
   const fileTreeHostRef = useRef<HTMLDivElement | null>(null);
   const handleSelectionChangeRef = useRef<(selectedPaths: readonly string[]) => void>(() => {});
   const handleRenameRef = useRef<(event: FileTreeRenameEvent) => void>(() => {});
-  const handleRenameErrorRef = useRef<(message: string) => void>((message) => toast.error(message));
+  const handleRenameErrorRef = useRef<(message: string) => void>((message) =>
+    toast.show({ title: message, tone: 'error' }),
+  );
   const handleDropCompleteRef = useRef<(event: FileTreeDropResult) => void>(() => {});
   const activeTargetRef = useRef(activeTarget);
   const [emptyExternalFileDropActive, setEmptyExternalFileDropActive] = useState(false);
@@ -1011,6 +1529,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       sidebarDragClearTimerRef.current = setTimeout(() => {
         sidebarDragInProgressRef.current = false;
         sidebarDragClearTimerRef.current = null;
+        forgetSidebarDragPayload();
       }, 0);
     }
 
@@ -1025,6 +1544,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       const payload = sidebarDragPayloadForTreePath(
         treePath,
         documentsRef.current,
+        documentIndexRef.current,
         pageMetaRef.current,
       );
       if (!payload) return;
@@ -1034,19 +1554,35 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         sidebarDragClearTimerRef.current = null;
       }
       sidebarDragInProgressRef.current = true;
-      event.dataTransfer?.setData(OK_SIDEBAR_DRAG_MIME, serializeSidebarDragPayload(payload));
+      if (event.dataTransfer) writeSidebarDragPayload(event.dataTransfer, payload);
     }
 
     function finalizeSidebarDragStart(event: Event) {
       if (!(event instanceof DragEvent)) return;
       if (!hasSidebarDragType(event.dataTransfer)) return;
+      if (event.defaultPrevented) {
+        sidebarDragInProgressRef.current = false;
+        forgetSidebarDragPayload();
+        return;
+      }
       if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copyMove';
     }
 
+    function resolveLocalSafeExternalFileDropTarget(event: DragEvent) {
+      const target = resolveExternalFileDropTarget(event);
+      if (!target) return null;
+      return isLocalOnlyFolderRef.current(target.parentDir) ? null : target;
+    }
+
     function handleExternalFileDragOver(event: Event) {
+      if (!fileOpsRef.current.upload) {
+        if (fileOpsWaitForSetup() && event instanceof DragEvent && isExternalFileDrag(event))
+          event.preventDefault();
+        return;
+      }
       if (!(event instanceof DragEvent)) return;
       if (!isExternalFileDrag(event)) return;
-      const target = resolveExternalFileDropTarget(event);
+      const target = resolveLocalSafeExternalFileDropTarget(event);
       if (!target) {
         clearExternalFileDropAffordance(externalFileDropTargetRef);
         return;
@@ -1066,9 +1602,15 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     }
 
     function handleExternalFileDrop(event: Event) {
+      if (!fileOpsRef.current.upload) {
+        event.preventDefault();
+        if (fileOpsWaitForSetup() && event instanceof DragEvent && isExternalFileDrag(event))
+          toast.show({ title: uploadsWhileSettingUpMessage(), tone: 'error' });
+        return;
+      }
       if (!(event instanceof DragEvent)) return;
       if (!isExternalFileDrag(event)) return;
-      const target = resolveExternalFileDropTarget(event);
+      const target = resolveLocalSafeExternalFileDropTarget(event);
       const files = filesFromExternalDrop(event);
       if (!target || files.length === 0) {
         clearExternalFileDropAffordance(externalFileDropTargetRef);
@@ -1077,7 +1619,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       event.preventDefault();
       event.stopPropagation();
       clearExternalFileDropAffordance(externalFileDropTargetRef);
-      uploadExternalFilesRef.current(files, target.parentDir, target.busyPath);
+      uploadExternalFilesRef.current(files, target.parentDir);
     }
 
     shadow.addEventListener('dragstart', handleDragStart, { capture: true });
@@ -1101,24 +1643,26 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       if (sidebarDragClearTimerRef.current !== null) {
         clearTimeout(sidebarDragClearTimerRef.current);
         sidebarDragClearTimerRef.current = null;
+        forgetSidebarDragPayload();
       }
       sidebarDragInProgressRef.current = false;
     };
   }, [documents.length, loading]);
 
+  useEffect(() => () => forgetSidebarDragPayload(), []);
+
   const {
     selectedFilePath,
     selectedFolderPath,
     navigationPath: activeNavigationPath,
-  } = resolveFileTreeSelection(activeTarget, isNewTabActive ? null : activeDocName);
+  } = resolveFileTreeSelection(activeTarget, isNewTabActive ? null : activeDocName, {
+    isKnownDocument: (docName) =>
+      pages.has(docName) ||
+      (brainCapabilities().textDocuments === 'by-name' && filePaths.has(docName)),
+  });
   const baseActiveTreeSelection: { treePath: string; selectionId: string } | null = selectedFilePath
     ? {
-        treePath: docNameToTreePath(
-          selectedFilePath,
-          documents.find(
-            (d): d is DocumentEntry => isDocumentEntry(d) && d.docName === selectedFilePath,
-          )?.docExt,
-        ),
+        treePath: treePathForDocument(selectedFilePath, documents),
         selectionId: docTabId(selectedFilePath),
       }
     : selectedFolderPath
@@ -1140,50 +1684,94 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     isElectronHost: typeof window !== 'undefined' && window.okDesktop != null,
     dispatch: dispatchHandoff,
   };
-  const isAvailable = () => busyPathRef.current === null;
+  const isLinkRow = (path: string) => {
+    const { linksByTreePath } = rowDecorationIndexRef.current;
+    return linksByTreePath.has(path) || linksByTreePath.has(folderPathToTreeDirectoryPath(path));
+  };
+  const isRowRenameAvailable = (path: string) =>
+    !isLinkRow(path) &&
+    !rowActionsHeld(busyPlaces, [path]) &&
+    !isSettlingCreatePath(path) &&
+    !localOnlyPathsRef.current.has(path) &&
+    fileOpsRef.current[
+      fileOpForTarget('rename', assetTreePathsRef.current.has(path) ? 'asset' : 'file')
+    ] === true;
 
+  const [treeSearch, setTreeSearch] = useState({ open: false, typed: false, matches: 0 });
+  const handleSearchChangeRef = useRef<(value: string | null) => void>(() => {});
+
+  const [rowHeight] = useState(() => fileTreeRowHeight());
   const { model } = useFileTree({
     paths: [],
+    sort: (left, right) =>
+      compareFileTreeCandidates(
+        left,
+        right,
+        entryByTreePathRef.current,
+        sidebarSortRef.current,
+        nestedParentsRef.current,
+      ),
     initialExpansion: 'closed',
+    search: true,
+    searchBlurBehavior: isCloudBrain() ? 'retain-on-menu' : 'close',
     fileTreeSearchMode: 'hide-non-matches',
+    onSearchChange: (value) => handleSearchChangeRef.current(value),
     initialVisibleRowCount: 18,
     stickyFolders: true,
     ...FILE_TREE_DENSITY_OPTIONS,
-    icons: {
-      set: 'complete',
-      spriteSheet: FILE_TREE_DECORATION_SPRITE_SHEET,
-      byFileExtension: {
-        md: { name: MARKDOWN_FILE_ICON_ID, viewBox: MARKDOWN_FILE_ICON_VIEWBOX },
-        mdx: { name: MARKDOWN_FILE_ICON_ID, viewBox: MARKDOWN_FILE_ICON_VIEWBOX },
-        excalidraw: {
-          name: EXCALIDRAW_FILE_ICON_ID,
-          viewBox: EXCALIDRAW_FILE_ICON_VIEWBOX,
-        },
-      },
-    },
+    itemHeight: rowHeight,
+    icons: FILE_TREE_ICONS,
     unsafeCSS: FILE_TREE_UNSAFE_CSS,
-    composition: {
-      contextMenu: {
-        enabled: true,
-        triggerMode: 'both',
-        buttonVisibility: 'when-needed',
-      },
-    },
+    composition: fileTreeRowMenuComposition(),
     dragAndDrop: {
-      canDrag: isAvailable,
-      canDrop: isAvailable,
+      canDrag: (paths) => paths.every(isRowRenameAvailable) && !paths.some(isPendingCreatePath),
+      canDrop: (context) =>
+        context.draggedPaths.every(isRowRenameAvailable) &&
+        !busyPlaces.overlaps(
+          context.draggedPaths.map((sourcePath) =>
+            computeTreeDropDestinationPath(sourcePath, context.target),
+          ),
+        ) &&
+        !context.draggedPaths.some(isPendingCreatePath) &&
+        !isPendingCreatePath(context.target.directoryPath ?? '') &&
+        !localOnlyPathsRef.current.has(context.target.directoryPath ?? ''),
       onDropComplete: (event) => handleDropCompleteRef.current(event),
       onDropError: (message) => {
-        toast.error(message);
+        toast.show({ title: message, tone: 'error' });
       },
     },
     renaming: {
-      canRename: isAvailable,
+      canRename: (item) => {
+        if (isLinkRow(item.path)) {
+          toast.show({ title: linkOnlyDeletableMessage(), tone: 'error' });
+          return false;
+        }
+        return (
+          isRowRenameAvailable(item.path) &&
+          !busyPlaces.overlaps([
+            item.isFolder ? folderPathToTreeDirectoryPath(item.path) : item.path,
+          ])
+        );
+      },
       onRename: (event) => handleRenameRef.current(event),
       onError: (message) => handleRenameErrorRef.current(message),
     },
     onSelectionChange: (selectedPaths) => handleSelectionChangeRef.current(selectedPaths),
     renderRowDecoration: ({ item }) => {
+      const link = rowDecorationIndexRef.current.linksByTreePath.get(
+        item.kind === 'file' ? item.path : folderPathToTreeDirectoryPath(item.path),
+      );
+      if (link) {
+        const targetPath = link.target;
+        if (link.unsupported)
+          return {
+            icon: LINK_DECORATION_ICON_ID,
+            title: t`This version of OpenKnowledge can't open this link.`,
+          };
+        return link.broken
+          ? { icon: BROKEN_LINK_DECORATION_ICON_ID, title: t`Broken symlink to ${targetPath}` }
+          : { icon: LINK_DECORATION_ICON_ID, title: t`Symlink to ${targetPath}` };
+      }
       if (item.kind === 'file') {
         const doc = rowDecorationIndexRef.current.docsByTreePath.get(item.path);
         if (doc?.isSymlink) {
@@ -1224,11 +1812,53 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
 
   const treePaths = documentsToTreePaths(documents);
-  const treePathsSignature = treePathSignature(treePaths);
+  const nestsFiles = sidebarSort.order === 'folders_nests_files';
+  const namesakeFilePaths: string[] = [];
+  if (!nestsFiles && assetTreePaths.size > 0) {
+    for (const path of treePaths) {
+      if (getFileExtension(path).toLowerCase() !== '.md' || assetTreePaths.has(path)) continue;
+      const stem = path.slice(0, -3);
+      if (assetTreePaths.has(stem) && !getFileExtension(stem)) namesakeFilePaths.push(stem);
+    }
+  }
+  const namesakeFileSignature = treePathSignature(namesakeFilePaths);
+  const fileLabel = t`File`;
+  const nestedParents = nestsFiles ? nestedFileParents(treePaths) : NO_NESTED_PARENTS;
+  const pinnedNestPages = pinnedNestPagesFor(nestedParents, [
+    ...(baseActiveTreePath === null ? [] : [baseActiveTreePath]),
+    ...pendingUploadPaths,
+    ...stillUploadingPaths,
+  ]);
+  const pinnedNestPagesSignature = treePathSignature(pinnedNestPages);
+  const pinnedNestPagesRef = useRef(pinnedNestPages);
+  const shownNestPages = withNestPagesExpanded(expandedNestPages, pinnedNestPages);
+  const shownNestPagesRef = useRef(shownNestPages);
+  const nestedFiles = nestedFileView(nestsFiles ? treePaths : [], shownNestPages, nestedParents);
+  const hiddenNestedFiles = treePathSignature(nestedFiles.hiddenPaths);
+  const hiddenNestedFilesRef = useRef(hiddenNestedFiles);
+  const modelTreePaths = nestsFiles ? nestedFiles.visiblePaths : treePaths;
+  const treePathsSignature = treePathSignature(modelTreePaths);
   const treePathsRef = useRef(treePaths);
-  const folderTreePaths = collectTreeFolderPathsFromDocuments(documents, {
-    includeOkFolders: showOkFolders,
-  });
+  const modelTreePathsRef = useRef(modelTreePaths);
+  const entriesByTreePath = entryByTreePath(documents);
+  const nestedRows: ReadonlyMap<string, NestedRowState> = nestsFiles
+    ? nestedRowStates(nestedFiles, shownNestPages, (left, right) =>
+        compareFileTreeCandidates(
+          treePathSortCandidate(left),
+          treePathSortCandidate(right),
+          entriesByTreePath,
+          sidebarSort,
+          nestedFiles.parents,
+        ),
+      )
+    : NO_NESTED_ROWS;
+  const nestedRowsRef = useRef(nestedRows);
+  const nestedRowsSignature = nestedRowStatesSignature(nestedRows);
+  const visibleModelTreePaths = (paths: readonly string[]): readonly string[] =>
+    sidebarSortRef.current.order === 'folders_nests_files'
+      ? nestedFileView(paths, shownNestPagesRef.current).visiblePaths
+      : paths;
+  const folderTreePaths = collectTreeFolderPathsFromDocuments(documents);
   const folderTreePathsRef = useRef(folderTreePaths);
 
   const activeAncestorTreePaths = selectedFolderPath
@@ -1236,25 +1866,55 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     : computeTreeAncestorPaths(activeTreePath ?? activeNavigationPath);
   const activeAncestorTreePathsSignature = activeAncestorTreePaths.join('\0');
 
+  const treeExpansionOf = (folderPath: string): FolderExpansionState => {
+    const item = asDirectoryHandle(model.getItem(folderPath));
+    if (item === null) return 'absent';
+    return item.isExpanded() ? 'expanded' : 'collapsed';
+  };
+
+  const pathsWithPendingTreeMoves = (paths: readonly string[]) => {
+    const pending = pendingTreeMovesRef.current.map((batch) => batch.current);
+    const unconfirmed = unconfirmedTreeMovesRef.current;
+    return withPendingTreeMoves(
+      [
+        ...paths,
+        ...pending.flatMap((batch) => batch.paths),
+        ...unconfirmed.flatMap((kept) => kept.paths),
+      ],
+      [...pending.flatMap((batch) => batch.moves), ...unconfirmed.map((kept) => kept.move)],
+    );
+  };
+
   const collectExpandedFolderTreePaths = () => {
     const expanded = new Set<string>();
-    for (const folderPath of folderTreePathsRef.current) {
+    for (const folderPath of pathsWithPendingTreeMoves(folderTreePathsRef.current).filter((path) =>
+      path.endsWith('/'),
+    )) {
       const item = asDirectoryHandle(model.getItem(folderPath));
       if (item?.isExpanded()) {
         expanded.add(folderPath);
       }
     }
+    const carried = foldersStillCarried(
+      movedExpandedFoldersRef.current,
+      [...folderTreePathsRef.current, ...treePathsRef.current],
+      treeExpansionOf,
+    );
+    if (carried.size !== movedExpandedFoldersRef.current.size)
+      movedExpandedFoldersRef.current = carried;
+    for (const folderPath of carried) expanded.add(folderPath);
     return expanded;
   };
 
   const expandedPathsForReset = (nextDocuments?: readonly FileEntry[]) => {
     const nextFolderPaths = new Set(
-      collectTreeFolderPathsFromDocuments(nextDocuments ?? documentsRef.current, {
-        includeOkFolders: showOkFoldersRef.current,
-      }),
+      pathsWithPendingTreeMoves(
+        collectTreeFolderPathsFromDocuments(nextDocuments ?? documentsRef.current),
+      ).filter((path) => path.endsWith('/')),
     );
     const expanded = collectExpandedFolderTreePaths();
     for (const ancestor of activeAncestorTreePathsRef.current) {
+      if (collapsedActiveAncestorsRef.current.has(ancestor)) break;
       expanded.add(ancestor);
     }
     return [...expanded].filter(
@@ -1263,11 +1923,144 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   };
 
   const resetModelToDocuments = (nextDocuments?: readonly FileEntry[]) => {
-    const nextPaths = documentsToTreePaths(nextDocuments ?? documentsRef.current);
-    model.resetPaths(nextPaths, {
-      initialExpandedPaths: expandedPathsForReset(nextDocuments),
+    const shown = withPendingRowsRef.current(nextDocuments ?? documentsRef.current);
+    model.resetPaths(
+      pathsWithPendingTreeMoves(visibleModelTreePaths(documentsToTreePaths(shown))),
+      { initialExpandedPaths: expandedPathsForReset(shown) },
+    );
+  };
+
+  const clearPendingTreeMoves = (batch: PendingTreeMovesBatch) => {
+    pendingTreeMovesRef.current = pendingTreeMovesRef.current.filter((other) => other !== batch);
+  };
+
+  const beginPendingTreeMoves = (moves: readonly TreeMove[]): PendingTreeMovesBatch => {
+    movedExpandedFoldersRef.current = new Set([
+      ...movedExpandedFoldersRef.current,
+      ...expandedFoldersMovedBy(folderTreePathsRef.current, moves, treeExpansionOf),
+    ]);
+    const paths = pathsCoveredByTreeMoves(modelTreePathsRef.current, moves);
+    const retainedPaths = new Set(paths);
+    const batch: PendingTreeMovesBatch = {
+      current: {
+        moves,
+        paths,
+        entries: documentsRef.current.filter((entry) =>
+          retainedPaths.has(fileEntryToTreePath(entry)),
+        ),
+      },
+    };
+    pendingTreeMovesRef.current = [...pendingTreeMovesRef.current, batch];
+    return batch;
+  };
+
+  const treePathPlace = (treePath: string): PendingTreeRemoval =>
+    treePath.endsWith('/')
+      ? { kind: 'folder', path: treeDirectoryPathToFolderPath(treePath) }
+      : {
+          kind: 'file',
+          path: treeFilePathToDocumentDocName(treePath, documentsBeforeRemovalsRef.current),
+        };
+
+  const rereadParentsOf = (paths: readonly string[]) =>
+    Promise.all(
+      [...new Set(paths.map((path) => treeDirectoryPathToFolderPath(entryParentPath(path))))].map(
+        (folderPath) => reread(folderPath),
+      ),
+    );
+
+  const keepUnconfirmedTreeMove = (batch: PendingTreeMovesBatch, move: TreeMove) => {
+    const kept: UnconfirmedTreeMove = {
+      move,
+      paths: pathsCoveredByTreeMoves(batch.current.paths, [move]),
+    };
+    unconfirmedTreeMovesRef.current = [...unconfirmedTreeMovesRef.current, kept];
+    void rereadParentsOf([move.from, move.to]).then(() => {
+      unconfirmedTreeMovesRef.current = unconfirmedTreeMovesRef.current.filter(
+        (other) => other !== kept,
+      );
+      resetModelToDocuments();
     });
   };
+
+  const settlePendingTreeMoves = (
+    batch: PendingTreeMovesBatch,
+    moved: readonly TreeMove[],
+    aborted: boolean,
+  ) => {
+    const settled = aborted ? [] : moved;
+    movedExpandedFoldersRef.current = foldersMovedBy(movedExpandedFoldersRef.current, settled);
+    const pending = batch.current;
+    const paths = pathsCoveredByTreeMoves(pending.paths, settled);
+    const retainedPaths = new Set(paths);
+    batch.current = {
+      moves: settled,
+      paths,
+      entries: pending.entries.filter((entry) => retainedPaths.has(fileEntryToTreePath(entry))),
+    };
+  };
+
+  const earlierWritesTouching = (places: readonly PendingTreeRemoval[], claim: BusyClaim) => {
+    const trashing = trashesTouching(places);
+    if (trashing === null) return claim.waitsFor;
+    if (claim.waitsFor === null) return trashing;
+    return Promise.all([trashing, claim.waitsFor]);
+  };
+
+  function startMoveProgress(total: number) {
+    if (total < 2) return null;
+    const announced = plural(total, { one: 'Moving # item', other: 'Moving # items' });
+    const message = (moved: number) => (
+      <>
+        <span className="sr-only">{announced}</span>
+        <span aria-hidden="true">
+          {plural(total, { one: `Moving ${moved} of # item`, other: `Moving ${moved} of # items` })}
+        </span>
+      </>
+    );
+    const id = toast.show({ title: message(0), lifetime: { kind: 'loading' } });
+    return {
+      advance(moved: number) {
+        toast.show({ title: message(moved), id, lifetime: { kind: 'loading' } });
+      },
+      succeed() {
+        toast.show({
+          title: plural(total, { one: 'Moved # item', other: 'Moved # items' }),
+          tone: 'success',
+          id,
+        });
+      },
+      fail(message: string, moved: number, cause: 'refused' | 'unknown' | 'unconfirmed') {
+        if (cause === 'unconfirmed') refreshAfterUnconfirmedChange();
+        const description =
+          cause === 'unconfirmed'
+            ? moved === 0
+              ? t`Nothing was moved, and one could not be confirmed. The rest stayed where they were.`
+              : moved + 1 === total
+                ? t`Moved ${moved} of ${total}. The last one could not be confirmed.`
+                : t`Moved ${moved} of ${total}. One more could not be confirmed, and the rest stayed where they were.`
+            : cause === 'unknown'
+              ? t`Moved ${moved} of ${total} before the move stopped. Refresh to see where the rest are.`
+              : moved === 0
+                ? t`Nothing was moved.`
+                : t`Moved ${moved} of ${total}. The rest stayed where they were.`;
+        toast.show({
+          title: message,
+          tone: 'error',
+          id,
+          description,
+          lifetime: { kind: 'until-closed' },
+        });
+      },
+      cutShort(done: number, brain: string, unconfirmed: boolean) {
+        toast.clear(id);
+        toastCutShort('moved', done, total, brain, unconfirmed);
+      },
+      dismiss() {
+        toast.clear(id);
+      },
+    };
+  }
 
   const reconcileModelAfterExtensionlessRename = (
     current: readonly FileEntry[],
@@ -1312,82 +2105,232 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   };
 
   const markNextDocumentsAsApplied = (nextDocuments: readonly FileEntry[]) => {
-    skipNextResetSignatureRef.current = documentsTreePathSignature(nextDocuments);
+    const nextPaths = documentsToTreePaths(withPendingRowsRef.current(nextDocuments));
+    const skip = (signature: string | null) => {
+      skipNextResetSignatureRef.current =
+        signature === treePathSignature(modelTreePathsRef.current) ? null : signature;
+    };
+    if (sidebarSortRef.current.order !== 'folders_nests_files') {
+      skip(treePathSignature(nextPaths));
+      return;
+    }
+    const nextView = nestedFileView(nextPaths, shownNestPagesRef.current);
+    skip(
+      treePathSignature(nextView.hiddenPaths) === hiddenNestedFilesRef.current
+        ? treePathSignature(nextView.visiblePaths)
+        : null,
+    );
   };
 
-  const isAssetTreePath = (treePath: string) => assetTreePathsRef.current.has(treePath);
+  const refusePendingUpload = (treePaths: readonly string[]): boolean => {
+    if (!treePaths.some((treePath) => stillUploadingPathsRef.current.has(treePath))) return false;
+    toast.show({ title: assetStillUploadingMessage(), tone: 'error' });
+    return true;
+  };
 
-  async function handleDuplicateTarget(target: FileTreeTarget) {
-    if (target.kind === 'asset') return;
-    if (busyPathRef.current !== null) return;
-    const clearBusyState = () => {
-      setBusyPath(null);
-      busyPathRef.current = null;
-    };
-    busyPathRef.current = target.path;
-    setBusyPath(target.path);
+  const requestDelete = (requested: FileTreeTarget[]) => {
+    const targets = requested.filter((target) => !isPendingCreateTarget(target));
+    const skipped = requested.length - targets.length;
+    if (skipped > 0)
+      toast.show({
+        title: plural(skipped, {
+          one: '# item is still being created and was not deleted.',
+          other: '# items are still being created and were not deleted.',
+        }),
+        tone: 'warning',
+      });
+    if (targets.length === 0) return;
+    const assetPaths = targets.flatMap((target) => (target.kind === 'asset' ? [target.path] : []));
+    if (refusePendingUpload(assetPaths)) return;
+    setDeleteRequest({
+      targets: targets.map((target) => {
+        const identity = targetIdentity(
+          canonicalizeAssetTargetForDelete(target, documentsRef.current),
+          documentsBeforeRemovalsRef.current,
+        );
+        return identity.id === undefined && identity.symlinkId === undefined
+          ? target
+          : { ...target, identity };
+      }),
+      askedWhileBusy: busyPlaces.overlaps(targets.map(targetTreePath)),
+    });
+  };
+  const requestDeleteRef = useRef(requestDelete);
+
+  const isAssetTreePath = (treePath: string) => assetTreePathsRef.current.has(treePath);
+  const isTextDocumentTreePath = (treePath: string) =>
+    documentsRef.current.some(
+      (entry) => isDocumentEntry(entry) && entry.docExt === '' && entry.docName === treePath,
+    );
+
+  const listsDocumentAtTreePath = (treePath: string) =>
+    documentsRef.current.some(
+      (entry) => isDocumentEntry(entry) && fileEntryToTreePath(entry) === treePath,
+    );
+
+  async function releaseAfterParentReread(row: { release(): void }, treePath: string) {
+    await rereadParentsOf([treePath]);
+    row.release();
+  }
+
+  function duplicatePlaceholderTreePath(target: FileTreeTarget): string {
+    const sourceTreePath = targetTreePath(target);
+    const name = treeLeafName(sourceTreePath);
+    const placeholder = `${entryParentPath(sourceTreePath)}${t`${name} (duplicating…)`}`;
+    return target.kind === 'folder' ? `${placeholder}/` : placeholder;
+  }
+
+  async function duplicateClaimedTarget(target: FileTreeTarget) {
     setError(null);
+    const placeholderTreePath = duplicatePlaceholderTreePath(target);
+    const placeholder = holdPendingTreeCreate(
+      target.kind === 'folder' ? 'folder' : 'file',
+      placeholderTreePath,
+    );
+    const settleUnconfirmed = () => {
+      void releaseAfterParentReread(placeholder, placeholderTreePath);
+    };
+    const requestScope = takeBrainRequestScope();
+    const { signal } = requestScope;
+    const trashing = trashesTouching([target]);
+    if (trashing !== null) {
+      await trashing;
+      if (signal.aborted) {
+        placeholder.release();
+        return;
+      }
+    }
 
     try {
-      const res = await fetch('/api/duplicate-path', {
+      const res = await sendKeyedFileChange('/api/duplicate-path', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: target.kind, path: target.path }),
+        body: JSON.stringify({
+          kind: target.kind,
+          path: target.path,
+          ...targetIdentity(target, documentsRef.current),
+        }),
+        scope: requestScope,
       });
       const parsed = await parseServerResponse(res, t`Failed to duplicate path`);
-
-      if (!parsed.ok) {
-        toast.error(parsed.title);
-        resetModelToDocuments();
-        clearBusyState();
+      if (signal.aborted) {
+        placeholder.release();
         return;
       }
 
-      const success = parseSuccessOrWarn(
-        DuplicatePathSuccessSchema,
+      if (!parsed.ok) {
+        const unconfirmed = writeOutcomeUnknown(res) || appliedBeforeFailing(parsed.body);
+        if (unconfirmed) settleUnconfirmed();
+        else placeholder.release();
+        toastFileChangeFailure(parsed.title, unconfirmed);
+        resetModelToDocuments();
+        emitDocumentsChanged(['files']);
+        return;
+      }
+
+      const answer = parseSuccessOrWarn(
+        PublicDuplicatePathSuccessSchema,
         parsed.body,
         'duplicate-path',
         null,
       );
-      if (success === null) {
+      if (answer === null) {
         const message = t`Duplicate succeeded but the sidebar may be out of date — refresh to resync`;
-        toast.error(message);
+        toast.show({ title: message, tone: 'error' });
         setError(message);
+        settleUnconfirmed();
         emitDocumentsChanged(['files', 'backlinks', 'graph']);
         resetModelToDocuments();
-        clearBusyState();
         return;
       }
 
-      for (const docName of success.duplicatedDocNames) {
-        addPage(docName);
+      const kind = knownPathKind(answer.kind);
+      if (kind === null) {
+        settleUnconfirmed();
+        emitDocumentsChanged(['files', 'backlinks', 'graph']);
+        resetModelToDocuments();
+        return;
       }
-      setDocuments((current) => {
-        const next = applyDuplicateToDocuments(current, target, success);
-        resetModelToDocuments(next);
-        markNextDocumentsAsApplied(next);
-        return next;
+
+      placeholder.release();
+      const success = { ...answer, kind };
+      const nextDocumentsForDuplicate = transformDocuments((current) =>
+        applyDuplicateToDocuments(current, target, success),
+      );
+      if (success.kind === 'file' && target.kind === 'file') addPage(success.path, target.docExt);
+      resetModelToDocuments(nextDocumentsForDuplicate);
+      markNextDocumentsAsApplied(nextDocumentsForDuplicate);
+      emitDocumentsChanged(['files', 'backlinks', 'graph'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
+      const copyTreePath =
+        success.kind === 'folder'
+          ? folderPathToTreeDirectoryPath(success.path)
+          : success.kind === 'file'
+            ? docNameToTreePath(success.path, target.docExt)
+            : success.path;
+      recordFileOp({
+        kind: 'create',
+        label: treePathDisplayName(copyTreePath),
+        place: { in: 'tree', items: [{ kind: success.kind, path: success.path }] },
       });
-      emitDocumentsChanged(['files', 'backlinks', 'graph']);
 
       if (success.path !== target.path) {
         if (success.kind === 'folder') {
           navigateWithPulse({ kind: 'folder', folderPath: success.path });
+        } else if (success.kind === 'asset') {
+          navigateWithPulse({
+            kind: 'asset',
+            assetPath: success.path,
+            entries: nextDocumentsForDuplicate,
+          });
         } else {
           navigateWithPulse({ kind: 'doc', docName: success.path });
         }
       }
-      toast.success(success.kind === 'folder' ? t`Folder duplicated` : t`File duplicated`, {
-        description: success.path,
+      toast.show({
+        title: success.kind === 'folder' ? t`Folder duplicated` : t`File duplicated`,
+        tone: 'success',
+        description: renderFilePath(success.path),
       });
-      clearBusyState();
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
+      if (signal.aborted) {
+        placeholder.release();
+        return;
+      }
       console.warn('[FileTree] duplicate failed:', err);
-      toast.error(t`Could not duplicate item`, { description: detail });
+      if (thrownWriteMayHaveApplied(err)) {
+        settleUnconfirmed();
+        toastFileChangeFailure(unconfirmedFileChangeGuidance(), true);
+      } else {
+        placeholder.release();
+        toast.show({
+          title: t`Could not duplicate item`,
+          tone: 'error',
+          description: resolveErrorMessage(err, String(err)),
+        });
+      }
       resetModelToDocuments();
-      clearBusyState();
     }
+  }
+
+  async function duplicateTarget(target: FileTreeTarget) {
+    if (isPendingCreateTarget(target)) return;
+    if (isLinkRow(targetTreePath(target))) {
+      toast.show({ title: linkOnlyDeletableMessage(), tone: 'error' });
+      return;
+    }
+    if (target.kind === 'asset' && listsDocumentAtTreePath(target.path)) return;
+    if (fileOps[fileOpForTarget('duplicate', target.kind)] !== true) {
+      toast.show({ title: duplicateUnavailableMessage(), tone: 'error' });
+      return;
+    }
+    const sourceTreePath = targetTreePath(target);
+    if (rowActionsHeld(busyPlaces, [sourceTreePath])) return;
+    const claim = busyPlaces.claim([sourceTreePath]);
+    await releaseWhenSettled(claim, duplicateClaimedTarget(target));
+  }
+
+  function handleDuplicateTarget(target: FileTreeTarget) {
+    return finishBeforeUndo(duplicateTarget(target));
   }
 
   const handleDuplicateTargetRef = useRef(handleDuplicateTarget);
@@ -1424,109 +2367,52 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     return true;
   }
 
-  const clearPendingCreate = (pending?: PendingCreate | null) => {
-    const current = pending ?? pendingCreateRef.current;
-    if (!current || pendingCreateRef.current !== current) return;
-    current.disposeCommitListener();
-    pendingCreateRef.current = null;
+  const renameInputFor = (renamePath: string) => {
+    const input = fileTreeHostRef.current
+      ?.querySelector(FILE_TREE_TAG_NAME)
+      ?.shadowRoot?.querySelector<HTMLInputElement>('input[data-item-rename-input]');
+    const rowPath = input?.closest<HTMLElement>('[data-item-path]')?.dataset.itemPath;
+    return input && rowPath?.replace(/\/$/, '') === renamePath.replace(/\/$/, '') ? input : null;
   };
 
-  async function cleanupPendingCreate(
-    pending: PendingCreate,
-    { intent }: PendingCreateCleanupOptions,
-  ) {
-    clearPendingCreate(pending);
+  const dropPendingCreate = (pending: PendingCreate) => {
+    if (pendingCreateRef.current === pending) pendingCreateRef.current = null;
+    if (committingCreateRef.current === pending) committingCreateRef.current = null;
+    endPendingCreate(pending);
+  };
 
-    switch (intent) {
-      case 'detach':
-        return;
-      case 'discard':
-        break;
-      default:
-        return assertNeverCleanupIntent(intent);
-    }
+  const cancelPendingCreate = (pending: PendingCreate) => {
+    dropPendingCreate(pending);
+    if (model.getItem(pending.renamePath) === null) return;
+    model.remove(pending.renamePath, pending.kind === 'folder' ? { recursive: true } : undefined);
+  };
 
-    setBusyPath(pending.renamePath);
-
-    try {
-      const res = await fetch('/api/delete-path', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: pending.kind, path: pending.createdPath }),
-      });
-      if (!res.ok && res.status !== 404) {
-        const kind = pending.kind;
-        const createdPath = pending.createdPath;
-        const parsed = await parseServerResponse(res, t`Failed to clean up pending ${kind}`);
-        if (parsed.ok) return;
-        const detail = parsed.title;
-        reportPendingCreateCleanupFailure(kind, createdPath, { status: res.status, detail });
-        toast.error(t`${detail} - ${kind} "${createdPath}" still exists on disk`);
-        setBusyPath(null);
-        resetModelToDocuments();
-        return;
-      }
-    } catch (err) {
-      const kind = pending.kind;
-      const createdPath = pending.createdPath;
-      reportPendingCreateCleanupFailure(kind, createdPath, err);
-      toast.error(t`Network error - ${kind} "${createdPath}" still exists on disk`);
-      setBusyPath(null);
-      resetModelToDocuments();
-      return;
-    }
-
-    if (pending.kind === 'file') {
-      closeDocument(pending.createdPath);
-    } else {
-      closeTabs([folderTabId(pending.createdPath)], { force: true });
-    }
-    setDocuments((current) => {
-      const next = applyDeleteToDocuments(
-        current,
-        pending.kind === 'file' ? [pending.createdPath] : [],
-        pending.kind === 'folder' ? pending.createdPath : undefined,
-      );
-      markNextDocumentsAsApplied(next);
-      return next;
+  function discardDraftOnThisDevice(docName: string): Promise<void> {
+    return reconcileLocalDraftDiscard({
+      tabIdsToClose: [docTabId(docName)],
+      docNamesToClear: [docName],
     });
-    emitDocumentsChanged(['files', 'backlinks', 'graph']);
-    window.location.hash = pending.previousHash;
-    setBusyPath(null);
   }
 
   useEffect(() => {
-    return () => {
-      const pending = pendingCreateRef.current;
-      if (pending) {
-        void cleanupPendingCreateRef.current(pending, { intent: 'detach' }).catch((err) => {
-          reportPendingCreateCleanupFailure(pending.kind, pending.createdPath, err);
-        });
-      }
-    };
+    return () => endNamingRef.current();
   }, []);
 
   useEffect(() => {
+    if (!localFiles) return;
     let active = true;
-    fetch('/api/workspace')
-      .then(async (res) => {
-        const data = await res.json();
-        if (!active) return;
-        if (!res.ok) return;
-        const parsed = parseSuccessOrWarn(WorkspaceSuccessSchema, data, 'workspace', null);
-        if (!parsed) return;
-        setWorkspace({
-          contentDir: parsed.contentDir,
-          pathSeparator: parsed.pathSeparator,
-        });
+    readShownLocalBrainFolder()
+      .then((folder) => {
+        if (!active || folder === undefined) return;
+        setWorkspace(folder);
       })
       .catch((err) => {
-        console.warn('[FileTree] /api/workspace fetch failed:', err);
+        console.warn('[FileTree] reading the local project failed:', err);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [localFiles]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: expandedPathsForReset reads refs; model + treePathsSignature are the reset triggers.
   useEffect(() => {
@@ -1534,9 +2420,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       skipNextResetSignatureRef.current = null;
       return;
     }
-    model.resetPaths(treePathsRef.current, {
+    model.resetPaths(pathsWithPendingTreeMoves(modelTreePathsRef.current), {
       initialExpandedPaths: expandedPathsForReset(),
     });
+    refreshFileTreeSearch(model);
   }, [model, treePathsSignature]);
 
   useSelectionMirror(
@@ -1545,7 +2432,14 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     activeAncestorTreePathsSignature,
     suppressSelectionRef,
     treePathsSignature,
-    { activeSelectionId, ready: !loading },
+    {
+      activeSelectionId,
+      isAutomaticSidebarActivation,
+      trashConfirmationOpen: deleteRequest !== null,
+      mirroredSelectionPathRef,
+      ready: !loading,
+      collapsedAncestorsRef: collapsedActiveAncestorsRef,
+    },
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: setCreationDirCleared is a stable state setter; baseActiveTreePath is the sole trigger.
@@ -1558,12 +2452,170 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     for (const listener of handleListenersRef.current) listener();
   }, [creationDirCleared]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the serialized sort key is the re-sort trigger; resetModelToDocuments reads refs.
+  useEffect(() => {
+    resetModelToDocuments();
+  }, [sidebarSortKey]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the ancestor signature is the trigger; the listing hook dedupes cached directories.
+  useEffect(() => {
+    ensureDirectoriesLoaded(activeAncestorTreePaths.map(treeDirectoryPathToFolderPath));
+  }, [activeAncestorTreePathsSignature]);
+
+  const pagingTailPaths = withHiddenTailsOnTheirPage(
+    directoryPagingTailPaths(documents, directoriesWithMore, sidebarSort),
+    nestedParents,
+    shownNestPages,
+  );
+  const pagingTailPathsRef = useRef(pagingTailPaths);
+  const loadMoreRef = useRef(loadMore);
+  const prefetchFolderRef = useRef(prefetchFolder);
+  useLayoutEffect(() => {
+    pagingTailPathsRef.current = pagingTailPaths;
+    loadMoreRef.current = loadMore;
+    prefetchFolderRef.current = prefetchFolder;
+  });
+
+  const fileTreeMounted = !loading && documents.length > 0;
+
+  useEffect(() => {
+    handleSearchChangeRef.current = (value) => {
+      setSearchActive(value !== null);
+      const typed = value !== null && value.trim() !== '';
+      setTreeSearch({
+        open: value !== null,
+        typed,
+        matches: typed ? model.getSearchMatchingPaths().length : 0,
+      });
+    };
+  });
+  const searching = treeSearch.typed;
+  const searchShowsNoRows = searching && treeSearch.matches === 0;
+  const searchLoading = searching && searchCoverage === 'loading';
+  const searchNotice =
+    searching && searchCoverage === 'partial'
+      ? t`Some folders are not loaded, so results can be incomplete. Use Search in the top bar.`
+      : null;
+  const searchStatusText = () => {
+    if (searchLoading) return t`Searching all folders…`;
+    return searchShowsNoRows && searchCoverage === 'complete' ? t`No files match` : null;
+  };
+  const searchStatus = searchStatusText();
+
+  const searchLabel = t`Search files`;
+  useEffect(() => {
+    if (!fileTreeMounted) return;
+    const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+    if (shadow) return keepFileTreeSearchInputLabeled(shadow, searchLabel);
+  }, [fileTreeMounted, searchLabel]);
+
+  const nestedFileRowsRef = useRef<{ readonly refresh: () => void } | null>(null);
+  useEffect(() => {
+    if (!fileTreeMounted) return;
+    const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+    if (!shadow) return;
+    const rows = watchNestedFileRows(shadow, () => nestedRowsRef.current);
+    nestedFileRowsRef.current = rows;
+    const handleNestedFileKeyDown = (event: Event) => {
+      if (!(event instanceof KeyboardEvent)) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      const target = event.composedPath()[0];
+      if (!(target instanceof HTMLElement) || target.getAttribute('role') !== 'treeitem') return;
+      const state = nestedRowsRef.current.get(target.dataset.itemPath ?? '');
+      if (state?.kind === 'page' && (event.key === 'ArrowRight') !== state.expanded) {
+        const pagePath = target.dataset.itemPath ?? '';
+        const expand = event.key === 'ArrowRight';
+        setExpandedNestPages((current) => withNestPageExpanded(current, pagePath, expand));
+      } else if (state?.kind === 'nested' && event.key === 'ArrowLeft') {
+        model.focusPath(state.page);
+      } else {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    shadow.addEventListener('keydown', handleNestedFileKeyDown, { capture: true });
+    return () => {
+      shadow.removeEventListener('keydown', handleNestedFileKeyDown, { capture: true });
+      rows.dispose();
+      nestedFileRowsRef.current = null;
+    };
+  }, [fileTreeMounted, model]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature stands in for the row states the watcher reads through its ref.
+  useEffect(() => {
+    nestedFileRowsRef.current?.refresh();
+  }, [nestedRowsSignature]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature stands in for the pinned pages, read through their ref.
+  useEffect(() => {
+    setExpandedNestPages((current) => withNestPagesExpanded(current, pinnedNestPagesRef.current));
+  }, [pinnedNestPagesSignature]);
+
+  useEffect(() => {
+    if (!fileTreeMounted) return;
+    const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+    if (!shadow) return;
+    return watchFolderPrefetchIntent(shadow, (folderTreePath) =>
+      prefetchFolderRef.current(folderTreePath),
+    );
+  }, [fileTreeMounted]);
+
+  useEffect(() => {
+    if (!fileTreeMounted) return;
+    const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+    if (!shadow) return;
+    const focusArrivalRow = () =>
+      takeFilesArrivalFocus(() => {
+        const row = activeFileTreeRow(shadow);
+        row?.focus({ preventScroll: true });
+        return row !== null;
+      });
+    focusArrivalRow();
+    const observer = new MutationObserver(focusArrivalRow);
+    observer.observe(shadow, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['tabindex'],
+    });
+    return () => observer.disconnect();
+  }, [fileTreeMounted]);
+
+  useEffect(() => {
+    if (loading || directoriesWithMore.size === 0) return;
+    const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+    if (!shadow) return;
+    const requestRenderedTails = () => {
+      const tails = pagingTailPathsRef.current;
+      if (tails.size === 0) return;
+      for (const row of shadow.querySelectorAll<HTMLElement>('[data-item-path]')) {
+        const directory = tails.get(row.dataset.itemPath ?? '');
+        if (directory !== undefined) loadMoreRef.current(directory);
+      }
+    };
+    requestRenderedTails();
+    const observer = new MutationObserver(requestRenderedTails);
+    observer.observe(shadow, { subtree: true, childList: true });
+    return () => observer.disconnect();
+  }, [loading, directoriesWithMore]);
+
   useEffect(() => {
     return model.subscribe(() => {
       if (model.isSearchOpen()) return;
       for (const ancestor of activeAncestorTreePathsRef.current) {
         const item = asDirectoryHandle(model.getItem(ancestor));
-        if (item && !item.isExpanded()) {
+        if (item?.isExpanded()) {
+          collapsedActiveAncestorsRef.current.delete(ancestor);
+          continue;
+        }
+        const pinnedClick = pinnedFolderClickRef.current;
+        if (item && pinnedClick?.path === ancestor && pinnedClick.event.eventPhase !== Event.NONE) {
+          collapsedActiveAncestorsRef.current.add(ancestor);
+        }
+        if (collapsedActiveAncestorsRef.current.has(ancestor)) break;
+        if (item) {
           item.expand();
         }
       }
@@ -1578,14 +2630,81 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }, [model]);
 
   useEffect(() => {
-    return model.onMutation('remove', (event) => {
-      const pending = pendingCreateRef.current;
-      if (!pending || event.path !== pending.renamePath) return;
-      void cleanupPendingCreateRef.current(pending, { intent: 'discard' });
-    });
+    return model.onMutation('remove', (event) => endNamingRef.current(event.path));
   }, [model]);
 
+  const beginLocalRenameFocus = (
+    sourceTreePath: string | null,
+    isFolder: boolean,
+    claim: BusyClaim,
+  ): number | null => {
+    const active = activeDocNameRef.current;
+    const fromDocName =
+      sourceTreePath === null
+        ? null
+        : isFolder
+          ? active?.startsWith(`${treeDirectoryPathToFolderPath(sourceTreePath)}/`)
+            ? active
+            : null
+          : treeFilePathToDocumentDocName(sourceTreePath, documentsRef.current);
+    if (active && fromDocName === active) return beginExplicitRenameFocus(active);
+    if (!busyPlaces.othersThan(claim)) cancelRenameFocusIntent();
+    return null;
+  };
+
+  async function folderDocumentLocations(
+    scope: BrainRequestScope,
+    folders: readonly string[],
+  ): Promise<Map<string, string | null>> {
+    const locations = new Map<string, string | null>();
+    const local =
+      providerPool === null
+        ? new Map<string, string | null>()
+        : await providerPool.localDocumentIds(folders);
+    if (scope.signal.aborted) return locations;
+    const inside = (name: string) => folders.some((folder) => name.startsWith(`${folder}/`));
+    const candidates = new Set(local.keys());
+    for (const tabId of openTabsRef.current) {
+      const tab = parseEditorTabId(tabId);
+      if (tab.kind === 'doc') candidates.add(tab.docName);
+    }
+    const rows = new Map<string, string>();
+    for (const entry of documentsBeforeRemovals) {
+      if (!isDocumentEntry(entry) || !candidates.has(entry.docName)) continue;
+      const { id } = entryIdentity(entry);
+      if (id !== undefined) rows.set(entry.docName, id);
+    }
+    const keys = new Map<string, string>();
+    for (const name of candidates) {
+      if (!inside(name)) continue;
+      const recorded = local.get(name);
+      const listed = rows.get(name) ?? pageMeta.get(name)?.docId;
+      if (
+        recorded === null ||
+        (recorded !== undefined && listed !== undefined && recorded !== listed)
+      )
+        continue;
+      const id = recorded ?? listed;
+      if (id !== undefined) keys.set(name, tabItemKey(docTabId(name), id));
+    }
+    if (keys.size === 0) return locations;
+    try {
+      const { listed } = await fetchDocumentListShared({ fresh: true, scope });
+      if (scope.signal.aborted || listed === null) return locations;
+      const current = listedTabItems(listed.entries);
+      for (const [name, key] of keys) {
+        if (!current.byAddress.has(docTabId(name)))
+          locations.set(name, current.byKey.get(key) ?? null);
+      }
+    } catch (error) {
+      if (!scope.signal.aborted)
+        console.warn('[FileTree] checking changed documents failed', error);
+    }
+    return locations;
+  }
+
   const applyRenamedDocuments = async (
+    scope: BrainRequestScope,
     renamed: RenamedDocMapping[],
     renamedFolders: RenamedFolderMapping[] = [],
     renamedAssets: RenamedAssetMapping[] = [],
@@ -1595,7 +2714,21 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       assetPath: string | null;
     },
     renamedDocExtensions: RenamedDocExtensionMapping[] = [],
+    resyncModel = false,
+    draftsMovedOnThisDevice = false,
+    renameFocusGeneration: number | null = null,
   ) => {
+    if (renamedFolders.length > 0) {
+      const locations = await folderDocumentLocations(
+        scope,
+        renamedFolders.map(({ fromPath }) => fromPath),
+      );
+      if (scope.signal.aborted) return;
+      for (const [fromDocName, toDocName] of locations) {
+        if (toDocName === remapPathForFolderRenames(fromDocName, renamedFolders))
+          renamed.push({ fromDocName, toDocName });
+      }
+    }
     const currentActiveDocName = activeBeforeRename?.docName ?? activeDocNameRef.current;
     const docToAssetRenames = new Map<string, string>();
     const assetToDocRenames = new Map<string, string>();
@@ -1644,14 +2777,31 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
             remapPathForFolderRenames(currentActiveAssetPath, renamedFolders))
         : null);
 
-    await reconcileLocalRename({
-      renamed,
-      renamedFolders,
-      renamedAssets,
-      additionalRemovedDocNames: [...docToAssetRenames.keys()],
-    });
+    resolveExplicitRenameFocus(renamed, renameFocusGeneration);
+    if (!draftsMovedOnThisDevice)
+      await reconcileLocalRename({
+        renamed,
+        renamedFolders,
+        renamedAssets,
+        additionalRemovedDocNames: [...docToAssetRenames.keys()],
+      });
+    const renamedDocExt = new Map(
+      renamedDocExtensions.map((entry) => [entry.toDocName, entry.docExt] as const),
+    );
+    const docExtBeforeRename = new Map(
+      documentsRef.current.filter(isDocumentEntry).map((entry) => [entry.docName, entry.docExt]),
+    );
+    const renamedDocPath = new Map(
+      renamedDocExtensions.flatMap((entry) =>
+        entry.path === undefined ? [] : [[entry.toDocName, entry.path] as const],
+      ),
+    );
     for (const entry of renamed) {
-      addPage(entry.toDocName);
+      addPage(
+        entry.toDocName,
+        renamedDocExt.get(entry.toDocName) ?? docExtBeforeRename.get(entry.fromDocName),
+        renamedDocPath.get(entry.toDocName),
+      );
     }
     for (const entry of assetToDocRenames.values()) {
       addPage(entry);
@@ -1659,15 +2809,28 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
     let nextDocumentsForRename: FileEntry[] | null = null;
     setDocuments((current) => {
-      const next = applyRenameToDocuments(
-        current,
+      const retained = pendingTreeMovesRef.current.flatMap((batch) => batch.current.entries);
+      const retainedPaths = new Set(retained.map(fileEntryToTreePath));
+      const confirmed = applyRenameToDocuments(
+        [...retained],
         renamed,
         renamedFolders,
         renamedAssets,
         renamedDocExtensions,
+      ).filter((entry) => !retainedPaths.has(fileEntryToTreePath(entry)));
+      const next = upsertDirectoryEntries(
+        confirmed,
+        applyRenameToDocuments(
+          current,
+          renamed,
+          renamedFolders,
+          renamedAssets,
+          renamedDocExtensions,
+        ),
       );
       nextDocumentsForRename = next;
       reconcileModelAfterExtensionlessRename(current, next, renamed, renamedAssets);
+      if (resyncModel) resetModelToDocuments(next);
       markNextDocumentsAsApplied(next);
       return next;
     });
@@ -1679,8 +2842,11 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     ) {
       navigateWithPulse({ kind: 'folder', folderPath: nextActiveFolderPath });
     } else if (nextActiveDocName && nextActiveDocName !== currentActiveDocName) {
-      navigateWithPulse({ kind: 'doc', docName: nextActiveDocName });
-      focusEditorAfterRename(nextActiveDocName);
+      navigateWithPulse({
+        kind: 'doc',
+        docName: nextActiveDocName,
+        path: renamedDocPath.get(nextActiveDocName),
+      });
     } else if (
       nextActiveAssetPath &&
       (activeDocToAssetPath || nextActiveAssetPath !== currentActiveAssetPath)
@@ -1691,156 +2857,548 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         entries: nextDocumentsForRename ?? documentsRef.current,
       });
     }
-    emitDocumentsChanged(['files', 'backlinks', 'graph']);
+    emitDocumentsChanged(['files', 'backlinks', 'graph'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
   };
 
-  async function handleTreeRename(event: FileTreeRenameEvent) {
-    const sourceIsAsset = !event.isFolder && isAssetTreePath(event.sourcePath);
-    const sourceTreePath = sourceIsAsset
-      ? event.sourcePath
-      : normalizeTreePathForKind(event.sourcePath, event.isFolder);
+  const renamePathPayload = (move: TreeMove) => {
+    const source = findEntryByTreePath(move.from, documentsRef.current);
+    return { ...renamePathFields(move, source), ...entryIdentity(source) };
+  };
 
-    setBusyPath(sourceTreePath);
-    setError(null);
-
-    try {
-      const validation = validateAndCoerceRenameDestination(
-        event.sourcePath,
-        event.destinationPath,
-        event.isFolder,
-      );
-      const documentBecomesFile =
-        !event.isFolder &&
-        !sourceIsAsset &&
-        !hasSupportedDocumentExtension(validation.destinationPath);
-      const destinationTreePath =
-        sourceIsAsset || documentBecomesFile
-          ? validation.destinationPath
-          : normalizeTreePathForKind(validation.destinationPath, event.isFolder);
-
-      const payload = event.isFolder
-        ? {
-            kind: 'folder' as const,
-            fromPath: treeDirectoryPathToFolderPath(sourceTreePath),
-            toPath: treeDirectoryPathToFolderPath(destinationTreePath),
-          }
-        : sourceIsAsset || documentBecomesFile
-          ? {
-              kind: 'asset' as const,
-              fromPath: sourceTreePath,
-              toPath: destinationTreePath,
-            }
-          : {
-              kind: 'file' as const,
-              fromPath: treeFilePathToDocumentDocName(sourceTreePath, documentsRef.current),
-              toPath: destinationTreePath,
-            };
-      const activeBeforeRename = {
-        docName: activeDocNameRef.current,
-        folderPath:
-          activeTargetRef.current?.kind === 'folder' ? activeTargetRef.current.folderPath : null,
-        assetPath:
-          activeTargetRef.current?.kind === 'asset' ? activeTargetRef.current.assetPath : null,
+  const renamePathFields = ({ from, to }: TreeMove, source: FileEntry | undefined) => {
+    if (from.endsWith('/')) {
+      return {
+        kind: 'folder' as const,
+        fromPath: treeDirectoryPathToFolderPath(from),
+        toPath: treeDirectoryPathToFolderPath(to),
       };
+    }
+    if (isTextDocumentTreePath(from) && isTextDocumentName(to)) {
+      return { kind: 'file' as const, fromPath: from, toPath: to };
+    }
+    const sourceIsDocument = source !== undefined && isDocumentEntry(source);
+    if (isAssetTreePath(from) || (!sourceIsDocument && !hasSupportedDocumentExtension(to))) {
+      return { kind: 'asset' as const, fromPath: from, toPath: to };
+    }
+    return {
+      kind: 'file' as const,
+      fromPath: treeFilePathToDocumentDocName(from, documentsRef.current),
+      toPath: to,
+    };
+  };
 
-      const res = await fetch('/api/rename-path', {
+  const pageToStoredFileRefusal = ({ from, to }: TreeMove): string | null => {
+    const source = findEntryByTreePath(from, documentsRef.current);
+    if (source === undefined || !isDocumentEntry(source) || source.docExt === '') return null;
+    if (isDocumentName(to)) return null;
+    return t`${from} is a page, so it can’t be renamed to ${to}, which would make it a stored file. Nothing was renamed. Choose a name with a page extension, or with a code, config, text or diagram extension to turn it into a text document.`;
+  };
+
+  async function renameTreePaths(
+    moves: readonly TreeMove[],
+    { claim, resyncModel = false }: { readonly claim: BusyClaim; readonly resyncModel?: boolean },
+  ): Promise<RenameTreePathsOutcome> {
+    const activeBeforeRename = {
+      docName: activeDocNameRef.current,
+      folderPath:
+        activeTargetRef.current?.kind === 'folder' ? activeTargetRef.current.folderPath : null,
+      assetPath:
+        activeTargetRef.current?.kind === 'asset' ? activeTargetRef.current.assetPath : null,
+    };
+    const [first] = moves;
+    const renameFocusGeneration = beginLocalRenameFocus(
+      first?.from ?? null,
+      first?.from.endsWith('/') === true,
+      claim,
+    );
+    const moved: TreeMove[] = [];
+    const renamed: RenamedDocMapping[] = [];
+    const renamedAssets: RenamedAssetMapping[] = [];
+    const renamedFolders: RenamedFolderMapping[] = [];
+    const renamedDocExtensions: RenamedDocExtensionMapping[] = [];
+    let failure: RenameTreePathsOutcome['failure'] = null;
+    let draftsOnThisDevice = false;
+    let renameUnconfirmed = false;
+    const requestScope = takeBrainRequestScope();
+    const { signal } = requestScope;
+    const pendingBrain = presentedPendingBrain();
+    const pendingMoves = beginPendingTreeMoves(moves);
+    const earlier = earlierWritesTouching(
+      moves.flatMap((move) => [move.from, move.to]).map(treePathPlace),
+      claim,
+    );
+    if (earlier !== null) await earlier;
+    try {
+      for (const move of moves) {
+        if (signal.aborted) break;
+        const payload = renamePathPayload(move);
+        const draft =
+          pendingBrain === null
+            ? null
+            : await renamePendingDraftPath(pendingBrain, payload, reconcileLocalDraftRename);
+        if (draft?.kind === 'refused') {
+          failure = { message: draft.message, offline: false, unconfirmed: false };
+          break;
+        }
+        if (draft?.kind === 'renamed') {
+          if (draft.warning !== undefined) toast.show({ title: draft.warning, tone: 'warning' });
+          draftsOnThisDevice = true;
+          renamed.push(...draft.renamed);
+          renamedDocExtensions.push(
+            ...draft.renamed.map((entry) => ({ toDocName: entry.toDocName, docExt: '.md' })),
+          );
+          moved.push(move);
+          continue;
+        }
+        const refusal = pageToStoredFileRefusal(move);
+        if (refusal !== null) {
+          failure = { message: refusal, offline: false, unconfirmed: false };
+          break;
+        }
+        const res = await sendKeyedFileChange('/api/rename-path', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          scope: requestScope,
+        });
+        const parsed = await parseServerResponse(res, t`Failed to rename path`);
+        if (!parsed.ok) {
+          failure = {
+            message: renameFailureMessage(parsed),
+            offline: false,
+            unconfirmed: writeOutcomeUnknown(res) || appliedBeforeFailing(parsed.body),
+          };
+          break;
+        }
+        const success = parseSuccessOrWarn(RenamePathReceiptSchema, parsed.body, 'rename-path', {
+          renamed: [],
+          renamedAssets: [],
+          rewrittenDocs: [],
+          skippedDocs: [],
+          linksNotRewritten: null,
+        });
+        if (!signal.aborted)
+          recordRenameLinkRepair({
+            fromPath: payload.fromPath,
+            toPath: payload.toPath,
+            result: success,
+          });
+        renamed.push(...success.renamed);
+        renamedAssets.push(...success.renamedAssets);
+        if (payload.kind === 'folder') {
+          renamedFolders.push({ fromPath: payload.fromPath, toPath: payload.toPath });
+        }
+        if (payload.kind !== 'folder') {
+          const docExt = hasSupportedDocumentExtension(move.to) ? getFileExtension(move.to) : '';
+          const onlyFileRenamed = payload.kind === 'file' && success.renamed.length === 1;
+          renamedDocExtensions.push(
+            ...success.renamed.map((entry) => ({
+              toDocName: entry.toDocName,
+              docExt,
+              path: onlyFileRenamed
+                ? createdPagePath(entry.toDocName, storedDocumentPath(move.to))
+                : undefined,
+            })),
+          );
+        }
+        moved.push(move);
+      }
+    } catch (err) {
+      if (signal.aborted) renameUnconfirmed = cutInFlight(err);
+      else {
+        console.warn('[FileTree] rename failed:', err);
+        failure = thrownWriteMayHaveApplied(err)
+          ? { message: unconfirmedFileChangeGuidance(), offline: false, unconfirmed: true }
+          : { message: t`Network error — please try again`, offline: true, unconfirmed: false };
+      }
+    }
+    const unconfirmedMove = failure?.unconfirmed === true ? moves[moved.length] : undefined;
+    if (unconfirmedMove !== undefined && !signal.aborted)
+      keepUnconfirmedTreeMove(pendingMoves, unconfirmedMove);
+    settlePendingTreeMoves(pendingMoves, moved, signal.aborted);
+    if (signal.aborted) {
+      clearPendingTreeMoves(pendingMoves);
+      return { moved, failure: null, brainLeft: true, unconfirmed: renameUnconfirmed };
+    }
+    if (failure !== null) {
+      cancelRenameFocusIntent(renameFocusGeneration);
+      resetModelToDocuments();
+    }
+    if (moved.length === 0) {
+      clearPendingTreeMoves(pendingMoves);
+      return { moved, failure, brainLeft: false };
+    }
+    try {
+      await applyRenamedDocuments(
+        requestScope,
+        renamed,
+        renamedFolders,
+        renamedAssets,
+        activeBeforeRename,
+        renamedDocExtensions,
+        resyncModel,
+        draftsOnThisDevice,
+        renameFocusGeneration,
+      );
+    } catch (reconcileErr) {
+      cancelRenameFocusIntent(renameFocusGeneration);
+      console.warn('[FileTree] post-rename reconciliation failed', {
+        err: reconcileErr,
+        moveCount: moved.length,
+        renamedCount: renamed.length,
+        renamedAssetCount: renamedAssets.length,
+      });
+      toast.show({
+        title: t`Rename succeeded but the sidebar may be out of date — refresh to resync`,
+        tone: 'error',
+      });
+    }
+    clearPendingTreeMoves(pendingMoves);
+    return { moved, failure, brainLeft: signal.aborted };
+  }
+
+  function reportNamingFailure(failure: NonNullable<RenameTreePathsOutcome['failure']>) {
+    if (failure.offline) setError(messageText(failure.message));
+    toastFileChangeFailure(failure.message, failure.unconfirmed);
+  }
+
+  async function sendCreatePage(
+    treePath: string,
+    scope: BrainRequestScope,
+  ): Promise<PendingCreateOutcome> {
+    const page = hasSupportedDocumentExtension(treePath);
+    const requestedPath = storedDocumentPath(
+      page ? createPagePathFromTreeDestination('file', treePath) : treePath,
+    );
+    const result = await createPageRequest({ path: requestedPath }, scope);
+    if (result.ok) {
+      const docExt = !page ? '' : treePath.toLowerCase().endsWith('.mdx') ? '.mdx' : '.md';
+      return { kind: 'created', path: result.docName, docExt, requestedPath };
+    }
+    if (result.error.kind === 'http') {
+      if (!scope.signal.aborted) showCreatePageError(result.error);
+      return { kind: 'refused' };
+    }
+    return { kind: 'unknown', message: createPageErrorMessage(result.error) };
+  }
+
+  function unconfirmedCreateCopy(kind: PendingCreate['kind']): string {
+    return kind === 'file'
+      ? createPageErrorMessage({ kind: 'unconfirmed' })
+      : t`Your folder may already be created. Check Files before trying again.`;
+  }
+
+  async function sendCreateFolder(
+    treePath: string,
+    scope: BrainRequestScope,
+  ): Promise<PendingCreateOutcome> {
+    let res: Response;
+    let parsed: Awaited<ReturnType<typeof parseServerResponse>>;
+    try {
+      res = await sendKeyedFileChange('/api/create-folder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ path: treeDirectoryPathToFolderPath(treePath) }),
+        scope,
       });
-      const parsed = await parseServerResponse(res, t`Failed to rename path`);
+      parsed = await parseServerResponse(res, t`Failed to create folder`);
+    } catch (err) {
+      console.warn('[FileTree] create folder failed:', err);
+      return { kind: 'unknown', message: createPageErrorMessage({ kind: 'network' }) };
+    }
+    if (!parsed.ok && !writeOutcomeUnknown(res) && !appliedBeforeFailing(parsed.body)) {
+      if (!scope.signal.aborted) toast.show({ title: parsed.title, tone: 'error' });
+      return { kind: 'refused' };
+    }
+    const success = parsed.ok
+      ? parseSuccessOrWarn(CreateFolderSuccessSchema, parsed.body, 'create-folder', null)
+      : null;
+    return success === null
+      ? { kind: 'unknown', message: unconfirmedCreateCopy('folder') }
+      : { kind: 'created', path: success.path, docExt: '' };
+  }
 
-      if (!parsed.ok) {
-        toast.error(parsed.title);
-        resetModelToDocuments();
-        const pending = pendingCreateRef.current;
-        if (pending && pending.renamePath === sourceTreePath) {
-          await cleanupPendingCreate(pending, { intent: 'discard' });
+  function showCreatedFolder(folderPath: string) {
+    const newFolderEntry: FileEntry = {
+      kind: 'folder',
+      path: folderPath,
+      modified: new Date().toISOString(),
+      size: 0,
+    };
+    setDocuments((current) => {
+      if (current.some((entry) => isFolderEntry(entry) && entry.path === folderPath)) {
+        return current;
+      }
+      const next = [...current, newFolderEntry];
+      markNextDocumentsAsApplied(next);
+      recordOptimisticAdd(newFolderEntry);
+      return next;
+    });
+    emitDocumentsChanged(['files'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
+    navigateWithPulse({ kind: 'folder', folderPath });
+  }
+
+  function nameCreatedItem(pending: PendingCreate, ifFieldUnavailable: 'create' | 'withdraw') {
+    pendingCreateRef.current = pending;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || isNativeImeCompositionKey(event) || isOverlayLayerOpen()) return;
+      if (pendingCreateRef.current !== pending) return;
+      const input = renameInputFor(pending.renamePath);
+      if (!input || event.composedPath()[0] !== input) return;
+      if (input.value.trim() !== treeLeafName(pending.renamePath)) return;
+      void finishBeforeUndo(commitPendingCreate(pending, pending.renamePath));
+    };
+    let fieldShown = false;
+    const showField = (input: HTMLInputElement) => {
+      if (fieldShown) return;
+      fieldShown = true;
+      const root = input.getRootNode();
+      if (root instanceof ShadowRoot && root.activeElement !== input) input.focus();
+    };
+    const watchField = new MutationObserver(() => {
+      if (pendingCreateRef.current !== pending) return;
+      const input = renameInputFor(pending.renamePath);
+      if (input) showField(input);
+      else if (fieldShown) cancelPendingCreate(pending);
+    });
+    let watching = false;
+    pending.watchField = () => {
+      const treeRoot = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+      if (watching || !treeRoot) return;
+      watching = true;
+      watchField.observe(treeRoot, { childList: true, subtree: true });
+      const input = renameInputFor(pending.renamePath);
+      if (input) showField(input);
+    };
+    pending.watchField();
+    document.addEventListener('keydown', handleKeyDown, true);
+    pending.disposeListeners = () => {
+      document.removeEventListener('keydown', handleKeyDown, true);
+      watchField.disconnect();
+      pending.watchField = () => {};
+    };
+    if (model.getItem(pending.renamePath) === null) model.add(pending.renamePath);
+    if (model.startRenaming(pending.renamePath, { removeIfCanceled: true }) !== false) return;
+    if (ifFieldUnavailable === 'withdraw') cancelPendingCreate(pending);
+    else void finishBeforeUndo(commitPendingCreate(pending, pending.renamePath));
+  }
+
+  async function sendPendingCreate(
+    pending: PendingCreate,
+    treePath: string,
+    scope: BrainRequestScope,
+  ): Promise<PendingCreateOutcome | null> {
+    try {
+      return pending.kind === 'file'
+        ? await sendCreatePage(treePath, scope)
+        : await sendCreateFolder(treePath, scope);
+    } catch (err) {
+      if (scope.signal.aborted) return null;
+      console.warn('[FileTree] create failed:', err);
+      return { kind: 'unknown', message: unconfirmedCreateCopy(pending.kind) };
+    }
+  }
+
+  async function settleUnknownCreate(pending: PendingCreate, treePath: string, message: string) {
+    showUnconfirmedChange(message);
+    if (treeGone(pending)) pending.row.release();
+    else await releaseAfterParentReread(pending.row, treePath);
+  }
+
+  async function sendPendingCreateAfterEarlierWrites(
+    pending: PendingCreate,
+    treePath: string,
+    scope: BrainRequestScope,
+    claim: BusyClaim,
+  ): Promise<PendingCreateOutcome | null> {
+    const earlier = earlierWritesTouching([treePathPlace(treePath)], claim);
+    if (earlier !== null) await earlier;
+    return scope.signal.aborted ? null : sendPendingCreate(pending, treePath, scope);
+  }
+
+  async function commitPendingCreate(pending: PendingCreate, treePath: string) {
+    if (pendingCreateRef.current === pending) pendingCreateRef.current = null;
+    committingCreateRef.current = pending;
+    pending.disposeListeners();
+    pending.renamePath = treePath;
+    pending.row.moveTo(treePath);
+    setError(null);
+    const claim = busyPlaces.claim([treePath]);
+    const scope = takeBrainRequestScope();
+    const outcome = await releaseWhenSettled(
+      claim,
+      sendPendingCreateAfterEarlierWrites(pending, treePath, scope, claim),
+    );
+    if (committingCreateRef.current === pending) committingCreateRef.current = null;
+    if (outcome === null || scope.signal.aborted) {
+      pending.row.release();
+      return;
+    }
+    switch (outcome.kind) {
+      case 'created': {
+        if (pending.kind === 'file') {
+          const fromDocName = activeDocNameRef.current ?? outcome.path;
+          beginExplicitRenameFocus(fromDocName, outcome.docExt === '' ? 'text' : 'wysiwyg');
+          resolveExplicitRenameFocus([{ fromDocName, toDocName: outcome.path }]);
+          showCreatedDocument(outcome.path, outcome.docExt, outcome.requestedPath);
         } else {
-          clearPendingCreate();
+          showCreatedFolder(outcome.path);
         }
-        setBusyPath(null);
+        pending.row.release();
+        const createdTreePath =
+          pending.kind === 'file'
+            ? docNameToTreePath(outcome.path, outcome.docExt)
+            : folderPathToTreeDirectoryPath(outcome.path);
+        recordFileOp({
+          kind: 'create',
+          label: treePathDisplayName(createdTreePath),
+          place: { in: 'tree', items: [{ kind: pending.kind, path: outcome.path }] },
+        });
         return;
       }
-
-      const success = parseSuccessOrWarn(RenamePathSuccessSchema, parsed.body, 'rename-path', {
-        renamed: [],
-        renamedAssets: [],
-      });
-      try {
-        await applyRenamedDocuments(
-          success.renamed,
-          event.isFolder
-            ? [
-                {
-                  fromPath: treeDirectoryPathToFolderPath(sourceTreePath),
-                  toPath: treeDirectoryPathToFolderPath(destinationTreePath),
-                },
-              ]
-            : [],
-          success.renamedAssets,
-          activeBeforeRename,
-          !event.isFolder && !sourceIsAsset && !documentBecomesFile
-            ? success.renamed.flatMap((entry): RenamedDocExtensionMapping[] => {
-                const docExt = getFileExtension(destinationTreePath);
-                return docExt ? [{ toDocName: entry.toDocName, docExt }] : [];
-              })
-            : [],
-        );
-      } catch (reconcileErr) {
-        console.warn('[FileTree] post-rename reconciliation failed', {
-          err: reconcileErr,
-          sourceTreePath,
-          destinationTreePath,
-          renamedCount: success.renamed.length,
-          renamedAssetCount: success.renamedAssets.length,
-        });
-        toast.error(t`Rename succeeded but the sidebar may be out of date — refresh to resync`);
-      }
-      clearPendingCreate();
-      setBusyPath(null);
-    } catch (err) {
-      console.warn('[FileTree] rename failed:', err);
-      const msg = t`Network error — please try again`;
-      toast.error(msg);
-      setError(msg);
-      resetModelToDocuments();
-      const pending = pendingCreateRef.current;
-      if (pending && pending.renamePath === sourceTreePath) {
-        await cleanupPendingCreate(pending, { intent: 'discard' });
-      } else {
-        clearPendingCreate();
-      }
-      setBusyPath(null);
+      case 'refused':
+        if (treeGone(pending)) pending.row.release();
+        else nameCreatedItem(pending, 'withdraw');
+        return;
+      case 'unknown':
+        void settleUnknownCreate(pending, treePath, outcome.message);
+        return;
+      default:
+        assertNeverCreateOutcome(outcome);
     }
+  }
+
+  function renameSourceTreePath(event: FileTreeRenameEvent): string {
+    const sourceIsAsset = !event.isFolder && isAssetTreePath(event.sourcePath);
+    return sourceIsAsset || (!event.isFolder && isTextDocumentTreePath(event.sourcePath))
+      ? event.sourcePath
+      : normalizeTreePathForKind(event.sourcePath, event.isFolder);
+  }
+
+  function renameTreeMove(event: FileTreeRenameEvent): TreeMove {
+    const sourceIsAsset = !event.isFolder && isAssetTreePath(event.sourcePath);
+    const requestedPath = validateAndCoerceRenameDestination(
+      event.sourcePath,
+      event.destinationPath,
+      event.isFolder,
+    ).destinationPath;
+    const documentBecomesFile =
+      !event.isFolder && !sourceIsAsset && !hasSupportedDocumentExtension(requestedPath);
+    const destinationTreePath =
+      sourceIsAsset || documentBecomesFile
+        ? requestedPath
+        : normalizeTreePathForKind(requestedPath, event.isFolder);
+    return { from: renameSourceTreePath(event), to: destinationTreePath };
+  }
+
+  async function renameFromTree(event: FileTreeRenameEvent, projectedDestination?: string) {
+    if (!event.isFolder && refusePendingUpload([event.sourcePath])) {
+      await Promise.resolve();
+      resetModelToDocuments();
+      return;
+    }
+    const sourceTreePath = renameSourceTreePath(event);
+
+    const naming = pendingCreateRef.current;
+    if (naming?.renamePath === sourceTreePath) {
+      await commitPendingCreate(
+        naming,
+        naming.kind === 'file'
+          ? namedPlaceholderDestination(sourceTreePath, event.destinationPath)
+          : normalizeTreePathForKind(
+              validateAndCoerceRenameDestination(event.sourcePath, event.destinationPath, true)
+                .destinationPath,
+              true,
+            ),
+      );
+      return;
+    }
+
+    setError(null);
+
+    const move = renameTreeMove(event);
+    const claim = busyPlaces.claim([move.from, move.to], {
+      alsoShown: projectedDestination === undefined ? [] : [projectedDestination],
+    });
+    const { failure, brainLeft } = await releaseWhenSettled(
+      claim,
+      renameTreePaths([move], { claim }),
+    );
+    if (brainLeft) return;
+
+    if (failure !== null) {
+      reportNamingFailure(failure);
+      return;
+    }
+
+    recordFileOp({ kind: 'rename', label: treePathDisplayName(sourceTreePath), moves: [move] });
+  }
+
+  function handleTreeRename(event: FileTreeRenameEvent, projectedDestination?: string) {
+    return finishBeforeUndo(renameFromTree(event, projectedDestination));
   }
 
   const handleTreeRenameEvent = useEffectEvent(handleTreeRename);
 
-  async function handleDropComplete(event: FileTreeDropResult) {
-    const operations = event.draggedPaths
-      .map((sourcePath) => {
-        const destinationTreePath = computeTreeDropDestinationPath(sourcePath, event.target);
-        return sourcePath === destinationTreePath ? null : { sourcePath, destinationTreePath };
-      })
-      .filter((operation) => !!operation);
-    if (operations.length === 0) return;
+  const moveDialogRenameRow = useEffectEvent((event: FileTreeRenameEvent) => {
+    const { from, to } = renameTreeMove(event);
+    if (busyPlaces.overlaps([from, to])) return;
+    if (from !== to && model.getItem(from) !== null && model.getItem(to) === null)
+      model.move(from, to);
+  });
 
-    setBusyPath(operations[0]?.sourcePath ?? null);
+  async function moveDroppedOperations(operations: readonly DropOperation[], claim: BusyClaim) {
+    const focusedSource = operations.find((operation) => {
+      const isFolder = operation.sourcePath.endsWith('/');
+      const active = activeDocNameRef.current;
+      return (
+        active &&
+        (isFolder
+          ? active.startsWith(`${treeDirectoryPathToFolderPath(operation.sourcePath)}/`)
+          : treeFilePathToDocumentDocName(operation.sourcePath, documentsRef.current) === active)
+      );
+    });
+    const renameFocusGeneration = beginLocalRenameFocus(
+      focusedSource?.sourcePath ?? null,
+      focusedSource?.sourcePath.endsWith('/') === true,
+      claim,
+    );
     setError(null);
 
+    const moved: TreeMove[] = [];
+    const requestScope = takeBrainRequestScope();
+    const { signal } = requestScope;
+    const pendingMoves = beginPendingTreeMoves(
+      operations.map((operation) => ({
+        from: operation.sourcePath,
+        to: operation.destinationTreePath,
+      })),
+    );
+    const progress = startMoveProgress(operations.length);
+    let renamed: RenamedDocMapping[] = [];
+    let renamedAssets: RenamedAssetMapping[] = [];
+    const renamedFolders: RenamedFolderMapping[] = [];
+    const activeBeforeRename = {
+      docName: activeDocNameRef.current,
+      folderPath:
+        activeTargetRef.current?.kind === 'folder' ? activeTargetRef.current.folderPath : null,
+      assetPath:
+        activeTargetRef.current?.kind === 'asset' ? activeTargetRef.current.assetPath : null,
+    };
+    let failureMessage: string | null = null;
+    let failureUnconfirmed = false;
+    let failureCause: 'refused' | 'unknown' = 'refused';
+    let cutUnconfirmed = false;
+    const earlier = earlierWritesTouching(
+      operations
+        .flatMap((operation) => [operation.sourcePath, operation.destinationTreePath])
+        .map(treePathPlace),
+      claim,
+    );
+    if (earlier !== null) await earlier;
     try {
-      let renamed: RenamedDocMapping[] = [];
-      let renamedAssets: RenamedAssetMapping[] = [];
-      const renamedFolders: RenamedFolderMapping[] = [];
-      const activeBeforeRename = {
-        docName: activeDocNameRef.current,
-        folderPath:
-          activeTargetRef.current?.kind === 'folder' ? activeTargetRef.current.folderPath : null,
-        assetPath:
-          activeTargetRef.current?.kind === 'asset' ? activeTargetRef.current.assetPath : null,
-      };
       for (const operation of operations) {
+        if (signal.aborted) break;
         const isFolder = operation.sourcePath.endsWith('/');
         const sourceIsAsset = !isFolder && isAssetTreePath(operation.sourcePath);
         const sourceDocName = sourceIsAsset
@@ -1866,26 +3424,46 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
                     ? operation.destinationTreePath
                     : treeFilePathToDocName(operation.destinationTreePath),
               };
+        const identity = entryIdentity(
+          findEntryByTreePath(operation.sourcePath, documentsRef.current),
+        );
 
-        const res = await fetch('/api/rename-path', {
+        const res = await sendKeyedFileChange('/api/rename-path', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...payload, ...identity }),
+          scope: requestScope,
         });
         const parsed = await parseServerResponse(res, t`Failed to move`);
+        if (signal.aborted) {
+          if (parsed.ok)
+            moved.push({ from: operation.sourcePath, to: operation.destinationTreePath });
+          break;
+        }
 
         if (!parsed.ok) {
-          toast.error(parsed.title);
-          resetModelToDocuments();
-          setBusyPath(null);
-          return;
+          failureMessage = renameFailureMessage(parsed);
+          failureUnconfirmed = writeOutcomeUnknown(res) || appliedBeforeFailing(parsed.body);
+          if (res.status >= 500 && !refusedBeforeApplying(parsed.body)) failureCause = 'unknown';
+          break;
         }
         const success = parseSuccessOrWarn(
-          RenamePathSuccessSchema,
+          RenamePathReceiptSchema,
           parsed.body,
           'rename-path:drop',
-          { renamed: [], renamedAssets: [] },
+          {
+            renamed: [],
+            renamedAssets: [],
+            rewrittenDocs: [],
+            skippedDocs: [],
+            linksNotRewritten: null,
+          },
         );
+        recordRenameLinkRepair({
+          fromPath: payload.fromPath,
+          toPath: payload.toPath,
+          result: success,
+        });
         renamed = renamed.concat(success.renamed);
         renamedAssets = renamedAssets.concat(success.renamedAssets);
         if (isFolder) {
@@ -1894,299 +3472,346 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
             toPath: treeDirectoryPathToFolderPath(operation.destinationTreePath),
           });
         }
+        moved.push({ from: operation.sourcePath, to: operation.destinationTreePath });
+        progress?.advance(moved.length);
       }
+    } catch (err) {
+      if (signal.aborted) cutUnconfirmed = cutInFlight(err);
+      else {
+        console.warn('[FileTree] move failed:', err);
+        failureCause = 'unknown';
+        failureUnconfirmed = thrownWriteMayHaveApplied(err);
+        failureMessage = failureUnconfirmed
+          ? unconfirmedFileChangeGuidance()
+          : progress
+            ? t`Connection lost`
+            : t`Network error — please try again`;
+      }
+    }
 
+    const unconfirmedOperation = failureUnconfirmed ? operations[moved.length] : undefined;
+    if (unconfirmedOperation !== undefined && !signal.aborted)
+      keepUnconfirmedTreeMove(pendingMoves, {
+        from: unconfirmedOperation.sourcePath,
+        to: unconfirmedOperation.destinationTreePath,
+      });
+    settlePendingTreeMoves(pendingMoves, moved, signal.aborted);
+    if (signal.aborted) {
+      clearPendingTreeMoves(pendingMoves);
+      const brain = brainNameOf(requestScope.brain);
+      if (brain === null) progress?.dismiss();
+      else progress?.cutShort(moved.length, brain, cutUnconfirmed);
+      return;
+    }
+    if (failureMessage !== null) {
+      cancelRenameFocusIntent(renameFocusGeneration);
+      resetModelToDocuments();
+      if (progress)
+        progress.fail(
+          failureMessage,
+          moved.length,
+          failureUnconfirmed ? 'unconfirmed' : failureCause,
+        );
+      else toastFileChangeFailure(failureMessage, failureUnconfirmed);
+    }
+    if (moved.length > 0) {
       try {
-        await applyRenamedDocuments(renamed, renamedFolders, renamedAssets, activeBeforeRename);
+        await applyRenamedDocuments(
+          requestScope,
+          renamed,
+          renamedFolders,
+          renamedAssets,
+          activeBeforeRename,
+          [],
+          false,
+          false,
+          renameFocusGeneration,
+        );
+        if (failureMessage === null) progress?.succeed();
       } catch (reconcileErr) {
+        cancelRenameFocusIntent(renameFocusGeneration);
         console.warn('[FileTree] post-move reconciliation failed', {
           err: reconcileErr,
           operationCount: operations.length,
           renamedCount: renamed.length,
           renamedAssetCount: renamedAssets.length,
         });
-        toast.error(t`Move succeeded but the sidebar may be out of date — refresh to resync`);
-      }
-      setBusyPath(null);
-    } catch (err) {
-      console.warn('[FileTree] move failed:', err);
-      toast.error(t`Network error — please try again`);
-      resetModelToDocuments();
-      setBusyPath(null);
-    }
-  }
-
-  async function uploadExternalFilesToTarget(
-    files: readonly File[],
-    parentDir: string,
-    uploadBusyPath: string,
-  ) {
-    if (files.length === 0 || busyPathRef.current !== null) return;
-
-    const clearBusyState = () => {
-      busyPathRef.current = null;
-      setBusyPath(null);
-    };
-    busyPathRef.current = uploadBusyPath;
-    setBusyPath(uploadBusyPath);
-    setError(null);
-
-    const uploadedEntries: FileEntry[] = [];
-    let uploadedCount = 0;
-    let failedCount = 0;
-
-    for (const file of files) {
-      const formData = new FormData();
-      formData.append('file', file);
-      appendSidebarUploadFields(formData, parentDir, file.name || 'upload');
-
-      try {
-        const res = await fetch('/api/upload', { method: 'POST', body: formData });
-        const parsed = await parseServerResponse(res, t`Failed to upload file`);
-        if (!parsed.ok) {
-          failedCount += 1;
-          toast.error(parsed.title, { description: file.name });
-          continue;
-        }
-
-        const success = parseSuccessOrWarn(
-          UploadAssetSuccessSchema,
-          parsed.body,
-          'upload:drop',
-          null,
-        );
-        if (success === null) {
-          failedCount += 1;
-          toast.error(t`Failed to upload file`, { description: file.name });
-          continue;
-        }
-        const uploadedPath = uploadedPathForSidebarDrop(parentDir, success);
-        if (success.deduped === true) {
-          failedCount += 1;
-          toast.error(t`File already exists`, { description: uploadedPath });
-          continue;
-        }
-        uploadedCount += 1;
-        const entry = fileEntryFromUploadedPath(uploadedPath, file);
-        if (entry) uploadedEntries.push(entry);
-      } catch (err) {
-        failedCount += 1;
-        console.warn('[FileTree] external file upload failed:', err);
-        toast.error(
-          err instanceof TypeError ? t`Network error — please try again` : t`Failed to upload file`,
-          {
-            description: file.name,
-          },
-        );
-      }
-    }
-
-    try {
-      if (uploadedEntries.length > 0) {
-        for (const entry of uploadedEntries) {
-          if (isDocumentEntry(entry)) addPage(entry.docName);
-        }
-        setDocuments((current) => {
-          const existing = new Set(current.map(fileEntryToTreePath));
-          let changed = false;
-          const next = [...current];
-          for (const entry of uploadedEntries) {
-            const treePath = fileEntryToTreePath(entry);
-            recordOptimisticAdd(entry);
-            if (existing.has(treePath)) continue;
-            existing.add(treePath);
-            next.push(entry);
-            changed = true;
-          }
-          if (!changed) return current;
-          resetModelToDocuments(next);
-          markNextDocumentsAsApplied(next);
-          return next;
+        if (failureMessage === null) progress?.dismiss();
+        toast.show({
+          title: t`Move succeeded but the sidebar may be out of date — refresh to resync`,
+          tone: 'error',
         });
       }
+      clearPendingTreeMoves(pendingMoves);
+      if (signal.aborted) return;
+      recordMoves(moved);
+      return;
+    }
+    clearPendingTreeMoves(pendingMoves);
+  }
 
-      if (uploadedCount > 0) {
-        emitDocumentsChanged(['files', 'backlinks', 'graph']);
-        toast.success(
-          plural(uploadedCount, {
-            one: 'Uploaded one file',
-            other: `Uploaded ${uploadedCount} files`,
-          }),
-          { description: parentDir || t`Project root` },
+  async function moveDroppedItems(event: FileTreeDropResult) {
+    const operations = event.draggedPaths
+      .map((sourcePath) => {
+        const destinationTreePath = computeTreeDropDestinationPath(sourcePath, event.target);
+        return sourcePath === destinationTreePath ? null : { sourcePath, destinationTreePath };
+      })
+      .filter((operation) => !!operation);
+    if (operations.length === 0) return;
+    if (refusePendingUpload(operations.map((operation) => operation.sourcePath))) {
+      resetModelToDocuments();
+      return;
+    }
+    const claim = busyPlaces.claim(
+      operations.flatMap((operation) => [operation.sourcePath, operation.destinationTreePath]),
+    );
+    await releaseWhenSettled(claim, moveDroppedOperations(operations, claim));
+  }
+
+  function handleDropComplete(event: FileTreeDropResult) {
+    return finishBeforeUndo(moveDroppedItems(event));
+  }
+
+  function recordMoves(moves: readonly TreeMove[]) {
+    const [only] = moves;
+    recordFileOp({
+      kind: 'move',
+      label: moves.length === 1 && only ? treePathDisplayName(only.from) : moves.length,
+      moves,
+    });
+  }
+
+  async function uploadClaimedFiles(
+    files: readonly File[],
+    parentDir: string,
+    destinations: readonly string[],
+    claim: BusyClaim,
+  ) {
+    const requestScope = takeBrainRequestScope();
+    const scopeSignal = requestScope.signal;
+    setError(null);
+    const trashing = trashesTouching(destinations.map(treePathPlace));
+    if (trashing !== null) await trashing;
+
+    if (scopeSignal.aborted) {
+      const brain = brainNameOf(requestScope.brain);
+      if (brain === null) return;
+      const brainName = <EntityName>{brain}</EntityName>;
+      toast.show({ title: <Trans>No files were added to {brainName}.</Trans> });
+      return;
+    }
+    const handedOver = await Promise.all(
+      files.map(async (file) => ({ file, ...(await startCloudSidebarUpload(file, parentDir)) })),
+    );
+    claim.release();
+    const settled = await Promise.all(
+      handedOver.map(async ({ file, settled: outcome }) => ({ file, outcome: await outcome })),
+    );
+    let uploadedCount = 0;
+    let addedCount = 0;
+    const failures: string[] = [];
+    for (const { file, outcome } of settled) {
+      switch (outcome.kind) {
+        case 'uploaded':
+          uploadedCount += 1;
+          break;
+        case 'added':
+          addedCount += 1;
+          break;
+        case 'exists':
+          toast.show({
+            title: <Trans>Already in this folder</Trans>,
+            tone: 'info',
+            description: renderFilePath(outcome.path),
+          });
+          break;
+        case 'failed':
+          failures.push(uploadFailureOfFile(outcome.copy, file.name));
+          toastUploadFailure(() => outcome.copy, renderEntityName(file.name));
+          break;
+        case 'stopped':
+          break;
+      }
+    }
+    const shown = getShownBrain();
+    const left =
+      requestScope.brain !== null &&
+      requestScope.brain.kind !== 'lone-file' &&
+      (shown === null ||
+        shown.kind === 'lone-file' ||
+        brainKey(identityOf(shown.brain)) !== brainKey(identityOf(requestScope.brain.brain)));
+    const uploadedTo = left ? brainNameOf(requestScope.brain) : null;
+    reportExternalUploads(parentDir, {
+      ...(uploadedTo === null ? {} : { uploadedTo }),
+      uploadedCount,
+      addedCount,
+      failedCount: failures.length,
+      ...(failures.length === 1 && failures[0] !== undefined ? { soleFailure: failures[0] } : {}),
+    });
+  }
+
+  async function uploadExternalFilesToTarget(files: readonly File[], parentDir: string) {
+    const uploadDir = folderPathToTreeDirectoryPath(parentDir);
+    const destinations = files.map((file) => `${uploadDir}${file.name}`);
+    if (files.length === 0 || busyPlaces.overlaps(destinations)) return;
+    const claim = busyPlaces.claim(destinations, { shown: false });
+    await releaseWhenSettled(claim, uploadClaimedFiles(files, parentDir, destinations, claim));
+  }
+
+  function reportExternalUploads(
+    parentDir: string,
+    report: {
+      readonly uploadedCount: number;
+      readonly addedCount: number;
+      readonly failedCount: number;
+      readonly soleFailure?: string;
+      readonly uploadedTo?: string;
+    },
+  ) {
+    const { uploadedCount, addedCount, failedCount, soleFailure, uploadedTo } = report;
+    try {
+      if (uploadedCount + addedCount > 0) {
+        emitDocumentsChanged(
+          ['files', 'backlinks', 'graph'],
+          SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL,
         );
+      }
+      if (uploadedCount > 0) {
+        toast.show({
+          title:
+            uploadedTo === undefined ? (
+              <Plural
+                value={uploadedCount}
+                one="Uploaded one file"
+                other={`Uploaded ${uploadedCount} files`}
+              />
+            ) : (
+              renderLocalizedMessage(
+                msg({
+                  message:
+                    '{uploadedCount, plural, one {Uploaded one file to {uploadedTo}} other {Uploaded {uploadedCount} files to {uploadedTo}}}',
+                }),
+                { uploadedCount: uploadedCount, uploadedTo: renderEntityName(uploadedTo) },
+              )
+            ),
+          tone: 'success',
+          description: parentDir ? renderFilePath(parentDir) : <Trans>Brain root</Trans>,
+        });
+      }
+      if (addedCount > 0) {
+        toast.show({
+          title:
+            uploadedTo === undefined ? (
+              <Plural value={addedCount} one="Added one file" other={`Added ${addedCount} files`} />
+            ) : (
+              renderLocalizedMessage(
+                msg({
+                  message:
+                    '{addedCount, plural, one {Added one file to {uploadedTo}} other {Added {addedCount} files to {uploadedTo}}}',
+                }),
+                { addedCount: addedCount, uploadedTo: renderEntityName(uploadedTo) },
+              )
+            ),
+          tone: 'success',
+          description: parentDir ? renderFilePath(parentDir) : <Trans>Brain root</Trans>,
+        });
       }
 
       if (failedCount > 0) {
         setError(
-          uploadedCount > 0
-            ? plural(failedCount, {
-                one: '1 file failed to upload',
-                other: `${failedCount} files failed to upload`,
-              })
-            : t`Failed to upload file`,
+          soleFailure !== undefined
+            ? soleFailure
+            : uploadedCount + addedCount > 0
+              ? plural(failedCount, {
+                  one: '1 file failed to upload',
+                  other: `${failedCount} files failed to upload`,
+                })
+              : t`Failed to upload file`,
         );
       }
-      clearBusyState();
     } catch (err) {
       const message = t`Upload may have succeeded but the sidebar is out of date — refresh to resync`;
       console.warn('[FileTree] upload post-upload reconciliation failed:', err);
-      toast.error(message);
+      toast.show({ title: message, tone: 'error' });
       setError(message);
-      clearBusyState();
     }
   }
 
-  function startCreatingFromTemplate(parentDir: string) {
-    setNewItemRequest({ parentDir });
+  function showCreatedDocument(docName: string, docExt: string, requestedPath?: DocumentPath) {
+    const path = requestedPath === undefined ? undefined : createdPagePath(docName, requestedPath);
+    const newFileEntry: FileEntry = {
+      kind: 'document',
+      docName,
+      docExt,
+      modified: new Date().toISOString(),
+      size: 0,
+    };
+    addPage(docName, docExt, path);
+    setDocuments((current) => {
+      if (current.some((entry) => isDocumentEntry(entry) && entry.docName === docName)) {
+        return current;
+      }
+      const next = [...current, newFileEntry];
+      markNextDocumentsAsApplied(next);
+      recordOptimisticAdd(newFileEntry);
+      return next;
+    });
+    emitDocumentsChanged(['files', 'backlinks', 'graph'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
+    navigateWithPulse({ kind: 'doc', docName, ...(path === undefined ? {} : { path }) });
   }
 
-  async function startCreating(
-    kind: 'file' | 'folder',
-    parentDir: string,
-    options?: { template?: string },
-  ) {
-    if (busyPathRef.current) return;
+  function beginCreating(kind: 'file' | 'folder', parentDir: string) {
+    if (kind === 'file' && !fileOps.createPage) return;
+    if (kind === 'folder' && !fileOps.createFolder) return;
 
-    const pendingCreate = pendingCreateRef.current;
-    if (pendingCreate) {
-      clearPendingCreate(pendingCreate);
-    }
+    const naming = pendingCreateRef.current;
+    if (naming && !renameInputFor(naming.renamePath)) cancelPendingCreate(naming);
+    if (pendingCreateRef.current || committingCreateRef.current) return;
 
+    let placeholder: { addPath: string; renamePath: string };
     try {
-      const placeholder = createTreePlaceholder(kind, parentDir, [
+      placeholder = createTreePlaceholder(kind, parentDir, [
         ...treePaths,
         ...folderTreePathsRef.current,
       ]);
-      setBusyPath(placeholder.renamePath);
-      busyPathRef.current = placeholder.renamePath;
-      const previousHash = window.location.hash;
-
-      let createdPath: string;
-      if (kind === 'file') {
-        const createPath = createPagePathFromTreeDestination('file', placeholder.addPath);
-        const createBody: { path: string; template?: string } = { path: createPath };
-        if (options?.template) createBody.template = options.template;
-        const res = await fetch('/api/create-page', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(createBody),
-        });
-        const parsed = await parseServerResponse(res, t`Failed to create file`);
-
-        if (!parsed.ok) {
-          toast.error(parsed.title);
-          setBusyPath(null);
-          busyPathRef.current = null;
-          return;
-        }
-
-        const fallbackDocName = treeFilePathToDocName(createPath);
-        const success = parseSuccessOrWarn(CreatePageSuccessSchema, parsed.body, 'create-page', {
-          docName: fallbackDocName,
-        });
-        const docName = success.docName;
-        createdPath = docName;
-        const docExt = createPath.toLowerCase().endsWith('.mdx') ? '.mdx' : '.md';
-        const newFileEntry: FileEntry = {
-          kind: 'document',
-          docName,
-          docExt,
-          modified: new Date().toISOString(),
-          size: 0,
-        };
-        addPage(docName);
-        setDocuments((current) => {
-          if (current.some((entry) => isDocumentEntry(entry) && entry.docName === docName)) {
-            return current;
-          }
-          const next = [...current, newFileEntry];
-          markNextDocumentsAsApplied(next);
-          recordOptimisticAdd(newFileEntry);
-          return next;
-        });
-        emitDocumentsChanged(['files', 'backlinks', 'graph']);
-        navigateWithPulse({ kind: 'doc', docName });
-      } else {
-        const folderPath = treeDirectoryPathToFolderPath(placeholder.addPath);
-        const res = await fetch('/api/create-folder', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: folderPath }),
-        });
-        const parsed = await parseServerResponse(res, t`Failed to create folder`);
-
-        if (!parsed.ok) {
-          toast.error(parsed.title);
-          setBusyPath(null);
-          busyPathRef.current = null;
-          return;
-        }
-
-        const success = parseSuccessOrWarn(
-          CreateFolderSuccessSchema,
-          parsed.body,
-          'create-folder',
-          { path: folderPath },
-        );
-        createdPath = success.path;
-        const newFolderEntry: FileEntry = {
-          kind: 'folder',
-          path: createdPath,
-          modified: new Date().toISOString(),
-          size: 0,
-        };
-        setDocuments((current) => {
-          if (current.some((entry) => isFolderEntry(entry) && entry.path === createdPath)) {
-            return current;
-          }
-          const next = [...current, newFolderEntry];
-          markNextDocumentsAsApplied(next);
-          recordOptimisticAdd(newFolderEntry);
-          return next;
-        });
-        emitDocumentsChanged(['files']);
-        navigateWithPulse({ kind: 'folder', folderPath: createdPath });
-      }
-
-      let disposed = false;
-      const handleCommitKeyDown = (event: KeyboardEvent) => {
-        if (event.key !== 'Enter') return;
-        if (isOverlayLayerOpen()) return;
-        const pending = pendingCreateRef.current;
-        if (!pending || pending.renamePath !== placeholder.renamePath) return;
-        queueMicrotask(() => clearPendingCreate(pending));
-      };
-      const disposeCommitListener = () => {
-        if (disposed) return;
-        disposed = true;
-        document.removeEventListener('keydown', handleCommitKeyDown, true);
-      };
-      document.addEventListener('keydown', handleCommitKeyDown, true);
-      pendingCreateRef.current = {
-        kind,
-        renamePath: placeholder.renamePath,
-        createdPath,
-        previousHash,
-        disposeCommitListener,
-      };
-      setBusyPath(null);
-      busyPathRef.current = null;
-      model.add(placeholder.addPath);
-      model.startRenaming(placeholder.renamePath, { removeIfCanceled: true });
     } catch (err) {
       console.warn('[FileTree] create placeholder failed:', err);
-      toast.error(t`Could not start creating a new item`);
-      const pending = pendingCreateRef.current;
-      if (pending) {
-        await cleanupPendingCreate(pending, { intent: 'discard' });
-      } else {
-        clearPendingCreate();
-      }
-      setBusyPath(null);
-      busyPathRef.current = null;
-      resetModelToDocuments();
+      toast.show({ title: t`Could not start creating a new item`, tone: 'error' });
+      return;
     }
+    if (busyPlaces.overlaps([placeholder.renamePath])) return;
+    setError(null);
+    nameCreatedItem(
+      {
+        kind,
+        renamePath: placeholder.renamePath,
+        row: holdPendingTreeCreate(kind, placeholder.addPath),
+        disposeListeners: () => {},
+        watchField: () => {},
+        host: fileTreeHostRef.current,
+      },
+      'create',
+    );
   }
+
+  function startCreating(kind: 'file' | 'folder', parentDir: string) {
+    const parentTreePath = folderPathToTreeDirectoryPath(parentDir);
+    const parent = parentDir === '' ? null : asDirectoryHandle(model.getItem(parentTreePath));
+    if (parent && (!parent.isExpanded() || loadingDirectories.has(parentTreePath))) {
+      parent.expand();
+      setCreateAfterListing({ kind, parentDir });
+      return;
+    }
+    beginCreating(kind, parentDir);
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: beginCreating reads the latest render; the awaited create and the folders still loading are the triggers.
+  useEffect(() => {
+    if (createAfterListing === null) return;
+    if (loadingDirectories.has(folderPathToTreeDirectoryPath(createAfterListing.parentDir))) return;
+    setCreateAfterListing(null);
+    beginCreating(createAfterListing.kind, createAfterListing.parentDir);
+  }, [createAfterListing, loadingDirectories]);
 
   function expandSubtree(treePath: string) {
     const root = folderPathToTreeDirectoryPath(treePath);
@@ -2220,66 +3845,138 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     });
   }
 
-  function selectedRenderedTreePath(): string | null {
+  function selectedRenderedTreeRow(): HTMLElement | undefined {
     const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
-    const selectedRow = shadow?.querySelector<HTMLElement>(
-      '[aria-selected="true"][data-item-path]',
+    return (
+      shadow?.querySelector<HTMLElement>('[aria-selected="true"][data-item-path]') ?? undefined
     );
-    return selectedRow?.dataset.itemPath ?? null;
+  }
+
+  function sameSelectionTarget(renderedTreePath: string | null, selectedTreePath: string) {
+    if (renderedTreePath === null) return null;
+    const rendered = normalizeSelectionPath(renderedTreePath);
+    return treeFilePathToDocName(rendered) === treeFilePathToDocName(selectedTreePath)
+      ? rendered
+      : null;
   }
 
   useLayoutEffect(() => {
     documentsRef.current = documents;
+    documentsBeforeRemovalsRef.current = documentsBeforeRemovals;
+    stillUploadingPathsRef.current = stillUploadingPaths;
+    requestDeleteRef.current = requestDelete;
+    withPendingRowsRef.current = (entries) =>
+      withPendingTreeCreates(
+        withoutPendingTreeRemovals(
+          withPendingUploadRows(
+            entries,
+            assetUploadStatuses,
+            waitingUploadPaths,
+            pendingUploadVisibility,
+            { settled: settledUploadRows, dropped: droppedUploadRows },
+          ).documents,
+          pendingTreeRemovals,
+        ),
+        pendingTreeCreates,
+      ).documents;
+    pendingCreatePathsRef.current = pendingCreatePaths;
     rowDecorationIndexRef.current = rowDecorationIndex;
+    openTabsRef.current = openTabs;
     pageMetaRef.current = pageMeta;
+    documentIndexRef.current = documentIndex;
     activeDocNameRef.current = activeDocName;
     activeTargetRef.current = activeTarget;
     assetTreePathsRef.current = assetTreePaths;
-    busyPathRef.current = busyPath;
-    showOkFoldersRef.current = showOkFolders;
+    localOnlyPathsRef.current = localOnlyPaths;
+    sidebarSortRef.current = sidebarSort;
+    entryByTreePathRef.current = entriesByTreePath;
+    nestedParentsRef.current = nestedParents;
+    pinnedNestPagesRef.current = pinnedNestPages;
+    shownNestPagesRef.current = shownNestPages;
+    hiddenNestedFilesRef.current = hiddenNestedFiles;
+    nestedRowsRef.current = nestedRows;
     treePathsRef.current = treePaths;
+    modelTreePathsRef.current = modelTreePaths;
     folderTreePathsRef.current = folderTreePaths;
     activeAncestorTreePathsRef.current = activeAncestorTreePaths;
     observeExpandedFolderPathsRef.current = observeExpandedFolderPaths;
-    cleanupPendingCreateRef.current = cleanupPendingCreate;
-    uploadExternalFilesRef.current = (files, parentDir, uploadBusyPath) => {
-      void uploadExternalFilesToTarget(files, parentDir, uploadBusyPath);
+    isLocalOnlyFolderRef.current = (folderPath) =>
+      localOnlyPaths.has(folderPathToTreeDirectoryPath(folderPath));
+    uploadExternalFilesRef.current = (files, parentDir) => {
+      void uploadExternalFilesToTarget(files, parentDir);
     };
     handleSelectionChangeRef.current = (selectedPaths) => {
+      const mirrored = mirroredSelectionPathRef.current;
+      const mirroredPathMoved =
+        mirrored !== null && model.getItem(mirrored) === null && selectedPaths.length === 1;
+      mirroredSelectionPathRef.current = mirroredPathMoved ? (selectedPaths[0] ?? null) : null;
       if (suppressSelectionRef.current || sidebarDragInProgressRef.current) return;
       if (selectedPaths.length !== 1) return;
       const selected = selectedPaths[0];
       if (selected) {
-        setCreationDirCleared(false);
         const selectedTreePath = normalizeSelectionPath(selected);
         const pendingExactFileSelection = pendingExactFileSelectionRef.current;
         const hasPendingExactFileSelection =
           pendingExactFileSelection !== null &&
-          treeFilePathToDocName(pendingExactFileSelection) ===
+          treeFilePathToDocName(pendingExactFileSelection.path) ===
             treeFilePathToDocName(selectedTreePath);
         const targetTreePath = hasPendingExactFileSelection
-          ? pendingExactFileSelection
+          ? pendingExactFileSelection.path
           : selectedTreePath;
         pendingExactFileSelectionRef.current = null;
+        const pinnedClick = pinnedFolderClickRef.current;
+        if (pinnedClick?.path === selectedTreePath && pinnedClick.event.eventPhase !== Event.NONE) {
+          restoreMirroredSelection(
+            model,
+            activeTreePath,
+            suppressSelectionRef,
+            mirroredSelectionPathRef,
+          );
+          return;
+        }
+        setCreationDirCleared(false);
         queueMicrotask(() => {
-          const renderedTreePath = hasPendingExactFileSelection ? null : selectedRenderedTreePath();
+          const row = hasPendingExactFileSelection
+            ? pendingExactFileSelection.row
+            : selectedRenderedTreeRow();
+          const renderedTreePath = sameSelectionTarget(
+            row?.dataset.itemPath ?? null,
+            targetTreePath,
+          );
           activateTreePath(
             normalizeSelectionPath(renderedTreePath ?? targetTreePath),
             documentsRef.current,
+            renderedTreePath !== null ? row : undefined,
           );
         });
       }
     };
     handleRenameErrorRef.current = (message) => {
       if (recoverMarkdownRenameConflict(message)) return;
-      toast.error(message);
+      const naming = pendingCreateRef.current;
+      if (naming !== null && model.getFocusedPath() === naming.renamePath) {
+        toast.show({ title: message, tone: 'error' });
+        naming.disposeListeners();
+        nameCreatedItem(naming, 'withdraw');
+        return;
+      }
+      toast.show({ title: message, tone: 'error' });
     };
-    handleRenameRef.current = handleTreeRename;
+    handleRenameRef.current = (event) =>
+      handleTreeRename(event, event.isFolder ? undefined : event.destinationPath);
+    pendingCreateRef.current?.watchField();
+    endNamingRef.current = (removedPath) => {
+      const naming = pendingCreateRef.current;
+      if (naming === null) return;
+      if (removedPath === undefined ? !treeGone(naming) : removedPath !== naming.renamePath) return;
+      dropPendingCreate(naming);
+    };
     handleDropCompleteRef.current = handleDropComplete;
   });
 
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: Event) => {
+      if (!(event instanceof KeyboardEvent)) return;
       const isPlatformShortcut = (event.metaKey || event.ctrlKey) && !event.altKey;
       const key = event.key.toLowerCase();
       const isSelectAll = isPlatformShortcut && key === 'a';
@@ -2292,7 +3989,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         ((event.metaKey && !event.ctrlKey && key === 'backspace') ||
           (!event.metaKey && !event.ctrlKey && key === 'delete'));
       if (!isSelectAll && !isDuplicate && !isCopy && !isPaste && !isDelete) return;
-      if (isEditableKeyboardTarget(event.target)) return;
+      if (isEditableKeyboardTarget(event.composedPath()[0] ?? event.target)) return;
 
       const host = fileTreeHostRef.current;
       const target = event.target;
@@ -2300,6 +3997,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       const eventStartedInTree = target instanceof Node && host?.contains(target);
       const focusIsInTree = activeElement instanceof Node && host?.contains(activeElement);
       if (!eventStartedInTree && !focusIsInTree) return;
+      if ((isDuplicate || isPaste || isDelete) && !canEditRef.current) return;
 
       if (isCopy) {
         const copiedTarget = resolveDuplicableKeyboardTarget(
@@ -2337,15 +4035,20 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       }
 
       if (isDelete) {
-        if (busyPathRef.current !== null) return;
-        const targets = resolveKeyboardDeleteTargets(model, documentsRef.current);
+        const targets = resolveKeyboardDeleteTargets(
+          model,
+          documentsRef.current,
+          mirroredSelectionPathRef.current,
+        );
         if (targets.length === 0) return;
-        setDeleteRequest({ targets });
+        if (rowActionsHeld(busyPlaces, targets.map(targetTreePath))) return;
+        requestDeleteRef.current(targets);
         event.preventDefault();
         event.stopPropagation();
         return;
       }
 
+      mirroredSelectionPathRef.current = null;
       const selectedPaths = new Set([...folderTreePathsRef.current, ...treePathsRef.current]);
       suppressSelectionRef.current = true;
       for (const treePath of selectedPaths) {
@@ -2361,7 +4064,19 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
 
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [model]);
+  }, [model, busyPlaces]);
+
+  useEffect(() => {
+    const handleFileOpShortcut = (event: KeyboardEvent) => {
+      const direction = fileOpShortcutDirection(event, fileTreeHostRef.current);
+      if (direction === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void undoOrRedoFileOp(direction);
+    };
+    document.addEventListener('keydown', handleFileOpShortcut, true);
+    return () => document.removeEventListener('keydown', handleFileOpShortcut, true);
+  }, []);
 
   useEffect(() => {
     if (loading || documents.length === 0) return;
@@ -2369,22 +4084,14 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     if (!shadow) return;
     const toTitle = (treePath: string) =>
       treePath.endsWith('/') ? treePath.slice(0, -1) : treePath;
-    const stampTitles = () => {
-      for (const row of shadow.querySelectorAll<HTMLElement>('[data-item-path]')) {
-        const treePath = row.dataset.itemPath;
-        if (!treePath) continue;
-        const title = toTitle(treePath);
-        if (row.title !== title) row.title = title;
-      }
-      const anchor = shadow.querySelector<HTMLElement>('[data-type="context-menu-anchor"]');
-      if (anchor) {
-        const hoveredPath = shadow.querySelector<HTMLElement>(
-          '[data-item-context-hover="true"][data-item-path]',
-        )?.dataset.itemPath;
-        const title = hoveredPath ? toTitle(hoveredPath) : '';
-        if (anchor.title !== title) anchor.title = title;
-      }
-    };
+    const localOnly = new Set(localOnlySignature === '' ? [] : localOnlySignature.split('\0'));
+    const localOnlyTitle = t`Only on this computer`;
+    const stampTitles = () =>
+      stampRowTitles(
+        shadow,
+        (treePath) => (localOnly.has(treePath) ? localOnlyTitle : toTitle(treePath)),
+        toTitle,
+      );
     stampTitles();
     const observer = new MutationObserver(stampTitles);
     observer.observe(shadow, {
@@ -2394,13 +4101,14 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       attributeFilter: ['data-item-path', 'data-item-context-hover'],
     });
     return () => observer.disconnect();
-  }, [loading, documents.length]);
+  }, [loading, documents.length, localOnlySignature, t]);
 
   useEffect(() => {
     if (loading || documents.length === 0) return;
     const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
     if (!shadow) return;
-    const apply = () => applyExtensionBadges(shadow);
+    const fileMarker = { paths: new Set(namesakeFileSignature.split('\0')), label: fileLabel };
+    const apply = () => applyExtensionBadges(shadow, fileMarker);
     apply();
     const observer = new MutationObserver(apply);
     observer.observe(shadow, {
@@ -2411,30 +4119,17 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       attributeFilter: ['data-item-path'],
     });
     return () => observer.disconnect();
-  }, [loading, documents.length]);
+  }, [loading, documents.length, namesakeFileSignature, fileLabel]);
 
-  const problemIndicatorsEnabled = merged?.validation?.fileTreeIndicators !== false;
-  const openProblemsForTreePath = useEffectEvent(
-    (treePath: string, source: 'pointer' | 'keyboard') => {
-      if (activateTreePath(treePath) !== 'doc') return;
-      requestDocPanelTab('problems', {
-        scope: 'doc',
-        focus: source === 'keyboard' ? 'panel' : undefined,
-      });
-    },
-  );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: i18n.locale is an intentional re-run trigger, not a value the body reads; the strings it controls are written inside applyProblemIndicators.
   useEffect(() => {
-    if (loading || documents.length === 0) return;
+    if (loading) return;
     const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
     if (!shadow) return;
-    if (!problemIndicatorsEnabled) {
-      applyProblemIndicators(shadow, new Map());
-      return;
-    }
-    const apply = () =>
-      applyProblemIndicators(shadow, getValidationSnapshot(), openProblemsForTreePath);
+    const localOnly = new Set(localOnlySignature === '' ? [] : localOnlySignature.split('\0'));
+    const description = t`Only on this computer`;
+    const apply = () => applyLocalOnlyDescriptions(shadow, localOnly, description);
     apply();
+    if (localOnly.size === 0) return;
     const observer = new MutationObserver(apply);
     observer.observe(shadow, {
       subtree: true,
@@ -2442,18 +4137,15 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       attributes: true,
       attributeFilter: ['data-item-path'],
     });
-    const unsubscribe = subscribeToValidationStore(apply);
-    return () => {
-      observer.disconnect();
-      unsubscribe();
-    };
-  }, [loading, documents.length, problemIndicatorsEnabled, i18n.locale]);
+    return () => observer.disconnect();
+  }, [loading, localOnlySignature, t]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: i18n.locale is an intentional re-run trigger, not a value the body reads; the strings it controls are written inside applyUploadStateIndicators.
   useEffect(() => {
-    if (loading || documents.length === 0) return;
+    if (loading) return;
     const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
     if (!shadow) return;
-    const apply = () => applyRenameInputAffordance(shadow);
+    const apply = () => applyUploadStateIndicators(shadow, rowStatuses, uploadLimits);
     apply();
     const observer = new MutationObserver(apply);
     observer.observe(shadow, {
@@ -2463,6 +4155,13 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       attributeFilter: ['data-item-path'],
     });
     return () => observer.disconnect();
+  }, [loading, rowStatuses, uploadLimits, i18n.locale]);
+
+  useEffect(() => {
+    if (loading || documents.length === 0) return;
+    const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+    if (!shadow) return;
+    return observeRenameInputAffordance(shadow);
   }, [loading, documents.length]);
 
   const folderStateCacheRef = useRef<{ folderCount: number; expandedCount: number }>({
@@ -2471,10 +4170,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   });
 
   const startCreatingRef = useRef(startCreating);
-  const startCreatingFromTemplateRef = useRef(startCreatingFromTemplate);
   useEffect(() => {
     startCreatingRef.current = startCreating;
-    startCreatingFromTemplateRef.current = startCreatingFromTemplate;
   });
 
   useImperativeHandle(
@@ -2483,13 +4180,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       startCreating(kind, parentDir) {
         void startCreatingRef.current(kind, parentDir);
       },
-      startCreatingFromTemplate(parentDir) {
-        startCreatingFromTemplateRef.current(parentDir);
-      },
-      createFromTemplate(parentDir, templateName) {
-        void startCreatingRef.current('file', parentDir, { template: templateName });
-      },
       expandAll() {
+        collapsedActiveAncestorsRef.current.clear();
         startTransition(() => {
           for (const folderPath of folderTreePathsRef.current) {
             const item = asDirectoryHandle(model.getItem(folderPath));
@@ -2501,6 +4193,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       },
       collapseAll() {
         const activeAncestors = new Set(activeAncestorTreePathsRef.current);
+        setExpandedNestPages(new Set());
         startTransition(() => {
           for (const folderPath of [...folderTreePathsRef.current].reverse()) {
             if (activeAncestors.has(folderPath)) continue;
@@ -2510,6 +4203,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
             }
           }
         });
+      },
+      openSearch() {
+        model.openSearch();
       },
       getFolderState() {
         const paths = folderTreePathsRef.current;
@@ -2542,49 +4238,65 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   );
 
   async function applyDeleteAftermath(
+    scope: BrainRequestScope,
+    itemKeys: ReadonlyMap<string, string>,
     successfulTargets: readonly FileTreeTarget[],
     deletedDocNames: readonly string[],
     deletedFolderPaths: readonly string[],
+    discardedDraftDocNames: readonly string[] = [],
   ) {
     const tabsToClose = collectTabsToCloseForDelete(
       successfulTargets,
-      documentsRef.current,
-      folderTreePathsRef.current,
+      documentsBeforeRemovalsRef.current,
+      collectTreeFolderPathsFromDocuments(documentsBeforeRemovalsRef.current),
     );
-    const pendingCreate = pendingCreateRef.current;
+    const naming = pendingCreateRef.current;
     if (
-      pendingCreate &&
-      successfulTargets.some((target) => deleteTargetCoversPendingCreate(target, pendingCreate))
+      naming &&
+      successfulTargets.some((target) =>
+        deleteTargetCoversPendingCreate(target, {
+          kind: naming.kind,
+          createdPath: treePathToAppPath(naming.renamePath),
+        }),
+      )
     ) {
-      if (pendingCreate.kind === 'file') {
-        tabsToClose.docNames.add(pendingCreate.createdPath);
-      } else {
-        tabsToClose.folderPaths.add(pendingCreate.createdPath);
-      }
-      clearPendingCreate(pendingCreate);
+      dropPendingCreate(naming);
     }
-    const deleted = new Set([...tabsToClose.docNames, ...deletedDocNames]);
+    const deleted = new Set([
+      ...successfulTargets.filter((target) => target.kind === 'file').map((target) => target.path),
+      ...deletedDocNames,
+    ]);
     const deletedFolders = new Set([...tabsToClose.folderPaths, ...deletedFolderPaths]);
     const deletedAssets = new Set([
       ...tabsToClose.assetPaths,
       ...successfulTargets.filter((target) => target.kind === 'asset').map((target) => target.path),
     ]);
+    if (deletedFolderPaths.length > 0) {
+      const inside = (path: string) =>
+        deletedFolderPaths.some((folder) => path.startsWith(`${folder}/`));
+      const locations = await folderDocumentLocations(scope, deletedFolderPaths);
+      if (scope.signal.aborted) return;
+      for (const [docName, location] of locations) if (location === null) deleted.add(docName);
+      for (const tabId of openTabs) {
+        const tab = parseEditorTabId(tabId);
+        if (tab.kind === 'asset' && inside(tab.assetPath)) deletedAssets.add(tab.assetPath);
+        if (tab.kind === 'folder' && inside(tab.folderPath)) deletedFolders.add(tab.folderPath);
+      }
+    }
+    const deletedHere = [...deleted].filter((docName) => !discardedDraftDocNames.includes(docName));
     await reconcileLocalRemoval({
+      tabMountKeys,
+      itemKeys,
       tabIdsToClose: [
-        ...[...deleted].map((docName) => docTabId(docName)),
+        ...deletedHere.map((docName) => docTabId(docName)),
         ...[...deletedFolders].map((folderPath) => folderTabId(folderPath)),
         ...[...deletedAssets].map((assetPath) => assetTabId(assetPath)),
       ],
-      docNamesToClear: [...deleted],
+      docNamesToClear: deletedHere,
     });
 
     for (const target of successfulTargets) {
-      const treePath =
-        target.kind === 'folder'
-          ? folderPathToTreeDirectoryPath(target.path)
-          : target.kind === 'asset'
-            ? target.path
-            : docNameToTreePath(target.path, target.docExt);
+      const treePath = targetTreePath(target);
       if (model.getItem(treePath)) {
         model.remove(treePath, target.kind === 'folder' ? { recursive: true } : undefined);
       }
@@ -2597,207 +4309,358 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       markNextDocumentsAsApplied(next);
       return next;
     });
-    emitDocumentsChanged(['files', 'backlinks', 'graph']);
+    emitDocumentsChanged(['files', 'backlinks', 'graph'], SIDEBAR_REFRESH_FOLLOWS_SERVER_SIGNAL);
   }
 
-  async function executeImportTemplate(target: FileTreeTarget, deleteSource: boolean) {
-    if (busyPathRef.current !== null) return;
-    const clearBusyState = () => {
-      setBusyPath(null);
-      busyPathRef.current = null;
-      setTemplateConvertRequest(null);
-    };
-    busyPathRef.current = target.path;
-    setBusyPath(target.path);
-    setError(null);
-
-    const appPath = target.path;
-    const slash = appPath.lastIndexOf('/');
-    const targetFolder = slash === -1 ? '' : appPath.slice(0, slash);
-
-    const res = await importTemplate({
-      sourcePath: target.path,
-      targetFolder,
-      deleteSource,
-    });
-
-    if (!res.ok) {
-      toast.error(t`Failed to import template`, { description: res.error });
-      clearBusyState();
-      return;
-    }
-
-    if (deleteSource) {
-      await applyDeleteAftermath([target], [target.path], []);
-      setDocuments((current) => {
-        const next = current.filter(
-          (entry) => !(isDocumentEntry(entry) && entry.docName === target.path),
-        );
-        resetModelToDocuments(next);
-        markNextDocumentsAsApplied(next);
-        return next;
-      });
-      emitDocumentsChanged(['files', 'backlinks', 'graph']);
-    }
-
-    toast.success(t`Template imported`, {
-      description: res.path,
-    });
-    clearBusyState();
-  }
-
-  async function handleImportTemplate(target: FileTreeTarget, deleteSource: boolean) {
-    if (target.kind !== 'file') return;
-    if (deleteSource) {
-      setTemplateConvertRequest(target);
-      return;
-    }
-    await executeImportTemplate(target, false);
-  }
-
-  const handleImportTemplateEvent = useEffectEvent(handleImportTemplate);
-
-  async function hardDeleteTargets(targets: readonly FileTreeTarget[]): Promise<void> {
+  function deleteTargetsOnServer(
+    targets: readonly FileTreeDeleteTarget[],
+    { permanent }: DeleteOptions,
+    { inBackground = false }: { readonly inBackground?: boolean } = {},
+  ): Promise<ServerDeletion> {
     const deletedDocNames: string[] = [];
+    const discardedDraftDocNames: string[] = [];
     const deletedFolderPaths: string[] = [];
     const successfulTargets: FileTreeTarget[] = [];
-    async function deleteSequentially(): Promise<string | null> {
+    const trashed: TrashedItem[] = [];
+    function recordDeleted(target: FileTreeTarget, deletion: DeletePathSuccess) {
+      deletedDocNames.push(...deletion.deletedDocNames);
+      const entry = trashedItem(
+        { kind: target.kind, path: target.path },
+        trashTargetDisplayName(target),
+        deletion,
+      );
+      if (entry !== null) trashed.push(entry);
+      if (target.kind === 'folder') {
+        deletedFolderPaths.push(target.path);
+      }
+      successfulTargets.push(target);
+    }
+    const requestScope = takeBrainRequestScope();
+    const { signal } = requestScope;
+    const pendingBrain = presentedPendingBrain();
+    const itemKeys = new Map<string, string>();
+    for (const entry of documentsBeforeRemovalsRef.current) {
+      const { id } = entryIdentity(entry);
+      if (id === undefined) continue;
+      const address = isDocumentEntry(entry)
+        ? docTabId(entry.docName)
+        : isFolderEntry(entry)
+          ? folderTabId(entry.path)
+          : assetTabId(entry.path);
+      itemKeys.set(address, tabItemKey(address, id));
+    }
+    async function deleteTarget(target: FileTreeDeleteTarget): Promise<DeleteFailure | null> {
+      const kind = target.kind;
+      if (pendingBrain !== null) {
+        const draft = await deletePendingDraftPath(pendingBrain, target, discardDraftOnThisDevice);
+        if (draft.kind === 'refused')
+          return { kind: 'refused', target, message: draft.message, unconfirmed: false };
+        if (draft.kind === 'deleted') {
+          if (draft.warning !== undefined) toast.show({ title: draft.warning, tone: 'warning' });
+          discardedDraftDocNames.push(...draft.deletedDocNames);
+          recordDeleted(target, {
+            deletedDocNames: [...draft.deletedDocNames],
+            trashEntryId: null,
+          });
+          return null;
+        }
+      }
+      const res = await sendFileDelete('/api/delete-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind,
+          path: target.path,
+          ...(target.identity ?? targetIdentity(target, documentsBeforeRemovalsRef.current)),
+          ...(permanent ? { permanent } : {}),
+        }),
+        scope: requestScope,
+      });
+      const parsed = await parseServerResponse(res, t`Failed to delete path`);
+      if (!parsed.ok) {
+        const standing = standingDeleteOf(parsed.body);
+        if (standing !== undefined) recordDeleted(target, standing);
+        return {
+          kind: 'refused',
+          target,
+          message:
+            assetUploadingRefusalMessage(parsed.body) ??
+            deleteRefusalSentence(parsed.body) ??
+            parsed.title,
+          unconfirmed: writeOutcomeUnknown(res),
+        };
+      }
+      const fallback: DeletePathSuccess = { deletedDocNames: [], trashEntryId: null };
+      recordDeleted(
+        target,
+        parseSuccessOrWarn(ReceivedDeleteSchema, parsed.body, 'delete-path', fallback),
+      );
+      return null;
+    }
+    async function deleteSequentially(): Promise<DeleteFailure | null> {
       for (const target of targets) {
-        const kind = target.kind;
-        setBusyPath(target.path);
-        const res = await fetch('/api/delete-path', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind, path: target.path }),
+        const failure = await deleteTarget(target).catch((error: unknown): DeleteFailure => {
+          const unconfirmed = thrownWriteMayHaveApplied(error);
+          console.warn(
+            unconfirmed ? '[FileTree] delete got no answer:' : '[FileTree] delete failed:',
+            error,
+          );
+          return { kind: 'thrown', target, error, unconfirmed };
         });
-        const parsed = await parseServerResponse(res, t`Failed to delete path`);
-        if (!parsed.ok) {
-          return parsed.title;
-        }
-        const success = parseSuccessOrWarn(DeletePathSuccessSchema, parsed.body, 'delete-path', {
-          deletedDocNames: [],
-        });
-        deletedDocNames.push(...success.deletedDocNames);
-        if (kind === 'folder') {
-          deletedFolderPaths.push(target.path);
-        }
-        successfulTargets.push(target);
+        if (failure !== null) return failure;
       }
       return null;
     }
     async function applyCompletedDeletions(deletionFailed: boolean) {
       if (successfulTargets.length === 0) return;
       try {
-        await applyDeleteAftermath(successfulTargets, deletedDocNames, deletedFolderPaths);
+        await applyDeleteAftermath(
+          requestScope,
+          itemKeys,
+          successfulTargets,
+          deletedDocNames,
+          deletedFolderPaths,
+          discardedDraftDocNames,
+        );
       } catch (aftermathError) {
-        if (!deletionFailed) throw aftermathError;
+        if (!deletionFailed && !inBackground) throw aftermathError;
         console.warn('[FileTree] delete aftermath failed:', aftermathError);
       }
     }
-    return deleteSequentially().then(
-      async (failureTitle) => {
-        await applyCompletedDeletions(failureTitle !== null);
-        if (failureTitle !== null) toast.error(failureTitle);
-      },
-      async (deleteError: unknown) => {
-        await applyCompletedDeletions(true);
-        throw deleteError;
+    const brain = brainNameOf(requestScope.brain);
+    const left = (unconfirmed: boolean): ServerDeletion => ({
+      brainLeft: true,
+      unconfirmed,
+      deleted: successfulTargets,
+      brain,
+      trashed,
+      failure: null,
+    });
+    return deleteSequentially().then(async (failure): Promise<ServerDeletion> => {
+      if (signal.aborted) return left(failure?.kind === 'thrown' && cutInFlight(failure.error));
+      await applyCompletedDeletions(failure !== null);
+      return {
+        brainLeft: signal.aborted,
+        unconfirmed: false,
+        deleted: successfulTargets,
+        brain,
+        trashed,
+        failure,
+      };
+    });
+  }
+
+  function offerDeleteUndo(trashed: readonly TrashedItem[]): void {
+    const step = deleteStep(trashed);
+    if (step === null) return;
+    recordFileOp(step);
+    const label = trashed.length === 1 ? <EntityName>{step.label}</EntityName> : step.label;
+    offerFileOpUndo(<Trans>Moved {label} to the Trash</Trans>, step);
+  }
+
+  async function deleteTargetsAndRecord(
+    targets: readonly FileTreeDeleteTarget[],
+    options: DeleteOptions,
+  ): Promise<void> {
+    const { brainLeft, unconfirmed, deleted, brain, trashed, failure } =
+      await deleteTargetsOnServer(targets, options);
+    if (brainLeft) {
+      if (brain !== null)
+        toastCutShort(
+          options.permanent ? 'deleted' : 'trashed',
+          deleted.length,
+          targets.length,
+          brain,
+          unconfirmed,
+        );
+      return;
+    }
+    offerDeleteUndo(trashed);
+    if (failure?.kind === 'refused') toastFileChangeFailure(failure.message, failure.unconfirmed);
+    if (failure?.kind !== 'thrown') return;
+    if (failure.unconfirmed) {
+      toastFileChangeFailure(unconfirmedFileChangeGuidance(), true);
+      return;
+    }
+    toast.show({
+      title: deleteFailedTitle(deletesTo),
+      tone: 'error',
+      description: resolveErrorMessage(failure.error, String(failure.error)),
+    });
+  }
+
+  function hardDeleteTargets(targets: readonly FileTreeTarget[], options: DeleteOptions) {
+    return finishBeforeUndo(deleteTargetsAndRecord(targets, options));
+  }
+
+  function reportTrashOutcome(
+    targets: readonly FileTreeTarget[],
+    { trashed, failure, deleted }: ServerDeletion,
+    settling: readonly FileTreeTarget[],
+    unknown: boolean,
+  ): void {
+    offerDeleteUndo(trashed);
+    if (failure === null) return;
+    const cameBack = targets.filter((target) => !settling.includes(target));
+    const named =
+      cameBack.length > 0 && (deleted.length > 0 || unknown)
+        ? notMovedToTrashDescription(cameBack)
+        : undefined;
+    if (unknown) {
+      toastFileChangeFailure(
+        failure.kind === 'refused' ? failure.message : unconfirmedFileChangeGuidance(),
+        true,
+        named,
+      );
+      return;
+    }
+    if (failure.kind === 'refused') {
+      toastFileChangeFailure(failure.message, false, named);
+      return;
+    }
+    const detail = resolveErrorMessage(failure.error, String(failure.error));
+    toast.show({
+      title: deleteFailedTitle(deletesTo),
+      tone: 'error',
+      description: named === undefined ? detail : deleteFailedDetail(detail, named),
+    });
+  }
+
+  async function trashHeldTargets(
+    targets: readonly FileTreeTarget[],
+  ): Promise<readonly FileTreeTarget[]> {
+    const deletion = await deleteTargetsOnServer(
+      targets,
+      { permanent: false },
+      { inBackground: true },
+    );
+    const { brainLeft, unconfirmed, brain, failure, deleted } = deletion;
+    if (brainLeft) {
+      if (brain !== null)
+        toastCutShort('trashed', deleted.length, targets.length, brain, unconfirmed);
+      return [];
+    }
+    const failing = failure?.target;
+    const unknown = failure !== null && !deleted.includes(failure.target) && failure.unconfirmed;
+    const settling = targets.filter(
+      (target) => deleted.includes(target) || (unknown && target === failing),
+    );
+    reportTrashOutcome(targets, deletion, settling, unknown);
+    return settling;
+  }
+
+  async function trashAfterEarlierTrashes(
+    targets: readonly FileTreeTarget[],
+    earlier: Promise<readonly PendingTreeRemoval[]> | null,
+  ): Promise<readonly FileTreeTarget[]> {
+    if (earlier === null) return trashHeldTargets(targets);
+    const requestScope = takeBrainRequestScope();
+    const gone = await earlier;
+    if (requestScope.signal.aborted) {
+      const brain = brainNameOf(requestScope.brain);
+      if (brain !== null) toastCutShort('trashed', 0, targets.length, brain);
+      return [];
+    }
+    const covered = targets.filter((target) =>
+      gone.some((removal) => removalCovers(removal, target)),
+    );
+    const remaining = targets.filter((target) => !covered.includes(target));
+    return remaining.length === 0 ? covered : [...covered, ...(await trashHeldTargets(remaining))];
+  }
+
+  async function moveTargetsToTrashAtOnce(targets: readonly FileTreeTarget[]) {
+    const held = new Map(
+      targets.map(
+        (target) =>
+          [target, holdPendingTreeRemoval({ kind: target.kind, path: target.path })] as const,
+      ),
+    );
+    const earlier = trashesTouching(targets);
+    const done = finishBeforeUndo(trashAfterEarlierTrashes(targets, earlier)).catch(
+      (err: unknown): readonly FileTreeTarget[] => {
+        console.warn('[FileTree] delete failed:', err);
+        toast.show({
+          title: deleteFailedTitle(deletesTo),
+          tone: 'error',
+          description: resolveErrorMessage(err, String(err)),
+        });
+        return targets;
       },
     );
+    trackTrash(targets, done);
+    const settling = await done;
+    for (const [target, row] of held) if (!settling.includes(target)) row.release();
+    if (settling.length === 0) return;
+    void rereadParentsOf(settling.map((target) => target.path)).then(() => {
+      for (const target of settling) held.get(target)?.release();
+    });
   }
 
-  async function trashTargetsViaShell(
-    targets: readonly FileTreeTarget[],
-    bridge: NonNullable<typeof window.okDesktop>,
-    workspaceInfo: WorkspaceInfo,
-  ): Promise<{
-    trashed: FileTreeTarget[];
-    failed: TrashFailedTarget[];
-  }> {
-    const trashed: FileTreeTarget[] = [];
-    const failed: TrashFailedTarget[] = [];
-    for (const target of targets) {
-      setBusyPath(target.path);
-      const absPath = buildTrashAbsPath(target, workspaceInfo);
-      const result = await bridge.shell.trashItem(absPath);
-      if (result.ok) {
-        trashed.push(target);
-      } else {
-        failed.push({
-          kind: target.kind,
-          path: target.path,
-          name: target.name,
-          reason: coerceTrashFailureReason(result.reason),
-          detail: result.detail,
-        });
-      }
+  const moveTreePathsForHistory = useEffectEvent(async (moves: readonly TreeMove[]) => {
+    for (const { from, to } of moves) {
+      if (model.getItem(from) && !model.getItem(to)) model.move(from, to);
     }
-    return { trashed, failed };
-  }
+    const claim = busyPlaces.claim(moves.flatMap(({ from, to }) => [from, to]));
+    const { moved, failure, brainLeft, unconfirmed } = await releaseWhenSettled(
+      claim,
+      renameTreePaths(moves, { claim, resyncModel: true }),
+    );
+    if (brainLeft) return { moved, failure: null, unconfirmed: unconfirmed === true };
+    return { moved, failure: failure === null ? null : messageText(failure.message) };
+  });
 
-  async function postTrashCleanup(
-    trashed: readonly FileTreeTarget[],
-  ): Promise<{ deletedDocNames: string[]; deletedFolderPaths: string[] } | null> {
-    const deletedDocNames: string[] = [];
-    const deletedFolderPaths: string[] = [];
-    const failedCleanups: Array<{ target: FileTreeTarget; reason: string }> = [];
-    for (const target of trashed) {
-      const kind = target.kind;
-      try {
-        const res = await fetch('/api/trash/cleanup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind, path: target.path }),
-        });
-        const parsed = await parseServerResponse(res, t`Failed to clean up after trash`);
-        if (!parsed.ok) {
-          console.warn('[FileTree] trash-cleanup failed', {
-            target: `${target.kind}:${target.path}`,
-            reason: parsed.title,
-          });
-          failedCleanups.push({ target, reason: parsed.title });
-          continue;
-        }
-        const success = parseSuccessOrWarn(
-          TrashCleanupSuccessSchema,
-          parsed.body,
-          'trash-cleanup',
-          { deletedDocNames: [] },
-        );
-        deletedDocNames.push(...success.deletedDocNames);
-        if (kind === 'folder') {
-          deletedFolderPaths.push(target.path);
-        }
-      } catch (err) {
-        console.warn('[FileTree] trash-cleanup threw', {
-          target: `${target.kind}:${target.path}`,
-          err,
-        });
-        failedCleanups.push({ target, reason: t`Network error during cleanup` });
-      }
+  const trashTreeItemsForHistory = useEffectEvent(async (items: readonly TreeItem[]) => {
+    const targets = items.map((item): FileTreeTarget => {
+      const name = item.path.slice(item.path.lastIndexOf('/') + 1);
+      if (item.kind !== 'file') return { kind: item.kind, path: item.path, name };
+      const documents = documentsRef.current.filter(isDocumentEntry);
+      const entry =
+        documents.find(
+          (candidate) => `${candidate.docName}${candidate.docExt ?? ''}` === item.path,
+        ) ?? documents.find((candidate) => candidate.docName === item.path);
+      return entry === undefined
+        ? { kind: 'file', path: item.path, name }
+        : { kind: 'file', path: entry.docName, name, docExt: entry.docExt };
+    });
+    const { brainLeft, unconfirmed, trashed, failure } = await releaseWhenSettled(
+      busyPlaces.claim(targets.map(targetTreePath)),
+      deleteTargetsOnServer(targets, { permanent: false }),
+    );
+    if (brainLeft) return { trashed, failure: null, unconfirmed };
+    if (failure === null) return { trashed, failure: null };
+    if (failure.unconfirmed) {
+      refreshAfterUnconfirmedChange();
+      return { trashed, failure: unconfirmedFileChangeGuidance() };
     }
-    if (failedCleanups.length > 0) {
-      const failedCount = failedCleanups.length;
-      const trashNoun = trashNounLabel(
-        typeof window !== 'undefined' ? window.okDesktop?.platform : undefined,
-      );
-      toast.error(
-        t`Server-side cleanup failed for ${plural(failedCount, { one: '# item', other: '# items' })}`,
-        {
-          description: t`The file is in your ${trashNoun}; the file-watcher will reconcile.`,
-        },
-      );
-    }
-    if (failedCleanups.length === trashed.length && trashed.length > 0) {
-      return null;
-    }
-    return { deletedDocNames, deletedFolderPaths };
-  }
+    return {
+      trashed,
+      failure:
+        failure.kind === 'refused'
+          ? messageText(failure.message)
+          : resolveErrorMessage(failure.error, String(failure.error)),
+    };
+  });
 
-  async function handleDeleteTargets(targets: FileTreeTarget[]) {
-    const deleteTargets = targets
-      .filter((target) => !hasOkPathSegment(target.path))
-      .map((target) => canonicalizeAssetTargetForDelete(target, documentsRef.current));
+  const rereadFolderForPendingCreates = useEffectEvent((folderPath: string) => reread(folderPath));
+  useEffect(
+    () =>
+      onPendingCreatesNeedFolderReread((folderPath) => rereadFolderForPendingCreates(folderPath)),
+    [],
+  );
+
+  useEffect(
+    () =>
+      registerFileOpPerformer({
+        move: (moves) => moveTreePathsForHistory(moves),
+        trash: (items) => trashTreeItemsForHistory(items),
+      }),
+    [],
+  );
+
+  async function handleDeleteTargets(targets: FileTreeDeleteTarget[]) {
+    const deleteTargets = targets.map((target) =>
+      canonicalizeAssetTargetForDelete(target, documentsRef.current),
+    );
     const firstTarget = deleteTargets[0];
     if (!firstTarget) return;
 
@@ -2813,88 +4676,42 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       const sample = blockingConflicts.slice(0, 3).map((c) => c.file);
       const files = sample.join(', ');
       const overflow = blockingConflicts.length - sample.length;
-      toast.error(t`Cannot delete files with unresolved conflicts`, {
+      toast.show({
+        scope: 'brain',
+        title: deleteBlockedByConflictsTitle(deletesTo),
+        tone: 'error',
         description:
           overflow > 0
-            ? t`Resolve the conflict on ${files}, +${overflow} more before deleting.`
-            : t`Resolve the conflict on ${files} before deleting.`,
+            ? t`Resolve the conflict on ${files}, +${overflow} more first.`
+            : t`Resolve the conflict on ${files} first.`,
       });
       return;
     }
 
-    setBusyPath(firstTarget.path);
     setDeleteRequest(null);
-
-    const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
+    if (deletesTo.to === 'project-trash') {
+      await moveTargetsToTrashAtOnce(deleteTargets);
+      return;
+    }
+    const claim = busyPlaces.claim(deleteTargets.map(targetTreePath));
     try {
-      if (bridge && workspace) {
-        const { trashed, failed } = await trashTargetsViaShell(deleteTargets, bridge, workspace);
-        if (trashed.length > 0) {
-          const cleanup = await postTrashCleanup(trashed);
-          if (cleanup) {
-            await applyDeleteAftermath(
-              trashed,
-              cleanup.deletedDocNames,
-              cleanup.deletedFolderPaths,
-            );
-          } else {
-            const localDocNames = trashed.filter((t) => t.kind === 'file').map((t) => t.path);
-            const localFolderPaths = trashed.filter((t) => t.kind === 'folder').map((t) => t.path);
-            await applyDeleteAftermath(trashed, localDocNames, localFolderPaths);
-          }
-        }
-        if (failed.length > 0) {
-          setTrashFailure({ failed, originalTargets: [...deleteTargets] });
-        }
-        setBusyPath(null);
-      } else {
-        await hardDeleteTargets(deleteTargets);
-        setBusyPath(null);
-      }
+      await releaseWhenSettled(claim, hardDeleteTargets(deleteTargets, { permanent: false }));
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
       console.warn('[FileTree] delete failed:', err);
-      toast.error(t`Could not complete delete`, { description: detail });
-      setBusyPath(null);
+      toast.show({
+        title: deleteFailedTitle(deletesTo),
+        tone: 'error',
+        description: resolveErrorMessage(err, String(err)),
+      });
     }
-  }
-
-  async function handleTrashFailureDeletePermanently() {
-    if (!trashFailure) return;
-    const failedSet = new Set(trashFailure.failed.map((t) => `${t.kind}:${t.path}`));
-    const targetsToHardDelete = trashFailure.originalTargets.filter((t) =>
-      failedSet.has(`${t.kind}:${t.path}`),
-    );
-    setTrashFailure(null);
-    if (targetsToHardDelete.length === 0) return;
-    setBusyPath(targetsToHardDelete[0]?.path ?? null);
-    try {
-      await hardDeleteTargets(targetsToHardDelete);
-      setBusyPath(null);
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      console.warn('[FileTree] hard-delete fallback failed:', err);
-      toast.error(t`Could not complete delete`, { description: detail });
-      setBusyPath(null);
-    }
-  }
-
-  async function handleTrashFailureRetry() {
-    if (!trashFailure) return;
-    const failedSet = new Set(trashFailure.failed.map((f) => `${f.kind}:${f.path}`));
-    const originals = trashFailure.originalTargets.filter((t) =>
-      failedSet.has(`${t.kind}:${t.path}`),
-    );
-    setTrashFailure(null);
-    await handleDeleteTargets(originals);
   }
 
   useEffect(() => {
     return subscribeToFileTreeMenuActionDelete((target) => {
       const fileTreeTarget = fileTreeTargetFromNavigationTarget(target, documentsRef.current);
       if (fileTreeTarget) {
-        if (!hasOkPathSegment(fileTreeTarget.path)) {
-          setDeleteRequest({ targets: [fileTreeTarget] });
+        if (!hasConfigPathSegment(fileTreeTarget.path)) {
+          requestDeleteRef.current([fileTreeTarget]);
         }
         return;
       }
@@ -2905,7 +4722,12 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   useEffect(() => {
     return subscribeToFileTreeMenuActionDuplicate((target) => {
       const fileTreeTarget = fileTreeTargetFromNavigationTarget(target, documentsRef.current);
-      if (fileTreeTarget && fileTreeTarget.kind !== 'asset') {
+      if (fileTreeTarget?.kind === 'asset') {
+        void handleDuplicateTargetRef.current(fileTreeTarget);
+        return;
+      }
+      if (!fileOpsRef.current.duplicate) return;
+      if (fileTreeTarget) {
         void handleDuplicateTargetRef.current(fileTreeTarget);
         return;
       }
@@ -2929,21 +4751,15 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         model.startRenaming(renameTarget.path);
         return;
       }
-      void handleTreeRenameEvent({
+      const event: FileTreeRenameEvent = {
         sourcePath: renameTarget.path,
         destinationPath: buildRenamedNodePath(renameTarget, nextName),
         isFolder: renameTarget.kind === 'folder',
-      });
+      };
+      moveDialogRenameRow(event);
+      void handleTreeRenameEvent(event);
     });
   }, [model]);
-
-  useEffect(() => {
-    return subscribeToFileTreeMenuActionImportTemplate((target, deleteSource) => {
-      const fileTreeTarget = fileTreeTargetFromNavigationTarget(target, documentsRef.current);
-      if (fileTreeTarget?.kind !== 'file') return;
-      void handleImportTemplateEvent(fileTreeTarget, deleteSource);
-    });
-  }, []);
 
   function cancelCurrentHoverPrewarm() {
     const current = hoveredPrewarmDocRef.current;
@@ -2987,34 +4803,121 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     scheduleHoverPrewarm(docName, (nextDocName) => prewarm(nextDocName));
   }
 
+  function startRenamingRow(path: string) {
+    if (filesCover) {
+      suppressSelectionRef.current = true;
+      queueMicrotask(() => {
+        suppressSelectionRef.current = false;
+      });
+    }
+    model.startRenaming(path);
+  }
+
+  function handleTreeSelectionKeyDown({ nativeEvent }: ReactKeyboardEvent<HTMLElement>) {
+    const mirrored = mirroredSelectionPathRef.current;
+    if (mirrored === null || nativeEvent.defaultPrevented) return;
+    const target = nativeEvent.composedPath()[0];
+    if (!(target instanceof HTMLElement)) return;
+    if (model.isSearchOpen()) {
+      if (
+        nativeEvent.key === 'Enter' &&
+        !isNativeImeCompositionKey(nativeEvent) &&
+        target.hasAttribute('data-file-tree-search-input') &&
+        model.getFocusedPath() === mirrored
+      )
+        mirroredSelectionPathRef.current = null;
+      return;
+    }
+    if (
+      nativeEvent.shiftKey &&
+      (nativeEvent.key === 'ArrowDown' || nativeEvent.key === 'ArrowUp') &&
+      target.matches('button[data-item-path]') &&
+      target.dataset.itemPath !== mirrored
+    ) {
+      const handler =
+        target.dataset.fileTreeStickyRow === 'true' ? target.closest('[role="tree"]') : target;
+      handler?.addEventListener(
+        'keydown',
+        (handled) => {
+          if (
+            handled === nativeEvent &&
+            handled.defaultPrevented &&
+            model.getFocusedPath() === mirrored
+          ) {
+            mirroredSelectionPathRef.current = null;
+          }
+        },
+        { once: true },
+      );
+    }
+  }
+
   function handleTreeClickCapture(event: ReactMouseEvent<HTMLElement>) {
     if (event.defaultPrevented || event.button !== 0) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-
-    if (eventPathHasProblemBadge(event.nativeEvent)) return;
-
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     const item = findTreeItemElement(event.nativeEvent);
+    const isPinnedRow = item?.dataset.fileTreeStickyRow === 'true';
+    if (event.altKey && !isPinnedRow) return;
+    if (isEditableKeyboardTarget(event.nativeEvent.composedPath()[0] ?? null)) return;
+    if (openFileTreeRowMenuOnTouch(event)) return;
+
+    const nestPagePath = nestToggleRowPath(event.nativeEvent);
+    if (nestPagePath !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      const state = nestedRowsRef.current.get(nestPagePath);
+      if (state?.kind === 'page')
+        setExpandedNestPages((current) =>
+          withNestPageExpanded(current, nestPagePath, !state.expanded),
+        );
+      return;
+    }
+
     if (!item) {
       if (clickIsInTreeContentArea(event.nativeEvent)) {
         setCreationDirCleared(true);
       }
       return;
     }
-    if (item.dataset.fileTreeStickyRow === 'true') return;
-
-    const wasSelected = item.getAttribute('aria-selected') === 'true';
-
     const rawPath = item.dataset.itemPath;
     if (!rawPath) return;
 
-    const path =
-      item.dataset.itemType === 'folder' ? folderPathToTreeDirectoryPath(rawPath) : rawPath;
+    const isFolder = item.dataset.itemType === 'folder';
+    const path = isFolder ? folderPathToTreeDirectoryPath(rawPath) : rawPath;
+    if (isPinnedRow) {
+      if (
+        isFolder &&
+        !model.isSearchOpen() &&
+        event.currentTarget.shadowRoot?.querySelector('input[data-item-rename-input]') === null
+      ) {
+        pinnedFolderClickRef.current = { event: event.nativeEvent, path };
+      }
+      return;
+    }
 
-    if (item.dataset.itemType === 'folder') {
+    const wasSelected = item.getAttribute('aria-selected') === 'true';
+    if (isFolder) {
+      if (isFolderCaretClick(event.nativeEvent, item)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const directory = asDirectoryHandle(model.getItem(path));
+        if (directory !== null) {
+          if (directory.isExpanded()) {
+            collapsedActiveAncestorsRef.current.add(path);
+            directory.collapse();
+          } else {
+            collapsedActiveAncestorsRef.current.delete(path);
+            directory.expand();
+          }
+        }
+        return;
+      }
+      if (localOnlyPathsRef.current.has(path)) return;
+      if (isPendingCreatePath(path)) return;
       const folderPath = treeDirectoryPathToFolderPath(path);
       if (wasSelected) {
         if (model.getSelectedPaths().length !== 1) return;
-        if (isSameHash(window.location.hash, hashFromFolderPath(folderPath))) {
+        if (isSameHash(currentRoute(), hashFromFolderPath(folderPath))) {
           if (filesCover) queueMicrotask(() => notifySidebarFileSelected());
           return;
         }
@@ -3024,20 +4927,25 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     }
 
     if (!wasSelected) {
+      if (findEntryByTreePath(path, documentsRef.current)?.link?.unsupported) {
+        pendingExactFileSelectionRef.current = { path, row: item };
+        return;
+      }
       if (
         hasSameStemMarkdownSiblingTreePath(path, treePathsRef.current) ||
         hasSameStemMarkdownSiblingRendered(path)
       ) {
-        pendingExactFileSelectionRef.current = path;
-        setTimeout(() => navigateWithPulse({ kind: 'doc', docName: path, registerPage: true }), 0);
+        pendingExactFileSelectionRef.current = { path, row: item };
+        setTimeout(() => activateTreePath(path, documentsRef.current, item), 0);
         return;
       }
-      queueMicrotask(() => activateTreePath(path));
+      queueMicrotask(() => activateTreePath(path, documents, item));
       return;
     }
     const docName = treeFilePathToDocumentDocName(path, documentsRef.current);
     if (model.getSelectedPaths().length !== 1) return;
-    if (isSameHash(window.location.hash, hashFromDocName(docName))) {
+    const rowHash = hashFromListedDoc(documentIndexRef.current, docName);
+    if (rowHash !== null && isSameHash(currentRoute(), rowHash)) {
       if (filesCover) {
         const resolved = navigationTargetForDocument(docName, undefined);
         queueMicrotask(() =>
@@ -3046,7 +4954,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       }
       return;
     }
-    queueMicrotask(() => activateTreePath(path));
+    queueMicrotask(() => activateTreePath(path, documents, item));
   }
 
   function handleTreeDoubleClickCapture(event: ReactMouseEvent<HTMLElement>) {
@@ -3061,6 +4969,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
 
   function handleEmptyExternalFileDragOver(event: ReactDragEvent<HTMLElement>) {
+    if (!fileOps.upload) {
+      if (fileOpsWaitForSetup() && isExternalFileDrag(event.nativeEvent)) event.preventDefault();
+      return;
+    }
     if (!isExternalFileDrag(event.nativeEvent)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -3075,13 +4987,19 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
 
   function handleEmptyExternalFileDrop(event: ReactDragEvent<HTMLElement>) {
+    if (!fileOps.upload) {
+      event.preventDefault();
+      if (fileOpsWaitForSetup() && isExternalFileDrag(event.nativeEvent))
+        toast.show({ title: uploadsWhileSettingUpMessage(), tone: 'error' });
+      return;
+    }
     if (!isExternalFileDrag(event.nativeEvent)) return;
     const files = filesFromExternalDrop(event.nativeEvent);
     if (files.length === 0) return;
     event.preventDefault();
     event.stopPropagation();
     setEmptyExternalFileDropActive(false);
-    void uploadExternalFilesToTarget(files, '', FILE_TREE_EXTERNAL_FILE_DROP_BUSY_PATH);
+    void uploadExternalFilesToTarget(files, '');
   }
 
   if (loading) {
@@ -3099,7 +5017,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     if (reconnectNotice !== null) {
       return (
         <div className="flex flex-1 items-center justify-center py-8">
-          <span role="status" className="select-none text-sidebar-foreground/50 text-sm">
+          <span role="status" className="select-none text-muted-foreground text-sm">
             {reconnectNotice}
           </span>
         </div>
@@ -3108,21 +5026,12 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     if (error) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 py-8">
-          <span role="alert" className="select-none text-sidebar-foreground/50 text-sm">
+          <span role="alert" className="text-destructive text-sm">
             {error}
           </span>
           {serverUnreachable ? <RestartServerButton /> : null}
         </div>
       );
-    }
-    if (
-      classifyEmptyTree({
-        visibility: { showHiddenFiles, showOnlyMarkdownFiles },
-        unfilteredRootEntryCount,
-        knownPageCount: pages.size,
-      }) === 'filtered-to-zero'
-    ) {
-      return <FileTreeFilteredToZeroNotice />;
     }
     return (
       <FileTreeEmptyState
@@ -3130,12 +5039,32 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         onDragOver={handleEmptyExternalFileDragOver}
         onDragLeave={handleEmptyExternalFileDragLeave}
         onDrop={handleEmptyExternalFileDrop}
-        onCreate={() => startCreating('file', '')}
+        onCreate={canEdit ? () => startCreating('file', '') : undefined}
       />
     );
   }
 
-  const anyActionBusy = busyPath !== null;
+  const anyActionBusy = busySnapshot.claimed.length > 0;
+  const deleteTargetsBusy =
+    deleteRequest !== null &&
+    anyTreePathOverlaps(busySnapshot.claimed, deleteRequest.targets.map(targetTreePath));
+  const deleteTargetsMoved =
+    deleteRequest !== null &&
+    !deleteTargetsBusy &&
+    ((deleteRequest.askedWhileBusy &&
+      deleteRequest.targets.some((target) => !isTargetListed(target, documents))) ||
+      deleteRequest.targets.some((target) =>
+        targetReplaced(target, documents, documentsBeforeRemovals),
+      ));
+  const deleteUnavailableReason = deleteTargetsBusy
+    ? t`This item is still being changed. You can confirm once that is done.`
+    : deleteTargetsMoved
+      ? t`This item was renamed or moved in the meantime. Close this and try again from its new name.`
+      : null;
+  const rowActionsBusy = (treePath: string) =>
+    anyTreePathOverlaps(busySnapshot.claimed, [treePath]) ||
+    busySnapshot.shown.has(treePath) ||
+    isPendingCreatePath(treePath);
   const primaryDeleteTarget = deleteRequest?.targets[0] ?? null;
   let truncationNotice: string | null = null;
   if (truncatedShownCount !== null) {
@@ -3147,10 +5076,42 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
   return (
     <>
-      <div ref={fileTreeHostRef} className="flex min-h-0 flex-1 flex-col">
+      <RenameLinkWarning
+        onDismiss={() => {
+          const host = fileTreeHostRef.current;
+          const shadow = host?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
+          const row = shadow ? activeFileTreeRow(shadow) : null;
+          if (row) {
+            row.focus();
+          } else if (host) {
+            host.tabIndex = -1;
+            host.addEventListener('blur', () => host.removeAttribute('tabindex'), { once: true });
+            host.focus();
+          }
+        }}
+      />
+      <FileStatusPopover
+        rows={rowStatuses}
+        ref={(host) => {
+          fileTreeHostRef.current = host;
+          if (host === null) return;
+          for (const pending of [pendingCreateRef.current, committingCreateRef.current]) {
+            if (pending !== null && pending.host === null) pending.host = host;
+          }
+          const unregister = registerFileOpTreeHost(host);
+          return () => {
+            unregister();
+            fileTreeHostRef.current = null;
+          };
+        }}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <PierreFileTree
           header={
-            (error || reconnectNotice !== null || truncationNotice !== null) && (
+            (error ||
+              reconnectNotice !== null ||
+              truncationNotice !== null ||
+              searchNotice !== null) && (
               <>
                 {reconnectNotice !== null ? (
                   <FileTreeHeaderNotice kind="reconnecting">{reconnectNotice}</FileTreeHeaderNotice>
@@ -3165,149 +5126,101 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
                 {truncationNotice !== null && (
                   <FileTreeHeaderNotice kind="info">{truncationNotice}</FileTreeHeaderNotice>
                 )}
+                {searchNotice !== null && (
+                  <FileTreeHeaderNotice kind="info">{searchNotice}</FileTreeHeaderNotice>
+                )}
               </>
             )
           }
           model={model}
-          style={createFileTreeStyle(resolvedTheme)}
-          {...{ [FILE_TREE_CREATION_CLEARED_ATTR]: creationDirCleared ? '' : undefined }}
+          style={createFileTreeStyle(resolvedTheme, rowHeight)}
+          {...{
+            [FILE_TREE_CREATION_CLEARED_ATTR]: creationDirCleared ? '' : undefined,
+            [FILE_TREE_SEARCH_EMPTY_ATTR]: searchShowsNoRows ? '' : undefined,
+            [FILE_TREE_SEARCH_LOADING_ATTR]: searchLoading ? '' : undefined,
+          }}
           data-state={anyActionBusy ? 'busy' : 'idle'}
+          onKeyDownCapture={handleTreeSelectionKeyDown}
+          onClick={(event) => {
+            if (pinnedFolderClickRef.current?.event === event.nativeEvent) {
+              pinnedFolderClickRef.current = null;
+              return;
+            }
+            const item = findTreeItemElement(event.nativeEvent);
+            if (
+              item instanceof HTMLButtonElement &&
+              item.dataset.itemPath === mirroredSelectionPathRef.current
+            ) {
+              mirroredSelectionPathRef.current = null;
+            }
+          }}
           onClickCapture={handleTreeClickCapture}
+          onPointerOverCapture={noteFileTreePointer}
+          onPointerDownCapture={noteFileTreePointer}
           onDoubleClickCapture={handleTreeDoubleClickCapture}
           onMouseMove={handleTreeMouseMove}
           onMouseLeave={cancelCurrentHoverPrewarm}
-          renderContextMenu={(item, context) => (
-            <FileTreeMenu
-              item={item}
-              context={context}
-              anyActionBusy={anyActionBusy}
-              workspace={workspace}
-              handoff={handoff}
-              model={model}
-              okignoreBinding={okignoreBinding}
-              onStartCreating={startCreating}
-              onCreateFromTemplate={(parentDir, templateName) =>
-                startCreating('file', parentDir, { template: templateName })
-              }
-              onDuplicate={handleDuplicateTarget}
-              onImportTemplate={handleImportTemplate}
-              onDelete={(targets) => setDeleteRequest({ targets })}
-              onExpandSubtree={expandSubtree}
-              onCollapseSubtree={collapseSubtree}
-              folderTreePaths={folderTreePaths}
-              isAsset={assetTreePaths.has(item.path)}
-              documents={documents}
-            />
-          )}
+          renderContextMenu={(item, context) =>
+            localOnlyPathsRef.current.has(item.path) ? (
+              <LocalOnlyTreeMenu item={item} context={context} />
+            ) : (
+              <FileTreeMenu
+                item={item}
+                context={context}
+                anyActionBusy={rowActionsBusy(
+                  item.kind === 'directory' ? folderPathToTreeDirectoryPath(item.path) : item.path,
+                )}
+                workspace={workspace}
+                handoff={handoff}
+                model={model}
+                onStartCreating={startCreating}
+                onStartRenaming={startRenamingRow}
+                onDuplicate={handleDuplicateTarget}
+                onDelete={requestDelete}
+                onExpandSubtree={expandSubtree}
+                onCollapseSubtree={collapseSubtree}
+                folderTreePaths={folderTreePaths}
+                isAsset={assetTreePaths.has(item.path)}
+                documents={documents}
+                rowStatus={rowStatuses.get(item.path)}
+                unlistedUpload={pendingUploadPaths.has(item.path)}
+                syncedFolderActive={syncedFolderActive}
+              />
+            )
+          }
         />
-      </div>
-      <AlertDialog
+        {treeSearch.open ? (
+          <p
+            role="status"
+            data-testid="file-tree-search-status"
+            className={cn(
+              'px-3.5 py-1 text-muted-foreground text-xs empty:sr-only empty:p-0',
+              searchLoading && 'sr-only',
+            )}
+          >
+            {searchStatus}
+          </p>
+        ) : null}
+      </FileStatusPopover>
+      <Confirmation
         open={!!deleteRequest}
+        pending={false}
         onOpenChange={(open) => {
-          if (!open && !busyPath) setDeleteRequest(null);
+          if (!open) setDeleteRequest(null);
         }}
       >
         {deleteRequest && primaryDeleteTarget && (
           <DeleteConfirmationDialog
-            {...(() => {
-              const variant: 'electron' | 'web' =
-                typeof window !== 'undefined' && window.okDesktop != null ? 'electron' : 'web';
-              const copy = selectTrashConfirmCopy(
-                variant,
-                deleteRequest.targets,
-                typeof window !== 'undefined' ? window.okDesktop?.platform : undefined,
-              );
-              if (copy) {
-                return {
-                  customTitle: copy.title,
-                  customDescription: '',
-                  customDetail: copy.detail,
-                  customConfirmLabel: copy.confirmLabel,
-                  customConfirmLabelBusy: copy.confirmLabelBusy,
-                  children: copy.listedTargets ? (
-                    <ul className="flex flex-col gap-1 font-mono text-foreground text-xs">
-                      {copy.listedTargets.map((target) => (
-                        <li key={`${target.kind}:${target.path}`} data-testid="delete-target-row">
-                          {trashTargetDisplayName(target)}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null,
-                };
-              }
-              const targetCount = deleteRequest.targets.length;
-              const folderName = primaryDeleteTarget.name;
-              return {
-                itemName:
-                  targetCount === 1
-                    ? primaryDeleteTarget.kind === 'folder'
-                      ? `${primaryDeleteTarget.name}/`
-                      : primaryDeleteTarget.kind === 'file'
-                        ? `${primaryDeleteTarget.name}${primaryDeleteTarget.docExt ?? '.md'}`
-                        : primaryDeleteTarget.name
-                    : undefined,
-                customTitle: targetCount > 1 ? t`Delete selected items` : undefined,
-                customDescription:
-                  targetCount > 1
-                    ? t`Are you sure you want to delete ${targetCount} selected items? Folders and all files inside them will be deleted. This action cannot be undone.`
-                    : primaryDeleteTarget.kind === 'folder'
-                      ? t`Are you sure you want to delete ${folderName}/ and all files inside? This action cannot be undone.`
-                      : undefined,
-              };
-            })()}
-            isSubmitting={busyPath !== null}
+            {...buildTrashConfirmCopyWeb(deleteRequest.targets, {
+              destination: deletesTo,
+              entries: documents,
+            })}
+            isSubmitting={false}
+            unavailableReason={deleteUnavailableReason}
             onDelete={() => handleDeleteTargets(deleteRequest.targets)}
           />
         )}
-      </AlertDialog>
-      <AlertDialog
-        open={!!templateConvertRequest}
-        onOpenChange={(open) => {
-          if (!open && !busyPath) setTemplateConvertRequest(null);
-        }}
-      >
-        {templateConvertRequest && (
-          <DeleteConfirmationDialog
-            itemName={
-              templateConvertRequest.name +
-              (templateConvertRequest.kind === 'file'
-                ? (templateConvertRequest.docExt ?? '.md')
-                : '.md')
-            }
-            customTitle={t`Convert to template`}
-            customDescription={t`Are you sure you want to convert this file into a template? The original file will be deleted. This action cannot be undone.`}
-            customConfirmLabel={t`Convert`}
-            customConfirmLabelBusy={t`Converting...`}
-            isSubmitting={busyPath !== null}
-            onDelete={() => executeImportTemplate(templateConvertRequest, true)}
-          />
-        )}
-      </AlertDialog>
-      <AlertDialog
-        open={!!trashFailure}
-        onOpenChange={(open) => {
-          if (!open && !busyPath) setTrashFailure(null);
-        }}
-      >
-        {trashFailure && (
-          <TrashFailureModal
-            failedTargets={trashFailure.failed}
-            isSubmitting={busyPath !== null}
-            onDeletePermanently={handleTrashFailureDeletePermanently}
-            onRetry={handleTrashFailureRetry}
-            onCancel={() => setTrashFailure(null)}
-          />
-        )}
-      </AlertDialog>
-      <NewItemDialog
-        open={newItemRequest !== null}
-        onOpenChange={(open) => {
-          if (!open) setNewItemRequest(null);
-        }}
-        kind="file"
-        initialDir={newItemRequest?.parentDir ?? ''}
-        defaultToTemplate
-      />
+      </Confirmation>
     </>
   );
 }
@@ -3323,7 +5236,7 @@ export function FileTreeEmptyState({
   onDragOver: (event: ReactDragEvent<HTMLElement>) => void;
   onDragLeave: (event: ReactDragEvent<HTMLElement>) => void;
   onDrop: (event: ReactDragEvent<HTMLElement>) => void;
-  onCreate: () => void;
+  onCreate: (() => void) | undefined;
 }) {
   const { t } = useLingui();
   return (
@@ -3340,9 +5253,11 @@ export function FileTreeEmptyState({
       <span className="file-tree-empty-text select-none text-sidebar-foreground/30 text-sm">
         <Trans>No files yet.</Trans>
       </span>
-      <Button variant="link" size="sm" className="font-mono uppercase" onClick={onCreate}>
-        <Trans>Create your first file</Trans>
-      </Button>
+      {onCreate === undefined ? null : (
+        <Button variant="link" size="sm" className="font-mono uppercase" onClick={onCreate}>
+          <Trans>Create your first file</Trans>
+        </Button>
+      )}
     </section>
   );
 }
@@ -3351,6 +5266,39 @@ function hasExpandedAncestry(path: string, expandedPaths: ReadonlySet<string>): 
   return computeTreeAncestorPaths(path)
     .slice(0, -1)
     .every((ancestor) => expandedPaths.has(ancestor));
+}
+
+function targetReplaced(
+  target: FileTreeDeleteTarget,
+  documents: readonly FileEntry[],
+  documentsBeforeRemovals: readonly FileEntry[],
+): boolean {
+  if (target.identity === undefined) return false;
+  const now = targetIdentity(
+    canonicalizeAssetTargetForDelete(target, documents),
+    documentsBeforeRemovals,
+  );
+  return now.id !== target.identity.id || now.symlinkId !== target.identity.symlinkId;
+}
+
+function isTargetListed(target: FileTreeTarget, entries: readonly FileEntry[]): boolean {
+  return entries.some((entry) => {
+    if (target.kind === 'folder')
+      return (
+        (isFolderEntry(entry) && entry.path === target.path) ||
+        fileEntryToTreePath(entry).startsWith(`${target.path}/`)
+      );
+    if (target.kind === 'asset') return isAssetEntry(entry) && entry.path === target.path;
+    return isDocumentEntry(entry) && entry.docName === target.path;
+  });
+}
+
+function targetTreePath(target: FileTreeTarget): string {
+  return target.kind === 'folder'
+    ? folderPathToTreeDirectoryPath(target.path)
+    : target.kind === 'file'
+      ? docNameToTreePath(target.path, target.docExt)
+      : target.path;
 }
 
 function findTreeItemPath(event: MouseEvent): string | null {
@@ -3366,9 +5314,10 @@ function findTreeItemElement(event: MouseEvent): HTMLElement | null {
   return null;
 }
 
-function eventPathHasProblemBadge(event: MouseEvent): boolean {
+function isFolderCaretClick(event: MouseEvent, item: HTMLElement): boolean {
   for (const entry of event.composedPath()) {
-    if (entry instanceof HTMLElement && entry.hasAttribute(OK_PROBLEM_BADGE_ATTR)) {
+    if (entry === item) return false;
+    if (entry instanceof HTMLElement && entry.dataset.itemSection === 'icon') {
       return true;
     }
   }
@@ -3395,7 +5344,6 @@ function resolveExternalFileDropTarget(event: MouseEvent): ExternalFileDropTarge
       parentDir,
       row: item,
       root: null,
-      busyPath: isFolder ? folderPathToTreeDirectoryPath(parentDir) : rawPath,
     };
   }
   if (!clickIsInTreeContentArea(event)) return null;
@@ -3403,7 +5351,6 @@ function resolveExternalFileDropTarget(event: MouseEvent): ExternalFileDropTarge
     parentDir: '',
     row: null,
     root: findTreeVirtualizedRootElement(event),
-    busyPath: FILE_TREE_EXTERNAL_FILE_DROP_BUSY_PATH,
   };
 }
 
@@ -3417,6 +5364,10 @@ function clickIsInTreeContentArea(event: MouseEvent): boolean {
 }
 
 const FILE_TREE_SKELETON_ROW_WIDTHS = ['w-3/4', 'w-2/3', 'w-4/5', 'w-1/2', 'w-3/5', 'w-2/3'];
+
+function activeFileTreeRow(shadow: ShadowRoot) {
+  return shadow.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]');
+}
 
 function FileTreeSkeleton() {
   const { t } = useLingui();

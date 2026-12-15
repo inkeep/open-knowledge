@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SUPPORTED_LOCALES } from '@inkeep/open-knowledge-core';
+import { SUPPORTED_LOCALES } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
 import { resolveMenuCatalogDir } from '../../src/main/main-i18n.ts';
@@ -27,12 +27,13 @@ describe('electron-builder.yml ships the compiled catalogs to packaged main', ()
   });
 
   test('the rule lands where resolveMenuCatalogDir looks on the packaged branch', () => {
+    const resourcesPath = resolve('/R');
     const packagedDir = resolveMenuCatalogDir({
       isPackaged: true,
-      resourcesPath: '/R',
-      mainDir: '/R/app.asar/out/main',
+      resourcesPath,
+      mainDir: join(resourcesPath, 'app.asar', 'out', 'main'),
     });
-    expect(`/R/${String(localeRule()?.to)}`).toBe(packagedDir);
+    expect(join(resourcesPath, String(localeRule()?.to))).toBe(packagedDir);
   });
 
   test('the filter admits messages.json and excludes the .po sources', () => {

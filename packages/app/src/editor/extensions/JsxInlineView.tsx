@@ -1,20 +1,41 @@
-import { incrementJsxRenderFailure } from '@inkeep/open-knowledge-core/metrics/parse-health';
-import { Trans } from '@lingui/react/macro';
+import { incrementJsxRenderFailure } from '@inkeep/openknowledge-core/metrics/parse-health';
+import { Trans, useLingui } from '@lingui/react/macro';
 import type { NodeViewProps } from '@tiptap/core';
+import type { Node as PmNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react';
-import { useEffect, useRef, useState } from 'react';
+import { Settings2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
-import { Button } from '../../components/ui/button.tsx';
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover.tsx';
-import { ViewInSourceBubbleButton } from '../bubble-menu/ViewInSourceBubbleButton.tsx';
-import { OPT_OUT_ATTR } from '../clipboard/index.ts';
-import { PropPanel } from '../components/PropPanel.tsx';
+import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
+import { Button } from '../../components/ui/base-button.tsx';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '../../components/ui/base-popover.tsx';
+import { PropPanel, settleFocusedProp } from '../components/PropPanel.tsx';
+import { useEditorTakesEdits } from '../document-access';
 import { getDescriptor } from '../registry/index.ts';
-import { attrsWithChangedProp, getElementJsxAttrs, stableHash } from './JsxComponentView.tsx';
-import { resolveJsxActionTarget } from './jsx-node-action.ts';
-import { prepareJsxProps, resolveJsxSourceDocName } from './jsx-render-contract.ts';
-import { normalizeDocRelativeMediaRenderProps } from './media-render-props.ts';
+import {
+  attrsWithChangedProp,
+  getElementJsxAttrs,
+  jsxPropsKey,
+  stableHash,
+} from './JsxComponentView.tsx';
+import { type JsxElementTarget, type JsxTargetLoss, resolveJsxElement } from './jsx-node-target.ts';
+import { usePeerRemoval, usePropUploadTargets } from './jsx-panel-subject.ts';
+import { extractPrimitiveProps, resolveJsxSourceDocName } from './jsx-render-contract.ts';
+import {
+  normalizeDocRelativeMediaRenderProps,
+  resolveWikiEmbedRenderProps,
+} from './media-render-props.ts';
+
+function subjectKeyOf(element: PmNode): string {
+  return `${element.attrs.componentName}::${jsxPropsKey(element)}`;
+}
 
 export function JsxInlineView(viewProps: NodeViewProps) {
   const { node } = viewProps;
@@ -39,21 +60,28 @@ function RegisteredInlineView({
   extension,
   name,
 }: NodeViewProps & { name: string }) {
+  const { t } = useLingui();
   const descriptor = getDescriptor(name);
   const { Component } = descriptor;
+  const editable = useEditorTakesEdits(editor);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const wasSelected = useRef(false);
+  const panelLeftForOutside = useRef(false);
+  const widgetRef = useRef<HTMLSpanElement>(null);
 
-  const { props: primitiveProps, error: propsError } = prepareJsxProps(
-    node.attrs,
-    descriptor,
-    true,
-  );
-  const renderProps = normalizeDocRelativeMediaRenderProps(
-    descriptor.name,
-    primitiveProps,
-    resolveJsxSourceDocName(extension.options, editor),
-  );
+  const primitiveProps = extractPrimitiveProps(node.attrs, descriptor);
+  const bodyText = (node.attrs.props as Record<string, unknown> | undefined)?.children;
+  if (typeof bodyText === 'string' && bodyText !== '') {
+    (primitiveProps as Record<string, unknown>).children = bodyText;
+  }
+  const renderProps =
+    descriptor.name === 'WikiEmbedImage'
+      ? resolveWikiEmbedRenderProps(descriptor.name, primitiveProps, primitiveProps, null, null)
+      : normalizeDocRelativeMediaRenderProps(
+          descriptor.name,
+          primitiveProps,
+          resolveJsxSourceDocName(extension.options, editor),
+        );
   const resetKey = `${descriptor.name}::${stableHash(primitiveProps)}`;
 
   useEffect(() => {
@@ -61,8 +89,7 @@ function RegisteredInlineView({
       const p = typeof getPos === 'function' ? getPos() : undefined;
       const sel = editor.state.selection;
       const mine = sel instanceof NodeSelection && typeof p === 'number' && sel.from === p;
-      if (mine && !wasSelected.current) setPopoverOpen(true);
-      else if (!mine && wasSelected.current) setPopoverOpen(false);
+      if (!mine && wasSelected.current) setPopoverOpen(false);
       wasSelected.current = mine;
     };
     editor.on('selectionUpdate', sync);
@@ -72,32 +99,64 @@ function RegisteredInlineView({
     };
   }, [editor, getPos]);
 
-  const { children: _body, ...panelValues } = primitiveProps;
+  const showChangeNotice = (loss: JsxTargetLoss) => {
+    if (editor.isDestroyed) return;
+    toast.show({
+      title:
+        loss === 'removed' ? t`This component was removed.` : t`This component changed. Try again.`,
+      tone: 'info',
+    });
+  };
 
-  if (propsError) {
-    return (
-      <NodeViewWrapper as="span" data-jsx-inline="" data-jsx-props-error="">
-        <span
-          className="inline-flex flex-wrap items-center gap-1 text-xs text-warning"
-          contentEditable={false}
-          {...{ [OPT_OUT_ATTR]: 'true' }}
-        >
-          <span role="status">
-            <Trans>This component is too large to render.</Trans>
-          </span>
-          <ViewInSourceBubbleButton
-            editor={editor}
-            getTargetPosition={() =>
-              resolveJsxActionTarget(
-                { editor, getPos, node, descriptorName: descriptor.name },
-                'edit-source',
-              )?.pos
-            }
-          />
-        </span>
-      </NodeViewWrapper>
+  const resolveTarget = (): JsxElementTarget | JsxTargetLoss =>
+    resolveJsxElement(editor.state.doc, getPos, node);
+
+  const liveSubjectKey = (): string | null => {
+    const target = resolveTarget();
+    return typeof target === 'string' ? null : subjectKeyOf(target.node);
+  };
+
+  const panelSubjectKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const shown = popoverOpen ? liveSubjectKey() : null;
+    const opened = panelSubjectKey.current;
+    if (shown !== null && opened !== null && shown !== opened) {
+      setPopoverOpen(false);
+      showChangeNotice('changed');
+      return;
+    }
+    panelSubjectKey.current = shown;
+  });
+
+  usePeerRemoval({ editor, getPos }, editable && popoverOpen, () => showChangeNotice('removed'));
+
+  const setProp = (target: JsxElementTarget, propName: string, value: unknown) => {
+    const elementAttrs = getElementJsxAttrs(target.node.attrs);
+    if (!elementAttrs) return;
+    const { selection } = editor.state;
+    const isSelected = selection instanceof NodeSelection && selection.from === target.pos;
+    const tr = editor.state.tr.setNodeMarkup(
+      target.pos,
+      null,
+      attrsWithChangedProp(elementAttrs, descriptor, propName, value),
     );
-  }
+    if (isSelected) tr.setSelection(NodeSelection.create(tr.doc, target.pos));
+    editor.view.dispatch(tr);
+    if (panelSubjectKey.current !== null) panelSubjectKey.current = liveSubjectKey();
+  };
+
+  const pickUploadTarget = usePropUploadTargets({
+    editor,
+    docName: () => resolveJsxSourceDocName(extension.options, editor),
+    locate: resolveTarget,
+    write: (propName, url) => {
+      const target = resolveTarget();
+      if (typeof target !== 'string') setProp(target, propName, url);
+    },
+  });
+
+  const { children: _body, ...panelValues } = primitiveProps;
+  const settingsDescriptorLabel = descriptor.displayName ?? name;
 
   return (
     <NodeViewWrapper
@@ -105,88 +164,138 @@ function RegisteredInlineView({
       data-jsx-inline=""
       data-component-name={name}
       contentEditable={false}
-      className={selected ? 'jsx-inline-selected' : undefined}
+      className={cn(
+        'group/inline relative inline-block max-w-full align-bottom',
+        selected && 'jsx-inline-selected',
+      )}
     >
-      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <PopoverTrigger asChild>
-          <span data-jsx-inline-widget="">
-            <ErrorBoundary
-              resetKeys={[resetKey]}
-              onError={(error, info) => {
-                const err = error instanceof Error ? error : new Error(String(error));
-                console.warn(
-                  JSON.stringify({
-                    event: 'jsx-render-failure',
-                    component: descriptor.name === '*' ? 'wildcard' : descriptor.name,
-                    rawComponentName: name.slice(0, 200),
-                    error: String(err),
-                    stack: info.componentStack,
-                  }),
-                );
-                incrementJsxRenderFailure(descriptor.name);
-              }}
-              fallbackRender={() => (
-                <span className="text-xs font-mono text-destructive">[{name}]</span>
-              )}
-            >
-              <Component {...renderProps} />
-            </ErrorBoundary>
-          </span>
-        </PopoverTrigger>
-        <PopoverContent
-          className="z-[60] w-72 p-3"
-          side="bottom"
-          align="start"
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-          }}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            if (editor.isDestroyed) return;
-            const p = typeof getPos === 'function' ? getPos() : undefined;
-            if (typeof p === 'number') {
-              const state = editor.state;
-              const widget = state.doc.nodeAt(p);
-              if (widget?.type.name === 'jsxInline') {
-                const after = p + widget.nodeSize;
-                if (after <= state.doc.content.size) {
-                  editor.view.dispatch(
-                    state.tr.setSelection(TextSelection.create(state.doc, after)),
-                  );
-                }
-              }
+      <Popover
+        open={editable && popoverOpen}
+        onOpenChange={(open, details) => {
+          if (!open) {
+            panelLeftForOutside.current =
+              details.reason === 'outside-press' || details.reason === 'focus-out';
+            settleFocusedProp();
+          }
+          if (open) {
+            const target = resolveTarget();
+            if (typeof target === 'string') return;
+            const { selection } = editor.state;
+            if (!(selection instanceof NodeSelection && selection.from === target.pos)) {
+              editor.commands.setNodeSelection(target.pos);
             }
+          }
+          setPopoverOpen(open);
+        }}
+      >
+        <span ref={widgetRef} data-jsx-inline-widget="">
+          <ErrorBoundary
+            resetKeys={[resetKey]}
+            onError={(error, info) => {
+              const err = error instanceof Error ? error : new Error(String(error));
+              console.warn(
+                JSON.stringify({
+                  event: 'jsx-render-failure',
+                  component: descriptor.name === '*' ? 'wildcard' : descriptor.name,
+                  rawComponentName: name.slice(0, 200),
+                  error: String(err),
+                  stack: info.componentStack,
+                }),
+              );
+              incrementJsxRenderFailure(descriptor.name);
+            }}
+            fallbackRender={() => (
+              <span className="text-xs font-mono text-destructive">[{name}]</span>
+            )}
+          >
+            <Component {...renderProps} />
+          </ErrorBoundary>
+        </span>
+        {editable && (
+          <span
+            data-jsx-inline-chrome=""
+            className={cn(
+              'pointer-events-none absolute top-1 right-1 z-50 flex items-center rounded border border-border bg-popover px-1 py-0.5 text-muted-foreground opacity-0 transition-opacity duration-150',
+              'group-hover/inline:pointer-events-auto group-hover/inline:opacity-100',
+              'has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 has-[:focus-visible]:transition-none',
+              (selected || popoverOpen) && 'pointer-events-auto opacity-100',
+            )}
+          >
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  className="jsx-chrome-btn"
+                  data-jsx-gear=""
+                  aria-label={t`${settingsDescriptorLabel} properties`}
+                />
+              }
+            >
+              <Settings2 size={12} aria-hidden="true" />
+            </PopoverTrigger>
+          </span>
+        )}
+        <PopoverContent
+          anchor={editable ? undefined : widgetRef}
+          positionerClassName="z-[60]"
+          className="block w-72 p-3"
+          side="bottom"
+          align={editable ? 'end' : 'start'}
+          initialFocus={false}
+          data-jsx-inline-panel=""
+          finalFocus={() => {
+            const leftForOutside = panelLeftForOutside.current;
+            panelLeftForOutside.current = false;
+            if (editor.isDestroyed || (editable && popoverOpen)) return false;
+            const focused = document.activeElement;
+            if (
+              leftForOutside &&
+              focused instanceof HTMLElement &&
+              focused !== document.body &&
+              focused !== editor.view.dom &&
+              focused.closest('[data-jsx-inline-panel]') === null
+            ) {
+              return false;
+            }
+            const p = typeof getPos === 'function' ? getPos() : undefined;
+            const state = editor.state;
+            if (
+              typeof p !== 'number' ||
+              !(state.selection instanceof NodeSelection && state.selection.from === p)
+            ) {
+              return false;
+            }
+            editor.view.dispatch(
+              state.tr.setSelection(TextSelection.create(state.doc, state.selection.to)),
+            );
             editor.view.focus();
+            return false;
           }}
         >
-          <div className="text-xs font-medium text-muted-foreground mb-2">
+          <PopoverTitle render={<div />} className="text-xs text-muted-foreground mb-2">
             <Trans>{descriptor.displayName ?? name} Properties</Trans>
-          </div>
+          </PopoverTitle>
           <PropPanel
             descriptor={descriptor}
             values={panelValues}
             onChange={(propName, value) => {
-              const p = typeof getPos === 'function' ? getPos() : undefined;
-              if (typeof p !== 'number') return;
-              const curNode = editor.state.doc.nodeAt(p);
-              if (curNode?.type.name !== 'jsxInline') return;
-              const elementAttrs = getElementJsxAttrs(curNode.attrs);
-              if (!elementAttrs) return;
-              const tr = editor.state.tr.setNodeMarkup(
-                p,
-                null,
-                attrsWithChangedProp(elementAttrs, descriptor, propName, value),
-              );
-              tr.setSelection(NodeSelection.create(tr.doc, p));
-              editor.view.dispatch(tr);
+              const target = resolveTarget();
+              if (typeof target === 'string') return;
+              if (subjectKeyOf(target.node) === panelSubjectKey.current) {
+                setProp(target, propName, value);
+              }
             }}
+            pickUploadTarget={pickUploadTarget}
             onDismiss={() => setPopoverOpen(false)}
           />
           <Button
             variant="secondary"
             size="sm"
             className="mt-2 w-full"
-            onClick={() => setPopoverOpen(false)}
+            onClick={() => {
+              settleFocusedProp();
+              setPopoverOpen(false);
+            }}
           >
             <Trans>Done</Trans>
           </Button>

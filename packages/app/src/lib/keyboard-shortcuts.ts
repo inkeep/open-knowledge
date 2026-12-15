@@ -35,9 +35,11 @@ type ShortcutMatch = ShortcutMatchOptions &
       }
   );
 
+type ShortcutMatches = ShortcutMatch | readonly ShortcutMatch[];
+
 interface PlatformShortcutMatches {
-  mac?: ShortcutMatch;
-  windowsLinux?: ShortcutMatch;
+  mac?: ShortcutMatches;
+  windowsLinux?: ShortcutMatches;
 }
 
 type PlatformShortcutMatch = ShortcutMatch | PlatformShortcutMatches;
@@ -56,7 +58,6 @@ export interface KeyboardShortcutDefinition {
   description: MessageDescriptor;
   scope: MessageDescriptor;
   bindings: ShortcutBinding[];
-  desktopOnly?: boolean;
 }
 
 type ShortcutTargetLike =
@@ -71,7 +72,7 @@ export interface ShortcutEventLike {
   ctrlKey: boolean;
   altKey: boolean;
   shiftKey?: boolean;
-  key: string;
+  key?: string;
   code?: string;
 }
 
@@ -91,7 +92,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     id: 'command-palette',
     category: 'general',
     title: msg`Command palette`,
-    description: msg`Search files, commands, projects, and AI handoff actions. The K chord adds a link instead when text is selected in the visual editor; the P chord always opens the palette.`,
+    description: msg`Search files, commands, brains, and AI handoff actions. The K chord adds a link instead when text is selected in the visual editor; the P chord always opens the palette.`,
     scope: msg`Global`,
     bindings: [
       {
@@ -110,7 +111,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     id: 'settings',
     category: 'general',
     title: msg`Settings`,
-    description: msg`Open this settings dialog.`,
+    description: msg`Open Settings.`,
     scope: msg`Global outside text fields`,
     bindings: [{ mac: '⌘ ,', windowsLinux: 'Ctrl ,', match: { key: ',', anyMod: true } }],
   },
@@ -129,16 +130,16 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
       {
         mac: '⌥⌘ N',
         windowsLinux: 'Ctrl Alt N',
-        match: { key: 'n', anyMod: true, altKey: true, allowExtraModifiers: true },
+        match: { code: 'KeyN', anyMod: true, altKey: true, allowExtraModifiers: true },
       },
     ],
   },
   {
-    id: 'new-folder',
+    id: 'new-window',
     category: 'general',
-    title: msg`New folder`,
-    description: msg`Create a folder from the current document or folder context.`,
-    scope: msg`OK Desktop`,
+    title: msg`New window`,
+    description: msg`Open another window.`,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [{ mac: '⇧⌘ N', windowsLinux: 'Ctrl Shift N' }],
   },
   {
@@ -172,7 +173,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
   {
     id: 'toggle-editor-mode',
     category: 'general',
-    title: msg`Toggle source view`,
+    title: msg`Turn Markdown editor on or off`,
     description: msg`Switch between the visual and source editors, keeping your place.`,
     scope: msg`Editor`,
     bindings: [
@@ -188,7 +189,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     category: 'general',
     title: msg`Show or hide Terminal`,
     description: msg`Toggle Terminal in its current dock.`,
-    scope: msg`OK Desktop`,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [
       {
         mac: '⌘ J',
@@ -250,7 +251,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     category: 'general',
     title: msg`New session`,
     description: msg`Open a new session with your preferred AI. With text selected, stage it there instead of running it.`,
-    scope: msg`OK Desktop`,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [
       {
         mac: '⇧⌘ J',
@@ -264,8 +265,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     category: 'general',
     title: msg`Report a bug`,
     description: msg`Start a bug report with a screenshot of the screen as it looks right now.`,
-    scope: msg`OK Desktop`,
-    desktopOnly: true,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [{ mac: '⇧⌘ D', windowsLinux: 'Ctrl Shift D' }],
   },
   {
@@ -273,7 +273,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     category: 'navigation',
     title: msg`Back`,
     description: msg`Traverse OpenKnowledge navigation history backward.`,
-    scope: msg`OK Desktop`,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [{ mac: '⌘ [', windowsLinux: 'Alt ←' }],
   },
   {
@@ -281,14 +281,14 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     category: 'navigation',
     title: msg`Forward`,
     description: msg`Traverse OpenKnowledge navigation history forward.`,
-    scope: msg`OK Desktop`,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [{ mac: '⌘ ]', windowsLinux: 'Alt →' }],
   },
   {
     id: 'tab-new',
     category: 'navigation',
     title: msg`New tab`,
-    description: msg`Open a blank editor tab.`,
+    description: msg`Open a new editor tab, or a new untitled file in a Cloud brain you can edit in the browser.`,
     scope: msg`Global`,
     bindings: [
       {
@@ -331,7 +331,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     category: 'navigation',
     title: msg`Jump to tab 1-8`,
     description: msg`Activate one of the first eight editor tabs.`,
-    scope: msg`Global`,
+    scope: msg`Outside the agents panel and terminal`,
     bindings: [{ mac: '⌘ 1-8', windowsLinux: 'Ctrl 1-8' }],
   },
   {
@@ -339,8 +339,16 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     category: 'navigation',
     title: msg`Jump to last tab`,
     description: msg`Activate the last editor tab.`,
-    scope: msg`Global`,
+    scope: msg`Outside the agents panel and terminal`,
     bindings: [{ mac: '⌘ 9', windowsLinux: 'Ctrl 9' }],
+  },
+  {
+    id: 'session-tab-jump',
+    category: 'navigation',
+    title: msg`Jump to agent or terminal tab 1-9`,
+    description: msg`Activate one of the first nine tabs in the agents panel or terminal that has focus.`,
+    scope: msg`Agents panel and terminal`,
+    bindings: [{ mac: '⌘ 1-9', windowsLinux: 'Ctrl 1-9' }],
   },
   {
     id: 'tab-reopen-closed',
@@ -360,25 +368,32 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     id: 'open-folder',
     category: 'workspace',
     title: msg`Open folder`,
-    description: msg`Open an existing project folder from disk.`,
-    scope: msg`OK Desktop`,
+    description: msg`Open an existing brain folder from disk.`,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [{ mac: '⌘ O', windowsLinux: 'Ctrl O' }],
   },
   {
     id: 'open-file',
     category: 'workspace',
     title: msg`Open file`,
-    description: msg`Open a single markdown file in a temporary session, without project setup.`,
-    scope: msg`OK Desktop`,
+    description: msg`Open a single markdown file in a temporary session, without brain setup.`,
+    scope: msg`OpenKnowledge Desktop`,
     bindings: [{ mac: '⇧⌘ O', windowsLinux: 'Ctrl Shift O' }],
   },
   {
-    id: 'switch-project',
+    id: 'toggle-show-hidden-files',
     category: 'workspace',
-    title: msg`Switch project`,
-    description: msg`Open the Project Navigator.`,
-    scope: msg`OK Desktop`,
-    bindings: [{ mac: '⇧⌘ P', windowsLinux: 'Ctrl Shift P' }],
+    title: msg`Show or hide hidden files`,
+    description: msg`Show or hide files and folders whose names start with a dot in the Files sidebar.`,
+    scope: msg`Global`,
+    bindings: [
+      {
+        mac: '⇧⌘ .',
+        windowsLinux: 'Ctrl Shift .',
+        match: { code: 'Period', mod: true, shiftKey: true },
+        nativeMenuAccelerator: true,
+      },
+    ],
   },
   {
     id: 'file-tree-copy',
@@ -413,6 +428,34 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     bindings: [{ mac: '⌘ Backspace', windowsLinux: 'Delete' }],
   },
   {
+    id: 'file-tree-undo',
+    category: 'workspace',
+    title: msg`Undo the last file operation`,
+    description: msg`Undo the most recent move to the Trash, rename, move, new item, or duplicate in a local brain, or the most recent move to the Trash in a cloud brain.`,
+    scope: msg`Global outside text fields`,
+    bindings: [{ mac: '⌘ Z', windowsLinux: 'Ctrl Z', match: { key: 'z', mod: true } }],
+  },
+  {
+    id: 'file-tree-redo',
+    category: 'workspace',
+    title: msg`Redo the last file operation`,
+    description: msg`Redo the file operation you most recently undid.`,
+    scope: msg`Global outside text fields`,
+    bindings: [
+      {
+        mac: '⇧⌘ Z',
+        windowsLinux: 'Ctrl Shift Z / Ctrl Y',
+        match: {
+          mac: { key: 'z', mod: true, shiftKey: true },
+          windowsLinux: [
+            { key: 'z', mod: true, shiftKey: true },
+            { key: 'y', mod: true },
+          ],
+        },
+      },
+    ],
+  },
+  {
     id: 'file-tree-select-all',
     category: 'workspace',
     title: msg`Select all files and folders`,
@@ -421,10 +464,18 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     bindings: [{ mac: '⌘ A', windowsLinux: 'Ctrl A' }],
   },
   {
+    id: 'settings-search',
+    category: 'search',
+    title: msg`Search settings`,
+    description: msg`Open the search field in Settings.`,
+    scope: msg`Settings sidebar`,
+    bindings: [{ mac: '/', windowsLinux: '/', match: { key: '/', allowShiftKey: true } }],
+  },
+  {
     id: 'find',
     category: 'search',
     title: msg`Find`,
-    description: msg`Open or close visual-editor find.`,
+    description: msg`Open visual-editor find, or move focus to it.`,
     scope: msg`Visual editor`,
     bindings: [
       { mac: '⌘ F', windowsLinux: 'Ctrl F', match: { key: 'f', mod: true, allowShiftKey: true } },
@@ -551,7 +602,7 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     id: 'add-comment',
     category: 'wysiwyg',
     title: msg`Comment on selection`,
-    description: msg`Open the comment composer on the current selection and add it to the dispatch queue.`,
+    description: msg`Open the comment composer on the current selection.`,
     scope: msg`Editor selection`,
     bindings: [
       {
@@ -572,20 +623,6 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
         mac: '⌥⌘ E',
         windowsLinux: 'Ctrl Alt E',
         match: { code: 'KeyE', anyMod: true, altKey: true, allowExtraModifiers: true },
-      },
-    ],
-  },
-  {
-    id: 'send-comment-queue',
-    category: 'general',
-    title: msg`Send checked comments to chat`,
-    description: msg`Hand the checked comments to an agent in one turn. On This doc, that document's comments only; on This project, every checked comment. Does nothing while the Comments tab is closed.`,
-    scope: msg`When the Comments tab is open`,
-    bindings: [
-      {
-        mac: '⇧⌘ Enter',
-        windowsLinux: 'Ctrl Shift Enter',
-        match: { key: 'Enter', mod: true, shiftKey: true },
       },
     ],
   },
@@ -915,22 +952,6 @@ const KEYBOARD_SHORTCUT_DEFINITIONS = [
     scope: msg`Source editor`,
     bindings: [{ mac: 'Shift Alt M', windowsLinux: 'Ctrl M' }],
   },
-  {
-    id: 'source-lint-panel',
-    category: 'source',
-    title: msg`Open source lint panel`,
-    description: msg`Open CodeMirror's lint diagnostics panel.`,
-    scope: msg`Source editor`,
-    bindings: [{ mac: '⇧⌘ M', windowsLinux: 'Ctrl Shift M' }],
-  },
-  {
-    id: 'source-next-diagnostic',
-    category: 'source',
-    title: msg`Next source diagnostic`,
-    description: msg`Move to the next CodeMirror lint diagnostic.`,
-    scope: msg`Source editor`,
-    bindings: [{ mac: 'F8', windowsLinux: 'F8' }],
-  },
 ] as const satisfies readonly KeyboardShortcutDefinition[];
 
 export type KeyboardShortcutId = (typeof KEYBOARD_SHORTCUT_DEFINITIONS)[number]['id'];
@@ -964,6 +985,7 @@ const SPOKEN_SHORTCUT_REPLACEMENTS: Array<[RegExp, string]> = [
   [/\[/g, ' Left Bracket '],
   [/\]/g, ' Right Bracket '],
   [/,/g, ' Comma '],
+  [/\./g, ' Period '],
   [/\bCtrl\b/g, ' Control '],
 ];
 
@@ -1017,6 +1039,10 @@ export function isEditableShortcutTarget(target: ShortcutTargetLike): boolean {
   return tagName === 'INPUT' || tagName === 'TEXTAREA';
 }
 
+export function primaryModifierKey(): 'Meta' | 'Control' {
+  return currentShortcutPlatform() === 'mac' ? 'Meta' : 'Control';
+}
+
 export function matchesPrimaryModifier(
   event: Pick<ShortcutEventLike, 'ctrlKey' | 'metaKey'>,
   platform: ShortcutPlatform = currentShortcutPlatform(),
@@ -1030,10 +1056,23 @@ export function matchesKeyboardShortcut(
   platform: ShortcutPlatform = currentShortcutPlatform(),
 ): boolean {
   const shortcut = getShortcut(id);
-  return shortcut.bindings.some((binding) => {
-    const match = resolveMatch(binding.match, platform);
-    return match ? matchesBinding(event, match, platform) : false;
-  });
+  return shortcut.bindings.some((binding) =>
+    resolveMatches(binding.match, platform).some((match) => matchesBinding(event, match, platform)),
+  );
+}
+
+export function matchingShortcutId(
+  event: ShortcutEventLike,
+  platform: ShortcutPlatform = currentShortcutPlatform(),
+): string | null {
+  const shortcut = KEYBOARD_SHORTCUTS.find((definition) =>
+    definition.bindings.some((binding) =>
+      resolveMatches(binding.match, platform).some((match) =>
+        matchesBinding(event, match, platform),
+      ),
+    ),
+  );
+  return shortcut?.id ?? null;
 }
 
 export function matchesRendererShortcut(
@@ -1044,21 +1083,25 @@ export function matchesRendererShortcut(
 ): boolean {
   return getShortcut(id).bindings.some((binding) => {
     if (hasNativeMenu && binding.nativeMenuAccelerator === true) return false;
-    const match = resolveMatch(binding.match, platform);
-    return match ? matchesBinding(event, match, platform) : false;
+    return resolveMatches(binding.match, platform).some((match) =>
+      matchesBinding(event, match, platform),
+    );
   });
 }
 
-function resolveMatch(
+function resolveMatches(
   match: PlatformShortcutMatch | undefined,
   platform: ShortcutPlatform,
-): ShortcutMatch | null {
-  if (!match) return null;
-  if (isShortcutMatch(match)) return match;
-  return match[platform] ?? null;
+): readonly ShortcutMatch[] {
+  if (!match) return [];
+  const resolved = isShortcutMatch(match) ? match : match[platform];
+  if (resolved === undefined) return [];
+  return isShortcutMatch(resolved) ? [resolved] : resolved;
 }
 
-function isShortcutMatch(match: PlatformShortcutMatch): match is ShortcutMatch {
+function isShortcutMatch(
+  match: PlatformShortcutMatch | readonly ShortcutMatch[],
+): match is ShortcutMatch {
   return 'key' in match || 'code' in match;
 }
 
@@ -1067,7 +1110,7 @@ function matchesBinding(
   match: ShortcutMatch,
   platform: ShortcutPlatform,
 ): boolean {
-  if (match.key && event.key.toLowerCase() !== match.key.toLowerCase()) return false;
+  if (match.key && event.key?.toLowerCase() !== match.key.toLowerCase()) return false;
   if (match.code && event.code !== match.code) return false;
 
   const expectedMeta = match.metaKey ?? (match.mod ? platform === 'mac' : false);

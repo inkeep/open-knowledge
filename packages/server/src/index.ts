@@ -1,24 +1,59 @@
-export type { Principal } from '@inkeep/open-knowledge-core';
-export { TEST_LOOP_CORE_MARKER } from '@inkeep/open-knowledge-core';
+export { getRequestListener as fetchRequestListener } from '@hono/node-server';
+export type { Principal } from '@inkeep/openknowledge-core';
+export { TEST_LOOP_CORE_MARKER } from '@inkeep/openknowledge-core';
+export type { BrainPublicApiFamily } from '@inkeep/openknowledge-core/public-api/brain-routes';
 export {
   GitDirAccessError,
   MalformedGitPointerError,
-} from '@inkeep/open-knowledge-core/shadow-repo-layout';
+} from '@inkeep/openknowledge-core/shadow-repo-layout';
+export {
+  type AgentHostServer,
+  type AgentHostServerOptions,
+  startAgentHostServer,
+} from './acp/agent-host-server.ts';
+export { acpCatalogBody, acpModelsBody } from './acp/catalog-response.ts';
+export { acpWriter, writeDocumentThroughEdit } from './acp/document-write.ts';
 export { type StreamedChunk, streamedChunkOf } from './acp/event-log-bounds.ts';
-export { LauncherArgumentError } from './acp/launch.ts';
-export { AcpPermissionStore, readAgentBrowserTools } from './acp/permissions.ts';
-export { AcpRegistry, FEATURED_AGENT_IDS, loadCustomAgents } from './acp/registry.ts';
+export { createAcpHarnessAvailabilityProbe } from './acp/harness-availability.ts';
+export {
+  describeRuntime,
+  ensureManagedRuntime,
+  findManagedRuntime,
+  RuntimeInstallError,
+  runtimeDownloadSupported,
+} from './acp/managed-runtime.ts';
+export {
+  type CodexMcpServer,
+  codexTerminalSessionArgs,
+} from './acp/model-discovery/codex-context.ts';
+export { sandboxEscalatingAgent } from './acp/permissions.ts';
+export {
+  AcpRegistry,
+  createBrainAcpRegistry,
+  FEATURED_AGENT_IDS,
+  registryPlatformKey,
+  testAgentsFileFromEnv,
+} from './acp/registry.ts';
+export { type InstallLog, stagedInstall } from './acp/staged-install.ts';
 export {
   AcpThreadManager,
-  buildOkMcpStdioCommand,
+  type AcpThreadManagerOptions,
+  type AgentBrainCli,
+  type AgentCliSandboxAccess,
+  buildOpenKnowledgeMcpStdioCommand,
   type HarnessManagedMcpEntryHit,
   MAX_ACP_THREADS,
 } from './acp/thread-manager.ts';
-export { acpThreadStoreRoots, acpThreadsDir, isMintedThreadId } from './acp/thread-persistence.ts';
+export {
+  acpThreadStoreRoots,
+  acpThreadsDir,
+  isMintedThreadId,
+  ThreadPersistenceStore,
+} from './acp/thread-persistence.ts';
 export { attachAcpThreadSocket } from './acp/thread-socket.ts';
-export { AgentFocusBroadcaster } from './agent-focus.ts';
+export { captureEffect, type EffectValue, MAX_EFFECT_DELTA_CHARS } from './activity-log.ts';
 export { AGENT_ID_MAX_LEN, AGENT_ID_RE, toBroadcasterKey, validateAgentId } from './agent-id.ts';
-export { AgentPresenceBroadcaster } from './agent-presence.ts';
+export { AgentPresenceBroadcaster, BROADCASTER_EVICTION_MS } from './agent-presence.ts';
 export {
   type ObserveReadinessInput,
   observeReadiness,
@@ -43,22 +78,31 @@ export {
   MIN_EVICTABLE_IDLE_MS,
 } from './agent-sessions.ts';
 export {
-  __getShowAllWalkStatsForTesting,
-  __resetShowAllWalkStatsForTesting,
-  type ApiExtensionOptions,
-  createApiExtension,
-  extractHeadings,
-  MANAGED_RENAME_ORIGIN,
-  ROLLBACK_ORIGIN,
-  safeSubdir,
-} from './api-extension.ts';
-export { isAllowedApiOrigin } from './api-origin.ts';
+  APP_SHELL_ORIGIN,
+  admitDevPageOrigin,
+  isAllowedApiOrigin,
+  isOpaqueOrigin,
+} from './api-origin.ts';
+export {
+  type AssetByteSource,
+  createStoreServeMiddleware,
+  serveAssetBytes,
+} from './asset-serve-layer.ts';
 export {
   type AssetServeFilter,
   createAssetServeMiddleware,
   type SirvLikeMiddleware,
 } from './asset-serve-middleware.ts';
-export { seedBasenameIndex } from './asset-walk.ts';
+export {
+  type AssetServeHeaders,
+  type AssetServePlan,
+  type AssetServePlanInput,
+  decideRangeRequest,
+  planAssetServe,
+  type RangeDecision,
+  type RangeRequestInput,
+} from './asset-serve-plan.ts';
+export { type AssetStreamSource, serveAssetResponse } from './asset-serve-web.ts';
 export {
   formatAuthRejectionWire,
   HOCUSPOCUS_AUTH_REJECTION_REASONS,
@@ -83,29 +127,46 @@ export {
   type OrphanMode,
 } from './backlink-index.ts';
 export {
-  type BootedServer,
-  type BootServerOptions,
-  bootServer,
-  type ServerExitDetail,
-  type ServerExitReason,
-} from './boot.ts';
+  SERVER_TELEMETRY_SHUTDOWN_STEPS,
+  type ServerBootTelemetry,
+  startServerBootTelemetry,
+} from './boot-telemetry.ts';
 export {
-  type AuditSuppressionTarget,
-  formatAuditBrokenLinkSuppressionLine,
-} from './broken-link-suppression.ts';
+  type BrainAssetInventory,
+  createBrainAssetInventory,
+} from './brain-asset-inventory.ts';
+export { NestedBrainScopeError } from './brain-content-scope.ts';
 export {
-  type BuildSkillZipOptions,
-  type BuildSkillZipResult,
+  brainShuttingDownResponse,
+  brainStillOpeningResponse,
+} from './brain-held-request-answer.ts';
+export { ROLLBACK_ORIGIN } from './brain-history.ts';
+export {
+  prepareBrainLogsDir,
+  prepareSpawnBrainLogsDir,
+} from './brain-logs-retention.ts';
+export {
+  BRAIN_OPEN_FAILED_TYPE,
+  BrainOpenRefusal,
+} from './brain-open-refusal.ts';
+export { RETIRING_BRAIN_ROUTES } from './brain-retiring-routes.ts';
+export {
+  type BrainSettingsFileStore,
+  brainSettingsFileStore,
+  type SettingsFileStore,
+  settingsFileStore,
+  type ThisComputersSettingsFileStore,
+} from './brain-settings-file-store.ts';
+export type { PrecomputedParse } from './bridge-intake.ts';
+export {
   type BundleId,
-  buildSkillZip,
   type ResolveBundledSkillDirOptions,
   resolveBundledSkillDir,
-  validateSkillZip,
 } from './build-skill-zip.ts';
 export {
   CC1_CONTRACT_VERSION,
+  CC1_DEBOUNCE_MS,
   CC1Broadcaster,
-  isConfigDoc,
   isLinkIndexExcludedDoc,
   isManagedArtifactDoc,
   isReservedForUserTree,
@@ -117,37 +178,51 @@ export {
   withHiddenWindowsConsole,
 } from './child-process-windows-hide.ts';
 export {
+  ATTACH_PROBE_ROUTE,
+  COLLAB_UPGRADE_ROUTES,
   type CollaborationHost,
   type CollaborationHostOptions,
   createCollaborationHost,
+  KEEPALIVE_PRESENCE_REFRESH_MS,
+  parseKeepaliveConnectionId,
 } from './collaboration-host.ts';
-export { getLocalDir, resolveContentDir, resolveLockDir } from './config/paths.ts';
-export { type Config, ConfigSchema } from './config/schema.ts';
+export type { PersistedCommentsOptions } from './comments/repository.ts';
 export {
-  bindConflictAuthority,
-  ConflictAuthority,
-  type ConflictAuthorityOptions,
-  type ConflictChange,
-  type ConflictIo,
-  type ConflictReader,
-  isDocInConflict,
-} from './conflict-authority.ts';
+  applyCommittedPublication,
+  type CommittedPublicationEmbeds,
+  pairedStagedWritePublisher,
+} from './committed-publication.ts';
 export {
-  type Conflict,
-  type ConflictKind,
-  type ConflictStages,
-  type LifecycleView,
-  type ReconcileReason,
-  type ResolveStrategy,
-  strategiesFor,
-} from './conflict-kinds.ts';
+  brainDirOfLockDir,
+  getLocalDir,
+  resolveLockDir,
+} from './config/paths.ts';
 export { MCP_SERVER_NAME } from './constants.ts';
 export {
+  AmbiguousIgnoreDirectoryError,
+  type ContentDiscoveryFilter,
+  type ContentDiscoverySnapshot,
   type ContentFilter,
   type ContentFilterOptions,
   createContentFilter,
   createContentFilterAsync,
+  GIT_EXCLUDE_PROBES_ALLOWANCE_MS,
+  IGNORE_POLICY_UNAVAILABLE_ERRNOS,
+  IgnorePolicyUnavailableError,
+  isAlwaysSkipFile,
+  isLocalOnlyViewPath,
+  isNeverSyncedInboundFolder,
+  isNeverSyncedInboundPath,
+  isOpenKnowledgeSidecarPath,
+  isPathAlwaysWithheld,
+  isPathWithheldFromReads,
+  isSkillBundlePathWithheld,
+  type LiveContentFilter,
+  NonRegularIgnoreFileError,
+  pathHasBuiltinSkipSegment,
   type RebuildResult as ContentFilterRebuildResult,
+  readGitCommonDirAsync,
+  secretFileHeadAt,
 } from './content-filter.ts';
 export { safeContentPath } from './content-path.ts';
 export {
@@ -158,44 +233,27 @@ export {
   swapContributors,
 } from './contributor-tracker.ts';
 export {
-  type DetectClaudeDesktopOptions,
-  detectClaudeDesktopPresence,
-} from './detect-claude-desktop.ts';
+  CURSOR_BUNDLE_PATHS_BY_PLATFORM,
+  isPathWithinDir,
+  resolveCursorBinaryDefault,
+  resolveCursorSpawnInvocation,
+} from './cursor-launch.ts';
 export { FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
+export { type DocExtensions, isSupportedAssetFile, isSupportedDocFile } from './doc-extensions.ts';
+export type { MergeNoticeRecorder } from './doc-notices.ts';
+// oxlint-disable-next-line typescript/no-deprecated -- Preserve the pre-existing public package export for compatibility.
+export { encodedMarkdownDocumentBytes } from './document-size.ts';
+export { seedEmptyFragment } from './empty-fragment-seed.ts';
 export {
-  DocumentDurabilityState,
-  DocumentDurabilityStateError,
-  type StoreAttemptToken,
-  type StoreFailure,
-  type StorePublishOutcome,
-} from './document-durability-state.ts';
-export { EmbeddingsSecretStoreError } from './embeddings/credential-errors.ts';
-export {
-  canonicalProjectKey,
-  clearAllEmbeddingsKeys,
-  createEmbeddingsSecretStore,
-  DEFAULT_EMBEDDINGS_DIMENSIONS,
-  describeStoredEmbeddingsKey,
-  EMBEDDINGS_API_KEY_ENV,
-  type EmbeddingsCredentialSource,
-  type EmbeddingsKeyPresence,
-  type EmbeddingsKeyReader,
-  type EmbeddingsKeySource,
-  type EmbeddingsKeyStore,
-  type EmbeddingsProjectListing,
-  type EmbeddingsSecretStore,
-  FileEmbeddingsBackend,
-  makeLazyEmbeddingsKeyStore,
-  type ResolvedEmbeddingsCredential,
-  type ResolvedEmbeddingsKey,
-  type ResolvedSemanticConfig,
-  readProjectLocalSemanticConfig,
-  resolveEmbeddingsCredential,
-} from './embeddings/index.ts';
-export {
-  applyExternalChange,
-  createExternalChangeHandler,
+  reportOlderCopyKeptOut,
+  reportReconcileBothKept,
+  reportReconcileCheckFailed,
+  reportReconcileKeptLive,
 } from './external-change.ts';
+export {
+  createFileIntakeDeriveLossObserver,
+  type FileIntakeDeriveLossObserver,
+} from './file-intake-derive-loss.ts';
 export { createFileLogger, flushFileLogger, getLogFilePath, getLogsDir } from './file-logger.ts';
 export {
   type AsyncSubscription,
@@ -216,68 +274,170 @@ export {
   writeTracker,
 } from './file-watcher.ts';
 export {
-  type FindEnclosingGitRootResult,
-  findEnclosingGitRoot,
-} from './fs/find-git-root.ts';
+  type DiscoverBrainOptions,
+  type DiscoverBrainResult,
+  discoverBrain,
+  type FolderLocationProbes,
+  type FolderPickValidation,
+  folderState,
+  isSystemDirectory,
+  REJECTION_REASON_COPY,
+  type RejectionReason,
+  type SensitivePathWarning,
+  unsafeFolderLocation,
+  type ValidateFolderPickOptions,
+  validateFolderPick,
+} from './folder-admission.ts';
 export {
-  type FindEnclosingProjectRootResult,
-  findEnclosingProjectRoot,
+  createFolderRouteScope,
+  type FolderDiscoveryRouteScope,
+  type FolderEntryKind,
+  type FolderRouteScope,
+  type FolderRouteScopeOptions,
+  fileRefusal,
+  folderFileAt,
+  type Utf8VerdictCache,
+} from './folder-route-scope.ts';
+export {
+  assertFolderWritable,
+  type FolderBranchCheck,
+  type FolderSyncHold,
+  FolderSyncPausedError,
+} from './folder-sync-pause.ts';
+export {
+  BRAIN_POLICY_ROOT_FAILURE_MESSAGES,
+  BrainPolicyRootError,
+  type FindEnclosingBrainRootResult,
+  findEnclosingBrainRoot,
   isProjectRoot,
-} from './fs/find-project-root.ts';
+  resolveBrainPolicyRoot,
+} from './fs/find-brain-root.ts';
+export { isRelativePathOutsideRoot } from './fs/path-containment.ts';
+export { isClientPathErrno } from './fs-safety.ts';
 export {
   classifyFsPath,
   normalizeFsPath,
   tracedAppendFileSync,
+  tracedAtomicFs,
+  tracedCopyFile,
+  tracedCp,
+  tracedCreateWriteStream,
+  tracedExchange,
+  tracedFlush,
+  tracedLink,
   tracedLinkSync,
   tracedMkdir,
   tracedMkdirSync,
+  tracedMkdtemp,
   tracedRename,
   tracedRenameSync,
+  tracedRm,
+  tracedRmdir,
   tracedRmdirSync,
   tracedRmSync,
+  tracedSymlinkSync,
   tracedUnlinkSync,
   tracedWriteFile,
   tracedWriteFileSync,
 } from './fs-traced.ts';
 export {
-  assertGitAvailable,
   compareSemver,
+  type DeveloperToolShim,
   detectGit,
+  developerToolGitShim,
   fallbackPaths,
   type GitDetected,
-  GitNotAvailableError,
-  GitProbeTimeoutError,
-  GitTooOldError,
-  type InstallGuidance,
-  type InstallOption,
+  type GitDetection,
+  gitExecutable,
+  isGitShimWithoutDeveloperTools,
   MIN_GIT_VERSION,
   parseGitVersion,
 } from './git-preflight.ts';
-export {
-  emitPreflightFailureSpan,
-  GIT_PREFLIGHT_FAIL_SPAN_NAME,
-} from './git-preflight-telemetry.ts';
 export {
   createOsProbe,
   type ExecFileLike,
   INSTALLED_AGENTS_SCHEMES,
   type InstalledAgentScheme,
 } from './handoff-api.ts';
-export { type ProjectHeadState, readProjectHeadState } from './head-watcher.ts';
+export { waitForHeadBatchIdle } from './head-batch-idle.ts';
 export {
-  assertSafeProjectRoot,
+  assertSafeBrainRoot,
   canonicalizeForCompare,
-  FilesystemRootProjectError,
-  HomeProjectRootError,
+  FilesystemRootBrainError,
+  HomeBrainRootError,
   isFilesystemRoot,
   isHomeDir,
-} from './home-project-root.ts';
+  isVolumeRoot,
+  type VolumeRootProbe,
+} from './home-brain-root.ts';
+export { type HostDocumentLocation, resolveHostDocumentFile } from './host-document-file.ts';
+export { respondForbidden } from './http/api-boundary.ts';
 export {
-  createStreamingErrorWriter,
+  API_CORS_ALLOW_HEADERS,
+  API_CORS_ALLOW_METHODS,
+  PUBLIC_API_CORS_ALLOW_METHODS,
+  PUBLIC_API_CORS_EXPOSE_HEADERS,
+} from './http/api-cors.ts';
+export {
+  answerUndispatchedPublicApi,
+  brainPublicApiBoundary,
+} from './http/brain-http-boundary.ts';
+export {
+  type ConfigApiNodeHandlerOptions,
+  createConfigApiNodeHandler,
+} from './http/config-api-node.ts';
+export { SHELL_BUNDLE_PREFIXES } from './http/content-dispatch.ts';
+export {
+  type ApiProblemRecordOptions,
   errorResponse,
   type HttpErrorStatus,
-  streamingProblemEvent,
+  recordApiProblem,
 } from './http/error-response.ts';
+export { jsonResponseHeaders, problemResponse } from './http/fetch-response.ts';
+export {
+  admitRequestSurface,
+  HEALTH_PROBE_PATH,
+  type SurfaceAdmissionCaller,
+  writeHealthResponse,
+} from './http/http-app.ts';
+export { problem } from './http/problem.ts';
+export {
+  createBrainPublicApiNodeHandler,
+  createPublicApiFetch,
+  createPublicApiNodeHandler,
+  type LocalPublicApi,
+  type PublicApiNodeHandlerOptions,
+  recordRefusedPublicApiAccess,
+} from './http/public-api-node.ts';
+export { rememberRequestId, resolveRequestId } from './http/request-id.ts';
+export { createShellServeMiddleware } from './http/shell-serve.ts';
+export {
+  type OidcIssuerResolverOptions,
+  oidcIssuerResolver,
+} from './identity/oidc-issuer-resolver.ts';
+export {
+  type ConnectionPrincipal,
+  directoryResolver,
+  type IdentityEvidence,
+  LOCAL_PIN_PRINCIPAL_SOURCE,
+  localPinResolver,
+  type PrincipalResolution,
+  type PrincipalResolver,
+  principalDisplayName,
+  type RequestPrincipalBindings,
+  type ResolvedClient,
+  type ResolvedPrincipal,
+  type ResolvedPrincipalResolution,
+} from './identity/principal-resolver.ts';
+export {
+  type ActorRequest,
+  folderSyncActor,
+  personActor,
+  resolveActor,
+  SYSTEM_ACTOR,
+  type WriterActor,
+} from './identity/resolve-actor.ts';
+export type { RunClientInfo } from './identity/run-binding.ts';
 export {
   type AttachIdleShutdownOptions,
   attachCollabClientCounter,
@@ -285,96 +445,68 @@ export {
   type CollabClientCounter,
   type IdleShutdownHandle,
 } from './idle-shutdown.ts';
+export { scanInPlaceSkillDirs, skillRootPathsFor } from './in-place-skills.ts';
 export {
-  assertCheckoutSymlinksSafe,
-  assertIncomingSymlinksSafe,
-  assertMergeNameResolvesTo,
-  assertRepoCheckoutSymlinksSafe,
-  SYMLINK_MERGE_MIN_GIT_LABEL,
-  SYMLINK_MERGE_MIN_GIT_VERSION,
-  type UnsafeIncomingSymlink,
-  UnsafeIncomingSymlinkError,
-  type UnsafeSymlinkReason,
-} from './incoming-symlink-guard.ts';
-export {
-  buildIngressPolicy,
-  ExposureConsentError,
+  type AdmitPageOrigin,
+  admitRequestOrigin,
+  brainMcpOriginRefusal,
   getIngressContext,
+  HOST_NOT_ADMITTED_REMEDIATION,
   hasForwardingHeaders,
-  type IngressPolicy,
   type IngressRequestContext,
+  isBrainMcpOriginAdmitted,
   isHostAdmitted,
+  isHttpOrigin,
   isOriginAdmitted,
   isPeerAdmitted,
+  type OriginAdmission,
+  SCHEME_NOT_ADMITTED_REMEDIATION,
+  tripsForwardedHeaderTripwire,
 } from './ingress-policy.ts';
 export {
-  type BuildConfigYmlOptions,
   buildConfigYmlContent,
   CONFIG_FILENAME,
-  type InitContentOptions,
   type InitContentResult,
   initContent,
-  OK_OKIGNORE_TEMPLATE,
-  packageVersionMajorMinor,
-  ROOT_GITIGNORE_TEMPLATE,
-  removeProjectSkillGitignoreBlock,
-  writeRootGitignoreForNewRepo,
-} from './init-project.ts';
+} from './init-brain.ts';
 export {
-  AUDIT_EMPTY_SCOPE_WARNING,
-  type AuditScope,
-  type AuditScopeResolution,
-  auditScopeNotFoundTitle,
-  resolveAuditScope,
-} from './lint/audit-scope.ts';
+  createLocalAssets,
+  type LocalAssetRoute,
+  type LocalAssets,
+  type LocalAssetsOptions,
+  localAssetRouteOf,
+} from './local-assets.ts';
+export { localDocExtensions } from './local-doc-extensions.ts';
 export {
-  type DiscoveredMarkdownlintConfig,
-  discoverMarkdownlintConfig,
-  findNativeMarkdownlintFile,
-  readOwnNativeRules,
-  resolveNativeMarkdownlintConfig,
-} from './lint/markdownlint-discovery.ts';
+  admitLocalRetireRequest,
+  createLocalRetireEndpoint,
+  type LocalRetireEndpoint,
+  publishRetireSecret,
+  RETIRE_SECRET_FILE,
+  readRetireSecret,
+  readShutdownReceipt,
+  removeRetireSecret,
+  retireSecretMatches,
+  retireSecretPath,
+  SHUTDOWN_RECEIPT_FILE,
+  type ShutdownReceipt,
+  shutdownReceiptPath,
+  writeShutdownReceipt,
+} from './local-retire.ts';
 export {
-  type WriteMarkdownlintResult,
-  writeMarkdownlintRule,
-} from './lint/markdownlint-write.ts';
+  type RetireDeps,
+  type RetireOutcome,
+  type RetireRefusal,
+  retireLocalServer,
+} from './local-retire-client.ts';
 export {
-  composeEffectiveLinterConfig,
-  composeFrontmatterSchemasConfig,
-  type ResolveLinterConfigOptions,
-  resolveEffectiveLinterConfig,
-  resolveNativeConfigForDoc,
-} from './lint/resolve-config.ts';
-export {
-  createLiveDerivedIndexExtension,
-  LIVE_DERIVED_INDEX_DEBOUNCE_MS,
-  type LiveDerivedIndexOptions,
-} from './live-derived-index.ts';
-export {
-  type AuthEvent,
-  type AuthReposResponse,
-  type AuthStatusResponse,
-  type CloneCompleteEvent,
-  type CloneErrorEvent,
-  type CloneEvent,
-  type CloneProgressEvent,
-  type DeviceCompleteEvent,
-  type DeviceErrorEvent,
-  type DeviceVerificationEvent,
-  type LocalOpCliInvocation,
-  type RawCloneEvent,
-  type RepoEntry,
-  type RunAuthQueryOptions,
-  type RunCloneController,
-  type RunCloneOptions,
-  type RunDeviceFlowController,
-  type RunDeviceFlowOptions,
-  runAuthReposSubprocess,
-  runAuthStatusSubprocess,
-  runCloneSubprocess,
-  runDeviceFlowSubprocess,
-  validateCloneInputs,
-} from './local-ops/index.ts';
+  createLocalMachineServices,
+  type LocalMachineServices,
+  type LocalMachineServicesOptions,
+} from './local-server-api/machine-services.ts';
+export { createLocalServerApi, type LocalServerApiOptions } from './local-server-api.ts';
+export type { LocalUploads } from './local-uploads.ts';
+export { createLocalWriteTargets } from './local-write-targets.ts';
 export {
   createTestLogger,
   getLogger,
@@ -385,61 +517,77 @@ export {
   type PinoLoggerConfig,
 } from './logger.ts';
 export { isAllowedWorkspaceHostHeader, isLoopbackAddress } from './loopback.ts';
+export {
+  LossCaptureRing,
+  lossCaptureCurrentPath,
+  lossCapturePreviousPath,
+} from './loss-capture.ts';
 export { getMachineId, machineIdFilePath } from './machine-id.ts';
 export {
   type RenameRewriteResult,
   rewriteMarkdownLinksForDocumentRename,
   rewriteWikiLinksForDocumentRename,
 } from './managed-rename-rewrite.ts';
+export type { MarkdownParseEmbedResolver } from './markdown-parse.ts';
 export {
   type AgentIdentity,
-  MCP_CONNECTION_ID_HEADER,
+  MCP_SESSION_ID_HEADER,
+  MCP_SESSION_NAME_HEADER,
   sanitizeClientName,
 } from './mcp/agent-identity.ts';
-export {
-  installJsonSchemaDialect,
-  JSON_SCHEMA_DIALECT_2020_12,
-} from './mcp/json-schema-dialect.ts';
-export { getCurrentMcpLogger, McpLogger, runWithMcpLogger } from './mcp/logger.ts';
-export { installPrettyZodErrors } from './mcp/pretty-zod-errors.ts';
-export { buildExecResult, type ExecStructuredResult } from './mcp/tools/exec.ts';
-export { registerAllTools } from './mcp/tools/index.ts';
-export {
-  encodeDocName,
-  encodeFolderRoute,
-  encodeSkillRoute,
-  resolveUiInfo,
-} from './mcp/tools/preview-url.ts';
-export {
-  createMcpHttpHandler,
-  type McpHttpHandler,
-  type McpHttpHandlerOptions,
-} from './mcp-http.ts';
-export {
-  type MountMcpAndApiHandle,
-  type MountMcpAndApiOptions,
-  mountMcpAndApi,
-  parseKeepaliveConnectionId,
-} from './mcp-mount.ts';
+export { LOCAL_BRAIN_SCOPE } from './mcp/brain/shared/brain.ts';
 export {
   getMetrics,
   handleCollabSocketError,
+  incrementCatalogMutationFenceRejected,
   incrementCollabSocketFilteredError,
+  incrementDbBusyRetry,
+  incrementHeadMirrorGuardRejection,
+  incrementHeadMirrorProjectionError,
+  incrementHeadMirrorReclaimError,
+  incrementHeadMirrorSweepError,
+  incrementKeyframeWriteError,
+  incrementLedgerAppendDiscarded,
+  incrementLedgerAppendError,
+  incrementLedgerAppendRedundantSkip,
+  incrementLedgerAppendRefusal,
+  incrementLedgerAppendRetry,
+  incrementLedgerRedundancyCheckError,
+  incrementReplayGapDetected,
+  incrementReplayGapPhantoms,
   incrementServerObserverFire,
+  incrementWriterLeaseLost,
   type ReconciliationMetrics,
+  recordHeadMirrorSweepDurationMs,
+  recordLedgerAppendLagMs,
   resetMetrics,
 } from './metrics.ts';
 export {
-  MissingOkConfigError,
-  type MissingOkConfigKind,
-  missingOkConfigMessage,
-} from './missing-ok-config-error.ts';
+  MissingOpenKnowledgeConfigError,
+  type MissingOpenKnowledgeConfigKind,
+  missingOpenKnowledgeConfigMessage,
+} from './missing-openknowledge-config-error.ts';
 export {
-  createPersistenceExtension,
-  type PersistenceHandle,
-  type PersistenceOptions,
-} from './persistence.ts';
-export { loadPrincipal } from './principal.ts';
+  createMutationGate,
+  type MutationGate,
+  type WriteAdmission,
+  type WriteAdmissionCall,
+  type WriteWaitBudget,
+} from './mutation-gate.ts';
+export {
+  type NativeFolderEvent,
+  type NativeFolderSubscribeOptions,
+  type NativeFolderSubscription,
+  subscribeNativeFolderChanges,
+} from './native-folder-changes.ts';
+export { precomputeParse } from './parse-pool.ts';
+export {
+  type LocalPrincipal,
+  LocalPrincipalNotReplacedError,
+  type LocalPrincipalNotReplacedStage,
+  LocalPrincipalUnreadableError,
+  loadPrincipal,
+} from './principal.ts';
 export { isProcessAlive, isValidLockPid } from './process-alive.ts';
 export {
   assessLockHolder,
@@ -459,15 +607,20 @@ export {
   readProcessStart,
   recordsLockOwner,
   registerNativeProcessStartReader,
+  TOKEN_TOLERANCE_MS,
   type UnverifiedLockHolderCause,
+  verdictHoldsLock,
 } from './process-identity.ts';
 export {
   acquireProcessLock,
+  isTransientLockFileError,
   LOCK_FILE_ACCESS_REMEDY,
   type LockName,
   type LockRemoval,
   lockBaseUrl,
   lockFilePath,
+  lockKindFromEnv,
+  markProcessLockDraining,
   ProcessLockCollisionError,
   ProcessLockFileError,
   type ProcessLockHandle,
@@ -483,171 +636,209 @@ export {
 export {
   createProbeFailureReporter,
   discoverLockDirs,
-  extractOkBinaryPath,
   isDefunctProcess,
   isLockProcessRunning,
   type LockProcessScan,
   type ProcessProbeFailure,
   type ProcessProbeOptions,
   type ProcessState,
+  type ProcessTableRow,
   type ProcessUsage,
+  parseProcessTableLine,
   processCommand,
   processUsage,
   readProcessState,
+  readProcessTable,
   scanLockProcesses,
 } from './process-scan.ts';
+export type {
+  BrainSettingsFamilyContext,
+  BrainSettingsHost,
+  BrainSettingsService,
+} from './public-api/brain-settings.ts';
 export {
-  type EnsureProjectGitResult,
-  ensureProjectGit,
-  ProjectGitInitError,
-} from './project-git.ts';
-export { prepareProjectLogsDir, prepareSpawnProjectLogsDir } from './project-logs-retention.ts';
+  type PublicApiServedProcedures,
+  publicApiRouteNotFound,
+  READ_TIMEOUT_MS,
+  ServerShuttingDownError,
+} from './public-api/handler.ts';
+export {
+  brainPublicApiFamilyOf,
+  composePublicApiHosts,
+  type PublicApiFetch,
+  type PublicApiHost,
+  type PublicApiRouteLabels,
+} from './public-api/host.ts';
+export type {
+  LocalBrainDetails,
+  LocalBrainDetailsChange,
+  LocalBrainIdentity,
+} from './public-api/local-brain.ts';
+export {
+  assertServedWritesGated,
+  type LocalCallSemantics,
+  type LocalCallSemanticsOptions,
+} from './public-api/local-call-semantics.ts';
+export { localEndpointStateAnswer } from './public-api/local-endpoint-answer.ts';
+export {
+  assertLocalHostComposition,
+  brainCallSemantics,
+  localOpenedBrainsCallSemantics,
+  localSkillRegistryCallSemantics,
+} from './public-api/local-host-composition.ts';
+export { type UploadedItemSource, uploadedItemReads } from './public-api/local-uploads.ts';
+export { localV1Service } from './public-api/local-v1-routes.ts';
+export { createLocalOpenedBrainsApi } from './public-api/opened-brains.ts';
+export { createPublicApiDocs, PUBLIC_API_DOC_PATHS } from './public-api-docs.ts';
+export { createReadOnlyWhileExtension } from './read-only-while-extension.ts';
+export { RecentlyRemovedDocs, type RemovalEntry } from './recently-removed-docs.ts';
 export {
   CONFLICT_MARKER_RE,
   containsConflictMarkers,
+  countKeptBlocks,
+  type KeptBlockCounts,
   type KeptBlockPair,
+  MAX_LCS_CELLS,
   type ReconcileInput,
   type ReconcileOutcome,
   reconcile,
   splitMarkdownBlocks,
 } from './reconciliation.ts';
-export { resolvePackageVersion } from './resolve-package-version.ts';
+export { loadRemovedDocsJournal, saveRemovedDocsJournal } from './removed-docs-journal.ts';
+export type { RenamedAssetMapping, RenamedFolderMapping } from './rename-mappings.ts';
 export {
-  type ApplyError,
-  type ApplyResult,
-  applySeed,
-  buildStarterFolderFrontmatterYaml,
-  coercePackId,
-  DEFAULT_PACK_ID,
-  type FileEntry,
-  formatPackRationale,
-  isKnownPackId,
-  listStarterPacks,
-  type PackId,
-  planSeed,
-  resolvePack,
-  type ScaffoldPlan,
-  type SeedOptions,
-  SeedPrerequisiteError,
-  SeedRootDirError,
-  type SkipEntry,
-  STARTER_FOLDER_FRONTMATTER_FILENAME,
-  STARTER_PACK_IDS,
-  STARTER_PACKS,
-  type StarterFolder,
-  type StarterPack,
-  type StarterPackEntryCounts,
-  type StarterPackFolderInfo,
-  type StarterPackInfo,
-} from './seed/index.ts';
+  createResidentRetirementOwner,
+  describeResidentRetirementBlocks,
+  isRecognizedResidentRetirement,
+  type RenameTarget,
+  type ResidentRetirementBlock,
+  ResidentRetirementError,
+  type ResidentRetirementOwner,
+  type ResidentRetirementReport,
+  renamedDestinationNames,
+} from './resident-retirement.ts';
+export { resolvePackageVersion } from './resolve-package-version.ts';
+export { isSafeDocName } from './safe-doc-name.ts';
+export {
+  type SavedThemeAnswer,
+  type SavedThemeChange,
+  type SavedThemeList,
+  type SavedThemeRefusal,
+  type SavedThemeRefusalCode,
+  type SavedThemeRemoval,
+  type SavedThemeRow,
+  type SavedThemesInFolder,
+  savedThemesInFolder,
+} from './saved-themes-answers.ts';
 export { serializeError } from './serialize-error.ts';
-export { ServerAuthorityCollisionError, ServerAuthorityRegistryError } from './server-authority.ts';
-export { createServer, type ServerInstance, type ServerOptions } from './server-factory.ts';
+export {
+  acquireServerAuthority,
+  type ContentScope,
+  ServerAuthorityCollisionError,
+  ServerAuthorityRegistryError,
+  withServerAuthorityBrainDirs,
+} from './server-authority.ts';
+export {
+  assertServerContentPath,
+  canonicalContentPath,
+  contentPathAdmission,
+  ServerMutationShuttingDownError,
+  snapshotServerContentScope,
+} from './server-content-policy.ts';
+export { createServerDiagnosticsEndpoint } from './server-diagnostics.ts';
+export { sendServerDiagnostics } from './server-diagnostics-client.ts';
+export {
+  DESTROY_STEP_TIMEOUT_MS,
+  type ServerExitDetail,
+  type ServerExitReason,
+} from './server-exit.ts';
 export {
   acquireServerLock,
+  liveServerLockFromText,
   lockAdvertisesUi,
+  lockServesV1BrainFamilies,
   markServerLockDraining,
   readServerLock,
   releaseServerLock,
+  retainServerLock,
   ServerLockCollisionError,
   type ServerLockMetadata,
+  serverLockClaimed,
+  stopProcessCommand,
   updateServerLockPort,
+  V1_BRAIN_FAMILIES_CAPABILITY,
   waitForServerLockDrain,
 } from './server-lock.ts';
 export {
+  type BridgeAttachment,
   createServerObserverExtension,
+  readBridgeAttachment,
   type ServerObserverExtensionOptions,
 } from './server-observer-extension.ts';
 export {
   isPairedWriteOrigin,
   OBSERVER_SYNC_ORIGIN,
+  type ObservedBridgeState,
   type ObserverDispatchKind,
   type PairedWriteOrigin,
+  readObservedBridgeState,
   type SetupServerObserversOpts,
   setupServerObservers,
 } from './server-observers.ts';
 export {
-  buildWipTree,
-  type CheckpointGcResult,
-  type CheckpointRetentionPolicy,
-  commitUpstreamImport,
-  commitWip,
-  commitWipFromTree,
-  DEFAULT_CHECKPOINT_RETENTION,
-  FILE_SYSTEM_WRITER,
-  GIT_UPSTREAM_WRITER,
-  gcCheckpointRefs,
-  type InMemoryCheckpointParams,
-  initShadowRepo,
-  listRescueCheckpoints,
-  type SafetyCheckpointParams,
-  type SaveVersionResult,
-  SERVICE_WRITER,
-  type ShadowHandle,
-  type ShadowRef,
-  safetyCheckpoint,
-  saveInMemoryCheckpoint,
-  saveVersion,
-  shadowGit,
-  type TimelineRescueEntry,
-  type WriterIdentity,
-} from './shadow-repo.ts';
+  AttachmentPutBackError,
+  type ContentTrashKind,
+  ContentTrashPutError,
+  ContentTrashStillMovingError,
+  ContentTrashUnsettledError,
+  type ContentTrashUnsettledReason,
+  isAttachmentPutBackError,
+  isContentTrashPutError,
+} from './services/content-trash.ts';
 export {
-  countShadowObjects,
-  countStaleAgentWipRefs,
-  countWipRefs,
-  hasGcLogLatch,
-  type ShadowObjectStats,
-} from './shadow-repo-stats.ts';
+  rewriteStoreRenameReferences,
+  storeRenameReferenceDeps,
+} from './services/store-rename-references.ts';
 export {
-  type GitHubAuthHostResult,
-  loginShapedUserinfoUser,
-  readDeclaredGitHubHosts,
-  readOriginCredentialHost,
-  readOriginGitHubRepo,
-  resolveGitHubAuthHost,
-  sameGitHubLogin,
-} from './share/git-context.ts';
+  scopedDeleteSource,
+  scopedDeleteSourceAtMove,
+  scopedRestoreTarget,
+} from './services/trash-guards.ts';
 export {
-  type CredentialUrlMatchReader,
-  type GitHubAccountSource,
-  resolveGitHubAccountFromUrl,
-} from './share/github-account.ts';
-export { redactShareSubprocessStderr } from './share/publish.ts';
+  __getShowAllWalkStatsForTesting,
+  __resetShowAllWalkStatsForTesting,
+  safeSubdir,
+} from './show-all-walk.ts';
 export {
-  createEphemeralProjectDir,
-  EPHEMERAL_PROJECT_DIR_PREFIX,
+  createEphemeralBrainDir,
+  EPHEMERAL_BRAIN_DIR_PREFIX,
   type PrepareSingleFileOpenOptions,
   prepareSingleFileOpen,
+  SingleFileBrainOverrideError,
   SingleFileNotAFileError,
   SingleFileNotFoundError,
   SingleFileNotMarkdownError,
   type SingleFileOpenPlan,
-  SingleFileProjectOverrideError,
-  seedEphemeralProjectDir,
+  seedEphemeralBrainDir,
 } from './single-file-open.ts';
 export {
+  recordSingleFileSessionSettled,
+  SINGLE_FILE_SETTLE_BUDGET_MS,
+  settleSingleFileSession,
+  singleFileSessionKeepReason,
+} from './single-file-session.ts';
+export {
   BUNDLE_IDS,
-  BUNDLE_SCOPE,
   BUNDLE_SKILL_NAME,
   bundleSkillMdPath,
   ONBOARDING_BUNDLE_IDS,
   USER_GLOBAL_BUNDLE_IDS,
 } from './skill-bundles.ts';
 export {
-  type BuildAndOpenSkillOptions,
-  type BuildAndOpenSkillResult,
-  type BuildAndOpenSkillStatus,
-  buildAndOpenSkill,
   type DetectedSkillHost,
   detectUserSkillHosts,
-  type InstallUserSkillOptions,
-  type InstallUserSkillResult,
-  installUserSkill,
   type ResolvedSkillHost,
   resolveBuiltinSkillHosts,
-  type SkillInstallLogger,
-  type SpawnLike,
 } from './skill-install.ts';
 export {
   recordSkillInstallEvent,
@@ -656,42 +847,30 @@ export {
   type SkillInstallEventOutcome,
   type SkillInstallEventSurface,
 } from './skill-install-events.ts';
-export { resolveSkillInstallReportSettings } from './skill-install-report-config.ts';
 export {
-  readAllTargets,
   readBundleDecision,
   readServerPackageVersion,
-  readSkillInstallStateSnapshot,
-  readTargetRecordedAt,
   readTargetVersion,
   resolveBundleEnabled,
   SKILL_STATE_TARGETS,
-  type SkillInstallStateSnapshot,
   type SkillStateLogger,
   type SkillStateTarget,
   writeBundleDecision,
   writeTargetVersion,
 } from './skill-state.ts';
+export { createLocalSkillImports } from './skills-marketplace/local-sources.ts';
 export {
-  isSkillInstallReportEnvOptOut,
-  reportSkillInstall,
-  type SkillInstallReport,
-} from './skills-sh-install-report.ts';
-export {
-  CURSOR_BUNDLE_PATHS_BY_PLATFORM,
-  type CursorSpawnInvocation,
-  type HandleSpawnCursorDeps,
-  handleSpawnCursor,
-  isPathWithinDir,
-  resolveCursorBinaryDefault,
-  resolveCursorSpawnInvocation,
-  type SpawnCursorOutcome,
-} from './spawn-cursor-api.ts';
+  createSkillBaselineRecorder,
+  readSkillBaseline,
+  skillManifestMatches,
+} from './skills-served/skill-baselines.ts';
 export { type SpawnDetachedOutcome, spawnDetached } from './spawn-detached.ts';
+export { enrichedSpawnEnv } from './spawn-path.ts';
+export { stageFileContent, stageFileContentInto } from './staged-file-content.ts';
 export {
   assertCompatibleStateManifest,
-  detectProjectShape,
-  type ProjectShape,
+  type BrainShape,
+  detectBrainShape,
   type ReadStateManifestResult,
   readStateManifest,
   STATE_MANIFEST_FILENAME,
@@ -700,11 +879,97 @@ export {
   type StateManifestWriter,
   writeStateManifest,
 } from './state-manifest.ts';
-export { TagIndex, type TagIndexOptions, type TagSummaryEntry } from './tag-index.ts';
+export {
+  BRAIN_CAPACITY_STATES,
+  BRAIN_STORAGE_FULL_REASON,
+  type BrainCapacitySnapshot,
+  type BrainCapacityState,
+  type BrainGrowthKind,
+  BrainStorageFullError,
+  isBrainStorageFullError,
+} from './storage/brain-capacity.ts';
+export { type DocId, docIdToString, parseDocId } from './storage/doc-id.ts';
+export { LocalAssetStore, type LocalAssetStoreOptions } from './storage/local-asset-store.ts';
+export { LocalLease, withLocalDiscoveryLease } from './storage/local-lease.ts';
+export { NotImplementedError } from './storage/not-implemented-error.ts';
+export type {
+  AgentDirectWrite,
+  AgentWriteAttribution,
+  AgentWriteRefusalReason,
+  AssetDocumentSwapRefusal,
+  AssetDocumentSwapRequest,
+  AssetDocumentSwapResult,
+  AssetStore,
+  CappedStoredHeads,
+  CatalogSnapshotEntry,
+  ChangeListener,
+  ChangeSignal,
+  CheckpointHistoryStore,
+  CollaborationPersistence,
+  DocCreateRefusal,
+  DocCreateResult,
+  DocDeleteEntry,
+  DocDeleteRefusal,
+  DocDeleteRequest,
+  DocDeleteResult,
+  DocExecutableRequest,
+  DocExecutableResult,
+  DocFolderCreateRefusal,
+  DocFolderCreateRequest,
+  DocFolderCreateResult,
+  DocMutationAttribution,
+  DocMutationScope,
+  DocName,
+  DocRegistry,
+  DocRegistryCapabilities,
+  DocRenameMapping,
+  DocRenameRefusal,
+  DocRenameRequest,
+  DocRenameResult,
+  DocResolveRefusal,
+  DocRestoreRefusal,
+  DocRestoreRequest,
+  DocRestoreResult,
+  DocRestoreState,
+  DocTombstone,
+  FolderNode,
+  HistoryCapability,
+  HistoryDocTarget,
+  HistoryListing,
+  HistoryListRequest,
+  HistoryStore,
+  Lease,
+  LeaseHandle,
+  ResidentRemoval,
+  ResolvePathResult,
+  SeedStrategy,
+  StagedWritesCommit,
+  StagedWritesOutcome,
+  StorageProviders,
+  StoredHeadEntry,
+  StoredHeadResult,
+  StoredHeadsCap,
+  StoredHeadsMentionOptions,
+  UndoDirectWrite,
+  VersionContentRequest,
+  VersionContentResult,
+  WorkspaceUpdateActorMetadata,
+} from './storage/providers.ts';
+export {
+  AgentWriteRefusedError,
+  SEGMENT_REFUSED_ERROR_NAME,
+  WRITE_LEASE_LOST_ERROR_NAME,
+} from './storage/providers.ts';
+export { makeUnimplementedProviderBundle } from './storage/unimplemented-provider-bundle.ts';
+export { sourceRendersAsBaseline, storeKeepsBaseline } from './store-baseline.ts';
+export { symlinkFinder } from './symlink-finder.ts';
+export type { SymlinkFinder } from './symlinked-path-refusal.ts';
+export type { TagSummaryEntry } from './tag-catalog.ts';
 export {
   getMeter,
   getTracer,
   initTelemetry,
+  onTelemetryShutdown,
   setActiveSpanAttributes,
   shutdownTelemetry,
   withSpan,
@@ -716,7 +981,9 @@ export {
   spansCurrentPath,
   spansPreviousPath,
 } from './telemetry-file-sink.ts';
+export { createOtelLogStream } from './telemetry-logs.ts';
 export { TEST_LOOP_SERVER_MARKER } from './test-loop-marker.ts';
+export { recordHistoryRead } from './timeline-telemetry.ts';
 export {
   initToleranceTelemetryWriter,
   isToleranceTelemetryEnabled,
@@ -724,4 +991,15 @@ export {
   teardownToleranceTelemetryWriter,
 } from './tolerance-telemetry-writer.ts';
 export { trustSystemCertificates } from './trust-system-ca.ts';
+export { resolveUiInfo } from './ui-info.ts';
+export { reclaimRecordedPublishCopies } from './upload-staging.ts';
+export { cleanupOrphanUploadTempfiles } from './upload-streaming.ts';
 export { PROTOCOL_VERSION, RUNTIME_VERSION, STATE_SCHEMA_VERSION } from './version-constants.ts';
+export { type WatcherClock, type WatcherTimer, watcherClock } from './watcher-clock.ts';
+export {
+  createResubscriber,
+  nextFreshnessDelayMs,
+  timedPassCoverage,
+} from './watcher-freshness.ts';
+export { registryLinkTargetKeys } from './write-advisory-links.ts';
+export { FILE_SYSTEM_WRITER, SERVICE_WRITER, type WriterIdentity } from './writer-identity.ts';

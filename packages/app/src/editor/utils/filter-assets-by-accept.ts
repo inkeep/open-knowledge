@@ -1,7 +1,21 @@
-import {
-  type InlineAssetMediaKind,
-  mediaKindForSidebarAssetExtension,
-} from '@inkeep/open-knowledge-core/constants/upload';
+import { storedAssetMediaKind } from '@inkeep/openknowledge-core/asset-type';
+import type { InlineAssetMediaKind } from '@inkeep/openknowledge-core/constants/upload';
+import { mediaSrcOfAssetPath } from './media-src';
+import { validateMediaUrl } from './validate-media-url';
+
+function srcFieldAcceptsPath(path: string, kind: InlineAssetMediaKind): boolean {
+  switch (kind) {
+    case 'image':
+    case 'video':
+    case 'audio':
+      return validateMediaUrl(mediaSrcOfAssetPath(path), kind).valid;
+    case 'pdf':
+    case 'text':
+    case 'mermaid':
+    case 'excalidraw':
+      return true;
+  }
+}
 
 function mediaKindForMime(mime: string): InlineAssetMediaKind | null {
   const [type] = mime.split('/');
@@ -34,17 +48,10 @@ function kindsForAccept(accept: readonly string[]): Set<InlineAssetMediaKind> | 
   return kinds;
 }
 
-function extOf(path: string): string {
-  const lastDot = path.lastIndexOf('.');
-  if (lastDot < 0) return '';
-  const lastSlash = path.lastIndexOf('/');
-  if (lastDot < lastSlash) return '';
-  return path.slice(lastDot + 1).toLowerCase();
-}
-
 export function filterAssetsByAccept(
   assetPaths: Iterable<string>,
   accept: readonly string[],
+  assetClasses: ReadonlyMap<string, string>,
 ): string[] {
   const wanted = kindsForAccept(accept);
   const out: string[] = [];
@@ -53,8 +60,8 @@ export function filterAssetsByAccept(
       out.push(path);
       continue;
     }
-    const kind = mediaKindForSidebarAssetExtension(extOf(path));
-    if (kind && wanted.has(kind)) out.push(path);
+    const kind = storedAssetMediaKind({ assetClass: assetClasses.get(path), name: path });
+    if (kind && wanted.has(kind) && srcFieldAcceptsPath(path, kind)) out.push(path);
   }
   return out;
 }

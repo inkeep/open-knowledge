@@ -1,4 +1,4 @@
-import type { OkBugReportCrashDetectedEvent } from '@inkeep/open-knowledge-core';
+import type { OkBugReportCrashDetectedEvent } from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
 
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';

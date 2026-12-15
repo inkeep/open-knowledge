@@ -47,7 +47,7 @@ Classic RAG embeds your question once and pastes in the nearest chunks; if they 
 
 ## Every read is a briefing
 
-A `cat` through OpenKnowledge returns more than the bytes on disk: the file, frontmatter and all, plus its place in the graph: the backlinks pointing at it, its outbound links, and its version history.
+A `cat` through OpenKnowledge returns more than the bytes on disk: the file, frontmatter and all, plus its place in the graph: its current `version`, how many documents link to it with up to five of them, and how many open comment threads it has. History, comments and outbound links come from the `versions`, `comments` and `links` tools.
 
 ```html preview
 <div style="padding:18px">
@@ -79,11 +79,9 @@ A `cat` through OpenKnowledge returns more than the bytes on disk: the file, fro
 <script>
 var code=document.getElementById("code"),rich=document.getElementById("rich"),btns=document.querySelectorAll(".seg button");
 var file='<span class="fm">---\ntitle: Authentication\nstatus: canonical\n---</span>\n# Authentication\n...the file...';
-rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">attached by exec &middot; graph + history</div>'
+rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">attached by exec &middot; graph</div>'
 +'<div class="rowk"><span class="k">graph</span><span class="chip">hub</span> <span class="dim">many docs link here</span></div>'
 +'<div class="rowk"><span class="k">backlinks</span><span class="chip">login.md</span><span class="chip">sessions.md</span><span class="chip">sso.md</span><span class="dim">who points here</span></div>'
-+'<div class="rowk"><span class="k">links to</span><span class="chip">tokens.md</span><span class="chip">oauth.md</span></div>'
-+'<div class="rowk"><span class="k">history</span><span class="ver"><span><b>you</b> &middot; add SSO section</span><span><b>claude-code</b> &middot; tighten token refresh</span></span></div>'
 +'</div>';
 function set(v){
   code.innerHTML=(v==="ok"?'<span class="dim">exec("cat architecture/auth.md")</span>':'<span class="dim">$ cat architecture/auth.md</span>')+"\n"+file;
@@ -124,9 +122,6 @@ The same holds for a whole folder. A raw `ls` is a list of filenames; through Op
 <script>
 var code=document.getElementById("code"),rich=document.getElementById("rich"),btns=document.querySelectorAll(".seg button");
 rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">added by OpenKnowledge &middot; beyond the filenames</div>'
-+'<div class="rowk"><span class="k">description</span><span>how auth, sessions, and tokens fit together</span></div>'
-+'<div class="rowk"><span class="k">tags</span><span class="dim">auth, security</span></div>'
-+'<div class="rowk"><span class="k">templates</span><span class="chip">adr</span><span class="dim">Architecture decision record</span></div>'
 +'<div class="rowk"><span class="k">contains</span><span class="dim">8 md files &middot; 1 subdir (providers/)</span></div>'
 +'<div class="rowk"><span class="k">auth.md</span><span class="chip">Authentication</span><span class="dim">status: canonical &middot; 4 backlinks</span></div>'
 +'<div class="rowk"><span class="k">sessions.md</span><span class="chip">Session lifecycle</span><span class="dim">2 backlinks</span></div>'
@@ -191,17 +186,17 @@ set("ok");
 
 That folder briefing is why the loop stays short: the backlinks are what it follows, and the purpose plus recency tell it where to look next.
 
-Three read tools ride this layer: ranked **search** (BM25 and recency, the same index as cmd-K), **`exec`** (sandboxed `grep`/`ls`/`cat`/`find` and friends, pipeable, straight off disk; works with the server down, minus backlinks and outbound links), and **`links`** (the link graph: `backlinks`, `forward`, `dead`, `orphans`, `hubs`, `suggest`). `search` takes an `intent` (`omnibar` for fast title/path/folder lookups; the default `full_text` ranks body content too), result `scopes`, and a `limit` (default 20, max 100). Right after the server boots it can answer `ready: false` with empty results while the index builds; retry after a couple of seconds instead of treating that as no matches, and fall back to `exec` grep if it persists.
+Three read tools ride this layer: ranked **search** across a brain's pages, folders and other files, **`exec`** (sandboxed `grep`/`ls`/`cat`/`find` and friends, pipeable), and **`links`** (the link graph: `list_backlinks`, `list_forward`, `list_dead`, `list_orphans` and `list_hubs`, as [Link reads](./mcp.mdx#link-reads) describes).
 
 ## Writing talks back too
 
-A `cat >>` or a vim save drops bytes on disk and goes quiet. A `write` or `edit` through OpenKnowledge validates what you wrote and hands back what it found, so mistakes surface at write time instead of rotting in the graph.
+A `cat >>` or a vim save drops bytes on disk and goes quiet. A write through OpenKnowledge's `exec` checks what you wrote and hands back what it found, so mistakes surface at write time instead of rotting in the graph.
 
 ```html preview
 <div style="padding:18px">
   <div class="seg">
     <button data-v="raw">raw shell &middot; cat &gt;&gt;</button>
-    <button data-v="ok" class="on">OpenKnowledge &middot; write</button>
+    <button data-v="ok" class="on">OpenKnowledge &middot; exec</button>
   </div>
   <pre id="code"></pre>
   <div id="rich"><div class="inner"></div></div>
@@ -231,7 +226,7 @@ rich.querySelector(".inner").innerHTML='<div class="card"><div class="hd">what t
 +'<div class="rowk"><span class="k">saved</span><span>versioned &middot; attributed to you &middot; live in the editor</span></div>'
 +'</div>';
 function set(v){
-  code.innerHTML=(v==="ok"?'<span class="dim">write("architecture/auth.md", ...)</span>\nwritten.':'<span class="dim">$ cat &gt;&gt; architecture/auth.md</span>\nbytes appended. silence.');
+  code.innerHTML=(v==="ok"?'<span class="dim">exec("cat &gt;&gt; architecture/auth.md")</span>\nwritten.':'<span class="dim">$ cat &gt;&gt; architecture/auth.md</span>\nbytes appended. silence.');
   rich.classList.toggle("show",v==="ok");
   btns.forEach(function(b){b.classList.toggle("on",b.dataset.v===v);});
 }
@@ -240,13 +235,8 @@ set("ok");
 </script>
 ```
 
-`brokenLinks` comes back on every write and edit (empty when they all resolve, unless a `brokenLinkSuppression` beside it reports that the project's reserved-log policy withheld some, or a `link-check-deferred` warning reports that nothing was checked yet because the server was still starting or was busy with other writes), so the agent needs a follow-up dead-link check only after that warning. A brand-new doc nothing points to usually comes back flagged as an orphan with a hub to link it from, but a busy server can skip that hint, so a missing hint does not prove the doc is linked. Every write and edit is versioned, attributed, and the preview updates as it lands. Append to a file by hand and the edit still lands: the file watcher folds it into the live doc and versions it, but anonymously, as `file-system`, and nothing talks back. [Skills](../features/skills/index.mdx) teach the conventions, and the write path enforces the connective tissue.
+`exec` returns `advisories` for every path a command wrote, each with its `brokenLinks`: empty when every link resolves, unless a `brokenLinkSuppression` beside it reports that some were withheld. An `exec_advisories_omitted` warning means some written files were not checked; it names at most ten of them, or gives only a count, so run `list_dead` when it is present. Advisories only report: they never block or undo a write. Append to a file by hand and the edit still lands: the file watcher folds it into the live doc and versions it, but anonymously, as `file-system`, and nothing talks back. [Skills](../features/skills/index.mdx) teach the conventions, and the write path enforces the connective tissue.
 
 ## The index is authored, not extracted
 
-No vector store means no second copy to rebuild, mis-chunk, or drift. Your links, folders, titles, and folder descriptions *are* the index. Other tools extract structure with an embedding model or an entity-extracting LLM; OpenKnowledge reads the structure you already wrote, so the agent traverses the source of truth. A well-linked base retrieves better because good links shorten the loop. [Folder templates](../advanced/folders-and-templates.mdx) keep that structure consistent as it grows: a folder can carry a template that the write path surfaces at create time, so docs the agent starts from it share the same frontmatter and shape, and the fields search ranks on stay uniform.
-
-## Semantic search (optional)
-
-Off by default. Enable it per project, per machine (each collaborator opts in on their own), and an embeddings signal blends into the ranking; it never replaces lexical search. Vectors sit in a local cache. Turning it on sends your query and matching text to your configured provider. See [Configuration](./configuration.mdx).
-
+No vector store means no second copy to rebuild, mis-chunk, or drift. Your links, folders, titles, and properties *are* the index. Other tools extract structure with an embedding model or an entity-extracting LLM; OpenKnowledge reads the structure you already wrote, so the agent traverses the source of truth. A well-linked base retrieves better because good links shorten the loop.

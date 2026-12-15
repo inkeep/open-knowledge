@@ -25,12 +25,6 @@ interface DuRegistration {
 
 const REGISTRY: readonly DuRegistration[] = [
   {
-    name: 'UrnIpcLookup',
-    helper: 'assertNeverUrnIpcLookup',
-    variantLabels: new Set(['mapped', 'http-only', 'unknown']),
-    uniqueLabels: new Set(['mapped', 'http-only']),
-  },
-  {
     name: 'SpawnFailureReason',
     helper: 'assertNeverSpawnFailureReason',
     variantLabels: new Set(['invalid-path', 'not-installed', 'timeout', 'spawn-error']),
@@ -39,14 +33,14 @@ const REGISTRY: readonly DuRegistration[] = [
   {
     name: 'OkPtyAdoptReason',
     helper: 'assertNeverPtyAdoptReason',
-    variantLabels: new Set(['unknown-session', 'not-started', 'not-consented', 'host-unavailable']),
+    variantLabels: new Set(['unknown-session', 'not-started', 'host-unavailable']),
     uniqueLabels: new Set(['unknown-session', 'not-started', 'host-unavailable']),
   },
   {
     name: 'OkPtyCreateReason',
     helper: 'assertNeverPtyCreateReason',
-    variantLabels: new Set(['no-project', 'not-consented']),
-    uniqueLabels: new Set(['no-project']),
+    variantLabels: new Set(['no-project', 'agent-folder-unavailable']),
+    uniqueLabels: new Set(['no-project', 'agent-folder-unavailable']),
   },
 ];
 

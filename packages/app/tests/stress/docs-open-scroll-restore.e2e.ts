@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, waitForActiveProviderSynced } from './_helpers';
 
 async function openFromSidebar(page: Page, filename: string) {
@@ -10,36 +10,39 @@ async function openFromSidebar(page: Page, filename: string) {
 const FILLER_LINE = 'Filler paragraph to force scrollable content. '.repeat(10);
 const DOC_A = `# Doc A Heading\n\n${Array(30).fill(FILLER_LINE).join('\n\n')}\n\n## Doc A Bottom Marker\n\nEnd of doc A content.`;
 const DOC_B = '# Doc B Heading\n\nDoc B unique body paragraph.';
+const NUMBERED_DOC = `# Numbered Doc\n\n${Array.from({ length: 150 }, (_, index) => `Numbered paragraph ${index + 1}.`).join('\n\n')}\n`;
 
-const PORTAL_APPEND_DELAY_PATCH = () => {
-  const origAppendChild = Node.prototype.appendChild;
-  let fireCount = 0;
-  Node.prototype.appendChild = function <T extends Node>(this: Node, child: T): T {
-    if (
-      child instanceof HTMLElement &&
-      typeof child.getAttribute === 'function' &&
-      child.getAttribute('data-ok-editor-portal') !== null
-    ) {
-      fireCount += 1;
-      (
-        window as Window & { __okScrollRestoreTest_patchFireCount?: number }
-      ).__okScrollRestoreTest_patchFireCount = fireCount;
-      setTimeout(() => {
-        origAppendChild.call(this, child);
-      }, 250);
-      return child;
-    }
-    return origAppendChild.call(this, child) as T;
-  } as typeof Node.prototype.appendChild;
-};
+const LANDING_TOLERANCE_PX = 1;
 
-test.describe('docs-open-scroll-restore — F1 RED (deterministic via portal-append delay)', () => {
-  test('F1-race: warm-nav scroll position survives A→B→A under content-late ordering', async ({
-    page,
-    api,
-  }) => {
-    await page.addInitScript(PORTAL_APPEND_DELAY_PATCH);
+interface TopParagraph {
+  text: string | null;
+  offset: number;
+}
 
+function snapToLanding(now: TopParagraph | null, before: TopParagraph): TopParagraph | null {
+  if (now === null || Math.abs(now.offset - before.offset) > LANDING_TOLERANCE_PX) return now;
+  return { ...now, offset: before.offset };
+}
+
+function topParagraph(scroller: Locator): Promise<TopParagraph | null> {
+  return scroller.evaluate((element) => {
+    const viewTop =
+      element.getBoundingClientRect().top +
+      Number.parseFloat(getComputedStyle(element).scrollPaddingTop);
+    const paragraph = [...element.querySelectorAll('.ProseMirror > p')].find(
+      (candidate) => candidate.getBoundingClientRect().bottom > viewTop,
+    );
+    return paragraph === undefined
+      ? null
+      : {
+          text: paragraph.textContent,
+          offset: Math.round(paragraph.getBoundingClientRect().top - viewTop),
+        };
+  });
+}
+
+test.describe('docs-open-scroll-restore', () => {
+  test('warm-nav scroll position survives A→B→A', async ({ page, api }) => {
     await api.seedDocs([
       { name: 'doc-a', markdown: DOC_A },
       { name: 'doc-b', markdown: DOC_B },
@@ -73,12 +76,6 @@ test.describe('docs-open-scroll-restore — F1 RED (deterministic via portal-app
       timeout: 30_000,
     });
 
-    await page.evaluate(() => {
-      (
-        window as Window & { __okScrollRestoreTest_patchFireCount?: number }
-      ).__okScrollRestoreTest_patchFireCount = 0;
-    });
-
     await openFromSidebar(page, 'doc-a.md');
     await waitForActiveProviderSynced(page);
     await expect(
@@ -87,29 +84,58 @@ test.describe('docs-open-scroll-restore — F1 RED (deterministic via portal-app
       timeout: 30_000,
     });
 
-    const patchFireCount = await page.evaluate(
-      () =>
-        (window as Window & { __okScrollRestoreTest_patchFireCount?: number })
-          .__okScrollRestoreTest_patchFireCount ?? 0,
-    );
-    expect(
-      patchFireCount,
-      'monkey-patch never fired on the warm-nav path — `data-ok-editor-portal` attribute / portal append path changed in production code; this test no longer reproduces the F1 race deterministically. Re-check `EditorActivityPool.ActivityEntry`s portalTarget useState initializer and `TiptapEditor.portalSlotRef` useLayoutEffect.',
-    ).toBeGreaterThan(0);
-
     await expect
       .poll(async () => scroller.evaluate((el) => el.scrollTop), {
         timeout: 450,
         intervals: [25, 50, 100],
       })
       .toBeGreaterThan(scrollBeforeNav - 50);
+  });
 
-    const phase2SuccessMarkCount = await page.evaluate(
-      () => performance.getEntriesByName('ok/scroll-restore/phase2-success').length,
-    );
-    expect(
-      phase2SuccessMarkCount,
-      'ok/scroll-restore/phase2-success mark not emitted — rAF-poll did not execute the restore. STEP 8 may have passed via Phase 1 sync write or some other mechanism; this test is specifically scoped to the rAF-poll path.',
-    ).toBeGreaterThan(0);
+  test('warm-nav A→B→A keeps the same paragraph at the top of the view', async ({ page, api }) => {
+    await api.seedDocs([
+      { name: 'numbered-doc', markdown: NUMBERED_DOC },
+      { name: 'doc-b', markdown: DOC_B },
+    ]);
+    await page.goto('/');
+
+    await openFromSidebar(page, 'numbered-doc.md');
+    await waitForActiveProviderSynced(page);
+    const scroller = page
+      .getByTestId('editor-scroll-container')
+      .filter({ hasText: 'Numbered paragraph 150.' });
+    await expect(scroller).toBeVisible({ timeout: 30_000 });
+    await scroller.hover();
+    await page.mouse.wheel(0, 2500);
+    await expect
+      .poll(async () => (await topParagraph(scroller))?.text)
+      .not.toBe('Numbered paragraph 1.');
+    const settled = async () => {
+      const first = await topParagraph(scroller);
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      return JSON.stringify(first) === JSON.stringify(await topParagraph(scroller)) ? first : null;
+    };
+    let before!: TopParagraph;
+    await expect
+      .poll(async () => {
+        const reading = await settled();
+        if (reading !== null) before = reading;
+        return reading;
+      })
+      .not.toBeNull();
+
+    await openFromSidebar(page, 'doc-b.md');
+    await waitForActiveProviderSynced(page);
+    await expect(
+      page.locator('.ProseMirror:not(.composer-prosemirror)', { hasText: 'Doc B Heading' }),
+    ).toBeVisible({ timeout: 30_000 });
+
+    await openFromSidebar(page, 'numbered-doc.md');
+    await waitForActiveProviderSynced(page);
+    await expect(scroller).toBeVisible({ timeout: 30_000 });
+
+    await expect.poll(async () => snapToLanding(await settled(), before)).toEqual(before);
   });
 });

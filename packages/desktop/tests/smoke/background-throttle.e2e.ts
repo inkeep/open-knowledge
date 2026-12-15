@@ -1,102 +1,22 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import type { ElectronApplication, JSHandle, Page } from '@playwright/test';
-import { _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
+import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import { launchDesktopInHome } from './_helpers/launch-in-home';
+import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
+import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
-  homeEnv,
   PLATFORM_SKIP_REASON,
   PLATFORM_SUPPORTED,
   SMOKE_ENABLED,
+  userDataDirFor,
 } from './_helpers/platform-gate';
 import { expect, test } from './_helpers/smoke-test';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const MAIN_ENTRY = resolve(__dirname, '..', '..', 'out', 'main', 'index.js');
-
-const BUILD_EXISTS = existsSync(MAIN_ENTRY);
-
-interface SeededHome {
-  tmpHome: string;
-  projectDir: string;
-}
-
-function userDataDirFor(tmpHome: string): string {
-  return join(tmpHome, 'electron-userdata');
-}
-
-function seedHomeWithLastOpenedProject(prefix: string): SeededHome {
-  const tmpHome = mkdtempSync(join(tmpdir(), `ok-bg-throttle-${prefix}-`));
-  const projectDir = mkdtempSync(join(tmpdir(), `ok-bg-throttle-${prefix}-project-`));
-  mkdirSync(join(projectDir, '.ok'), { recursive: true });
-  writeFileSync(
-    join(projectDir, '.ok', 'config.yml'),
-    "content:\n  dir: '.'\n  include: ['**/*.md']\n  exclude: []\n",
-  );
-  const userDataDir = userDataDirFor(tmpHome);
-  mkdirSync(userDataDir, { recursive: true });
-  writeFileSync(
-    join(userDataDir, 'state.json'),
-    JSON.stringify({
-      recentProjects: [
-        {
-          path: projectDir,
-          name: 'Background Throttle Smoke',
-          lastOpenedAt: new Date().toISOString(),
-        },
-      ],
-      lastOpenedProject: projectDir,
-      versionPendingInstall: null,
-      lastSeenVersion: null,
-      lastSuccessfulCheckAt: null,
-      stuckHintShown: false,
-    }),
-  );
-  return { tmpHome, projectDir };
-}
-
-async function launchApp(tmpHome: string): Promise<ElectronApplication> {
-  return electron.launch({
-    args: [MAIN_ENTRY, `--user-data-dir=${userDataDirFor(tmpHome)}`],
-    timeout: 30_000,
-    env: {
-      ...process.env,
-      ...homeEnv(tmpHome),
-      OK_DESKTOP_E2E_SMOKE: '1',
-    },
-  });
-}
-
-async function findWindow(
-  app: ElectronApplication,
-  mode: 'editor' | 'navigator',
-  timeoutMs = 20_000,
-): Promise<Page> {
-  await expect
-    .poll(
-      async () => {
-        for (const page of app.windows()) {
-          const m = await page
-            .evaluate(() => window.okDesktop?.config?.mode)
-            .catch(() => undefined);
-          if (m === mode) return true;
-        }
-        return false;
-      },
-      {
-        timeout: timeoutMs,
-        message: `${mode} window did not appear within timeout`,
-      },
-    )
-    .toBe(true);
-  for (const page of app.windows()) {
-    const m = await page.evaluate(() => window.okDesktop?.config?.mode).catch(() => undefined);
-    if (m === mode) return page;
-  }
-  throw new Error(`${mode} window vanished between poll resolution and read`);
-}
+const TARGET = resolveDesktopTarget();
 
 async function readBackgroundThrottling(app: ElectronApplication, page: Page): Promise<boolean> {
   const winHandle: JSHandle = await app.browserWindow(page);
@@ -108,7 +28,6 @@ async function readBackgroundThrottling(app: ElectronApplication, page: Page): P
 
 interface ThrottleSignal {
   hasPendingWork: boolean;
-  enabled: boolean;
 }
 
 async function pushSignal(page: Page, signal: ThrottleSignal): Promise<void> {
@@ -141,57 +60,47 @@ async function pushAndExpectThrottling(
 test.describe('background-throttle smoke', () => {
   test.skip(!SMOKE_ENABLED, 'Set OK_DESKTOP_E2E_SMOKE=1 to run Electron smoke tests.');
   test.skip(!PLATFORM_SUPPORTED, PLATFORM_SKIP_REASON);
-  test.skip(
-    !BUILD_EXISTS,
-    `Main build missing at ${MAIN_ENTRY} — run "pnpm run build:desktop" first.`,
-  );
+  test.skip(!TARGET.exists, TARGET.missingReason);
 
   test('a window holding unsynced work opts out of Chromium background throttling until it is clean', async ({
     captureStderrFor,
   }) => {
-    const { tmpHome, projectDir } = seedHomeWithLastOpenedProject('happy');
-    const app = await launchApp(tmpHome);
-    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const tmpHome = mkdtempSync(join(tmpdir(), 'ok-bg-throttle-home-'));
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-bg-throttle-project-'));
+    writeFileSync(join(brainDir, 'start.md'), '# Start\n\nSeed document.\n');
 
-    const editor = await findWindow(app, 'editor');
+    const app = await launchDesktopInHome(
+      tmpHome,
+      desktopLaunchOptions({
+        target: TARGET,
+        args: [`--user-data-dir=${userDataDirFor(tmpHome)}`],
+        timeout: 30_000,
+        env: pickedFoldersEnv(brainDir),
+      }),
+    );
+    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, brainDir] });
+
+    const mainWindow = await waitForWindowByMode(app, 'main');
+    await openFolderInWindow(mainWindow, brainDir);
 
     await expect
-      .poll(() => readBackgroundThrottling(app, editor), {
+      .poll(() => readBackgroundThrottling(app, mainWindow), {
         timeout: 10_000,
         message: 'baseline: expected the OS default (backgroundThrottling === true)',
       })
       .toBe(true);
-    await configureDesktopGitRepositories(editor, projectDir);
+
+    await pushAndExpectThrottling(app, mainWindow, { hasPendingWork: true }, false, 'pending work');
+
+    await pushAndExpectThrottling(app, mainWindow, { hasPendingWork: false }, true, 'work drained');
 
     await pushAndExpectThrottling(
       app,
-      editor,
-      { hasPendingWork: true, enabled: true },
-      false,
-      'pending work',
-    );
-
-    await pushAndExpectThrottling(
-      app,
-      editor,
-      { hasPendingWork: false, enabled: true },
-      true,
-      'work drained',
-    );
-
-    await pushAndExpectThrottling(
-      app,
-      editor,
-      { hasPendingWork: true, enabled: true },
+      mainWindow,
+      { hasPendingWork: true },
       false,
       're-armed pending work',
-    );
-    await pushAndExpectThrottling(
-      app,
-      editor,
-      { hasPendingWork: true, enabled: false },
-      true,
-      'kill-switch off',
     );
   });
 });

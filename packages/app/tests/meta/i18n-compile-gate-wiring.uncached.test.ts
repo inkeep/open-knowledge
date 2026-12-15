@@ -1,18 +1,22 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import workspacePackage from '../../../../package.json' with { type: 'json' };
+import { withTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
+import desktopPackage from '../../../desktop/package.json' with { type: 'json' };
+import appPackage from '../../package.json' with { type: 'json' };
 
 const APP_PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WORKSPACE_ROOT = join(APP_PACKAGE_ROOT, '..', '..');
-const APP_PACKAGE_NAME = '@inkeep/open-knowledge-app';
+const APP_PACKAGE_NAME = '@inkeep/openknowledge-app';
 const COMPILE_GLOBAL_SETUP = './tests/stress/_helpers/i18n-catalog-compile.ts';
 const TURBO_DRY_RUN_TIMEOUT_MS = 120_000;
 const TURBO_DRY_RUN_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 const TURBO_OUTPUT_HEAD_CHARS = 400;
 const BUILD_EDGE_REASON =
-  'The edge keeps the ordering associated with a recorded CI failure: the app build, scheduled beside the e2e tier, could not resolve @inkeep/open-knowledge-core while Vite loaded its config. Concurrency is the most-supported explanation for that failure rather than a reproduced one.';
+  'The edge keeps the ordering associated with a recorded CI failure: the app build, scheduled beside the e2e tier, could not resolve @inkeep/openknowledge-core while Vite loaded its config. Concurrency is the most-supported explanation for that failure rather than a reproduced one.';
 
 const PLAYWRIGHT_TIERS = {
   e2e: {
@@ -158,6 +162,13 @@ describe('Playwright tiers wait for the app build', () => {
 });
 
 describe('i18n catalog compile wiring', () => {
+  test('the app postinstall compiles the catalogs without failing the install', () => {
+    expect(
+      appPackage.scripts.postinstall,
+      'a fresh clone gets its catalogs from the app postinstall; --best-effort keeps an install from failing when the compile cannot run yet',
+    ).toContain('node scripts/compile-i18n-catalogs.ts --best-effort');
+  });
+
   test.each(TIER_NAMES)('the %s tier declares the catalog compile globalSetup', async (tier) => {
     const { configFile, load } = PLAYWRIGHT_TIERS[tier];
     const declared = declaredGlobalSetups((await load()).default.globalSetup);
@@ -176,35 +187,52 @@ describe('i18n catalog compile wiring', () => {
   });
 });
 
-describe('scripts outside the app compile the catalogs before they read them', () => {
-  const scriptsOf = (manifest: string): Record<string, string> =>
-    (
-      JSON.parse(readFileSync(join(WORKSPACE_ROOT, manifest), 'utf8')) as {
-        scripts: Record<string, string>;
+test('a failed catalog compile clears a stale report only for the accessibility run', async () => {
+  await withTempDir('ok-failed-catalog-setup-', async (appRoot) => {
+    mkdirSync(join(appRoot, 'scripts'));
+    mkdirSync(join(appRoot, 'test-results'));
+    const report = join(appRoot, 'test-results', 'a11y-results.json');
+    writeFileSync(report, 'previous run');
+    writeFileSync(join(appRoot, 'scripts', 'compile-i18n-catalogs.ts'), 'process.exit(17)');
+    vi.resetModules();
+    vi.doMock('../stress/_helpers/seed-key.ts', () => ({ APP_PACKAGE_ROOT: appRoot }));
+    try {
+      const { default: compile } = await import('../stress/_helpers/i18n-catalog-compile.ts');
+      for (const sibling of ['playwright.config.ts', 'tests/measure/first-load.config.ts']) {
+        expect(() => compile({ configFile: join(appRoot, sibling) })).toThrow('exited 17');
+        expect(existsSync(report)).toBe(true);
       }
-    ).scripts;
+      expect(() => compile({ configFile: join(appRoot, 'playwright.a11y.config.ts') })).toThrow(
+        'exited 17',
+      );
+      expect(existsSync(report)).toBe(false);
+    } finally {
+      vi.doUnmock('../stress/_helpers/seed-key.ts');
+      vi.resetModules();
+    }
+  });
+});
+
+describe('scripts outside the app compile the catalogs before they read them', () => {
+  const manifests: Record<string, Record<string, string>> = {
+    'package.json': workspacePackage.scripts,
+    'packages/desktop/package.json': desktopPackage.scripts,
+  };
 
   test.each([
     ['packages/desktop/package.json', 'dev:electron', 'electron-vite'],
     ['packages/desktop/package.json', 'build:desktop', 'electron-vite'],
     ['package.json', 'knip', '&& knip'],
   ])('%s "%s" compiles before it runs %s', (manifest, name, reader) => {
-    const command = scriptsOf(manifest)[name] ?? '';
-    const compileAt = command.indexOf('compile-i18n-catalogs.ts');
+    const command = manifests[manifest]?.[name];
+    const compileAt = command?.indexOf('compile-i18n-catalogs.ts') ?? -1;
     expect(
       {
         compiles: compileAt >= 0,
-        beforeReader: compileAt >= 0 && command.indexOf(reader) > compileAt,
+        beforeReader: compileAt >= 0 && (command?.indexOf(reader) ?? -1) > compileAt,
       },
-      `${manifest} "${name}" must run compile-i18n-catalogs.ts before ${reader}, which reads packages/app/src/locales/*/messages.json. Those catalogs are generated and ignored by git, so a fresh checkout has none. Found: ${command}`,
+      `${manifest} "${name}" must run compile-i18n-catalogs.ts before ${reader}, which reads packages/app/src/locales/*/messages.json. Those catalogs are generated and ignored by git, so a fresh checkout has none. Found: ${command ?? 'no such script'}`,
     ).toEqual({ compiles: true, beforeReader: true });
-  });
-
-  test('the root postinstall compiles the catalogs on every install, without failing it', () => {
-    expect(
-      scriptsOf('package.json').postinstall,
-      'a fresh clone gets its catalogs from the root postinstall; --best-effort keeps an install from failing when the compile cannot run yet',
-    ).toContain('node packages/app/scripts/compile-i18n-catalogs.ts --best-effort');
   });
 });
 

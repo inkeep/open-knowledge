@@ -1,12 +1,13 @@
-/** WYSIWYG paste/drop dispatcher — 5-branch router per precedent #19(b). */
+/** WYSIWYG paste/drop dispatcher — 5-branch router per precedent #mdast-canonical-clipboard(wysiwyg-clipboard-hooks). */
 
-import type { MarkdownManager } from '@inkeep/open-knowledge-core/markdown';
-import { htmlToMdast, mdastToMarkdown } from '@inkeep/open-knowledge-core/markdown/html-to-mdast';
+import type { MarkdownManager } from '@inkeep/openknowledge-core/markdown';
+import { htmlToMdast, mdastToMarkdown } from '@inkeep/openknowledge-core/markdown/html-to-mdast';
 import type { JSONContent } from '@tiptap/core';
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { type EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { PREVENT_AUTOLINK_META } from '../gfm-autolink-plugin.ts';
+import { placeCaretAfterPastedImage } from '../selection/place-caret.ts';
 import { OK_INTERNAL_CLIPBOARD_MIME } from './comment-scrub.ts';
 import { type ClipboardSource, detectSource } from './detect-source.ts';
 import {
@@ -17,13 +18,17 @@ import {
   logSourceDetected,
 } from './instrument.ts';
 import { isMarkdown } from './is-markdown.ts';
-import { detectLoneGfmUrl, detectLoneTrustedUrl } from './lone-url.ts';
+import { refuseLocalRenderUrls, transferCarriesLocalRenderUrl } from './local-render-transfer.ts';
+import { detectCopiedLinkHref, detectLoneGfmUrl, detectLoneTrustedUrl } from './lone-url.ts';
 import { notifyPasteDegraded } from './paste-failure-toast.ts';
 import { pasteShiftHeld } from './shift-tracker.ts';
 
 interface PasteDispatcherDeps {
   mdManager: MarkdownManager;
+  takePastedImageFiles?: (view: EditorView, files: readonly File[]) => boolean;
 }
+
+type ClipboardMdast = ReturnType<typeof htmlToMdast>;
 
 type DispatchSurface = 'paste' | 'drop';
 
@@ -52,6 +57,10 @@ function handleDropOrPaste(
       ? (event as ClipboardEvent).clipboardData
       : (event as DragEvent).dataTransfer;
   if (!dt || dt.types.length === 0) return false;
+  if (transferCarriesLocalRenderUrl(dt)) {
+    refuseLocalRenderUrls();
+    return true;
+  }
 
   const start = performance.now();
   const source = detectSource(dt);
@@ -72,17 +81,23 @@ function handleDropOrPaste(
     return true;
   }
 
+  if (surface === 'drop' && view.dragging) {
+    logSourceDetected({ view: 'wysiwyg', branch: 'drag', source });
+    logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'drag', source });
+    return false;
+  }
+
   if (plain) {
     if (!view.state.selection.empty) {
       const href = detectLoneTrustedUrl(plain);
-      if (href && linkifySelection(view, href, source)) {
+      if (href && linkifySelection(view, detectCopiedLinkHref(plain, html) ?? href, source)) {
         logSourceDetected({ view: 'wysiwyg', branch: 'url', source });
         logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'url', source });
         return true;
       }
     } else {
       const gfmToken = detectLoneGfmUrl(plain);
-      if (gfmToken && tryBranchMarkdown(view, gfmToken, deps, 'url', source)) {
+      if (gfmToken && tryBranchMarkdown(view, gfmToken, deps, 'url', source, surface)) {
         logSourceDetected({ view: 'wysiwyg', branch: 'url', source });
         logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'url', source });
         return true;
@@ -91,7 +106,7 @@ function handleDropOrPaste(
   }
 
   const internal = dt.getData(OK_INTERNAL_CLIPBOARD_MIME);
-  if (internal && tryBranchMarkdown(view, internal, deps, 'internal', source)) {
+  if (internal && tryBranchMarkdown(view, internal, deps, 'internal', source, surface)) {
     logSourceDetected({ view: 'wysiwyg', branch: 'internal', source });
     logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'internal', source });
     return true;
@@ -105,13 +120,18 @@ function handleDropOrPaste(
   }
 
   const gfm = dt.getData('text/x-gfm');
-  if (gfm && tryBranchMarkdown(view, gfm, deps, 'B', source)) {
+  if (gfm && tryBranchMarkdown(view, gfm, deps, 'B', source, surface)) {
     logSourceDetected({ view: 'wysiwyg', branch: 'B', source });
     logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'B', source });
     return true;
   }
 
-  if (plain && html && isMarkdown(plain) && tryBranchMarkdown(view, plain, deps, 'B', source)) {
+  if (
+    plain &&
+    html &&
+    isMarkdown(plain) &&
+    tryBranchMarkdown(view, plain, deps, 'B', source, surface)
+  ) {
     logSourceDetected({ view: 'wysiwyg', branch: 'B', source });
     logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'B', source });
     return true;
@@ -127,7 +147,15 @@ function handleDropOrPaste(
     return false;
   }
 
-  if (html && tryBranchHtml(view, html, deps, source)) {
+  const mdast = html ? parseClipboardHtml(html, source) : null;
+
+  if (mdast && takeRepeatedImageFiles(view, mdast, dt, deps)) {
+    logSourceDetected({ view: 'wysiwyg', branch: 'file', source });
+    logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'file', source });
+    return true;
+  }
+
+  if (mdast && tryBranchHtml(view, mdast, html, deps, source, surface)) {
     logSourceDetected({
       view: 'wysiwyg',
       branch: 'D',
@@ -144,7 +172,7 @@ function handleDropOrPaste(
   }
 
   if (plain) {
-    if (isMarkdown(plain) && tryBranchMarkdown(view, plain, deps, 'E', 'markdown-text')) {
+    if (isMarkdown(plain) && tryBranchMarkdown(view, plain, deps, 'E', 'markdown-text', surface)) {
       logSourceDetected({ view: 'wysiwyg', branch: 'E', source: 'markdown-text' });
       logIfSlow(start, { op: surface, view: 'wysiwyg', branch: 'E', source: 'markdown-text' });
       return true;
@@ -156,6 +184,49 @@ function handleDropOrPaste(
   }
 
   return false;
+}
+
+const HTML_COMMENT = /^\s*<!--[\s\S]*?-->\s*$/;
+
+function takeRepeatedImageFiles(
+  view: EditorView,
+  mdast: ClipboardMdast,
+  dt: DataTransfer,
+  deps: PasteDispatcherDeps,
+): boolean {
+  if (!deps.takePastedImageFiles) return false;
+  const imageFiles = Array.from(dt.files ?? []).filter((file) => file.type.startsWith('image/'));
+  if (imageFiles.length === 0) return false;
+  const images = imageCountOfImageOnlyTree(mdast);
+  if (images === null || images === 0 || images > imageFiles.length) return false;
+  return deps.takePastedImageFiles(view, imageFiles);
+}
+
+function imageCountOfImageOnlyTree(mdast: ClipboardMdast): number | null {
+  let images = 0;
+  const pending: ClipboardMdast['children'][number][] = [...mdast.children];
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    switch (node.type) {
+      case 'image':
+        images++;
+        break;
+      case 'break':
+        break;
+      case 'text':
+        if (node.value.trim() !== '') return null;
+        break;
+      case 'html':
+        if (!HTML_COMMENT.test(node.value)) return null;
+        break;
+      case 'paragraph':
+      case 'link':
+        pending.push(...node.children);
+        break;
+      default:
+        return null;
+    }
+  }
+  return images;
 }
 
 function isShiftHeldForSurface(
@@ -260,6 +331,7 @@ function tryBranchMarkdown(
   deps: PasteDispatcherDeps,
   branchLabel: 'B' | 'E' | 'url' | 'internal',
   source: ClipboardSource,
+  surface: DispatchSurface,
 ): boolean {
   let json: JSONContent;
   try {
@@ -276,18 +348,12 @@ function tryBranchMarkdown(
     notifyPasteDegraded('wysiwyg');
     return false;
   }
-  return applyJsonSlice(view, json, source, branchLabel);
+  return applyJsonSlice(view, json, source, branchLabel, surface);
 }
 
-function tryBranchHtml(
-  view: EditorView,
-  html: string,
-  deps: PasteDispatcherDeps,
-  source: ClipboardSource,
-): boolean {
-  let mdast: ReturnType<typeof htmlToMdast>;
+function parseClipboardHtml(html: string, source: ClipboardSource): ClipboardMdast | null {
   try {
-    mdast = htmlToMdast(html);
+    return htmlToMdast(html);
   } catch (err) {
     logConversionFail({
       view: 'wysiwyg',
@@ -299,8 +365,18 @@ function tryBranchHtml(
       htmlBytes: html.length,
     });
     notifyPasteDegraded('wysiwyg');
-    return false;
+    return null;
   }
+}
+
+function tryBranchHtml(
+  view: EditorView,
+  mdast: ClipboardMdast,
+  html: string,
+  deps: PasteDispatcherDeps,
+  source: ClipboardSource,
+  surface: DispatchSurface,
+): boolean {
   let markdown: string;
   try {
     markdown = mdastToMarkdown(mdast);
@@ -333,7 +409,7 @@ function tryBranchHtml(
     notifyPasteDegraded('wysiwyg');
     return false;
   }
-  return applyJsonSlice(view, json, source, 'D', html.length);
+  return applyJsonSlice(view, json, source, 'D', surface, html.length);
 }
 
 function isBlankListItem(item: ProseMirrorNode): boolean {
@@ -574,6 +650,7 @@ function applyJsonSlice(
   json: JSONContent,
   source: ClipboardSource,
   branchLabel: ClipboardBranch,
+  surface: DispatchSurface,
   htmlBytes?: number,
 ): boolean {
   try {
@@ -582,6 +659,7 @@ function applyJsonSlice(
     const tr = inlineParagraph
       ? replaceSelectionWithContent(view.state, inlineParagraph)
       : (buildSiblingSpliceTr(view.state, node) ?? replaceSelectionWithContent(view.state, node));
+    if (surface === 'paste') placeCaretAfterPastedImage(tr);
     view.dispatch(tr.setMeta(PREVENT_AUTOLINK_META, true).scrollIntoView());
     return true;
   } catch (err) {

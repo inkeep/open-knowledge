@@ -1,4 +1,4 @@
-import { COMMENT_RESTING_LINE_ALPHA } from '@inkeep/open-knowledge-core/theme/base16';
+import { COMMENT_RESTING_LINE_ALPHA } from '@inkeep/openknowledge-core/theme/base16';
 
 export interface PlacedAnchor {
   id: string | null;
@@ -10,16 +10,16 @@ export interface AnchorSegment {
   from: number;
   to: number;
   style: string;
+  blockStyle: string;
+  mediaStyle: string;
   threadId: string | null;
 }
 
 const COMMENT_HUE = 'var(--ok-comment-hue, rgb(37 99 235))';
 
-const RESTING = { fill: 0.22, line: COMMENT_RESTING_LINE_ALPHA };
+const RESTING = { fill: 0.12, line: COMMENT_RESTING_LINE_ALPHA };
 
-const ACTIVE = { fill: 0.45, line: 1 };
-
-export const COMMENT_ACTIVE_FILL = 0.45;
+const ACTIVE = { fill: 0.28, line: 1 };
 
 export function commentColor(alpha: number): string {
   return `color-mix(in srgb,${COMMENT_HUE} ${alpha * 100}%,transparent)`;
@@ -33,6 +33,26 @@ function style(anchor: PlacedAnchor, active: boolean): string {
     ...(anchor.id === null ? [] : ['cursor:pointer']),
     `background-color:${commentColor(fill)}`,
     `box-shadow:inset 0 -2px 0 ${commentColor(line)}`,
+    '',
+  ].join(';');
+}
+
+function blockStyle(anchor: PlacedAnchor, active: boolean): string {
+  const { fill } = active ? ACTIVE : RESTING;
+  return [
+    'border-radius:0.375rem',
+    ...(anchor.id === null ? [] : ['cursor:pointer']),
+    `background-color:${commentColor(fill)}`,
+    '',
+  ].join(';');
+}
+
+function mediaStyle(anchor: PlacedAnchor, active: boolean): string {
+  const { fill, line } = active ? ACTIVE : RESTING;
+  return [
+    ...(anchor.id === null ? [] : ['cursor:pointer']),
+    `--ok-comment-media-ring:${commentColor(line)}`,
+    `--ok-comment-media-fill:${commentColor(fill)}`,
     '',
   ].join(';');
 }
@@ -74,6 +94,8 @@ export function buildAnchorSegments(
       from: open.from,
       to: open.to,
       style: style(lead ?? open.covering[0], lead !== undefined),
+      blockStyle: blockStyle(lead ?? open.covering[0], lead !== undefined),
+      mediaStyle: mediaStyle(lead ?? open.covering[0], lead !== undefined),
       threadId: narrowestThread(open.covering),
     });
     open = null;

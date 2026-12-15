@@ -47,6 +47,7 @@ function isCommentOnlyLine(line: string): boolean {
 }
 
 const LOOPBACK_HOST_LITERAL = /['"](?:127\.0\.0\.1|::1)['"]/;
+const FILESYSTEM_SOCKET_LISTEN = /\.listen\(\s*(?:join\(|\{\s*path\s*:)/;
 
 export function findNonLoopbackListenCalls(lines: string[]): Array<{ line: number; text: string }> {
   const violations: Array<{ line: number; text: string }> = [];
@@ -61,7 +62,7 @@ export function findNonLoopbackListenCalls(lines: string[]): Array<{ line: numbe
     }
     const paren = window.indexOf(')');
     if (paren !== -1) window = window.slice(0, paren + 1);
-    if (!LOOPBACK_HOST_LITERAL.test(window)) {
+    if (!LOOPBACK_HOST_LITERAL.test(window) && !FILESYSTEM_SOCKET_LISTEN.test(window)) {
       violations.push({ line: i + 1, text: line.trim() });
     }
   }
@@ -89,12 +90,14 @@ describe('loopback bind discipline (server test sources)', () => {
 
   test('there are test files to scan (sanity)', () => {
     expect(files.length).toBeGreaterThan(0);
-    expect(files.some((f) => f.path.endsWith('share/publish.integration.test.ts'))).toBe(true);
+    expect(files.some((f) => f.path.endsWith('local-server-api/folder-sync.test.ts'))).toBe(true);
   });
 
   test('win32 path semantics still yield the /-separated sanity key', () => {
     const win32Files = listScannedTestFiles(win32.relative);
-    expect(win32Files.some((f) => f.path.endsWith('share/publish.integration.test.ts'))).toBe(true);
+    expect(win32Files.some((f) => f.path.endsWith('local-server-api/folder-sync.test.ts'))).toBe(
+      true,
+    );
   });
 
   test('every .listen( call binds an explicit loopback host literal', () => {
@@ -155,6 +158,14 @@ describe('loopback bind discipline (server test sources)', () => {
     expect(findNonLoopbackListenCalls(['  s.listen(port, host, cb);']).length).toBe(1);
 
     expect(findNonLoopbackListenCalls(["  s.listen(0, '0.0.0.0', cb);"]).length).toBe(1);
+
+    expect(
+      findNonLoopbackListenCalls(["  server.listen(join(folder, 's.md'), listening);"]).length,
+    ).toBe(0);
+    expect(findNonLoopbackListenCalls(['  server.listen({ path: socketPath }, cb);']).length).toBe(
+      0,
+    );
+    expect(findNonLoopbackListenCalls(['  server.listen({ port: 0 }, cb);']).length).toBe(1);
   });
 
   test('dial predicate fires on planted violations and not on adjacent negatives', () => {

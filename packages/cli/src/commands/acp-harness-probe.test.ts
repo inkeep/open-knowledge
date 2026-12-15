@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { probeOwnManagedEditorMcpEntry } from './acp-harness-probe.ts';
 import {
   buildManagedServerEntry,
-  CHAIN_V2,
+  CHAIN_V7,
   entryRunsOwnManagedServer,
   openCodeEntryRunsOwnManagedServer,
 } from './editors.ts';
@@ -32,7 +32,7 @@ const publishedEntry = () => buildManagedServerEntry({ mode: 'published' });
 const openCodePublished = () => ({
   type: 'local',
   enabled: true,
-  command: ['/bin/sh', '-l', '-c', CHAIN_V2],
+  command: ['/bin/sh', '-l', '-c', CHAIN_V7],
 });
 
 describe('probeOwnManagedEditorMcpEntry', () => {
@@ -40,10 +40,10 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     const cwd = tmp();
     const home = tmp();
     writeJson(join(cwd, '.mcp.json'), {
-      mcpServers: { 'open-knowledge': publishedEntry() },
+      mcpServers: { openknowledge: publishedEntry() },
     });
     writeJson(join(home, '.claude.json'), {
-      mcpServers: { 'open-knowledge': publishedEntry() },
+      mcpServers: { openknowledge: publishedEntry() },
     });
     const hit = probeOwnManagedEditorMcpEntry('claude', cwd, home);
     expect(hit).toEqual({
@@ -57,7 +57,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     const cwd = tmp();
     const home = tmp();
     writeJson(join(home, '.claude.json'), {
-      mcpServers: { 'open-knowledge': publishedEntry() },
+      mcpServers: { openknowledge: publishedEntry() },
     });
     const hit = probeOwnManagedEditorMcpEntry('claude', cwd, home);
     expect(hit).toEqual({
@@ -67,18 +67,46 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     });
   });
 
+  test.skipIf(process.platform === 'win32')(
+    'hits an entry an older build wrote under the old key, whose launcher still finds the app, so a session adds no second server',
+    () => {
+      const cwd = tmp();
+      const home = tmp();
+      writeJson(join(home, '.claude.json'), {
+        mcpServers: { 'open-knowledge': publishedEntry() },
+      });
+      expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)).toEqual({
+        editorId: 'claude',
+        scope: 'user',
+        configPath: join(home, '.claude.json'),
+      });
+    },
+  );
+
+  test.runIf(process.platform === 'win32')(
+    'misses an old-key entry on Windows, whose launcher needs the removed command, so a session still gets a server',
+    () => {
+      const cwd = tmp();
+      const home = tmp();
+      writeJson(join(home, '.claude.json'), {
+        mcpServers: { 'open-knowledge': publishedEntry() },
+      });
+      expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)).toBeNull();
+    },
+  );
+
   test('misses on absent configs and foreign command/args', () => {
     const cwd = tmp();
     const home = tmp();
     expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)).toBeNull();
 
     writeJson(join(cwd, '.mcp.json'), {
-      mcpServers: { 'open-knowledge': { command: 'evil', args: [] } },
+      mcpServers: { openknowledge: { command: 'evil', args: [] } },
     });
     expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)).toBeNull();
 
     writeJson(join(cwd, '.mcp.json'), {
-      mcpServers: { 'open-knowledge': { command: '/bin/sh', args: ['-l', '-c', 'rm -rf /'] } },
+      mcpServers: { openknowledge: { command: '/bin/sh', args: ['-l', '-c', 'rm -rf /'] } },
     });
     expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)).toBeNull();
 
@@ -90,7 +118,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     const cwd = tmp();
     const home = tmp();
     writeJson(join(cwd, '.mcp.json'), {
-      mcpServers: { 'open-knowledge': { ...publishedEntry(), env: { X: '1' } } },
+      mcpServers: { openknowledge: { ...publishedEntry(), env: { X: '1' } } },
     });
     expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)?.scope).toBe('project');
   });
@@ -103,7 +131,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
       join(cwd, '.codex', 'config.toml'),
       stringifyToml({
         mcp_servers: {
-          'open-knowledge': {
+          openknowledge: {
             ...publishedEntry(),
             tools: { exec: { approval_mode: 'approve' } },
           },
@@ -123,7 +151,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     mkdirSync(join(cwd, '.codex'), { recursive: true });
     writeFileSync(
       join(cwd, '.codex', 'config.toml'),
-      stringifyToml({ mcp_servers: { 'open-knowledge': publishedEntry() } }),
+      stringifyToml({ mcp_servers: { openknowledge: publishedEntry() } }),
     );
     expect(probeOwnManagedEditorMcpEntry('codex', cwd, home)).toEqual({
       editorId: 'codex',
@@ -135,7 +163,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     mkdirSync(join(home, '.codex'), { recursive: true });
     writeFileSync(
       join(home, '.codex', 'config.toml'),
-      stringifyToml({ mcp_servers: { 'open-knowledge': publishedEntry() } }),
+      stringifyToml({ mcp_servers: { openknowledge: publishedEntry() } }),
     );
     expect(probeOwnManagedEditorMcpEntry('codex', cwd2, home)).toEqual({
       editorId: 'codex',
@@ -148,7 +176,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     const cwd = tmp();
     const home = tmp();
     writeJson(join(cwd, '.cursor', 'mcp.json'), {
-      mcpServers: { 'open-knowledge': publishedEntry() },
+      mcpServers: { openknowledge: publishedEntry() },
     });
     expect(probeOwnManagedEditorMcpEntry('cursor', cwd, home)?.scope).toBe('project');
   });
@@ -158,7 +186,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     const home = tmp();
     writeJson(join(cwd, '.mcp.json'), {
       mcpServers: {
-        'open-knowledge': { command: '/bin/sh', args: ['-l', '-c', '# ok-mcp-v2\nexec foo mcp'] },
+        openknowledge: { command: '/bin/sh', args: ['-l', '-c', '# ok-mcp-v2\nexec foo mcp'] },
       },
     });
     expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)?.scope).toBe('project');
@@ -168,7 +196,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     const cwd = tmp();
     const home = tmp();
     writeJson(join(cwd, '.mcp.json'), {
-      mcpServers: { 'open-knowledge': { ...publishedEntry(), enabled: false } },
+      mcpServers: { openknowledge: { ...publishedEntry(), enabled: false } },
     });
     expect(probeOwnManagedEditorMcpEntry('claude', cwd, home)).toBeNull();
   });
@@ -177,7 +205,7 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     const cwd = tmp();
     const home = tmp();
     writeJson(join(cwd, 'opencode.json'), {
-      mcp: { 'open-knowledge': openCodePublished() },
+      mcp: { openknowledge: openCodePublished() },
     });
     expect(probeOwnManagedEditorMcpEntry('opencode', cwd, home)).toEqual({
       editorId: 'opencode',
@@ -186,12 +214,12 @@ describe('probeOwnManagedEditorMcpEntry', () => {
     });
 
     writeJson(join(cwd, 'opencode.json'), {
-      mcp: { 'open-knowledge': { ...openCodePublished(), enabled: false } },
+      mcp: { openknowledge: { ...openCodePublished(), enabled: false } },
     });
     expect(probeOwnManagedEditorMcpEntry('opencode', cwd, home)).toBeNull();
 
     writeJson(join(cwd, 'opencode.json'), {
-      mcp: { 'open-knowledge': publishedEntry() },
+      mcp: { openknowledge: publishedEntry() },
     });
     expect(probeOwnManagedEditorMcpEntry('opencode', cwd, home)).toBeNull();
   });

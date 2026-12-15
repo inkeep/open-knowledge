@@ -3,11 +3,14 @@ import { EOL, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import { type BridgeHostFacts, FILE_BRIDGE_ROUTE } from './node-substitutes/file-bridge-contract';
+import {
+  type BridgeHostFacts,
+  FILE_BRIDGE_ROUTE,
+} from './node-substitutes/file-bridge-contract.ts';
 
-export const NODE_MODULES = /[/\\]node_modules[/\\]/;
+const NODE_MODULES = /[/\\]node_modules[/\\]/;
 
-export const BROWSER_TEST_MODULES: readonly RegExp[] = [
+const BROWSER_TEST_MODULES: readonly RegExp[] = [
   /\.(?:test|test-helper)\.[cm]?[jt]sx?(?:$|\?)/,
   /[/\\]packages[/\\]app[/\\]tests[/\\]/,
   /[/\\]packages[/\\]app[/\\]src[/\\]test-utils[/\\]/,

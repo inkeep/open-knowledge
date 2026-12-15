@@ -1,146 +1,31 @@
 /**
  * Before consolidation each site owned a subtly different regex, so a link could count for
  * backlinks yet be missed by rename rewriting — the divergence class the canonical link contract
- * (precedent #56) exists to prevent.
+ * (precedent #internal-link-forms) exists to prevent.
  */
 
-import { normalizeWikiSeparatorEscapes } from '@inkeep/open-knowledge-core';
+import { unwrapAngleHref } from '@inkeep/openknowledge-core/markdown/inline-link';
 
-const WIKI_BODY_SOURCE = String.raw`\[\[([^\n#[\]|]+)(?:#([^\n[\]|]+))?(?:\|([^\n[\]]+))?\]\]`;
-
-const DEST_AND_TITLE_SOURCE = String.raw`\((<[^>\n]+>|[^)\s\n]+)((?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?)\)`;
-
-const LABEL_STRICT_SOURCE = String.raw`([^\]\n]*)`;
-const LABEL_NESTED_SOURCE = String.raw`([^\]\n]*(?:\][^[\]\n]*)?)`;
-
-const wikiPattern = (flags: string) => new RegExp(`(!?)${WIKI_BODY_SOURCE}`, flags);
-const markdownPattern = (label: string, flags: string) =>
-  new RegExp(`(!?)\\[${label}\\]${DEST_AND_TITLE_SOURCE}`, flags);
-
-const WIKI_AT_RE = wikiPattern('y');
-const WIKI_SCAN_RE = wikiPattern('g');
-const MD_AT_RE = markdownPattern(LABEL_STRICT_SOURCE, 'y');
-const MD_AT_NESTED_RE = markdownPattern(LABEL_NESTED_SOURCE, 'y');
-const MD_SCAN_STRICT_RE = markdownPattern(LABEL_STRICT_SOURCE, 'g');
-const MD_SCAN_NESTED_RE = markdownPattern(LABEL_NESTED_SOURCE, 'g');
-
-export interface WikiLinkMatch {
-  embed: boolean;
-  target: string;
-  targetRaw: string;
-  anchor: string | null;
-  anchorRaw: string | null;
-  alias: string | null;
-  aliasRaw: string | null;
-  start: number;
-  end: number;
-}
-
-export interface MarkdownLinkMatch {
-  image: boolean;
-  label: string;
-  hrefRaw: string;
-  href: string;
-  titleSuffix: string;
-  start: number;
-  end: number;
-}
-
-function toWikiLinkMatch(match: RegExpExecArray, start: number): WikiLinkMatch | null {
-  const targetRaw = match[2] ?? '';
-  const anchorRaw = match[3] ?? null;
-  const aliasRaw = match[4] ?? null;
-  const { target, anchor, alias } = normalizeWikiSeparatorEscapes(
-    {
-      target: targetRaw.trim(),
-      anchor: anchorRaw?.trim() || null,
-      alias: aliasRaw?.trim() || null,
-    },
-    { separatorCrossed: aliasRaw !== null },
-  );
-  if (!target) return null;
-  return {
-    embed: match[1] === '!',
-    target,
-    targetRaw,
-    anchor,
-    anchorRaw,
-    alias,
-    aliasRaw,
-    start,
-    end: start + match[0].length,
-  };
-}
-
-function unwrapAngleHref(rawHref: string): string {
-  return rawHref.startsWith('<') && rawHref.endsWith('>') ? rawHref.slice(1, -1) : rawHref;
-}
-
-function toMarkdownLinkMatch(match: RegExpExecArray, start: number): MarkdownLinkMatch {
-  const hrefRaw = match[3] ?? '';
-  return {
-    image: match[1] === '!',
-    label: match[2] ?? '',
-    hrefRaw,
-    href: unwrapAngleHref(hrefRaw),
-    titleSuffix: match[4] ?? '',
-    start,
-    end: start + match[0].length,
-  };
-}
-
-export function readWikiLinkAt(line: string, start: number): WikiLinkMatch | null {
-  WIKI_AT_RE.lastIndex = start;
-  const match = WIKI_AT_RE.exec(line);
-  if (!match) return null;
-  return toWikiLinkMatch(match, start);
-}
-
-export function readMarkdownLinkAt(
-  line: string,
-  start: number,
-  options?: MatchMarkdownLinksOptions,
-): MarkdownLinkMatch | null {
-  const pattern = options?.nestedBracketLabels ? MD_AT_NESTED_RE : MD_AT_RE;
-  pattern.lastIndex = start;
-  const match = pattern.exec(line);
-  if (!match) return null;
-  return toMarkdownLinkMatch(match, start);
-}
-
-export function matchWikiLinks(line: string): WikiLinkMatch[] {
-  const matches: WikiLinkMatch[] = [];
-  WIKI_SCAN_RE.lastIndex = 0;
-  for (const match of line.matchAll(WIKI_SCAN_RE)) {
-    const wikiLink = toWikiLinkMatch(match, match.index);
-    if (wikiLink) matches.push(wikiLink);
-  }
-  return matches;
-}
-
-export interface MatchMarkdownLinksOptions {
-  nestedBracketLabels?: boolean;
-}
-
-export function matchMarkdownLinks(
-  line: string,
-  options?: MatchMarkdownLinksOptions,
-): MarkdownLinkMatch[] {
-  const scanRe = options?.nestedBracketLabels ? MD_SCAN_NESTED_RE : MD_SCAN_STRICT_RE;
-  scanRe.lastIndex = 0;
-  const matches: MarkdownLinkMatch[] = [];
-  for (const match of line.matchAll(scanRe)) {
-    matches.push(toMarkdownLinkMatch(match, match.index));
-  }
-  return matches;
-}
+export {
+  type MarkdownLinkMatch,
+  markdownLinkScanner,
+  matchMarkdownLinks,
+  matchWikiLinks,
+  type ReferenceUses,
+  readMarkdownLinkAt,
+  readWikiLinkAt,
+  type WikiLinkMatch,
+} from '@inkeep/openknowledge-core/markdown/inline-link';
 
 const MD_REFERENCE_SOURCE = String.raw`(!?)\[([^\]\n]*)\](?:\[([^\]\n]*)\])?`;
 const MD_REFERENCE_AT_RE = new RegExp(MD_REFERENCE_SOURCE, 'y');
 
-const REFERENCE_DEFINITION_RE =
-  /^( {0,3}\[([^\]\n]+)\]:[ \t]*)(<[^>\n]*>|[^\s\n]+)((?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*)$/;
+const NON_FOOTNOTE_LABEL_SOURCE = String.raw`(?!\^(?=[^ \t\r\n\]]{1,999}\]:)(?:[^\\[\]]|\\[^\]])+\]:)([^\]\n]+)`;
+const REFERENCE_DEFINITION_OPENER_SOURCE = String.raw` {0,3}\[${NON_FOOTNOTE_LABEL_SOURCE}\]:`;
 
+const REFERENCE_DEFINITION_RE = new RegExp(
+  String.raw`^(${REFERENCE_DEFINITION_OPENER_SOURCE}[ \t]*)(<[^>\n]*>|[^\s\n]+)((?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*)$`,
+);
 type MarkdownReferenceForm = 'full' | 'collapsed' | 'shortcut';
 
 export interface MarkdownReferenceMatch {

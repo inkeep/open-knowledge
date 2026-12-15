@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { ICON_QUIT_ARGUMENT } from '@inkeep/openknowledge-core/server';
 import { describe, expect, test, vi } from 'vitest';
-import { resolveBootRestoreDecision } from './boot-restore-decision.ts';
-import { registerProtocolHandler } from './url-scheme.ts';
+import { type AppLink, registerProtocolHandler } from './url-scheme.ts';
 
 const executable = resolve(tmpdir(), 'OpenKnowledge.exe');
 const documentPath = (name: string) => resolve(tmpdir(), 'open-knowledge-argv', name);
@@ -13,44 +13,32 @@ function makeHandler(
   options: { platform?: NodeJS.Platform; isPackaged?: boolean } = {},
 ) {
   const events = new EventEmitter();
-  const ready = Promise.withResolvers<void>();
-  const openEphemeralFile = vi.fn(async (_filePath: string) => {});
-  const openProject = vi.fn(async (_projectPath: string) => null);
-  const sendDeepLink = vi.fn();
+  const routed: AppLink[] = [];
   const infoLog = vi.fn();
   const onRelaunchWithoutTarget = vi.fn();
-  const scheduled: Array<() => void> = [];
   const control = registerProtocolHandler({
     app: {
       on: events.on.bind(events),
-      whenReady: () => ready.promise,
+      whenReady: () => new Promise<void>(() => undefined),
       isPackaged: options.isPackaged ?? true,
       setAsDefaultProtocolClient: () => true,
       removeAsDefaultProtocolClient: () => true,
     },
-    focusWindowForProject: () => null,
-    openProject,
-    openEphemeralFile,
-    sendDeepLink,
-    getAnyReadyWindow: () => null,
+    routeLink: (link) => {
+      routed.push(link);
+    },
     getInitialArgv: () => argv,
     onRelaunchWithoutTarget,
     platform: options.platform ?? 'win32',
     log: { info: infoLog, warn: vi.fn(), error: vi.fn() },
-    setTimeout: (cb) => scheduled.push(cb),
+    setTimeout: () => undefined,
   });
   return {
     control,
-    openEphemeralFile,
-    openProject,
-    sendDeepLink,
+    routed,
     infoLog,
     onRelaunchWithoutTarget,
-    ready: ready.resolve,
     secondInstance: (args: readonly string[]) => events.emit('second-instance', {}, args),
-    runScheduled: () => {
-      while (scheduled.length > 0) scheduled.shift()?.();
-    },
   };
 }
 
@@ -87,7 +75,10 @@ describe('Windows file-association argv delivery', () => {
         h.secondInstance(args);
       }
       h.control.drainQueuedUrls();
-      expect(h.openEphemeralFile.mock.calls.map(([path]) => path)).toEqual([file, linkedFile]);
+      expect(h.routed).toEqual([
+        { kind: 'file', path: file },
+        { kind: 'file', path: linkedFile },
+      ]);
       expect(
         h.infoLog.mock.calls.filter(([, message]) => message === '[receive] action=argv-scan'),
       ).toEqual([
@@ -102,10 +93,9 @@ describe('Windows file-association argv delivery', () => {
   test.each(names)('queues cold-start file %s and preserves its exact path', (name) => {
     const file = documentPath(name);
     const h = makeHandler([executable, file]);
-    expect(h.openEphemeralFile).not.toHaveBeenCalled();
+    expect(h.routed).toEqual([]);
     h.control.drainQueuedUrls();
-    expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
-    expect(h.openProject).not.toHaveBeenCalled();
+    expect(h.routed).toEqual([{ kind: 'file', path: file }]);
   });
 
   test.each(names)('routes second-instance file %s after startup', (name) => {
@@ -113,25 +103,7 @@ describe('Windows file-association argv delivery', () => {
     const h = makeHandler();
     h.control.drainQueuedUrls();
     h.secondInstance([executable, file]);
-    expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
-    expect(h.openProject).not.toHaveBeenCalled();
-  });
-
-  test('claims the cold launch synchronously before restore chooses a window', async () => {
-    const h = makeHandler([executable, documentPath('notes.md')]);
-    expect(h.control.singleFileLaunch()).toBe(true);
-    expect(h.control.urlLaunchOwnsWindow()).toBe(true);
-    expect(
-      await resolveBootRestoreDecision({
-        pendingRestore: [{ kind: 'project', projectPath: documentPath('previous-project') }],
-        lastOpenedProject: documentPath('last-project'),
-        optionHeld: false,
-        pathExists: () => true,
-        urlLaunchOwnsWindow: h.control.urlLaunchOwnsWindow,
-        waitForUrlLaunchSettled: h.control.waitForUrlLaunchSettled,
-      }),
-    ).toEqual({ clearSnapshot: true, action: 'none' });
-    expect(h.openEphemeralFile).not.toHaveBeenCalled();
+    expect(h.routed).toEqual([{ kind: 'file', path: file }]);
   });
 
   test('routes a file when Electron prepends switches to second-instance argv', () => {
@@ -139,7 +111,7 @@ describe('Windows file-association argv delivery', () => {
     const h = makeHandler();
     h.control.drainQueuedUrls();
     h.secondInstance(['--original-process-start-time=123', file, executable]);
-    expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(h.routed).toEqual([{ kind: 'file', path: file }]);
   });
 
   test('queues second-instance files received before the first window is ready', () => {
@@ -147,20 +119,12 @@ describe('Windows file-association argv delivery', () => {
     const second = documentPath('second.mdx');
     const h = makeHandler();
     h.secondInstance([executable, first, second]);
-    expect(h.openEphemeralFile).not.toHaveBeenCalled();
-    expect(h.control.singleFileLaunch()).toBe(true);
-    expect(h.control.urlLaunchOwnsWindow()).toBe(true);
+    expect(h.routed).toEqual([]);
     h.control.drainQueuedUrls();
-    expect(h.openEphemeralFile.mock.calls).toEqual([[first], [second]]);
-  });
-
-  test('flushes a cold file without an existing ready window', async () => {
-    const file = documentPath('notes.md');
-    const h = makeHandler([executable, file]);
-    h.ready();
-    await Promise.resolve();
-    h.runScheduled();
-    expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(h.routed).toEqual([
+      { kind: 'file', path: first },
+      { kind: 'file', path: second },
+    ]);
   });
 
   test.each(['cold', 'second-instance'])(
@@ -182,9 +146,7 @@ describe('Windows file-association argv delivery', () => {
       const h = makeHandler(delivery === 'cold' ? args : undefined);
       if (delivery === 'second-instance') h.secondInstance(args);
       h.control.drainQueuedUrls();
-      expect(h.openEphemeralFile).not.toHaveBeenCalled();
-      expect(h.openProject).not.toHaveBeenCalled();
-      expect(h.control.urlLaunchOwnsWindow()).toBe(false);
+      expect(h.routed).toEqual([]);
     },
   );
 
@@ -200,8 +162,7 @@ describe('Windows file-association argv delivery', () => {
       const h = makeHandler(delivery === 'cold' ? args : undefined, { isPackaged: false });
       if (delivery === 'second-instance') h.secondInstance(args);
       h.control.drainQueuedUrls();
-      expect(h.openEphemeralFile).not.toHaveBeenCalled();
-      expect(h.control.urlLaunchOwnsWindow()).toBe(false);
+      expect(h.routed).toEqual([]);
     },
   );
 
@@ -212,9 +173,8 @@ describe('Windows file-association argv delivery', () => {
       const args = [executable, `openknowledge://open?file=${encodeURIComponent(file)}`];
       const h = makeHandler(delivery === 'cold' ? args : undefined);
       if (delivery === 'second-instance') h.secondInstance(args);
-      expect(h.control.urlLaunchOwnsWindow()).toBe(true);
       h.control.drainQueuedUrls();
-      expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
+      expect(h.routed).toEqual([{ kind: 'file', path: file }]);
     },
   );
 
@@ -225,8 +185,7 @@ describe('Windows file-association argv delivery', () => {
       const h = makeHandler([executable, file], { platform });
       h.secondInstance([executable, file]);
       h.control.drainQueuedUrls();
-      expect(h.openEphemeralFile).not.toHaveBeenCalled();
-      expect(h.control.urlLaunchOwnsWindow()).toBe(false);
+      expect(h.routed).toEqual([]);
     },
   );
 
@@ -237,7 +196,7 @@ describe('Windows file-association argv delivery', () => {
     (file) => {
       const h = makeHandler([executable, file]);
       h.control.drainQueuedUrls();
-      expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
+      expect(h.routed).toEqual([{ kind: 'file', path: file }]);
     },
   );
 });
@@ -250,8 +209,7 @@ describe('relaunch without a target', () => {
       h.control.drainQueuedUrls();
       h.secondInstance(['--original-process-start-time=123', executable, '--inspect=9229']);
       expect(h.onRelaunchWithoutTarget).toHaveBeenCalledOnce();
-      expect(h.openProject).not.toHaveBeenCalled();
-      expect(h.openEphemeralFile).not.toHaveBeenCalled();
+      expect(h.routed).toEqual([]);
     },
   );
 
@@ -260,7 +218,7 @@ describe('relaunch without a target', () => {
     const h = makeHandler();
     h.control.drainQueuedUrls();
     h.secondInstance([executable, `openknowledge://open?file=${encodeURIComponent(file)}`]);
-    expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(h.routed).toEqual([{ kind: 'file', path: file }]);
     expect(h.onRelaunchWithoutTarget).not.toHaveBeenCalled();
   });
 
@@ -269,8 +227,18 @@ describe('relaunch without a target', () => {
     const h = makeHandler();
     h.control.drainQueuedUrls();
     h.secondInstance([executable, file]);
-    expect(h.openEphemeralFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(h.routed).toEqual([{ kind: 'file', path: file }]);
     expect(h.onRelaunchWithoutTarget).not.toHaveBeenCalled();
+  });
+
+  test('a second launch that carries a Quit from the menu bar or tray asks for no window and routes nothing', () => {
+    const h = makeHandler();
+    h.control.drainQueuedUrls();
+    h.secondInstance([executable, ICON_QUIT_ARGUMENT]);
+    expect(h.routed).toEqual([]);
+    expect(h.onRelaunchWithoutTarget).not.toHaveBeenCalled();
+    h.secondInstance([executable]);
+    expect(h.onRelaunchWithoutTarget).toHaveBeenCalledOnce();
   });
 
   test('leaves the first launch to boot restore', () => {

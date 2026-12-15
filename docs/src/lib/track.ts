@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { isLegacySharePath } from '@/lib/legacy-share-link';
 
 const POSTHOG_CAPTURE_URL = 'https://us.i.posthog.com/capture/';
 const CAPTURE_TIMEOUT_MS = 3_000;
@@ -117,7 +118,12 @@ function isSecFetchSite(value: string): value is SecFetchSite {
 export type UaClass = 'browser' | 'bot' | 'cli' | 'electron' | 'none' | 'other';
 
 function isOwnSiteHostname(hostname: string): boolean {
-  return hostname === 'openknowledge.ai' || hostname.endsWith('.openknowledge.ai');
+  return (
+    hostname === 'openknowledge.ai' ||
+    hostname.endsWith('.openknowledge.ai') ||
+    hostname === 'openknowledge.com' ||
+    hostname.endsWith('.openknowledge.com')
+  );
 }
 
 export interface AttributionProperties {
@@ -149,7 +155,7 @@ export function attribution(request: Request): AttributionProperties {
     try {
       const refUrl = new URL(referer);
       out.referrer = refUrl.hostname;
-      if (isOwnSiteHostname(refUrl.hostname) && !refUrl.pathname.startsWith('/d/')) {
+      if (isOwnSiteHostname(refUrl.hostname) && !isLegacySharePath(refUrl.pathname)) {
         out.referrer_path = refUrl.pathname.slice(0, 200);
       }
     } catch {}

@@ -1,0 +1,670 @@
+diff --git a/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts b/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts
+index 97e0fcd9..61a93b04 100644
+--- a/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts
++++ b/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts
+@@ -52,4 +52,77 @@ describe("grep with multiple -e patterns", () => {
+     expect(result.stderr).toBe("");
+     expect(result.exitCode).toBe(0);
+   });
++
++  it("keeps the anchors of every basic pattern", async () => {
++    const env = new Bash({ files: { "/test.txt": "foo\nbar\nfoobar\n" } });
++
++    const result = await env.exec("grep -e '^foo$' -e '^bar$' /test.txt");
++
++    expect(result.stdout).toBe("foo\nbar\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("prints the longest of matches that start together with -o", async () => {
++    const env = new Bash({ files: { "/test.txt": "foobar foo\n" } });
++
++    const result = await env.exec("grep -o -e foo -e foobar /test.txt");
++
++    expect(result.stdout).toBe("foobar\nfoo\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("prints the matches of each of two identical lines with -o", async () => {
++    const env = new Bash({ files: { "/test.txt": "foo\nfoo\n" } });
++
++    const result = await env.exec("grep -o -e foo -e bar /test.txt");
++
++    expect(result.stdout).toBe("foo\nfoo\n");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("keeps \\K local to its pattern with -P", async () => {
++    const env = new Bash({ files: { "/test.txt": "Request\nbar\n" } });
++
++    const result = await env.exec(
++      "grep -P -o -e 'Re\\Kquest' -e 'ba\\Kr' /test.txt",
++    );
++
++    expect(result.stdout).toBe("quest\nr\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("accepts the same group name in two -P patterns", async () => {
++    const env = new Bash({ files: { "/test.txt": "foo\nbar\nbaz\n" } });
++
++    const result = await env.exec(
++      "grep -P -e '(?<word>foo)' -e '(?<word>bar)' /test.txt",
++    );
++
++    expect(result.stdout).toBe("foo\nbar\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("finishes an -o scan that ends in an empty match", async () => {
++    const env = new Bash({ files: { "/test.txt": "foo\n" } });
++
++    const result = await env.exec("grep -o -e foo -e 'q*' /test.txt");
++
++    expect(result.stdout).toBe("foo\n\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("names only the pattern that fails to compile", async () => {
++    const env = new Bash({ files: { "/test.txt": "foo\n" } });
++
++    const result = await env.exec("grep -e foo -e '\\(' /test.txt");
++
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toBe("grep: invalid regular expression: \\(\n");
++    expect(result.exitCode).toBe(2);
++  });
+ });
+diff --git a/packages/just-bash/src/commands/grep/grep.patterns-from-file-validation.test.ts b/packages/just-bash/src/commands/grep/grep.patterns-from-file-validation.test.ts
+index f9707357..49378a68 100644
+--- a/packages/just-bash/src/commands/grep/grep.patterns-from-file-validation.test.ts
++++ b/packages/just-bash/src/commands/grep/grep.patterns-from-file-validation.test.ts
+@@ -69,37 +69,33 @@ describe("grep -P with multiple patterns", () => {
+     "/one.txt": "apple\n",
+   };
+ 
+-  it("refuses more than one pattern from a file", async () => {
++  it("matches any of several patterns from a file", async () => {
+     const env = new Bash({ files });
+     const result = await env.exec("grep -P -f /two.txt /hay.txt");
+-    expect(result.stdout).toBe("");
+-    expect(result.stderr).toBe(
+-      "grep: the -P option only supports a single pattern\n",
+-    );
+-    expect(result.exitCode).toBe(2);
++    expect(result.stdout).toBe("apple pie\nbanana split\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
+   });
+ 
+-  it("refuses a -e pattern combined with a -f pattern", async () => {
++  it("combines a -e pattern with a -f pattern", async () => {
+     const env = new Bash({ files });
+     const result = await env.exec("grep -P -e cherry -f /one.txt /hay.txt");
+-    expect(result.stdout).toBe("");
+-    expect(result.stderr).toBe(
+-      "grep: the -P option only supports a single pattern\n",
+-    );
+-    expect(result.exitCode).toBe(2);
++    expect(result.stdout).toBe("apple pie\ncherry\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
+   });
+ 
+-  it("refuses a newline-separated PATTERNS operand", async () => {
++  it("splits a newline-separated PATTERNS operand", async () => {
+     const env = new Bash({ files });
+-    const result = await env.exec("grep -P \"$(printf 'a\\nb')\" /hay.txt");
+-    expect(result.stdout).toBe("");
+-    expect(result.stderr).toBe(
+-      "grep: the -P option only supports a single pattern\n",
++    const result = await env.exec(
++      "grep -P \"$(printf 'pie\\nsplit')\" /hay.txt",
+     );
+-    expect(result.exitCode).toBe(2);
++    expect(result.stdout).toBe("apple pie\nbanana split\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
+   });
+ 
+-  it("folds duplicate patterns before counting", async () => {
++  it("accepts duplicate patterns", async () => {
+     const env = new Bash({ files: { ...files, "/dup.txt": "apple\napple\n" } });
+     const result = await env.exec("grep -P -f /dup.txt /hay.txt");
+     expect(result.stdout).toBe("apple pie\n");
+@@ -123,7 +119,7 @@ describe("grep -P with multiple patterns", () => {
+     expect(result.exitCode).toBe(0);
+   });
+ 
+-  it("short-circuits an empty pattern file before the -P check", async () => {
++  it("short-circuits an empty pattern file", async () => {
+     const env = new Bash({ files: { ...files, "/empty.txt": "" } });
+     const result = await env.exec("grep -P -f /empty.txt /hay.txt");
+     expect(result.stdout).toBe("");
+diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
+index 4b253091..35cb52f5 100644
+--- a/packages/just-bash/src/commands/grep/grep.ts
++++ b/packages/just-bash/src/commands/grep/grep.ts
+@@ -5,7 +5,6 @@ import {
+ } from "../../encoding.js";
+ import { rethrowFatalExecutionError } from "../../fatal-execution-error.js";
+ import { ExecutionLimitError } from "../../interpreter/errors.js";
+-import type { UserRegex } from "../../regex/index.js";
+ import { BrokenPipeError } from "../../streams/byte-pipe.js";
+ import { readCommandStdin } from "../../streams/command-stdio.js";
+ import type {
+@@ -15,11 +14,19 @@ import type {
+ } from "../../types.js";
+ import { matchGlob } from "../../utils/glob.js";
+ import { showHelp, unknownOption } from "../help.js";
++import {
++  type LineRegex,
++  RegexAlternation,
++} from "../search-engine/alternation.js";
+ import {
+   buildRegex,
++  buildRegexUnion,
+   type RegexMode,
++  type RegexOptions,
++  type RegexResult,
+   searchContent,
+ } from "../search-engine/index.js";
++import type { PreFilter } from "../search-engine/regex.js";
+ 
+ /**
+  * The name GNU grep prints for the `-` operand. It appears wherever a real
+@@ -109,33 +116,57 @@ function splitPatternFile(content: string): string[] {
+ }
+ 
+ /**
+- * OR-combine several patterns into one regex source.
++ * Compile grep's patterns into one matcher.
+  *
+- * A single pattern is returned untouched so the common case keeps its original
+- * mode (and the literal pre-filter fast path). Multiple fixed strings are
+- * escaped and lifted into an extended regex, since POSIX BRE/ERE have no way to
+- * express "any of these literals" without escaping first.
++ * A single pattern keeps its own regex (and the literal pre-filter fast path).
++ * Several patterns are compiled one by one and matched by a
++ * {@link RegexAlternation}, so anchors, `\K` and named groups stay local to
++ * each pattern and the longest of several matches at the same position wins.
++ * Lines are still selected, and pre-filtered, with one union regex when the
++ * patterns allow it. A pattern that fails to compile is returned as `invalid`.
+  */
+-function combinePatterns(
++function compilePatterns(
+   patterns: string[],
+-  mode: RegexMode,
+-): { pattern: string; mode: RegexMode } {
+-  if (patterns.length === 1) {
+-    return { pattern: patterns[0], mode };
++  options: RegexOptions,
++):
++  | {
++      regex: LineRegex;
++      kResetGroup?: number;
++      preFilter?: PreFilter;
++      invalid?: undefined;
++    }
++  | { invalid: string } {
++  if (patterns.length === 0) {
++    return buildRegex(NEVER_MATCHES, { ...options, mode: "extended" });
+   }
+-  if (mode === "fixed") {
+-    return {
+-      pattern: patterns
+-        .map((p) => `(?:${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`)
+-        .join("|"),
+-      mode: "extended",
+-    };
++  const compiled: RegexResult[] = [];
++  for (const pattern of patterns) {
++    try {
++      compiled.push(buildRegex(pattern, options));
++    } catch {
++      return { invalid: pattern };
++    }
+   }
+-  if (mode === "basic") {
+-    // BRE spells alternation `\|`; escapeRegexForBasicGrep turns it into `|`.
+-    return { pattern: patterns.join("\\|"), mode };
++  if (compiled.length === 1) return compiled[0];
++  const union = compileUnion(patterns, options);
++  const regex = new RegexAlternation(compiled, union?.regex ?? null);
++  return { regex, kResetGroup: regex.kResetGroup, preFilter: union?.preFilter };
++}
++
++/**
++ * The union regex that selects lines for several patterns, or null when the
++ * patterns cannot share one regex, such as two `-P` patterns that define the
++ * same group name.
++ */
++function compileUnion(
++  patterns: string[],
++  options: RegexOptions,
++): RegexResult | null {
++  try {
++    return buildRegexUnion(patterns, options);
++  } catch {
++    return null;
+   }
+-  return { pattern: patterns.map((p) => `(?:${p})`).join("|"), mode };
+ }
+ 
+ const grepHelp = {
+@@ -453,61 +484,20 @@ export const grepCommand: RuntimeCommand = {
+         : perlRegex
+           ? "perl"
+           : "basic";
+-    // GNU's PCRE backend cannot express an alternation of independent
+-    // patterns, so it refuses more than one under -P. Duplicates are folded
+-    // first, matching GNU: `-P -e apple -e apple` is accepted.
+-    if (regexMode === "perl" && new Set(patterns).size > 1) {
+-      return {
+-        stdout: "",
+-        stderr: "grep: the -P option only supports a single pattern\n",
+-        exitCode: 2,
+-      };
+-    }
+-
+-    // Alternatives are concatenated textually, so a malformed pattern could
+-    // otherwise swallow the separator and silently absorb its neighbour
+-    // (`a\` + `banana` becoming the literal `a|banana`). Compile each pattern
+-    // on its own first so a syntax error is reported instead. Fixed strings
+-    // are escaped before joining and can never be malformed.
+-    if (patterns.length > 1 && regexMode !== "fixed") {
+-      for (const p of patterns) {
+-        try {
+-          buildRegex(p, { mode: regexMode });
+-        } catch {
+-          return {
+-            stdout: "",
+-            stderr: `grep: invalid regular expression: ${p}\n`,
+-            exitCode: 2,
+-          };
+-        }
+-      }
+-    }
+-
+-    const combined =
+-      patterns.length === 0
+-        ? { pattern: NEVER_MATCHES, mode: "extended" as RegexMode }
+-        : combinePatterns(patterns, regexMode);
+-
+-    let regex: UserRegex;
+-    let kResetGroup: number | undefined;
+-    let preFilter: import("../search-engine/regex.js").PreFilter | undefined;
+-    try {
+-      const regexResult = buildRegex(combined.pattern, {
+-        mode: combined.mode,
+-        ignoreCase,
+-        wholeWord,
+-        lineRegexp,
+-      });
+-      regex = regexResult.regex;
+-      kResetGroup = regexResult.kResetGroup;
+-      preFilter = regexResult.preFilter;
+-    } catch {
++    const compiled = compilePatterns(patterns, {
++      mode: regexMode,
++      ignoreCase,
++      wholeWord,
++      lineRegexp,
++    });
++    if (compiled.invalid !== undefined) {
+       return {
+         stdout: "",
+-        stderr: `grep: invalid regular expression: ${patterns.join("\n")}\n`,
++        stderr: `grep: invalid regular expression: ${compiled.invalid}\n`,
+         exitCode: 2,
+       };
+     }
++    const { regex, kResetGroup, preFilter } = compiled;
+ 
+     // If no files and stdin is provided (including empty string), read from
+     // stdin. grep runs regex over text — decode bytes to UTF-8 so multibyte
+diff --git a/packages/just-bash/src/commands/search-engine/alternation.test.ts b/packages/just-bash/src/commands/search-engine/alternation.test.ts
+new file mode 100644
+index 00000000..026f6743
+--- /dev/null
++++ b/packages/just-bash/src/commands/search-engine/alternation.test.ts
+@@ -0,0 +1,68 @@
++import { describe, expect, it } from "vitest";
++import { createUserRegex } from "../../regex/index.js";
++import { RegexAlternation } from "./alternation.js";
++import type { RegexResult } from "./regex.js";
++
++function counted(pattern: string, scanned: { chars: number }): RegexResult {
++  const regex = createUserRegex(pattern, "g");
++  const exec = regex.exec.bind(regex);
++  regex.exec = (input: string) => {
++    const from = regex.lastIndex;
++    const match = exec(input);
++    scanned.chars +=
++      (match === null ? input.length : match.index + match[0].length) - from;
++    return match;
++  };
++  return { regex };
++}
++
++describe("RegexAlternation", () => {
++  it.each([
++    ["without a union", false],
++    ["with a union", true],
++  ])("finds every match of a long line %s in work bounded by its patterns times its length", (_label, withUnion) => {
++    const line = "a".repeat(20_000);
++    const scanned = { chars: 0 };
++    const alternation = new RegexAlternation(
++      [counted("a", scanned), counted("[b-z][b-z][b-z]", scanned)],
++      withUnion ? createUserRegex("a|[b-z][b-z][b-z]", "g") : null,
++    );
++
++    let matches = 0;
++    for (
++      let match = alternation.exec(line);
++      match !== null;
++      match = alternation.exec(line)
++    ) {
++      expect(match[0]).toBe("a");
++      matches += 1;
++    }
++
++    expect(matches).toBe(line.length);
++    expect(scanned.chars).toBeLessThanOrEqual(2 * line.length);
++  });
++
++  it("returns the earliest, then longest, match across patterns as a line is scanned", () => {
++    const alternation = new RegexAlternation(
++      [
++        { regex: createUserRegex("a", "g") },
++        { regex: createUserRegex("aaa", "g") },
++        { regex: createUserRegex("b", "g") },
++      ],
++      null,
++    );
++    const line = "aaaab";
++
++    const matches: string[] = [];
++    for (
++      let match = alternation.exec(line);
++      match !== null;
++      match = alternation.exec(line)
++    ) {
++      matches.push(`${match.index}:${match[0]}`);
++    }
++
++    expect(matches).toEqual(["0:aaa", "3:a", "4:b"]);
++    expect(alternation.exec("ba")?.[0]).toBe("b");
++  });
++});
+diff --git a/packages/just-bash/src/commands/search-engine/alternation.ts b/packages/just-bash/src/commands/search-engine/alternation.ts
+new file mode 100644
+index 00000000..a5c15c0d
+--- /dev/null
++++ b/packages/just-bash/src/commands/search-engine/alternation.ts
+@@ -0,0 +1,116 @@
++/**
++ * Match any of several independently compiled patterns.
++ */
++
++import type { UserRegex } from "../../regex/index.js";
++import { preFilterMatches } from "./matcher.js";
++import type { RegexResult } from "./regex.js";
++
++/**
++ * The part of a regex that line-mode searching uses: global `exec` driven by
++ * `lastIndex`, and `test`.
++ */
++export type LineRegex = Pick<UserRegex, "exec" | "test" | "lastIndex">;
++
++/**
++ * Combine compiled patterns the way grep combines `-e` and `-f` patterns.
++ *
++ * Each pattern keeps its own anchors, `\K` and named groups, which a textual
++ * join cannot do. At each position the earliest match wins, and the longest
++ * one on a tie, as POSIX leftmost-longest matching selects among
++ * alternatives. The winning match's `\K` text is stored in group 1, so callers
++ * read it through `kResetGroup: 1`.
++ *
++ * `lastIndex` stops at the end of the full winning match; the caller advances
++ * past a zero-width match, as it does for a single pattern.
++ *
++ * Given `union`, a regex from `buildRegexUnion` over the same patterns, `test`
++ * runs that one regex instead of every pattern, and a scan of a line that the
++ * union does not match ends before any pattern runs. `grep -f` with many
++ * patterns then costs one pass over each line that no pattern selects, and a
++ * pattern whose pre-filter rules out a line does not run on it.
++ */
++export class RegexAlternation implements LineRegex {
++  lastIndex = 0;
++  readonly kResetGroup = 1;
++
++  private line: string | undefined;
++  private searchedFrom = 0;
++  private readonly found: (RegExpExecArray | null | undefined)[];
++
++  constructor(
++    private readonly alternatives: readonly RegexResult[],
++    private readonly union: LineRegex | null,
++  ) {
++    this.found = alternatives.map(() => undefined);
++  }
++
++  exec(input: string): RegExpExecArray | null {
++    if (this.lastIndex > input.length || !this.unionMatches(input)) {
++      this.lastIndex = 0;
++      return null;
++    }
++    if (input !== this.line || this.lastIndex < this.searchedFrom) {
++      this.line = input;
++      this.found.fill(undefined);
++    }
++    this.searchedFrom = this.lastIndex;
++    let best: RegExpExecArray | null = null;
++    let nextIndex = 0;
++    for (const [position, alternative] of this.alternatives.entries()) {
++      const candidate = this.nextMatch(position, alternative, input);
++      if (
++        candidate !== null &&
++        (best === null ||
++          candidate.index < best.index ||
++          (candidate.index === best.index &&
++            candidate[0].length > best[0].length))
++      ) {
++        best = candidate;
++        nextIndex = candidate.index + candidate[0].length;
++      }
++    }
++    this.lastIndex = nextIndex;
++    return best;
++  }
++
++  private nextMatch(
++    position: number,
++    { regex, kResetGroup, preFilter }: RegexResult,
++    input: string,
++  ): RegExpExecArray | null {
++    const found = this.found[position];
++    if (found === null) return null;
++    if (found !== undefined && found.index >= this.lastIndex) return found;
++    if (
++      found === undefined &&
++      preFilter &&
++      !preFilterMatches(preFilter, input)
++    ) {
++      this.found[position] = null;
++      return null;
++    }
++    regex.lastIndex = this.lastIndex;
++    const candidate = regex.exec(input);
++    if (candidate !== null) {
++      candidate[1] =
++        kResetGroup === undefined
++          ? candidate[0]
++          : (candidate[kResetGroup] ?? "");
++    }
++    this.found[position] = candidate;
++    return candidate;
++  }
++
++  test(input: string): boolean {
++    this.lastIndex = 0;
++    if (this.union === null) return this.exec(input) !== null;
++    return this.unionMatches(input);
++  }
++
++  private unionMatches(input: string): boolean {
++    if (this.union === null || this.lastIndex > 0) return true;
++    this.union.lastIndex = 0;
++    return this.union.test(input);
++  }
++}
+diff --git a/packages/just-bash/src/commands/search-engine/index.ts b/packages/just-bash/src/commands/search-engine/index.ts
+index fe7c0882..fb496a99 100644
+--- a/packages/just-bash/src/commands/search-engine/index.ts
++++ b/packages/just-bash/src/commands/search-engine/index.ts
+@@ -14,6 +14,7 @@ export {
+ } from "./matcher.js";
+ export {
+   buildRegex,
++  buildRegexUnion,
+   convertReplacement,
+   type RegexMode,
+   type RegexOptions,
+diff --git a/packages/just-bash/src/commands/search-engine/matcher.ts b/packages/just-bash/src/commands/search-engine/matcher.ts
+index e46341bd..0979a9d5 100644
+--- a/packages/just-bash/src/commands/search-engine/matcher.ts
++++ b/packages/just-bash/src/commands/search-engine/matcher.ts
+@@ -6,7 +6,8 @@ import {
+   ExecutionAbortedError,
+   ExecutionLimitError,
+ } from "../../interpreter/errors.js";
+-import type { UserRegex } from "../../regex/index.js";
++import { UserRegex } from "../../regex/index.js";
++import type { LineRegex } from "./alternation.js";
+ import type { PreFilter } from "./regex.js";
+ 
+ /**
+@@ -16,7 +17,7 @@ import type { PreFilter } from "./regex.js";
+  * For case-insensitive filters, the line is lowercased once per call. Both the
+  * needles and the line are compared in lowercase.
+  */
+-function preFilterMatches(preFilter: PreFilter, line: string): boolean {
++export function preFilterMatches(preFilter: PreFilter, line: string): boolean {
+   const haystack = preFilter.ignoreCase ? line.toLowerCase() : line;
+   const needles = preFilter.needles;
+   for (let i = 0; i < needles.length; i++) {
+@@ -116,10 +117,23 @@ export interface SearchResult {
+  * - Only matching (-o)
+  * - Context lines (-A, -B, -C)
+  * - Max count (-m)
++ *
++ * A {@link LineRegex} that is not a {@link UserRegex}, such as a
++ * `RegexAlternation`, supports neither replacement nor multiline search.
+  */
+ export function searchContent(
+   content: string,
+   regex: UserRegex,
++  options?: SearchOptions,
++): SearchResult;
++export function searchContent(
++  content: string,
++  regex: LineRegex,
++  options?: SearchOptions & { replace?: null; multiline?: false },
++): SearchResult;
++export function searchContent(
++  content: string,
++  regex: LineRegex,
+   options: SearchOptions = {},
+ ): SearchResult {
+   const {
+@@ -148,7 +162,7 @@ export function searchContent(
+   } = options;
+ 
+   // Multiline mode: search entire content as one string
+-  if (multiline) {
++  if (multiline && regex instanceof UserRegex) {
+     return searchContentMultiline(content, regex, {
+       invertMatch,
+       showLineNumbers,
+@@ -328,7 +342,7 @@ export function searchContent(
+ 
+           // Apply replacement if specified
+           let outputLine = line;
+-          if (replace !== null) {
++          if (replace !== null && regex instanceof UserRegex) {
+             regex.lastIndex = 0;
+             // Use replacer function to skip empty matches (ripgrep behavior)
+             outputLine = regex.replace(line, (...args) => {
+diff --git a/packages/just-bash/src/commands/search-engine/regex.ts b/packages/just-bash/src/commands/search-engine/regex.ts
+index f47f77f4..60aa20a9 100644
+--- a/packages/just-bash/src/commands/search-engine/regex.ts
++++ b/packages/just-bash/src/commands/search-engine/regex.ts
+@@ -168,10 +168,36 @@ export function buildRegex(
+   pattern: string,
+   options: RegexOptions,
+ ): RegexResult {
++  const { source, kResetGroup } = translatePattern(pattern, options.mode);
++  return compileSource(source, options, kResetGroup);
++}
++
++/**
++ * Build one regex that matches wherever any of `patterns` matches.
++ *
++ * Each pattern is translated from its mode on its own before the join, so a
++ * basic pattern's anchors and a fixed string's metacharacters keep their
++ * meaning. Group numbers are not those of the individual patterns, so the
++ * result has no `kResetGroup`: use it to select lines, not to extract matches.
++ */
++export function buildRegexUnion(
++  patterns: readonly string[],
++  options: RegexOptions,
++): RegexResult {
++  const source = patterns
++    .map((pattern) => `(?:${translatePattern(pattern, options.mode).source})`)
++    .join("|");
++  return compileSource(source, options, undefined);
++}
++
++function translatePattern(
++  pattern: string,
++  mode: RegexMode,
++): { source: string; kResetGroup?: number } {
+   let regexPattern: string;
+   let kResetGroup: number | undefined;
+ 
+-  switch (options.mode) {
++  switch (mode) {
+     case "fixed":
+       // Escape all regex special characters for literal match
+       regexPattern = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+@@ -185,7 +211,7 @@ export function buildRegex(
+       regexPattern = regexPattern.replace(/\(\?P<([^>]+)>/g, "(?<$1>");
+ 
+       // Handle Perl-specific features only in perl mode
+-      if (options.mode === "perl") {
++      if (mode === "perl") {
+         // Handle \Q...\E (quote metacharacters)
+         regexPattern = handleQuoteMetachars(regexPattern);
+ 
+@@ -209,6 +235,15 @@ export function buildRegex(
+       break;
+   }
+ 
++  return { source: regexPattern, kResetGroup };
++}
++
++function compileSource(
++  source: string,
++  options: RegexOptions,
++  kResetGroup: number | undefined,
++): RegexResult {
++  let regexPattern = source;
+   if (options.wholeWord) {
+     // Wrap in non-capturing group to handle alternation properly
+     // e.g., min|max should become \b(?:min|max)\b, not \bmin|max\b

@@ -1,13 +1,12 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-import { extname, resolve } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import {
   fnv1aDigest,
   MANAGED_ARTIFACT_PREFIX_EXTSKILL,
   MANAGED_ARTIFACT_PREFIX_SKILL,
-  MANAGED_ARTIFACT_PREFIX_TEMPLATE,
-} from '@inkeep/open-knowledge-core';
-import { atomicWriteFile, okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core';
+import { atomicWriteFile, openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { displayPathFor } from './display-path.ts';
 import { tracedAtomicFs, tracedMkdir, tracedUnlinkSync } from './fs-traced.ts';
 import { getLogger } from './logger.ts';
@@ -21,6 +20,9 @@ const log = getLogger('edit-backups');
 const DISCARDED_EDIT_STASH_MAX = 5;
 const DISCARDED_EDIT_READABLE_MAX = 100;
 const DISCARDED_EDIT_DIGEST_LEN = 12;
+const DISCARDED_EDIT_SUFFIX_BYTES = 4;
+const DISCARDED_EDIT_DIR_MODE = 0o700;
+const DISCARDED_EDIT_FILE_MODE = 0o600;
 const UNAMBIGUOUS_STASH_SEGMENT_RE = /^(?!.*__)[A-Za-z0-9.-](?:[A-Za-z0-9._-]*[A-Za-z0-9.-])?$/;
 
 export interface BackupCopy {
@@ -30,11 +32,9 @@ export interface BackupCopy {
 
 function discardedEditStashKey(documentName: string): string {
   const legacy = documentName.replace(/[^A-Za-z0-9._-]+/g, '__');
-  const prefix = [
-    MANAGED_ARTIFACT_PREFIX_SKILL,
-    MANAGED_ARTIFACT_PREFIX_TEMPLATE,
-    MANAGED_ARTIFACT_PREFIX_EXTSKILL,
-  ].find((p) => documentName.startsWith(p));
+  const prefix = [MANAGED_ARTIFACT_PREFIX_SKILL, MANAGED_ARTIFACT_PREFIX_EXTSKILL].find((p) =>
+    documentName.startsWith(p),
+  );
   const rest = prefix === undefined ? documentName : documentName.slice(prefix.length);
   if (rest.split('/').every((segment) => UNAMBIGUOUS_STASH_SEGMENT_RE.test(segment))) {
     return legacy;
@@ -51,29 +51,36 @@ function discardedEditStashKey(documentName: string): string {
   return `${readable}-${digest}`;
 }
 
-function backupFolder(home: string, project: string | null, documentName: string): string {
-  const discarded = resolve(okUserHomeDir(home), 'edit-backups', 'discarded');
+function backupFolder(home: string, brain: string | null, documentName: string): string {
+  const discarded = resolve(openKnowledgeUserHomeDir(home), 'edit-backups', 'discarded');
   const key = discardedEditStashKey(documentName);
-  return project === null
+  return brain === null
     ? resolve(discarded, key)
-    : resolve(discarded, 'projects', fnv1aDigest(project), key);
+    : resolve(discarded, 'projects', fnv1aDigest(brain), key);
 }
 
 export async function backUpDisplacedVersion(
   home: string,
-  project: string | null,
+  brain: string | null,
   documentName: string,
   content: string,
   fileName: string,
 ): Promise<BackupCopy | null> {
   try {
-    const dir = backupFolder(home, project, documentName);
-    await tracedMkdir(dir, { recursive: true });
+    const dir = backupFolder(home, brain, documentName);
+    await tracedMkdir(dir, { recursive: true, mode: DISCARDED_EDIT_DIR_MODE });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const abs = resolve(dir, `${stamp}${extname(fileName)}`);
-    await atomicWriteFile(abs, content, { fs: tracedAtomicFs });
-    const entries = readdirSync(dir).sort();
-    for (const old of entries.slice(0, Math.max(0, entries.length - DISCARDED_EDIT_STASH_MAX))) {
+    const suffix = randomBytes(DISCARDED_EDIT_SUFFIX_BYTES).toString('hex');
+    const abs = resolve(dir, `${stamp}-${suffix}${extname(fileName)}`);
+    await atomicWriteFile(abs, content, { fs: tracedAtomicFs, mode: DISCARDED_EDIT_FILE_MODE });
+    const written = basename(abs);
+    const others = readdirSync(dir)
+      .filter((name) => name !== written)
+      .sort();
+    for (const old of others.slice(
+      0,
+      Math.max(0, others.length - (DISCARDED_EDIT_STASH_MAX - 1)),
+    )) {
       try {
         tracedUnlinkSync(resolve(dir, old));
       } catch {}

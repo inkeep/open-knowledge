@@ -66,7 +66,7 @@ test.describe('warm-skeleton rename restoration', () => {
     const renameRes = await page.evaluate(async (url) => {
       const r = await fetch(`${url}/api/rename-path`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind: 'file', fromPath: 'tall-doc', toPath: 'tall-renamed' }),
       });
       return { status: r.status, body: await r.json() };
@@ -92,18 +92,25 @@ test.describe('warm-skeleton rename restoration', () => {
       timeout: 30_000,
     });
 
-    const newScrollContainer = page.locator('[data-testid="editor-scroll-container"]');
+    const newScrollContainer = page.locator(
+      '[data-ok-activity-host="tall-renamed"] [data-testid="editor-scroll-container"]',
+    );
     await expect(newScrollContainer).toBeVisible({ timeout: 10_000 });
 
     await expect
-      .poll(async () => newScrollContainer.evaluate((el) => el.scrollTop), {
-        timeout: 5_000,
-        intervals: [50, 100, 200, 500],
-      })
+      .poll(
+        async () =>
+          newScrollContainer.evaluate(async (el) => {
+            const samples = [el.scrollTop];
+            for (let frame = 0; frame < 3; frame++) {
+              await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+              samples.push(el.scrollTop);
+            }
+            return Math.min(...samples);
+          }),
+        { timeout: 5_000, intervals: [50, 100, 200, 500] },
+      )
       .toBeGreaterThan(scrolledTo - 200);
-
-    const restoredScrollTop = await newScrollContainer.evaluate((el) => el.scrollTop);
-    expect(restoredScrollTop).toBeGreaterThan(0);
 
     const captured = capturedAnchor as number;
     await expect

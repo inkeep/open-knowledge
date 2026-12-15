@@ -1,4 +1,4 @@
-import type { SkillsListEntry } from '@inkeep/open-knowledge-core';
+import type { SkillsListEntry } from '@inkeep/openknowledge-core';
 import { describe, expect, it } from 'vitest';
 import { groupDeletableSkills, groupUpdatableSkills } from './skill-group-update';
 import type { ProvenanceBucket } from './skill-provenance-bucket';

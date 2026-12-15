@@ -1,4 +1,4 @@
-import type { OkBugReportListRow } from '@inkeep/open-knowledge-core';
+import type { OkBugReportListRow } from '@inkeep/openknowledge-core';
 import { i18n } from '@lingui/core';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -18,7 +18,7 @@ const ROW: OkBugReportListRow = {
   systemWide: false,
   projectSlug: 'demo',
   attemptsCount: 0,
-  zipPath: '/Users/tester/.ok/bug-reports/report-1',
+  zipPath: '/Users/tester/.openknowledge/bug-reports/report-1',
   retryable: true,
   degraded: false,
 };

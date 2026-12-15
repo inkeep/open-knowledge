@@ -1,8 +1,8 @@
 import type { Nodes, Root } from 'mdast';
 import type { Plugin } from 'unified';
-import { visit } from 'unist-util-visit';
 import { protectPattern } from './entity-ref-guard.ts';
 import type { EntityReferenceSpan, EscapeProvenanceEntry } from './mdast-augmentation.ts';
+import { visitMdastNodes } from './mdast-visit.ts';
 
 export const BACKSLASH_ESCAPE_PUA_MARK = '';
 
@@ -18,9 +18,13 @@ export function encodeBackslashEscapes(source: string): string {
   });
 }
 
+export function restoreBackslashEscapes(source: string): string {
+  return source.replaceAll(BACKSLASH_ESCAPE_PUA_MARK, '\\');
+}
+
 export function restoreBackslashEscapesPlugin(): ReturnType<Plugin<[], Root>> {
   return (tree: Root) => {
-    visit(tree, (node: Nodes) => {
+    visitMdastNodes(tree, (node: Nodes) => {
       const rec = node as unknown as Record<string, unknown>;
       if (typeof rec.value === 'string' && rec.value.includes(BACKSLASH_ESCAPE_PUA_MARK)) {
         if (node.type === 'text') {
@@ -65,7 +69,13 @@ export function restoreBackslashEscapesPlugin(): ReturnType<Plugin<[], Root>> {
           node.data.escapedChars = escapedChars;
           if (entityRefSpans) node.data.entityRefSpans = entityRefSpans;
         } else {
-          rec.value = (rec.value as string).split(BACKSLASH_ESCAPE_PUA_MARK).join('');
+          rec.value = restoreBackslashEscapes(rec.value as string);
+        }
+      }
+      for (const key of ['lang', 'meta'] as const) {
+        const v = rec[key];
+        if (typeof v === 'string' && v.includes(BACKSLASH_ESCAPE_PUA_MARK)) {
+          rec[key] = restoreBackslashEscapes(v);
         }
       }
       for (const key of ['url', 'title', 'alt'] as const) {

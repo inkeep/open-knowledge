@@ -1,5 +1,12 @@
+import type { ConnectionType } from '@inkeep/openknowledge-core/client-version';
+import {
+  normalizeMcpClientName,
+  SESSION_ID_HEADER,
+  SESSION_NAME_HEADER,
+} from '@inkeep/openknowledge-core/public-api';
+
 /**
- * Per architectural precedent #8: long-lived identity is separate from short-lived session
+ * Per architectural precedent #identity-apart-from-session: long-lived identity is separate from short-lived session
  * concerns.
  */
 
@@ -11,20 +18,13 @@ export interface AgentIdentity {
   };
   displayName: string;
   colorSeed: string;
+  connectionType: ConnectionType;
 }
 
-export const MCP_CONNECTION_ID_HEADER = 'x-ok-connection-id';
+export const MCP_SESSION_ID_HEADER = SESSION_ID_HEADER;
 
-export const MCP_HOSTED_AGENT_HEADER = 'x-ok-hosted-agent';
+export const MCP_SESSION_NAME_HEADER = SESSION_NAME_HEADER;
 
 export function sanitizeClientName(name: string | undefined, fallback: string): string {
-  const clean = Array.from(name ?? '')
-    .map((char) => {
-      const code = char.charCodeAt(0);
-      return code <= 0x1f || code === 0x7f ? ' ' : char;
-    })
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return clean ? clean.slice(0, 128) : fallback;
+  return normalizeMcpClientName(name) ?? fallback;
 }

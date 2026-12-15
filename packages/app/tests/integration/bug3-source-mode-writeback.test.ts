@@ -438,13 +438,54 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
   });
 });
 
-const OK_ROOT = join(import.meta.dirname, '..', '..', '..', '..');
-const GITHUB_DOC = join(OK_ROOT, 'docs', 'content', 'features', 'git', 'github.mdx');
-const QUICKSTART = join(OK_ROOT, 'docs', 'content', 'get-started', 'quickstart.mdx');
+const QUICKSTART = join(import.meta.dirname, '_fixtures', 'quickstart.mdx');
 
-describe('QA canary — real repo docs with <Steps>', () => {
-  test('git/github.mdx loads byte-clean through the bridge (frontmatter + Steps intact)', async () => {
-    const md = readFileSync(GITHUB_DOC, 'utf-8');
+const INDENTED_STEPS_DOC = [
+  '---',
+  'title: GitHub',
+  'icon: custom/GitHub',
+  'description: Clone and publish GitHub repositories.',
+  '---',
+  'You can clone GitHub repositories and publish local projects to a GitHub remote directly from OpenKnowledge. To sign in and choose which GitHub account a project uses, see [Authentication](#authentication).',
+  '',
+  '## Clone an existing GitHub repository',
+  '',
+  'These steps use the desktop app; from a terminal, [`ok clone`](/docs/reference/cli#clone-from-github) does the same.',
+  '',
+  '<Steps>',
+  '',
+  '<Step>',
+  '    ### Open the clone dialog',
+  '',
+  '    From the Navigator window, click **Clone from GitHub**. You can open the Navigator window from the editor by clicking the project switcher in the middle of the header at the top of the window and then clicking **Switch project**.',
+  '</Step>',
+  '',
+  '<Step>',
+  '    ### Sign in to GitHub',
+  '',
+  '    If you are already signed in with the GitHub CLI, OpenKnowledge will use those credentials by default. If not, click **Connect GitHub** and complete the device authentication flow.',
+  '',
+  '    **Settings → Git** shows the GitHub host and account OpenKnowledge is connected to. To switch or sign out of an account that comes from the GitHub CLI, run `gh auth` in a terminal.',
+  '</Step>',
+  '',
+  '<Step>',
+  '    ### Choose a repository',
+  '',
+  '    Paste a repository URL or `owner/repo` shorthand. You can also filter and select from a list of repositories your account can access.',
+  '</Step>',
+  '',
+  '<Step>',
+  '    ### Open the project',
+  '',
+  '    When the clone completes, the cloned project opens in a new editor window and the Navigator closes. Re-summon the Navigator from inside the editor via **Switch project** in the project switcher at the top of the window, the File menu, or the Command Palette.',
+  '</Step>',
+  '</Steps>',
+  '',
+].join('\n');
+
+describe('QA canary — repo docs with <Steps>', () => {
+  test('a captured doc with indented Step bodies loads byte-clean through the bridge (frontmatter + Steps intact)', async () => {
+    const md = INDENTED_STEPS_DOC;
     expect(md).toMatch(/^title: GitHub$/m);
     expect((md.match(/^<Step>$/gm) ?? []).length).toBe(4);
     expect(md).toMatch(/^<Steps>$/m);
@@ -470,8 +511,8 @@ describe('QA canary — real repo docs with <Steps>', () => {
     }
   });
 
-  test('live source edit inside a real Step fires no Observer-A re-indent; disk cold-reopen clean', async () => {
-    const md = readFileSync(GITHUB_DOC, 'utf-8');
+  test('live source edit inside a captured doc Step fires no Observer-A re-indent; disk cold-reopen clean', async () => {
+    const md = INDENTED_STEPS_DOC;
     const docName = `real-gh-edit-${crypto.randomUUID()}`;
     await agentWriteMd(server.port, md, { docName, position: 'replace' });
     await wait(300);

@@ -33,7 +33,7 @@ const FILL_TOKENS = [
   'min-w-0',
   'flex-1',
   'flex-col',
-  'overflow-hidden',
+  'overflow-clip',
 ];
 
 describe('PaneCard', () => {
@@ -119,19 +119,6 @@ describe('PaneCard', () => {
     expectVisualClassTokens(el.getAttribute('class'), ['mx-1', 'rounded-xl', 'bg-background']);
     expect(el.getAttribute('data-placement')).toBe('bottom');
     expect(el.getAttribute('aria-label')).toBe('Editor');
-  });
-
-  test('asChild renders the caller element and keeps the identifying attributes on it', () => {
-    render(
-      <PaneCard pane="agents" asChild>
-        <section aria-label="Agents">body</section>
-      </PaneCard>,
-    );
-    const region = screen.getByRole('region', { name: 'Agents' });
-
-    expect(region.tagName).toBe('SECTION');
-    expect(region.getAttribute('data-slot')).toBe('pane-card');
-    expect(region.getAttribute('data-pane')).toBe('agents');
   });
 
   test('a suspending child reaches the boundary outside the card, so the card owns no Suspense', () => {

@@ -16,5 +16,7 @@ export function gitCleanEnv(base = process.env) {
     GIT_CONFIG_COUNT: _ccount,
     ...env
   } = base;
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !INDEXED_CONFIG_ENTRY.test(name)));
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => !INDEXED_CONFIG_ENTRY.test(name)),
+  );
 }

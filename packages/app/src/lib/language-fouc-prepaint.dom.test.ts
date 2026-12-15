@@ -11,12 +11,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 
 function prePaintScript(): string {
-  const html = readFileSync(resolve(here, '../../index.html'), 'utf8');
-  const body = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map((m) => m[1])
-    .find((s) => s?.includes(LANGUAGE_CACHE_STORAGE_KEY));
-  if (!body) throw new Error('pre-paint language script not found in index.html');
-  return body;
+  return readFileSync(resolve(here, '../../prepaint/app-prepaint.js'), 'utf8');
 }
 
 let script: string;
@@ -51,10 +46,6 @@ const painted = () => ({
 
 describe('language pre-paint script', () => {
   beforeEach(reset);
-
-  test('has no inner newlines', () => {
-    expect(script).not.toContain('\n');
-  });
 
   test('reads the writer’s own cache — the field-name contract holds end to end', () => {
     seed({ preference: 'es', locale: 'es' });

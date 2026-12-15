@@ -63,6 +63,10 @@ const CI_IDENTIFIERS = new Set(['CI', 'IS_CI', 'isCI', 'isCi', 'ON_CI', 'onCI', 
 const CI_INFO_MODULE = 'ci-info';
 const CI_INFO_FLAG = 'isCI';
 const FIELDS = ['issue', 'owner', 'until'];
+const TRACKED_TAGS = new Map([
+  ['tag', new Set([`@${KNOWN_BUG_TAG}`, `@${QUARANTINE_TAG}`])],
+  ['tags', new Set([KNOWN_BUG_TAG, QUARANTINE_TAG])],
+]);
 export const ALLOWANCE_FIELDS = Object.freeze(['issue', 'owner', 'until', 'reason', 'exit']);
 
 function scriptKind(path) {
@@ -224,11 +228,35 @@ function declarationKind(ref) {
   return ref.kind;
 }
 
+function holdsTrackedTag(object) {
+  return [...TRACKED_TAGS].some(([key, tracked]) => {
+    const property = objectProperty(object, key);
+    if (!property || !ts.isPropertyAssignment(property)) return false;
+    const value = unwrap(property.initializer);
+    const values = ts.isArrayLiteralExpression(value) ? value.elements : [value];
+    return values.some((element) => tracked.has(stringValue(element)));
+  });
+}
+
+function detailsOf(arg) {
+  if (ts.isObjectLiteralExpression(arg)) return { options: arg, when: null };
+  if (!ts.isConditionalExpression(arg)) return null;
+  const whenTrue = unwrap(arg.whenTrue);
+  const chosen = [whenTrue, unwrap(arg.whenFalse)].find(
+    (branch) => ts.isObjectLiteralExpression(branch) && holdsTrackedTag(branch),
+  );
+  if (!chosen) return null;
+  return { options: chosen, when: chosen === whenTrue ? arg.condition : null };
+}
+
 function declarationParts(call) {
   const args = call.arguments.map(unwrap);
   const fn = [...args].reverse().find(isFunction) ?? null;
-  const options = args.slice(1).find((arg) => ts.isObjectLiteralExpression(arg)) ?? null;
-  return { title: isTitle(args[0]) ? args[0] : null, fn, options };
+  const { options, when } = args.slice(1).map(detailsOf).find(Boolean) ?? {
+    options: null,
+    when: null,
+  };
+  return { title: isTitle(args[0]) ? args[0] : null, fn, options, when };
 }
 
 function rootIdentifier(node) {
@@ -681,7 +709,11 @@ function addVariableBindings(bindings, list) {
       }
     }
     forEachBindingName(declaration.name, (name) => {
-      addBinding(bindings, name, destructured.get(name) ?? { initializer: null, destructured: null });
+      addBinding(
+        bindings,
+        name,
+        destructured.get(name) ?? { initializer: null, destructured: null },
+      );
     });
   }
 }
@@ -736,7 +768,9 @@ function scopeBindings(scope) {
   }
   if (ts.isFunctionLike(scope)) {
     for (const parameter of scope.parameters) {
-      forEachBindingName(parameter.name, (name) => addBinding(bindings, name, { initializer: null }));
+      forEachBindingName(parameter.name, (name) =>
+        addBinding(bindings, name, { initializer: null }),
+      );
     }
   }
   if (
@@ -745,7 +779,9 @@ function scopeBindings(scope) {
     ts.isVariableDeclarationList(scope.initializer)
   ) {
     for (const declaration of scope.initializer.declarations) {
-      forEachBindingName(declaration.name, (name) => addBinding(bindings, name, { initializer: null }));
+      forEachBindingName(declaration.name, (name) =>
+        addBinding(bindings, name, { initializer: null }),
+      );
     }
   }
   if (ts.isCatchClause(scope) && scope.variableDeclaration) {
@@ -1078,8 +1114,16 @@ function readPlaywrightFields(options) {
   return { fields, literal };
 }
 
-function configuredRetries(statements, kinds) {
-  for (const statement of statements) {
+function sameCondition(guard, when) {
+  return oneLine(guard, guard.getSourceFile()) === oneLine(when, when.getSourceFile());
+}
+
+function configuredRetries(statements, kinds, when) {
+  for (const candidate of statements) {
+    const statement =
+      when && ts.isIfStatement(candidate) && sameCondition(candidate.expression, when)
+        ? candidate.thenStatement
+        : candidate;
     if (!ts.isExpressionStatement(statement)) continue;
     const call = unwrap(statement.expression);
     if (!ts.isCallExpression(call)) continue;
@@ -1095,7 +1139,7 @@ function configuredRetries(statements, kinds) {
   return undefined;
 }
 
-function effectiveRetries(call, kinds) {
+function effectiveRetries(call, kinds, when) {
   let current = call.parent;
   while (current) {
     if (
@@ -1106,11 +1150,11 @@ function effectiveRetries(call, kinds) {
     ) {
       const owner = runnerCall(current.parent, kinds);
       if (owner && declarationKind(owner.ref) === 'describe') {
-        const retries = configuredRetries(current.body.statements, kinds);
+        const retries = configuredRetries(current.body.statements, kinds, when);
         if (retries !== undefined) return retries;
       }
     }
-    if (ts.isSourceFile(current)) return configuredRetries(current.statements, kinds);
+    if (ts.isSourceFile(current)) return configuredRetries(current.statements, kinds, when);
     current = current.parent;
   }
   return undefined;
@@ -1192,7 +1236,7 @@ function titleChain(node, kinds, sourceFile) {
   return chain;
 }
 
-export function scanSource(path, source) {
+export function scanSource(path, source, onSource) {
   const sourceFile = ts.createSourceFile(
     path,
     source,
@@ -1217,6 +1261,8 @@ export function scanSource(path, source) {
     earlyReturns: [],
     problems: [],
   };
+  const readDetails = new Set();
+  const taggedObjects = [];
   const lineOf = (node) =>
     sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
   const problem = (node, rule, message) =>
@@ -1318,6 +1364,7 @@ export function scanSource(path, source) {
 
   const inspectDeclaration = (call, info, kind) => {
     const parts = declarationParts(call);
+    if (parts.options) readDetails.add(parts.options);
     const modifiers = new Set(info.ref.members);
     const title = parts.title ? (stringValue(parts.title) ?? oneLine(parts.title, sourceFile)) : '';
     const tagKey = runner === 'playwright' ? 'tag' : 'tags';
@@ -1415,12 +1462,12 @@ export function scanSource(path, source) {
             'a known-bug pin must run; a pin that is skipped checks nothing',
           );
         if (runner === 'playwright') {
-          const retries = effectiveRetries(call, kinds);
+          const retries = effectiveRetries(call, kinds, parts.when);
           if (retries !== 0) {
             problem(
               call,
               'pin-retries',
-              'run a Playwright pin with `test.describe.configure({ retries: 0 })` in its describe, so a retry cannot turn a changed failure into a flaky pass',
+              "run a Playwright pin with `test.describe.configure({ retries: 0 })` in its describe, or, for a pin written as the true branch of `<condition> ? { tag: '@known-bug', annotation: [<issue, owner and until entries>] } : {}`, with `if (<condition>) test.describe.configure({ retries: 0 })` there, so a retry cannot turn a changed failure into a flaky pass",
             );
           }
         }
@@ -1470,6 +1517,7 @@ export function scanSource(path, source) {
   };
 
   const visit = (node) => {
+    if (ts.isObjectLiteralExpression(node) && holdsTrackedTag(node)) taggedObjects.push(node);
     if (ts.isVariableDeclaration(node) && node.initializer) {
       const ternary = skipTernary(node.initializer, kinds);
       if (ternary) {
@@ -1513,6 +1561,15 @@ export function scanSource(path, source) {
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  for (const object of taggedObjects) {
+    if (readDetails.has(object)) continue;
+    problem(
+      object,
+      'details-not-inline',
+      "write a known-bug or quarantine tag, with its issue, owner and until, inline in the details at the test's own declaration, or inline in one branch of `<condition> ? { <the tag, issue, owner and until> } : {}` written there, so the known-reds listing can see and check it",
+    );
+  }
+  onSource?.(sourceFile, scan);
   return scan;
 }
 
@@ -1546,7 +1603,7 @@ export function listTestFiles(root) {
     .sort();
 }
 
-export function scanTree(root) {
+export function scanTree(root, onSource) {
   if (typeof ts.createSourceFile !== 'function') {
     throw new Error(
       `known-reds: the resolved typescript ${ts.version} has no createSourceFile, so the scan cannot run.`,
@@ -1565,7 +1622,7 @@ export function scanTree(root) {
     problems: [],
   };
   for (const path of files) {
-    const scan = scanSource(path, readFileSync(join(root, path), 'utf8'));
+    const scan = scanSource(path, readFileSync(join(root, path), 'utf8'), onSource);
     report.pins.push(...scan.pins);
     report.quarantines.push(...scan.quarantines);
     report.notRun.push(...scan.notRun);
@@ -1696,7 +1753,7 @@ const EXPIRING_KIND_LABELS = {
 
 export function render(report, violations, upcoming, today, { all, lapsed = [] }) {
   const lines = [
-    `Known reds in open-knowledge on ${today}: ${report.files} test files scanned.`,
+    `Known reds in OpenKnowledge on ${today}: ${report.files} test files scanned.`,
     '',
   ];
   const section = (heading, rows, format, show = true) => {

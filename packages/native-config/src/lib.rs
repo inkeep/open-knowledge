@@ -2,7 +2,7 @@
 //!
 //! This crate exists because every maintained JavaScript TOML library destroys
 //! comments and reflows formatting on a round-trip, and OpenKnowledge must add
-//! only its own `[mcp_servers.open-knowledge]` entry to a user's Codex config
+//! only its own `[mcp_servers.openknowledge]` entry to a user's Codex config
 //! without touching anything else. `toml_edit` is a format-preserving document
 //! model; this addon wraps the slice of it the write/classify spine needs.
 //!
@@ -11,13 +11,122 @@
 
 use napi_derive::napi;
 
+mod crash_reporter;
 mod document_helpers;
+mod file_identity;
+mod file_lock;
+mod file_publish;
+mod keyring_accounts;
 mod mcp_edit;
 mod path_resolve;
+mod placed_copy;
 mod process_start;
 mod toml_json;
+mod volume_uuid;
 
 use std::path::Path;
+
+#[napi]
+pub fn folder_volume_uuid(path: String) -> napi::Result<String> {
+    volume_uuid::read(&path).map_err(|error| napi::Error::from_reason(error.to_string()))
+}
+
+#[napi]
+pub fn adopt_system_crash_reporter() -> napi::Result<()> {
+    crash_reporter::adopt_system_crash_reporter().map_err(napi::Error::from_reason)
+}
+
+#[napi]
+pub fn list_keyring_accounts(service: String) -> napi::Result<Vec<String>> {
+    keyring_accounts::list(&service).map_err(napi::Error::from_reason)
+}
+
+fn publication_error(error: std::io::Error) -> napi::Error<String> {
+    let code = if file_publish::refuses_no_replace_publication(&error) {
+        "no-replace-publication-unsupported"
+    } else {
+        napi::Status::GenericFailure.as_ref()
+    };
+    napi::Error::new(code.to_owned(), error.to_string())
+}
+
+#[napi]
+pub fn publish_file(from: String, to: String, replace: bool) -> napi::Result<(), String> {
+    file_publish::publish_file(Path::new(&from), Path::new(&to), replace).map_err(publication_error)
+}
+
+#[napi]
+pub fn replace_existing_file(from: String, to: String) -> napi::Result<bool> {
+    file_publish::replace_existing_file(Path::new(&from), Path::new(&to))
+        .map_err(|error| napi::Error::from_reason(error.to_string()))
+}
+
+#[napi]
+pub fn create_new_file(from: String, to: String) -> napi::Result<bool, String> {
+    file_publish::create_new_file(Path::new(&from), Path::new(&to)).map_err(publication_error)
+}
+
+#[napi]
+pub fn exchange_files(from: String, to: String) -> napi::Result<bool> {
+    file_publish::exchange_files(Path::new(&from), Path::new(&to))
+        .map_err(|error| napi::Error::from_reason(error.to_string()))
+}
+
+#[napi]
+pub fn exchange_supported(directory: String) -> napi::Result<bool> {
+    file_publish::exchange_supported(Path::new(&directory))
+        .map_err(|error| napi::Error::from_reason(error.to_string()))
+}
+
+#[napi(object)]
+pub struct FileIdentity {
+    pub final_path: String,
+    pub volume_serial: napi::bindgen_prelude::BigInt,
+    pub file_index: napi::bindgen_prelude::BigInt,
+}
+
+fn file_identity_error(error: std::io::Error) -> napi::Error<String> {
+    let code = file_identity::os_error_code(&error)
+        .unwrap_or_else(|| napi::Status::GenericFailure.as_ref().to_owned());
+    napi::Error::new(code, error.to_string())
+}
+
+#[napi]
+pub fn file_identity_at_path(path: String) -> napi::Result<FileIdentity, String> {
+    let identity = file_identity::identify(Path::new(&path)).map_err(file_identity_error)?;
+    Ok(FileIdentity {
+        final_path: identity.final_path,
+        volume_serial: napi::bindgen_prelude::BigInt::from(identity.volume_serial),
+        file_index: napi::bindgen_prelude::BigInt::from(identity.file_index),
+    })
+}
+
+#[napi]
+pub fn sync_file_and_parents(path: String) -> napi::Result<()> {
+    file_publish::sync_file_and_parents(Path::new(&path))
+        .map_err(|error| napi::Error::from_reason(error.to_string()))
+}
+
+#[napi]
+pub struct FileLock {
+    lease: file_lock::FileLease,
+}
+
+#[napi]
+impl FileLock {
+    #[napi(constructor)]
+    pub fn new(path: String) -> napi::Result<Self> {
+        Ok(Self {
+            lease: file_lock::FileLease::acquire(Path::new(&path))
+                .map_err(napi::Error::from_reason)?,
+        })
+    }
+
+    #[napi]
+    pub fn release(&mut self) {
+        self.lease.release();
+    }
+}
 
 /// Parse TOML text and return its data projected to a JSON string.
 ///
@@ -59,7 +168,6 @@ pub fn upsert_mcp_server(
 
 /// Remove only `[mcp_servers.<server_name>]`, never the surrounding table.
 /// Throws only for unparseable TOML.
-// Exposed for the future `ok uninstall` flow; NativeTomlBinding intentionally omits it until then.
 #[napi]
 pub fn remove_mcp_server(toml_text: String, server_name: String) -> napi::Result<McpEditResult> {
     let outcome =
@@ -88,6 +196,17 @@ pub fn remove_mcp_server_key(
     })
 }
 
+#[napi]
+pub fn rename_mcp_server(toml_text: String, from: String, to: String) -> napi::Result<McpEditResult> {
+    let outcome =
+        mcp_edit::rename_mcp_server(&toml_text, &from, &to).map_err(napi::Error::from_reason)?;
+    Ok(McpEditResult {
+        text: outcome.text,
+        changed: outcome.changed,
+        existed: outcome.existed,
+    })
+}
+
 /// Where to read the existing config from and where to write the updated one
 /// after following any symlink chain. `read_path` is absent when the chain
 /// cycles or can't be resolved, in which case `write_path` is the original path
@@ -106,9 +225,7 @@ pub fn resolve_symlink_write_path(path: String) -> napi::Result<SymlinkWritePath
     let resolved = path_resolve::resolve_symlink_write_paths(Path::new(&path))
         .map_err(|err| napi::Error::from_reason(err.to_string()))?;
     Ok(SymlinkWritePaths {
-        read_path: resolved
-            .read_path
-            .map(|p| p.to_string_lossy().into_owned()),
+        read_path: resolved.read_path.map(|p| p.to_string_lossy().into_owned()),
         write_path: resolved.write_path.to_string_lossy().into_owned(),
     })
 }

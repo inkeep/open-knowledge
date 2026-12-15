@@ -1,0 +1,21 @@
+{
+  "search": [
+    {
+      "tag": "0000_search_index",
+      "hash": "1950af18818b3a4aae1b25937b5160b8b8fadc900e79f4f1172681603b228afc",
+      "when": 1797285733403
+    },
+    {
+      "tag": "0001_search_triggers",
+      "hash": "7f652d81c58e4bfef56c7799222a4016292dddc49cf5c4637792311e9466ef4a",
+      "when": 1797288793717
+    }
+  ],
+  "read": [
+    {
+      "tag": "0000_read_index",
+      "hash": "49a2618e3500ca5bf066a05fe38cbdf1f322e2924652dbc1c7df458aa7976d15",
+      "when": 1797285732846
+    }
+  ]
+}

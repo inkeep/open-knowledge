@@ -1,232 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import {
-  ActivityAgentHeaderSchema,
-  ActivityBurstSchema,
-  ActivityFileSchema,
-  AgentActivitySuccessSchema,
-  AgentBurstDiffSuccessSchema,
   AgentPresenceEntrySchema,
   InstalledAgentsSuccessSchema,
   MetricsAgentEffectsSuccessSchema,
   MetricsAgentPresenceSuccessSchema,
-  MetricsParseHealthSuccessSchema,
   MetricsReconciliationSuccessSchema,
   TestFlushGitSuccessSchema,
   TestRescanBacklinksSuccessSchema,
   TestRescanFilesSuccessSchema,
   TestResetSuccessSchema,
 } from './index.ts';
-
-describe('ActivityBurstSchema', () => {
-  test('parses a happy-path burst', () => {
-    expect(
-      ActivityBurstSchema.safeParse({
-        stackIndex: 0,
-        ts: 1714512345000,
-        additions: 12,
-        deletions: 3,
-      }).success,
-    ).toBe(true);
-  });
-  test('rejects negative stackIndex', () => {
-    expect(
-      ActivityBurstSchema.safeParse({
-        stackIndex: -1,
-        ts: 1,
-        additions: 0,
-        deletions: 0,
-      }).success,
-    ).toBe(false);
-  });
-  test('rejects non-integer additions', () => {
-    expect(
-      ActivityBurstSchema.safeParse({
-        stackIndex: 0,
-        ts: 1,
-        additions: 1.5,
-        deletions: 0,
-      }).success,
-    ).toBe(false);
-  });
-});
-
-describe('ActivityFileSchema', () => {
-  test('parses a populated file entry', () => {
-    expect(
-      ActivityFileSchema.safeParse({
-        docName: 'notes/draft',
-        additionsTotal: 50,
-        deletionsTotal: 20,
-        lastTs: 1714512345000,
-        bursts: [{ stackIndex: 0, ts: 1714512000000, additions: 10, deletions: 4 }],
-      }).success,
-    ).toBe(true);
-  });
-  test('parses an empty bursts array', () => {
-    expect(
-      ActivityFileSchema.safeParse({
-        docName: 'notes/draft',
-        additionsTotal: 0,
-        deletionsTotal: 0,
-        lastTs: 0,
-        bursts: [],
-      }).success,
-    ).toBe(true);
-  });
-  test('rejects empty docName', () => {
-    expect(
-      ActivityFileSchema.safeParse({
-        docName: '',
-        additionsTotal: 0,
-        deletionsTotal: 0,
-        lastTs: 0,
-        bursts: [],
-      }).success,
-    ).toBe(false);
-  });
-});
-
-describe('ActivityAgentHeaderSchema', () => {
-  test('parses a populated header', () => {
-    expect(
-      ActivityAgentHeaderSchema.safeParse({
-        displayName: 'Claude',
-        color: '#D97757',
-        icon: 'claude',
-        connectionId: 'agent-claude-1',
-      }).success,
-    ).toBe(true);
-  });
-  test('parses a header without optional icon', () => {
-    expect(
-      ActivityAgentHeaderSchema.safeParse({
-        displayName: 'Cursor',
-        color: '#1f2937',
-        connectionId: 'agent-cursor-1',
-      }).success,
-    ).toBe(true);
-  });
-  test('rejects empty displayName', () => {
-    expect(
-      ActivityAgentHeaderSchema.safeParse({
-        displayName: '',
-        color: '#000',
-        connectionId: 'x',
-      }).success,
-    ).toBe(false);
-  });
-});
-
-describe('AgentActivitySuccessSchema', () => {
-  test('parses sessionAlive=false zero-state response', () => {
-    expect(
-      AgentActivitySuccessSchema.safeParse({
-        sessionAlive: false,
-        agent: null,
-        files: [],
-      }).success,
-    ).toBe(true);
-  });
-  test('parses a populated response', () => {
-    expect(
-      AgentActivitySuccessSchema.safeParse({
-        sessionAlive: true,
-        agent: {
-          displayName: 'Claude',
-          color: '#D97757',
-          connectionId: 'agent-1',
-        },
-        files: [
-          {
-            docName: 'a',
-            additionsTotal: 10,
-            deletionsTotal: 5,
-            lastTs: 1,
-            bursts: [],
-          },
-        ],
-      }).success,
-    ).toBe(true);
-  });
-  test('rejects body missing files array', () => {
-    expect(AgentActivitySuccessSchema.safeParse({ sessionAlive: false, agent: null }).success).toBe(
-      false,
-    );
-  });
-});
-
-describe('AgentBurstDiffSuccessSchema', () => {
-  test('parses a populated diff response', () => {
-    expect(
-      AgentBurstDiffSuccessSchema.safeParse({
-        diff: '@@ -1 +1 @@\n-old\n+new\n',
-        before: 'old',
-        after: 'new',
-        properties: {
-          changes: [{ key: 'status', kind: 'changed', before: 'draft', after: 'ready' }],
-          unparseable: null,
-        },
-        generatedAt: 1714512345000,
-      }).success,
-    ).toBe(true);
-  });
-  test('parses an empty diff string with empty bodies', () => {
-    expect(
-      AgentBurstDiffSuccessSchema.safeParse({
-        diff: '',
-        before: '',
-        after: '',
-        properties: { changes: [], unparseable: null },
-        generatedAt: 0,
-      }).success,
-    ).toBe(true);
-  });
-  test('rejects a missing before/after body', () => {
-    expect(
-      AgentBurstDiffSuccessSchema.safeParse({
-        diff: '',
-        properties: { changes: [], unparseable: null },
-        generatedAt: 0,
-      }).success,
-    ).toBe(false);
-  });
-  test('accepts unknown fields inside the nested property delta', () => {
-    expect(
-      AgentBurstDiffSuccessSchema.safeParse({
-        diff: '',
-        before: '',
-        after: '',
-        properties: {
-          changes: [{ key: 'status', kind: 'added', after: 'ready', confidence: 0.9 }],
-          unparseable: null,
-          futureField: 'from a newer server',
-        },
-        generatedAt: 0,
-      }).success,
-    ).toBe(true);
-  });
-  test('rejects a missing property delta', () => {
-    expect(
-      AgentBurstDiffSuccessSchema.safeParse({
-        diff: '',
-        before: '',
-        after: '',
-        generatedAt: 0,
-      }).success,
-    ).toBe(false);
-  });
-  test('rejects negative generatedAt', () => {
-    expect(
-      AgentBurstDiffSuccessSchema.safeParse({
-        diff: '',
-        before: '',
-        after: '',
-        properties: { changes: [], unparseable: null },
-        generatedAt: -1,
-      }).success,
-    ).toBe(false);
-  });
-});
 
 describe('TestResetSuccessSchema', () => {
   test('parses an empty body', () => {
@@ -280,17 +63,6 @@ describe('MetricsReconciliationSuccessSchema', () => {
   });
 });
 
-describe('MetricsParseHealthSuccessSchema', () => {
-  test('parses a typical parse-health snapshot (.loose() permissive)', () => {
-    expect(
-      MetricsParseHealthSuccessSchema.safeParse({
-        parseFallback: { blockLevel: 0, wholeDoc: 0 },
-        ypsMismatch: { block: 0, inline: 0 },
-      }).success,
-    ).toBe(true);
-  });
-});
-
 describe('AgentPresenceEntrySchema', () => {
   test('parses a writing entry', () => {
     expect(
@@ -300,7 +72,7 @@ describe('AgentPresenceEntrySchema', () => {
         color: '#D97757',
         currentDoc: 'notes/draft',
         mode: 'writing',
-        ts: 1714512345000,
+        lastSeenAt: '2024-04-30T21:25:45.000Z',
       }).success,
     ).toBe(true);
   });
@@ -312,11 +84,11 @@ describe('AgentPresenceEntrySchema', () => {
         color: '#D97757',
         currentDoc: null,
         mode: 'idle',
-        ts: 1714512345000,
+        lastSeenAt: '2024-04-30T21:25:45.000Z',
       }).success,
     ).toBe(true);
   });
-  test('rejects unknown mode', () => {
+  test('accepts a mode added after this client was built', () => {
     expect(
       AgentPresenceEntrySchema.safeParse({
         displayName: 'Claude',
@@ -324,9 +96,9 @@ describe('AgentPresenceEntrySchema', () => {
         color: '#D97757',
         currentDoc: null,
         mode: 'editing',
-        ts: 1,
+        lastSeenAt: '1970-01-01T00:00:00.001Z',
       }).success,
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 
@@ -348,7 +120,7 @@ describe('MetricsAgentPresenceSuccessSchema', () => {
             color: '#D97757',
             currentDoc: 'a',
             mode: 'writing',
-            ts: 1,
+            lastSeenAt: '1970-01-01T00:00:00.001Z',
           },
         },
       }).success,
@@ -373,7 +145,7 @@ describe('MetricsAgentEffectsSuccessSchema', () => {
               {
                 sessionId: 'agent-a1',
                 agentType: 'claude',
-                ts: 1,
+                editedAt: '1970-01-01T00:00:00.001Z',
                 insertedChars: 12,
                 deletedChars: 0,
               },
@@ -393,7 +165,13 @@ describe('MetricsAgentEffectsSuccessSchema', () => {
           {
             'doc.name': 'a',
             entries: [
-              { sessionId: 's', agentType: 't', ts: 1, insertedChars: -1, deletedChars: 0 },
+              {
+                sessionId: 's',
+                agentType: 't',
+                editedAt: '1970-01-01T00:00:00.001Z',
+                insertedChars: -1,
+                deletedChars: 0,
+              },
             ],
           },
         ],

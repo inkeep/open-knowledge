@@ -1,0 +1,339 @@
+[
+  {
+    "path": ".agents/skills/example/SKILL.md",
+    "route": "document",
+    "docName": ".agents/skills/example/SKILL",
+    "suffix": ".md",
+    "markdownBridged": true,
+    "opensAs": {
+      "kind": "document",
+      "docName": ".agents/skills/example/SKILL",
+      "editor": "markdown"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": ".agents/skills/example/scripts/helper.py",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "document",
+      "docName": ".agents/skills/example/scripts/helper.py",
+      "editor": "text"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": ".env",
+    "route": "unlisted",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "none"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": ".gitignore",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "asset"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "Dockerfile",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "asset"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "LICENSE",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "asset"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "LICENSE.md",
+    "route": "document",
+    "docName": "LICENSE",
+    "suffix": ".md",
+    "markdownBridged": true,
+    "opensAs": {
+      "kind": "document",
+      "docName": "LICENSE",
+      "editor": "markdown"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "Makefile",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "asset"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "README",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "asset"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "README.md",
+    "route": "document",
+    "docName": "README",
+    "suffix": ".md",
+    "markdownBridged": true,
+    "opensAs": {
+      "kind": "document",
+      "docName": "README",
+      "editor": "markdown"
+    },
+    "linksOut": ["doc:notes"],
+    "linksIn": ["notes"],
+    "tags": []
+  },
+  {
+    "path": "arch.svg",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "asset"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "board.excalidraw",
+    "route": "document",
+    "docName": "board.excalidraw",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "board.excalidraw",
+      "editor": "excalidraw"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "bom.json",
+    "route": "document",
+    "docName": "bom.json",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "bom.json",
+      "editor": "text"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "config.yaml",
+    "route": "document",
+    "docName": "config.yaml",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "config.yaml",
+      "editor": "text"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "crlf.ts",
+    "route": "asset",
+    "docName": "crlf.ts",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "crlf.ts",
+      "editor": "text"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "data.json",
+    "route": "document",
+    "docName": "data.json",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "data.json",
+      "editor": "text"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "fixtures-600k.json",
+    "route": "document",
+    "docName": "fixtures-600k.json",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "fixtures-600k.json",
+      "editor": "text"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "flow.mmd",
+    "route": "document",
+    "docName": "flow.mmd",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "flow.mmd",
+      "editor": "mermaid"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "latin1.txt",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "document",
+      "docName": "latin1.txt",
+      "editor": "text"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "notes.md",
+    "route": "document",
+    "docName": "notes",
+    "suffix": ".md",
+    "markdownBridged": true,
+    "opensAs": {
+      "kind": "document",
+      "docName": "notes",
+      "editor": "markdown"
+    },
+    "linksOut": [
+      "doc:README",
+      "file:board.excalidraw",
+      "file:config.yaml",
+      "file:src/app.ts",
+      "file:test.py"
+    ],
+    "linksIn": ["README"],
+    "tags": ["notes-tag"]
+  },
+  {
+    "path": "src/app.ts",
+    "route": "asset",
+    "docName": "src/app.ts",
+    "suffix": "",
+    "markdownBridged": false,
+    "opensAs": {
+      "kind": "document",
+      "docName": "src/app.ts",
+      "editor": "text"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  },
+  {
+    "path": "test.py",
+    "route": "asset",
+    "docName": null,
+    "suffix": null,
+    "markdownBridged": null,
+    "opensAs": {
+      "kind": "document",
+      "docName": "test.py",
+      "editor": "text"
+    },
+    "linksOut": null,
+    "linksIn": null,
+    "tags": null
+  },
+  {
+    "path": "test.py.md",
+    "route": "document",
+    "docName": "test.py",
+    "suffix": ".md",
+    "markdownBridged": true,
+    "opensAs": {
+      "kind": "document",
+      "docName": "test.py",
+      "editor": "text"
+    },
+    "linksOut": [],
+    "linksIn": [],
+    "tags": []
+  }
+]

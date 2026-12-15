@@ -33,7 +33,6 @@ export const GUIDANCE_IDS = {
   'troubleshooting.copilot.shared-workspace-config': {
     params: z.strictObject({ ...agentParam, sourceAgent: AgentIdSchema }),
   },
-  'troubleshooting.openclaw.central-store-missing': { params: z.strictObject(agentParam) },
   'troubleshooting.pi.folder-trust': { params: z.strictObject(agentParam) },
   'troubleshooting.lm-studio.config-path-mismatch': { params: z.strictObject(agentParam) },
 } as const satisfies Record<string, GuidanceEntry> & Record<FollowupGuidanceKey, GuidanceEntry>;

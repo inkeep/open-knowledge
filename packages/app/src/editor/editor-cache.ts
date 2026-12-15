@@ -1,6 +1,6 @@
 /**
  * Module-level editor cache that survives React unmount, SPA navigation, Activity mode flips,
- * StrictMode double-invoke and HMR, per precedent #27(a): mount reparents, park detaches without
+ * StrictMode double-invoke and HMR, per precedent #editor-cache-and-chunked-render(editor-cache-reparent): mount reparents, park detaches without
  * destroying, and evict is the only path that destroys the provider and Y.Doc.
  */
 
@@ -14,12 +14,15 @@
 import type { Compartment } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { isMarkdownDocFile } from '@inkeep/open-knowledge-core/constants/upload';
-import type { RenamedDocMapping } from '@inkeep/open-knowledge-core/schemas/api';
+import type { RenamedDocMapping } from '@inkeep/openknowledge-core/schemas/api';
 import type { Editor } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
+import { listedDocumentEditorKind } from '@/components/document-editor-kind';
+import { registerBrainScopeReset } from '@/lib/brain-scope';
+import { collaborationSessionFor } from '@/lib/collaboration-session';
+import { registerEditorCountsForDiagnostics } from '@/lib/local-diagnostics/page-lifecycle';
 import { mark } from '@/lib/perf';
 import { readNumericOverride } from '@/lib/perf/env-override';
 import { unregisterFullPageCmView } from './full-page-cm-views';
@@ -43,13 +46,13 @@ export function readEditorUndoManager(editor: Editor): { restore?: unknown } | n
   }
 }
 
-export const CACHE_ENABLED = true;
+const CACHE_ENABLED = true;
 
 export const MAX_CACHE = readNumericOverride('MAX_CACHE', 10);
 
-export const VIEW_COUNT_CACHE_THRESHOLD = readNumericOverride('VIEW_COUNT_CACHE_THRESHOLD', 50);
+const VIEW_COUNT_CACHE_THRESHOLD = readNumericOverride('VIEW_COUNT_CACHE_THRESHOLD', 50);
 
-export const BYTES_CACHE_THRESHOLD = readNumericOverride('BYTES_CACHE_THRESHOLD', 8_000_000);
+const BYTES_CACHE_THRESHOLD = readNumericOverride('BYTES_CACHE_THRESHOLD', 8_000_000);
 
 interface SizeStats {
   viewCount: number;
@@ -81,12 +84,11 @@ export interface CmCacheEntry {
   provider: HocuspocusProvider;
   /**
    * Stored on the entry — NOT held per React component — because the view is cached and reparented
-   * across Activity flips while its consuming `SourceEditor` component remounts (precedent #27(a)).
+   * across Activity flips while its consuming `SourceEditor` component remounts (precedent #editor-cache-and-chunked-render(editor-cache-reparent)).
    */
   themeCompartment: Compartment;
   wordWrapCompartment: Compartment;
   placeholderCompartment: Compartment;
-  lintCompartment: Compartment;
   undoManager?: Y.UndoManager;
   scrollTop: number;
   hadFocus: boolean;
@@ -113,7 +115,6 @@ interface CmFactoryResult {
   themeCompartment: Compartment;
   wordWrapCompartment: Compartment;
   placeholderCompartment: Compartment;
-  lintCompartment: Compartment;
 }
 
 type CmFactory = (container: HTMLElement) => CmFactoryResult;
@@ -134,6 +135,8 @@ interface MountCmParams {
 
 const tiptapCache = new Map<string, TiptapCacheEntry>();
 const cmCache = new Map<string, CmCacheEntry>();
+
+registerEditorCountsForDiagnostics(() => ({ visual: tiptapCache.size, source: cmCache.size }));
 
 export type RenameSelectionJSON =
   | { type: 'text'; anchor: number; head: number }
@@ -194,6 +197,8 @@ export function __resetRenameSnapshotStore(): void {
   renameSnapshotStore.clear();
 }
 
+registerBrainScopeReset(() => renameSnapshotStore.clear());
+
 export function visibleEditorScrollContainer(): HTMLDivElement | null {
   if (typeof document === 'undefined') return null;
   const containers = document.querySelectorAll<HTMLDivElement>(EDITOR_SCROLL_CONTAINER_SELECTOR);
@@ -249,7 +254,7 @@ export function captureRenameSnapshots(renamed: readonly RenamedDocMapping[]): v
           });
           continue;
         }
-        if (!isMarkdownDocFile(renamedDoc.toDocName)) {
+        if (listedDocumentEditorKind(renamedDoc.toDocName) !== 'markdown') {
           mark('ok/cache/snapshot-skipped-class-change', {
             fromDocName: renamedDoc.fromDocName,
             toDocName: renamedDoc.toDocName,
@@ -395,6 +400,18 @@ export function mountTiptapEditor(params: MountTiptapParams): TiptapCacheEntry {
   return entry;
 }
 
+const tiptapMountOwners = new WeakMap<TiptapCacheEntry, object>();
+
+export function claimTiptapEditor(entry: TiptapCacheEntry, owner: object): void {
+  tiptapMountOwners.set(entry, owner);
+}
+
+export function releaseTiptapEditor(entry: TiptapCacheEntry, owner: object): void {
+  if (tiptapMountOwners.get(entry) !== owner) return;
+  tiptapMountOwners.delete(entry);
+  parkTiptapEditor(entry);
+}
+
 export function parkTiptapEditor(entry: TiptapCacheEntry): void {
   const docName = entry.activeMountKey;
   if (!CACHE_ENABLED || entry.__uncached) {
@@ -437,7 +454,7 @@ export function parkTiptapEditor(entry: TiptapCacheEntry): void {
   entry.activeMountKey = null;
 }
 
-export function evictTiptapEditor(docName: string): boolean {
+export function evictTiptapView(docName: string): boolean {
   invalidateMountPromise(docName);
   const entry = tiptapCache.get(docName);
   if (!entry) return false;
@@ -456,6 +473,16 @@ export function evictTiptapEditor(docName: string): boolean {
   if (undoManager) {
     undoManager.restore = undefined;
   }
+  tiptapCache.delete(docName);
+  const lruIdx = tiptapLru.indexOf(docName);
+  if (lruIdx !== -1) tiptapLru.splice(lruIdx, 1);
+  mark('ok/cache/evict-view', { docName, kind: 'tiptap' });
+  return true;
+}
+
+export function evictTiptapEditor(docName: string): boolean {
+  const entry = tiptapCache.get(docName);
+  if (!evictTiptapView(docName) || !entry) return false;
   try {
     entry.provider.destroy();
   } catch (err) {
@@ -477,9 +504,6 @@ export function evictTiptapEditor(docName: string): boolean {
     });
   }
 
-  tiptapCache.delete(docName);
-  const lruIdx = tiptapLru.indexOf(docName);
-  if (lruIdx !== -1) tiptapLru.splice(lruIdx, 1);
   mark('ok/cache/evict', { docName, kind: 'tiptap' });
   return true;
 }
@@ -507,7 +531,6 @@ export function mountCmEditor(params: MountCmParams): CmCacheEntry {
       themeCompartment: fresh.themeCompartment,
       wordWrapCompartment: fresh.wordWrapCompartment,
       placeholderCompartment: fresh.placeholderCompartment,
-      lintCompartment: fresh.lintCompartment,
       scrollTop: 0,
       hadFocus: false,
       activeMountKey: docName,
@@ -571,7 +594,6 @@ export function mountCmEditor(params: MountCmParams): CmCacheEntry {
     themeCompartment: fresh.themeCompartment,
     wordWrapCompartment: fresh.wordWrapCompartment,
     placeholderCompartment: fresh.placeholderCompartment,
-    lintCompartment: fresh.lintCompartment,
     scrollTop: 0,
     hadFocus: false,
     activeMountKey: docName,
@@ -763,13 +785,15 @@ function findEvictable(lru: string[], mountingDocName: string): string | null {
 export function setActivityMountList(docNames: readonly string[]): void {
   const prev = activityMountList;
   const next = new Set(docNames);
+  const managed = activeProviderPool?.setActivityDocNames?.(next);
 
   for (const docName of prev) {
     if (next.has(docName)) continue;
     const provider = findProvider(docName);
     if (!provider) continue;
+    if (managed && activeProviderPool?.entries.get(docName)?.provider === provider) continue;
     try {
-      provider.disconnect();
+      collaborationSessionFor(provider).detach(provider);
       mark('ok/cache/disconnect', { docName });
     } catch (err) {
       mark('ok/cache/disconnect-failed', {
@@ -783,6 +807,7 @@ export function setActivityMountList(docNames: readonly string[]): void {
     if (prev.has(docName)) continue;
     const provider = findProvider(docName);
     if (!provider) continue;
+    if (managed && activeProviderPool?.entries.get(docName)?.provider === provider) continue;
     const emitFailed = (err: unknown): void => {
       mark('ok/cache/connect-failed', {
         docName,
@@ -790,15 +815,8 @@ export function setActivityMountList(docNames: readonly string[]): void {
       });
     };
     try {
-      const result = provider.connect();
-      if (result && typeof (result as Promise<unknown>).then === 'function') {
-        (result as Promise<unknown>).then(
-          () => mark('ok/cache/connect', { docName }),
-          (err) => emitFailed(err),
-        );
-      } else {
-        mark('ok/cache/connect', { docName });
-      }
+      collaborationSessionFor(provider).attach(provider);
+      mark('ok/cache/connect', { docName });
     } catch (err) {
       emitFailed(err);
     }
@@ -809,6 +827,7 @@ export function setActivityMountList(docNames: readonly string[]): void {
 
 let activeProviderPool: {
   entries: ReadonlyMap<string, { provider: HocuspocusProvider }>;
+  setActivityDocNames?: (names: ReadonlySet<string>) => boolean;
 } | null = null;
 
 function findProvider(docName: string): HocuspocusProvider | null {
@@ -826,6 +845,7 @@ function findProvider(docName: string): HocuspocusProvider | null {
 export function subscribePoolEviction(pool: {
   onEvict: (cb: (docName: string) => void) => () => void;
   entries: ReadonlyMap<string, { provider: HocuspocusProvider }>;
+  setActivityDocNames?: (names: ReadonlySet<string>) => boolean;
 }): () => void {
   activeProviderPool = pool;
   const unsubscribeEviction = pool.onEvict((docName) => {

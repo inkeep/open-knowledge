@@ -179,16 +179,8 @@ function workspaceCollisionArgs({
   };
 }
 
-function sortableTabKeyDownEvent(
-  code: KeyboardCode,
-  targetIsCurrentTarget = true,
-): SortableTabKeyDownEvent {
-  const currentTarget = {};
-  return {
-    code,
-    currentTarget,
-    target: targetIsCurrentTarget ? currentTarget : {},
-  };
+function sortableTabKeyDownEvent(code: KeyboardCode): SortableTabKeyDownEvent {
+  return { code };
 }
 
 function sortableTabKeyDownActionArgs({
@@ -276,16 +268,13 @@ describe('editor tab chrome helpers', () => {
     expect(TAB_KEYBOARD_DRAG_CODES.end).toContain(KeyboardCode.Enter);
   });
 
-  test('sortable tab keyboard activation handles Enter only on the outer tab', () => {
+  test('sortable tab keyboard activation handles Enter only', () => {
     expect(shouldActivateSortableTabFromKeyDown(sortableTabKeyDownEvent(KeyboardCode.Enter))).toBe(
       true,
     );
     expect(shouldActivateSortableTabFromKeyDown(sortableTabKeyDownEvent(KeyboardCode.Space))).toBe(
       false,
     );
-    expect(
-      shouldActivateSortableTabFromKeyDown(sortableTabKeyDownEvent(KeyboardCode.Enter, false)),
-    ).toBe(false);
   });
 
   test('tab context menu recognizes both standard keyboard gestures', () => {
@@ -311,14 +300,16 @@ describe('editor tab chrome helpers', () => {
     expect(
       getSortableTabKeyDownAction(sortableTabKeyDownActionArgs({ code: KeyboardCode.Space })),
     ).toBe('delegate-sortable');
-    expect(
-      getSortableTabKeyDownAction(
-        sortableTabKeyDownActionArgs({
-          code: KeyboardCode.Enter,
-          targetIsCurrentTarget: false,
-        }),
-      ),
-    ).toBe('delegate-sortable');
+  });
+
+  test('nested controls keep their native activation keys out of sortable delegation', () => {
+    for (const code of [KeyboardCode.Space, KeyboardCode.Enter]) {
+      expect(
+        getSortableTabKeyDownAction(
+          sortableTabKeyDownActionArgs({ code, targetIsCurrentTarget: false }),
+        ),
+      ).toBe('ignore');
+    }
   });
 
   test('sortable tab keydown action ignores caller-prevented events', () => {

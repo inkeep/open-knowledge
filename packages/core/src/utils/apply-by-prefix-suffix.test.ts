@@ -64,6 +64,18 @@ describe('applyByPrefixSuffix', () => {
     expect(ytext.toString()).toBe('hello🌍world');
   });
 
+  test('supplementary-plane replacement never splits a shared high surrogate', () => {
+    const ytext = setup('hello😀world');
+    const deltas: unknown[] = [];
+    ytext.observe((event) => deltas.push(event.delta));
+    applyByPrefixSuffix(ytext, 'hello😀world', 'hello😁world');
+    expect(ytext.toString()).toBe('hello😁world');
+    expect(deltas).toEqual([
+      [{ retain: 5 }, { delete: 2 }],
+      [{ retain: 5 }, { insert: '😁' }],
+    ]);
+  });
+
   test('supplementary-plane at prefix end', () => {
     const ytext = setup('🚀abc');
     applyByPrefixSuffix(ytext, '🚀abc', '🚀xyz');

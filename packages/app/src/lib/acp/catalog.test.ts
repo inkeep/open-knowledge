@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { type CatalogAgent, detectedHarnessAgents, harnessPresenceRank } from './catalog';
+import type { CatalogAgent } from './agent-source';
+import { detectedHarnessAgents, harnessPresenceRank } from './catalog';
 
 type HarnessCli = NonNullable<CatalogAgent['harness']>['cli'];
 
@@ -12,7 +13,7 @@ const HARNESS_CLI: Record<string, HarnessCli> = {
 
 function agent(
   id: string,
-  availability: 'present' | 'not-found' | 'unknown',
+  availability: 'present' | 'not_found' | 'unknown',
   supported = true,
   credentials: 'present' | 'unknown' = 'unknown',
 ): CatalogAgent {
@@ -33,7 +34,7 @@ describe('detectedHarnessAgents', () => {
       detectedHarnessAgents([
         agent('cursor', 'present'),
         agent('claude-acp', 'present'),
-        agent('codex-acp', 'not-found'),
+        agent('codex-acp', 'not_found'),
         agent('opencode', 'present', false),
       ]).map((entry) => entry.id),
     ).toEqual(['claude-acp', 'cursor']);
@@ -41,19 +42,19 @@ describe('detectedHarnessAgents', () => {
 
   test('existing credentials detect an agent whose CLI is not on PATH', () => {
     expect(
-      detectedHarnessAgents([agent('codex-acp', 'not-found', true, 'present')]).map((e) => e.id),
+      detectedHarnessAgents([agent('codex-acp', 'not_found', true, 'present')]).map((e) => e.id),
     ).toEqual(['codex-acp']);
   });
 
   test('credentials do not rescue an agent with no launchable distribution', () => {
-    expect(detectedHarnessAgents([agent('codex-acp', 'not-found', false, 'present')])).toEqual([]);
+    expect(detectedHarnessAgents([agent('codex-acp', 'not_found', false, 'present')])).toEqual([]);
   });
 });
 
 describe('harnessPresenceRank', () => {
   test('credentials keep a PATH-absent agent out of the sunk tier', () => {
-    expect(harnessPresenceRank(agent('codex-acp', 'not-found', true, 'present'))).toBe(0);
-    expect(harnessPresenceRank(agent('codex-acp', 'not-found'))).toBe(1);
+    expect(harnessPresenceRank(agent('codex-acp', 'not_found', true, 'present'))).toBe(0);
+    expect(harnessPresenceRank(agent('codex-acp', 'not_found'))).toBe(1);
   });
 
   test('a pending probe still ranks with present', () => {

@@ -4,13 +4,19 @@ import type { Handle, Info, State } from 'mdast-util-to-markdown';
 import { classifyCharacter } from 'micromark-util-classify-character';
 import { isValidSourceLiteralRaw } from '../extensions/source-literal-mark.ts';
 import {
-  angleDestinationEscapesBackslashBefore,
-  angleDestinationEscapesBracket,
+  formatAngleDestination,
+  formatLinkUrl,
+  formatRawDestination,
 } from './angle-destination-escapes.ts';
 import { scanBraceSpans } from './autolink-void-html-guard.ts';
 import { widenFenceLength } from './code-fence.ts';
-import { type RawMdxFallbackMdast, validateEscapeProvenance } from './mdast-augmentation.ts';
+import {
+  type RawMdxFallbackMdast,
+  type UserMentionMdast,
+  validateEscapeProvenance,
+} from './mdast-augmentation.ts';
 import { TO_MARKDOWN_EXT } from './remark-mdx-agnostic.ts';
+import { memoizedRootHandler } from './serialize-block-memo.ts';
 import { isInlineWhitespaceNumericCharRef } from './whitespace-char-ref.ts';
 import { escapeDecodedTableCellPipes } from './wiki-escape.ts';
 
@@ -73,6 +79,8 @@ function keepVerbatimChildUnindented(child: JsxFlowChild): JsxFlowChild {
 }
 
 export const toMarkdownHandlers = {
+  root: memoizedRootHandler,
+  userMention: (node: UserMentionMdast) => `<@${node.userId}>`,
   text(node, _parent, state, info) {
     if (typeof node.data?.sourceRaw === 'string') {
       if (isValidSourceLiteralRaw(node.data.sourceRaw, node.value ?? '')) {
@@ -322,8 +330,9 @@ export const toMarkdownHandlers = {
     const infoGap = node.data?.sourceInfoPadding;
     const fence = char.repeat(len);
     const lang = node.lang ?? '';
-    const langGap = lang && typeof infoGap === 'number' && infoGap >= 1 ? ' '.repeat(infoGap) : '';
-    const meta = node.meta ? ` ${node.meta}` : '';
+    const infoPadding = typeof infoGap === 'number' && infoGap >= 1 ? ' '.repeat(infoGap) : '';
+    const langGap = lang ? infoPadding : '';
+    const meta = node.meta ? `${lang ? ' ' : infoPadding || ' '}${node.meta}` : '';
     if (
       node.data?.sourceUnclosedFence === true &&
       parent?.type === 'root' &&
@@ -432,12 +441,24 @@ export const toMarkdownHandlers = {
     const out: string[] = [];
     const delim = ordered ? (node.data?.listMarkerDelimiter ?? '.') : null;
     const counter = node.start ?? 1;
+    const capturedOrdinals = children
+      .map((child) => child.data?.sourceOrdinal)
+      .filter((ordinal): ordinal is number => typeof ordinal === 'number' && ordinal >= 0);
+    const repeatedOrdinal =
+      capturedOrdinals.length >= 2 && capturedOrdinals.every((o) => o === capturedOrdinals[0])
+        ? capturedOrdinals[0]
+        : undefined;
+    let previousOrdinal: number | undefined;
 
     for (let i = 0; i < children.length; i++) {
       const child = children[i];
       const capturedOrdinal = child.data?.sourceOrdinal;
       const ordinal =
-        typeof capturedOrdinal === 'number' && capturedOrdinal >= 0 ? capturedOrdinal : counter + i;
+        typeof capturedOrdinal === 'number' && capturedOrdinal >= 0
+          ? capturedOrdinal
+          : (repeatedOrdinal ??
+            (previousOrdinal === undefined ? counter + i : previousOrdinal + 1));
+      previousOrdinal = ordinal;
       const baseMarker = ordered ? `${ordinal}${delim}` : (node.data?.bulletMarker ?? bullet);
       const capturedSpacing = child.data?.sourceMarkerSpacing;
       const spacing =
@@ -953,6 +974,13 @@ function emitLinkTitle(
   return `${separator}"${title.replace(/"/g, '\\"')}"`;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: CommonMark ends a raw link destination at a space or an ASCII control character.
+const RAW_DESTINATION_BREAK = /[\u0000-\u0020\u007f]/;
+
+function isRawDestinationSafe(url: string): boolean {
+  return !RAW_DESTINATION_BREAK.test(url);
+}
+
 function emitDestination(
   state: State,
   tracker: ReturnType<State['createTracker']>,
@@ -961,7 +989,9 @@ function emitDestination(
 ): string {
   const urlRaw = String(node.url ?? '');
   const alreadyAngled = urlRaw.startsWith('<') && urlRaw.endsWith('>');
-  const wantAngles = node.data?.sourceUrlForm === 'angle-bracketed' && !alreadyAngled;
+  const wantAngles =
+    !alreadyAngled &&
+    (node.data?.sourceUrlForm === 'angle-bracketed' || !isRawDestinationSafe(urlRaw));
   if (wantAngles || forceAngles) {
     const destExit = state.enter('destinationLiteral');
     const out = tracker.move(formatAngleDestination(urlRaw, state.stack.includes('tableCell')));
@@ -969,47 +999,9 @@ function emitDestination(
     return out;
   }
   const destExit = state.enter('destinationRaw');
-  const out = tracker.move(formatLinkUrl(urlRaw));
+  const out = tracker.move(alreadyAngled ? formatLinkUrl(urlRaw) : formatRawDestination(urlRaw));
   destExit();
   return out;
-}
-
-export function formatAngleDestination(url: string, escapePipes = false): string {
-  let out = '<';
-  for (let i = 0; i < url.length; i++) {
-    const ch = url[i];
-    if (angleDestinationEscapesBracket(ch) || (escapePipes && ch === '|')) {
-      out += `\\${ch}`;
-    } else if (ch === '\n') {
-      out += '&#xA;';
-    } else if (ch === '\r') {
-      out += '&#xD;';
-    } else if (ch === '\\') {
-      out += angleDestinationEscapesBackslashBefore(url[i + 1]) ? '\\\\' : '\\';
-    } else {
-      out += ch;
-    }
-  }
-  return `${out}>`;
-}
-
-export function formatLinkUrl(url: string): string {
-  if (!url) return '';
-
-  let depth = 0;
-  let parensBalanced = true;
-  for (const ch of url) {
-    if (ch === '(') depth++;
-    else if (ch === ')') {
-      depth--;
-      if (depth < 0) parensBalanced = false;
-    }
-  }
-  if (depth !== 0) parensBalanced = false;
-
-  if (parensBalanced) return url;
-
-  return url.replace(/[\\()]/g, '\\$&');
 }
 
 function escapeEntityAmpersands(s: string): string {
@@ -1090,6 +1082,88 @@ function safeText(
   return result;
 }
 
+const textSegmentUnsafeCache = new WeakMap<State['unsafe'], Map<string, State['unsafe']>>();
+
+function textSegmentUnsafe(
+  unsafe: State['unsafe'],
+  suppressGfmAutolinkLiteral: boolean,
+  inLinkLabel: boolean,
+): State['unsafe'] {
+  let byVariant = textSegmentUnsafeCache.get(unsafe);
+  if (byVariant === undefined) {
+    byVariant = new Map();
+    textSegmentUnsafeCache.set(unsafe, byVariant);
+  }
+  const variant = `${suppressGfmAutolinkLiteral}:${inLinkLabel}`;
+  const cached = byVariant.get(variant);
+  if (cached !== undefined) return cached;
+  const narrowed = narrowTextSegmentUnsafe(unsafe, suppressGfmAutolinkLiteral, inLinkLabel);
+  byVariant.set(variant, narrowed);
+  return narrowed;
+}
+
+function narrowTextSegmentUnsafe(
+  unsafe: State['unsafe'],
+  suppressGfmAutolinkLiteral: boolean,
+  inLinkLabel: boolean,
+): State['unsafe'] {
+  return unsafe
+    .filter((u) => {
+      if (u.character === '&' && u.after === '[#A-Za-z]') return false;
+      if (u.character === '<') return false;
+      if (u.character === '[' && !inLinkLabel) return false;
+      if (u.character === '(') return false;
+      if (u.character === '!' && u.after === '\\[' && u.inConstruct === 'phrasing') return false;
+      if (u.character === '@' && u.before === '[+\\-.\\w]') return false;
+      if (
+        suppressGfmAutolinkLiteral &&
+        u.character === ':' &&
+        u.before === '[ps]' &&
+        u.after === '\\/'
+      ) {
+        return false;
+      }
+      if (
+        u.character === '{' &&
+        Array.isArray(u.inConstruct) &&
+        u.inConstruct.includes('phrasing')
+      ) {
+        return false;
+      }
+      if (u.character === '`') return false;
+      if (
+        (u.character === '*' || u.character === '_' || u.character === '~') &&
+        u.inConstruct === 'phrasing'
+      ) {
+        return false;
+      }
+      if (u.character === '=' && u.atBreak === true) return false;
+      if (u.character === ' ' && u.inConstruct === 'phrasing' && u.after === '[\\r\\n]') {
+        return false;
+      }
+      if (u.character === '\t' && u.inConstruct === 'phrasing' && u.after === '[\\r\\n]') {
+        return false;
+      }
+      return true;
+    })
+    .map((u) => {
+      if (
+        u.character !== ')' ||
+        u.atBreak !== true ||
+        u.before !== '\\d+' ||
+        u.after !== undefined
+      ) {
+        return u;
+      }
+      const narrowed: typeof u & { _compiled?: RegExp | null } = {
+        ...u,
+        after: '(?:[ \t\r\n]|$)',
+      };
+      delete narrowed._compiled;
+      return narrowed;
+    });
+}
+
 function safeTextSegment(
   state: State,
   value: string,
@@ -1097,51 +1171,8 @@ function safeTextSegment(
   suppressGfmAutolinkLiteral: boolean = false,
 ): string {
   const originalUnsafe = state.unsafe;
-  state.unsafe = originalUnsafe.filter((u) => {
-    if (u.character === '&' && u.after === '[#A-Za-z]') return false;
-    if (u.character === '<') return false;
-    if (u.character === '[') return false;
-    if (u.character === '(') return false;
-    if (u.character === '!' && u.after === '\\[' && u.inConstruct === 'phrasing') return false;
-    if (u.character === '@' && u.before === '[+\\-.\\w]') return false;
-    if (
-      suppressGfmAutolinkLiteral &&
-      u.character === ':' &&
-      u.before === '[ps]' &&
-      u.after === '\\/'
-    ) {
-      return false;
-    }
-    if (u.character === '{' && Array.isArray(u.inConstruct) && u.inConstruct.includes('phrasing')) {
-      return false;
-    }
-    if (u.character === '`') return false;
-    if (
-      (u.character === '*' || u.character === '_' || u.character === '~') &&
-      u.inConstruct === 'phrasing'
-    ) {
-      return false;
-    }
-    if (u.character === '=' && u.atBreak === true) return false;
-    if (u.character === ' ' && u.inConstruct === 'phrasing' && u.after === '[\\r\\n]') {
-      return false;
-    }
-    if (u.character === '\t' && u.inConstruct === 'phrasing' && u.after === '[\\r\\n]') {
-      return false;
-    }
-    return true;
-  });
-  state.unsafe = state.unsafe.map((u) => {
-    if (u.character !== ')' || u.atBreak !== true || u.before !== '\\d+' || u.after !== undefined) {
-      return u;
-    }
-    const narrowed: typeof u & { _compiled?: RegExp | null } = {
-      ...u,
-      after: '(?:[ \t\r\n]|$)',
-    };
-    delete narrowed._compiled;
-    return narrowed;
-  });
+  const inLinkLabel = state.stack.includes('label');
+  state.unsafe = textSegmentUnsafe(originalUnsafe, suppressGfmAutolinkLiteral, inLinkLabel);
   let result: string;
   try {
     result = state.safe(markTypedInlineWhitespaceRefs(value), info);

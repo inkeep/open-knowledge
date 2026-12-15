@@ -236,6 +236,13 @@ describe('persistMode — localStorage write with error swallow + warn logging',
     expect(storage.setItem).toHaveBeenCalledWith('ok-editor-mode-v1', 'wysiwyg');
   });
 
+  test('a re-mount after a mode change reads the new mode, not the page-load preload', () => {
+    const storage = storageWith('source');
+    const win: { __OK_EDITOR_MODE__?: unknown } = { __OK_EDITOR_MODE__: 'source' };
+    persistMode('wysiwyg', storage, win);
+    expect(readInitialMode(win, storage)).toBe('wysiwyg');
+  });
+
   test('returns false and logs warn when setItem throws (FR-7, privacy-mode / quota)', () => {
     const storage = storageThatThrowsOnSet();
     const ok = persistMode('source', storage);

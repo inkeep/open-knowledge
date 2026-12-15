@@ -1,12 +1,17 @@
+import { EntityName } from '@/components/entity-name';
 // oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
-import type {
-  SkillMoveFailureOutcome,
-  SkillScope,
-  SkillsListEntry,
-} from '@inkeep/open-knowledge-core/schemas/api';
-import type { CatalogSkill } from '@inkeep/open-knowledge-core/skills-catalog/schema';
+
+import type { SkillScope, SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { SkillUserTargetEditorSchema } from '@inkeep/openknowledge-core/skill-targets/schema';
+import type { CatalogSkill } from '@inkeep/openknowledge-core/skills-catalog/schema';
+import { isReservedSkillName } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
+import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { FILE_TREE_TAG_NAME, type FileTreeSortComparator } from '@pierre/trees';
+import {
+  FILE_TREE_TAG_NAME,
+  type FileTreeRowDecorationRenderer,
+  type FileTreeSortComparator,
+} from '@pierre/trees';
 import { useFileTree } from '@pierre/trees/react';
 import {
   ArrowUpRight,
@@ -17,8 +22,6 @@ import {
   FilePlus,
   LibraryBig,
   Package,
-  Pin,
-  PinOff,
   Sparkles,
   SquarePen,
   Trash2,
@@ -26,25 +29,27 @@ import {
 } from 'lucide-react';
 import { __iconNode as packageIcon } from 'lucide-react/dist/esm/icons/package';
 import { useTheme } from 'next-themes';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AgentBrandIcon } from '@/components/AgentIconCluster';
+import { useWriteHoldNotice } from '@/components/BrainOpenStatus';
+import { computeTreeAncestorPaths } from '@/components/file-tree-adapter';
 import { createFileTreeStyle } from '@/components/file-tree-density';
 import { revealActiveRow } from '@/components/file-tree-reveal';
+import { FileTreeRowMenu } from '@/components/file-tree-row-menu';
 import {
   buildOkFileTreeOptions,
   createLucideSpriteSymbol,
   OK_FILE_TREE_READONLY_UNSAFE_CSS,
 } from '@/components/file-tree-shared';
+import {
+  fileTreeRowHeight,
+  noteFileTreePointer,
+  openFileTreeRowMenuOnTouch,
+  setFileTreeRowHasMenu,
+} from '@/components/file-tree-touch';
 import type { AddSkillTab } from '@/components/ImportSkillDialog';
 import { OkFileTree } from '@/components/OkFileTree';
 import { SkillBulkDeleteDialog } from '@/components/SkillBulkDeleteDialog';
-import {
-  GLOBAL_INSTALL_EDITORS,
-  SKILL_INSTALL_MENU_WIDTH,
-  SkillInstallMenuItems,
-  useSkillHostToggles,
-} from '@/components/SkillInstallMenu';
 import {
   type SkillActions,
   SkillContextMenuItems,
@@ -53,24 +58,24 @@ import {
   SkillRevealMenuItem,
 } from '@/components/skill-actions';
 import {
+  type BulkSkillMoveResult,
+  showBulkSkillMoveToasts,
+} from '@/components/skill-bulk-move-toasts';
+import {
   applyInstallClusters,
   HOST_POOL_KEY_ATTR,
-  installPillFromEvent,
   type RowInstallDecor,
   SKILL_INSTALL_CLUSTER_CSS,
 } from '@/components/skill-install-cluster';
 import {
   applyProvenanceMarks,
   PROVENANCE_LIBRARY_POOL_KEY,
-  PROVENANCE_PIN_POOL_KEY,
   PROVENANCE_PLUGIN_POOL_KEY,
   PROVENANCE_POOL_KEY_ATTR,
   type RowProvenanceMark,
   SKILL_PROVENANCE_MARK_CSS,
 } from '@/components/skill-provenance-mark';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -78,14 +83,20 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+} from '@/components/ui/base-dropdown-menu';
 import { asDirectoryHandle } from '@/components/use-selection-mirror';
+import { useDocumentAccess } from '@/editor/document-access';
+import { useMoveSkillScopeAndFollowTab } from '@/hooks/use-move-skill-scope';
 import { useOpenSkill } from '@/hooks/use-open-skill';
-import { useSettingsLoadingReason } from '@/lib/config-context';
+import { readSkillsAfterNow } from '@/hooks/use-skills';
+import { cutShortDescription, cutShortShape } from '@/lib/content-trash';
+import { copyFullPathWithToast } from '@/lib/copy-text-with-toast';
+import { machineSkillsHidden } from '@/lib/device-skills';
+import { beginOptimisticSkillMove, endOptimisticSkillMove } from '@/lib/documents-events';
 import { openExternalUrl } from '@/lib/external-link';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
+import { takeBrainRequestScope } from '@/lib/public-api-client';
+import { brainNameOf } from '@/lib/shown-brain-listing';
+import { useCanChangeSkillsIn } from '@/lib/skill-change-access';
 import { groupDeletableSkills, groupUpdatableSkills } from '@/lib/skill-group-update';
 import {
   bucketForDetected,
@@ -93,16 +104,23 @@ import {
   type ProvenanceBucket,
 } from '@/lib/skill-provenance-bucket';
 import {
+  isBrainBehaviorSkill,
+  isGlobalSkillFork,
   skillClusterHosts,
   skillDir,
   skillEntryDirs,
+  skillFolderRoots,
   skillHostRootDir,
   tildeHomePath,
-  useSkillScopeLabels,
 } from '@/lib/skill-scope';
 import { SKILL_MD_PATH } from '@/lib/skill-sort';
-import { importSkill, moveSkillScope, skillMoveRetainedBatchToast } from '@/lib/skills-api';
+import { skillUnservableBadge } from '@/lib/skill-unservable-reason';
+import { importSkill, skillMoveMayHaveApplied } from '@/lib/skills-api';
 import { EMPTY_SCOPE_SENTINEL } from '@/lib/skills-tree-paths';
+import { toast } from '@/lib/toast';
+import { showUnconfirmedChange } from '@/lib/unconfirmed-change-toast';
+
+const AGENT_EDITORS = SkillUserTargetEditorSchema.options;
 
 const PLUGIN_PACKAGE_ICON_ID = 'ok-skills-plugin-package-decoration';
 const SKILLS_DECORATION_EXTRA_SYMBOLS = createLucideSpriteSymbol(
@@ -111,7 +129,6 @@ const SKILLS_DECORATION_EXTRA_SYMBOLS = createLucideSpriteSymbol(
 );
 
 const skillsTreeCss = `
-  [data-item-section='decoration'] { flex: 1 0 auto; }
   [data-item-section='decoration'] > span { max-width: none; font-size: 0.6875rem; }
   [data-item-focused='true']:not([data-item-selected='true'])::before {
     outline-color: transparent;
@@ -159,6 +176,12 @@ const skillsTreeCss = `
   }
 `;
 
+const SINGLE_SCOPE_CSS = `
+  [aria-level='1'] { display: none !important; }
+  [aria-level='2'] [data-item-section='spacing'] { display: none; }
+  [data-item-section='spacing-item']:first-child { display: none; }
+`;
+
 let pendingRowOpen: { path: string; at: number } | null = null;
 const PENDING_ROW_OPEN_TTL_MS = 3000;
 
@@ -172,6 +195,15 @@ function selectionSuppressed(ref: { current: number }): boolean {
   return performance.now() < ref.current;
 }
 
+function withTreeSelectionSync(syncing: { current: boolean }, sync: () => void): void {
+  syncing.current = true;
+  try {
+    sync();
+  } finally {
+    syncing.current = false;
+  }
+}
+
 interface TreeNode {
   scopeLabel: string;
   group: string | undefined;
@@ -181,6 +213,8 @@ interface TreeNode {
   inProvenanceGroup: boolean;
   isDir: boolean;
 }
+
+const TOP_LEVEL_ROW_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 function parseTreePath(
   treePath: string,
@@ -218,46 +252,53 @@ function parseTreePath(
   };
 }
 
-function PinMenuItem({
-  scope,
-  name,
-  pinned,
-  pending,
-  onToggle,
-}: {
-  scope: SkillScope;
-  name: string;
-  pinned: boolean;
-  pending: boolean;
-  onToggle: (scope: SkillScope, name: string, pinned: boolean) => void;
-}) {
-  const loadingReasonId = useId();
-  const loadingReason = useSettingsLoadingReason();
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <DropdownMenuGroup>
-          <DropdownMenuItem
-            aria-disabled={pending || undefined}
-            aria-describedby={pending ? loadingReasonId : undefined}
-            onSelect={(event) => {
-              if (pending) event.preventDefault();
-              onToggle(scope, name, !pinned);
-            }}
-          >
-            {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-            {pinned ? <Trans>Unpin</Trans> : <Trans>Pin to top</Trans>}
-          </DropdownMenuItem>
-          {pending ? (
-            <span id={loadingReasonId} className="sr-only">
-              {loadingReason}
-            </span>
-          ) : null}
-        </DropdownMenuGroup>
-      </TooltipTrigger>
-      {pending ? <TooltipContent>{loadingReason}</TooltipContent> : null}
-    </Tooltip>
-  );
+function toastCutShortSkillMove(
+  moved: number,
+  total: number,
+  toScope: SkillScope,
+  brain: string,
+  unconfirmed: boolean,
+) {
+  const shape = cutShortShape(moved, total, unconfirmed);
+  if (shape === null) return;
+  const brainName = <EntityName>{brain}</EntityName>;
+  const description =
+    shape.kind === 'counted'
+      ? cutShortDescription(
+          shape.never,
+          (rest) =>
+            plural(rest, {
+              one: 'The other one was not moved.',
+              other: 'The other # were not moved.',
+            }),
+          unconfirmed,
+        )
+      : undefined;
+  if (toScope === 'global') {
+    if (shape.kind === 'nothing')
+      toast.show({ title: <Trans>No skills were moved from {brainName} to Global.</Trans> });
+    else
+      toast.show({
+        title: (
+          <Trans>
+            Moved {moved} of {total} skills from {brainName} to Global
+          </Trans>
+        ),
+        description,
+      });
+    return;
+  }
+  if (shape.kind === 'nothing')
+    toast.show({ title: <Trans>No skills were moved to {brainName}.</Trans> });
+  else
+    toast.show({
+      title: (
+        <Trans>
+          Moved {moved} of {total} skills to {brainName}
+        </Trans>
+      ),
+      description,
+    });
 }
 
 export function SkillsTree({
@@ -269,8 +310,6 @@ export function SkillsTree({
   skillByPrefix,
   detectedByPrefix,
   groupByPrefix,
-  pinnedPrefixes,
-  pinningReadyByScope,
   labelToScope,
   scopeDescription,
   existingNames,
@@ -281,8 +320,6 @@ export function SkillsTree({
   onOpenManaged,
   onNewSkill,
   onAddSkill,
-  isPinned,
-  onTogglePin,
 }: {
   paths: readonly string[];
   activePath: string | undefined;
@@ -292,8 +329,6 @@ export function SkillsTree({
   skillByPrefix: Map<string, SkillsListEntry>;
   detectedByPrefix: Map<string, CatalogSkill>;
   groupByPrefix: ReadonlyMap<string, ProvenanceBucket>;
-  pinnedPrefixes: ReadonlySet<string>;
-  pinningReadyByScope: Record<SkillScope, boolean>;
   labelToScope: Map<string, SkillScope>;
   scopeDescription: Record<SkillScope, string>;
   existingNames: Record<SkillScope, Set<string>>;
@@ -304,22 +339,19 @@ export function SkillsTree({
   onOpenManaged: (skill: SkillsListEntry) => void;
   onNewSkill: (scope: SkillScope) => void;
   onAddSkill: (scope: SkillScope, tab: AddSkillTab) => void;
-  isPinned: (scope: SkillScope, name: string) => boolean;
-  onTogglePin: (scope: SkillScope, name: string, pinned: boolean) => void;
 }) {
   const { t } = useLingui();
-  const scopeLabels = useSkillScopeLabels();
+  const machineHidden = machineSkillsHidden();
+  const { canEdit } = useDocumentAccess();
+  const brainHold = useWriteHoldNotice('edit');
+  const canChangeSkillsIn = useCanChangeSkillsIn();
   const { resolvedTheme } = useTheme();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const iconPoolRef = useRef<HTMLDivElement | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
-  const [installMenu, setInstallMenu] = useState<{
-    skill: SkillsListEntry;
-    x: number;
-    y: number;
-  } | null>(null);
-  const installSignal = [...skillByPrefix.values()]
+  const listedSkills = [...skillByPrefix.values()];
+  const installSignal = listedSkills
     .map((s) => `${s.name}:${[...s.hosts].sort().join(',')}`)
     .join('|');
   const prefixOf = (node: TreeNode): string | undefined =>
@@ -381,12 +413,15 @@ export function SkillsTree({
   const rowHasContextMenu = (node: TreeNode): boolean => {
     const scope = labelToScope.get(node.scopeLabel);
     if (!scope) return false;
-    if (node.isGroupRow)
-      return (
-        updatableForNode(node).length > 0 ||
-        (node.group !== undefined && groupByPrefix.has(`${node.scopeLabel}/${node.group}`))
-      );
-    if (node.skillDisplay === undefined) return true;
+    if (node.isGroupRow) {
+      const bucket =
+        node.group !== undefined
+          ? groupByPrefix.get(`${node.scopeLabel}/${node.group}`)
+          : undefined;
+      if (!canChangeSkillsIn(scope)) return Boolean(bucket?.url);
+      return bucket !== undefined;
+    }
+    if (node.skillDisplay === undefined) return canChangeSkillsIn(scope);
     if (detectedFor(node)) return true;
     const skill = skillFor(node);
     if (!skill) return false;
@@ -435,14 +470,6 @@ export function SkillsTree({
   };
   const markForPath = (treePath: string): RowProvenanceMark => {
     const node = parseTreePath(treePath, groupByPrefix);
-    if (
-      !node.inProvenanceGroup &&
-      node.skillDisplay !== undefined &&
-      node.sub === null &&
-      pinnedPrefixes.has(`${node.scopeLabel}/${node.skillDisplay}`)
-    ) {
-      return { kind: 'pin', title: t`Pinned` };
-    }
     if (node.isGroupRow) {
       return markFromBucket(groupByPrefix.get(`${node.scopeLabel}/${node.group}`) ?? null, true);
     }
@@ -486,7 +513,7 @@ export function SkillsTree({
   });
 
   const poolKeyFor = (id: string): string =>
-    (GLOBAL_INSTALL_EDITORS as readonly string[]).includes(id) ? id : 'generic';
+    (AGENT_EDITORS as readonly string[]).includes(id) ? id : 'generic';
   const decorForPath = (treePath: string): RowInstallDecor => {
     const node = parseTreePath(treePath, groupByPrefix);
     if (node.skillDisplay === undefined || node.sub !== null) return null;
@@ -502,29 +529,31 @@ export function SkillsTree({
     const skill = skillFor(node);
     if (!skill) return null;
     const hosts = skillClusterHosts(skill);
-    if (hosts.length > 0)
-      return {
-        kind: 'icons',
-        poolKeys: hosts.map(poolKeyFor),
-        title: t`Installed in ${hosts.map((h) => skillHostRootDir(h, skill.scope)).join(', ')}`,
-      };
-    if (skill.managed) return null;
-    return { kind: 'install', title: t`Install ${skill.name}` };
+    if (hosts.length === 0) return null;
+    const folders = skillFolderRoots(skill).join(', ');
+    return { kind: 'icons', poolKeys: hosts.map(poolKeyFor), title: t`In ${folders}` };
   };
   const draggableEntryFor = (treePath: string): SkillsListEntry | null => {
+    if (!canEdit) return null;
     const node = parseTreePath(treePath, groupByPrefix);
     if (node.skillDisplay === undefined || node.sub !== null || node.isGroupRow) return null;
     if (detectedFor(node)) return null;
     const skill = skillFor(node);
-    return skill && !skill.managed ? skill : null;
+    return skill && !skill.managed && !isReservedSkillName(skill.name) && !isGlobalSkillFork(skill)
+      ? skill
+      : null;
   };
+  const bulkDeletable = (entries: readonly SkillsListEntry[]): boolean =>
+    !entries.some((s) => isBrainBehaviorSkill(s));
+  const bulkDeleteRefusal = t`OpenKnowledge's own skill can't be deleted with other skills. Use Remove on its own row.`;
   const injectInputsRef = useRef({
     decorForPath,
     skillFor,
     detectedFor,
     markForPath,
     draggableEntryFor,
-    installLabel: t`Install`,
+    bulkDeletable,
+    bulkDeleteRefusal,
   });
   useEffect(() => {
     injectInputsRef.current = {
@@ -533,12 +562,40 @@ export function SkillsTree({
       detectedFor,
       markForPath,
       draggableEntryFor,
-      installLabel: t`Install`,
+      bulkDeletable,
+      bulkDeleteRefusal,
     };
   });
   const handleSelectionChangeRef = useRef<(selected: readonly string[]) => void>(() => {});
+  const syncingTreeSelectionRef = useRef(false);
   const sweptModelRef = useRef<unknown>(null);
 
+  const renderRowDecoration: FileTreeRowDecorationRenderer = ({ item }) => {
+    const node = parseTreePath(item.path, groupByPrefix);
+    if (node.skillDisplay === undefined || node.sub !== null) return null;
+    const det = detectedFor(node);
+    if (det?.provenance.plugin !== undefined && !node.inProvenanceGroup) {
+      return {
+        icon: PLUGIN_PACKAGE_ICON_ID,
+        title: t`Part of the ${det.provenance.plugin} plugin — read-only; open it to edit a copy`,
+      };
+    }
+    const reason = skillFor(node)?.unservableReason;
+    return reason === undefined ? null : skillUnservableBadge(reason);
+  };
+  const catalog = {
+    revision: JSON.stringify([
+      paths,
+      [...groupByPrefix.keys()],
+      Array.from(skillByPrefix, ([path, skill]) => [path, skill.installed, skill.unservableReason]),
+      Array.from(detectedByPrefix, ([path, skill]) => [path, skill.provenance.plugin]),
+    ]),
+    renderRowDecoration,
+    sort,
+  };
+  const catalogRef = useRef(catalog);
+
+  const [rowHeight] = useState(() => fileTreeRowHeight());
   const { model } = useFileTree({
     ...buildOkFileTreeOptions({
       paths,
@@ -547,23 +604,15 @@ export function SkillsTree({
       initialSelectedPaths: activePath ? [activePath] : undefined,
       stickyFolders: false,
       enableContextMenu: true,
-      unsafeCSS: `${OK_FILE_TREE_READONLY_UNSAFE_CSS}\n${skillsTreeCss}\n${SKILL_INSTALL_CLUSTER_CSS}\n${SKILL_PROVENANCE_MARK_CSS}`,
+      unsafeCSS: `${OK_FILE_TREE_READONLY_UNSAFE_CSS}\n${skillsTreeCss}\n${SKILL_INSTALL_CLUSTER_CSS}\n${SKILL_PROVENANCE_MARK_CSS}${machineHidden ? SINGLE_SCOPE_CSS : ''}`,
       extraSpriteSymbols: SKILLS_DECORATION_EXTRA_SYMBOLS,
-      renderRowDecoration: ({ item }) => {
-        const node = parseTreePath(item.path, groupByPrefix);
-        if (node.skillDisplay === undefined || node.sub !== null) return null;
-        const det = detectedFor(node);
-        if (det?.provenance.plugin !== undefined && !node.inProvenanceGroup) {
-          return {
-            icon: PLUGIN_PACKAGE_ICON_ID,
-            title: t`Part of the ${det.provenance.plugin} plugin — read-only; open it to edit a copy`,
-          };
-        }
-        return null;
-      },
     }),
-    onSelectionChange: (selected) => handleSelectionChangeRef.current(selected),
-    sort,
+    itemHeight: rowHeight,
+    renderRowDecoration: (context) => catalogRef.current.renderRowDecoration(context),
+    onSelectionChange: (selected) => {
+      if (!syncingTreeSelectionRef.current) handleSelectionChangeRef.current(selected);
+    },
+    sort: (left, right) => catalogRef.current.sort(left, right),
     flattenEmptyDirectories: false,
   });
 
@@ -576,9 +625,6 @@ export function SkillsTree({
 
   const [multiSelected, setMultiSelected] = useState<ReadonlySet<string>>(new Set());
   const multiSelectedRef = useRef(multiSelected);
-  useEffect(() => {
-    multiSelectedRef.current = multiSelected;
-  });
   const suppressSelectionEventsUntilRef = useRef(0);
   const clearMultiSelection = () => {
     const held = multiSelectedRef.current;
@@ -591,6 +637,7 @@ export function SkillsTree({
   };
   const [bulkDelete, setBulkDelete] = useState<SkillsListEntry[] | null>(null);
   const openSkill = useOpenSkill();
+  const moveAndFollowTab = useMoveSkillScopeAndFollowTab({ listedSkills });
   async function editPluginCopy(d: CatalogSkill, toScope: SkillScope) {
     const res = await importSkill({
       source: skillDir(d.files.skillMd),
@@ -600,40 +647,64 @@ export function SkillsTree({
     });
     if (!res.ok) {
       const detail = res.error;
-      toast.error(t`Couldn't copy: ${detail}`);
+      toast.show({ title: t`Couldn't copy: ${detail}`, tone: 'error' });
       return;
     }
     openSkill(toScope, res.name);
   }
   async function bulkMoveScope(entries: readonly SkillsListEntry[], toScope: SkillScope) {
-    let moved = 0;
-    const failures: { name: string; outcome: SkillMoveFailureOutcome }[] = [];
+    if (brainHold !== null) {
+      toast.show({ title: t`Couldn't move skill: ${brainHold.reason}`, tone: 'error' });
+      return;
+    }
+    const requestScope = takeBrainRequestScope();
+    const results: BulkSkillMoveResult[] = [];
+    const leaving = entries.filter((s) => s.scope !== toScope);
+    for (const s of leaving) beginOptimisticSkillMove(s.scope, s.name);
+    requestScope.signal.addEventListener(
+      'abort',
+      () => {
+        for (const s of leaving) endOptimisticSkillMove(s.scope, s.name);
+      },
+      { once: true },
+    );
     for (const s of entries) {
-      const r = await moveSkillScope({ name: s.name, fromScope: s.scope, toScope });
-      if (r.ok) {
-        moved += 1;
-      } else {
-        failures.push({ name: s.name, outcome: r.outcome });
-        toast.error(t`Couldn't move ${s.name}: ${r.error}`);
+      const r = await moveAndFollowTab(s, toScope, requestScope);
+      if (requestScope.signal.aborted) {
+        const brain = brainNameOf(requestScope.brain);
+        const moved = results.filter((done) => done.result.ok).length + (r.ok ? 1 : 0);
+        const unconfirmed = skillMoveMayHaveApplied(r);
+        if (brain !== null)
+          toastCutShortSkillMove(moved, entries.length, toScope, brain, unconfirmed);
+        return;
       }
+      const name = s.name;
+      if (skillMoveMayHaveApplied(r)) {
+        void readSkillsAfterNow(requestScope.signal).then(() =>
+          endOptimisticSkillMove(s.scope, name),
+        );
+        const skillName = <EntityName>{name}</EntityName>;
+        showUnconfirmedChange(
+          <Trans>Could not confirm moving {skillName}. Check Skills before trying again.</Trans>,
+        );
+      } else {
+        endOptimisticSkillMove(s.scope, name);
+        if (!r.ok) {
+          const skillName = <EntityName>{s.name}</EntityName>;
+          const detail = <>{r.error}</>;
+          toast.show({
+            title: (
+              <Trans>
+                Couldn't move {skillName}: {detail}
+              </Trans>
+            ),
+            tone: 'error',
+          });
+        }
+      }
+      results.push({ key: `${s.scope}/${s.path}`, name: s.name, result: r });
     }
-    const retainedSummary = skillMoveRetainedBatchToast({
-      failures,
-      moved,
-      total: entries.length,
-      toScope,
-      scopeLabel: scopeLabels[toScope],
-    });
-    if (retainedSummary !== undefined) {
-      const { title, ...options } = retainedSummary;
-      toast.warning(title, options);
-    } else if (moved > 0) {
-      toast.success(
-        toScope === 'global'
-          ? t`Moved ${moved} skills to Global`
-          : t`Moved ${moved} skills to Project`,
-      );
-    }
+    showBulkSkillMoveToasts({ results, toScope });
     clearMultiSelection();
   }
   const bulkMoveScopeRef = useRef(bulkMoveScope);
@@ -780,11 +851,12 @@ export function SkillsTree({
         if (del?.closest?.('[contenteditable], input, textarea, [role="textbox"]')) return;
         const entries = [...multiSelectedRef.current]
           .map((p) => injectInputsRef.current.skillFor(parseTreePath(p, groupByPrefixRef.current)))
-          .filter((s): s is SkillsListEntry => s !== undefined);
+          .filter((s): s is SkillsListEntry => s !== undefined && !isGlobalSkillFork(s));
         if (entries.length === 0) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        setBulkDelete(entries);
+        if (injectInputsRef.current.bulkDeletable(entries)) setBulkDelete(entries);
+        else toast.show({ title: injectInputsRef.current.bulkDeleteRefusal, tone: 'info' });
         return;
       }
       if (!e.shiftKey) return;
@@ -917,10 +989,12 @@ export function SkillsTree({
   }, [ready]);
 
   useEffect(() => {
-    const wedged = (model.getSelectedPaths?.() ?? []).filter((sel) => sel !== activePath);
-    for (const sel of wedged) {
-      if (!multiSelectedRef.current.has(sel)) releaseSelection(sel);
-    }
+    withTreeSelectionSync(syncingTreeSelectionRef, () => {
+      for (const selected of model.getSelectedPaths()) {
+        if (selected !== activePath && !multiSelectedRef.current.has(selected))
+          releaseSelection(selected);
+      }
+    });
     const firstSweepForThisMount = sweptModelRef.current !== model;
     sweptModelRef.current = model;
     const swallowedClick =
@@ -986,6 +1060,33 @@ export function SkillsTree({
       onExpandedChange,
     };
   });
+  useEffect(() => {
+    const previousRevision = catalogRef.current.revision;
+    catalogRef.current = catalog;
+    if (previousRevision === catalog.revision) return;
+
+    withTreeSelectionSync(syncingTreeSelectionRef, () => {
+      model.resetPaths(paths, { initialExpandedPaths });
+
+      const held = multiSelectedRef.current;
+      if (held.size === 0) {
+        if (activePath === undefined) return;
+        const activeItem = model.getItem(activePath);
+        if (activeItem === null) return;
+        for (const ancestor of computeTreeAncestorPaths(activePath)) {
+          asDirectoryHandle(model.getItem(ancestor))?.expand();
+        }
+        activeItem.select();
+        return;
+      }
+
+      const retained = new Set([...held].filter((path) => model.getItem(path) !== null));
+      if (retained.size !== held.size) {
+        multiSelectedRef.current = retained;
+        setMultiSelected(retained);
+      }
+    });
+  });
   const lastSentRef = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     const sync = () => {
@@ -1006,6 +1107,47 @@ export function SkillsTree({
     sync();
     return model.subscribe(sync);
   }, [model]);
+
+  const lastSkillRowRef = useRef<string | null>(null);
+  const lastTreeKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || !machineHidden) return;
+    const host = hostRef.current;
+    const noteKey = (event: KeyboardEvent) => {
+      lastTreeKeyRef.current = event.key;
+    };
+    const firstSkillRow =
+      [
+        ...new Set(
+          paths
+            .map((p) => p.split('/'))
+            .filter((parts) => parts.length > 2 && parts[1] !== EMPTY_SCOPE_SENTINEL)
+            .map((parts) => parts[1] as string),
+        ),
+      ]
+        .sort(TOP_LEVEL_ROW_ORDER.compare)
+        .map((name) => `${paths[0]?.split('/', 1)[0]}/${name}/`)[0] ?? null;
+    const keepOffScopeRow = () => {
+      const focused = model.getFocusedPath();
+      if (focused !== null && focused.indexOf('/') !== focused.length - 1) {
+        lastSkillRowRef.current = focused;
+        return;
+      }
+      const previous = lastSkillRowRef.current;
+      const target =
+        lastTreeKeyRef.current === 'Home' || previous === null || model.getItem(previous) === null
+          ? firstSkillRow
+          : previous;
+      if (target !== null && target !== focused) model.focusPath(target);
+    };
+    host?.addEventListener('keydown', noteKey, true);
+    keepOffScopeRow();
+    const unsubscribe = model.subscribe(keepOffScopeRow);
+    return () => {
+      unsubscribe();
+      host?.removeEventListener('keydown', noteKey, true);
+    };
+  }, [ready, machineHidden, model, paths]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1089,7 +1231,7 @@ export function SkillsTree({
     return () => observer.disconnect();
   }, [ready]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: installSignal is an intentional re-inject trigger (see comment above).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the rows read install state and edit access through refs, so installSignal and canEdit re-run the row decoration when either changes.
   useEffect(() => {
     if (!ready) return;
     const shadow = hostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
@@ -1098,7 +1240,6 @@ export function SkillsTree({
       applyInstallClusters(shadow, {
         decorFor: (p) => injectInputsRef.current.decorForPath(p),
         iconPool: iconPoolRef.current,
-        installLabel: injectInputsRef.current.installLabel,
         version: resolvedTheme ?? 'light',
       });
       applyProvenanceMarks(shadow, {
@@ -1110,6 +1251,10 @@ export function SkillsTree({
         const p = row.getAttribute('data-item-path');
         const canDrag = p !== null && injectInputsRef.current.draggableEntryFor(p) !== null;
         if (row.draggable !== canDrag) row.draggable = canDrag;
+        setFileTreeRowHasMenu(
+          row,
+          p !== null && rowHasContextMenuRef.current(parseTreePath(p, groupByPrefixRef.current)),
+        );
       }
     };
     run();
@@ -1120,20 +1265,8 @@ export function SkillsTree({
       attributes: true,
       attributeFilter: ['data-item-path'],
     });
-    const onClick = (e: Event) => {
-      const pill = installPillFromEvent(e.target);
-      if (!pill) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const skill = injectInputsRef.current.skillFor(parseTreePath(pill.path, groupByPrefix));
-      if (skill) setInstallMenu({ skill, x: pill.rect.left, y: pill.rect.bottom });
-    };
-    shadow.addEventListener('click', onClick, true);
-    return () => {
-      observer.disconnect();
-      shadow.removeEventListener('click', onClick, true);
-    };
-  }, [ready, resolvedTheme, installSignal]);
+    return () => observer.disconnect();
+  }, [ready, resolvedTheme, installSignal, canEdit]);
 
   return (
     <>
@@ -1142,7 +1275,7 @@ export function SkillsTree({
         aria-hidden
         style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}
       >
-        {GLOBAL_INSTALL_EDITORS.map((id) => (
+        {AGENT_EDITORS.map((id) => (
           <span key={id} {...{ [HOST_POOL_KEY_ATTR]: id }}>
             <AgentBrandIcon host={id} />
           </span>
@@ -1153,41 +1286,10 @@ export function SkillsTree({
         <span {...{ [PROVENANCE_POOL_KEY_ATTR]: PROVENANCE_PLUGIN_POOL_KEY }}>
           <Package />
         </span>
-        <span {...{ [PROVENANCE_POOL_KEY_ATTR]: PROVENANCE_PIN_POOL_KEY }}>
-          <Pin />
-        </span>
         <span {...{ [PROVENANCE_POOL_KEY_ATTR]: PROVENANCE_LIBRARY_POOL_KEY }}>
           <LibraryBig />
         </span>
       </div>
-      {installMenu ? (
-        <DropdownMenu
-          open
-          onOpenChange={(open) => {
-            if (!open) setInstallMenu(null);
-          }}
-        >
-          <DropdownMenuTrigger asChild>
-            <span
-              aria-hidden
-              style={{
-                position: 'fixed',
-                left: installMenu.x,
-                top: installMenu.y,
-                width: 0,
-                height: 0,
-              }}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className={SKILL_INSTALL_MENU_WIDTH}>
-            <SkillInstallMenuBody
-              skill={installMenu.skill}
-              actions={actions}
-              onRunStart={() => setInstallMenu(null)}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
       <SkillBulkDeleteDialog
         skills={bulkDelete}
         onOpenChange={(open) => {
@@ -1203,7 +1305,10 @@ export function SkillsTree({
         hostRef={hostRef}
         ready={ready}
         className="min-h-0"
-        style={createFileTreeStyle(resolvedTheme)}
+        style={createFileTreeStyle(resolvedTheme, rowHeight)}
+        onClickCapture={openFileTreeRowMenuOnTouch}
+        onPointerOverCapture={noteFileTreePointer}
+        onPointerDownCapture={noteFileTreePointer}
         sizeToContent
         titleForPath={titleForPath}
         renderContextMenu={(item, context) => {
@@ -1211,80 +1316,104 @@ export function SkillsTree({
           if (!rowHasContextMenu(node)) return null;
           const scope = labelToScope.get(node.scopeLabel);
           if (!scope) return null;
+          const canChange = canChangeSkillsIn(scope);
           let menuItems: ReactNode;
           const bulkEntries =
             multiSelected.size > 1 && multiSelected.has(item.path)
               ? [...multiSelected]
                   .map((p) => skillFor(parseTreePath(p, groupByPrefix)))
-                  .filter((s): s is SkillsListEntry => s !== undefined)
+                  .filter((s): s is SkillsListEntry => s !== undefined && !isGlobalSkillFork(s))
               : [];
           if (bulkEntries.length > 1) {
             const scopes = new Set(bulkEntries.map((s) => s.scope));
-            const movable = scopes.size === 1 && bulkEntries.every((s) => !s.managed);
+            const bulkChangeable = bulkEntries.every((s) => canChangeSkillsIn(s.scope));
+            const movable =
+              canEdit &&
+              !machineHidden &&
+              scopes.size === 1 &&
+              bulkEntries.every((s) => !s.managed && !isReservedSkillName(s.name));
             const moveTarget: SkillScope =
               bulkEntries[0].scope === 'project' ? 'global' : 'project';
             menuItems = (
               <>
-                <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
-                  <Trans>{bulkEntries.length} skills selected</Trans>
-                </DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
+                    <Trans>{bulkEntries.length} skills selected</Trans>
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 {movable ? (
-                  <DropdownMenuItem onSelect={() => void bulkMoveScope(bulkEntries, moveTarget)}>
+                  <DropdownMenuItem onClick={() => void bulkMoveScope(bulkEntries, moveTarget)}>
                     <DownloadCloud aria-hidden />
                     {moveTarget === 'global' ? (
                       <Trans>Move {bulkEntries.length} to Global</Trans>
                     ) : (
-                      <Trans>Move {bulkEntries.length} to Project</Trans>
+                      <Trans>Move {bulkEntries.length} to Brain</Trans>
                     )}
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuItem variant="destructive" onSelect={() => setBulkDelete(bulkEntries)}>
-                  <Trash2 aria-hidden />
-                  <Trans>Delete {bulkEntries.length} skills</Trans>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => clearMultiSelection()}>
+                {!bulkChangeable ? null : bulkDeletable(bulkEntries) ? (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setBulkDelete(bulkEntries)}
+                  >
+                    <Trash2 aria-hidden />
+                    <Trans>Delete {bulkEntries.length} skills</Trans>
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
+                      {bulkDeleteRefusal}
+                    </DropdownMenuLabel>
+                  </DropdownMenuGroup>
+                )}
+                {bulkChangeable ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem onClick={() => clearMultiSelection()}>
                   <Trans>Clear selection</Trans>
                 </DropdownMenuItem>
               </>
             );
           } else if (node.isGroupRow) {
-            const members = updatableForNode(node);
+            const members = canChange ? updatableForNode(node) : [];
             const bucket =
               node.group !== undefined
                 ? groupByPrefix.get(`${node.scopeLabel}/${node.group}`)
                 : undefined;
             const deletable =
-              node.group !== undefined
+              canChange && node.group !== undefined
                 ? groupDeletableSkills({
                     groupPrefix: `${node.scopeLabel}/${node.group}`,
                     bucket,
                     skillByPrefix,
                   })
                 : [];
+            if (!canChange && !bucket?.url) return null;
             if (members.length === 0 && deletable.length === 0 && !bucket) return null;
             const sourceLabel = node.group ?? '';
+            const sourceName = bucket && <EntityName>{bucket.id}</EntityName>;
+            const publisherName = bucket?.publisher && <EntityName>{bucket.publisher}</EntityName>;
             menuItems = (
               <>
                 {bucket ? (
-                  <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
-                    {bucket.kind === 'plugin' ? (
-                      <Trans>
-                        The {bucket.id} plugin serves these skills from its cache — OK never edits
-                        or updates them.
-                      </Trans>
-                    ) : bucket.publisher ? (
-                      <Trans>
-                        Skills from {bucket.publisher}/{bucket.id}.
-                      </Trans>
-                    ) : (
-                      <Trans>Skills from {bucket.id}.</Trans>
-                    )}
-                  </DropdownMenuLabel>
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
+                      {bucket.kind === 'plugin' ? (
+                        <Trans>
+                          The {sourceName} plugin serves these skills from its cache — OpenKnowledge
+                          never edits or updates them.
+                        </Trans>
+                      ) : publisherName ? (
+                        <Trans>
+                          Skills from {publisherName}/{sourceName}.
+                        </Trans>
+                      ) : (
+                        <Trans>Skills from {sourceName}.</Trans>
+                      )}
+                    </DropdownMenuLabel>
+                  </DropdownMenuGroup>
                 ) : null}
                 {bucket?.url ? (
-                  <DropdownMenuItem onSelect={() => openExternalUrl(bucket.url as string)}>
+                  <DropdownMenuItem onClick={() => openExternalUrl(bucket.url as string)}>
                     <ArrowUpRight aria-hidden />
                     {bucket.kind === 'plugin' ? (
                       <Trans>View plugin</Trans>
@@ -1297,7 +1426,7 @@ export function SkillsTree({
                   <>
                     {bucket ? <DropdownMenuSeparator /> : null}
                     <DropdownMenuItem
-                      onSelect={() =>
+                      onClick={() =>
                         void actions.updateAllFromSource({
                           scope,
                           names: members.map((s) => s.name),
@@ -1315,7 +1444,7 @@ export function SkillsTree({
                     {members.length === 0 && bucket ? <DropdownMenuSeparator /> : null}
                     <DropdownMenuItem
                       variant="destructive"
-                      onSelect={() => setBulkDelete(deletable)}
+                      onClick={() => setBulkDelete(deletable)}
                     >
                       <Trash2 aria-hidden />
                       <Trans>Delete {deletable.length} skills</Trans>
@@ -1325,21 +1454,26 @@ export function SkillsTree({
               </>
             );
           } else if (node.skillDisplay === undefined) {
+            if (!canChange) return null;
             menuItems = (
               <>
-                <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
-                  {scopeDescription[scope]}
-                </DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
+                    {scopeDescription[scope]}
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => onNewSkill(scope)}>
+                <DropdownMenuItem onClick={() => onNewSkill(scope)}>
                   <SquarePen aria-hidden />
                   <Trans>New skill</Trans>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onAddSkill(scope, 'upload')}>
-                  <Upload aria-hidden />
-                  <Trans>Upload skill</Trans>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onAddSkill(scope, 'skills-sh')}>
+                {machineHidden || scope === 'project' ? null : (
+                  <DropdownMenuItem onClick={() => onAddSkill(scope, 'upload')}>
+                    <Upload aria-hidden />
+                    <Trans>Upload skill</Trans>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => onAddSkill(scope, 'skills-sh')}>
                   <Compass aria-hidden />
                   <Trans>Explore skills</Trans>
                 </DropdownMenuItem>
@@ -1349,31 +1483,35 @@ export function SkillsTree({
             const d = detectedFor(node);
             if (d) {
               const residentPlugin = d.provenance.plugin?.trim() || null;
-              const readOnly = residentPlugin !== null || d.outsideProject === true;
+              const readOnly = residentPlugin !== null || d.outsideProject === true || !canChange;
               const detectedDir = skillDir(d.files.skillMd);
               menuItems = (
                 <>
                   {residentPlugin !== null ? (
                     <>
-                      <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
-                        <Trans>
-                          From the {residentPlugin} plugin — read-only; plugin updates replace these
-                          files.
-                        </Trans>
-                      </DropdownMenuLabel>
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
+                          <Trans>
+                            From the {residentPlugin} plugin — read-only; plugin updates replace
+                            these files.
+                          </Trans>
+                        </DropdownMenuLabel>
+                      </DropdownMenuGroup>
                       <DropdownMenuSeparator />
                     </>
                   ) : d.outsideProject === true ? (
                     <>
-                      <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
-                        <Trans>Lives outside this project — read-only here.</Trans>
-                      </DropdownMenuLabel>
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
+                          <Trans>Lives outside this brain — read-only here.</Trans>
+                        </DropdownMenuLabel>
+                      </DropdownMenuGroup>
                       <DropdownMenuSeparator />
                     </>
                   ) : null}
-                  <DropdownMenuItem onSelect={() => onOpenDetected(d)}>
+                  <DropdownMenuItem onClick={() => onOpenDetected(d)}>
                     {readOnly ? <Eye aria-hidden /> : <SquarePen aria-hidden />}
-                    {readOnly ? <Trans>View</Trans> : <Trans>Edit</Trans>}
+                    <span>{readOnly ? <Trans>View</Trans> : <Trans>Edit</Trans>}</span>
                   </DropdownMenuItem>
                   {residentPlugin !== null ? (
                     <DropdownMenuSub>
@@ -1382,16 +1520,20 @@ export function SkillsTree({
                         <Trans>Edit a copy</Trans>
                       </DropdownMenuSubTrigger>
                       <DropdownMenuSubContent>
-                        <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
-                          <Trans>
-                            Pick where your copy goes. Choosing a destination creates it.
-                          </Trans>
-                        </DropdownMenuLabel>
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal text-muted-foreground text-xs">
+                            <Trans>
+                              Pick where your copy goes. Choosing a destination creates it.
+                            </Trans>
+                          </DropdownMenuLabel>
+                        </DropdownMenuGroup>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => void editPluginCopy(d, 'project')}>
-                          <Trans>Project</Trans>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => void editPluginCopy(d, 'global')}>
+                        {canChangeSkillsIn('project') ? (
+                          <DropdownMenuItem onClick={() => void editPluginCopy(d, 'project')}>
+                            <Trans>Brain</Trans>
+                          </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuItem onClick={() => void editPluginCopy(d, 'global')}>
                           <Trans>Global</Trans>
                         </DropdownMenuItem>
                       </DropdownMenuSubContent>
@@ -1399,25 +1541,10 @@ export function SkillsTree({
                   ) : null}
                   <DropdownMenuSeparator />
                   <SkillRevealMenuItem absolutePath={detectedDir} />
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      void scheduleClipboardWrite(detectedDir).then(
-                        () => toast.success(t`Copied path`),
-                        () => toast.error(t`Couldn't copy path`),
-                      )
-                    }
-                  >
+                  <DropdownMenuItem onClick={() => copyFullPathWithToast(detectedDir)}>
                     <CopyIcon aria-hidden />
-                    <Trans>Copy Path</Trans>
+                    <Trans>Copy path</Trans>
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <PinMenuItem
-                    scope={scope}
-                    name={d.name}
-                    pinned={isPinned(scope, d.name)}
-                    pending={!pinningReadyByScope[scope]}
-                    onToggle={onTogglePin}
-                  />
                 </>
               );
             } else {
@@ -1425,47 +1552,21 @@ export function SkillsTree({
               if (!skill) return null;
               if (skill.managed) {
                 if (node.sub !== null) return null;
-                menuItems = (
-                  <SkillManagedContextMenuItems
-                    skill={skill}
-                    actions={actions}
-                    beforeDelete={
-                      <>
-                        <DropdownMenuSeparator />
-                        <PinMenuItem
-                          scope={scope}
-                          name={skill.name}
-                          pinned={isPinned(scope, skill.name)}
-                          pending={!pinningReadyByScope[scope]}
-                          onToggle={onTogglePin}
-                        />
-                      </>
-                    }
-                  />
-                );
+                menuItems = <SkillManagedContextMenuItems skill={skill} actions={actions} />;
               } else if (node.sub === null || node.sub === SKILL_MD_PATH) {
                 menuItems = (
-                  <>
-                    <SkillContextMenuItems
-                      skill={skill}
-                      actions={actions}
-                      existingNames={existingNames[skill.scope]}
-                    />
-                    <DropdownMenuSeparator />
-                    <PinMenuItem
-                      scope={scope}
-                      name={skill.name}
-                      pinned={isPinned(scope, skill.name)}
-                      pending={!pinningReadyByScope[scope]}
-                      onToggle={onTogglePin}
-                    />
-                  </>
+                  <SkillContextMenuItems
+                    skill={skill}
+                    actions={actions}
+                    existingNames={existingNames[skill.scope]}
+                    onOpen={() => onOpenSkillMd(skill)}
+                  />
                 );
-              } else if (node.isDir) {
+              } else if (node.isDir && canChange) {
                 menuItems = (
                   <>
                     <DropdownMenuItem
-                      onSelect={() => actions.requestFileCreate(skill, `${node.sub}/`)}
+                      onClick={() => actions.requestFileCreate(skill, `${node.sub}/`)}
                     >
                       <FilePlus aria-hidden />
                       <Trans>New file</Trans>
@@ -1486,52 +1587,15 @@ export function SkillsTree({
             }
           }
           return (
-            <DropdownMenu
-              open
-              modal={false}
-              onOpenChange={(open) => {
-                if (!open) context.close({ restoreFocus: false });
-              }}
+            <FileTreeRowMenu
+              onClose={() => context.close({ restoreFocus: false })}
+              className="w-(--anchor-width) min-w-52"
             >
-              <DropdownMenuTrigger asChild>
-                <span
-                  aria-hidden="true"
-                  data-file-tree-context-menu-root="true"
-                  className="block size-px"
-                />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                sideOffset={0}
-                align="start"
-                data-file-tree-context-menu-root="true"
-                className="min-w-52"
-              >
-                {menuItems}
-              </DropdownMenuContent>
-            </DropdownMenu>
+              {menuItems}
+            </FileTreeRowMenu>
           );
         }}
       />
     </>
-  );
-}
-
-function SkillInstallMenuBody({
-  skill,
-  actions,
-  onRunStart,
-}: {
-  skill: SkillsListEntry;
-  actions: SkillActions;
-  onRunStart: () => void;
-}) {
-  const toggles = useSkillHostToggles(skill, actions);
-  return (
-    <SkillInstallMenuItems
-      toggles={toggles}
-      skill={skill}
-      onResolveFork={(editor) => actions.requestForkResolve(skill, editor)}
-      onRunStart={onRunStart}
-    />
   );
 }

@@ -1,4 +1,4 @@
-import { AGENT_REGISTRY } from './agents.ts';
+import { AGENT_REGISTRY, isInRegistryView } from './agents.ts';
 import {
   type BlockedReason,
   resolveAgentFold,
@@ -17,6 +17,7 @@ import {
   type SatisfierId,
   type SatisfierScope,
 } from './ids.ts';
+import { assessCliReadiness } from './readiness.ts';
 import type {
   AgentRecord,
   AudienceClass,
@@ -50,6 +51,7 @@ export interface ConnectionCell {
   readonly disabledReason: BlockedReason | null;
   readonly sharedWith: readonly AgentId[];
   readonly sharedFolderWith: readonly AgentId[];
+  readonly alsoLoads: readonly string[];
   readonly prerequisites: readonly SatisfierId[];
   readonly unmetPrerequisites: readonly SatisfierId[];
   readonly consentClass: ConsentClass;
@@ -95,7 +97,7 @@ const SETTINGS_SCOPE_ORDER: readonly SatisfierScope[] = SATISFIER_SCOPES.filter(
 );
 
 function isSettingsCellKind(kind: SatisfierKind): boolean {
-  return DISK_BACKED_SATISFIER_KINDS.includes(kind);
+  return DISK_BACKED_SATISFIER_KINDS.includes(kind) || kind === 'cli-route';
 }
 
 function buildCells(
@@ -107,11 +109,13 @@ function buildCells(
 
   for (const satisfier of agent.satisfiers) {
     if (!isSettingsCellKind(satisfier.kind)) continue;
+    if (!isInRegistryView(satisfier)) continue;
+    const prerequisites = satisfier.prerequisites;
 
     const state = resolveSurfaceState(satisfier, probes);
     const resolvedPath = probes?.satisfiers?.[satisfier.id]?.path;
     const policy = statePolicyFor(state);
-    const unmet = unmetPrerequisites(satisfier.prerequisites, probes);
+    const unmet = unmetPrerequisites(prerequisites, probes);
     const reason = resolveBlockedReason({
       state,
       installability: satisfier.installability,
@@ -128,14 +132,18 @@ function buildCells(
       ...(resolvedPath === undefined ? {} : { resolvedPath }),
       audience: satisfier.audience,
       state,
-      checked: policy.counts,
+      checked:
+        satisfier.piece === 'cli'
+          ? assessCliReadiness({ agentId: agent.id, probes })?.counts === true
+          : policy.counts,
       exception: policy.exception,
       folded: state === 'undetected',
       enabled: reason === null,
       disabledReason: reason,
       sharedWith: satisfier.sharedWith,
       sharedFolderWith: sharedFolderWithFor(satisfier, probes),
-      prerequisites: satisfier.prerequisites,
+      alsoLoads: readSatisfierProbe(probes, satisfier.id)?.alsoLoads ?? [],
+      prerequisites,
       unmetPrerequisites: unmet,
       consentClass: satisfier.consentClass,
       installability: satisfier.installability,

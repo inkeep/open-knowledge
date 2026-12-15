@@ -606,7 +606,7 @@ const EMITTED_DECLARATION = /\.d\.[cm]?ts$/;
 const EMITTED_JS = /^.+\/[^/]+\.[cm]?js$/;
 const NESTED_DECLARATION = /^.+\/[^/]+\.d\.[cm]?ts$/;
 
-export const NON_TSC_DECLARATIONS = new Set(['@inkeep/open-knowledge-native-config']);
+export const NON_TSC_DECLARATIONS = new Set(['@inkeep/openknowledge-native-config']);
 
 function stringLeaves(node, out = []) {
   if (typeof node === 'string') out.push(node);

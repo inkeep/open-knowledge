@@ -1,4 +1,3 @@
-import { Slot } from 'radix-ui';
 import type * as React from 'react';
 import type { PaneId } from '@/lib/pane-visibility-store';
 import { cn } from '@/lib/utils';
@@ -31,22 +30,20 @@ export function paneCardDividerClass(
 }
 
 const PANE_CARD_BASE_CLASS =
-  'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background';
+  'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip bg-background';
 const PANE_CARD_SHAPE_CLASS = cn(
-  'rounded-xl shadow-[0_2px_8px_0_rgb(0_0_0/0.08),0_1px_2px_-1px_rgb(0_0_0/0.1)]',
-  'dark:after:pointer-events-none dark:after:absolute dark:after:inset-0 dark:after:z-30 dark:after:rounded-[inherit] dark:after:ring-1 dark:after:ring-foreground/15 dark:after:ring-inset',
+  'rounded-xl shadow-[0_2px_8px_0_rgb(0_0_0/0.08),0_1px_2px_-1px_rgb(0_0_0/0.1)] max-sm:pointer-coarse:rounded-none max-sm:pointer-coarse:shadow-none',
+  'dark:after:pointer-events-none dark:after:absolute dark:after:inset-0 dark:after:z-30 dark:after:rounded-[inherit] dark:after:ring-1 dark:after:ring-foreground/15 dark:after:ring-inset max-sm:pointer-coarse:dark:after:hidden',
 );
 
 interface PaneCardProps extends React.ComponentProps<'div'> {
   readonly pane: PaneId;
   readonly variant?: PaneCardVariant;
-  readonly asChild?: boolean;
 }
 
-function PaneCard({ pane, variant = 'card', asChild = false, className, ...props }: PaneCardProps) {
-  const Comp = asChild ? Slot.Root : 'div';
+function PaneCard({ pane, variant = 'card', className, ...props }: PaneCardProps) {
   return (
-    <Comp
+    <div
       data-slot="pane-card"
       data-pane={pane}
       data-variant={variant}

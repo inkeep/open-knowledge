@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import type { OutlineNavDetail } from '@/components/OutlinePanel';
-import type { LintNavDetail } from '@/components/ProblemsPanel';
 import type { RawMdxNavDetail } from '@/editor/extensions/raw-mdx-nav-event';
+import type { LintNavDetail } from '@/editor/lint-nav';
 import type { EditorModeValue } from '@/editor/use-editor-mode';
 import type { BlockAnchor } from './mode-switch-position-resolver';
 
@@ -18,6 +18,7 @@ export interface SelectionOffsetNavigation {
 }
 
 type PendingSourceNavigation =
+  | { kind: 'focus' }
   | { kind: 'outline'; detail: OutlineNavDetail }
   | { kind: 'raw-mdx'; detail: RawMdxNavDetail }
   | { kind: 'lint'; detail: LintNavDetail }

@@ -31,7 +31,6 @@ async function sourceFor(page: Page, docName: string): Promise<string> {
 test('PRD-6955(b): remote fix to a hidden-but-mounted doc survives reveal + local touch', async ({
   page,
   api,
-  baseURL,
 }) => {
   const docA = `prd-6955b-a-${randomUUID().slice(0, 8)}`;
   const docB = `prd-6955b-b-${randomUUID().slice(0, 8)}`;
@@ -41,33 +40,24 @@ test('PRD-6955(b): remote fix to a hidden-but-mounted doc survives reveal + loca
     { name: docB, markdown: '# Doc B\n\nparking doc.\n' },
   ]);
 
-  await page.goto(`/#/${docA}`);
+  await page.goto(`/#/${docA}.md`);
   await waitForProvider(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').last()).toContainText(
     'state one CORRUPT marker.',
   );
-  await page.goto(`/#/${docB}`);
+  await page.goto(`/#/${docB}.md`);
   await waitForProvider(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').last()).toContainText(
     'parking doc.',
   );
 
-  const res = await fetch(`${baseURL}/api/agent-patch`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      docName: docA,
-      find: 'state one CORRUPT marker.',
-      replace: 'state two FIXED marker.',
-    }),
-  });
-  expect(res.ok).toBe(true);
+  await api.patchDoc(docA, 'state one CORRUPT marker.', 'state two FIXED marker.');
 
   await expect
     .poll(() => sourceFor(page, docA), { timeout: 10_000 })
     .toContain('state two FIXED marker.');
 
-  await page.goto(`/#/${docA}`);
+  await page.goto(`/#/${docA}.md`);
   await waitForProvider(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').last()).toContainText(
     'state two FIXED marker.',

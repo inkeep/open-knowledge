@@ -1,14 +1,12 @@
+import { parseDocRoute } from '@inkeep/openknowledge-core/doc-route';
+import { type DocumentPath, newPagePath } from '@inkeep/openknowledge-core/document-path';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
-import { docNameFromHash, isContentRootHash } from '@/lib/doc-hash';
-import { normalizeDocNameInput } from '@/lib/doc-paths';
+import { currentRoute, subscribeRoute } from '@/lib/app-route';
+import { docPathFromHash, isContentRootHash } from '@/lib/doc-hash';
 
-export interface PendingReceiveNav {
-  readonly kind: 'doc' | 'folder';
-  readonly path: string;
-  readonly repositoryPath?: string;
-  readonly contentRootDepth?: number;
-  readonly branch: string | null;
-}
+export type PendingReceiveNav =
+  | { readonly kind: 'doc'; readonly path: DocumentPath }
+  | { readonly kind: 'folder'; readonly path: string };
 
 export interface PendingReceiveNavStore {
   arm(nav: PendingReceiveNav): void;
@@ -23,20 +21,18 @@ function normalizeFolder(path: string): string {
 }
 
 export function hashSelectsPendingNav(hash: string, armed: PendingReceiveNav): boolean {
-  if (armed.kind === 'folder') {
-    if (isContentRootHash(hash)) return normalizeFolder(armed.path) === '';
-    const docName = docNameFromHash(hash);
-    return docName !== null && normalizeFolder(docName) === normalizeFolder(armed.path);
-  }
-  const docName = docNameFromHash(hash);
-  if (docName === null) return false;
-  return normalizeDocNameInput(docName) === normalizeDocNameInput(armed.path);
+  if (armed.kind === 'doc') return docPathFromHash(hash) === armed.path;
+  if (isContentRootHash(hash)) return normalizeFolder(armed.path) === '';
+  const route = parseDocRoute(hash);
+  return (
+    route?.kind === 'folder' && normalizeFolder(route.folderPath) === normalizeFolder(armed.path)
+  );
 }
 
 export function createPendingReceiveNavStore(): PendingReceiveNavStore {
   let current: PendingReceiveNav | null = null;
   const listeners = new Set<() => void>();
-  let hashListenerAttached = false;
+  let unsubscribeRoute: (() => void) | null = null;
 
   function notify(): void {
     for (const l of listeners) l();
@@ -50,14 +46,13 @@ export function createPendingReceiveNavStore(): PendingReceiveNavStore {
 
   function onHashChange(): void {
     if (current === null) return;
-    if (hashSelectsPendingNav(window.location.hash, current)) return;
+    if (hashSelectsPendingNav(currentRoute(), current)) return;
     setCurrent(null);
   }
 
   function ensureHashListener(): void {
-    if (hashListenerAttached || typeof window === 'undefined') return;
-    hashListenerAttached = true;
-    window.addEventListener('hashchange', onHashChange);
+    if (unsubscribeRoute !== null || typeof window === 'undefined') return;
+    unsubscribeRoute = subscribeRoute(onHashChange);
   }
 
   return {
@@ -78,10 +73,8 @@ export function createPendingReceiveNavStore(): PendingReceiveNavStore {
       };
     },
     dispose(): void {
-      if (hashListenerAttached && typeof window !== 'undefined') {
-        window.removeEventListener('hashchange', onHashChange);
-        hashListenerAttached = false;
-      }
+      unsubscribeRoute?.();
+      unsubscribeRoute = null;
       setCurrent(null);
     },
   };
@@ -89,27 +82,10 @@ export function createPendingReceiveNavStore(): PendingReceiveNavStore {
 
 export const pendingReceiveNavStore: PendingReceiveNavStore = createPendingReceiveNavStore();
 
-export function pendingReceiveNavForContentPath(
-  nav: PendingReceiveNav,
-  path: string,
-): PendingReceiveNav {
-  if (nav.contentRootDepth === undefined) {
-    return { ...nav, path, repositoryPath: path };
-  }
-  const repositoryPath = nav.repositoryPath ?? nav.path;
-  const prefix = repositoryPath.split('/').slice(0, nav.contentRootDepth);
-  return {
-    ...nav,
-    path,
-    repositoryPath: [...prefix, ...(path === '' ? [] : path.split('/'))].join('/'),
-  };
-}
-
 export function matchesShareReceiveMiss(
   activeTarget: ResolvedNavigationTarget | null,
   armed: PendingReceiveNav | null,
 ): PendingReceiveNav | null {
-  if (activeTarget === null || activeTarget.kind !== 'missing') return null;
-  if (armed === null || normalizeDocNameInput(armed.path) !== activeTarget.target) return null;
-  return armed;
+  if (activeTarget?.kind !== 'missing' || armed?.kind !== 'doc') return null;
+  return newPagePath(activeTarget.target) === armed.path ? armed : null;
 }

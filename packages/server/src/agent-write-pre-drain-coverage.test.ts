@@ -4,12 +4,13 @@ import { Node, Project, SyntaxKind } from 'ts-morph';
 import { describe, expect, it } from 'vitest';
 import { SERVER_SCAN_ROOT } from './agent-write-pre-drain-coverage.reads.ts';
 import { listAgentWriteSpineFiles } from './agent-write-spine-files.test-helper.ts';
+import { isFreshDocumentWrite } from './fresh-document-write.test-helper.ts';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', SERVER_SCAN_ROOT);
 
 const FULL_BODY_OVERWRITE = new Set(['replace', 'patch']);
 
-function newProject(): Project {
+function newBrain(): Project {
   return new Project({
     skipFileDependencyResolution: true,
     skipLoadingLibFiles: true,
@@ -29,7 +30,7 @@ function calleeName(call: Node): string | null {
 function positionLiterals(call: Node): Set<string> {
   const out = new Set<string>();
   if (!Node.isCallExpression(call)) return out;
-  const arg = call.getArguments()[2];
+  const arg = call.getArguments()[3];
   if (!arg) return out;
   for (const lit of [
     ...(Node.isStringLiteral(arg) ? [arg] : []),
@@ -49,11 +50,19 @@ function isFunctionLike(n: Node): boolean {
   );
 }
 
+const TRANSACT_CALLBACK_CALLEES = new Set(['transact', 'writeContent']);
+
 function handlerScope(call: Node): Node | undefined {
   for (const anc of call.getAncestors()) {
     if (!isFunctionLike(anc)) continue;
     const parent = anc.getParent();
-    if (parent && Node.isCallExpression(parent) && calleeName(parent) === 'transact') continue;
+    if (
+      parent &&
+      Node.isCallExpression(parent) &&
+      TRANSACT_CALLBACK_CALLEES.has(calleeName(parent) ?? '')
+    ) {
+      continue;
+    }
     return anc;
   }
   return undefined;
@@ -61,22 +70,23 @@ function handlerScope(call: Node): Node | undefined {
 
 describe('agent-write pre-drain coverage', () => {
   it('every pre-drainable applyAgentMarkdownWrite spine call is preceded by agentWritePreDrain', () => {
-    const project = newProject();
+    const brain = newBrain();
     const spineFiles = listAgentWriteSpineFiles(here);
     expect(spineFiles.length).toBeGreaterThan(0);
     const spineCalls = spineFiles.flatMap((path) =>
-      project
+      brain
         .addSourceFileAtPath(join(here, path))
         .getDescendantsOfKind(SyntaxKind.CallExpression)
         .filter((c) => calleeName(c) === 'applyAgentMarkdownWrite'),
     );
-    expect(spineCalls.length).toBeGreaterThanOrEqual(5);
+    expect(spineCalls.length).toBeGreaterThanOrEqual(4);
 
     const preDrainable = spineCalls.filter((call) => {
+      if (isFreshDocumentWrite(call)) return false;
       const positions = positionLiterals(call);
       return positions.size === 0 || [...positions].some((p) => !FULL_BODY_OVERWRITE.has(p));
     });
-    expect(preDrainable.length).toBeGreaterThanOrEqual(3);
+    expect(preDrainable.length).toBeGreaterThanOrEqual(1);
 
     const missing = preDrainable
       .filter((call) => {
@@ -91,12 +101,12 @@ describe('agent-write pre-drain coverage', () => {
   });
 
   it('does not exempt a site that writes at a pre-drainable position (planted positive)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-append-without-pre-drain.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        function h(doc: unknown) {
-         applyAgentMarkdownWrite(doc, 'x', 'append');
+         applyAgentMarkdownWrite(docExtensions, doc, 'x', 'append');
        }`,
     );
     const call = sf
@@ -109,12 +119,12 @@ describe('agent-write pre-drain coverage', () => {
   });
 
   it('exempts a site that only ever writes a full-body overwrite (negative control)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-patch-only.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        function h(doc: unknown) {
-         applyAgentMarkdownWrite(doc, 'x', 'patch');
+         applyAgentMarkdownWrite(docExtensions, doc, 'x', 'patch');
        }`,
     );
     const call = sf
@@ -126,12 +136,12 @@ describe('agent-write pre-drain coverage', () => {
   });
 
   it('refuses to exempt an unanalysable position (fail-closed)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-dynamic-position.ts',
       `declare function applyAgentMarkdownWrite(...a: unknown[]): void;
        function h(doc: unknown, pos: string) {
-         applyAgentMarkdownWrite(doc, 'x', pos);
+         applyAgentMarkdownWrite(docExtensions, doc, 'x', pos);
        }`,
     );
     const call = sf

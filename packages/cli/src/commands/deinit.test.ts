@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -10,7 +13,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { MCP_SERVER_NAME } from '@inkeep/open-knowledge-server';
+import { openLocalBrain } from '@inkeep/openknowledge-local-brain';
+import { MCP_SERVER_NAME } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { deinitCommand, runDeinit } from './deinit.ts';
 import { buildManagedServerEntry } from './editors.ts';
@@ -19,7 +23,7 @@ import { ensurePiBridge } from './pi-acp-bridge.ts';
 let ownEntry: ReturnType<typeof buildManagedServerEntry>;
 
 beforeEach(() => {
-  vi.stubEnv('OK_CHANNEL', 'stable');
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
   ownEntry = buildManagedServerEntry({ mode: 'published' });
 });
 
@@ -36,16 +40,15 @@ function seedHome(): string {
   return mkdtempSync(join(tmpdir(), 'ok-deinit-home-'));
 }
 
-function seedProject(home: string = seedHome()): string {
+function seedBrain(home: string = seedHome()): string {
   const dir = mkdtempSync(join(home, 'ok-deinit-'));
-  write(join(dir, '.ok', 'config.yml'), 'content:\n  dir: .\n');
-  mkdirSync(join(dir, '.ok', 'local'), { recursive: true });
-  write(join(dir, '.okignore'), 'secret.md\n');
+  write(join(dir, '.openknowledge', 'config.yml'), '');
+  mkdirSync(join(dir, '.openknowledge', 'local'), { recursive: true });
   write(
     join(dir, '.mcp.json'),
     `${JSON.stringify({ mcpServers: { mine: { command: 'x' }, [MCP_SERVER_NAME]: ownEntry } }, null, 2)}\n`,
   );
-  write(join(dir, '.claude', 'skills', 'open-knowledge', 'SKILL.md'), '# ok\n');
+  write(join(dir, '.claude', 'skills', 'openknowledge', 'SKILL.md'), '# ok\n');
   write(join(dir, 'notes.md'), '# my notes\n');
   return dir;
 }
@@ -55,7 +58,7 @@ describe('runDeinit', () => {
     'cleans the configured Pi trust directory and preserves other grants (injected home=%s)',
     async (injectedHome) => {
       const home = seedHome();
-      const cwd = seedProject(home);
+      const cwd = seedBrain(home);
       const agentDir = join(home, 'custom-pi');
       const trustPath = join(agentDir, 'trust.json');
       const defaultTrustPath = join(home, '.pi', 'agent', 'trust.json');
@@ -79,7 +82,7 @@ describe('runDeinit', () => {
           runRemovalDeps: { stopServer: async () => ({ stopped: 0, failed: [] }) },
         });
         expect(result.status).toBe('done');
-        expect(existsSync(join(cwd, '.pi', 'extensions', 'open-knowledge.ts'))).toBe(false);
+        expect(existsSync(join(cwd, '.pi', 'extensions', 'openknowledge.ts'))).toBe(false);
         expect(JSON.parse(readFileSync(trustPath, 'utf8'))).toEqual({ [unrelated]: true });
         expect(readFileSync(defaultTrustPath, 'utf8')).toBe(defaultTrust);
         expect(readFileSync(join(cwd, 'notes.md'), 'utf8')).toBe('# my notes\n');
@@ -90,7 +93,7 @@ describe('runDeinit', () => {
     },
   );
 
-  test('no-op with a clear message when the dir is not an OK project', async () => {
+  test('no-op with a clear message when the dir is not an OpenKnowledge brain', async () => {
     const dir = mkdtempSync(join(seedHome(), 'ok-deinit-'));
     try {
       const result = await runDeinit({ cwd: dir, home: dirname(dir), yes: true });
@@ -102,19 +105,19 @@ describe('runDeinit', () => {
   });
 
   test('dry-run shows the plan and removes nothing', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({ cwd: dir, home: dirname(dir), dryRun: true });
       expect(result.status).toBe('dry-run');
       expect(result.message).toContain('Remove');
-      expect(existsSync(join(dir, '.ok'))).toBe(true);
+      expect(existsSync(join(dir, '.openknowledge'))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
   test('empty prompt input (bare Enter) aborts — defaults to No', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -122,21 +125,21 @@ describe('runDeinit', () => {
         confirmStream: Readable.from(['\n']),
       });
       expect(result.status).toBe('cancelled');
-      expect(existsSync(join(dir, '.ok'))).toBe(true);
+      expect(existsSync(join(dir, '.openknowledge'))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test('removes the project footprint while leaving markdown content untouched', async () => {
-    const dir = seedProject();
+  test('removes the brain footprint while leaving markdown content untouched', async () => {
+    const dir = seedBrain();
     try {
       const result = await runDeinit({ cwd: dir, home: dirname(dir), yes: true });
       expect(result.status).toBe('done');
       expect(result.exitCode).toBe(0);
-      expect(existsSync(join(dir, '.ok'))).toBe(false);
-      expect(existsSync(join(dir, '.okignore'))).toBe(false);
-      expect(existsSync(join(dir, '.claude', 'skills', 'open-knowledge'))).toBe(false);
+      expect(existsSync(join(dir, '.openknowledge'))).toBe(false);
+      expect(existsSync(join(dir, '.claude', 'skills', 'openknowledge'))).toBe(false);
+      expect(readdirSync(dir).sort()).toEqual(['.claude', '.mcp.json', 'notes.md']);
       const mcp = JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf-8'));
       expect(mcp.mcpServers[MCP_SERVER_NAME]).toBeUndefined();
       expect(mcp.mcpServers.mine).toEqual({ command: 'x' });
@@ -146,8 +149,21 @@ describe('runDeinit', () => {
     }
   });
 
+  test("keeps a Pi extension of the person's own under the filename an older build used", async () => {
+    const dir = seedBrain();
+    const theirs = join(dir, '.pi', 'extensions', 'open-knowledge.ts');
+    write(theirs, 'export default function mine() {}\n');
+    try {
+      const result = await runDeinit({ cwd: dir, home: dirname(dir), yes: true });
+      expect(result.status).toBe('done');
+      expect(readFileSync(theirs, 'utf-8')).toBe('export default function mine() {}\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('--json without --yes is rejected (no interactive prompt possible)', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({ cwd: dir, home: dirname(dir), json: true });
       expect(result.status).toBe('failed');
@@ -158,7 +174,7 @@ describe('runDeinit', () => {
   });
 
   test('reports failed + exit 1 when an op fails (a server won’t stop)', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -177,21 +193,21 @@ describe('runDeinit', () => {
 });
 
 describe('runDeinit — refuses the home directory', () => {
-  test('refuses instead of planning removal of the user-global ~/.ok', async () => {
+  test('refuses instead of planning removal of the user-global ~/.openknowledge', async () => {
     const home = seedHome();
     try {
-      write(join(home, '.ok', 'global.yml'), 'appearance:\n  theme: dark\n');
-      write(join(home, '.ok', 'skills', 'my-skill', 'SKILL.md'), '# mine\n');
-      write(join(home, '.ok', 'auth.yml'), 'token: secret\n');
+      write(join(home, '.openknowledge', 'global.yml'), 'appearance:\n  theme: dark\n');
+      write(join(home, '.openknowledge', 'skills', 'my-skill', 'SKILL.md'), '# mine\n');
+      write(join(home, '.openknowledge', 'auth.yml'), 'token: secret\n');
 
       const result = await runDeinit({ cwd: home, home, yes: true });
 
       expect(result.status).toBe('failed');
       expect(result.exitCode).toBe(64);
       expect(result.message).toContain('home directory');
-      expect(existsSync(join(home, '.ok', 'global.yml'))).toBe(true);
-      expect(existsSync(join(home, '.ok', 'skills', 'my-skill', 'SKILL.md'))).toBe(true);
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'global.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'skills', 'my-skill', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -201,14 +217,14 @@ describe('runDeinit — refuses the home directory', () => {
     const home = seedHome();
     const link = join(tmpdir(), `ok-deinit-home-link-${process.pid}`);
     try {
-      write(join(home, '.ok', 'global.yml'), 'appearance:\n  theme: dark\n');
+      write(join(home, '.openknowledge', 'global.yml'), 'appearance:\n  theme: dark\n');
       symlinkSync(home, link);
 
       const result = await runDeinit({ cwd: link, home, yes: true });
 
       expect(result.status).toBe('failed');
       expect(result.exitCode).toBe(64);
-      expect(existsSync(join(home, '.ok', 'global.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'global.yml'))).toBe(true);
     } finally {
       rmSync(link, { force: true });
       rmSync(home, { recursive: true, force: true });
@@ -220,7 +236,7 @@ describe('runDeinit — refuses the home directory', () => {
     const savedExitCode = process.exitCode;
     const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     try {
-      write(join(home, '.ok', 'global.yml'), 'appearance:\n  theme: dark\n');
+      write(join(home, '.openknowledge', 'global.yml'), 'appearance:\n  theme: dark\n');
       vi.stubEnv('HOME', home);
 
       await deinitCommand().parseAsync([home, '--yes'], { from: 'user' });
@@ -228,7 +244,7 @@ describe('runDeinit — refuses the home directory', () => {
       expect(process.exitCode).toBe(64);
       const printed = stdoutSpy.mock.calls.map((call) => String(call[0])).join('');
       expect(printed).toContain('home directory');
-      expect(existsSync(join(home, '.ok', 'global.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'global.yml'))).toBe(true);
     } finally {
       process.exitCode = savedExitCode;
       stdoutSpy.mockRestore();
@@ -237,9 +253,9 @@ describe('runDeinit — refuses the home directory', () => {
     }
   });
 
-  test('still deinits a project that lives inside home', async () => {
+  test('still deinits a brain that lives inside home', async () => {
     const home = seedHome();
-    const dir = seedProject(home);
+    const dir = seedBrain(home);
     try {
       const result = await runDeinit({ cwd: dir, home, dryRun: true });
       expect(result.status).toBe('dry-run');
@@ -251,7 +267,7 @@ describe('runDeinit — refuses the home directory', () => {
 
 describe('runDeinit attached-client disclosure', () => {
   test('names attached clients in the plan without gating the removal', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -269,7 +285,7 @@ describe('runDeinit attached-client disclosure', () => {
   });
 
   test('no disclosure line when nothing is attached', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -284,7 +300,7 @@ describe('runDeinit attached-client disclosure', () => {
   });
 
   test('--json --dry-run carries the probe result', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -304,7 +320,7 @@ describe('runDeinit attached-client disclosure', () => {
   });
 
   test('--json --dry-run reports an empty probe result when nothing is attached', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -320,7 +336,7 @@ describe('runDeinit attached-client disclosure', () => {
   });
 
   test('--json --yes carries the probe result on the applied outcome too', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -342,7 +358,7 @@ describe('runDeinit attached-client disclosure', () => {
   });
 
   test('--yes still removes with clients attached (disclosure, not a gate)', async () => {
-    const dir = seedProject();
+    const dir = seedBrain();
     try {
       const result = await runDeinit({
         cwd: dir,
@@ -354,21 +370,21 @@ describe('runDeinit attached-client disclosure', () => {
         },
       });
       expect(result.status).toBe('done');
-      expect(existsSync(join(dir, '.ok'))).toBe(false);
+      expect(existsSync(join(dir, '.openknowledge'))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 });
 
-test('keeps project state after incomplete config cleanup so a repaired config can be retried', async () => {
+test('keeps brain state after incomplete config cleanup so a repaired config can be retried', async () => {
   const home = seedHome();
-  const project = seedProject(home);
-  const configPath = join(project, '.cursor', 'mcp.json');
+  const brain = seedBrain(home);
+  const configPath = join(brain, '.cursor', 'mcp.json');
   try {
     write(configPath, '{broken config');
     const opts = {
-      cwd: project,
+      cwd: brain,
       home,
       yes: true,
       probeClients: async () => null,
@@ -376,11 +392,11 @@ test('keeps project state after incomplete config cleanup so a repaired config c
     };
     const first = await runDeinit(opts);
     expect(first.status).toBe('failed');
-    expect(existsSync(join(project, '.ok', 'config.yml'))).toBe(true);
+    expect(existsSync(join(brain, '.openknowledge', 'config.yml'))).toBe(true);
     write(configPath, JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: ownEntry } }));
     const second = await runDeinit(opts);
     expect(second.status).toBe('done');
-    expect(existsSync(join(project, '.ok'))).toBe(false);
+    expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
     expect(readFileSync(configPath, 'utf-8')).not.toContain(MCP_SERVER_NAME);
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -389,15 +405,15 @@ test('keeps project state after incomplete config cleanup so a repaired config c
 
 test('reports an unreadable Git pointer and completes after it is repaired', async () => {
   const home = seedHome();
-  const project = seedProject(home);
+  const brain = seedBrain(home);
   const gitDir = join(home, 'actual-git-dir');
   try {
-    write(join(project, '.git'), 'broken pointer');
+    write(join(brain, '.git'), 'broken pointer');
     write(join(gitDir, 'HEAD'), 'ref: refs/heads/main\n');
-    write(join(gitDir, 'info', 'exclude'), '.ok/\n.mcp.json\nprivate.env\n');
+    write(join(gitDir, 'info', 'exclude'), '.openknowledge/\n.mcp.json\nprivate.env\n');
     write(join(gitDir, 'ok', 'state'), 'derived state');
     const opts = {
-      cwd: project,
+      cwd: brain,
       home,
       yes: true,
       probeClients: async () => null,
@@ -409,10 +425,10 @@ test('reports an unreadable Git pointer and completes after it is repaired', asy
     expect(first.message).toContain('repair the .git pointer');
     expect(first.message).toContain('restore a valid gitdir: <path> line');
     expect(first.message).toContain('run git worktree repair from the main repository');
-    expect(first.message).toContain(join(project, '.git'));
-    expect(existsSync(join(project, '.ok', 'config.yml'))).toBe(true);
+    expect(first.message).toContain(join(brain, '.git'));
+    expect(existsSync(join(brain, '.openknowledge', 'config.yml'))).toBe(true);
     expect(readFileSync(join(gitDir, 'info', 'exclude'), 'utf8')).toBe(
-      '.ok/\n.mcp.json\nprivate.env\n',
+      '.openknowledge/\n.mcp.json\nprivate.env\n',
     );
     const json = JSON.parse((await runDeinit({ ...opts, json: true })).message);
     expect(json.failed).toContainEqual(
@@ -421,37 +437,37 @@ test('reports an unreadable Git pointer and completes after it is repaired', asy
         detail: expect.stringContaining('repair the .git pointer'),
       }),
     );
-    write(join(project, '.git'), `gitdir: ${gitDir}\n`);
+    write(join(brain, '.git'), `gitdir: ${gitDir}\n`);
     const retry = await runDeinit(opts);
     expect(retry.status).toBe('done');
     expect(retry.exitCode).toBe(0);
-    expect(existsSync(join(project, '.ok'))).toBe(false);
+    expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
     expect(existsSync(join(gitDir, 'ok'))).toBe(false);
     expect(readFileSync(join(gitDir, 'info', 'exclude'), 'utf8')).toBe('.mcp.json\nprivate.env\n');
-    expect(readFileSync(join(project, '.git'), 'utf8')).toBe(`gitdir: ${gitDir}\n`);
+    expect(readFileSync(join(brain, '.git'), 'utf8')).toBe(`gitdir: ${gitDir}\n`);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
 });
 
-test('keeps project state when a later skill removal fails', async () => {
+test('keeps brain state when a later skill removal fails', async () => {
   const home = seedHome();
-  const project = seedProject(home);
+  const brain = seedBrain(home);
   const outside = join(home, 'outside');
   try {
-    mkdirSync(join(outside, 'skills', 'open-knowledge'), { recursive: true });
-    rmSync(join(project, '.claude'), { recursive: true, force: true });
-    symlinkSync(outside, join(project, '.claude'));
+    mkdirSync(join(outside, 'skills', 'openknowledge'), { recursive: true });
+    rmSync(join(brain, '.claude'), { recursive: true, force: true });
+    symlinkSync(outside, join(brain, '.claude'));
     const result = await runDeinit({
-      cwd: project,
+      cwd: brain,
       home,
       yes: true,
       probeClients: async () => null,
       runRemovalDeps: { stopServer: async () => ({ stopped: 0, failed: [] }) },
     });
     expect(result.status).toBe('failed');
-    expect(existsSync(join(project, '.ok', 'config.yml'))).toBe(true);
-    expect(existsSync(join(outside, 'skills', 'open-knowledge'))).toBe(true);
+    expect(existsSync(join(brain, '.openknowledge', 'config.yml'))).toBe(true);
+    expect(existsSync(join(outside, 'skills', 'openknowledge'))).toBe(true);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -459,16 +475,133 @@ test('keeps project state when a later skill removal fails', async () => {
 
 describe('deinit help names the running channel command', () => {
   test.each([
-    ['stable', 'ok'],
-    ['beta', 'ok-beta'],
+    ['stable', 'openknowledge'],
+    ['beta', 'openknowledge-beta'],
   ])('%s', (channel, command) => {
-    vi.stubEnv('OK_CHANNEL', channel);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
     try {
       expect(deinitCommand().description()).toContain(
-        `Re-run \`${command} start\` to re-scaffold.`,
+        `\`${command} brains create_local --op.source existing --op.folder .\``,
       );
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('runDeinit lists the databases that hold brains for the folder', () => {
+  async function importFolder(folder: string, stateRoot: string): Promise<string> {
+    const brain = await openLocalBrain({ projectDir: folder, folder, stateRoot });
+    brain.close();
+    return join(stateRoot, 'brains', brain.projectId, 'project.sqlite');
+  }
+
+  test('names them in the plan, the JSON and the outcome, and leaves them in place', async () => {
+    const home = seedHome();
+    const dir = seedBrain(home);
+    const stateRoot = join(home, 'state');
+    const other = mkdtempSync(join(home, 'ok-deinit-other-'));
+    write(join(other, 'other.md'), '# other\n');
+    try {
+      const database = await importFolder(dir, stateRoot);
+      await importFolder(other, stateRoot);
+
+      const dryRun = await runDeinit({ cwd: dir, home, stateRoot, dryRun: true });
+      expect(dryRun.message).toContain("Kept: this folder's OpenKnowledge databases");
+      expect(dryRun.message).toContain('do not delete them');
+      expect(dryRun.message).toContain(database);
+      expect(dryRun.message).not.toContain(other);
+
+      const json = await runDeinit({ cwd: dir, home, stateRoot, dryRun: true, json: true });
+      expect(JSON.parse(json.message).keptDatabases).toEqual([database]);
+
+      const applied = await runDeinit({ cwd: dir, home, stateRoot, yes: true });
+      expect(applied.status).toBe('done');
+      expect(applied.message).toContain(database);
+      expect(existsSync(database)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('lists a database it could not read apart from the kept ones, with its reason', async () => {
+    const home = seedHome();
+    const dir = seedBrain(home);
+    const stateRoot = join(home, 'state');
+    const unreadable = join(stateRoot, 'brains', randomUUID(), 'project.sqlite');
+    write(unreadable, 'this is not a SQLite database');
+    try {
+      const database = await importFolder(dir, stateRoot);
+
+      const dryRun = await runDeinit({ cwd: dir, home, stateRoot, dryRun: true });
+      expect(dryRun.message).toContain('Could not check these OpenKnowledge databases');
+      expect(dryRun.message).toContain(`${unreadable} `);
+      expect(dryRun.message).toContain('(unreadable)');
+
+      const json = JSON.parse(
+        (await runDeinit({ cwd: dir, home, stateRoot, dryRun: true, json: true })).message,
+      );
+      expect(json.keptDatabases).toEqual([database]);
+      expect(json.uninspectableDatabases).toEqual([{ path: unreadable, reason: 'unreadable' }]);
+
+      const applied = JSON.parse(
+        (await runDeinit({ cwd: dir, home, stateRoot, yes: true, json: true })).message,
+      );
+      expect(applied.keptDatabases).toEqual([database]);
+      expect(applied.uninspectableDatabases).toEqual([{ path: unreadable, reason: 'unreadable' }]);
+      expect(readFileSync(unreadable, 'utf8')).toBe('this is not a SQLite database');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports in --json that the database lookup failed, rather than an empty list',
+    async () => {
+      const home = seedHome();
+      const dir = seedBrain(home);
+      const stateRoot = join(home, 'state');
+      const brains = join(stateRoot, 'brains');
+      try {
+        await importFolder(dir, stateRoot);
+        chmodSync(brains, 0o000);
+
+        const json = JSON.parse(
+          (await runDeinit({ cwd: dir, home, stateRoot, dryRun: true, json: true })).message,
+        );
+
+        expect(json.databaseLookup).toBe('failed');
+        expect(json.keptDatabases).toEqual([]);
+      } finally {
+        chmodSync(brains, 0o700);
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test('says nothing about databases when none is bound to the folder', async () => {
+    const home = seedHome();
+    const dir = seedBrain(home);
+    try {
+      const result = await runDeinit({
+        cwd: dir,
+        home,
+        stateRoot: join(home, 'state'),
+        dryRun: true,
+      });
+      expect(result.message).not.toContain('Kept:');
+      const json = await runDeinit({
+        cwd: dir,
+        home,
+        stateRoot: join(home, 'state'),
+        dryRun: true,
+        json: true,
+      });
+      expect(JSON.parse(json.message).databaseLookup).toBe('complete');
+      expect(JSON.parse(json.message).keptDatabases).toEqual([]);
+      expect(JSON.parse(json.message).uninspectableDatabases).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
   });
 });

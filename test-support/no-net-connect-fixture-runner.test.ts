@@ -11,6 +11,9 @@ const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const FIXTURE_CONFIG = fileURLToPath(
   new URL('./fixtures/no-net-connect/vitest.no-net-connect-fixture.config.ts', import.meta.url),
 );
+const SHARED_WORKER_FIXTURE_CONFIG = fileURLToPath(
+  new URL('./fixtures/no-net-connect/vitest.shared-worker-fixture.config.ts', import.meta.url),
+);
 const VITEST_PACKAGE_DIR = dirname(fileURLToPath(import.meta.resolve('vitest/package.json')));
 const VITEST_CLI = resolve(VITEST_PACKAGE_DIR, 'vitest.mjs');
 const FIXTURE_TIMEOUT_MS = 20_000;
@@ -44,6 +47,7 @@ type FixtureResult = {
 };
 
 type FixtureRun = {
+  config?: string;
   env?: Record<string, string>;
   reporter?: 'json' | 'default';
 };
@@ -69,7 +73,7 @@ function runFixture(testNamePattern: string, run: FixtureRun = {}): Promise<Fixt
         VITEST_CLI,
         'run',
         '--config',
-        FIXTURE_CONFIG,
+        run.config ?? FIXTURE_CONFIG,
         '--testNamePattern',
         testNamePattern,
         `--reporter=${reporter}`,
@@ -317,6 +321,41 @@ describe('no-net-connect lifecycle fixture', () => {
     expect(report.success).toBe(true);
     expect(assertionFor(report, `${suiteName} alpha request`).status).toBe('passed');
     expect(assertionFor(report, `${suiteName} beta request`).status).toBe('passed');
+  });
+
+  test.each([
+    ['node:http', 'shared-worker.invalid'],
+    ['fetch', 'shared-worker-fetch.invalid'],
+  ])(
+    'a later file in a shared worker still fails on its own swallowed %s block',
+    async (channel, hostname) => {
+      const fullName = `swallowed ${channel} block in a shared worker fails`;
+      const result = await runFixture(fullName, { config: SHARED_WORKER_FIXTURE_CONFIG });
+      const report = parseReport(result);
+      expect(result.exitCode, result.stderr).toBe(1);
+      expect(result.stderr).not.toContain('[no-net-connect]');
+      expect(report.testResults).toHaveLength(2);
+      for (const file of report.testResults) {
+        const assertion = file.assertionResults.find((each) => each.fullName === fullName);
+        expect(assertion?.status).toBe('failed');
+        expect(assertion?.failureMessages.join('\n')).toContain(
+          expectedBlockedFailure(hostname, fullName),
+        );
+      }
+    },
+  );
+
+  test('a later file in a shared worker passes a fetch block it declares', async () => {
+    const fullName = 'declared fetch block in a shared worker passes';
+    const result = await runFixture(fullName, { config: SHARED_WORKER_FIXTURE_CONFIG });
+    const report = parseReport(result);
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.stderr).not.toContain('[no-net-connect]');
+    expect(report.testResults).toHaveLength(2);
+    for (const file of report.testResults) {
+      const assertion = file.assertionResults.find((each) => each.fullName === fullName);
+      expect(assertion?.status).toBe('passed');
+    }
   });
 
   test('concurrent unexpected block fails only its owning test', async () => {

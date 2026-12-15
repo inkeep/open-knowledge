@@ -1,0 +1,1 @@
+export const ARTIFACT_VERSION_MAX_BYTES = 17 * 1024 * 1024;

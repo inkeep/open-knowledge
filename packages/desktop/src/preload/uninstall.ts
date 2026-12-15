@@ -2,7 +2,7 @@ import type {
   OkUninstallBridge,
   UninstallDispatchResult,
   UninstallIntent,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import type { IpcInvoker } from '../shared/ipc-invoke.ts';
 
 export function createUninstallBridge(invoke: IpcInvoker): OkUninstallBridge {

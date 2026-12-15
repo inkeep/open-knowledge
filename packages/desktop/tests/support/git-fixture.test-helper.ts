@@ -1,52 +1,52 @@
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
-import { inspectGitRepository } from '@inkeep/open-knowledge-core/git-repository';
-import { EPHEMERAL_PROJECT_DIR_PREFIX } from '@inkeep/open-knowledge-server';
+import { inspectGitRepository } from '@inkeep/openknowledge-core/git-repository';
+import { EPHEMERAL_BRAIN_DIR_PREFIX } from '@inkeep/openknowledge-server';
 import type { Page } from '@playwright/test';
 import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 
-async function waitForServerReady(projectDir: string, apiOrigin: string): Promise<void> {
+async function waitForServerReady(brainDir: string, apiOrigin: string): Promise<void> {
   const response = await fetch(new URL('/api/server-info', apiOrigin));
   await response.arrayBuffer();
   if (!response.ok) {
-    throw new Error(`Server readiness failed for ${projectDir}: HTTP ${response.status}`);
+    throw new Error(`Server readiness failed for ${brainDir}: HTTP ${response.status}`);
   }
 }
 
-function configureRepositories(projectDir: string): void {
-  const main = inspectGitRepository(projectDir);
+function configureRepositories(brainDir: string): void {
+  const main = inspectGitRepository(brainDir);
   if (main.kind === 'repository') {
     if (
       main.repository.kind === 'linked' ||
       existsSync(join(main.repository.gitDir, 'HEAD')) ||
       existsSync(join(main.repository.gitDir, 'config'))
     ) {
-      configureTestGitRepository(projectDir);
+      configureTestGitRepository(brainDir);
     }
   } else if (main.kind !== 'absent') {
-    throw new Error(`Cannot inspect fixture repository at ${projectDir}: ${main.kind}`);
+    throw new Error(`Cannot inspect fixture repository at ${brainDir}: ${main.kind}`);
   }
 }
 
-export async function configureProjectGitRepositories(
-  projectDir: string,
+export async function configureBrainGitRepositories(
+  brainDir: string,
   apiOrigin: string,
 ): Promise<void> {
-  await waitForServerReady(projectDir, apiOrigin);
-  configureRepositories(projectDir);
+  await waitForServerReady(brainDir, apiOrigin);
+  configureRepositories(brainDir);
 }
 
-export async function configureDesktopGitRepositories(
-  page: Page,
-  projectDir: string,
-): Promise<void> {
+export async function configureDesktopGitRepositories(page: Page, brainDir: string): Promise<void> {
   const apiOrigin = await page.evaluate(() => window.okDesktop?.config.apiOrigin);
-  if (!apiOrigin) throw new Error(`Desktop fixture has no server origin for ${projectDir}`);
-  await configureProjectGitRepositories(projectDir, apiOrigin);
+  if (!apiOrigin) throw new Error(`Desktop fixture has no server origin for ${brainDir}`);
+  await configureBrainGitRepositories(brainDir, apiOrigin);
 }
 
-export function readTestServerRepository(lockDir: string): {
+export function readTestServerRepository(
+  lockDir: string,
+  stateDirOf: (brainDir: string) => string = (brainDir) => brainDir,
+): {
   projectDir: string;
   apiOrigin: string;
   port: number;
@@ -70,46 +70,46 @@ export function readTestServerRepository(lockDir: string): {
     'port' in lock && typeof lock.port === 'number' && lock.port > 0,
     `Invalid fixture port at ${lockPath}`,
   );
-  const projectDir = realpathSync(lock.worktreeRoot);
-  if (realpathSync(lockDir) !== join(projectDir, '.ok', 'local')) {
+  const brainDir = realpathSync(lock.worktreeRoot);
+  if (realpathSync(lockDir) !== join(stateDirOf(brainDir), '.openknowledge', 'local')) {
     throw new Error(`Fixture server root does not own ${lockPath}`);
   }
   const url = new URL(lock.url);
   if (Number(url.port) !== lock.port) {
     throw new Error(`Fixture server URL does not match port at ${lockPath}`);
   }
-  return { projectDir, apiOrigin: url.origin, port: lock.port };
+  return { projectDir: brainDir, apiOrigin: url.origin, port: lock.port };
 }
 
-export function findEphemeralTestProject(ownedTempDir: string, apiOrigin: string): string {
+export function findEphemeralTestBrain(ownedTempDir: string, apiOrigin: string): string {
   const tempDir = realpathSync(ownedTempDir);
   const origin = new URL(apiOrigin).origin;
   const matches: string[] = [];
   for (const entry of readdirSync(tempDir, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !entry.name.startsWith(EPHEMERAL_PROJECT_DIR_PREFIX)) continue;
-    const projectDir = join(tempDir, entry.name);
-    const lockDir = join(projectDir, '.ok', 'local');
+    if (!entry.isDirectory() || !entry.name.startsWith(EPHEMERAL_BRAIN_DIR_PREFIX)) continue;
+    const brainDir = join(tempDir, entry.name);
+    const lockDir = join(brainDir, '.openknowledge', 'local');
     if (!existsSync(join(lockDir, 'server.lock'))) continue;
     const server = readTestServerRepository(lockDir);
-    if (server.projectDir !== projectDir) {
-      throw new Error(`Ephemeral fixture root does not match ${projectDir}`);
+    if (server.projectDir !== brainDir) {
+      throw new Error(`Ephemeral fixture root does not match ${brainDir}`);
     }
-    if (server.apiOrigin === origin) matches.push(projectDir);
+    if (server.apiOrigin === origin) matches.push(brainDir);
   }
-  const projectDir = matches[0];
-  if (matches.length !== 1 || projectDir === undefined) {
+  const brainDir = matches[0];
+  if (matches.length !== 1 || brainDir === undefined) {
     throw new Error(`Expected one ephemeral fixture for ${origin}; found ${matches.length}`);
   }
-  return projectDir;
+  return brainDir;
 }
 
 export async function configureEphemeralGitRepositories(
-  projectDir: string,
+  brainDir: string,
   apiOrigin: string,
 ): Promise<void> {
-  await waitForServerReady(projectDir, apiOrigin);
-  const root = realpathSync(projectDir);
-  if (!basename(root).startsWith(EPHEMERAL_PROJECT_DIR_PREFIX)) {
+  await waitForServerReady(brainDir, apiOrigin);
+  const root = realpathSync(brainDir);
+  if (!basename(root).startsWith(EPHEMERAL_BRAIN_DIR_PREFIX)) {
     throw new Error(`Unexpected ephemeral fixture root ${root}`);
   }
   configureRepositories(root);

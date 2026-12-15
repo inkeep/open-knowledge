@@ -13,11 +13,13 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, expect, test } from 'vitest';
 
 const scripts = dirname(fileURLToPath(import.meta.url));
+const tarBin =
+  process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
 const version = '1.3.0';
 const payload = Buffer.from('complete native payload');
 const resources = [];
@@ -76,7 +78,7 @@ async function fixture({
   writeFileSync(join(archiveRoot, 'package', 'package.json'), JSON.stringify({ version }));
   writeFileSync(join(archiveRoot, 'package', `keyring.darwin-${targetArch}.node`), payload);
   const archivePath = join(root, 'native.tgz');
-  execFileSync('tar', ['--format=ustar', '-czf', archivePath, '-C', archiveRoot, 'package'], {
+  execFileSync(tarBin, ['--format=ustar', '-czf', archivePath, '-C', archiveRoot, 'package'], {
     env: { ...process.env, COPYFILE_DISABLE: '1' },
   });
   const archive = readFileSync(archivePath);
@@ -106,12 +108,22 @@ globalThis.fetch = (url, options) => {
 }
 
 async function run({ root, preload }) {
+  const nativePath = process.env.PATH ?? process.env.Path ?? '';
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'path'),
+  );
+  env.PATH =
+    process.platform === 'win32' ? `${dirname(tarBin)}${delimiter}${nativePath}` : nativePath;
   const child = spawn(
     process.execPath,
-    ['--import', preload, join(root, 'packages', 'desktop', 'scripts', 'prepare-universal.mjs')],
+    [
+      '--import',
+      pathToFileURL(preload).href,
+      join(root, 'packages', 'desktop', 'scripts', 'prepare-universal.mjs'),
+    ],
     {
       cwd: root,
-      env: { ...process.env, npm_config_registry: 'https://registry.invalid/' },
+      env: { ...env, npm_config_registry: 'https://registry.invalid/' },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );

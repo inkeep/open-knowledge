@@ -50,13 +50,20 @@ function findTextNodeContaining(
 
 const FRONTMATTER_LINES = ['---', 'title: Mission', '---', ''];
 
+const RECOVERED_PAGE_HEAD_LINES = ['', '<Foo>broken</Bar>', ''];
+
 async function typeIntoHeadingFromDisk(
   eol: '\n' | '\r\n',
   withFrontmatter: boolean,
+  recoveredWithLeadingBlankLine = false,
 ): Promise<string> {
   const docName = `crlf-line-endings-${crypto.randomUUID()}`;
   const filePath = join(server.contentDir, `${docName}.md`);
-  const raw = [...(withFrontmatter ? FRONTMATTER_LINES : []), ...MISSION_LINES].join(eol);
+  const raw = [
+    ...(withFrontmatter ? FRONTMATTER_LINES : []),
+    ...(recoveredWithLeadingBlankLine ? RECOVERED_PAGE_HEAD_LINES : []),
+    ...MISSION_LINES,
+  ].join(eol);
   writeFileSync(filePath, raw, 'utf-8');
 
   const clients = await createTestClients(server.port, { count: 2, docName });
@@ -87,13 +94,23 @@ async function typeIntoHeadingFromDisk(
 
 describe('CRLF documents keep their line endings from disk, through an edit, back to disk (PRD-9139)', () => {
   test.each([
-    { label: 'without frontmatter', withFrontmatter: false },
-    { label: 'with frontmatter', withFrontmatter: true },
+    { label: 'without frontmatter', withFrontmatter: false, recovered: false },
+    { label: 'with frontmatter', withFrontmatter: true, recovered: false },
+    {
+      label: 'a recovered page with one blank line before its first block',
+      withFrontmatter: false,
+      recovered: true,
+    },
+    {
+      label: 'a recovered page with frontmatter and two blank lines after it',
+      withFrontmatter: true,
+      recovered: true,
+    },
   ])(
     'a WYSIWYG keystroke in a CRLF file persists only the typed characters, every line still CRLF ($label)',
-    async ({ withFrontmatter }) => {
-      const lf = await typeIntoHeadingFromDisk('\n', withFrontmatter);
-      const crlf = await typeIntoHeadingFromDisk('\r\n', withFrontmatter);
+    async ({ withFrontmatter, recovered }) => {
+      const lf = await typeIntoHeadingFromDisk('\n', withFrontmatter, recovered);
+      const crlf = await typeIntoHeadingFromDisk('\r\n', withFrontmatter, recovered);
 
       expect(crlf).toBe(lf.replaceAll('\n', '\r\n'));
       expect(crlf.split('\r\n').join('')).not.toContain('\n');

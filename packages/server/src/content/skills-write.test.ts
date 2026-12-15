@@ -1,7 +1,9 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -12,8 +14,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   applySkillBundleFileDelete,
+  applySkillBundleFileRename,
   applySkillBundleFileWrite,
   applySkillDelete,
+  applySkillDirNameSync,
   applySkillMove,
   applySkillWrite,
 } from './skills-write.ts';
@@ -23,7 +27,7 @@ let skillsRoot: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ok-skills-'));
-  skillsRoot = join(root, '.ok', 'skills');
+  skillsRoot = join(root, '.openknowledge', 'skills');
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
@@ -51,6 +55,36 @@ describe('applySkillWrite', () => {
     expect(raw).not.toContain('version:');
     expect(raw).not.toContain('title:');
   });
+
+  test.each([
+    ['no description', '---\nname: s\nlicense: MIT\n---\nb', 'SKILL_DESCRIPTION_REQUIRED'],
+    [
+      'a description that is not text',
+      '---\nname: s\ndescription: 42\n---\nb',
+      'SKILL_DESCRIPTION_REQUIRED',
+    ],
+    ['another name', '---\nname: other\ndescription: Fine.\n---\nb', 'NAME_DIR_MISMATCH'],
+    [
+      'a description that is too long',
+      `---\nname: s\ndescription: ${'x'.repeat(1025)}\n---\nb`,
+      'DESCRIPTION_TOO_LONG',
+    ],
+  ])(
+    'refuses settled text whose frontmatter has %s and writes nothing',
+    (_problem, settledContent, code) => {
+      const result = applySkillWrite({
+        boundary: root,
+        skillsRoot,
+        name: 's',
+        body: 'b',
+        frontmatter: fm('s'),
+        settledContent,
+      });
+
+      expect(result).toMatchObject({ ok: false, error: { code } });
+      expect(existsSync(join(skillsRoot, 's', 'SKILL.md'))).toBe(false);
+    },
+  );
 
   test('second write reports created:false (overwrite)', () => {
     applySkillWrite({ boundary: root, skillsRoot, name: 's', body: 'a', frontmatter: fm('s') });
@@ -114,7 +148,7 @@ describe('applySkillWrite', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.warnings.some((w) => w.includes('"claude"'))).toBe(true);
-      expect(result.warningCodes).toEqual(['skill-name-vendor-word']);
+      expect(result.warningCodes).toEqual(['skill_name_vendor_word']);
     }
   });
 
@@ -150,7 +184,7 @@ describe('applySkillWrite', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.warnings.some((w) => w.includes('600 lines'))).toBe(true);
-      expect(result.warningCodes).toEqual(['skill-body-too-long']);
+      expect(result.warningCodes).toEqual(['skill_body_too_long']);
     }
   });
 
@@ -164,11 +198,94 @@ describe('applySkillWrite', () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.warningCodes).toEqual(['skill-name-vendor-word', 'skill-body-too-long']);
+      expect(result.warningCodes).toEqual(['skill_name_vendor_word', 'skill_body_too_long']);
       expect(result.warnings).toHaveLength(2);
       expect(result.warnings[0]).toContain('"claude"');
       expect(result.warnings[1]).toContain('600 lines');
     }
+  });
+
+  describe('a skill folder that resolves outside the boundary', () => {
+    let outside: string;
+    beforeEach(() => {
+      outside = mkdtempSync(join(tmpdir(), 'ok-skills-outside-'));
+      writeFileSync(join(outside, 'sentinel.txt'), 'outside bytes');
+    });
+    afterEach(() => {
+      rmSync(outside, { recursive: true, force: true });
+    });
+
+    const expectRefusedAndOutsideUntouched = (result: ReturnType<typeof applySkillWrite>) => {
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('SKILL_PATH_OUTSIDE_HOME');
+      expect(readdirSync(outside, { recursive: true })).toEqual(['sentinel.txt']);
+      expect(readFileSync(join(outside, 'sentinel.txt'), 'utf-8')).toBe('outside bytes');
+    };
+
+    test('is refused when the skill folder itself links out', () => {
+      mkdirSync(skillsRoot, { recursive: true });
+      symlinkSync(outside, join(skillsRoot, 'prepared'), 'dir');
+      expectRefusedAndOutsideUntouched(
+        applySkillWrite({
+          boundary: root,
+          skillsRoot,
+          name: 'prepared',
+          body: 'b',
+          frontmatter: fm('prepared'),
+        }),
+      );
+    });
+
+    test('is refused when an ancestor of the skills root links out', () => {
+      symlinkSync(outside, join(root, '.agents'), 'dir');
+      expectRefusedAndOutsideUntouched(
+        applySkillWrite({
+          boundary: root,
+          skillsRoot: join(root, '.agents', 'skills'),
+          name: 'fresh',
+          body: 'b',
+          frontmatter: fm('fresh'),
+        }),
+      );
+    });
+
+    test('is refused when the skill folder links out and its SKILL.md links back inside', () => {
+      const inside = join(root, 'inside.md');
+      writeFileSync(inside, 'inside bytes');
+      symlinkSync(inside, join(outside, 'SKILL.md'), 'file');
+      mkdirSync(skillsRoot, { recursive: true });
+      symlinkSync(outside, join(skillsRoot, 'prepared'), 'dir');
+
+      const result = applySkillWrite({
+        boundary: root,
+        skillsRoot,
+        name: 'prepared',
+        body: 'b',
+        frontmatter: fm('prepared'),
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('SKILL_PATH_OUTSIDE_HOME');
+      expect(readdirSync(outside).sort()).toEqual(['SKILL.md', 'sentinel.txt']);
+      expect(lstatSync(join(outside, 'SKILL.md')).isSymbolicLink()).toBe(true);
+      expect(readFileSync(inside, 'utf-8')).toBe('inside bytes');
+    });
+
+    test('is written when the skills root links to another folder inside the boundary', () => {
+      const shared = join(root, 'shared-skills');
+      mkdirSync(shared);
+      mkdirSync(join(root, '.agents'));
+      symlinkSync(shared, join(root, '.agents', 'skills'), 'dir');
+      const result = applySkillWrite({
+        boundary: root,
+        skillsRoot: join(root, '.agents', 'skills'),
+        name: 'aliased',
+        body: 'b',
+        frontmatter: fm('aliased'),
+      });
+      expect(result.ok).toBe(true);
+      expect(readFileSync(join(shared, 'aliased', 'SKILL.md'), 'utf-8')).toContain('name: aliased');
+    });
   });
 });
 
@@ -188,7 +305,7 @@ describe('applySkillDelete', () => {
     if (result.ok) expect(result.existed).toBe(false);
   });
 
-  test('cleans an emptied .ok/skills then .ok', () => {
+  test('cleans an emptied .openknowledge/skills then .openknowledge', () => {
     applySkillWrite({
       boundary: root,
       skillsRoot,
@@ -198,7 +315,7 @@ describe('applySkillDelete', () => {
     });
     applySkillDelete({ skillsRoot, name: 'only' });
     expect(existsSync(skillsRoot)).toBe(false);
-    expect(existsSync(join(root, '.ok'))).toBe(false);
+    expect(existsSync(join(root, '.openknowledge'))).toBe(false);
   });
 });
 
@@ -513,5 +630,143 @@ describe('applySkillBundleFileWrite / applySkillBundleFileDelete (fs-direct)', (
     expect(existsSync(join(skillsRoot, 'trip-log', 'references', 'deep'))).toBe(false);
     expect(existsSync(join(skillsRoot, 'trip-log', 'references', 'keep.md'))).toBe(true);
     expect(existsSync(join(skillsRoot, 'trip-log', 'SKILL.md'))).toBe(true);
+  });
+
+  describe('a bundle path through a subfolder linked outside the boundary', () => {
+    let outside: string;
+    beforeEach(() => {
+      outside = mkdtempSync(join(tmpdir(), 'ok-skills-outside-'));
+      writeFileSync(join(outside, 'sentinel.txt'), 'outside bytes');
+    });
+    afterEach(() => {
+      rmSync(outside, { recursive: true, force: true });
+    });
+
+    test.each([
+      [
+        'writing',
+        () =>
+          applySkillBundleFileWrite({
+            boundary: root,
+            skillsRoot,
+            name: 'trip-log',
+            relPath: 'assets/sentinel.txt',
+            content: 'replacement',
+          }),
+      ],
+      [
+        'renaming from',
+        () =>
+          applySkillBundleFileRename({
+            boundary: root,
+            skillsRoot,
+            name: 'trip-log',
+            relPath: 'assets/sentinel.txt',
+            toRelPath: 'moved.txt',
+          }),
+      ],
+      [
+        'renaming to',
+        () =>
+          applySkillBundleFileRename({
+            boundary: root,
+            skillsRoot,
+            name: 'trip-log',
+            relPath: 'local.txt',
+            toRelPath: 'assets/moved.txt',
+          }),
+      ],
+      [
+        'deleting',
+        () =>
+          applySkillBundleFileDelete({
+            boundary: root,
+            skillsRoot,
+            name: 'trip-log',
+            relPath: 'assets/sentinel.txt',
+          }),
+      ],
+    ] as const)('%s is refused and changes nothing on either side', (_label, change) => {
+      seedSkill();
+      writeFileSync(join(skillsRoot, 'trip-log', 'local.txt'), 'local bytes');
+      symlinkSync(outside, join(skillsRoot, 'trip-log', 'assets'), 'dir');
+
+      const result = change();
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('SKILL_PATH_OUTSIDE_HOME');
+      expect(readdirSync(outside)).toEqual(['sentinel.txt']);
+      expect(readFileSync(join(outside, 'sentinel.txt'), 'utf-8')).toBe('outside bytes');
+      expect(readFileSync(join(skillsRoot, 'trip-log', 'local.txt'), 'utf-8')).toBe('local bytes');
+    });
+
+    test.each([
+      [
+        'writing',
+        () =>
+          applySkillBundleFileWrite({
+            boundary: root,
+            skillsRoot,
+            name: 'trip-log',
+            relPath: 'assets/guide.md',
+            content: 'replacement',
+          }),
+      ],
+      [
+        'renaming from',
+        () =>
+          applySkillBundleFileRename({
+            boundary: root,
+            skillsRoot,
+            name: 'trip-log',
+            relPath: 'assets/guide.md',
+            toRelPath: 'moved.md',
+          }),
+      ],
+      [
+        'deleting',
+        () =>
+          applySkillBundleFileDelete({
+            boundary: root,
+            skillsRoot,
+            name: 'trip-log',
+            relPath: 'assets/guide.md',
+          }),
+      ],
+    ] as const)(
+      '%s a file that links back inside is refused and keeps the link',
+      (_label, change) => {
+        seedSkill();
+        const local = join(skillsRoot, 'trip-log', 'local.txt');
+        writeFileSync(local, 'local bytes');
+        symlinkSync(local, join(outside, 'guide.md'), 'file');
+        symlinkSync(outside, join(skillsRoot, 'trip-log', 'assets'), 'dir');
+
+        const result = change();
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error.code).toBe('SKILL_PATH_OUTSIDE_HOME');
+        expect(readdirSync(outside).sort()).toEqual(['guide.md', 'sentinel.txt']);
+        expect(lstatSync(join(outside, 'guide.md')).isSymbolicLink()).toBe(true);
+        expect(readFileSync(local, 'utf-8')).toBe('local bytes');
+      },
+    );
+  });
+});
+
+describe('applySkillDirNameSync', () => {
+  test('renames a SKILL.md whose frontmatter follows a byte-order mark and keeps the mark', () => {
+    const skillDir = join(skillsRoot, 'old');
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(
+      join(skillDir, 'SKILL.md'),
+      '\uFEFF---\nname: old\ndescription: Use when testing.\n---\n\n# Steps\n',
+    );
+
+    expect(applySkillDirNameSync({ skillDir, toName: 'new' })).toEqual({ ok: true });
+
+    expect(readFileSync(join(skillDir, 'SKILL.md'), 'utf-8')).toBe(
+      '\uFEFF---\nname: new\ndescription: Use when testing.\n---\n\n# Steps\n',
+    );
   });
 });

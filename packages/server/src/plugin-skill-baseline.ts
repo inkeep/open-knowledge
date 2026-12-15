@@ -1,5 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import { tracedMkdirSync, tracedWriteFileSync } from './fs-traced.ts';
 
 interface BaselinePair {
@@ -9,13 +12,17 @@ interface BaselinePair {
 
 type BaselineFile = Record<string, BaselinePair>;
 
-const REL_PATH = ['.ok', 'local', 'plugin-skill-baselines.json'] as const;
+const REL_PATH = [OPENKNOWLEDGE_DIR, 'local', 'plugin-skill-baselines.json'] as const;
 
 function fileOf(contentDir: string): string {
-  return join(contentDir, ...REL_PATH);
+  return join(brainStateRoot(contentDir), ...REL_PATH);
 }
 
 function readBaselines(contentDir: string): BaselineFile {
+  return readBaselinesOrNull(contentDir) ?? {};
+}
+
+function readBaselinesOrNull(contentDir: string): BaselineFile | null {
   try {
     const p = fileOf(contentDir);
     if (!existsSync(p)) return {};
@@ -33,7 +40,7 @@ function readBaselines(contentDir: string): BaselineFile {
     }
     return out;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -47,6 +54,8 @@ export function decidePluginBaseline(
   return { modified: localHash !== stored.local, next: stored };
 }
 
+const firstObserved = new Map<string, BaselinePair>();
+
 export function openPluginBaselines(contentDir: string): {
   isModified: (
     scope: 'project' | 'global',
@@ -57,25 +66,51 @@ export function openPluginBaselines(contentDir: string): {
   flush: () => void;
 } {
   const baselines = readBaselines(contentDir);
-  let dirty = false;
+  const read = { ...baselines };
+  const changed = new Set<string>();
+  const observed = (key: string) => `${fileOf(contentDir)}\u0000${key}`;
   return {
     isModified(scope, name, localHash, upstreamHash) {
       const key = `${scope}:${name}`;
       const { modified, next } = decidePluginBaseline(baselines[key], localHash, upstreamHash);
       const prev = baselines[key];
+      const seen = observed(key);
+      if (prev === undefined) {
+        if (!firstObserved.has(seen)) firstObserved.set(seen, next);
+      } else {
+        firstObserved.delete(seen);
+      }
       if (prev === undefined || prev.local !== next.local || prev.upstream !== next.upstream) {
         baselines[key] = next;
-        dirty = true;
+        changed.add(key);
       }
       return modified;
     },
     flush() {
-      if (!dirty) return;
-      dirty = false;
+      if (changed.size === 0) return;
+      const current = readBaselinesOrNull(contentDir);
+      if (current === null) return;
+      for (const key of changed) {
+        const seen = observed(key);
+        const next = baselines[key];
+        const first = firstObserved.get(seen);
+        firstObserved.delete(seen);
+        if (next === undefined || !samePair(current[key], read[key])) continue;
+        if (first !== undefined && !samePair(first, next)) continue;
+        current[key] = next;
+      }
+      changed.clear();
       try {
-        tracedMkdirSync(join(contentDir, '.ok', 'local'), { recursive: true });
-        tracedWriteFileSync(fileOf(contentDir), `${JSON.stringify(baselines, null, 2)}\n`);
+        tracedMkdirSync(dirname(fileOf(contentDir)), {
+          recursive: true,
+          mode: cloudStateDirectoryMode(dirname(fileOf(contentDir))),
+        });
+        tracedWriteFileSync(fileOf(contentDir), `${JSON.stringify(current, null, 2)}\n`);
       } catch {}
     },
   };
+}
+
+function samePair(a: BaselinePair | undefined, b: BaselinePair | undefined): boolean {
+  return a?.local === b?.local && a?.upstream === b?.upstream;
 }

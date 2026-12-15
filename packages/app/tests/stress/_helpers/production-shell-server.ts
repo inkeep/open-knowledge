@@ -1,6 +1,8 @@
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { testHomeEnvironment } from '../../../../../test-support/test-home-environment.test-helper.ts';
+import { initFolderInChild } from '../../../../cli/src/commands/init-folder.test-helper.ts';
 import { APP_PACKAGE_ROOT } from './seed-key.ts';
+import { workerServerHome } from './worker-server-command.ts';
 
 export const PRODUCTION_SHELL_ENV = 'OK_TEST_PRODUCTION_SHELL';
 
@@ -12,7 +14,7 @@ export interface ProductionShellLaunch {
   args: readonly string[];
 }
 
-export function productionShellLaunch(host: string, port: number): ProductionShellLaunch {
+export function productionShellLaunch(port: number): ProductionShellLaunch {
   return {
     mode: 'production',
     command: process.execPath,
@@ -21,8 +23,6 @@ export function productionShellLaunch(host: string, port: number): ProductionShe
       'start',
       '--port',
       String(port),
-      '--bind',
-      host,
       '--no-open-browser',
       '--mode',
       'browser',
@@ -35,12 +35,10 @@ export function productionShellLaunch(host: string, port: number): ProductionShe
 }
 
 export function initProductionShellContent(contentDir: string): void {
-  const initialized = spawnSync(
-    process.execPath,
-    [CLI_ENTRY, 'init', '--no-mcp', '--no-skills', '--content-dir', '.', '--json'],
-    { cwd: contentDir, encoding: 'utf8' },
-  );
+  const initialized = initFolderInChild(contentDir, {
+    env: testHomeEnvironment({ home: workerServerHome(contentDir), environment: process.env }),
+  });
   if (initialized.status !== 0) {
-    throw new Error(`production-shell ok init failed: ${initialized.stderr}`);
+    throw new Error(`production-shell brain setup failed: ${initialized.stderr}`);
   }
 }

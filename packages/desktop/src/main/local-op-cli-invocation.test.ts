@@ -1,7 +1,7 @@
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   type HostCliInvocation,
-  mainProcessOkCli,
   type ResolveLocalOpCliInvocationInput,
   resolveLocalOpCliArgsForUtilityFork,
   resolveLocalOpCliInvocation,
@@ -12,7 +12,7 @@ const WIN_EXE =
 const WIN_RESOURCES =
   'C:\\Users\\q\\AppData\\Local\\Programs\\@inkeepopen-knowledge-desktop\\resources';
 
-const WORKSPACE_CLI = '/src/open-knowledge/packages/cli/dist/cli.mjs';
+const WORKSPACE_CLI = '/src/openknowledge/packages/cli/dist/cli.mjs';
 
 function invocationFor(
   input: Omit<ResolveLocalOpCliInvocationInput, 'workspaceCliBuilt'>,
@@ -25,6 +25,23 @@ function invocationFor(
 const isWindowsBatchFile = (file: string): boolean => /\.(cmd|bat)$/i.test(file);
 
 describe('resolveLocalOpCliInvocation', () => {
+  test.each(Object.values(DESKTOP_PRODUCTS).map((product) => product.cliCommandName))(
+    'development invocation uses %s',
+    (cliCommandName) => {
+      expect(
+        invocationFor({
+          platform: 'darwin',
+          isPackaged: false,
+          execPath: '/usr/bin/electron',
+          resourcesPath: '/dev/resources',
+          parentEnv: {},
+          workspaceCliEntry: WORKSPACE_CLI,
+          cliCommandName,
+        }),
+      ).toEqual({ cliArgs: [cliCommandName] });
+    },
+  );
+
   test('an unpackaged build pinned to a shipped channel resolves the CLI from PATH with no env overlay', () => {
     expect(
       invocationFor({
@@ -35,7 +52,7 @@ describe('resolveLocalOpCliInvocation', () => {
         parentEnv: {},
         workspaceCliEntry: WORKSPACE_CLI,
       }),
-    ).toEqual({ cliArgs: ['open-knowledge'] });
+    ).toEqual({ cliArgs: ['openknowledge'] });
   });
 
   test('a dev-channel build runs the workspace CLI, which knows the dev channel, never the CLI on PATH', () => {
@@ -44,7 +61,7 @@ describe('resolveLocalOpCliInvocation', () => {
       isPackaged: false,
       execPath: '/src/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',
       resourcesPath: '/src/node_modules/electron/dist/Electron.app/Contents/Resources',
-      parentEnv: { OK_CHANNEL: 'dev' },
+      parentEnv: { OPENKNOWLEDGE_CHANNEL: 'dev' },
       workspaceCliEntry: WORKSPACE_CLI,
     });
     expect(invocation).toEqual({ cliArgs: ['node', WORKSPACE_CLI] });
@@ -58,7 +75,7 @@ describe('resolveLocalOpCliInvocation', () => {
         isPackaged: false,
         execPath: '/src/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',
         resourcesPath: '/src/node_modules/electron/dist/Electron.app/Contents/Resources',
-        parentEnv: { OK_CHANNEL: 'dev' },
+        parentEnv: { OPENKNOWLEDGE_CHANNEL: 'dev' },
         workspaceCliEntry: WORKSPACE_CLI,
         workspaceCliBuilt: false,
       }),
@@ -157,7 +174,7 @@ describe('resolveLocalOpCliArgsForUtilityFork', () => {
       workspaceCliEntry: WORKSPACE_CLI,
     });
     const args = resolveLocalOpCliArgsForUtilityFork(invocation);
-    expect(args).toEqual(['open-knowledge']);
+    expect(args).toEqual(['openknowledge']);
     expect(args).not.toBe(invocation.cliArgs);
   });
 
@@ -192,40 +209,9 @@ describe('resolveLocalOpCliArgsForUtilityFork', () => {
   test('throws for any invocation carrying a cliEnv overlay, not just the win32 shape', () => {
     expect(() =>
       resolveLocalOpCliArgsForUtilityFork({
-        cliArgs: ['open-knowledge'],
+        cliArgs: ['openknowledge'],
         cliEnv: { ELECTRON_RUN_AS_NODE: '1' },
       }),
     ).toThrow(/cliEnv/);
-  });
-});
-
-describe('mainProcessOkCli', () => {
-  test('a dev build pins dev on its workspace CLI, since the spawn drops the inherited channel', () => {
-    const cli = mainProcessOkCli({ cliArgs: ['node', WORKSPACE_CLI] }, { OK_CHANNEL: 'dev' });
-    expect(cli.runnerInvocation(['auth', 'login'])).toEqual({
-      cliArgs: ['node', WORKSPACE_CLI, 'auth', 'login'],
-      cliEnv: { OK_CHANNEL: 'dev' },
-    });
-  });
-
-  test('a dev build with no workspace CLI reads through the CLI on PATH with no channel and refuses sign-in', () => {
-    const cli = mainProcessOkCli(undefined, { OK_CHANNEL: 'dev' });
-    expect(cli.runnerInvocation(['auth', 'status'])).toEqual({
-      cliArgs: ['open-knowledge', 'auth', 'status'],
-      cliEnv: {},
-    });
-    expect(cli.refusalFor(['auth', 'login'])).toContain('pnpm build');
-  });
-
-  test('keeps the packaged win32 overlay alongside the channel pin', () => {
-    expect(
-      mainProcessOkCli(
-        { cliArgs: [WIN_EXE, 'cli.mjs'], cliEnv: { ELECTRON_RUN_AS_NODE: '1' } },
-        { OK_CHANNEL: 'beta' },
-      ).runnerInvocation([]),
-    ).toEqual({
-      cliArgs: [WIN_EXE, 'cli.mjs'],
-      cliEnv: { ELECTRON_RUN_AS_NODE: '1', OK_CHANNEL: 'beta' },
-    });
   });
 });

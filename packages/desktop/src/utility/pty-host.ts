@@ -1,27 +1,35 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { userInfo } from 'node:os';
-import { basename, win32 } from 'node:path';
+import { basename } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import {
   composeWindowsShellLaunchArgs,
   isTerminalLaunchEnvName,
+  isWindowsTerminalShell,
   launchWithoutSupportFile,
   OK_DESKTOP_TERMINAL_ENV,
   resolveWindowsShellFamily,
+  shellCommandFamily,
   shellSingleQuote,
+  TERMINAL_SETTINGS_REL_RE,
   type TerminalLaunchCommand,
+  type TerminalShellFamily,
   terminalLaunchEnvSlots,
-  type WindowsShellFamily,
   WindowsShellLaunchError,
   type WindowsShellLaunchFailureReason,
-} from '@inkeep/open-knowledge-core';
-import { isTerminalShellNoticeReason } from '@inkeep/open-knowledge-core/desktop-bridge';
-import { withReceivedProgramLookup } from '@inkeep/open-knowledge-core/util/windows-program-lookup';
-import type {
-  TerminalShellNoticeReason,
-  TerminalSupportFileNoticeReason,
-} from '../shared/bridge-contract.ts';
+  type WindowsTerminalShell,
+} from '@inkeep/openknowledge-core';
+import { CLOUD_SIGN_IN_FILE_ENV } from '@inkeep/openknowledge-core/cloud-token-client';
+import {
+  isProgramLookupSwitch,
+  withReceivedProgramLookup,
+} from '@inkeep/openknowledge-core/util/windows-program-lookup';
+import {
+  type BrainPin,
+  isBrainPin,
+  launchWithoutBrainPin,
+  withBrainPin,
+} from '../shared/brain-pin.ts';
+import type { TerminalSupportFileNoticeReason } from '../shared/bridge-contract.ts';
+import type { DesktopVariantName } from '../shared/desktop-variant.ts';
 import {
   composeOkChildEnv,
   hasNoResolvableOkHome,
@@ -32,15 +40,36 @@ import {
 import { type PtyPhaseTrace, takeUtilityPtyPhaseTrace } from '../shared/pty-phase-trace.ts';
 import {
   commandWithManagedPath,
-  interactiveShellArgs,
+  isCshFamilyShell,
+  posixScriptLaunch,
   quoteShellArg,
-  shellCommandFamily,
+  shellCommandArgs,
+  shellSessionArgs,
 } from '../shared/terminal-shell.ts';
-import { getWindowsEnvValue, windowsPathKey, windowsWherePathArgs } from '../shared/windows-env.ts';
+import { prepareTerminalStartup, type TerminalStartup } from '../shared/terminal-startup.ts';
+import { programWindowsShellCanRun, windowsPathKey } from '../shared/windows-env.ts';
+import { gitBashBesideGitOnPath } from '../shared/windows-shells.ts';
+import { type ReadPtyCwds, readPtyCwds } from './pty-cwd.ts';
+import {
+  defaultWindowsFirstOnPath,
+  defaultWindowsPathProbe,
+  resolveShellWithDetails,
+  type ShellResolution,
+  type ShellResolutionRung,
+  windowsShellExistsReportingOncePerCode,
+} from './shell-resolution.ts';
 import {
   materializeSupportFileSync,
   TERMINAL_SUPPORT_FILE_ESCAPE_CODE,
 } from './support-file-write.ts';
+
+export {
+  type ResolveShellOptions,
+  resolveShell,
+  resolveShellWithDetails,
+  type ShellResolution,
+  type ShellResolutionRung,
+} from './shell-resolution.ts';
 
 const utilityPhaseTrace = takeUtilityPtyPhaseTrace();
 utilityPhaseTrace?.mark('module-entry', 'point', {
@@ -48,7 +77,6 @@ utilityPhaseTrace?.mark('module-entry', 'point', {
   nodeStartMs: performance.nodeTiming.nodeStart,
 });
 
-const DARWIN_FALLBACK_SHELL = '/bin/zsh';
 const KILL_ESCALATE_MS = 250;
 
 export interface PtyCreateMessage {
@@ -57,9 +85,12 @@ export interface PtyCreateMessage {
   cwd: string;
   cols: number;
   rows: number;
-  shell?: string;
-  shellInvalidReason?: TerminalShellNoticeReason;
+  windowsShell?: WindowsTerminalShell;
   launchCommand?: string | TerminalLaunchCommand;
+  brainPin?: BrainPin;
+  binDirs?: readonly string[];
+  codexCommand?: string;
+  signInFile?: string;
 }
 interface PtyInputMessage {
   type: 'input';
@@ -134,29 +165,37 @@ type PtyShellNoticeMessage =
   | {
       type: 'shell-notice';
       ptyId: string;
-      notice: 'invalid-shell-override';
-      reason: TerminalShellNoticeReason;
-    }
-  | {
-      type: 'shell-notice';
-      ptyId: string;
       notice: 'shell-resolved';
-      shellFamily: WindowsShellFamily;
+      shellFamily: TerminalShellFamily;
     }
   | {
       type: 'shell-notice';
       ptyId: string;
       notice: 'support-file-degraded';
       reason: TerminalSupportFileNoticeReason;
+    }
+  | {
+      type: 'shell-notice';
+      ptyId: string;
+      notice: 'chosen-shell-unavailable';
+      chosenShell: WindowsTerminalShell;
     };
+interface PtyShutdownStateMessage {
+  type: 'shutdown-state';
+  ptyId: string;
+  cwd?: string;
+  programRunning?: boolean;
+}
 export type PtyHostOutgoingMessage =
   | PtyDataMessage
   | PtyExitMessage
   | PtySpawnErrorMessage
-  | PtyShellNoticeMessage;
+  | PtyShellNoticeMessage
+  | PtyShutdownStateMessage;
 
 export interface PtyProcessLike {
   readonly pid: number;
+  readonly process?: string;
   onData(listener: (data: string) => void): void;
   onExit(listener: (event: { exitCode: number | undefined; signal?: number }) => void): void;
   write(data: string): void;
@@ -172,7 +211,7 @@ export interface PtySpawnOptions {
   rows: number;
   cwd: string;
   env: Record<string, string>;
-  encoding: 'utf8';
+  encoding?: 'utf8';
   useConptyDll?: boolean;
 }
 export type SpawnPty = (
@@ -380,7 +419,7 @@ type PtyStartupHostObservation =
   | { stage: 'lookup-start' }
   | {
       stage: 'lookup-complete';
-      lookup: 'probe' | 'cache' | 'override' | 'platform';
+      lookup: 'probe' | 'cache' | 'platform';
       rung: ShellResolutionRung;
     }
   | { stage: 'spawn-start' | 'spawn-return'; backend: PtyStartupBackend }
@@ -437,15 +476,21 @@ export interface SetupPtyHostDeps {
   clearTimer?: (token: ReturnType<typeof setTimeout>) => void;
   env?: Record<string, string | undefined>;
   platform?: NodeJS.Platform;
+  variant?: DesktopVariantName;
   userInfoShell?: () => string | null;
   shellExists?: (path: string) => boolean;
   pathProbe?: (command: string, env: Record<string, string | undefined>) => string | null;
+  firstOnPath?: (
+    fileNames: readonly string[],
+    env: Record<string, string | undefined>,
+  ) => readonly (string | null)[];
   listDirectory?: (path: string) => readonly string[];
   cliBinDir?: string;
   materializeSupportFile?: (
     cwd: string,
     file: NonNullable<TerminalLaunchCommand['supportFile']>,
   ) => void;
+  readCwds?: ReadPtyCwds;
   logger?: {
     warn: (o: Record<string, unknown>) => void;
     info?: (o: Record<string, unknown>) => void;
@@ -471,7 +516,7 @@ function asIncomingMessage(raw: unknown): PtyHostIncomingMessage | null {
           supportFile !== null &&
           (supportFile as Record<string, unknown>).kind === 'claude-settings' &&
           typeof (supportFile as Record<string, unknown>).relativePath === 'string' &&
-          /^\.ok\/local\/terminal\/claude-settings-(?:mcp|tools|mcp-tools)\.json$/u.test(
+          TERMINAL_SETTINGS_REL_RE.test(
             (supportFile as Record<string, unknown>).relativePath as string,
           ) &&
           typeof (supportFile as Record<string, unknown>).contents === 'string' &&
@@ -513,12 +558,29 @@ function asIncomingMessage(raw: unknown): PtyHostIncomingMessage | null {
           launchEnvValid &&
           launchPathPrependValid &&
           supportFileValid);
+      const binDirsValid =
+        m.binDirs === undefined ||
+        (Array.isArray(m.binDirs) &&
+          m.binDirs.every((dir) => typeof dir === 'string' && dir.length > 0));
+      const codexCommandValid =
+        m.codexCommand === undefined ||
+        (typeof m.codexCommand === 'string' &&
+          m.codexCommand.length > 0 &&
+          !m.codexCommand.includes(String.fromCharCode(0)));
+      const signInFileValid =
+        m.signInFile === undefined ||
+        (typeof m.signInFile === 'string' &&
+          m.signInFile.length > 0 &&
+          !m.signInFile.includes(String.fromCharCode(0)));
       return typeof m.cwd === 'string' &&
         typeof m.cols === 'number' &&
         typeof m.rows === 'number' &&
-        (m.shell === undefined || typeof m.shell === 'string') &&
-        (m.shellInvalidReason === undefined || isTerminalShellNoticeReason(m.shellInvalidReason)) &&
-        launchValid
+        (m.windowsShell === undefined || isWindowsTerminalShell(m.windowsShell)) &&
+        launchValid &&
+        binDirsValid &&
+        codexCommandValid &&
+        signInFileValid &&
+        (m.brainPin === undefined || isBrainPin(m.brainPin))
         ? (raw as PtyHostIncomingMessage)
         : null;
     }
@@ -540,238 +602,64 @@ function asIncomingMessage(raw: unknown): PtyHostIncomingMessage | null {
 export interface PtyHostHandle {
   snapshotStartup?(): void;
   killActive(): void;
+  shutdown(): void;
 }
 
-export interface ResolveShellOptions {
-  platform: NodeJS.Platform;
-  override?: string;
-  overrideInvalidReason?: TerminalShellNoticeReason;
-  userInfoShell?: () => string | null;
-  shellExists?: (path: string) => boolean;
-  pathProbe?: (command: string, env: Record<string, string | undefined>) => string | null;
-  listDirectory?: (path: string) => readonly string[];
-  logger?: {
-    warn: (o: Record<string, unknown>) => void;
-    info?: (o: Record<string, unknown>) => void;
-  };
+function windowsSessionArgs(shell: string): string[] {
+  return resolveWindowsShellFamily(shell) === 'bash' ? ['--login', '-i'] : [];
 }
 
-export type ShellResolutionRung =
-  | 'override'
-  | 'pwsh-path'
-  | 'pwsh-known-install'
-  | 'windows-powershell'
-  | 'comspec'
-  | 'cmd'
-  | 'env-shell'
-  | 'platform-fallback'
-  | 'passwd-shell'
-  | 'bash'
-  | 'sh';
-
-export interface ShellResolution {
-  shell: string;
-  rung: ShellResolutionRung;
-  invalidOverride: boolean;
-  invalidOverrideReason?: TerminalShellNoticeReason;
+interface ShellLaunchArgs {
+  readonly args: string[] | string;
+  readonly env: Readonly<Record<string, string>>;
 }
 
-const PATH_PROBE_TIMEOUT_MS = 5000;
-
-function defaultWindowsPathProbe(
-  command: string,
-  env: Record<string, string | undefined>,
-  logger?: ResolveShellOptions['logger'],
-): string | null {
-  const systemRoot = getWindowsEnvValue(env, 'SystemRoot') ?? 'C:\\Windows';
-  const whereExe = win32.join(systemRoot, 'System32', 'where.exe');
-  try {
-    const output = execFileSync(whereExe, windowsWherePathArgs(command), {
-      encoding: 'utf8',
-      env: { ...process.env, ...env },
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: PATH_PROBE_TIMEOUT_MS,
-    });
-    return (
-      output
-        .split(/\r?\n/u)
-        .map((line) => line.trim())
-        .find((line) => win32.isAbsolute(line) && line.toLowerCase().endsWith('.exe')) ?? null
-    );
-  } catch (error) {
-    const code = (error as { code?: string } | null)?.code ?? 'unknown';
-    if (code === 'ETIMEDOUT') {
-      logger?.warn({
-        event: 'pty-host-shell-path-probe-timed-out',
-        command,
-        timeoutMs: PATH_PROBE_TIMEOUT_MS,
-      });
-    } else {
-      logger?.warn({ event: 'pty-host-shell-path-probe-failed', command, code });
-    }
-    return null;
-  }
-}
-
-function defaultListDirectory(path: string): readonly string[] {
-  try {
-    return readdirSync(path);
-  } catch {
-    return [];
-  }
-}
-
-function isFalseStyleShell(shell: string): boolean {
-  const command = basename(shell);
-  return command === 'false' || command === 'nologin';
-}
-
-function isUsableShell(
-  shell: string | null | undefined,
-  shellExists: (path: string) => boolean,
-): shell is string {
-  return (
-    typeof shell === 'string' && shell.length > 0 && !isFalseStyleShell(shell) && shellExists(shell)
-  );
-}
-
-export function resolveShellWithDetails(
-  env: Record<string, string | undefined>,
-  options: ResolveShellOptions,
-): ShellResolution {
-  if (options.platform === 'win32') {
-    const shellExists = options.shellExists ?? existsSync;
-    const override = options.override?.trim();
-    let invalidOverride = options.overrideInvalidReason !== undefined;
-    let invalidOverrideReason = options.overrideInvalidReason;
-    if (override) {
-      if (win32.isAbsolute(override) && shellExists(override)) {
-        const unsupportedFamily = resolveWindowsShellFamily(override) === null;
-        return {
-          shell: override,
-          rung: 'override',
-          invalidOverride: unsupportedFamily,
-          invalidOverrideReason: unsupportedFamily ? 'unsupported-family' : undefined,
-        };
-      }
-      invalidOverride = true;
-      invalidOverrideReason = win32.isAbsolute(override) ? 'not-found' : 'not-absolute';
-    }
-
-    const pathShell = options.pathProbe
-      ? options.pathProbe('pwsh', env)
-      : defaultWindowsPathProbe('pwsh', env, options.logger);
-    if (pathShell && win32.isAbsolute(pathShell) && shellExists(pathShell)) {
-      return { shell: pathShell, rung: 'pwsh-path', invalidOverride, invalidOverrideReason };
-    }
-
-    const programFiles = getWindowsEnvValue(env, 'ProgramFiles');
-    if (programFiles) {
-      const knownPwsh = win32.join(programFiles, 'PowerShell', '7', 'pwsh.exe');
-      if (shellExists(knownPwsh)) {
-        return {
-          shell: knownPwsh,
-          rung: 'pwsh-known-install',
-          invalidOverride,
-          invalidOverrideReason,
-        };
-      }
-    }
-
-    const localAppData = getWindowsEnvValue(env, 'LOCALAPPDATA');
-    if (localAppData) {
-      const windowsApps = win32.join(localAppData, 'Microsoft', 'WindowsApps');
-      const entries = (options.listDirectory ?? defaultListDirectory)(windowsApps);
-      for (const entry of entries) {
-        if (!entry.toLowerCase().startsWith('microsoft.powershell_')) continue;
-        const alias = win32.join(windowsApps, entry, 'pwsh.exe');
-        if (shellExists(alias)) {
-          return {
-            shell: alias,
-            rung: 'pwsh-known-install',
-            invalidOverride,
-            invalidOverrideReason,
-          };
-        }
-      }
-    }
-
-    const systemRoot = getWindowsEnvValue(env, 'SystemRoot') ?? 'C:\\Windows';
-    const windowsPowerShell = win32.join(
-      systemRoot,
-      'System32',
-      'WindowsPowerShell',
-      'v1.0',
-      'powershell.exe',
-    );
-    if (shellExists(windowsPowerShell)) {
-      return {
-        shell: windowsPowerShell,
-        rung: 'windows-powershell',
-        invalidOverride,
-        invalidOverrideReason,
-      };
-    }
-
-    const comspec = getWindowsEnvValue(env, 'ComSpec');
-    if (comspec && win32.isAbsolute(comspec) && shellExists(comspec)) {
-      return { shell: comspec, rung: 'comspec', invalidOverride, invalidOverrideReason };
-    }
-
+function composeShellLaunchArgs(
+  platform: NodeJS.Platform,
+  shell: string,
+  launchCommand: string | TerminalLaunchCommand | undefined,
+  managedBinDirs: readonly string[],
+  launchEnv: Readonly<Record<string, string>> = {},
+): ShellLaunchArgs {
+  if (platform === 'win32') {
     return {
-      shell: win32.join(systemRoot, 'System32', 'cmd.exe'),
-      rung: 'cmd',
-      invalidOverride,
-      invalidOverrideReason,
+      args:
+        typeof launchCommand === 'object'
+          ? composeWindowsShellLaunchArgs(shell, launchCommand, {
+              receivedProgramLookup: Object.keys(launchEnv).some(isProgramLookupSwitch),
+            })
+          : windowsSessionArgs(shell),
+      env: {},
     };
   }
-
-  if (options.override && options.override.length > 0) {
-    return { shell: options.override, rung: 'override', invalidOverride: false };
+  const sessionArgs = shellSessionArgs(platform, shell);
+  const viaLaunchScript = isCshFamilyShell(shell);
+  const scriptShell = viaLaunchScript ? '/bin/sh' : shell;
+  const command =
+    typeof launchCommand === 'object'
+      ? composeStructuredLaunch(scriptShell, launchCommand)
+      : launchCommand;
+  if (typeof command !== 'string' || command.length === 0) {
+    return { args: [...sessionArgs], env: {} };
   }
-
-  const configuredShell = env.SHELL;
-  if (options.platform === 'darwin') {
-    return typeof configuredShell === 'string' && configuredShell.length > 0
-      ? { shell: configuredShell, rung: 'env-shell', invalidOverride: false }
-      : { shell: DARWIN_FALLBACK_SHELL, rung: 'platform-fallback', invalidOverride: false };
-  }
-  if (options.platform !== 'linux') {
-    return typeof configuredShell === 'string' && configuredShell.length > 0
-      ? { shell: configuredShell, rung: 'env-shell', invalidOverride: false }
-      : { shell: '/bin/sh', rung: 'platform-fallback', invalidOverride: false };
-  }
-
-  const shellExists = options.shellExists ?? existsSync;
-  if (isUsableShell(configuredShell, shellExists)) {
-    return { shell: configuredShell, rung: 'env-shell', invalidOverride: false };
-  }
-
-  let passwdShell: string | null = null;
-  try {
-    passwdShell = (options.userInfoShell ?? (() => userInfo().shell))();
-  } catch (err) {
-    const code = (err as { code?: unknown } | null)?.code;
-    options.logger?.warn({
-      event: 'pty-host-user-info-shell-failed',
-      code: typeof code === 'string' ? code : 'unknown',
-    });
-    passwdShell = null;
-  }
-  if (isUsableShell(passwdShell, shellExists)) {
-    return { shell: passwdShell, rung: 'passwd-shell', invalidOverride: false };
-  }
-  return shellExists('/bin/bash')
-    ? { shell: '/bin/bash', rung: 'bash', invalidOverride: false }
-    : { shell: '/bin/sh', rung: 'sh', invalidOverride: false };
-}
-
-export function resolveShell(
-  env: Record<string, string | undefined>,
-  options: ResolveShellOptions,
-): string {
-  return resolveShellWithDetails(env, options).shell;
+  const binDirs =
+    typeof launchCommand === 'object'
+      ? [...(launchCommand.pathPrepend ?? []), ...managedBinDirs]
+      : managedBinDirs;
+  const unsetStep =
+    typeof launchCommand === 'object'
+      ? unsetEnvStep(
+          scriptShell,
+          terminalLaunchEnvSlots(launchCommand.env).map(({ slot }) => slot),
+        )
+      : '';
+  const script = commandWithManagedPath(
+    scriptShell,
+    `${command}; ${unsetStep}exec ${shellSingleQuote(shell)} ${sessionArgs.join(' ')}`,
+    binDirs,
+  );
+  if (!viaLaunchScript) return { args: shellCommandArgs(platform, shell, script), env: {} };
+  return posixScriptLaunch(platform, shell, script);
 }
 
 export function buildShellArgs(
@@ -780,38 +668,64 @@ export function buildShellArgs(
   launchCommand: string | TerminalLaunchCommand | undefined,
   managedBinDirs: readonly string[],
 ): string[] | string {
-  if (platform === 'win32') {
-    return typeof launchCommand === 'object'
-      ? composeWindowsShellLaunchArgs(shell, launchCommand)
-      : [];
-  }
-  const interactiveArgs = [...interactiveShellArgs(platform)];
+  return composeShellLaunchArgs(platform, shell, launchCommand, managedBinDirs).args;
+}
+
+export function buildShellLaunch(
+  platform: NodeJS.Platform,
+  shell: string,
+  launchCommand: string | TerminalLaunchCommand | undefined,
+  managedBinDirs: readonly string[],
+  env: Record<string, string>,
+  options: { systemProfile?: string; codexCommand?: string } = {},
+): TerminalStartup {
   const command =
     typeof launchCommand === 'object'
       ? composeStructuredLaunch(shell, launchCommand)
       : launchCommand;
-  if (typeof command !== 'string' || command.length === 0) return interactiveArgs;
-  const binDirs =
-    typeof launchCommand === 'object'
-      ? [...(launchCommand.pathPrepend ?? []), ...managedBinDirs]
-      : managedBinDirs;
-  const unsetStep =
-    typeof launchCommand === 'object'
-      ? unsetEnvStep(
-          shell,
-          terminalLaunchEnvSlots(launchCommand.env).map(({ slot }) => slot),
-        )
-      : '';
-  const quotedShell = shellSingleQuote(shell);
-  return [
-    ...interactiveArgs,
-    '-c',
-    commandWithManagedPath(
-      shell,
-      `${command}; ${unsetStep}exec ${quotedShell} ${interactiveArgs.join(' ')}`,
-      binDirs,
-    ),
-  ];
+  const launch = command
+    ? commandWithManagedPath(
+        shell,
+        `${command}; ${
+          typeof launchCommand === 'object'
+            ? unsetEnvStep(
+                shell,
+                terminalLaunchEnvSlots(launchCommand.env).map(({ slot }) => slot),
+              )
+            : ''
+        }:`,
+        typeof launchCommand === 'object'
+          ? [...(launchCommand.pathPrepend ?? []), ...managedBinDirs]
+          : managedBinDirs,
+      )
+    : '';
+  const launchEnv = buildLaunchEnv(platform, env, launchCommand);
+  return (
+    prepareTerminalStartup(platform, shell, launchEnv, managedBinDirs, launch, options) ??
+    shellStartup(platform, shell, launchCommand, managedBinDirs, launchEnv)
+  );
+}
+
+function shellStartup(
+  platform: NodeJS.Platform,
+  shell: string,
+  launchCommand: string | TerminalLaunchCommand | undefined,
+  managedBinDirs: readonly string[],
+  launchEnv: Record<string, string>,
+): TerminalStartup {
+  const { args, env } = composeShellLaunchArgs(
+    platform,
+    shell,
+    launchCommand,
+    managedBinDirs,
+    launchEnv,
+  );
+  return {
+    args,
+    env: { ...launchEnv, ...env },
+    launchIsForegroundJob: true,
+    dispose() {},
+  };
 }
 
 function unsetEnvStep(shell: string, names: readonly string[]): string {
@@ -864,19 +778,32 @@ export function buildShellEnv(
   options: {
     platform?: NodeJS.Platform;
     cliBinDir?: string;
+    variant?: DesktopVariantName;
+    brainPin?: BrainPin;
+    binDirs?: readonly string[];
+    signInFile?: string;
     logger?: { warn: (data: Record<string, unknown>) => void };
   } = {},
 ): { env: Record<string, string>; managedBinDirs: readonly string[] } {
-  const childOptions = okChildEnvOptions(parentEnv, {
-    platform: options.platform,
-    cliBinDir: options.cliBinDir,
-  });
+  const childOptions = {
+    ...okChildEnvOptions(parentEnv, {
+      platform: options.platform,
+      cliBinDir: options.cliBinDir,
+      variant: options.variant,
+    }),
+    leadingBinDirs: options.binDirs,
+  };
   if (hasNoResolvableOkHome(childOptions)) {
     options.logger?.warn({ event: 'pty-host-no-ok-managed-home', platform: childOptions.platform });
   }
   const out = withReceivedProgramLookup(composeOkChildEnv(parentEnv, childOptions));
+  delete out.OK_RELEASE_VERSION;
   out[OK_DESKTOP_TERMINAL_ENV] = '1';
-  return { env: out, managedBinDirs: okManagedBinDirs(childOptions) };
+  if (options.signInFile !== undefined) out[CLOUD_SIGN_IN_FILE_ENV] = options.signInFile;
+  return {
+    env: options.brainPin === undefined ? out : withBrainPin(out, options.brainPin),
+    managedBinDirs: okManagedBinDirs(childOptions),
+  };
 }
 
 const CONPTY_DLL_LOAD_ERROR_PREFIXES = {
@@ -1039,6 +966,12 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
   const phaseTrace = deps.phaseTrace;
   const platform = deps.platform ?? process.platform;
   const sessions = new Map<string, PtyProcessLike>();
+  const startupDisposers = new Map<PtyProcessLike, () => void>();
+
+  function disposeStartup(pty: PtyProcessLike): void {
+    startupDisposers.get(pty)?.();
+    startupDisposers.delete(pty);
+  }
   const startupTraces =
     deps.startupTrace || phaseTrace
       ? new WeakMap<
@@ -1063,12 +996,16 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
   }
 
   const cursorSyncGates = new WeakMap<PtyProcessLike, ConptyCursorSyncGate>();
+  const shellNames = new WeakMap<PtyProcessLike, string>();
   const shutdownMs = deps.shutdownMs ?? 1_500;
   const setHostTimer = deps.setTimer ?? setTimeout;
   const clearHostTimer = deps.clearTimer ?? clearTimeout;
   const materializeSupportFile = deps.materializeSupportFile ?? materializeSupportFileSync;
+  const readCwds: ReadPtyCwds =
+    deps.readCwds ?? ((pids) => readPtyCwds(platform, pids, deps.logger));
   const cachedWindowsPaths = new Map<string, string>();
   const killEscalateTokens = new Map<string, ReturnType<typeof setHostTimer>>();
+  const closedWindowsConsoles = new WeakSet<PtyProcessLike>();
 
   function clearKillEscalate(ptyId: string): void {
     const token = killEscalateTokens.get(ptyId);
@@ -1085,14 +1022,20 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
   function probeWindowsShellPath(
     command: string,
     probeEnv: Record<string, string | undefined>,
-  ): string | null {
+    shellExists: (path: string) => boolean,
+  ): { path: string | null; lookup: 'cache' | 'probe' } {
     const cached = cachedWindowsPaths.get(command);
-    if (cached !== undefined) return cached;
+    const stillServes = (answer: string): boolean =>
+      command === 'git'
+        ? gitBashBesideGitOnPath(answer, shellExists) !== null
+        : shellExists(answer);
+    if (cached !== undefined && stillServes(cached)) return { path: cached, lookup: 'cache' };
+    cachedWindowsPaths.delete(command);
     const resolved = deps.pathProbe
       ? deps.pathProbe(command, probeEnv)
       : defaultWindowsPathProbe(command, probeEnv, deps.logger);
     if (resolved !== null) cachedWindowsPaths.set(command, resolved);
-    return resolved;
+    return { path: resolved, lookup: 'probe' };
   }
 
   function post(message: PtyHostOutgoingMessage): void {
@@ -1100,8 +1043,12 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
   }
 
   function safeKill(pty: PtyProcessLike, signal?: string): void {
+    if (platform === 'win32') {
+      if (closedWindowsConsoles.has(pty)) return;
+      closedWindowsConsoles.add(pty);
+    }
     try {
-      if (signal === undefined) {
+      if (signal === undefined || platform === 'win32') {
         pty.kill();
       } else {
         pty.kill(signal);
@@ -1121,6 +1068,7 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       snapshot(stale, 'before-replacement');
       startupTraces?.get(stale)?.dispose();
       safeKill(stale);
+      disposeStartup(stale);
       sessions.delete(ptyId);
     }
     const traceId = deps.startupTrace ? ++nextStartupTraceId : undefined;
@@ -1128,9 +1076,7 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       traceId === undefined ? undefined : performance.timeOrigin + performance.now();
     let attempt = 0;
     let sequence = 0;
-    let lookup: 'probe' | 'cache' | 'override' | 'platform' = message.shell
-      ? 'override'
-      : 'platform';
+    let lookup: 'probe' | 'cache' | 'platform' = 'platform';
     const emit =
       startedAt === undefined
         ? undefined
@@ -1153,20 +1099,21 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
             if (phaseTrace) markStartupPhase(phaseTrace, ptyId, observedAttempt, observation);
           };
     observe?.({ stage: 'lookup-start' });
+    const windowsShellExists =
+      deps.shellExists ?? windowsShellExistsReportingOncePerCode(deps.logger);
     let resolution: ShellResolution;
     try {
       resolution = resolveShellWithDetails(env, {
         platform,
-        override: message.shell,
-        overrideInvalidReason: message.shellInvalidReason,
+        windowsShell: message.windowsShell,
         userInfoShell: deps.userInfoShell,
-        shellExists: deps.shellExists,
+        shellExists: platform === 'win32' ? windowsShellExists : deps.shellExists,
         pathProbe:
           platform === 'win32'
             ? (command, probeEnv) => {
-                if (traceId !== undefined)
-                  lookup = cachedWindowsPaths.has(command) ? 'cache' : 'probe';
-                return probeWindowsShellPath(command, probeEnv);
+                const probed = probeWindowsShellPath(command, probeEnv, windowsShellExists);
+                if (traceId !== undefined) lookup = probed.lookup;
+                return probed.path;
               }
             : deps.pathProbe,
         listDirectory: deps.listDirectory,
@@ -1177,53 +1124,46 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       throw error;
     }
     observe?.({ stage: 'lookup-complete', lookup, rung: resolution.rung });
-    if (resolution.invalidOverride) {
-      const reason = resolution.invalidOverrideReason ?? 'invalid-value';
+    if (resolution.unavailableChoice !== undefined) {
       deps.logger?.warn({
-        event:
-          reason === 'unsupported-family'
-            ? 'pty-host-shell-override-capability-limited'
-            : 'pty-host-shell-override-invalid',
+        event: 'pty-host-chosen-shell-unavailable',
         platform,
-        reason,
+        chosenShell: resolution.unavailableChoice,
+        rung: resolution.rung,
       });
       post({
         type: 'shell-notice',
         ptyId,
-        notice: 'invalid-shell-override',
-        reason,
+        notice: 'chosen-shell-unavailable',
+        chosenShell: resolution.unavailableChoice,
       });
     }
     deps.logger?.info?.({
       event: 'pty-host-shell-resolved',
       platform,
       rung: resolution.rung,
+      windowsShell: platform === 'win32' ? (message.windowsShell ?? 'automatic') : undefined,
+      ...(resolution.rejected === undefined ? {} : { rejectedRungs: resolution.rejected }),
       shellCommandFamily: platform === 'win32' ? undefined : shellCommandFamily(resolution.shell),
     });
     const shell = resolution.shell;
-    if (platform === 'win32') {
-      const shellFamily = resolveWindowsShellFamily(shell);
-      if (shellFamily !== null) {
-        post({ type: 'shell-notice', ptyId, notice: 'shell-resolved', shellFamily });
-      }
+    const shellFamily =
+      platform === 'win32' ? resolveWindowsShellFamily(shell) : shellCommandFamily(shell);
+    if (shellFamily !== null) {
+      post({ type: 'shell-notice', ptyId, notice: 'shell-resolved', shellFamily });
     }
     const { env: shellEnv, managedBinDirs } = buildShellEnv(env, {
       platform,
       cliBinDir: deps.cliBinDir,
+      variant: deps.variant,
+      brainPin: message.brainPin,
+      binDirs: message.binDirs,
+      signInFile: message.signInFile,
       logger: deps.logger,
     });
-    let launchCommand = message.launchCommand;
-    if (
-      platform === 'win32' &&
-      typeof launchCommand === 'object' &&
-      resolution.invalidOverrideReason === 'unsupported-family'
-    ) {
-      deps.logger?.warn({
-        event: 'pty-host-launch-degraded-unsupported-shell',
-        platform,
-        rung: resolution.rung,
-      });
-      launchCommand = undefined;
+    let launchCommand = launchWithoutBrainPin(message.launchCommand);
+    if (launchCommand !== message.launchCommand) {
+      deps.logger?.warn({ event: 'pty-host-launch-brain-pin-dropped' });
     }
     if (
       platform === 'win32' &&
@@ -1250,9 +1190,28 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
         launchCommand = launchWithoutSupportFile(launchCommand);
       }
     }
-    let shellArgs: string[] | string;
+    if (platform === 'win32' && typeof launchCommand === 'object') {
+      launchCommand = {
+        ...launchCommand,
+        executable: programWindowsShellCanRun(
+          shell,
+          launchCommand,
+          buildLaunchEnv(platform, shellEnv, launchCommand),
+          deps.firstOnPath ??
+            ((fileNames, probeEnv) => defaultWindowsFirstOnPath(fileNames, probeEnv, deps.logger)),
+        ),
+      };
+    }
+    let startup: TerminalStartup;
     try {
-      shellArgs = buildShellArgs(platform, shell, launchCommand, managedBinDirs);
+      startup = buildShellLaunch(
+        platform,
+        shell,
+        launchCommand,
+        managedBinDirs,
+        shellEnv,
+        message.codexCommand === undefined ? {} : { codexCommand: message.codexCommand },
+      );
     } catch (error) {
       const launchFailure = error instanceof WindowsShellLaunchError ? error.reason : null;
       deps.logger?.warn({
@@ -1277,18 +1236,18 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       cols: message.cols,
       rows: message.rows,
       cwd: message.cwd,
-      env: buildLaunchEnv(platform, shellEnv, launchCommand),
-      encoding: 'utf8',
+      env: startup.env,
+      ...(platform === 'win32' ? {} : { encoding: 'utf8' as const }),
     };
     let observation: PtyStartupObservedProcess | undefined;
     const spawnAttempt = (options: PtySpawnOptions): PtyProcessLike => {
-      if (observe === undefined) return deps.spawn(shell, shellArgs, options);
+      if (observe === undefined) return deps.spawn(shell, startup.args, options);
       attempt += 1;
       const backend: PtyStartupBackend =
         platform === 'win32' ? (options.useConptyDll ? 'bundled' : 'inbox') : 'posix';
       observe({ stage: 'spawn-start', backend });
       try {
-        const next = () => deps.spawn(shell, shellArgs, options);
+        const next = () => deps.spawn(shell, startup.args, options);
         const observedAttempt = attempt;
         observation = (traceId === undefined || startedAt === undefined || emit === undefined
           ? undefined
@@ -1327,12 +1286,14 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
         try {
           pty = spawnAttempt({ ...spawnOptions, useConptyDll: false });
         } catch (fallbackErr) {
+          startup.dispose();
           const fallbackMessage =
             fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
           post({ type: 'spawn-error', ptyId, message: fallbackMessage });
           return;
         }
       } else {
+        startup.dispose();
         const spawnMessage = err instanceof Error ? err.message : String(err);
         post({ type: 'spawn-error', ptyId, message: spawnMessage });
         return;
@@ -1388,6 +1349,9 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       });
     }
     sessions.set(ptyId, pty);
+    if (launchCommand !== undefined && startup.launchIsForegroundJob)
+      shellNames.set(pty, basename(shell));
+    startupDisposers.set(pty, startup.dispose);
     pty.onData((data) => {
       startupTraces?.get(pty)?.receive(data, sessions.get(ptyId) === pty);
       if (sessions.get(ptyId) !== pty) return;
@@ -1396,6 +1360,7 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       startupTraces?.get(pty)?.forward(data);
     });
     pty.onExit((event) => {
+      disposeStartup(pty);
       const trace = startupTraces?.get(pty);
       trace?.exited();
       trace?.emit({ stage: 'terminal-exit', exitCode: event.exitCode });
@@ -1453,6 +1418,7 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       snapshot(pty, 'before-cleanup');
       startupTraces?.get(pty)?.dispose();
       safeKill(pty);
+      disposeStartup(pty);
     }
     sessions.clear();
   }
@@ -1469,20 +1435,50 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       clearHostTimer(shutdownToken);
       shutdownToken = null;
     }
+    for (const pty of sessions.values()) disposeStartup(pty);
     sessions.clear();
     deps.flushLogger?.();
     deps.exitHost?.(0);
+  }
+
+  function foregroundProgramRunning(pty: PtyProcessLike): boolean | undefined {
+    const shellName = shellNames.get(pty);
+    if (platform === 'win32' || shellName === undefined) return undefined;
+    let foreground: string | undefined;
+    try {
+      foreground = pty.process;
+    } catch (error) {
+      deps.logger?.warn({
+        event: 'pty-host-foreground-read-failed',
+        code: (error as NodeJS.ErrnoException | null)?.code ?? 'unknown',
+      });
+      return undefined;
+    }
+    if (foreground === undefined || foreground === '') return undefined;
+    return basename(foreground).replace(/^-/, '') !== shellName;
+  }
+
+  function reportShutdownState(): void {
+    const live = [...sessions].filter(([, pty]) => pty.pid > 0);
+    if (live.length === 0) return;
+    const cwds = readCwds(live.map(([, pty]) => pty.pid));
+    for (const [ptyId, pty] of live) {
+      const cwd = cwds.get(pty.pid);
+      const programRunning = foregroundProgramRunning(pty);
+      if (cwd === undefined && programRunning === undefined) continue;
+      post({
+        type: 'shutdown-state',
+        ptyId,
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(programRunning === undefined ? {} : { programRunning }),
+      });
+    }
   }
 
   function handleShutdown(): void {
     if (shuttingDown) return;
     shuttingDown = true;
     clearAllKillEscalates();
-    for (const pty of sessions.values()) {
-      snapshot(pty, 'before-shutdown');
-      startupTraces?.get(pty)?.dispose();
-      safeKill(pty);
-    }
     if (sessions.size === 0) {
       finishShutdown();
       return;
@@ -1492,6 +1488,12 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
       deps.logger?.warn({ event: 'pty-host-shutdown-deadline', remaining: sessions.size });
       finishShutdown();
     }, shutdownMs);
+    reportShutdownState();
+    for (const pty of sessions.values()) {
+      snapshot(pty, 'before-shutdown');
+      startupTraces?.get(pty)?.dispose();
+      safeKill(pty);
+    }
   }
 
   deps.parentPort?.on('message', (event) => {
@@ -1542,6 +1544,9 @@ export function setupPtyHost(deps: SetupPtyHostDeps): PtyHostHandle {
     killActive(): void {
       killActiveSessions();
     },
+    shutdown(): void {
+      handleShutdown();
+    },
   };
 }
 
@@ -1552,6 +1557,80 @@ export interface HostReapProcess {
 }
 
 const REAP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+
+const PARENT_POLL_MS = 1_000;
+
+export interface ParentLivenessWatch {
+  parentPid: number;
+  currentParentPid: () => number;
+  probeParent: (pid: number, signal: 0) => void;
+  setInterval: (cb: () => void, ms: number) => { unref?: () => void; clear: () => void };
+  pollMs?: number;
+  logger?: { warn(data: Record<string, unknown>): void };
+}
+
+type ParentLoss =
+  | { reason: 'ppid-changed'; parentPid: number; currentParentPid: number }
+  | { reason: 'ESRCH' | 'EPERM'; parentPid: number };
+
+export function installParentExitShutdown(
+  handle: Pick<PtyHostHandle, 'shutdown'>,
+  watch: ParentLivenessWatch,
+): void {
+  let unexpectedCode: string | null = null;
+  const detectLoss = (): ParentLoss | null => {
+    const currentParentPid = watch.currentParentPid();
+    if (currentParentPid !== watch.parentPid) {
+      return { reason: 'ppid-changed', parentPid: watch.parentPid, currentParentPid };
+    }
+    try {
+      watch.probeParent(watch.parentPid, 0);
+      unexpectedCode = null;
+      return null;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code ?? '(missing)';
+      if (code === 'ESRCH' || code === 'EPERM') return { reason: code, parentPid: watch.parentPid };
+      if (code !== unexpectedCode) {
+        unexpectedCode = code;
+        watch.logger?.warn({
+          event: 'pty-host-parent-probe-unexpected-errno',
+          code,
+          parentPid: watch.parentPid,
+        });
+      }
+      return null;
+    }
+  };
+  const poll = watch.setInterval(() => {
+    const loss = detectLoss();
+    if (!loss) return;
+    poll.clear();
+    watch.logger?.warn({ event: 'pty-host-parent-gone', ...loss });
+    handle.shutdown();
+  }, watch.pollMs ?? PARENT_POLL_MS);
+  poll.unref?.();
+}
+
+function processParentLivenessWatch(
+  parentPid: number,
+  logger: ParentLivenessWatch['logger'],
+): ParentLivenessWatch {
+  return {
+    parentPid,
+    currentParentPid: () => process.ppid,
+    probeParent: (pid, signal) => {
+      process.kill(pid, signal);
+    },
+    setInterval: (cb, ms) => {
+      const timer = setInterval(cb, ms);
+      return {
+        unref: () => timer.unref(),
+        clear: () => clearInterval(timer),
+      };
+    },
+    logger,
+  };
+}
 
 export function installHostReaping(handle: PtyHostHandle, proc: HostReapProcess): void {
   let reaped = false;
@@ -1571,6 +1650,7 @@ export function installHostReaping(handle: PtyHostHandle, proc: HostReapProcess)
 
 if ((process as NodeJS.Process & { parentPort?: unknown }).parentPort) {
   const parentPort = (process as NodeJS.Process & { parentPort: PtyHostParentPort }).parentPort;
+  const hostParentPid = process.ppid;
   void (async () => {
     let log: {
       warn(data: Record<string, unknown>, message?: string): void;
@@ -1593,6 +1673,9 @@ if ((process as NodeJS.Process & { parentPort?: unknown }).parentPort) {
         code: typeof code === 'string' ? code : 'unknown',
       });
     }
+    const parentWatchLogger = {
+      warn: (o: Record<string, unknown>) => log.warn(o, 'pty-host warning'),
+    };
     let spawn: SpawnPty;
     utilityPhaseTrace?.mark('native-import', 'begin');
     try {
@@ -1601,6 +1684,15 @@ if ((process as NodeJS.Process & { parentPort?: unknown }).parentPort) {
     } catch (err) {
       utilityPhaseTrace?.mark('native-import', 'error');
       installPtyImportFailureReply(parentPort, err, log);
+      installParentExitShutdown(
+        {
+          shutdown: () => {
+            flushLogger();
+            process.exit(0);
+          },
+        },
+        processParentLivenessWatch(hostParentPid, parentWatchLogger),
+      );
       return;
     }
     const handle = setupPtyHost({
@@ -1620,5 +1712,6 @@ if ((process as NodeJS.Process & { parentPort?: unknown }).parentPort) {
       },
     });
     installHostReaping(handle, process);
+    installParentExitShutdown(handle, processParentLivenessWatch(hostParentPid, parentWatchLogger));
   })();
 }

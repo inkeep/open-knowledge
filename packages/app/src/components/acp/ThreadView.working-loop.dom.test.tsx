@@ -1,11 +1,21 @@
-import type { ThreadInfo } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render as rtlRender } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { RenderedItem, ThreadRenderModel } from '@/lib/acp/thread-event-model';
 import { MockComposerMentionInput } from './composer-mention-input.test-helper';
 
-const render = (ui: Parameters<typeof rtlRender>[0]) => rtlRender(ui, { wrapper: TooltipProvider });
+const render = (ui: Parameters<typeof rtlRender>[0]) => {
+  const queryClient = new QueryClient();
+  return rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </QueryClientProvider>
+    ),
+  });
+};
 
 let model: ThreadRenderModel | null = null;
 
@@ -17,8 +27,8 @@ vi.doMock('@/lib/acp/thread-client', () => ({
     prompt: () => {},
     editQueued: () => {},
     removeQueued: () => {},
-    setMode: () => {},
-    setConfigOption: () => {},
+    setMode: async () => false,
+    setConfigOption: async () => false,
     closeThread: () => {},
     createThread: async () => {
       throw new Error('unused');
@@ -27,6 +37,7 @@ vi.doMock('@/lib/acp/thread-client', () => ({
       throw new Error('unused');
     },
   }),
+  ThreadAttachmentsUnavailableError: class ThreadAttachmentsUnavailableError extends Error {},
   ThreadChannelUnavailableError: class ThreadChannelUnavailableError extends Error {},
   ThreadResumeError: class ThreadResumeError extends Error {
     readonly code: string;
@@ -37,12 +48,14 @@ vi.doMock('@/lib/acp/thread-client', () => ({
   },
   useAgentThread: () => ({ info: undefined, events: [], lastSeq: 5 }),
   useAgentThreadModel: () => model,
+  useAgentThreadDeliversOpenFile: () => false,
 }));
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ systemProvider: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null }),
 }));
-vi.doMock('@/lib/use-workspace', () => ({ useWorkspace: () => null }));
+vi.doMock('@/lib/use-brain', () => ({ useBrain: () => null }));
 vi.doMock('@/components/acp/AgentMarkdown', () => ({
   AgentMarkdown: ({ text }: { text: string }) => <div>{text}</div>,
 }));

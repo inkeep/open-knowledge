@@ -4,8 +4,13 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
 import { captureStateVector, computeUnsyncedUpdate } from '../../src/editor/client-persistence';
-import { ProviderPool } from '../../src/editor/provider-pool';
-import { createRestartableServer, pollUntil, seedPoolServerInstanceId } from './test-harness';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import {
+  createRestartableServer,
+  pollUntil,
+  seedPoolServerInstanceId,
+  withServerRestart,
+} from './test-harness';
 
 const SEED_MD = `# Seed Heading
 
@@ -36,7 +41,9 @@ describe('T12: buffer-and-replay across server-instance-mismatch', () => {
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
     await wait(500);
 
-    server = await server.killAndRestartOnSamePort({ downtimeMs: 400 });
+    server = await withServerRestart(pool.session.websocket, () =>
+      server.killAndRestartOnSamePort({ downtimeMs: 400 }),
+    );
     cleanups.unshift(() => server.shutdown());
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
 
@@ -73,7 +80,9 @@ describe('T12: buffer-and-replay across server-instance-mismatch', () => {
     };
 
     await wait(500);
-    server = await server.killAndRestartOnSamePort({ downtimeMs: 400 });
+    server = await withServerRestart(pool.session.websocket, () =>
+      server.killAndRestartOnSamePort({ downtimeMs: 400 }),
+    );
     cleanups.unshift(() => server.shutdown());
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 15_000, 50);
 

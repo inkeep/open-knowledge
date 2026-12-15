@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import type { BundleId } from './build-skill-zip.ts';
 import { tracedMkdir, tracedWriteFile } from './fs-traced.ts';
 import { getLogger } from './logger.ts';
@@ -7,14 +8,9 @@ import type { SkillStateLogger, SkillStateTarget } from './skill-state.ts';
 
 export const SKILL_INSTALL_EVENTS_FILENAME = 'skill-install-events.jsonl';
 
-export type SkillInstallEventSurface =
-  | 'server-build-and-open'
-  | 'electron-build-and-open'
-  | 'cli-npx-skills-add'
-  | 'desktop-direct'
-  | 'cli-start';
+export type SkillInstallEventSurface = 'cli-npx-skills-add' | 'desktop-direct' | 'cli-start';
 
-export type SkillInstallEventOutcome = 'installed' | 'built' | 'skip-current' | 'failed';
+export type SkillInstallEventOutcome = 'installed' | 'skip-current' | 'failed';
 
 export interface SkillInstallEvent {
   readonly ts: string;
@@ -50,11 +46,14 @@ export async function recordSkillInstallEvent(
     );
     return;
   }
-  const file = join(okUserHomeDir(home), SKILL_INSTALL_EVENTS_FILENAME);
+  const file = join(openKnowledgeUserHomeDir(home), SKILL_INSTALL_EVENTS_FILENAME);
   const json = `${JSON.stringify(event)}\n`;
 
   try {
-    await tracedMkdir(dirname(file), { recursive: true });
+    await tracedMkdir(dirname(file), {
+      recursive: true,
+      mode: cloudStateDirectoryMode(dirname(file), { home: home }),
+    });
   } catch (err) {
     warn(
       { event: 'skill-install-events.mkdir-failed', err },

@@ -3,13 +3,15 @@ import { currentDesktopProduct, type DesktopProduct } from './product.ts';
 type McpChainTag = DesktopProduct['mcpChainTag'];
 
 export type McpLauncherEnvelope = 'split-command-args' | 'opencode-argv';
-export type McpLauncherFamily = 'unix-chain' | 'windows-chain';
+export type McpLauncherFamily = 'unix-chain' | 'windows-chain' | 'cloud-chain';
 
 export type McpLauncherCapability =
   | 'macos-bundle'
   | 'linux-deb-bundle'
   | 'windows-global-cli'
-  | 'npx-fallback';
+  | 'npx-fallback'
+  | 'macos-cloud-bundle'
+  | 'ready-check';
 
 export type KnownMcpLauncherDescriptor = {
   readonly envelope: McpLauncherEnvelope;
@@ -50,15 +52,74 @@ export type McpLauncherRevisionCatalog = Readonly<
   Record<McpLauncherFamily, Readonly<Record<number, readonly McpLauncherCapability[]>>>
 >;
 
-export const DEFAULT_MCP_LAUNCHER_REVISION_CATALOG = {
+const STABLE_MCP_LAUNCHER_REVISION_CATALOG = {
   'unix-chain': {
     1: ['macos-bundle', 'npx-fallback'],
     2: ['macos-bundle', 'linux-deb-bundle', 'npx-fallback'],
+    3: ['macos-cloud-bundle', 'macos-bundle', 'linux-deb-bundle', 'npx-fallback', 'ready-check'],
+    4: ['macos-cloud-bundle', 'macos-bundle', 'linux-deb-bundle', 'npx-fallback', 'ready-check'],
+    5: ['macos-bundle', 'linux-deb-bundle', 'npx-fallback'],
+    6: ['macos-bundle', 'linux-deb-bundle'],
+    7: ['macos-bundle', 'linux-deb-bundle'],
   },
   'windows-chain': {
     1: ['windows-global-cli', 'npx-fallback'],
+    2: ['windows-global-cli', 'npx-fallback', 'ready-check'],
+    3: ['windows-global-cli', 'npx-fallback', 'ready-check'],
+    4: ['windows-global-cli', 'npx-fallback'],
+    5: ['windows-global-cli'],
+    6: ['windows-global-cli'],
+  },
+  'cloud-chain': {
+    1: ['macos-cloud-bundle'],
   },
 } as const satisfies McpLauncherRevisionCatalog;
+
+const MCP_LAUNCHER_REVISION_CATALOGS = {
+  '': STABLE_MCP_LAUNCHER_REVISION_CATALOG,
+  '-beta': {
+    'unix-chain': {
+      1: STABLE_MCP_LAUNCHER_REVISION_CATALOG['unix-chain'][1],
+      2: STABLE_MCP_LAUNCHER_REVISION_CATALOG['unix-chain'][2],
+      3: ['macos-bundle', 'linux-deb-bundle', 'npx-fallback'],
+      4: ['macos-bundle', 'linux-deb-bundle', 'npx-fallback', 'ready-check'],
+      5: ['macos-bundle', 'linux-deb-bundle', 'npx-fallback'],
+      6: STABLE_MCP_LAUNCHER_REVISION_CATALOG['unix-chain'][6],
+      7: STABLE_MCP_LAUNCHER_REVISION_CATALOG['unix-chain'][7],
+    },
+    'windows-chain': {
+      1: ['windows-global-cli', 'npx-fallback'],
+      2: ['windows-global-cli', 'npx-fallback'],
+      3: ['windows-global-cli', 'npx-fallback', 'ready-check'],
+      4: ['windows-global-cli', 'npx-fallback'],
+      5: STABLE_MCP_LAUNCHER_REVISION_CATALOG['windows-chain'][5],
+      6: STABLE_MCP_LAUNCHER_REVISION_CATALOG['windows-chain'][6],
+    },
+    'cloud-chain': STABLE_MCP_LAUNCHER_REVISION_CATALOG['cloud-chain'],
+  },
+  '-cloud': {
+    'unix-chain': {
+      5: ['macos-cloud-bundle', 'ready-check'],
+      6: ['macos-cloud-bundle'],
+      7: ['macos-cloud-bundle'],
+    },
+    'windows-chain': {
+      4: ['windows-global-cli', 'ready-check'],
+      5: ['windows-global-cli'],
+      6: ['windows-global-cli'],
+    },
+    'cloud-chain': STABLE_MCP_LAUNCHER_REVISION_CATALOG['cloud-chain'],
+  },
+  '-dev': {
+    'unix-chain': {},
+    'windows-chain': {},
+    'cloud-chain': {},
+  },
+} as const satisfies Readonly<Record<McpChainTag, McpLauncherRevisionCatalog>>;
+
+export const RETIRED_MCP_LAUNCHER_FAMILIES: ReadonlySet<McpLauncherFamily> = new Set([
+  'cloud-chain',
+]);
 
 type ExtractedLauncher = {
   readonly envelope: McpLauncherEnvelope;
@@ -130,7 +191,17 @@ function extractLauncher(
 }
 
 export function mcpChainMarkerPrefix(family: McpLauncherFamily, chainTag: McpChainTag): string {
+  if (family === 'cloud-chain') return '# ok-mcp-cloud-v';
   return family === 'unix-chain' ? `# ok-mcp${chainTag}-v` : `# ok-mcp${chainTag}-win-v`;
+}
+
+function familyOf(extracted: ExtractedLauncher, chainTag: McpChainTag): McpLauncherFamily {
+  return extracted.family === 'unix-chain' &&
+    mcpChainMarkerPrefix('unix-chain', chainTag) !==
+      mcpChainMarkerPrefix('cloud-chain', chainTag) &&
+    revisionFromFirstLine(extracted.body, 'cloud-chain', '') !== null
+    ? 'cloud-chain'
+    : extracted.family;
 }
 
 function revisionFromFirstLine(
@@ -149,17 +220,41 @@ function revisionFromFirstLine(
 
 export function classifyMcpLauncherEntry(
   entry: unknown,
-  catalog: McpLauncherRevisionCatalog = DEFAULT_MCP_LAUNCHER_REVISION_CATALOG,
+  catalog?: McpLauncherRevisionCatalog,
   chainTag: McpChainTag = currentDesktopProduct().mcpChainTag,
+  retired: ReadonlySet<McpLauncherFamily> = RETIRED_MCP_LAUNCHER_FAMILIES,
 ): McpLauncherClassification {
   if (typeof entry !== 'object' || entry === null) return decline('not-an-object');
   const extracted = extractLauncher(entry as Record<string, unknown>);
   if ('kind' in extracted) return extracted;
+  const family = familyOf(extracted, chainTag);
 
-  const revision = revisionFromFirstLine(extracted.body, extracted.family, chainTag);
+  const revision = revisionFromFirstLine(extracted.body, family, chainTag);
   if (revision === null) return decline('malformed-marker');
 
-  const registry = catalog[extracted.family];
+  const revisions: McpLauncherRevisionCatalog = catalog ?? MCP_LAUNCHER_REVISION_CATALOGS[chainTag];
+  const registry = revisions[family];
+  if (retired.has(family))
+    return {
+      kind: 'recognized',
+      disposition: 'upgrade',
+      descriptor:
+        registry[revision] === undefined
+          ? {
+              envelope: extracted.envelope,
+              family,
+              revision,
+              knowledge: 'future',
+              capabilities: 'opaque',
+            }
+          : {
+              envelope: extracted.envelope,
+              family,
+              revision,
+              knowledge: 'known',
+              capabilities: registry[revision],
+            },
+    };
   const highestKnown = Math.max(...Object.keys(registry).map(Number));
   if (revision > highestKnown) {
     return {
@@ -167,7 +262,7 @@ export function classifyMcpLauncherEntry(
       disposition: 'keep',
       descriptor: {
         envelope: extracted.envelope,
-        family: extracted.family,
+        family,
         revision,
         knowledge: 'future',
         capabilities: 'opaque',
@@ -182,7 +277,7 @@ export function classifyMcpLauncherEntry(
     disposition: revision === highestKnown ? 'keep' : 'upgrade',
     descriptor: {
       envelope: extracted.envelope,
-      family: extracted.family,
+      family,
       revision,
       knowledge: 'known',
       capabilities,

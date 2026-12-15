@@ -7,7 +7,7 @@ import {
   incrementRemovalRedirectChainCycle,
 } from './metrics.ts';
 import type { RecentlyRemovedDocs } from './recently-removed-docs.ts';
-import { setActiveSpanAttributes } from './telemetry.ts';
+import { setActiveSpanAttributes } from './telemetry-api.ts';
 
 export interface RemovalRedirectGuardDeps {
   recentlyRemovedDocs: RecentlyRemovedDocs;

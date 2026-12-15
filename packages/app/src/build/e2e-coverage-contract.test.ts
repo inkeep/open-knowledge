@@ -10,7 +10,7 @@ import {
   sourceRegions,
 } from './e2e-coverage-contract';
 
-const OK_ROOT = '/work/My Repo/public/open-knowledge';
+const OK_ROOT = '/work/My Repo/public/openknowledge';
 const APP_DIR = `${OK_ROOT}/packages/app`;
 
 const script = (url: string, functions: Array<[string, number, number]>): ScriptCoverage => ({
@@ -50,8 +50,8 @@ describe('which files are recorded', () => {
     expect(recordableSource(`${APP_DIR}/src/editor/Tiptap.tsx`, OK_ROOT)).toBe(
       'packages/app/src/editor/Tiptap.tsx',
     );
-    expect(recordableSource(`${OK_ROOT}/packages/server/src/api-extension.ts`, OK_ROOT)).toBe(
-      'packages/server/src/api-extension.ts',
+    expect(recordableSource(`${OK_ROOT}/packages/server/src/brain-http.ts`, OK_ROOT)).toBe(
+      'packages/server/src/brain-http.ts',
     );
   });
 
@@ -80,7 +80,7 @@ describe('mapping a browser script URL to a file', () => {
   test('an /@fs/ URL is the absolute file, with its encoded spaces decoded', () => {
     expect(
       browserScriptFile(
-        'http://127.0.0.1:4100/@fs/work/My%20Repo/public/open-knowledge/packages/core/src/index.ts?v=1',
+        'http://127.0.0.1:4100/@fs/work/My%20Repo/public/openknowledge/packages/core/src/index.ts?v=1',
         APP_DIR,
       ),
     ).toBe(`${OK_ROOT}/packages/core/src/index.ts`);

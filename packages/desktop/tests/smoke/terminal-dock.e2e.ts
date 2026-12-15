@@ -9,9 +9,22 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { CLOUD_SKILL_ROOTS, CLOUD_USER_SKILL_HOST_DIR } from '@inkeep/openknowledge-core';
+import { folderLinkHash } from '@inkeep/openknowledge-core/doc-route';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { BUNDLE_SKILL_NAME } from '@inkeep/openknowledge-server';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { editorWindowMinSize } from '../../src/main/window-min-size.ts';
+import { focusAppWindow } from './_helpers/app-menu';
+import { smokeDesktopProduct, smokeDesktopProductName } from './_helpers/app-product.ts';
+import { stopBackgroundHostsBeforeRemoving } from './_helpers/background-host-cleanup';
+import {
+  openBrainOfFolder,
+  openFolderInWindow,
+  openNewMainWindow,
+  showLocalBrain,
+} from './_helpers/brain-window';
 import {
   armDockRevealProbe,
   DOCK_REVEAL_BUDGET_MS,
@@ -19,10 +32,12 @@ import {
   measureDockRevealMs,
   watchForDockReveal,
 } from './_helpers/dock-reveal-latency';
-import { readTerminalHome, TERMINAL_CARD } from './_helpers/dock-workspace';
+import { dockUnitWidth, readTerminalHome, TERMINAL_CARD } from './_helpers/dock-workspace';
 import { attachDomState, describeDomState } from './_helpers/dom-state';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { launchDesktopApp, readBootLog, waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
+import { seedMcpConsentSkipped } from './_helpers/mcp-consent.ts';
 import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   PTY_PLATFORM_SKIP_REASON,
@@ -31,8 +46,12 @@ import {
 } from './_helpers/platform-gate';
 import { closeAppForRelaunch } from './_helpers/settings-surface';
 import { type LAYOUT_SETTLE_TIMEOUT_MS, pollSettledReading } from './_helpers/settled-reading';
-import { expect, test } from './_helpers/smoke-test';
-import { captureTerminalStartupDiagnostics, waitForShellReady } from './_helpers/terminal-ready';
+import { expect, type SmokeFixtures, test } from './_helpers/smoke-test';
+import {
+  captureTerminalStartupDiagnostics,
+  waitForShellReady,
+  waitForShellsFirstOutput,
+} from './_helpers/terminal-ready';
 import {
   buildInputReadyProbe,
   seedTerminalShellProfiles,
@@ -42,6 +61,13 @@ import {
 } from './_helpers/terminal-smoke-shell';
 
 const TARGET = resolveDesktopTarget();
+const OK_SERVER_NAME = smokeDesktopProduct(TARGET).mcpServerName;
+const CLOUD_PRODUCT = smokeDesktopProductName(TARGET) === 'cloud';
+const CLAUDE_SETUP = {
+  dialogName: CLOUD_PRODUCT ? 'Claude Code' : 'Claude',
+  introduction:
+    'Choose what OpenKnowledge sets up for Claude. Covers the Claude Code terminal and the Claude app Code tab.',
+};
 
 const SMOKE_ENABLED = process.env.OK_DESKTOP_E2E_SMOKE === '1';
 const PRIMARY_MODIFIER = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -51,12 +77,10 @@ const TERMINAL_UNIT_SELECTOR = `#${TERMINAL_UNIT_ID}`;
 const AGENTS_UNIT_SELECTOR = '#dock-unit-agents';
 
 interface SeedOpts {
-  consent?: boolean;
-  optOut?: boolean;
   claudeJson?: Record<string, unknown> | null;
+  claudeUserDir?: boolean;
   fakeClaudeOnPath?: boolean;
   fakeClaudeTui?: boolean;
-  skipRestoreState?: boolean;
   pinRestrictedPath?: boolean;
 }
 
@@ -70,22 +94,14 @@ interface Seed {
 
 function seed(prefix: string, opts: SeedOpts = {}): Seed {
   const tmpHome = realpathSync(mkdtempSync(join(tmpdir(), `ok-term-${prefix}-home-`)));
-  const projectDir = realpathSync(mkdtempSync(join(tmpdir(), `ok-term-${prefix}-proj-`)));
-  mkdirSync(join(projectDir, '.ok'), { recursive: true });
-  writeFileSync(join(projectDir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-  writeFileSync(join(projectDir, 'start.md'), '# Start\n\nSeed document.\n');
-
-  if (opts.consent || opts.optOut) {
-    mkdirSync(join(projectDir, '.ok', 'local'), { recursive: true });
-    const enabled = opts.optOut ? 'false' : 'true';
-    writeFileSync(
-      join(projectDir, '.ok', 'local', 'config.yml'),
-      `terminal:\n  enabled: ${enabled}\n`,
-    );
-  }
+  const brainDir = realpathSync(mkdtempSync(join(tmpdir(), `ok-term-${prefix}-proj-`)));
+  writeFileSync(join(brainDir, 'start.md'), '# Start\n\nSeed document.\n');
 
   if (opts.claudeJson !== undefined && opts.claudeJson !== null) {
     writeFileSync(join(tmpHome, '.claude.json'), JSON.stringify(opts.claudeJson, null, 2));
+  }
+  if (opts.claudeUserDir) {
+    mkdirSync(join(tmpHome, CLOUD_USER_SKILL_HOST_DIR.claude), { recursive: true });
   }
 
   let pathPrefix: string | null = null;
@@ -102,46 +118,25 @@ function seed(prefix: string, opts: SeedOpts = {}): Seed {
 
   const userDataDir = userDataDirFor(tmpHome);
   mkdirSync(userDataDir, { recursive: true });
-  if (!opts.skipRestoreState) {
-    writeFileSync(
-      join(userDataDir, 'state.json'),
-      JSON.stringify({
-        recentProjects: [
-          { path: projectDir, name: 'Terminal Smoke', lastOpenedAt: new Date().toISOString() },
-        ],
-        lastOpenedProject: projectDir,
-        versionPendingInstall: null,
-        lastSeenVersion: null,
-        lastSuccessfulCheckAt: null,
-        stuckHintShown: false,
-      }),
-    );
-  }
 
-  return { tmpHome, userDataDir, projectDir, realProjectDir: projectDir, pathPrefix };
+  return { tmpHome, userDataDir, projectDir: brainDir, realProjectDir: brainDir, pathPrefix };
 }
 
 interface LaunchOpts {
   restrictPath?: boolean;
   connectionsAvailable?: boolean;
   phaseTrace?: boolean;
-  deepLink?: boolean;
 }
 
 async function launchApp(s: Seed, opts: LaunchOpts = {}): Promise<ElectronApplication> {
   if (opts.connectionsAvailable) {
-    mkdirSync(join(s.tmpHome, '.ok'), { recursive: true });
-    writeFileSync(
-      join(s.tmpHome, '.ok', 'mcp-status.json'),
-      JSON.stringify({ configured: false, skippedAt: new Date().toISOString() }),
-    );
+    seedMcpConsentSkipped(s.tmpHome);
   }
-  const deepLink = `openknowledge://open?project=${encodeURIComponent(s.projectDir)}&doc=start`;
   return launchDesktopApp(
     electron,
     desktopLaunchOptions({
       target: TARGET,
-      args: [`--user-data-dir=${s.userDataDir}`, ...(opts.deepLink === false ? [] : [deepLink])],
+      args: [`--user-data-dir=${s.userDataDir}`],
       timeout: 30_000,
       env: {
         ...process.env,
@@ -151,16 +146,23 @@ async function launchApp(s: Seed, opts: LaunchOpts = {}): Promise<ElectronApplic
         }),
         OK_DESKTOP_E2E_SMOKE: '1',
         OK_PTY_PHASE_TRACE: opts.phaseTrace ? '1' : '',
-        OK_RECLAIM_DISABLE: opts.connectionsAvailable ? '0' : '1',
+        OPENKNOWLEDGE_RECLAIM_DISABLE: opts.connectionsAvailable ? '0' : '1',
         OK_M6B_FORCE: opts.connectionsAvailable ? '1' : '0',
+        ...pickedFoldersEnv(s.projectDir),
       },
     }),
     { home: s.tmpHome },
   );
 }
 
-async function findEditorWindow(app: ElectronApplication): Promise<Page> {
-  return waitForWindowByMode(app, 'editor');
+async function showBrain(
+  app: ElectronApplication,
+  s: Seed,
+  path: DocumentPath | null = storedDocumentPath('start.md'),
+): Promise<Page> {
+  const page = await waitForWindowByMode(app, 'main');
+  await openFolderInWindow(page, s.projectDir, path ?? undefined);
+  return page;
 }
 
 async function dispatchRendererMenuAction(
@@ -169,7 +171,6 @@ async function dispatchRendererMenuAction(
     | 'move-terminal'
     | 'new-terminal'
     | 'toggle-agent-panel'
-    | 'toggle-editor'
     | 'toggle-terminal',
   editorPage: Page,
 ): Promise<void> {
@@ -180,21 +181,136 @@ async function dispatchRendererMenuAction(
   }, action);
 }
 
-async function clickViewTerminalItem(app: ElectronApplication, editorPage: Page): Promise<string> {
-  const label = await app.evaluate(async ({ Menu }) => {
-    const menu = Menu.getApplicationMenu();
-    if (!menu) throw new Error('application menu is unavailable');
-    const view = menu.items.find((i) => i.label === 'View');
-    const item = view?.submenu?.items.find(
-      (i) => i.label === 'Show Terminal' || i.label === 'Hide Terminal',
+const diagnosticNativeFocus = new WeakMap<ElectronApplication, number>();
+
+async function focusNativeMenuWindow(app: ElectronApplication, page: Page): Promise<number> {
+  const expectedEntryFocus = diagnosticNativeFocus.get(app);
+  if (expectedEntryFocus !== undefined) {
+    const focusedWindowId = await app.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.id ?? null,
     );
-    if (!item) throw new Error('View menu is missing the required Terminal visibility item');
-    const label = item.label;
-    if (process.platform === 'darwin') item.click();
-    return label;
+    await test.info().attach('terminal-dock-native-focus-entry', {
+      body: JSON.stringify({ expectedEntryFocus, focusedWindowId }),
+      contentType: 'application/json',
+    });
+    expect(focusedWindowId).toBe(expectedEntryFocus);
+    diagnosticNativeFocus.delete(app);
+  }
+  return focusAppWindow(app, page);
+}
+
+async function captureNativeTerminalClick(
+  app: ElectronApplication,
+  editorPage: Page,
+  kind: 'placement' | 'visibility',
+): Promise<string> {
+  const targetWindowId = await focusNativeMenuWindow(app, editorPage);
+  const receipt = await app.evaluate(
+    ({ BrowserWindow, Menu }, { requested, targetWindowId }) => {
+      const section = Menu.getApplicationMenu()?.items.find(
+        (candidate) => candidate.label === (requested === 'placement' ? 'Terminal' : 'View'),
+      );
+      const labels =
+        requested === 'placement'
+          ? ['Move Terminal to right', 'Move Terminal to bottom']
+          : ['Show Terminal', 'Hide Terminal'];
+      const item = section?.submenu?.items.find((candidate) => labels.includes(candidate.label));
+      if (item === undefined) throw new Error('The native terminal menu item is unavailable');
+      const windows = BrowserWindow.getAllWindows();
+      const deliveries: Array<{ windowId: number; webContentsId: number; action: string | null }> =
+        [];
+      const restorations: Array<() => void> = [];
+      for (const win of windows) {
+        const contents = win.webContents;
+        const originalSend = contents.send;
+        restorations.push(() => {
+          contents.send = originalSend;
+        });
+        contents.send = (channel, ...args) => {
+          if (channel === 'ok:menu-action') {
+            const payload: unknown = args[0];
+            const action =
+              typeof payload === 'object' &&
+              payload !== null &&
+              'action' in payload &&
+              typeof payload.action === 'string'
+                ? payload.action
+                : null;
+            deliveries.push({ windowId: win.id, webContentsId: contents.id, action });
+          }
+          originalSend.call(contents, channel, ...args);
+        };
+      }
+      const receipt = {
+        requested,
+        targetWindowId,
+        label: item.label,
+        enabled: item.enabled,
+        focusedWindowId: BrowserWindow.getFocusedWindow()?.id ?? null,
+        windows: windows.map((win) => ({
+          windowId: win.id,
+          webContentsId: win.webContents.id,
+          visible: win.isVisible(),
+          focused: win.isFocused(),
+          loading: win.webContents.isLoadingMainFrame(),
+        })),
+        deliveries,
+      };
+      try {
+        receipt.focusedWindowId = BrowserWindow.getFocusedWindow()?.id ?? null;
+        if (receipt.focusedWindowId !== targetWindowId) {
+          throw new Error('The native terminal menu target changed before the click');
+        }
+        item.click();
+      } finally {
+        for (const restore of restorations) restore();
+      }
+      return receipt;
+    },
+    { requested: kind, targetWindowId },
+  );
+  await test.info().attach('terminal-dock-native-click', {
+    body: JSON.stringify(receipt, null, 2),
+    contentType: 'application/json',
   });
-  if (process.platform !== 'darwin')
-    await dispatchRendererMenuAction('toggle-terminal', editorPage);
+  expect(receipt.focusedWindowId).toBe(targetWindowId);
+  return receipt.label;
+}
+
+async function holdNativeMenuFocus(
+  app: ElectronApplication,
+  editorPage: Page,
+): Promise<() => Promise<void>> {
+  await expect(headerPaneButton(editorPage, 'Terminal')).toBeVisible();
+  const editorWindow = await app.browserWindow(editorPage);
+  const editorWindowId = await editorWindow.evaluate((win: Electron.BrowserWindow) => win.id);
+  const otherPage = await openNewMainWindow(app, editorPage);
+  const otherWindowId = await focusAppWindow(app, otherPage);
+  diagnosticNativeFocus.set(app, otherWindowId);
+  await test.info().attach('terminal-dock-native-focus-held', {
+    body: JSON.stringify({ otherWindowId, editorWindowId }),
+    contentType: 'application/json',
+  });
+  return async () => {
+    diagnosticNativeFocus.delete(app);
+    await focusAppWindow(app, editorPage);
+    const focusedWindowId = await app.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.id ?? null,
+    );
+    await test.info().attach('terminal-dock-native-focus-released', {
+      body: JSON.stringify({ editorWindowId, focusedWindowId }),
+      contentType: 'application/json',
+    });
+  };
+}
+
+async function clickViewTerminalItem(app: ElectronApplication, editorPage: Page): Promise<string> {
+  if (process.platform === 'darwin') {
+    return captureNativeTerminalClick(app, editorPage, 'visibility');
+  }
+  await focusNativeMenuWindow(app, editorPage);
+  const label = await viewTerminalLabel(app);
+  await dispatchRendererMenuAction('toggle-terminal', editorPage);
   return label;
 }
 
@@ -242,17 +358,11 @@ async function clickTerminalPlacementItem(
   editorPage: Page,
 ): Promise<void> {
   if (process.platform !== 'darwin') {
+    await focusNativeMenuWindow(app, editorPage);
     await dispatchRendererMenuAction('move-terminal', editorPage);
     return;
   }
-  await app.evaluate(async ({ Menu }) => {
-    const terminal = Menu.getApplicationMenu()?.items.find((i) => i.label === 'Terminal');
-    const item = terminal?.submenu?.items.find(
-      (i) => i.label === 'Move Terminal to right' || i.label === 'Move Terminal to bottom',
-    );
-    if (!item) throw new Error('Terminal menu is missing the required placement item');
-    item.click();
-  });
+  await captureNativeTerminalClick(app, editorPage, 'placement');
 }
 
 async function clickViewAgentsItem(app: ElectronApplication, editorPage: Page): Promise<void> {
@@ -260,37 +370,18 @@ async function clickViewAgentsItem(app: ElectronApplication, editorPage: Page): 
     await dispatchRendererMenuAction('toggle-agent-panel', editorPage);
     return;
   }
-  await app.evaluate(async ({ Menu }) => {
+  const targetWindowId = await focusNativeMenuWindow(app, editorPage);
+  await app.evaluate(({ BrowserWindow, Menu }, windowId) => {
     const view = Menu.getApplicationMenu()?.items.find((item) => item.label === 'View');
     const item = view?.submenu?.items.find(
       (candidate) => candidate.label === 'Show Agents' || candidate.label === 'Hide Agents',
     );
     if (!item) throw new Error('View menu is missing the required Agents visibility item');
+    if (BrowserWindow.getFocusedWindow()?.id !== windowId) {
+      throw new Error('The native Agents menu target changed before the click');
+    }
     item.click();
-  });
-}
-
-async function clickViewEditorItem(app: ElectronApplication, editorPage: Page): Promise<void> {
-  if (process.platform !== 'darwin') {
-    await dispatchRendererMenuAction('toggle-editor', editorPage);
-    return;
-  }
-  await app.evaluate(async ({ Menu }) => {
-    const view = Menu.getApplicationMenu()?.items.find((item) => item.label === 'View');
-    const item = view?.submenu?.items.find(
-      (candidate) => candidate.label === 'Show Editor' || candidate.label === 'Hide Editor',
-    );
-    if (!item) throw new Error('View menu is missing the Editor visibility item');
-    item.click();
-  });
-}
-
-async function viewMenuEditorLabel(app: ElectronApplication): Promise<string | undefined> {
-  return app.evaluate(({ Menu }) => {
-    const view = Menu.getApplicationMenu()?.items.find((item) => item.label === 'View');
-    return view?.submenu?.items.find((item) => ['Show Editor', 'Hide Editor'].includes(item.label))
-      ?.label;
-  });
+  }, targetWindowId);
 }
 
 function restoredDockState(page: Page) {
@@ -372,19 +463,6 @@ async function revealTerminalSurface(app: ElectronApplication, target: Locator):
 
 async function openTerminal(app: ElectronApplication, page: Page): Promise<void> {
   await revealTerminalSurface(app, terminalSection(page));
-}
-
-async function waitForTerminalWidthStable(page: Page): Promise<void> {
-  const unit = page.locator(TERMINAL_UNIT_SELECTOR);
-  let previous = Number.NaN;
-  let stable = 0;
-  await expect(async () => {
-    const width = await unit.evaluate((el) => Math.round(el.getBoundingClientRect().width));
-    stable = width === previous ? stable + 1 : 0;
-    previous = width;
-    expect(stable).toBeGreaterThanOrEqual(3);
-  }).toPass({ timeout: 15_000, intervals: [100] });
-  await page.waitForTimeout(500);
 }
 
 async function waitForStatus(
@@ -505,14 +583,21 @@ async function clickTerminalMenuItem(
     await dispatchRendererMenuAction(item.action, page);
     return;
   }
+  const targetWindowId = await focusNativeMenuWindow(app, page);
   await expect(async () => {
-    const clicked = await app.evaluate(({ Menu }, label) => {
-      const terminal = Menu.getApplicationMenu()?.items.find((i) => i.label === 'Terminal');
-      const menuItem = terminal?.submenu?.items.find((i) => i.label === label);
-      if (!menuItem?.enabled) return false;
-      menuItem.click();
-      return true;
-    }, item.label);
+    const clicked = await app.evaluate(
+      ({ BrowserWindow, Menu }, { label, windowId }) => {
+        const terminal = Menu.getApplicationMenu()?.items.find((i) => i.label === 'Terminal');
+        const menuItem = terminal?.submenu?.items.find((i) => i.label === label);
+        if (!menuItem?.enabled) return false;
+        if (BrowserWindow.getFocusedWindow()?.id !== windowId) {
+          throw new Error('The native Terminal menu target changed before the click');
+        }
+        menuItem.click();
+        return true;
+      },
+      { label: item.label, windowId: targetWindowId },
+    );
     expect(clicked, `Terminal > ${item.label} is not enabled yet`).toBe(true);
   }).toPass({ timeout: 10_000 });
 }
@@ -562,7 +647,7 @@ async function clickInWindowViewTerminalItem(page: Page): Promise<void> {
   try {
     await expect(async () => {
       await dismissCrashInviteIfShown(page, 'before opening the View menu');
-      if ((await trigger.getAttribute('data-state')) !== 'open') {
+      if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
         await trigger.focus();
         await page.keyboard.press('Enter');
       }
@@ -599,34 +684,46 @@ async function settleHeaderAfterInWindowMenu(page: Page): Promise<void> {
   }
 }
 
-const cleanup: string[] = [];
+const cleanup = new Set<string>();
 
 function track(...paths: string[]): void {
-  cleanup.push(...paths);
+  for (const path of paths) cleanup.add(path);
 }
+
+function registerAppCleanup(
+  captureStderrFor: SmokeFixtures['captureStderrFor'],
+  app: ElectronApplication,
+  s: Seed,
+): void {
+  captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
+  cleanup.delete(s.tmpHome);
+  cleanup.delete(s.projectDir);
+}
+
+test.describe.configure({ lock: '-exclusive-' });
 
 test.describe('Docked terminal — live Electron', () => {
   test.skip(!SMOKE_ENABLED, 'Set OK_DESKTOP_E2E_SMOKE=1 to run Electron smoke tests.');
   test.skip(!PTY_PLATFORM_SUPPORTED, PTY_PLATFORM_SKIP_REASON);
   test.skip(!TARGET.exists, TARGET.missingReason);
-  test.afterEach(() => {
-    for (const target of cleanup.splice(0)) {
+  test.afterEach(async () => {
+    const targets = [...cleanup];
+    cleanup.clear();
+    await stopBackgroundHostsBeforeRemoving(targets);
+    for (const target of targets) {
       try {
         rmSync(target, { recursive: true, force: true });
       } catch {}
     }
   });
 
-  test('QA-004 first open mounts the live panel (no consent dialog)', async ({
-    captureStderrFor,
-  }) => {
+  test('first open mounts the live panel (no consent dialog)', async ({ captureStderrFor }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const s = seed('default-on');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true, phaseTrace: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000, {
       onPrimaryPromptFailure: () => attachTerminalStartupDiagnostics(page, s.tmpHome),
@@ -634,54 +731,15 @@ test.describe('Docked terminal — live Electron', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('QA-005 default-on spawns without writing terminal.enabled', async ({
+  test('View-menu Terminal item toggles the panel and flips label', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('default-on-no-write');
-    track(s.tmpHome, s.projectDir);
-    const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
-    await openTerminal(app, page);
-    await waitForStatus(page, 'running', 25_000);
-
-    const localCfg = join(s.projectDir, '.ok', 'local', 'config.yml');
-    const persisted = existsSync(localCfg) ? readFileSync(localCfg, 'utf8') : '';
-    expect(persisted).not.toMatch(/enabled:\s*true/);
-  });
-
-  test('QA-006 opted-out shows not-enabled notice; Enable re-enables the shell', async ({
-    captureStderrFor,
-  }) => {
-    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('opt-out', { optOut: true });
-    track(s.tmpHome, s.projectDir);
-    const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
-
-    await revealTerminalSurface(app, page.getByRole('region', { name: 'Terminal disabled' }));
-    await expect(page.getByRole('button', { name: 'Enable terminal' })).toBeVisible();
-    await expect(terminalStatus(page)).toHaveCount(0);
-
-    await page.getByRole('button', { name: 'Enable terminal' }).click();
-    await expect(terminalSection(page)).toBeVisible({ timeout: 15_000 });
-    await waitForStatus(page, 'running', 25_000);
-  });
-
-  test('QA-002 View-menu Terminal item toggles the panel and flips label', async ({
-    captureStderrFor,
-  }) => {
-    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('toggle', { consent: true });
+    const s = seed('toggle');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s);
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
 
     expect(await viewTerminalLabel(app)).toBe('Show Terminal');
     await revealTerminalSurface(app, terminalSection(page));
@@ -695,33 +753,36 @@ test.describe('Docked terminal — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('placement-menu', { consent: true });
+    const s = seed('placement-menu');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s);
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
 
-    expect(await terminalPlacementLabel(app)).toBe('Move Terminal to right');
-    await clickTerminalPlacementItem(app, page);
-    await expect
-      .poll(() => terminalPlacementLabel(app), { timeout: 8_000 })
-      .toBe('Move Terminal to bottom');
+    const releaseNativeFocus = await holdNativeMenuFocus(app, page);
+    try {
+      expect(await terminalPlacementLabel(app)).toBe('Move Terminal to right');
+      await clickTerminalPlacementItem(app, page);
+      await expect
+        .poll(() => terminalPlacementLabel(app), { timeout: 8_000 })
+        .toBe('Move Terminal to bottom');
 
-    await clickTerminalPlacementItem(app, page);
-    await expect
-      .poll(() => terminalPlacementLabel(app), { timeout: 8_000 })
-      .toBe('Move Terminal to right');
+      await clickTerminalPlacementItem(app, page);
+      await expect
+        .poll(() => terminalPlacementLabel(app), { timeout: 8_000 })
+        .toBe('Move Terminal to right');
+    } finally {
+      await releaseNativeFocus();
+    }
   });
 
   test('Terminal header placement is symmetric', async ({ captureStderrFor }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('header-placement', { consent: true });
+    const s = seed('header-placement');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s);
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
 
     await widenEditorWindow(app, page, 1900, 900);
     await openTerminal(app, page);
@@ -744,49 +805,115 @@ test.describe('Docked terminal — live Electron', () => {
     await expect(moveRightButton).toBeVisible();
   });
 
-  test('QA-022 toggle reveals the dock and mounts the terminal inside their liveness budgets', async ({
+  test('toggle reveals the dock and mounts the terminal inside their liveness budgets', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('perf', { consent: true });
+    const s = seed('perf');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s);
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
 
     await waitForRendererResponsive(page);
 
-    const t0 = await page.evaluate(() => performance.now());
-    const dockElapsed = await measureDockRevealMs({
-      armProbe: () => armDockRevealProbe(page, TERMINAL_UNIT_ID),
-      watchForReveal: () =>
-        watchForDockReveal(page, TERMINAL_UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS),
-      triggerReveal: async () => {
-        expect(await clickViewTerminalItem(app, page)).toBe('Show Terminal');
-      },
-    });
-    console.log(`[dock-reveal] revealMs=${dockElapsed.toFixed(1)}`);
-    await expect(page.locator(TERMINAL_UNIT_SELECTOR)).toBeVisible();
-    expect(dockElapsed).toBeLessThan(DOCK_REVEAL_BUDGET_MS);
+    const editorWindow = await app.browserWindow(page);
+    const releaseNativeFocus = await holdNativeMenuFocus(app, page);
+    try {
+      const t0 = await page.evaluate(() => performance.now());
+      const dockElapsed = await measureDockRevealMs({
+        armProbe: () => armDockRevealProbe(page, TERMINAL_UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS),
+        watchForReveal: () =>
+          watchForDockReveal(
+            (script) =>
+              editorWindow.evaluate(
+                (win: Electron.BrowserWindow, code) => win.webContents.executeJavaScript(code),
+                script,
+              ),
+            TERMINAL_UNIT_ID,
+            DOCK_REVEAL_WATCH_CEILING_MS,
+          ),
+        triggerReveal: async () => {
+          expect(await clickViewTerminalItem(app, page)).toBe('Show Terminal');
+        },
+      });
+      console.log(`[dock-reveal] revealMs=${dockElapsed.toFixed(1)}`);
+      await expect(page.locator(TERMINAL_UNIT_SELECTOR)).toBeVisible();
+      expect(dockElapsed).toBeLessThan(DOCK_REVEAL_BUDGET_MS);
 
-    const mountBudgetMs = 15_000;
-    await page.waitForSelector('section[aria-label="Terminal"]', {
-      state: 'attached',
-      timeout: mountBudgetMs * 2,
-    });
-    const mountElapsed = await page.evaluate((start) => performance.now() - start, t0);
-    expect(mountElapsed).toBeLessThan(mountBudgetMs);
+      const mountBudgetMs = 15_000;
+      await page.waitForSelector('section[aria-label="Terminal"]', {
+        state: 'attached',
+        timeout: mountBudgetMs * 2,
+      });
+      const mountElapsed = await page.evaluate((start) => performance.now() - start, t0);
+      expect(mountElapsed).toBeLessThan(mountBudgetMs);
+    } finally {
+      await releaseNativeFocus();
+    }
   });
 
-  test('QA-003 shell starts at project root and runs commands', async ({ captureStderrFor }) => {
+  test('native View Agents helper addresses its editor after another window takes focus', async ({
+    captureStderrFor,
+  }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('cmd', { consent: true });
+    const s = seed('agents-target');
+    track(s.tmpHome, s.projectDir);
+    const app = await launchApp(s);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
+    await expectHeaderPanes(page, { Agents: false, Terminal: false }, 20_000);
+
+    const releaseNativeFocus = await holdNativeMenuFocus(app, page);
+    try {
+      await clickViewAgentsItem(app, page);
+      await expectHeaderPanes(page, { Agents: true, Terminal: false });
+    } finally {
+      await releaseNativeFocus();
+    }
+  });
+
+  const terminalTargetCases: Parameters<typeof clickTerminalMenuItem>[2][] = [
+    { label: 'New Terminal', action: 'new-terminal' },
+    { label: 'Kill Terminal', action: 'kill-terminal' },
+  ];
+  for (const item of terminalTargetCases) {
+    test(`native ${item.label} helper addresses its editor after another window takes focus`, async ({
+      captureStderrFor,
+    }) => {
+      test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+      const s = seed(`${item.action}-target`);
+      track(s.tmpHome, s.projectDir);
+      const app = await launchApp(s, { restrictPath: true });
+      registerAppCleanup(captureStderrFor, app, s);
+      const page = await showBrain(app, s);
+      await headerPaneButton(page, 'Terminal').click();
+      await waitForStatus(page, 'running', 25_000);
+      const tabs = page.getByRole('tablist', { name: 'Terminal sessions' }).getByRole('tab');
+      await expect(tabs).toHaveCount(1);
+
+      const releaseNativeFocus = await holdNativeMenuFocus(app, page);
+      try {
+        await clickTerminalMenuItem(app, page, item);
+        if (item.action === 'new-terminal') {
+          await expect(tabs).toHaveCount(2, { timeout: 15_000 });
+        } else {
+          await expectHeaderPanes(page, { Agents: false, Terminal: false });
+          await expect(terminalSection(page)).toBeHidden();
+        }
+      } finally {
+        await releaseNativeFocus();
+      }
+    });
+  }
+
+  test('shell starts at project root and runs commands', async ({ captureStderrFor }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const s = seed('cmd');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -805,18 +932,30 @@ test.describe('Docked terminal — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('resize-storm', { consent: true });
+    const s = seed('resize-storm');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
+    const readColumns = async (marker: string) => {
+      const output = await readTerminalText(page);
+      return Number(new RegExp(`${marker}=(\\d+)`).exec(output)?.[1]);
+    };
     await typeInTerminal(page, `${SHELL_COMMANDS.columns('BEFORE_COLS')}\r`);
-    await expect.poll(() => readTerminalText(page), { timeout: 15_000 }).toMatch(/BEFORE_COLS=\d+/);
-    const before = (await readTerminalText(page)).match(/BEFORE_COLS=(\d+)/)?.[1];
+    let beforeColumns = 0;
+    await expect
+      .poll(
+        async () => {
+          beforeColumns = await readColumns('BEFORE_COLS');
+          return beforeColumns;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(0);
+    const beforeWidth = await dockUnitWidth(page, 'terminal');
 
     await app.evaluate(async ({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0];
@@ -830,19 +969,26 @@ test.describe('Docked terminal — live Electron', () => {
       win.setSize(w, h, false);
     });
 
-    await waitForTerminalWidthStable(page);
-
-    await typeInTerminal(page, `${SHELL_COMMANDS.columns('AFTER_COLS')}\r`);
-    await expect.poll(() => readTerminalText(page), { timeout: 15_000 }).toMatch(/AFTER_COLS=\d+/);
-    const beforeColumns = Number(before);
-    expect(beforeColumns).toBeGreaterThan(0);
+    await expect.poll(() => dockUnitWidth(page, 'terminal'), { timeout: 15_000 }).toBe(beforeWidth);
+    let probeNumber = 0;
+    let pendingProbe: string | undefined;
     await expect
       .poll(
         async () => {
-          const after = (await readTerminalText(page)).match(/AFTER_COLS=(\d+)/)?.[1];
-          return after == null ? Number.POSITIVE_INFINITY : Math.abs(Number(after) - beforeColumns);
+          if (pendingProbe === undefined) {
+            probeNumber += 1;
+            pendingProbe = `AFTER_COLS_${probeNumber}`;
+            await typeInTerminal(page, `${SHELL_COMMANDS.columns(pendingProbe)}\r`);
+          }
+          const afterColumns = await readColumns(pendingProbe);
+          if (Number.isNaN(afterColumns)) return Number.POSITIVE_INFINITY;
+          pendingProbe = undefined;
+          return Math.abs(afterColumns - beforeColumns);
         },
-        { timeout: 10_000 },
+        {
+          timeout: 10_000,
+          message: `the PTY returns to its pre-storm width of ${beforeColumns} columns`,
+        },
       )
       .toBeLessThanOrEqual(2);
   });
@@ -851,12 +997,11 @@ test.describe('Docked terminal — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('dock-controls', { consent: true });
+    const s = seed('dock-controls');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
     await expect(page.getByTestId('header-pane-button-terminal')).toHaveAttribute(
@@ -864,7 +1009,8 @@ test.describe('Docked terminal — live Electron', () => {
       'true',
       { timeout: 10_000 },
     );
-    await expect(page.getByRole('button', { name: /^Collapse/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Collapse Ask AI', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Collapse(?! Ask AI$)/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Dock terminal to the/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Drag to dock the terminal' })).toHaveCount(0);
   });
@@ -873,12 +1019,11 @@ test.describe('Docked terminal — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('dock-edges', { consent: true });
+    const s = seed('dock-edges');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -893,16 +1038,13 @@ test.describe('Docked terminal — live Electron', () => {
     ).toHaveCount(0);
   });
 
-  test('QA-020 panel exposes region + screen-reader mode + AA contrast', async ({
-    captureStderrFor,
-  }) => {
+  test('panel exposes region + screen-reader mode + AA contrast', async ({ captureStderrFor }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('a11y', { consent: true });
+    const s = seed('a11y');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -912,16 +1054,15 @@ test.describe('Docked terminal — live Electron', () => {
     );
   });
 
-  test('QA-019 Escape reaches the terminal; CmdOrCtrl+J is the no-trap exit', async ({
+  test('Escape reaches the terminal; CmdOrCtrl+J is the no-trap exit', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('escape', { consent: true });
+    const s = seed('escape');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -943,12 +1084,11 @@ test.describe('Docked terminal — live Electron', () => {
 
   test('Ctrl+` collapses the dock from inside a focused terminal', async ({ captureStderrFor }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('ctrl-backtick', { consent: true });
+    const s = seed('ctrl-backtick');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true, phaseTrace: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000, {
       onPrimaryPromptFailure: () => attachTerminalStartupDiagnostics(page, s.tmpHome),
@@ -972,14 +1112,13 @@ test.describe('Docked terminal — live Electron', () => {
     await expect.poll(() => viewTerminalLabel(app), { timeout: 8_000 }).toBe('Hide Terminal');
   });
 
-  test('QA-021 a hidden terminal is inert and gives up focus', async ({ captureStderrFor }) => {
+  test('a hidden terminal is inert and gives up focus', async ({ captureStderrFor }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('inert', { consent: true });
+    const s = seed('inert');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
     await ensureBottomDock(page);
@@ -1000,14 +1139,13 @@ test.describe('Docked terminal — live Electron', () => {
       .toBe(false);
   });
 
-  test('QA-023 panel height persists across reopen and reload', async ({ captureStderrFor }) => {
+  test('panel height persists across reopen and reload', async ({ captureStderrFor }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('resize', { consent: true });
+    const s = seed('resize');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s);
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
     await ensureBottomDock(page);
@@ -1063,16 +1201,13 @@ test.describe('Docked terminal — live Electron', () => {
     ).toBeLessThan(2);
   });
 
-  test('QA-015/032 shell exit shows restart; banner hidden on exit', async ({
-    captureStderrFor,
-  }) => {
+  test('shell exit shows restart; banner hidden on exit', async ({ captureStderrFor }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('exit', { consent: true });
+    const s = seed('exit');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -1092,16 +1227,15 @@ test.describe('Docked terminal — live Electron', () => {
       .toContain(afterRestart.marker);
   });
 
-  test('QA-017 plain terminal stays quiet; missing Claude launch shows Get-Claude-Code banner', async ({
+  test('plain terminal stays quiet; missing Claude launch shows Get-Claude-Code banner', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('claude-missing', { consent: true, pinRestrictedPath: true });
+    const s = seed('claude-missing', { pinRestrictedPath: true });
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -1109,7 +1243,7 @@ test.describe('Docked terminal — live Electron', () => {
 
     await page.evaluate(() => {
       window.dispatchEvent(
-        new CustomEvent('open-knowledge:terminal-launch', {
+        new CustomEvent('openknowledge:terminal-launch', {
           detail: { kind: 'cli', prompt: '', cli: 'claude', stage: false },
         }),
       );
@@ -1121,20 +1255,19 @@ test.describe('Docked terminal — live Electron', () => {
     await expect(page.getByRole('button', { name: 'Get Claude Code' })).toBeVisible();
   });
 
-  test('QA-018 Connect tools opens Claude setup and can restart the terminal afterward', async ({
+  test('Connect tools opens Claude setup and can restart the terminal afterward', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const s = seed('mcp-rewire', {
-      consent: true,
       fakeClaudeTui: true,
       claudeJson: { mcpServers: { 'some-other': { command: 'noop' } } },
+      claudeUserDir: CLOUD_PRODUCT,
     });
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true, connectionsAvailable: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -1144,7 +1277,7 @@ test.describe('Docked terminal — live Electron', () => {
 
     await page.evaluate(() => {
       window.dispatchEvent(
-        new CustomEvent('open-knowledge:terminal-launch', {
+        new CustomEvent('openknowledge:terminal-launch', {
           detail: { kind: 'cli', prompt: '', cli: 'claude', stage: false },
         }),
       );
@@ -1154,17 +1287,24 @@ test.describe('Docked terminal — live Electron', () => {
     await expect(banner).toBeVisible({ timeout: 15_000 });
     await expect(banner).toContainText('OpenKnowledge tools');
     await page.getByRole('button', { name: 'Connect tools' }).click();
-    const setup = page.getByRole('dialog', { name: 'Claude', exact: true });
-    await expect(setup).toContainText('Choose what OpenKnowledge sets up for Claude.');
+    const setup = page.getByRole('dialog', { name: CLAUDE_SETUP.dialogName, exact: true });
+    await expect(setup).toContainText(CLAUDE_SETUP.introduction);
     await expect(page.getByText('Welcome to OpenKnowledge', { exact: true })).toHaveCount(0);
     await setup.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(banner).toBeVisible();
 
     await page.getByRole('button', { name: 'Connect tools' }).click();
-    await setup.getByRole('checkbox', { name: 'Global MCP server', exact: true }).uncheck();
-    await setup
-      .getByRole('checkbox', { name: 'OpenKnowledge discovery skill', exact: true })
-      .uncheck();
+    if (CLOUD_PRODUCT) {
+      await expect(
+        setup.getByRole('checkbox', { name: 'Global MCP server', exact: true }),
+      ).toBeChecked();
+      await expect(setup.getByRole('checkbox', { name: 'Skill', exact: true })).toBeChecked();
+    } else {
+      await setup.getByRole('checkbox', { name: 'Global MCP server', exact: true }).uncheck();
+      await setup
+        .getByRole('checkbox', { name: 'OpenKnowledge discovery skill', exact: true })
+        .uncheck();
+    }
     await setup.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(setup).toHaveCount(0);
     await expect(banner).toHaveCount(0);
@@ -1191,111 +1331,43 @@ test.describe('Docked terminal — live Electron', () => {
     expect(afterRestart).toEqual(expect.arrayContaining(initialSessions ?? []));
     await expect(terminalOutput).toContainText('FAKE_CLAUDE_TUI_READY');
     await expect(banner).toHaveCount(0);
-    expect(
-      JSON.parse(readFileSync(join(s.projectDir, '.mcp.json'), 'utf8')).mcpServers[
-        'open-knowledge'
-      ],
-    ).toBeDefined();
-    expect(existsSync(join(s.projectDir, '.claude', 'skills', 'open-knowledge', 'SKILL.md'))).toBe(
-      true,
-    );
-  });
-
-  test('Settings installation prompts both running Claude terminals to restart', async ({
-    captureStderrFor,
-  }) => {
-    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('settings-agent-tools', {
-      consent: true,
-      fakeClaudeTui: true,
-      claudeJson: { mcpServers: { 'some-other': { command: 'noop' } } },
-    });
-    track(s.tmpHome, s.projectDir);
-    const app = await launchApp(s, { restrictPath: true, connectionsAvailable: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
-    await openTerminal(app, page);
-    await waitForStatus(page, 'running', 25_000);
-    for (let index = 0; index < 2; index += 1) {
-      await page.evaluate(() => {
-        window.dispatchEvent(
-          new CustomEvent('open-knowledge:terminal-launch', {
-            detail: { kind: 'cli', prompt: '', cli: 'claude', stage: false },
-          }),
-        );
-      });
-      await expect(
-        page.getByRole('tablist', { name: 'Terminal sessions' }).getByRole('tab'),
-      ).toHaveCount(index + 2);
-      await expect(readinessBanner(page)).toBeVisible({ timeout: 15_000 });
-      await expect(activeTerminalOutput(page)).toContainText('FAKE_CLAUDE_TUI_READY', {
-        timeout: 15_000,
-      });
+    if (CLOUD_PRODUCT) {
+      expect(
+        JSON.parse(readFileSync(join(s.tmpHome, '.claude.json'), 'utf8')).mcpServers[
+          OK_SERVER_NAME
+        ],
+      ).toBeDefined();
+      expect(
+        existsSync(
+          join(
+            s.tmpHome,
+            ...CLOUD_SKILL_ROOTS.user.claude.split('/'),
+            BUNDLE_SKILL_NAME.discovery,
+            'SKILL.md',
+          ),
+        ),
+      ).toBe(true);
+    } else {
+      expect(
+        JSON.parse(readFileSync(join(s.projectDir, '.mcp.json'), 'utf8')).mcpServers[
+          OK_SERVER_NAME
+        ],
+      ).toBeDefined();
+      expect(existsSync(join(s.projectDir, '.claude', 'skills', 'openknowledge', 'SKILL.md'))).toBe(
+        true,
+      );
     }
-    const sessionsBefore = await page.evaluate(() => window.okDesktop?.terminal.list());
-    expect(sessionsBefore).toHaveLength(3);
-    await page.evaluate(() => {
-      window.location.hash = '#settings/agent-connections';
-    });
-    await page
-      .getByTestId('configure-agents-terminal-row-claude')
-      .getByRole('button', { name: 'Add MCP & skill for Claude CLI', exact: true })
-      .click();
-    const setup = page.getByRole('dialog', { name: 'Claude', exact: true });
-    await expect(setup).toContainText('Choose what OpenKnowledge sets up for Claude.');
-    await setup.getByRole('checkbox', { name: 'Project MCP server', exact: true }).check();
-    await setup.getByRole('checkbox', { name: 'Project skill', exact: true }).check();
-    await setup.getByRole('checkbox', { name: 'Global MCP server', exact: true }).uncheck();
-    await setup
-      .getByRole('checkbox', { name: 'OpenKnowledge discovery skill', exact: true })
-      .uncheck();
-    await setup.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(setup).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    const restart = page.getByRole('tabpanel').getByTestId('terminal-restart-banner');
-    await expect(restart).toBeVisible();
-    await expect(readinessBanner(page)).toHaveCount(0);
-    const tabs = page.getByRole('tablist', { name: 'Terminal sessions' }).getByRole('tab');
-    await tabs.nth(1).click();
-    await expect(restart).toBeVisible();
-    await expect(readinessBanner(page)).toHaveCount(0);
-    expect(await page.evaluate(() => window.okDesktop?.terminal.list())).toEqual(sessionsBefore);
-    await restart.getByRole('button', { name: 'Restart terminal', exact: true }).click();
-    await expect(restart).toHaveCount(0);
-    await expect
-      .poll(async () => {
-        const sessions = await page.evaluate(() => window.okDesktop?.terminal.list());
-        return sessions?.filter(
-          (session) => !sessionsBefore?.some((old) => old.ptyId === session.ptyId),
-        ).length;
-      })
-      .toBe(1);
-    await expect(readinessBanner(page)).toHaveCount(0);
-    await tabs.nth(2).click();
-    await expect(restart).toBeVisible();
-    await expect(readinessBanner(page)).toHaveCount(0);
-    expect(existsSync(join(s.projectDir, '.claude', 'skills', 'open-knowledge', 'SKILL.md'))).toBe(
-      true,
-    );
-    expect(
-      JSON.parse(readFileSync(join(s.projectDir, '.mcp.json'), 'utf8')).mcpServers[
-        'open-knowledge'
-      ],
-    ).toBeDefined();
   });
 
   test('a renderer reload preserves the open terminal and its live session', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('reload-survival', { consent: true });
+    const s = seed('reload-survival');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await waitForStatus(page, 'running', 25_000);
 
@@ -1323,34 +1395,54 @@ test.describe('Docked terminal — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('stage', { consent: true, fakeClaudeTui: true, skipRestoreState: true });
+    const s = seed('stage', { fakeClaudeTui: true });
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.realProjectDir);
-
-    await page.evaluate(() => {
-      localStorage.setItem('ok-ask-ai-agent-v2', 'terminal-cli:claude');
-      window.dispatchEvent(new StorageEvent('storage', { key: 'ok-ask-ai-agent-v2' }));
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await waitForWindowByMode(app, 'main');
+    const { brainId } = await openBrainOfFolder(page, s.projectDir);
+    const { promise: holdSessionsHost, resolve: releaseSessionsHost } =
+      Promise.withResolvers<void>();
+    let sessionsHostHeld = false;
+    await page.route(/^ok-app:\/\/localhost\/assets\/SessionsHost-[\w-]+\.js$/, async (route) => {
+      sessionsHostHeld = true;
+      await holdSessionsHost;
+      await route.continue();
     });
 
     const editor = page.locator('.ProseMirror[contenteditable="true"]:not(.composer-prosemirror)');
-    await expect(editor).toContainText('Seed document', { timeout: 30_000 });
-    await editor.focus();
-    await page.keyboard.press(`${PRIMARY_MODIFIER}+a`);
-    await expect
-      .poll(() => page.evaluate(() => String(window.getSelection() ?? '')))
-      .toContain('Seed document');
-    await waitForMenuSelectionState(page, true);
-
-    await page.keyboard.press(`${PRIMARY_MODIFIER}+Shift+j`);
+    try {
+      await Promise.all([
+        showLocalBrain(page, brainId, storedDocumentPath('start.md')),
+        (async () => {
+          await expect(editor).toContainText('Seed document', { timeout: 30_000 });
+          await page.evaluate(() => {
+            localStorage.setItem('ok-ask-ai-agent-v2', 'terminal-cli:claude');
+            window.dispatchEvent(new StorageEvent('storage', { key: 'ok-ask-ai-agent-v2' }));
+          });
+          await editor.focus();
+          await page.keyboard.press(`${PRIMARY_MODIFIER}+a`);
+          await expect
+            .poll(() => page.evaluate(() => String(window.getSelection() ?? '')))
+            .toContain('Seed document');
+          await waitForMenuSelectionState(page, true);
+          await expect
+            .poll(() => sessionsHostHeld, { message: 'SessionsHost bundle request is held' })
+            .toBe(true);
+          await page.keyboard.press(`${PRIMARY_MODIFIER}+Shift+j`);
+          releaseSessionsHost();
+        })(),
+      ]);
+    } finally {
+      releaseSessionsHost();
+      await page.unrouteAll({ behavior: 'wait' });
+    }
     await expect(terminalSection(page)).toBeVisible({ timeout: 15_000 });
     await waitForStatus(page, 'running', 25_000, { foreground: 'program' });
     await expect.poll(() => readTerminalText(page), { timeout: 20_000 }).toContain('start.md');
     await expect.poll(() => readTerminalText(page), { timeout: 15_000 }).toContain('Seed document');
-    const terminalTabs = () => terminalSection(page).getByRole('tab');
-    const tabsAfterLaunch = await terminalTabs().count();
+    const terminalTabs = terminalSection(page).getByRole('tab');
+    const tabsAfterLaunch = await terminalTabs.count();
 
     await editor.focus();
     await page.keyboard.press(`${PRIMARY_MODIFIER}+a`);
@@ -1369,7 +1461,7 @@ test.describe('Docked terminal — live Electron', () => {
     expect(await clickViewTerminalItem(app, page)).toBe('Show Terminal');
     await expect(terminalSection(page)).toBeVisible();
     await waitForStatus(page, 'running', 25_000, { foreground: 'program' });
-    expect(await terminalTabs().count()).toBe(tabsAfterLaunch);
+    await expect(terminalTabs).toHaveCount(tabsAfterLaunch);
     expect(await readTerminalText(page)).toContain('Seed document');
     expect(await readTerminalText(page)).not.toContain('OKSTAGE_REUSE_742');
   });
@@ -1378,11 +1470,11 @@ test.describe('Docked terminal — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('header-shell', { consent: true });
+    const s = seed('header-shell');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     const terminalButton = headerPaneButton(page, 'Terminal');
 
     await expect(terminalButton).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
@@ -1424,15 +1516,52 @@ test.describe('Docked terminal — live Electron', () => {
       .toContain('after=[OKHEADER_KEPT_418]');
   });
 
+  test('the composers stay shown while the terminal is open: a page, a folder and a new tab', async ({
+    captureStderrFor,
+  }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const s = seed('composers');
+    mkdirSync(join(s.projectDir, 'notes'));
+    writeFileSync(join(s.projectDir, 'notes', 'idea.md'), '# Idea\n');
+    track(s.tmpHome, s.projectDir);
+    const app = await launchApp(s);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
+    const terminalButton = headerPaneButton(page, 'Terminal');
+    const askAi = page.getByRole('textbox', { name: 'Ask AI', exact: true });
+
+    await expect(askAi).toBeVisible({ timeout: 20_000 });
+    await askAi.fill('draft kept beside the terminal');
+    await terminalButton.click();
+    await expect(terminalSection(page)).toBeVisible({ timeout: 15_000 });
+    await expect(askAi, 'the Ask AI box under a page').toBeVisible();
+    await expect(askAi).toContainText('draft kept beside the terminal');
+
+    await page.evaluate((hash) => {
+      window.location.hash = hash;
+    }, folderLinkHash('notes'));
+    await expect(page.getByTestId('composer-context-chip-file-notes')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(askAi, 'the Ask AI box in a folder view').toBeVisible();
+
+    await page.getByRole('main').getByTestId('editor-new-tab-button').click();
+    await expect(
+      page.getByTestId('create-prompt-card').or(page.getByTestId('create-no-agents')),
+      'the composer of a new tab',
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(terminalSection(page)).toBeVisible();
+  });
+
   test('a running shell completes output while Terminal is hidden at the native minimum', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('narrow-shell-continuity', { consent: true });
+    const s = seed('narrow-shell-continuity');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await widenEditorWindow(app, page, 1000, 700);
     await expect(terminalSection(page)).toBeHidden();
     await headerPaneButton(page, 'Terminal').click();
@@ -1455,11 +1584,12 @@ test.describe('Docked terminal — live Electron', () => {
       .poll(() => readTerminalText(page), { timeout: 15_000 })
       .toContain('before=[OK_SHELL_SURVIVED_628]');
 
-    await widenEditorWindow(app, page, 720, 480);
+    const minimum = editorWindowMinSize(process.platform);
+    await widenEditorWindow(app, page, minimum.width, minimum.height);
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThan(768);
     await expect
       .poll(() => app.browserWindow(page).then((win) => win.evaluate((w) => w.getSize())))
-      .toEqual([720, 480]);
+      .toEqual([minimum.width, minimum.height]);
     await expect(headerPaneButton(page, 'Terminal')).toHaveAttribute('aria-pressed', 'true');
     await expect(terminalSection(page)).toBeVisible();
     await typeInTerminal(page, `${SHELL_COMMANDS.columns('NARROW_COLS')}\r`);
@@ -1518,11 +1648,11 @@ test.describe('Docked terminal — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('header-menus', { consent: true });
+    const s = seed('header-menus');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     const terminalTabs = page.getByRole('tablist', { name: 'Terminal sessions' }).getByRole('tab');
 
     await expectHeaderPanes(page, { Agents: false, Terminal: false }, 20_000);
@@ -1564,26 +1694,26 @@ test.describe('Docked terminal — live Electron', () => {
     }
   });
 
-  test('narrow View menu Hide commands keep wide dock visibility while selecting Editor or Nothing Open', async ({
+  test('narrow View menu Hide commands keep wide dock visibility while selecting Editor', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('narrow-view-menu', { consent: true });
+    const s = seed('narrow-view-menu');
     track(s.tmpHome, s.projectDir);
     const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
+    registerAppCleanup(captureStderrFor, app, s);
+    const page = await showBrain(app, s);
     await widenEditorWindow(app, page, 900, 700);
-    await expect(editorPaneButton(page)).toHaveAttribute('aria-pressed', 'true');
+    await expectHeaderPanes(page, { Agents: false, Terminal: false });
     await expect
       .poll(() => restoredDockState(page))
       .toMatchObject({
-        editorVisible: true,
         agentPanelVisible: false,
         terminalVisible: false,
       });
 
-    await widenEditorWindow(app, page, 720, 480);
+    const minimum = editorWindowMinSize(process.platform);
+    await widenEditorWindow(app, page, minimum.width, minimum.height);
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThan(768);
     await headerPaneButton(page, 'Agents').click();
     await expectHeaderPanes(page, { Agents: true, Terminal: false });
@@ -1595,13 +1725,6 @@ test.describe('Docked terminal — live Electron', () => {
     await expectHeaderPanes(page, { Agents: false, Terminal: false });
     await expect.poll(() => restoredDockState(page)).toMatchObject({ agentPanelVisible: false });
 
-    await clickViewEditorItem(app, page);
-    await expect(page.getByRole('region', { name: 'Nothing open' })).toBeVisible();
-    await expect.poll(() => viewMenuEditorLabel(app)).toBe('Show Editor');
-    await expect.poll(() => restoredDockState(page)).toMatchObject({ editorVisible: true });
-
-    await clickViewEditorItem(app, page);
-    await expect(editorPaneButton(page)).toHaveAttribute('aria-pressed', 'true');
     await headerPaneButton(page, 'Terminal').click();
     await expectHeaderPanes(page, { Agents: false, Terminal: true });
     await waitForStatus(page, 'running', 25_000);
@@ -1616,49 +1739,21 @@ test.describe('Docked terminal — live Electron', () => {
     await expect
       .poll(() => restoredDockState(page))
       .toMatchObject({
-        editorVisible: true,
         agentPanelVisible: false,
         terminalVisible: false,
       });
-  });
-
-  test('the header hides Terminal while the project has it turned off and restores it on enable', async ({
-    captureStderrFor,
-  }) => {
-    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('header-opt-out', { optOut: true });
-    track(s.tmpHome, s.projectDir);
-    const app = await launchApp(s, { restrictPath: true });
-    captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-
-    await expect(headerPaneButton(page, 'Agents')).toBeVisible({ timeout: 20_000 });
-    await expect(headerPaneButton(page, 'Terminal')).toHaveCount(0, { timeout: 15_000 });
-
-    await revealTerminalSurface(app, page.getByRole('region', { name: 'Terminal disabled' }));
-    const enableTerminal = page.getByRole('button', { name: 'Enable terminal' });
-    await expect(enableTerminal).toBeVisible();
-    await expect(headerPaneButton(page, 'Terminal')).toHaveCount(0);
-
-    await page.evaluate(() => Reflect.set(window, '__okHeaderSameDocument', true));
-    await enableTerminal.click();
-    await expect(headerPaneButton(page, 'Terminal')).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 15_000,
-    });
-    expect(await page.evaluate(() => Reflect.get(window, '__okHeaderSameDocument'))).toBe(true);
-    await waitForStatus(page, 'running', 25_000);
   });
 
   test('header show and hide survive a relaunch on the same profile', async ({
     captureStderrFor,
   }) => {
     test.setTimeout(300_000);
-    const s = seed('header-relaunch', { consent: true });
+    const s = seed('header-relaunch');
     track(s.tmpHome, s.projectDir);
     const launchOnProfile = async (): Promise<{ app: ElectronApplication; page: Page }> => {
       const app = await launchApp(s, { restrictPath: true });
-      captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-      return { app, page: await findEditorWindow(app) };
+      registerAppCleanup(captureStderrFor, app, s);
+      return { app, page: await showBrain(app, s) };
     };
     const quitAfterMenuReads = async (
       app: ElectronApplication,
@@ -1673,12 +1768,14 @@ test.describe('Docked terminal — live Electron', () => {
     await headerPaneButton(first.page, 'Terminal').click();
     await headerPaneButton(first.page, 'Agents').click();
     await expectHeaderPanes(first.page, { Agents: true, Terminal: true });
+    await waitForShellsFirstOutput(first.page, 1);
     await quitAfterMenuReads(first.app, { agents: 'Hide Agents', terminal: 'Hide Terminal' });
 
     const second = await launchOnProfile();
     await expectHeaderPanes(second.page, { Agents: true, Terminal: true }, 25_000);
     await expect(terminalSection(second.page)).toBeVisible();
     await expect(second.page.locator(AGENTS_UNIT_SELECTOR)).toBeVisible();
+    await waitForShellsFirstOutput(second.page, 1);
     await headerPaneButton(second.page, 'Agents').click();
     await expectHeaderPanes(second.page, { Agents: false, Terminal: true });
     await quitAfterMenuReads(second.app, { agents: 'Show Agents', terminal: 'Hide Terminal' });
@@ -1689,6 +1786,7 @@ test.describe('Docked terminal — live Electron', () => {
     });
     await expect(headerPaneButton(third.page, 'Agents')).toHaveAttribute('aria-pressed', 'false');
     await expect(third.page.locator(AGENTS_UNIT_SELECTOR)).toBeHidden();
+    await waitForShellsFirstOutput(third.page, 1);
     await headerPaneButton(third.page, 'Agents').click();
     await headerPaneButton(third.page, 'Terminal').click();
     await expectHeaderPanes(third.page, { Agents: true, Terminal: false });
@@ -1703,51 +1801,5 @@ test.describe('Docked terminal — live Electron', () => {
       'false',
     );
     await expect(terminalSection(fourth.page)).toBeHidden();
-  });
-
-  test('a hidden editor survives a relaunch, and the View menu hides and shows it', async ({
-    captureStderrFor,
-  }) => {
-    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed('editor-relaunch', { consent: true });
-    track(s.tmpHome, s.projectDir);
-    const launchOnProfile = async (
-      deepLink = true,
-    ): Promise<{ app: ElectronApplication; page: Page }> => {
-      const app = await launchApp(s, { restrictPath: true, deepLink });
-      captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-      return { app, page: await findEditorWindow(app) };
-    };
-
-    const first = await launchOnProfile();
-    await expect(editorPaneButton(first.page)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 20_000,
-    });
-    await expect.poll(() => viewMenuEditorLabel(first.app), { timeout: 8_000 }).toBe('Hide Editor');
-    await clickViewEditorItem(first.app, first.page);
-    await expect(editorPaneButton(first.page)).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(() => viewMenuEditorLabel(first.app), { timeout: 8_000 }).toBe('Show Editor');
-    await closeAppForRelaunch(first.app);
-
-    const second = await launchOnProfile(false);
-    await expect
-      .poll(() => restoredDockState(second.page), { timeout: 25_000 })
-      .toMatchObject({ editorVisible: false });
-    await expect(editorPaneButton(second.page)).toHaveAttribute('aria-pressed', 'false', {
-      timeout: 25_000,
-    });
-    await expect(second.page.getByRole('region', { name: 'Nothing open' })).toBeVisible();
-    await expect
-      .poll(() => viewMenuEditorLabel(second.app), { timeout: 8_000 })
-      .toBe('Show Editor');
-    await clickViewEditorItem(second.app, second.page);
-    await expect(editorPaneButton(second.page)).toHaveAttribute('aria-pressed', 'true');
-    await closeAppForRelaunch(second.app);
-
-    const third = await launchOnProfile(false);
-    await expect(editorPaneButton(third.page)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 25_000,
-    });
-    await expect(third.page.getByRole('region', { name: 'Nothing open' })).toHaveCount(0);
   });
 });

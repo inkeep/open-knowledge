@@ -1,6 +1,6 @@
 import type { Break, Parent, Root, Text } from 'mdast';
-import { SKIP, visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
+import { SKIP, visitMdastNodes } from './mdast-visit.ts';
 import { deriveFragmentPosition, sliceTextWithProvenance } from './promoter-position.ts';
 
 const VOID_BR_IN_TEXT_RE = /(?<!\uE102)<br[ \t]*\/?>/g;
@@ -67,7 +67,7 @@ function promoteVoidBrInParent(parent: Parent, source: string): void {
 export function voidBrPromoterPlugin() {
   return (tree: Root, file: VFile) => {
     const source = typeof file.value === 'string' ? file.value : '';
-    visit(tree, (node) => {
+    visitMdastNodes(tree, (node) => {
       if (SKIP_SUBTREE_TYPES.has(node.type)) return SKIP;
       const maybeParent = node as Partial<Parent>;
       if (Array.isArray(maybeParent.children)) {

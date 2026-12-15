@@ -9,6 +9,13 @@ import type {
   StopReason,
   ToolCallUpdate,
 } from '@agentclientprotocol/sdk';
+import type { ComposeSelection } from '../handoff/prompt-composer.ts';
+import { IdempotencyKeySchema } from '../resource-ids.ts';
+import {
+  isValidPassageNote,
+  isValidPassageNoteMentions,
+  type PassageNoteMention,
+} from './passage-note.ts';
 
 export type ThreadStatus =
   | 'installing'
@@ -20,6 +27,61 @@ export type ThreadStatus =
   | 'awaiting_permission'
   | 'exited'
   | 'error';
+
+export {
+  FIRST_MESSAGE_DROPPING_STATUSES,
+  FIRST_MESSAGE_UNSEEN,
+  type FirstMessageFate,
+  type FirstMessageState,
+  firstMessageSettledBy,
+  firstMessageState,
+  firstMessageWaiting,
+  nextFirstMessageState,
+  type SettledFirstMessage,
+} from './first-message.ts';
+
+export interface LaunchFirstMessage {
+  readonly content: string;
+  readonly shownAs?: string;
+  readonly attachments?: readonly AttachmentPart[];
+}
+
+export function launchFirstMessage(launch: {
+  readonly prompt?: string | null;
+  readonly titleHint?: string | null;
+  readonly attachments?: readonly AttachmentPart[];
+}): LaunchFirstMessage | null {
+  const content = launch.prompt ?? '';
+  const attachments =
+    launch.attachments !== undefined && launch.attachments.length > 0 ? launch.attachments : null;
+  if (content === '' && attachments === null) return null;
+  const shownAs =
+    launch.titleHint != null && launch.titleHint.trim() !== '' ? launch.titleHint : undefined;
+  return {
+    content,
+    ...(shownAs === undefined ? {} : { shownAs }),
+    ...(attachments === null ? {} : { attachments }),
+  };
+}
+
+export {
+  isValidPassageNote,
+  isValidPassageNoteMentions,
+  PASSAGE_NOTE_MAX_LENGTH,
+  PASSAGE_NOTE_MAX_MENTIONS,
+  PASSAGE_NOTE_MAX_NAME_LENGTH,
+  type PassageNoteMention,
+  passageNoteText,
+} from './passage-note.ts';
+
+import {
+  type ResolvedNewChatSettings,
+  resolvedNewChatSettingsSchema,
+  type StaleNewChatSetting,
+} from './new-chat-settings/index.ts';
+
+export { ACP_PERMISSION_TIMEOUT_MS, permissionRequestExpired } from './permission-expiry.ts';
+export { THREAD_TAB_STATES, type ThreadTabState, threadTabState } from './thread-tab-state.ts';
 
 export type ManagedRuntimeKind = 'node' | 'uv';
 
@@ -40,6 +102,11 @@ export type PiTrustWriteAction =
   | 'failed';
 
 export const THREAD_REOPEN_OP_TIMEOUT_MS = 90_000;
+export const UNCLAIMED_AGENT_LIFETIME_MS = 5 * 60 * 1000;
+
+export type PermissionResolutionReason = 'timeout' | 'cancelled' | 'steered' | 'closed' | 'exited';
+
+export type ThreadConsentDecision = 'granted' | 'declined' | 'timeout' | 'closed';
 
 export type PiBridgeThreadState =
   | 'ready'
@@ -62,6 +129,7 @@ export interface ThreadAuthMethod {
   description?: string;
   kind?: string;
   terminalLaunchAvailable?: true;
+  incompleteClaudeRuntime?: true;
 }
 
 export type ThreadExitCause =
@@ -81,13 +149,66 @@ export interface ThreadExitDiagnosis {
   cause: ThreadExitCause;
 }
 
-export interface ThreadFailureDetail {
-  reason: 'auth-required' | 'connect' | 'session-setup' | 'prompt' | 'exited';
+export const THREAD_INSTALL_FAILURE_REASONS = [
+  'download-failed',
+  'package-unavailable',
+  'release-too-new',
+  'not-approved',
+  'timed-out',
+  'checksum-mismatch',
+  'archive-unusable',
+  'disk-or-permission',
+  'runtime-unavailable',
+  'recent-failure',
+  'installer-error',
+] as const;
+
+export type ThreadInstallFailureReason = (typeof THREAD_INSTALL_FAILURE_REASONS)[number];
+
+const KNOWN_INSTALL_FAILURE_REASONS: ReadonlySet<string> = new Set(THREAD_INSTALL_FAILURE_REASONS);
+
+export function isThreadInstallFailureReason(value: unknown): value is ThreadInstallFailureReason {
+  return typeof value === 'string' && KNOWN_INSTALL_FAILURE_REASONS.has(value);
+}
+
+export const THREAD_SAVED_LOG_FAILURE_REASONS = [
+  'disk-full',
+  'not-writable',
+  'write-failed',
+] as const;
+
+export type ThreadSavedLogFailureReason = (typeof THREAD_SAVED_LOG_FAILURE_REASONS)[number];
+
+const KNOWN_SAVED_LOG_FAILURE_REASONS: ReadonlySet<string> = new Set(
+  THREAD_SAVED_LOG_FAILURE_REASONS,
+);
+
+export function isThreadSavedLogFailureReason(
+  value: unknown,
+): value is ThreadSavedLogFailureReason {
+  return typeof value === 'string' && KNOWN_SAVED_LOG_FAILURE_REASONS.has(value);
+}
+
+export interface ThreadSavedLogIssue {
+  readonly state: 'not-saving' | 'incomplete';
+  readonly reason: ThreadSavedLogFailureReason;
+  readonly since: number;
+}
+
+export type ThreadFailureDetail = {
   agentMessage?: string;
   machineDetail?: string;
   authMethods?: ThreadAuthMethod[];
   exit?: ThreadExitDiagnosis;
-}
+} & (
+  | { reason: 'connect'; installReason?: ThreadInstallFailureReason }
+  | {
+      reason: 'session-setup';
+      explanation?: 'windows-runtime-omitted';
+      installReason?: never;
+    }
+  | { reason: 'auth-required' | 'prompt' | 'exited'; installReason?: never }
+);
 
 export const THREAD_EXIT_STDERR_WINDOW_LINES = 10;
 
@@ -119,7 +240,32 @@ export function isTextishMime(mimeType: string | null): boolean {
   );
 }
 
+export type AttachmentDropReason =
+  | 'image-path-only'
+  | 'images-not-supported'
+  | 'binary-not-supported'
+  | 'path-refused'
+  | 'file-unavailable'
+  | 'file-read-failed';
+
+export type ThreadAttachmentCapabilities = {
+  readonly pathOnly: true;
+  readonly maxFrameBytes: number;
+  readonly sendAcknowledgements?: true;
+  readonly projectFiles?: true;
+  readonly submissionScope?: string;
+  readonly repeatRefusedAfterDelete?: true;
+  readonly earlyStart?: true;
+};
+
 export type AttachmentPart =
+  | {
+      readonly kind: 'path';
+      readonly path: string;
+      readonly name: string;
+      readonly attachmentKind: 'file' | 'folder' | 'image';
+      readonly sizeBytes: number;
+    }
   | {
       readonly kind: 'file';
       readonly path: string;
@@ -131,7 +277,14 @@ export type AttachmentPart =
       readonly name: string;
     }
   | {
+      readonly kind: 'project-file';
+      readonly path: string;
+      readonly name: string;
+      readonly open?: true;
+    }
+  | {
       readonly kind: 'image';
+      readonly path?: string;
       readonly data: string;
       readonly mimeType: string;
       readonly name: string;
@@ -139,31 +292,43 @@ export type AttachmentPart =
     }
   | {
       readonly kind: 'blob';
+      readonly path?: string;
       readonly data: string;
       readonly textPayload: boolean;
       readonly mimeType: string;
       readonly name: string;
       readonly sizeBytes?: number;
+      readonly source?: AttachmentSource;
+      readonly note?: string;
+      readonly noteMentions?: readonly PassageNoteMention[];
     };
+
+export interface AttachmentSource {
+  readonly docName: string;
+  readonly selection: ComposeSelection;
+}
 
 export interface QueuedMessage {
   id: string;
   content: string;
+  shownAs?: string;
   attachments?: readonly AttachmentPart[];
+  resendOfSeq?: number;
   ts: number;
   held?: boolean;
 }
 
 export interface SteerMessage {
   content: string;
+  shownAs?: string;
   attachments?: readonly AttachmentPart[];
+  resendOfSeq?: number;
   ts: number;
 }
 
-export type ThreadChatGrant = 'read_only_shell';
-
 export interface ThreadInfo {
   threadId: string;
+  attachmentDraftId?: string;
   agent: ThreadAgentInfo;
   title: string;
   status: ThreadStatus;
@@ -172,7 +337,6 @@ export interface ThreadInfo {
   promptCapabilities?: PromptCapabilities | null;
   modes?: SessionModeState | null;
   configOptions?: SessionConfigOption[] | null;
-  contextWindow?: number | null;
   availableCommands?: AvailableCommand[] | null;
   lastSeq: number;
   archived?: boolean;
@@ -181,16 +345,26 @@ export interface ThreadInfo {
   steer?: SteerMessage;
   stalledSince?: number;
   signInOutput?: string[];
-  chatGrants?: readonly ThreadChatGrant[];
+  commentThreadId?: string;
+  savedLog?: ThreadSavedLogIssue;
+  contextWindow?: number;
+  newChatSettingsStale?: StaleNewChatSetting[];
 }
-
-export type BrowserUnavailableReason = 'no-node' | 'failed';
 
 export type ThreadEvent =
   | {
+      kind: 'attachment_dropped';
+      attachmentKind: AttachmentPart['kind'];
+      reason: AttachmentDropReason;
+      ts: number;
+    }
+  | {
       kind: 'user_message';
       content: string;
+      shownAs?: string;
       attachments?: readonly AttachmentPart[];
+      resendOfSeq?: number;
+      beforeReady?: true;
       ts: number;
     }
   | { kind: 'session_update'; update: SessionUpdate; ts: number }
@@ -199,7 +373,6 @@ export type ThreadEvent =
       requestId: string;
       toolCall: ToolCallUpdate;
       options: PermissionOption[];
-      readOnlyShell?: boolean;
       ts: number;
     }
   | {
@@ -207,6 +380,7 @@ export type ThreadEvent =
       requestId: string;
       optionId: string | null;
       auto: boolean;
+      reason?: PermissionResolutionReason;
       ts: number;
     }
   | { kind: 'turn_started'; ts: number }
@@ -220,7 +394,6 @@ export type ThreadEvent =
     }
   | { kind: 'title_changed'; title: string; ts: number }
   | { kind: 'agent_stderr'; line: string; ts: number }
-  | { kind: 'browser_unavailable'; reason: BrowserUnavailableReason; ts: number }
   | {
       kind: 'binary_consent_request';
       requestId: string;
@@ -232,7 +405,7 @@ export type ThreadEvent =
   | {
       kind: 'binary_consent_resolved';
       requestId: string;
-      decision: 'granted' | 'declined' | 'timeout';
+      decision: ThreadConsentDecision;
       ts: number;
     }
   | {
@@ -251,7 +424,7 @@ export type ThreadEvent =
   | {
       kind: 'runtime_consent_resolved';
       requestId: string;
-      decision: 'granted' | 'declined' | 'timeout';
+      decision: ThreadConsentDecision;
       ts: number;
     }
   | {
@@ -266,7 +439,7 @@ export type ThreadEvent =
   | {
       kind: 'pi_bridge_consent_resolved';
       requestId: string;
-      decision: 'granted' | 'declined' | 'timeout';
+      decision: ThreadConsentDecision;
       ts: number;
     }
   | {
@@ -308,16 +481,35 @@ export type ThreadEvent =
       ts: number;
     };
 
+export function isChatAttachmentDraftId(value: unknown): boolean {
+  return (
+    typeof value === 'string' &&
+    // oxlint-disable-next-line ok/no-raw-uuid-validator -- a chat attachment draft ID is a token the desktop mints for one upload, never a Cloud resource
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
+export interface ThreadClickLead {
+  readonly msToCreateCall: number;
+  readonly msToCreateFrame: number;
+}
+
+export type ThreadEarlyStart = 'claimed' | 'missed';
+
 export type ThreadClientFrame =
   | {
       op: 'create';
       reqId: string;
+      submissionId?: string;
+      clickLead?: ThreadClickLead;
+      attachmentDraftId?: string;
       agent: { source: 'registry' | 'custom'; id: string };
       prompt?: string;
       attachments?: readonly AttachmentPart[];
       docName?: string;
+      commentThreadId?: string;
       titleHint?: string;
-      settings?: { config?: Record<string, string | boolean>; modeId?: string };
+      newChatSettings?: ResolvedNewChatSettings;
     }
   | { op: 'subscribe'; threadId: string; sinceSeq?: number }
   | { op: 'unsubscribe'; threadId: string }
@@ -326,7 +518,9 @@ export type ThreadClientFrame =
       threadId: string;
       reqId: string;
       content: string;
+      shownAs?: string;
       attachments?: readonly AttachmentPart[];
+      resendOfSeq?: number;
     }
   | {
       op: 'steer';
@@ -359,12 +553,6 @@ export type ThreadClientFrame =
       id: string;
     }
   | {
-      op: 'set_chat_grant';
-      threadId: string;
-      grant: ThreadChatGrant;
-      enabled: boolean;
-    }
-  | {
       op: 'permission_response';
       threadId: string;
       requestId: string;
@@ -389,14 +577,14 @@ export type ThreadClientFrame =
       requestId: string;
       outcome: { kind: 'granted' } | { kind: 'declined' };
     }
-  | { op: 'set_mode'; threadId: string; modeId: string }
+  | { op: 'set_mode'; threadId: string; modeId: string; reqId?: string }
   | {
       op: 'set_config_option';
       threadId: string;
       configId: string;
       value: string | boolean;
+      reqId?: string;
     }
-  | { op: 'set_context_window'; threadId: string; reqId: string; tokens: number }
   | { op: 'close'; threadId: string }
   | {
       op: 'rename';
@@ -407,6 +595,7 @@ export type ThreadClientFrame =
       op: 'resume';
       threadId: string;
       reqId: string;
+      clickLead?: ThreadClickLead;
       prompt?: string;
       attachments?: readonly AttachmentPart[];
     }
@@ -431,14 +620,21 @@ export type ThreadClientFrame =
       op: 'delete';
       threadId: string;
     }
-  | { op: 'list' };
+  | { op: 'list' }
+  | {
+      op: 'intent';
+      agent: { source: 'registry' | 'custom'; id: string };
+      attachmentDraftId?: string;
+      newChatSettings?: ResolvedNewChatSettings;
+    }
+  | { op: 'intent_withdraw' };
 
 export type ThreadServerFrame =
-  | { op: 'created'; reqId: string; info: ThreadInfo }
+  | { op: 'message_accepted'; reqId: string }
+  | { op: 'created'; reqId: string; info: ThreadInfo; earlyStart?: ThreadEarlyStart }
   | { op: 'resumed'; reqId: string; info: ThreadInfo }
   | { op: 'retried'; reqId: string; info: ThreadInfo }
   | { op: 'terminal_auth_launch_ready'; reqId: string; launch: ThreadAuthTerminalLaunch }
-  | { op: 'context_window_set'; reqId: string; info: ThreadInfo }
   | { op: 'authenticated'; reqId: string; info: ThreadInfo }
   | { op: 'subscribed'; threadId: string; fromSeq: number; info: ThreadInfo }
   | { op: 'event'; threadId: string; seq: number; event: ThreadEvent }
@@ -453,15 +649,18 @@ export type ThreadServerFrame =
       reqId: string;
       threadId: string;
     }
+  | { op: 'configured'; reqId: string; threadId: string; applied: boolean }
   | { op: 'info'; info: ThreadInfo }
-  | { op: 'threads'; threads: ThreadInfo[] }
-  | {
-      op: 'error';
-      code: ThreadErrorCode;
-      message: string;
-      reqId?: string;
-      threadId?: string;
-    };
+  | { op: 'threads'; threads: ThreadInfo[]; attachmentCapabilities?: ThreadAttachmentCapabilities }
+  | ({ op: 'error'; message: string; reqId?: string; threadId?: string } & (
+      | { code: 'not-ready'; reason?: ThreadRefusalReason; installReason?: never }
+      | { code: 'install-failed'; installReason?: ThreadInstallFailureReason; reason?: never }
+      | {
+          code: Exclude<ThreadErrorCode, 'not-ready' | 'install-failed'>;
+          reason?: never;
+          installReason?: never;
+        }
+    ));
 
 export type ThreadErrorCode =
   | 'bad-frame'
@@ -476,34 +675,57 @@ export type ThreadErrorCode =
   | 'agent-exited'
   | 'internal';
 
-const CLIENT_OPS = new Set([
-  'create',
-  'subscribe',
-  'unsubscribe',
-  'prompt',
-  'steer',
-  'queue_edit',
-  'queue_hold',
-  'queue_remove',
-  'queue_send_now',
-  'set_chat_grant',
-  'permission_response',
-  'runtime_consent_response',
-  'binary_consent_response',
-  'pi_bridge_consent_response',
-  'cancel',
-  'set_mode',
-  'set_config_option',
-  'set_context_window',
-  'close',
-  'rename',
-  'resume',
-  'retry',
-  'terminal_auth_launch',
-  'authenticate',
-  'delete',
-  'list',
-]);
+export const THREAD_REFUSAL_REASONS = [
+  'closing',
+  'archived',
+  'not-archived',
+  'resuming',
+  'retrying',
+  'signing-in',
+  'no-session',
+  'not-failed',
+  'not-awaiting-sign-in',
+  'queue-full',
+  'closed-during-operation',
+  'restarted-during-sign-in',
+] as const;
+
+export type ThreadRefusalReason = (typeof THREAD_REFUSAL_REASONS)[number];
+
+const KNOWN_REFUSAL_REASONS: ReadonlySet<string> = new Set(THREAD_REFUSAL_REASONS);
+
+export function isThreadRefusalReason(value: unknown): value is ThreadRefusalReason {
+  return typeof value === 'string' && KNOWN_REFUSAL_REASONS.has(value);
+}
+
+const CLIENT_OPS = {
+  create: true,
+  subscribe: true,
+  unsubscribe: true,
+  prompt: true,
+  steer: true,
+  queue_edit: true,
+  queue_hold: true,
+  queue_remove: true,
+  queue_send_now: true,
+  permission_response: true,
+  runtime_consent_response: true,
+  binary_consent_response: true,
+  pi_bridge_consent_response: true,
+  cancel: true,
+  set_mode: true,
+  set_config_option: true,
+  close: true,
+  rename: true,
+  resume: true,
+  retry: true,
+  terminal_auth_launch: true,
+  authenticate: true,
+  delete: true,
+  list: true,
+  intent: true,
+  intent_withdraw: true,
+} as const satisfies Record<ThreadClientFrame['op'], true>;
 
 function isValidAttachmentPartArray(value: unknown): value is readonly AttachmentPart[] {
   if (value === undefined) return true;
@@ -511,8 +733,21 @@ function isValidAttachmentPartArray(value: unknown): value is readonly Attachmen
   for (const part of value) {
     if (typeof part !== 'object' || part === null) return false;
     const p = part as Record<string, unknown>;
-    if (p.kind === 'file' || p.kind === 'folder') {
+    if (p.path !== undefined && typeof p.path !== 'string') return false;
+    if (p.kind === 'path') {
+      if (typeof p.path !== 'string' || p.path === '' || typeof p.name !== 'string') return false;
+      if (
+        p.attachmentKind !== 'file' &&
+        p.attachmentKind !== 'folder' &&
+        p.attachmentKind !== 'image'
+      )
+        return false;
+      if (!isNonNegativeSafeInteger(p.sizeBytes)) return false;
+    } else if (p.kind === 'file' || p.kind === 'folder') {
       if (typeof p.path !== 'string' || typeof p.name !== 'string') return false;
+    } else if (p.kind === 'project-file') {
+      if (typeof p.path !== 'string' || p.path === '' || typeof p.name !== 'string') return false;
+      if (p.open !== undefined && p.open !== true) return false;
     } else if (p.kind === 'image') {
       if (
         typeof p.data !== 'string' ||
@@ -531,11 +766,81 @@ function isValidAttachmentPartArray(value: unknown): value is readonly Attachmen
         return false;
       }
       if (p.sizeBytes !== undefined && typeof p.sizeBytes !== 'number') return false;
+      if (
+        p.source !== undefined &&
+        (p.textPayload !== true || !isValidAttachmentSource(p.source))
+      ) {
+        return false;
+      }
+      if (p.note !== undefined && (p.source === undefined || !isValidPassageNote(p.note))) {
+        return false;
+      }
+      if (
+        p.noteMentions !== undefined &&
+        (p.note === undefined || !isValidPassageNoteMentions(p.noteMentions))
+      ) {
+        return false;
+      }
     } else {
       return false;
     }
   }
   return true;
+}
+
+function isValidAttachmentSource(value: unknown): value is AttachmentSource {
+  if (typeof value !== 'object' || value === null) return false;
+  const source = value as Record<string, unknown>;
+  if (typeof source.docName !== 'string' || source.docName === '') return false;
+  if (typeof source.selection !== 'object' || source.selection === null) return false;
+  const selection = source.selection as Record<string, unknown>;
+  switch (selection.kind) {
+    case 'inline':
+    case 'anchor':
+      return typeof selection.markdown === 'string';
+    case 'lines': {
+      const { startLine, endLine } = selection;
+      return (
+        typeof startLine === 'number' &&
+        typeof endLine === 'number' &&
+        Number.isInteger(startLine) &&
+        Number.isInteger(endLine) &&
+        startLine >= 1 &&
+        startLine <= endLine
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isAgentRef(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const agent = value as Record<string, unknown>;
+  return (
+    (agent.source === 'registry' || agent.source === 'custom') &&
+    typeof agent.id === 'string' &&
+    agent.id !== ''
+  );
+}
+
+function readThreadClickLead(value: unknown): ThreadClickLead | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { msToCreateCall, msToCreateFrame } = value as Record<string, unknown>;
+  return isNonNegativeSafeInteger(msToCreateCall) && isNonNegativeSafeInteger(msToCreateFrame)
+    ? { msToCreateCall, msToCreateFrame }
+    : undefined;
+}
+
+function keepReadableClickLead(frame: Record<string, unknown>): void {
+  if (frame.clickLead === undefined) return;
+  const clickLead = readThreadClickLead(frame.clickLead);
+  if (clickLead === undefined) Reflect.deleteProperty(frame, 'clickLead');
+  else frame.clickLead = clickLead;
 }
 
 export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
@@ -547,36 +852,33 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
   }
   if (typeof value !== 'object' || value === null) return null;
   const frame = value as Record<string, unknown>;
-  if (typeof frame.op !== 'string' || !CLIENT_OPS.has(frame.op)) return null;
+  if (typeof frame.op !== 'string' || !Object.hasOwn(CLIENT_OPS, frame.op)) return null;
   const str = (k: string): boolean => typeof frame[k] === 'string' && frame[k] !== '';
   switch (frame.op) {
     case 'create': {
       if (!str('reqId')) return null;
-      const agent = frame.agent as Record<string, unknown> | undefined;
-      if (
-        typeof agent !== 'object' ||
-        agent === null ||
-        (agent.source !== 'registry' && agent.source !== 'custom') ||
-        typeof agent.id !== 'string' ||
-        agent.id === ''
-      ) {
-        return null;
-      }
+      if (!isAgentRef(frame.agent)) return null;
       if (frame.prompt !== undefined && typeof frame.prompt !== 'string') return null;
+      if (
+        frame.submissionId !== undefined &&
+        !IdempotencyKeySchema.safeParse(frame.submissionId).success
+      )
+        return null;
+      if (
+        frame.attachmentDraftId !== undefined &&
+        !isChatAttachmentDraftId(frame.attachmentDraftId)
+      )
+        return null;
       if (frame.docName !== undefined && typeof frame.docName !== 'string') return null;
-      if (frame.settings !== undefined) {
-        const settings = frame.settings as Record<string, unknown> | null;
-        if (typeof settings !== 'object' || settings === null) return null;
-        if (settings.config !== undefined) {
-          const config = settings.config as Record<string, unknown> | null;
-          if (typeof config !== 'object' || config === null || Array.isArray(config)) return null;
-          for (const v of Object.values(config)) {
-            if (typeof v !== 'string' && typeof v !== 'boolean') return null;
-          }
-        }
-        if (settings.modeId !== undefined && typeof settings.modeId !== 'string') return null;
-      }
+      if (frame.titleHint !== undefined && typeof frame.titleHint !== 'string') return null;
+      if (frame.commentThreadId !== undefined && !str('commentThreadId')) return null;
       if (!isValidAttachmentPartArray(frame.attachments)) return null;
+      if (
+        frame.newChatSettings !== undefined &&
+        !resolvedNewChatSettingsSchema.safeParse(frame.newChatSettings).success
+      )
+        return null;
+      keepReadableClickLead(frame);
       return frame as unknown as ThreadClientFrame;
     }
     case 'subscribe':
@@ -585,7 +887,10 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
       return frame as unknown as ThreadClientFrame;
     case 'prompt':
       if (!str('threadId') || !str('reqId') || typeof frame.content !== 'string') return null;
+      if (frame.shownAs !== undefined && typeof frame.shownAs !== 'string') return null;
       if (!isValidAttachmentPartArray(frame.attachments)) return null;
+      if (frame.resendOfSeq !== undefined && !isNonNegativeSafeInteger(frame.resendOfSeq))
+        return null;
       return frame as unknown as ThreadClientFrame;
     case 'steer': {
       if (!str('threadId') || !str('reqId')) return null;
@@ -601,15 +906,6 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
       return frame as unknown as ThreadClientFrame;
     case 'queue_hold':
       if (!str('threadId') || !str('id') || typeof frame.held !== 'boolean') return null;
-      return frame as unknown as ThreadClientFrame;
-    case 'set_chat_grant':
-      if (
-        !str('threadId') ||
-        frame.grant !== 'read_only_shell' ||
-        typeof frame.enabled !== 'boolean'
-      ) {
-        return null;
-      }
       return frame as unknown as ThreadClientFrame;
     case 'queue_remove':
     case 'queue_send_now':
@@ -643,6 +939,7 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
     }
     case 'set_mode':
       if (!str('threadId') || !str('modeId')) return null;
+      if (frame.reqId !== undefined && !str('reqId')) return null;
       return frame as unknown as ThreadClientFrame;
     case 'rename':
       if (!str('threadId') || !str('title')) return null;
@@ -651,16 +948,13 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
       if (!str('threadId') || !str('configId')) return null;
       if (typeof frame.value !== 'string' && typeof frame.value !== 'boolean') return null;
       if (frame.value === '') return null;
-      return frame as unknown as ThreadClientFrame;
-    case 'set_context_window':
-      if (!str('threadId') || !str('reqId')) return null;
-      if (typeof frame.tokens !== 'number' || !Number.isFinite(frame.tokens)) return null;
-      if (frame.tokens <= 0) return null;
+      if (frame.reqId !== undefined && !str('reqId')) return null;
       return frame as unknown as ThreadClientFrame;
     case 'resume':
       if (!str('threadId') || !str('reqId')) return null;
       if (frame.prompt !== undefined && typeof frame.prompt !== 'string') return null;
       if (!isValidAttachmentPartArray(frame.attachments)) return null;
+      keepReadableClickLead(frame);
       return frame as unknown as ThreadClientFrame;
     case 'retry':
       if (!str('threadId') || !str('reqId')) return null;
@@ -678,7 +972,22 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
       if (!str('threadId')) return null;
       return frame as unknown as ThreadClientFrame;
     case 'list':
+    case 'intent_withdraw':
       return frame as unknown as ThreadClientFrame;
+    case 'intent': {
+      if (!isAgentRef(frame.agent)) return null;
+      if (
+        frame.attachmentDraftId !== undefined &&
+        !isChatAttachmentDraftId(frame.attachmentDraftId)
+      )
+        return null;
+      if (
+        frame.newChatSettings !== undefined &&
+        !resolvedNewChatSettingsSchema.safeParse(frame.newChatSettings).success
+      )
+        return null;
+      return frame as unknown as ThreadClientFrame;
+    }
     default:
       return null;
   }

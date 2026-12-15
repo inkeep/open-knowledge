@@ -1,27 +1,26 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expect, test } from './_helpers';
+import { expect, isBrainMutationResponse, test } from './_helpers';
 
-const ISOLATED_HOME = mkdtempSync(join(tmpdir(), 'ok-sweep-home-'));
-
-test.use({ workerServerEnv: { HOME: ISOLATED_HOME } });
+test.use({ locale: 'en-US' });
 
 const NEVER_TRANSLATED = [
   'GitHub Enterprise Server',
+  'OpenKnowledge Desktop',
   'Visual Studio Code',
+  'ChatGPT Desktop',
   'GitHub Copilot',
   'Claude Desktop',
   'Open Knowledge',
   'OpenKnowledge',
   'Google Chrome',
   'Claude Agent',
+  'OpenClaw CLI',
   'Claude Code',
   'Claude CLI',
-  'OK Desktop',
   'CodeMirror',
   'Codex CLI',
+  'LM Studio',
   'Antigravity',
   'OpenCode',
   'Windsurf',
@@ -30,6 +29,7 @@ const NEVER_TRANSLATED = [
   'Mermaid',
   'skills.sh',
   'DevOps',
+  'Pi CLI',
   'OpenAI',
   'Hermes',
   'Cursor',
@@ -77,50 +77,78 @@ async function sweepChrome(page: Page): Promise<Sweep> {
   );
 }
 
-async function activate(page: Page, optionName: string, expectedLang: string) {
-  await page.goto('/#settings');
-  await expect(page.getByTestId('settings-dialog')).toBeVisible({ timeout: 15_000 });
-  const trigger = page.getByRole('combobox', { name: /Language|语言|Idioma/ });
-  await expect(trigger).toBeVisible({ timeout: 15_000 });
-  await trigger.click();
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await page.getByRole('option', { name: optionName }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', expectedLang, { timeout: 15_000 });
-}
-
 test.describe('zh-Hans coverage sweep', () => {
-  test('the settings chrome renders no stray English prose', async ({ page }) => {
-    await activate(page, '简体中文', 'zh-Hans');
+  test.describe(() => {
+    test.use({ locale: 'zh-CN' });
 
-    const sweep = await sweepChrome(page);
-    expect(sweep.hanNodes).toBeGreaterThan(20);
-    expect(sweep.latin).toEqual([]);
-  });
+    test('the settings chrome renders no stray English prose', async ({ page, api }) => {
+      const id = randomUUID();
+      const fileName = `Meeting Notes-${id}.md`;
+      const parentFolder = `Archive Shelf-${id}`;
+      const deletedFolder = `Draft Folder-${id}`;
+      await api.seedDocs([
+        { name: `${parentFolder}/${fileName}`, markdown: '# Meeting notes\n' },
+        { name: `${deletedFolder}/draft.md`, markdown: '# Draft\n' },
+      ]);
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans', { timeout: 15_000 });
 
-  test('the app shell and command palette render no stray English prose', async ({ page }) => {
-    await activate(page, '简体中文', 'zh-Hans');
+      const tree = page.locator('[data-slot="sidebar-container"]');
+      await tree.getByRole('treeitem', { name: parentFolder, exact: true }).press('ArrowRight');
+      for (const name of [fileName, deletedFolder]) {
+        await tree.getByRole('treeitem', { name, exact: true }).click({ button: 'right' });
+        await page.getByRole('menuitem', { name: '将 1 个项目移到废纸篓', exact: true }).click();
+        const deleted = page.waitForResponse(isBrainMutationResponse('delete-path'));
+        await page
+          .getByRole('alertdialog')
+          .getByRole('button', { name: '移到废纸篓', exact: true })
+          .click();
+        expect((await deleted).status()).toBe(200);
+      }
 
-    await page.goto('/');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans', { timeout: 15_000 });
-    await expect(page.getByText('创造点了不起的东西。')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('header-settings-button').click();
+      const settings = page.getByRole('dialog', { name: '大脑设置', exact: true });
+      await expect(settings).toBeVisible({ timeout: 15_000 });
+      const trash = settings.getByRole('table', { name: '废纸篓' });
+      const fileRow = trash.getByRole('row').filter({ hasText: fileName });
+      await expect(fileRow).toContainText(`来自 ${parentFolder}/`);
+      await expect(trash.getByText(deletedFolder, { exact: true })).toBeVisible();
 
-    const shell = await sweepChrome(page);
-    expect(shell.hanNodes).toBeGreaterThan(5);
-    expect(shell.latin).toEqual([]);
+      const sweep = await sweepChrome(page);
+      expect(sweep.hanNodes).toBeGreaterThan(0);
+      expect(sweep.latin).toEqual([]);
+    });
 
-    await page.keyboard.press('ControlOrMeta+k');
-    await expect(page.locator('[cmdk-root]')).toBeVisible({ timeout: 10_000 });
+    test('the app shell and command palette render no stray English prose', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans', { timeout: 15_000 });
+      await expect(
+        page
+          .getByTestId('create-view')
+          .getByRole('heading', { name: /^你想(?:在 .+ 中)?创建什么？$/ }),
+      ).toBeVisible();
 
-    const palette = await sweepChrome(page);
-    expect(palette.hanNodes).toBeGreaterThan(shell.hanNodes);
-    expect(palette.latin).toEqual([]);
+      const shell = await sweepChrome(page);
+      expect(shell.hanNodes).toBeGreaterThan(5);
+      expect(shell.latin).toEqual([]);
+
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(page.locator('[cmdk-root]')).toBeVisible({ timeout: 10_000 });
+
+      const palette = await sweepChrome(page);
+      expect(palette.hanNodes).toBeGreaterThan(shell.hanNodes);
+      expect(palette.latin).toEqual([]);
+    });
   });
 
   test('the same sweep finds English prose when the locale is English', async ({ page }) => {
-    await activate(page, 'English', 'en');
+    await page.goto('/');
+    await page.getByTestId('header-settings-button').click();
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
     const sweep = await sweepChrome(page);
     expect(sweep.hanNodes).toBe(0);
-    expect(sweep.latin.length).toBeGreaterThan(20);
+    expect(sweep.latin).toContain('Files and links');
   });
 });

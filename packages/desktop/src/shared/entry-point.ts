@@ -4,9 +4,7 @@ export type EntryPoint =
   | 'pick-existing'
   | 'recents'
   | 'deep-link'
-  | 'drag-drop'
-  | 'share-receive'
-  | 'worktree';
+  | 'drag-drop';
 
 const ENTRY_POINT_VALUES: ReadonlySet<EntryPoint> = new Set([
   'create-new',
@@ -15,8 +13,6 @@ const ENTRY_POINT_VALUES: ReadonlySet<EntryPoint> = new Set([
   'recents',
   'deep-link',
   'drag-drop',
-  'share-receive',
-  'worktree',
 ]);
 
 export function isEntryPoint(value: unknown): value is EntryPoint {

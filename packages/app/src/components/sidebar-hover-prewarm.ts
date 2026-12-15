@@ -1,9 +1,10 @@
 import { isSystemDoc } from '@/editor/is-system-doc';
+import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { mark } from '@/lib/perf';
 import { readNumericOverride } from '@/lib/perf/env-override';
 import { recordPrewarm } from './prewarm-correlation';
 
-const HOVER_INTENT_MS = readNumericOverride('HOVER_INTENT_MS', 80);
+export const HOVER_INTENT_MS = readNumericOverride('HOVER_INTENT_MS', 80);
 const MAX_CONCURRENT_PREWARMS = 3;
 const MAX_ALREADY_PREWARMED = 20;
 
@@ -99,7 +100,7 @@ export function cancelHoverPrewarm(docName: string): void {
   }
 }
 
-export function __resetSidebarHoverPrewarmForTests(): void {
+function clearSidebarHoverPrewarm(): void {
   for (const { timer } of pendingTimers.values()) {
     clearTimeout(timer);
   }
@@ -107,4 +108,10 @@ export function __resetSidebarHoverPrewarmForTests(): void {
   inflight.clear();
   queued.length = 0;
   alreadyPrewarmed.clear();
+}
+
+registerBrainScopeReset(clearSidebarHoverPrewarm);
+
+export function __resetSidebarHoverPrewarmForTests(): void {
+  clearSidebarHoverPrewarm();
 }

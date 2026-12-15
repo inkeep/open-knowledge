@@ -31,19 +31,11 @@ function countLeadingIndent(text: string): number {
   return indent;
 }
 
-import { FM_FENCE_LINE_RE } from '@inkeep/open-knowledge-core/extensions/frontmatter';
+import { frontmatterFenceLines } from '../frontmatter-fence-lines';
 
 function frontmatterRange(state: EditorState): { from: number; to: number } | null {
-  if (state.doc.lines < 2) return null;
-  const firstLine = state.doc.line(1);
-  if (!FM_FENCE_LINE_RE.test(firstLine.text)) return null;
-  for (let i = 2; i <= state.doc.lines; i++) {
-    const line = state.doc.line(i);
-    if (FM_FENCE_LINE_RE.test(line.text)) {
-      return { from: firstLine.from, to: line.to };
-    }
-  }
-  return null;
+  const fence = frontmatterFenceLines(state.doc);
+  return fence === null ? null : { from: fence.open.from, to: fence.close.to };
 }
 
 export function buildDecorationsForRanges(

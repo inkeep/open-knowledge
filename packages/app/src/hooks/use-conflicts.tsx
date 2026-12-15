@@ -1,33 +1,24 @@
+import type { CloudFolderPhase, CloudFolderState } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { ConflictEntryWire } from '@inkeep/openknowledge-core/schemas/api';
+import { createContext, type ReactNode, use } from 'react';
+import type { ConflictReading, HeldConflict } from '@/editor/conflict-held-removal';
+import { brainCapabilities, getCloudBrain } from '@/lib/brain-capabilities';
 import {
-  type ConflictEntryWire,
-  SyncConflictsSuccessSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
-import { subscribeToDocumentsChanged } from '@/lib/documents-events';
-
-type ConflictsFetchError = 'network' | 'server';
-
-interface ConflictsFetchResult {
-  conflicts: ConflictEntryWire[];
-  error?: ConflictsFetchError;
-}
+  cloudFolderStateIsRead,
+  getCloudFolderState,
+  subscribeCloudFolderState,
+  useCloudFolderState,
+} from '@/lib/cloud-folder-state';
+import { toIsoString } from '@/lib/time';
 
 interface ConflictsSnapshot {
   conflicts: ConflictEntryWire[];
   loading: boolean;
-  error: ConflictsFetchError | null;
 }
 
 interface ConflictsState extends ConflictsSnapshot {
   byDocName: ReadonlyMap<string, ConflictEntryWire>;
 }
-
-interface ConflictsActions {
-  refresh: () => void;
-}
-
-type ConflictsContextValue = ConflictsState & ConflictsActions;
-type ConflictsResult = ConflictsSnapshot & ConflictsActions;
 
 export class ConflictsProviderMissingError extends Error {
   constructor(hookName: string) {
@@ -36,56 +27,12 @@ export class ConflictsProviderMissingError extends Error {
   }
 }
 
-const ConflictsContext = createContext<ConflictsContextValue | null>(null);
+const ConflictsContext = createContext<ConflictsState | null>(null);
 
-const UNPROVIDED_CONFLICTS: ConflictsResult = {
+const UNPROVIDED_CONFLICTS: ConflictsSnapshot = {
   conflicts: [],
   loading: false,
-  error: null,
-  refresh: () => {},
 };
-
-const CONFLICTS_REQUEST_TIMEOUT_MS = 5_000;
-
-async function fetchConflicts(): Promise<ConflictsFetchResult> {
-  try {
-    const res = await fetch('/api/sync/conflicts', {
-      signal: AbortSignal.timeout(CONFLICTS_REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.warn(
-        JSON.stringify({
-          event: 'conflicts-fetch-failed',
-          status: res.status,
-        }),
-      );
-      return { conflicts: [], error: 'server' };
-    }
-    const body = await res.json().catch(() => null);
-    const parsed = SyncConflictsSuccessSchema.safeParse(body);
-    if (!parsed.success) {
-      console.warn(
-        JSON.stringify({
-          event: 'conflicts-fetch-failed',
-          status: res.status,
-          detail: 'schema-drift',
-        }),
-      );
-      return { conflicts: [], error: 'server' };
-    }
-    return { conflicts: parsed.data.conflicts };
-  } catch (err) {
-    console.warn(
-      JSON.stringify({
-        event: 'conflicts-fetch-failed',
-        status: null,
-        errorName: err instanceof Error ? err.name : 'non-error-throw',
-        detail: err instanceof Error ? err.message : String(err),
-      }),
-    );
-    return { conflicts: [], error: 'network' };
-  }
-}
 
 function indexByDocName(
   conflicts: readonly ConflictEntryWire[],
@@ -129,60 +76,115 @@ function reuseUnchangedEntries(
 const INITIAL_VALUE: ConflictsState = {
   conflicts: [],
   loading: true,
-  error: null,
   byDocName: new Map(),
 };
 
-function nextValue(
-  previous: ConflictsState,
-  conflicts: ConflictEntryWire[],
-  error: ConflictsFetchError | undefined,
-): ConflictsState {
-  if (error !== undefined) {
-    if (previous.error === error && !previous.loading) return previous;
-    return { ...previous, loading: false, error };
-  }
+function nextValue(previous: ConflictsState, conflicts: ConflictEntryWire[]): ConflictsState {
   const { entries, changed } = reuseUnchangedEntries(previous.conflicts, conflicts);
-  if (!changed && !previous.loading && previous.error === null) return previous;
+  if (!changed && !previous.loading) return previous;
   return {
     conflicts: entries,
     loading: false,
-    error: null,
     byDocName: indexByDocName(entries),
   };
 }
 
-export function ConflictsProvider({ children }: { children: ReactNode }) {
-  const [value, setValue] = useState<ConflictsState>(INITIAL_VALUE);
-  const latestRequestId = useRef(0);
-
-  function refresh() {
-    const requestId = ++latestRequestId.current;
-    void fetchConflicts().then(({ conflicts: list, error: err }) => {
-      if (requestId !== latestRequestId.current) return;
-      setValue((previous) => nextValue(previous, list, err));
-    });
-  }
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh is intentionally stable (defined in hook scope)
-  useEffect(() => {
-    refresh();
-    return subscribeToDocumentsChanged((channels) => {
-      if (channels.includes('sync-status')) refresh();
-    });
-  }, []);
-
-  return <ConflictsContext value={{ ...value, refresh }}>{children}</ConflictsContext>;
+function cloudConflictEntries(state: CloudFolderState | null): ConflictEntryWire[] {
+  if (state === null) return [];
+  return state.stuck
+    .filter((doc) => doc.reason === 'conflict')
+    .map((doc) => ({
+      file: doc.relPath,
+      detectedAt: toIsoString(doc.since) ?? `unreadable (${doc.since})`,
+      conflict: 'reconcile' as const,
+      docName: doc.docName,
+    }));
 }
 
-export function useConflicts(): ConflictsResult {
+function cloudConflictBrainUrl(): string | null {
+  if (!brainCapabilities().cloudFolderMirror) return null;
+  return getCloudBrain()?.projectUrl ?? null;
+}
+
+function stuckConflict(state: CloudFolderState, docName: string) {
+  return state.stuck.find((doc) => doc.docName === docName && doc.reason === 'conflict');
+}
+
+const STUCK_LIST_IS_AUTHORITATIVE: Record<CloudFolderPhase, boolean> = {
+  'up-to-date': true,
+  syncing: true,
+  offline: true,
+  repairing: true,
+  'needs-attention': true,
+  starting: false,
+  downloading: false,
+  paused: false,
+  error: false,
+};
+
+export function readCloudConflict(docName: string, held: HeldConflict | null): ConflictReading {
+  const projectUrl = cloudConflictBrainUrl();
+  if (projectUrl === null) return { kind: 'clear', resolved: false };
+  const state = getCloudFolderState(projectUrl);
+  if (state === undefined) return { kind: 'unknown', why: 'unseeded' };
+  if (!cloudFolderStateIsRead(projectUrl)) return { kind: 'unknown', why: 'unread' };
+  if (state === null) return { kind: 'unbound' };
+  const conflict = stuckConflict(state, docName);
+  if (conflict !== undefined) {
+    return { kind: 'conflict', relPath: conflict.relPath, sinceMs: conflict.since };
+  }
+  const resolved =
+    held !== null &&
+    state.activity.some(
+      (row) => row.kind === 'unstuck' && row.path === held.relPath && row.at >= held.sinceMs,
+    );
+  if (resolved || STUCK_LIST_IS_AUTHORITATIVE[state.phase]) return { kind: 'clear', resolved };
+  return { kind: 'unknown', why: state.phase };
+}
+
+export function subscribeCloudConflicts(listener: () => void): () => void {
+  return subscribeCloudFolderState(cloudConflictBrainUrl(), listener);
+}
+
+let cloudKeyed = false;
+let cloudStateKey: CloudFolderState | null | undefined;
+let cloudValue: ConflictsState = INITIAL_VALUE;
+
+function cloudConflictsValue(state: CloudFolderState | null | undefined): ConflictsState {
+  if (cloudKeyed && cloudStateKey === state) return cloudValue;
+  cloudKeyed = true;
+  cloudStateKey = state;
+  cloudValue =
+    state === undefined ? INITIAL_VALUE : nextValue(cloudValue, cloudConflictEntries(state));
+  return cloudValue;
+}
+
+function CloudConflictsProvider({ children }: { children: ReactNode }) {
+  const projectUrl = getCloudBrain()?.projectUrl ?? null;
+  const value = cloudConflictsValue(useCloudFolderState(projectUrl));
+  return <ConflictsContext value={value}>{children}</ConflictsContext>;
+}
+
+export function ConflictsProvider({
+  children,
+  enabled = true,
+}: {
+  children: ReactNode;
+  enabled?: boolean;
+}) {
+  if (enabled && brainCapabilities().cloudFolderMirror)
+    return <CloudConflictsProvider>{children}</CloudConflictsProvider>;
+  return (
+    <ConflictsContext value={{ ...INITIAL_VALUE, loading: false }}>{children}</ConflictsContext>
+  );
+}
+
+export function useConflicts(): ConflictsSnapshot {
   const value = use(ConflictsContext);
   if (value === null) return UNPROVIDED_CONFLICTS;
   return {
     conflicts: value.conflicts,
     loading: value.loading,
-    error: value.error,
-    refresh: value.refresh,
   };
 }
 

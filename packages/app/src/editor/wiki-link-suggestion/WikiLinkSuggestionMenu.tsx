@@ -1,7 +1,10 @@
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
-import { FilePlus2 } from 'lucide-react';
+import { FilePlus2, Link } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
+import { LIST_ITEM_HIGHLIGHT_CLASSES } from '@/components/ui/list-item-states';
+import { viewerExtensionOfPath } from '@/lib/asset-view';
+import { cn } from '@/lib/utils';
 import type { WikiLinkSuggestionItem } from '../extensions/wiki-link-suggestion';
 import { getFileIcon } from '../registry/file-icons';
 
@@ -9,7 +12,10 @@ function itemIcon(item: WikiLinkSuggestionItem) {
   if (item.kind === 'create') {
     return <FilePlus2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
   }
-  const assetExt = item.kind === 'asset' ? (item.path.split('.').pop() ?? '') : undefined;
+  if (item.kind === 'link') {
+    return <Link className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
+  }
+  const assetExt = item.kind === 'asset' ? viewerExtensionOfPath(item.path) : undefined;
   const Icon = getFileIcon({ kind: item.kind, assetExt });
   return <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
@@ -41,7 +47,7 @@ function announcementText(item: WikiLinkSuggestionItem): string {
     const { title } = item;
     return t`Asset: ${title}`;
   }
-  if (item.kind === 'create') return item.actionLabel;
+  if (item.kind === 'create' || item.kind === 'link') return item.actionLabel;
   return item.title;
 }
 
@@ -153,9 +159,11 @@ export function WikiLinkSuggestionMenu({
               role="option"
               aria-selected={isSelected}
               data-selected={isSelected}
-              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left ${
-                isSelected ? 'bg-accent text-accent-foreground' : ''
-              }`}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left',
+                isSelected && 'bg-accent text-accent-foreground',
+                LIST_ITEM_HIGHLIGHT_CLASSES,
+              )}
               style={{ paddingLeft: `${(item.level - 1) * 10 + 8}px` }}
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -178,9 +186,11 @@ export function WikiLinkSuggestionMenu({
             role="option"
             aria-selected={isSelected}
             data-selected={isSelected}
-            className={`flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-sm text-left ${
-              isSelected ? 'bg-accent text-accent-foreground' : ''
-            }`}
+            className={cn(
+              'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-sm text-left',
+              isSelected && 'bg-accent text-accent-foreground',
+              LIST_ITEM_HIGHLIGHT_CLASSES,
+            )}
             onMouseDown={(e) => {
               e.preventDefault();
               onSelect(item);
@@ -189,7 +199,7 @@ export function WikiLinkSuggestionMenu({
             <span className="mt-0.5">{itemIcon(item)}</span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">
-                {item.kind === 'create' ? item.actionLabel : item.title}
+                {item.kind === 'create' || item.kind === 'link' ? item.actionLabel : item.title}
               </span>
               {item.kind === 'page' && item.title !== item.docName && (
                 <span className="line-clamp-2 break-all text-xs text-muted-foreground">

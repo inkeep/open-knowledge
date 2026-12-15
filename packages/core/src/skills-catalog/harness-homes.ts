@@ -5,6 +5,7 @@ import {
   EDITOR_PROJECT_SKILL_ROOT,
   EDITOR_USER_SKILL_ROOT,
 } from '../constants/editors.ts';
+import { OPENKNOWLEDGE_DIR } from '../constants/openknowledge-dir.ts';
 import { pluginProviderHomes } from './plugin-providers/registry.ts';
 import type { PluginProviderId } from './plugin-providers/types.ts';
 
@@ -39,7 +40,7 @@ export function harnessHomes(home: string = homedir()): HarnessHome[] {
 }
 
 export function userGlobalSkillRoots(home: string = homedir()): string[] {
-  return [...harnessHomes(home).map((h) => h.dir), join(home, '.ok', 'skills')];
+  return [...harnessHomes(home).map((h) => h.dir), join(home, OPENKNOWLEDGE_DIR, 'skills')];
 }
 
 export function projectHarnessHomes(projectDir: string): HarnessHome[] {

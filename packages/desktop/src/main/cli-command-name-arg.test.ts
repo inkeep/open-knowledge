@@ -7,18 +7,18 @@ afterEach(() => {
 
 describe('renderer-window CLI command-name argv', () => {
   test('a Beta run hands the window its own command', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     expect(withCliCommandNameArg(['--ok-mode=editor'])).toEqual([
       '--ok-mode=editor',
-      '--ok-cli-command-name=ok-beta',
+      '--ok-cli-command-name=openknowledge-beta',
     ]);
   });
 
   test('a Stable run hands the window the Stable command', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     expect(withCliCommandNameArg(['--ok-mode=editor'])).toEqual([
       '--ok-mode=editor',
-      '--ok-cli-command-name=ok',
+      '--ok-cli-command-name=openknowledge',
     ]);
   });
 });

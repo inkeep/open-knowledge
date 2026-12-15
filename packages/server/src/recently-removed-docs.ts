@@ -5,7 +5,7 @@ export type RemovalEntry =
   | { kind: 'deleted'; addedAt: number };
 
 export interface RecentlyRemovedDocsHooks {
-  onEviction?: () => void;
+  onEviction?: (docName: string) => void;
   onSizeChange?: (size: number) => void;
   onMutate?: () => void;
   now?: () => number;
@@ -14,7 +14,7 @@ export interface RecentlyRemovedDocsHooks {
 export class RecentlyRemovedDocs {
   private readonly map = new Map<string, RemovalEntry>();
   private readonly capacity: number;
-  private readonly onEviction: (() => void) | undefined;
+  private readonly onEviction: ((docName: string) => void) | undefined;
   private readonly onSizeChange: ((size: number) => void) | undefined;
   private readonly onMutate: (() => void) | undefined;
   private readonly now: () => number;
@@ -51,6 +51,19 @@ export class RecentlyRemovedDocs {
     return this.map.get(docName);
   }
 
+  renamedTo(docName: string): string | undefined {
+    const visited = new Set([docName]);
+    let entry = this.map.get(docName);
+    let target: string | undefined;
+    while (entry?.kind === 'renamed') {
+      target = entry.newDocName;
+      if (visited.has(target)) return undefined;
+      visited.add(target);
+      entry = this.map.get(target);
+    }
+    return target;
+  }
+
   delete(docName: string): void {
     if (this.map.delete(docName)) {
       this.onSizeChange?.(this.map.size);
@@ -81,7 +94,7 @@ export class RecentlyRemovedDocs {
       const oldest = this.map.keys().next().value;
       if (oldest === undefined) break;
       this.map.delete(oldest);
-      this.onEviction?.();
+      this.onEviction?.(oldest);
     }
     this.onSizeChange?.(this.map.size);
     this.onMutate?.();

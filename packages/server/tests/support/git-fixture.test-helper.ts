@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
@@ -16,11 +16,7 @@ export interface GitTriangle {
   commitWithoutPush(relPath: string, content: string): void;
   renameOnOrigin(oldRel: string, newRel: string): void;
   renameFolderOnOrigin(oldFolderRel: string, newFolderRel: string): void;
-  mergeRenameOnOrigin(oldRel: string, newRel: string): void;
-  splitRenameOnOrigin(pairs: ReadonlyArray<readonly [string, string]>): void;
   deleteOnOrigin(relPath: string): void;
-  deleteInReceiverWorkingTree(relPath: string): void;
-  renameInReceiverWorkingTree(oldRel: string, newRel: string): void;
   cloneReceiver(): string;
   cleanup(): void;
 }
@@ -61,7 +57,7 @@ export function createGitTriangle(opts: { branch?: string } = {}): GitTriangle {
   git(senderDir, ['init', '-b', branch]);
   configureTestGitRepository(senderDir);
   configure(senderDir);
-  writeFile(senderDir, '.ok/config.yml', '');
+  writeFile(senderDir, '.openknowledge/config.yml', '');
   writeFile(senderDir, 'README.md', '# base\n');
   git(senderDir, ['add', '-A']);
   git(senderDir, ['commit', '-m', 'seed base']);
@@ -107,44 +103,10 @@ export function createGitTriangle(opts: { branch?: string } = {}): GitTriangle {
       git(senderDir, ['commit', '-m', `rename folder ${oldFolderRel} -> ${newFolderRel}`]);
       git(senderDir, ['push', 'origin', branch]);
     },
-    mergeRenameOnOrigin(oldRel, newRel) {
-      git(senderDir, ['checkout', '-b', 'ok-merge-side']);
-      writeFile(senderDir, 'SIDE.md', '# side\n');
-      git(senderDir, ['add', '--', 'SIDE.md']);
-      git(senderDir, ['commit', '-m', 'side: unrelated change']);
-      git(senderDir, ['checkout', branch]);
-      writeFile(senderDir, 'MAIN.md', '# main\n');
-      git(senderDir, ['add', '--', 'MAIN.md']);
-      git(senderDir, ['commit', '-m', 'main: unrelated change']);
-      git(senderDir, ['merge', '--no-ff', '--no-commit', 'ok-merge-side']);
-      mkdirSync(dirname(join(senderDir, newRel)), { recursive: true });
-      git(senderDir, ['mv', oldRel, newRel]);
-      git(senderDir, ['commit', '--no-edit']);
-      git(senderDir, ['push', 'origin', branch]);
-    },
-    splitRenameOnOrigin(pairs) {
-      for (const [oldRel, newRel] of pairs) {
-        mkdirSync(dirname(join(senderDir, newRel)), { recursive: true });
-        git(senderDir, ['mv', oldRel, newRel]);
-      }
-      git(senderDir, ['commit', '-m', `split rename ${pairs.map(([o]) => o).join(', ')}`]);
-      git(senderDir, ['push', 'origin', branch]);
-    },
     deleteOnOrigin(relPath) {
       git(senderDir, ['rm', '--', relPath]);
       git(senderDir, ['commit', '-m', `delete ${relPath}`]);
       git(senderDir, ['push', 'origin', branch]);
-    },
-    deleteInReceiverWorkingTree(relPath) {
-      if (!receiverDir)
-        throw new Error('cloneReceiver() must run before deleteInReceiverWorkingTree');
-      rmSync(join(receiverDir, relPath), { force: true });
-    },
-    renameInReceiverWorkingTree(oldRel, newRel) {
-      if (!receiverDir)
-        throw new Error('cloneReceiver() must run before renameInReceiverWorkingTree');
-      mkdirSync(dirname(join(receiverDir, newRel)), { recursive: true });
-      renameSync(join(receiverDir, oldRel), join(receiverDir, newRel));
     },
     cloneReceiver() {
       if (receiverDir) return receiverDir;

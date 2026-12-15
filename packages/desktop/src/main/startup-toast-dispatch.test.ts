@@ -8,12 +8,7 @@ import {
 
 const PAYLOAD: StartupToastPayload = {
   kind: 'startup-reclaim',
-  mcp: {
-    status: 'failed',
-    failures: [{ editor: 'cursor', reason: 'EACCES' }],
-    repaired: ['claude'],
-  },
-  path: { status: 'none' },
+  path: { status: 'failed', summary: 'EACCES' },
 };
 
 function fakeWindow(opts: { loading?: boolean } = {}) {
@@ -135,6 +130,23 @@ describe('dispatchStartupToastAcrossLoads', () => {
     const late = fakeWindow();
     h.createWindow(late.win);
     expect(late.send).not.toHaveBeenCalled();
+  });
+
+  test('the delivery callback fires only once a send has reached a window', () => {
+    const broken = fakeWindow();
+    broken.send.mockImplementation(() => {
+      throw new Error('channel closed');
+    });
+    const loading = fakeWindow({ loading: true });
+    const h = harness([broken.win, loading.win]);
+    const onDelivered = vi.fn();
+    dispatchStartupToastAcrossLoads(PAYLOAD, h.deps, onDelivered);
+
+    expect(onDelivered).not.toHaveBeenCalled();
+
+    loading.finishLoad();
+
+    expect(onDelivered).toHaveBeenCalledTimes(1);
   });
 
   test('a send that throws is warned about and does not block other windows', () => {

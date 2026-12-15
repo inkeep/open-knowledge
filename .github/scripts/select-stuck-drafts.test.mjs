@@ -1,4 +1,3 @@
-/* biome-ignore-all lint/suspicious/noTemplateCurlyInString: Shell fixtures must remain literal. */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -172,7 +171,11 @@ describe('selectStuckDrafts', () => {
   });
 
   test('sweeps a beta draft that a published beta of a later cycle supersedes', () => {
-    const releases = [published('v0.68.3'), betaDraft('v0.69.0-beta.1'), publishedBeta('v0.70.0-beta.0')];
+    const releases = [
+      published('v0.68.3'),
+      betaDraft('v0.69.0-beta.1'),
+      publishedBeta('v0.70.0-beta.0'),
+    ];
     expect(swept(releases)).toEqual(['v0.69.0-beta.1']);
   });
 
@@ -200,7 +203,7 @@ describe('selectStuckDrafts', () => {
     expect(swept(releases)).toEqual(['v0.69.0-beta.8']);
   });
 
-  test('sweeps exactly the five drafts stranded on inkeep/open-knowledge as of 2026-10-16', () => {
+  test('sweeps exactly the five drafts stranded on inkeep/openknowledge as of 2026-10-16', () => {
     const at = (iso) => ({ updatedAt: iso });
     const releases = [
       { ...published('v0.86.22') },
@@ -437,7 +440,8 @@ describe('the janitor workflow drives this module', () => {
       throw new Error('the janitor no longer lists releases then sweeps');
     const listCommand = workflow.slice(start, end);
     const projection = /--jq '([^']*)'/.exec(listCommand)?.[1];
-    if (projection === undefined) throw new Error('the janitor no longer projects the listing with --jq');
+    if (projection === undefined)
+      throw new Error('the janitor no longer projects the listing with --jq');
     expect(projection.trim()).toMatch(/^\.\[\] \| \{[^|]*\}$/);
     expect(projection).toContain('isPrerelease: .prerelease');
     expect(workflow).toMatch(/node \.github\/scripts\/select-stuck-drafts\.mjs < "\$\{?\w+\}?"/);
@@ -445,7 +449,11 @@ describe('the janitor workflow drives this module', () => {
   });
 
   test('published betas decide the beta sweep, so a listing without them would strand drafts', () => {
-    const releases = [published('v0.68.3'), betaDraft('v0.69.0-beta.1'), publishedBeta('v0.69.0-beta.2')];
+    const releases = [
+      published('v0.68.3'),
+      betaDraft('v0.69.0-beta.1'),
+      publishedBeta('v0.69.0-beta.2'),
+    ];
     const withoutPublishedBetas = releases.filter((r) => r.isDraft || !r.isPrerelease);
     expect(swept(releases)).toEqual(['v0.69.0-beta.1']);
     expect(swept(withoutPublishedBetas)).toEqual([]);

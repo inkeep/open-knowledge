@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CENTRAL_SKILL_STORE_PATH_ID, editorPathId, parsePathId } from './paths.ts';
+import {
+  agentCliCommandPathId,
+  CENTRAL_SKILL_STORE_PATH_ID,
+  editorPathId,
+  parsePathId,
+} from './paths.ts';
 
 describe('path ids', () => {
   it('round-trips an editor-keyed location back into the map to look it up in', () => {
@@ -27,4 +32,17 @@ describe('path ids', () => {
   it('names a location instead of spelling one', () => {
     expect(editorPathId('editor-project-skill-root', 'codex')).not.toMatch(/^[/~]/);
   });
+});
+
+it('round-trips a per-agent CLI command location without accepting unknown agents', () => {
+  expect(parsePathId(agentCliCommandPathId('claude'))).toEqual({
+    kind: 'agent-cli-command',
+    agent: 'claude',
+  });
+  expect(parsePathId(agentCliCommandPathId('gemini'))).toEqual({
+    kind: 'agent-cli-command',
+    agent: 'gemini',
+  });
+  expect(parsePathId('agent-cli-command:unknown')).toBeNull();
+  expect(parsePathId('agent-cli-command:claude:extra')).toBeNull();
 });

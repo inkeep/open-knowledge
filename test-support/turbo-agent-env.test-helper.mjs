@@ -1,4 +1,4 @@
-// UPSTREAM(turbo@2.11.5): any of these makes turbo detect a coding agent and maintain its AGENTS.md block; detect() also checks /opt/.devin.
+// UPSTREAM(turbo@2.11.13): any of these makes turbo detect a coding agent, which then maintains its AGENTS.md block only where "agentGuidance": true is set; detect() also checks /opt/.devin.
 const TURBO_AGENT_DETECTION_VARS = [
   'AI_AGENT',
   'CURSOR_TRACE_ID',

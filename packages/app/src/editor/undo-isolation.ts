@@ -5,10 +5,13 @@ import type { UndoManager } from 'yjs';
 
 export function dispatchAsOwnUndoStep(view: EditorView, tr: Transaction): void {
   const undoState: { undoManager?: UndoManager } | undefined = yUndoPluginKey.getState(view.state);
-  const undoManager = undoState?.undoManager;
+  runAsOwnUndoStep(undoState?.undoManager, () => view.dispatch(tr));
+}
+
+export function runAsOwnUndoStep(undoManager: UndoManager | undefined, change: () => void): void {
   undoManager?.stopCapturing();
   try {
-    view.dispatch(tr);
+    change();
   } finally {
     undoManager?.stopCapturing();
   }

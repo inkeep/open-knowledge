@@ -1,18 +1,13 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { restrictFilePermissions } from '../../../../test-support/file-permissions.test-helper.ts';
 
-import {
-  checkProjectDirExists,
-  checkTargetExists,
-  computeShareTargetMissing,
-  resolveShareProbeRoot,
-  resolveTargetProbeCoordinate,
-} from './check-target-exists.ts';
+import { checkTargetExists } from './check-target-exists.ts';
 
 describe('checkTargetExists', () => {
-  function makeProject(): string {
+  function makeBrain(): string {
     return mkdtempSync(join(tmpdir(), 'ok-check-target-exists-'));
   }
 
@@ -22,105 +17,105 @@ describe('checkTargetExists', () => {
 
   describe('doc kind', () => {
     test('returns exists for a regular file at a simple path', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        writeFileSync(join(project, 'README.md'), '# hi\n');
-        expect(checkTargetExists(project, 'doc', 'README.md')).toEqual('exists');
+        writeFileSync(join(brain, 'README.md'), '# hi\n');
+        expect(checkTargetExists(brain, 'doc', 'README.md')).toEqual('exists');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns exists for a nested file via slashed path', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        mkdirSync(join(project, 'docs', 'guides'), { recursive: true });
-        writeFileSync(join(project, 'docs', 'guides', 'intro.md'), 'body\n');
-        expect(checkTargetExists(project, 'doc', 'docs/guides/intro.md')).toEqual('exists');
+        mkdirSync(join(brain, 'docs', 'guides'), { recursive: true });
+        writeFileSync(join(brain, 'docs', 'guides', 'intro.md'), 'body\n');
+        expect(checkTargetExists(brain, 'doc', 'docs/guides/intro.md')).toEqual('exists');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns missing when the file does not exist (ENOENT)', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        expect(checkTargetExists(project, 'doc', 'README.md')).toEqual('missing');
+        expect(checkTargetExists(brain, 'doc', 'README.md')).toEqual('missing');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns missing when a doc path resolves to a directory', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        mkdirSync(join(project, 'docs'), { recursive: true });
-        expect(checkTargetExists(project, 'doc', 'docs')).toEqual('missing');
+        mkdirSync(join(brain, 'docs'), { recursive: true });
+        expect(checkTargetExists(brain, 'doc', 'docs')).toEqual('missing');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('follows symlinks to a real file (returns exists)', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        writeFileSync(join(project, 'real.md'), '# real\n');
-        symlinkSync(join(project, 'real.md'), join(project, 'link.md'));
-        expect(checkTargetExists(project, 'doc', 'link.md')).toEqual('exists');
+        writeFileSync(join(brain, 'real.md'), '# real\n');
+        symlinkSync(join(brain, 'real.md'), join(brain, 'link.md'));
+        expect(checkTargetExists(brain, 'doc', 'link.md')).toEqual('exists');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
   });
 
   describe('folder kind', () => {
     test('returns exists for a directory at a simple path', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        mkdirSync(join(project, 'docs'), { recursive: true });
-        expect(checkTargetExists(project, 'folder', 'docs')).toEqual('exists');
+        mkdirSync(join(brain, 'docs'), { recursive: true });
+        expect(checkTargetExists(brain, 'folder', 'docs')).toEqual('exists');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns exists for a nested directory via slashed path', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        mkdirSync(join(project, 'docs', 'guides'), { recursive: true });
-        expect(checkTargetExists(project, 'folder', 'docs/guides')).toEqual('exists');
+        mkdirSync(join(brain, 'docs', 'guides'), { recursive: true });
+        expect(checkTargetExists(brain, 'folder', 'docs/guides')).toEqual('exists');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns missing when the directory does not exist (ENOENT)', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        expect(checkTargetExists(project, 'folder', 'docs')).toEqual('missing');
+        expect(checkTargetExists(brain, 'folder', 'docs')).toEqual('missing');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns missing when a folder path resolves to a regular file', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        writeFileSync(join(project, 'README.md'), '# hi\n');
-        expect(checkTargetExists(project, 'folder', 'README.md')).toEqual('missing');
+        writeFileSync(join(brain, 'README.md'), '# hi\n');
+        expect(checkTargetExists(brain, 'folder', 'README.md')).toEqual('missing');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('follows symlinks to a real directory (returns exists)', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        mkdirSync(join(project, 'real-dir'), { recursive: true });
-        symlinkSync(join(project, 'real-dir'), join(project, 'link-dir'));
-        expect(checkTargetExists(project, 'folder', 'link-dir')).toEqual('exists');
+        mkdirSync(join(brain, 'real-dir'), { recursive: true });
+        symlinkSync(join(brain, 'real-dir'), join(brain, 'link-dir'));
+        expect(checkTargetExists(brain, 'folder', 'link-dir')).toEqual('exists');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
   });
@@ -143,70 +138,70 @@ describe('checkTargetExists', () => {
     });
 
     test('returns unreadable for empty path (doc kind)', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        expect(checkTargetExists(project, 'doc', '')).toEqual('unreadable');
+        expect(checkTargetExists(brain, 'doc', '')).toEqual('unreadable');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns unreadable for empty path (folder kind) — content-root is skipped upstream', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        expect(checkTargetExists(project, 'folder', '')).toEqual('unreadable');
+        expect(checkTargetExists(brain, 'folder', '')).toEqual('unreadable');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns unreadable for absolute path', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        writeFileSync(join(project, 'README.md'), '# hi\n');
-        expect(checkTargetExists(project, 'doc', join(project, 'README.md'))).toEqual('unreadable');
+        writeFileSync(join(brain, 'README.md'), '# hi\n');
+        expect(checkTargetExists(brain, 'doc', join(brain, 'README.md'))).toEqual('unreadable');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns unreadable for path with a NUL byte', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        expect(checkTargetExists(project, 'doc', 'a\0b.md')).toEqual('unreadable');
+        expect(checkTargetExists(brain, 'doc', 'a\0b.md')).toEqual('unreadable');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('returns unreadable for path containing a `..` segment', () => {
-      const project = makeProject();
+      const brain = makeBrain();
       try {
-        writeFileSync(join(project, 'README.md'), '# hi\n');
-        expect(checkTargetExists(project, 'doc', 'docs/../README.md')).toEqual('unreadable');
+        writeFileSync(join(brain, 'README.md'), '# hi\n');
+        expect(checkTargetExists(brain, 'doc', 'docs/../README.md')).toEqual('unreadable');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
-    test('returns unreadable for path that escapes the project root (`../`)', () => {
-      const project = makeProject();
+    test('returns unreadable for path that escapes the brain root (`../`)', () => {
+      const brain = makeBrain();
       try {
-        expect(checkTargetExists(project, 'doc', '../escape.md')).toEqual('unreadable');
+        expect(checkTargetExists(brain, 'doc', '../escape.md')).toEqual('unreadable');
       } finally {
-        cleanup(project);
+        cleanup(brain);
       }
     });
 
     test('does not confuse sibling-directory prefix matches with containment', () => {
       const parent = mkdtempSync(join(tmpdir(), 'ok-check-target-exists-parent-'));
       try {
-        const project = join(parent, 'proj');
+        const brain = join(parent, 'proj');
         const sibling = join(parent, 'proj-evil');
-        mkdirSync(project);
+        mkdirSync(brain);
         mkdirSync(sibling);
         writeFileSync(join(sibling, 'file.md'), 'no\n');
-        expect(checkTargetExists(project, 'doc', '../proj-evil/file.md')).toEqual('unreadable');
+        expect(checkTargetExists(brain, 'doc', '../proj-evil/file.md')).toEqual('unreadable');
       } finally {
         cleanup(parent);
       }
@@ -215,239 +210,46 @@ describe('checkTargetExists', () => {
 
   describe('graceful-fail (kind-agnostic)', () => {
     test('returns missing when projectPath itself does not exist', () => {
-      expect(
-        checkTargetExists('/tmp/definitely-does-not-exist-ok-test-12345/proj', 'doc', 'README.md'),
-      ).toEqual('missing');
-    });
-
-    test('handles unreadable directory (EACCES) as unreadable, not missing', (ctx) => {
-      ctx.skip(
-        process.platform === 'win32' || process.getuid?.() === 0,
-        'a mode-000 directory stays readable on Windows and to root, so EACCES cannot be provoked',
-      );
-      const project = makeProject();
+      const parent = makeBrain();
       try {
-        mkdirSync(join(project, 'locked'), { recursive: true });
-        writeFileSync(join(project, 'locked', 'file.md'), '# hi\n');
-        chmodSync(join(project, 'locked'), 0o000);
-        try {
-          const result = checkTargetExists(project, 'doc', 'locked/file.md');
-          expect(result).not.toEqual('missing');
-        } finally {
-          chmodSync(join(project, 'locked'), 0o755);
-        }
+        expect(checkTargetExists(join(parent, 'absent', 'proj'), 'doc', 'README.md')).toEqual(
+          'missing',
+        );
       } finally {
-        cleanup(project);
+        cleanup(parent);
       }
     });
-  });
-});
 
-describe('computeShareTargetMissing', () => {
-  function makeProject(): string {
-    return mkdtempSync(join(tmpdir(), 'ok-compute-target-missing-'));
-  }
-
-  function cleanup(path: string): void {
-    rmSync(path, { recursive: true, force: true });
-  }
-
-  test('flags a doc target that is absent on the working tree', () => {
-    const project = makeProject();
-    try {
-      expect(
-        computeShareTargetMissing(checkTargetExists, project, {
-          kind: 'doc',
-          path: 'notes/plan.md',
-        }),
-      ).toBe(true);
-    } finally {
-      cleanup(project);
-    }
-  });
-
-  test('does not flag a doc target present on the working tree', () => {
-    const project = makeProject();
-    try {
-      mkdirSync(join(project, 'notes'), { recursive: true });
-      writeFileSync(join(project, 'notes', 'plan.md'), '# plan\n');
-      expect(
-        computeShareTargetMissing(checkTargetExists, project, {
-          kind: 'doc',
-          path: 'notes/plan.md',
-        }),
-      ).toBe(false);
-    } finally {
-      cleanup(project);
-    }
-  });
-
-  test('flags a folder target that is absent on the working tree', () => {
-    const project = makeProject();
-    try {
-      expect(
-        computeShareTargetMissing(checkTargetExists, project, { kind: 'folder', path: 'guides' }),
-      ).toBe(true);
-    } finally {
-      cleanup(project);
-    }
-  });
-
-  test('does not flag a folder target present on the working tree', () => {
-    const project = makeProject();
-    try {
-      mkdirSync(join(project, 'guides'), { recursive: true });
-      expect(
-        computeShareTargetMissing(checkTargetExists, project, { kind: 'folder', path: 'guides' }),
-      ).toBe(false);
-    } finally {
-      cleanup(project);
-    }
-  });
-
-  test('never flags a content-root folder share (empty path)', () => {
-    const project = makeProject();
-    try {
-      expect(
-        computeShareTargetMissing(checkTargetExists, project, { kind: 'folder', path: '' }),
-      ).toBe(false);
-    } finally {
-      cleanup(project);
-    }
-  });
-
-  test('fails open (no flag) when the target path is unsafe', () => {
-    const project = makeProject();
-    try {
-      expect(
-        computeShareTargetMissing(checkTargetExists, project, {
-          kind: 'doc',
-          path: '../escape.md',
-        }),
-      ).toBe(false);
-    } finally {
-      cleanup(project);
-    }
-  });
-
-  test('fails open (no flag) when the project path is unsafe', () => {
-    expect(
-      computeShareTargetMissing(checkTargetExists, 'relative/project', {
-        kind: 'doc',
-        path: 'README.md',
-      }),
-    ).toBe(false);
-  });
-});
-
-describe('resolveShareProbeRoot', () => {
-  test('maps a nested content.dir to the local content coordinate', () => {
-    expect(resolveShareProbeRoot('/project', () => 'wiki')).toBe('/project/wiki');
-  });
-
-  test('keeps the project root for dot, load failures, and escaping values', () => {
-    expect(resolveShareProbeRoot('/project', () => '.')).toBe('/project');
-    expect(
-      resolveShareProbeRoot('/project', () => {
-        throw new Error('invalid config');
-      }),
-    ).toBe('/project');
-    expect(resolveShareProbeRoot('/project', () => '../outside')).toBe('/project');
-  });
-
-  test('emits a bounded errorKind diagnostic when config resolution throws', () => {
-    const warnings: Array<{ obj: object; msg: string }> = [];
-    const root = resolveShareProbeRoot(
-      '/project',
-      () => {
-        throw new TypeError('config parse failed');
-      },
-      { warn: (obj, msg) => warnings.push({ obj, msg }) },
-    );
-    expect(root).toBe('/project');
-    expect(warnings).toEqual([
-      {
-        obj: { errorKind: 'TypeError' },
-        msg: '[receive] content.dir resolution failed — probing the project root',
-      },
-    ]);
-  });
-});
-
-describe('resolveTargetProbeCoordinate', () => {
-  test('keeps ordinary deep links content-relative under a nested content root', () => {
-    expect(
-      resolveTargetProbeCoordinate('/project', { kind: 'folder', path: 'wiki' }, () => 'wiki'),
-    ).toEqual({ root: '/project/wiki', target: { kind: 'folder', path: 'wiki' } });
-  });
-
-  test('uses the explicit repository coordinate without reapplying content.dir', () => {
-    expect(
-      resolveTargetProbeCoordinate(
-        '/project',
-        { kind: 'folder', path: '', repositoryPath: 'wiki' },
-        () => 'wiki',
-      ),
-    ).toEqual({ root: '/project', target: { kind: 'folder', path: 'wiki' } });
-  });
-});
-
-describe('checkProjectDirExists', () => {
-  function makeTmp(): string {
-    return mkdtempSync(join(tmpdir(), 'ok-check-project-dir-'));
-  }
-  function cleanup(path: string): void {
-    try {
-      chmodSync(path, 0o755);
-    } catch {}
-    rmSync(path, { recursive: true, force: true });
-  }
-  const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-
-  test('returns exists for a present directory', () => {
-    const dir = makeTmp();
-    try {
-      expect(checkProjectDirExists(dir)).toEqual('exists');
-    } finally {
-      cleanup(dir);
-    }
-  });
-
-  test('returns missing for a genuinely absent path (ENOENT)', () => {
-    const parent = makeTmp();
-    try {
-      expect(checkProjectDirExists(join(parent, 'gone'))).toEqual('missing');
-    } finally {
-      cleanup(parent);
-    }
-  });
-
-  test('returns missing when the path is a file, not a directory', () => {
-    const parent = makeTmp();
-    try {
-      const filePath = join(parent, 'proj');
-      writeFileSync(filePath, 'not a dir\n');
-      expect(checkProjectDirExists(filePath)).toEqual('missing');
-    } finally {
-      cleanup(parent);
-    }
-  });
-
-  test('returns unreadable when a present folder has an unreadable parent (EACCES)', (ctx) => {
-    ctx.skip(isRoot, 'root reads a mode-000 directory, so EACCES cannot be provoked');
-    const parent = makeTmp();
-    const child = join(parent, 'proj');
-    mkdirSync(child);
-    try {
-      chmodSync(parent, 0o000);
-      expect(checkProjectDirExists(child)).toEqual('unreadable');
-    } finally {
-      chmodSync(parent, 0o755);
-      cleanup(parent);
-    }
-  });
-
-  test('returns unreadable for an unsafe (non-absolute) project path', () => {
-    expect(checkProjectDirExists('relative/project')).toEqual('unreadable');
+    test('handles an unreadable directory as unreadable, not missing', (ctx) => {
+      ctx.skip(
+        process.getuid?.() === 0,
+        'root bypasses the directory permission refusal this test induces',
+      );
+      const brain = makeBrain();
+      try {
+        mkdirSync(join(brain, 'locked'), { recursive: true });
+        writeFileSync(join(brain, 'locked', 'file.md'), '# hi\n');
+        const restoreChild =
+          process.platform === 'win32'
+            ? restrictFilePermissions(join(brain, 'locked', 'file.md'), 0o000, ['ReadAttributes'])
+            : () => {};
+        try {
+          const restoreParent = restrictFilePermissions(join(brain, 'locked'), 0o000, [
+            'ReadData',
+            'Traverse',
+          ]);
+          try {
+            const result = checkTargetExists(brain, 'doc', 'locked/file.md');
+            expect(result).toEqual('unreadable');
+          } finally {
+            restoreParent();
+          }
+        } finally {
+          restoreChild();
+        }
+      } finally {
+        cleanup(brain);
+      }
+    });
   });
 });

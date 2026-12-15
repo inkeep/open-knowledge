@@ -1,9 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import type { Hocuspocus } from '@hocuspocus/server';
-import { type AgentPresenceEntry, SYSTEM_DOC_NAME } from '@inkeep/open-knowledge-core';
-import { beforeEach, describe, expect, test } from 'vitest';
-import { AgentPresenceBroadcaster } from './agent-presence.ts';
+import { type AgentPresenceEntry, SYSTEM_DOC_NAME } from '@inkeep/openknowledge-core';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { AgentPresenceBroadcaster, BROADCASTER_EVICTION_MS } from './agent-presence.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
 
 function makeMockAwareness() {
@@ -240,6 +238,90 @@ describe('AgentPresenceBroadcaster', () => {
     expect(state.agentPresence?.['uuid-A']).toBeDefined();
   });
 
+  describe('expiry', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      broadcaster.destroy();
+      vi.useRealTimers();
+    });
+
+    test('presence clears to a null state once every entry is older than the eviction window', () => {
+      broadcaster = new AgentPresenceBroadcaster(makeMockHocuspocus(awareness));
+      broadcaster.setPresence('uuid-A', entry());
+      vi.advanceTimersByTime(BROADCASTER_EVICTION_MS - 1);
+      expect(Object.keys(broadcaster.getPresenceMap())).toEqual(['uuid-A']);
+      vi.advanceTimersByTime(1);
+      expect(awareness._read()).toBe(null);
+    });
+
+    test('a later change postpones the expiry and unrelated awareness fields survive it', () => {
+      awareness.setLocalState({ cursor: { anchor: 1 } });
+      broadcaster = new AgentPresenceBroadcaster(makeMockHocuspocus(awareness));
+      broadcaster.setPresence('uuid-A', entry());
+      vi.advanceTimersByTime(BROADCASTER_EVICTION_MS / 2);
+      broadcaster.touchMode('uuid-A', 'idle');
+      vi.advanceTimersByTime(BROADCASTER_EVICTION_MS / 2);
+      expect(Object.keys(broadcaster.getPresenceMap())).toEqual(['uuid-A']);
+      vi.advanceTimersByTime(BROADCASTER_EVICTION_MS / 2);
+      expect(awareness._read()).toEqual({ cursor: { anchor: 1 } });
+    });
+
+    test('an injected eviction window replaces the default one', () => {
+      broadcaster = new AgentPresenceBroadcaster(makeMockHocuspocus(awareness), {
+        evictionMs: 500,
+      });
+      broadcaster.setPresence('uuid-A', entry());
+      vi.advanceTimersByTime(499);
+      expect(Object.keys(broadcaster.getPresenceMap())).toEqual(['uuid-A']);
+      vi.advanceTimersByTime(1);
+      expect(awareness._read()).toBe(null);
+    });
+
+    describe('while watched only', () => {
+      let sockets: Map<object, object>;
+
+      beforeEach(() => {
+        sockets = new Map();
+        broadcaster = new AgentPresenceBroadcaster(
+          {
+            documents: new Map([[SYSTEM_DOC_NAME, { awareness, connections: sockets }]]),
+          } as unknown as Hocuspocus,
+          { expiry: 'while-watched' },
+        );
+      });
+
+      test('presence written with no socket on __system__ arms no expiry until a socket connects', () => {
+        broadcaster.setPresence('uuid-A', entry());
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(BROADCASTER_EVICTION_MS);
+        expect(Object.keys(broadcaster.getPresenceMap())).toEqual(['uuid-A']);
+        sockets.set({}, {});
+        broadcaster.reviewExpiry();
+        vi.advanceTimersByTime(0);
+        expect(awareness._read()).toBe(null);
+      });
+
+      test('the last socket leaving disarms the expiry and a returning one re-arms what remains of the window', () => {
+        const socket = {};
+        sockets.set(socket, {});
+        broadcaster.setPresence('uuid-A', entry());
+        expect(vi.getTimerCount()).toBe(1);
+        sockets.delete(socket);
+        broadcaster.reviewExpiry();
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(BROADCASTER_EVICTION_MS / 2);
+        sockets.set(socket, {});
+        broadcaster.reviewExpiry();
+        vi.advanceTimersByTime(BROADCASTER_EVICTION_MS / 2 - 1);
+        expect(Object.keys(broadcaster.getPresenceMap())).toEqual(['uuid-A']);
+        vi.advanceTimersByTime(1);
+        expect(awareness._read()).toBe(null);
+      });
+    });
+  });
+
   test('setPresence opportunistically evicts entries beyond BROADCASTER_EVICTION_MS', () => {
     const now = Date.now();
     const ancientTs = now - (5_000 * 4 + 1_000);
@@ -312,39 +394,5 @@ describe('AgentPresenceBroadcaster', () => {
     expect(Object.keys(broadcaster.getPresenceMap())).toEqual(['agent-real']);
     broadcaster.setPresence('principal-deadbeef', entry({ currentDoc: 'should-not-appear.md' }));
     expect(Object.keys(broadcaster.getPresenceMap())).toEqual(['agent-real']);
-  });
-
-  test('structural: every agent write handler pairs setPresence("writing") + touchMode("idle")', () => {
-    const dir = import.meta.dirname ?? new URL('.', import.meta.url).pathname;
-    const files = [
-      'api-extension.ts',
-      'content/skills-write.ts',
-      ...readdirSync(resolve(dir, 'http'))
-        .filter((file) => file.endsWith('-routes.ts'))
-        .sort()
-        .map((file) => `http/${file}`),
-    ];
-    let totalCallSites = 0;
-
-    for (const file of files) {
-      const src = readFileSync(resolve(dir, file), 'utf-8');
-      const NOT_AN_AGENT_WRITE = 'presence-exempt: no CRDT write, no agent identity';
-      const handlerCallSites = [
-        ...src.matchAll(/apply(?:AgentMarkdownWrite|AgentUndo|PatchToFm)\(/g),
-      ].filter((m) => !src.slice(Math.max(0, m.index - 200), m.index).includes(NOT_AN_AGENT_WRITE));
-      const expectedCount = handlerCallSites.length;
-      totalCallSites += expectedCount;
-
-      const tryShapePattern =
-        /try\s*\{\s*const\s+icon\s*=\s*iconFromClientName\([^)]*\);\s*const\s+color\s*=\s*[\s\S]*?;\s*agentPresenceBroadcaster\?\.setPresence\(\s*agentId,\s*\{[\s\S]*?mode:\s*'writing'/g;
-      const tryMatches = src.match(tryShapePattern) ?? [];
-      expect(tryMatches.length, file).toBe(expectedCount);
-
-      const finallyPattern =
-        /finally\s*\{[^{}]*agentPresenceBroadcaster\?\.touchMode\(agentId,\s*'idle'\);\s*\}/g;
-      const finallyMatches = src.match(finallyPattern) ?? [];
-      expect(finallyMatches.length, file).toBe(expectedCount);
-    }
-    expect(totalCallSites).toBeGreaterThanOrEqual(5);
   });
 });

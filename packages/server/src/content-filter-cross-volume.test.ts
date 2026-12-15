@@ -20,17 +20,17 @@ vi.mock('node:path', async (importOriginal) => {
   return { ...actual, relative, default: { ...actual, relative } };
 });
 
-describe('content filter when the project and its content sit on different volumes', () => {
-  let projectVolume: string;
+describe('content filter when the brain and its content sit on different volumes', () => {
+  let brainVolume: string;
   let contentVolume: string;
   let xdgDir: string;
   let prevXdg: string | undefined;
 
   beforeEach(async () => {
-    projectVolume = await mkdtemp(join(tmpdir(), 'content-filter-volume-c-'));
+    brainVolume = await mkdtemp(join(tmpdir(), 'content-filter-volume-c-'));
     contentVolume = await mkdtemp(join(tmpdir(), 'content-filter-volume-e-'));
     xdgDir = await mkdtemp(join(tmpdir(), 'content-filter-xdg-'));
-    volumes.roots = [projectVolume, contentVolume];
+    volumes.roots = [brainVolume, contentVolume];
     prevXdg = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = xdgDir;
   });
@@ -39,20 +39,20 @@ describe('content filter when the project and its content sit on different volum
     volumes.roots = [];
     if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = prevXdg;
-    await rm(projectVolume, { recursive: true, force: true });
+    await rm(brainVolume, { recursive: true, force: true });
     await rm(contentVolume, { recursive: true, force: true });
     await rm(xdgDir, { recursive: true, force: true });
   });
 
   function seedDownloads(): { projectDir: string; contentDir: string } {
-    const projectDir = join(projectVolume, 'ok-ephemeral-abc123');
+    const brainDir = join(brainVolume, 'ok-ephemeral-abc123');
     const contentDir = join(contentVolume, 'Downloads');
-    mkdirSync(projectDir, { recursive: true });
+    mkdirSync(brainDir, { recursive: true });
     mkdirSync(join(contentDir, 'hwi_828'), { recursive: true });
     mkdirSync(join(contentDir, '.obsidian'), { recursive: true });
     writeFileSync(join(contentDir, 'satellite_p1-10.md'), '# Satellite\n');
     writeFileSync(join(contentDir, 'hwi_828', 'note.md'), '# Note\n');
-    return { projectDir, contentDir };
+    return { projectDir: brainDir, contentDir };
   }
 
   test.each([
@@ -61,9 +61,9 @@ describe('content filter when the project and its content sit on different volum
   ] as const)(
     '%s factory treats a folder on another volume as outside the project',
     async (_factory, create) => {
-      const { projectDir, contentDir } = seedDownloads();
+      const { projectDir: brainDir, contentDir } = seedDownloads();
 
-      const building = Promise.resolve().then(() => create({ projectDir, contentDir }));
+      const building = Promise.resolve().then(() => create({ projectDir: brainDir, contentDir }));
       await expect(building).resolves.toBeDefined();
       const filter = await building;
 
@@ -78,10 +78,10 @@ describe('content filter when the project and its content sit on different volum
     ['sync', createContentFilter],
     ['async', createContentFilterAsync],
   ] as const)('%s factory opens a single file on another volume', async (_factory, create) => {
-    const { projectDir, contentDir } = seedDownloads();
+    const { projectDir: brainDir, contentDir } = seedDownloads();
 
     const building = Promise.resolve().then(() =>
-      create({ projectDir, contentDir, singleDocRelPath: 'satellite_p1-10.md' }),
+      create({ projectDir: brainDir, contentDir, singleDocRelPath: 'satellite_p1-10.md' }),
     );
     await expect(building).resolves.toBeDefined();
     const filter = await building;

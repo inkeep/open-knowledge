@@ -1,8 +1,9 @@
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import type { JSONContent } from '@tiptap/core';
 import { describe, expect, test } from 'vitest';
 import {
   computeMapDrivenBodySplice,
+  computePublicationLeafSplices,
   createEditorMdastMemo,
   type EditorMdastMemo,
 } from './map-driven-splice.ts';
@@ -586,5 +587,93 @@ describe('spliced-body memo failure isolation', () => {
     expect(writes).toBe(3);
     expect(reasons).toEqual(['compose-failed']);
     expect(errors).toEqual([composeFailure]);
+  });
+});
+
+describe('a body that starts with a byte-order mark keeps it and every byte outside the edit (PRD-12043)', () => {
+  const BOM = '\uFEFF';
+
+  test.each([
+    ['a later block', 'Intro\n\nAnother\n', 'Intro\n\nZZ Another\n'],
+    ['the first block', 'Intro\n\nAnother\n', 'ZZ Intro\n\nAnother\n'],
+    ['a middle block', 'Intro\n\nMiddle\n\nAnother\n', 'Intro\n\nZZ Middle\n\nAnother\n'],
+    ['a later block of a CRLF body', 'Intro\r\n\r\nAnother\r\n', 'Intro\r\n\r\nZZ Another\r\n'],
+    ['the first block of a CRLF body', 'Intro\r\n\r\nAnother\r\n', 'ZZ Intro\r\n\r\nAnother\r\n'],
+  ])('an edit in %s splices only that block', (_name, page, edited) => {
+    const oldBody = BOM + page;
+
+    const splice = computeMapDrivenBodySplice(oldBody, pmFromMd(edited), mdManager);
+
+    expect(splice).not.toBeNull();
+    if (!splice) return;
+    expect(splice.spliceStart).toBeGreaterThanOrEqual(BOM.length);
+    expect(applySplice(oldBody, splice)).toBe(BOM + edited);
+  });
+
+  test.each([
+    ['an item of a list', 'Intro\n\n- one\n- two\n', 'Intro\n\n- one\n- ZZ two\n'],
+    ['an item of a list that opens the page', '- one\n- two\n', '- one\n- ZZ two\n'],
+    ['a paragraph inside a quote', 'Intro\n\n> one\n>\n> two\n', 'Intro\n\n> one\n>\n> ZZ two\n'],
+  ])('an edit to %s splices inside the container only', (_name, page, edited) => {
+    const oldBody = BOM + page;
+
+    const splice = computeMapDrivenBodySplice(oldBody, pmFromMd(edited), mdManager);
+
+    expect(splice).not.toBeNull();
+    if (!splice) return;
+    expect(oldBody.slice(splice.spliceStart, splice.spliceEnd)).not.toContain('one');
+    expect(applySplice(oldBody, splice)).toBe(BOM + edited);
+  });
+
+  test('an editor document that still carries the mark splices the same bytes', () => {
+    const oldBody = `${BOM}Intro\n\nAnother\n`;
+
+    const splice = computeMapDrivenBodySplice(
+      oldBody,
+      pmFromMd(`${BOM}ZZ Intro\n\nAnother\n`),
+      mdManager,
+    );
+
+    expect(splice && applySplice(oldBody, splice)).toBe(`${BOM}ZZ Intro\n\nAnother\n`);
+  });
+
+  test('consecutive keystrokes through the memo keep the mark and the untouched blocks', () => {
+    const memo = createEditorMdastMemo();
+    const bodyA = `${BOM}Intro\n\nalpha\n`;
+
+    const first = computeMapDrivenBodySplice(bodyA, pmFromMd('Intro\n\nalphaX\n'), mdManager, {
+      memo,
+    });
+    expect(first).not.toBeNull();
+    if (!first) return;
+    const bodyB = applySplice(bodyA, first);
+    expect(bodyB).toBe(`${BOM}Intro\n\nalphaX\n`);
+
+    const second = computeMapDrivenBodySplice(bodyB, pmFromMd('Intro\n\nalphaXY\n'), mdManager, {
+      memo,
+    });
+
+    expect(second && applySplice(bodyB, second)).toBe(`${BOM}Intro\n\nalphaXY\n`);
+  });
+});
+
+describe('computePublicationLeafSplices', () => {
+  test('declines a fragment whose word edit arrives with an inserted empty paragraph', () => {
+    const baselineBody = 'Alpha word.\n\nBravo.\n\nCharlie.\n';
+    const rawBody = 'Alpha word.\n\nBravo.\n\nCharlie shell edit.\n';
+    const fragmentBody = mdManager.serialize({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Alpha changed.' }] },
+        { type: 'paragraph' },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Bravo.' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Charlie.' }] },
+      ],
+    });
+    expect(mdManager.parse(fragmentBody).content).toHaveLength(4);
+
+    const result = computePublicationLeafSplices(rawBody, baselineBody, fragmentBody, mdManager);
+
+    expect(result).toBeNull();
   });
 });

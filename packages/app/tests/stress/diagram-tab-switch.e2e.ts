@@ -1,7 +1,8 @@
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, waitForActiveProviderSynced } from './_helpers';
+import { browserTabSessionStorageKey } from './_helpers/tab-session-storage-key.ts';
 
 const NOTES_DOC = 'diagram-tabs-notes';
 const DIAGRAMS_DOC = 'diagram-tabs-diagrams';
@@ -36,11 +37,16 @@ function editorTab(page: Page, name: string | RegExp) {
   return page.getByRole('main').getByRole('button', { name, exact: true });
 }
 
-async function openTabs(page: Page, openTabs: string[], activeTabId: string): Promise<void> {
+async function openTabs(
+  page: Page,
+  storageKey: string,
+  openTabs: string[],
+  activeTabId: string,
+): Promise<void> {
   await page.addInitScript(
-    ({ tabs, active }) => {
+    ({ key, tabs, active }) => {
       window.localStorage.setItem(
-        `ok-editor-tabs-v1:${window.location.origin}`,
+        key,
         JSON.stringify({
           updatedAt: '2026-10-27T00:00:00.000Z',
           panes: [
@@ -50,7 +56,7 @@ async function openTabs(page: Page, openTabs: string[], activeTabId: string): Pr
         }),
       );
     },
-    { tabs: openTabs, active: activeTabId },
+    { key: storageKey, tabs: openTabs, active: activeTabId },
   );
 }
 
@@ -80,6 +86,12 @@ async function showsKeptDiagrams(page: Page, docName: string): Promise<boolean> 
   );
 }
 
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+});
+
 test('switching back to a tab shows the diagrams it already rendered', async ({
   page,
   api,
@@ -89,9 +101,11 @@ test('switching back to a tab shows the diagrams it already rendered', async ({
     { name: NOTES_DOC, markdown: '# Notes\n\nPlain text.\n' },
     { name: DIAGRAMS_DOC, markdown: DIAGRAMS_MARKDOWN },
   ]);
+  ownedContentPaths.push(join(workerServer.contentDir, FLOW_DOC));
   writeFileSync(join(workerServer.contentDir, FLOW_DOC), FLOW_SOURCE, 'utf-8');
-  await openTabs(page, [NOTES_DOC, DIAGRAMS_DOC], NOTES_DOC);
-  await page.goto(`/#/${NOTES_DOC}`);
+  const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
+  await openTabs(page, storageKey, [NOTES_DOC, DIAGRAMS_DOC], NOTES_DOC);
+  await page.goto(`/#/${NOTES_DOC}.md`);
   await waitForActiveProviderSynced(page);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 

@@ -12,7 +12,7 @@ import {
 import { readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { previewContent } from '@inkeep/open-knowledge';
+import { previewContent } from '@inkeep/openknowledge';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { type TraversalEntry, walkExceedsCap } from './fs-walk-budget.ts';
 

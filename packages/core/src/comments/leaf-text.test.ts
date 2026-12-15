@@ -2,7 +2,7 @@ import { getSchema, type JSONContent } from '@tiptap/core';
 import { describe, expect, test } from 'vitest';
 import { sharedExtensions } from '../extensions/shared.ts';
 import { MarkdownManager } from '../markdown/index.ts';
-import { commentQuoteText } from './leaf-text.ts';
+import { commentQuoteText, isCommentMediaNode } from './leaf-text.ts';
 import { findPassage } from './passage-match.ts';
 
 const mdManager = new MarkdownManager({ extensions: sharedExtensions });
@@ -164,8 +164,39 @@ describe('images and embeds', () => {
     expect(quote('![a cat asleep](cat.png)')).toBe('a cat asleep');
   });
 
-  test('an image with no alt falls back to its source', () => {
-    expect(quote('![](cat.png)')).toBe('![](cat.png)');
+  test('an image with no alt reads as its file name', () => {
+    expect(quote('![](cat.png)')).toBe('cat.png');
+    expect(quote('<img src="photos/cat.png" />')).toBe('cat.png');
+    expect(quote('A ![](photos/cat.png) word.')).toBe('A cat.png word.');
+  });
+
+  test('an image file name that is not valid percent-encoding reads as written', () => {
+    expect(quote('<img src="photos/100%.png" />')).toBe('100%.png');
+  });
+
+  test('a just-inserted image, which has no source yet, reads as its decoded file name', () => {
+    const doc = schema.nodeFromJSON({
+      type: 'doc',
+      content: [
+        {
+          type: 'jsxComponent',
+          attrs: {
+            componentName: 'img',
+            kind: 'element',
+            sourceRaw: '',
+            props: { src: '/assets/team%20chart.png?v=2' },
+          },
+        },
+      ],
+    });
+    expect(commentQuoteText(doc, 0, doc.content.size)).toBe('team chart.png');
+  });
+
+  test('an image whose source has no file name still falls back to its source', () => {
+    expect(quote('<img src="https://example.com/" />')).toBe('<img src="https://example.com/" />');
+    expect(quote('<img src="data:image/png;base64,AAAA" />')).toBe(
+      '<img src="data:image/png;base64,AAAA" />',
+    );
   });
 
   test('an embed falls back to its source', () => {
@@ -176,7 +207,7 @@ describe('images and embeds', () => {
 
   test('each resolves to the span its quote names', () => {
     expect(locate('![a cat asleep](cat.png)')).toBe('a cat asleep');
-    expect(locate('![](cat.png)')).toBe('![](cat.png)');
+    expect(locate('![](cat.png)')).toBe('cat.png');
     expect(locate('<Embed src="https://x.co" />')).toBe('<Embed src="https://x.co" />');
   });
 });
@@ -194,15 +225,15 @@ describe('attached files', () => {
     expect(quote('![[report.pdf]]')).toBe('report.pdf');
   });
 
-  test('a video falls back to its source', () => {
-    expect(quote('<video src="clip.mp4" />')).toBe('<video src="clip.mp4" />');
+  test('a video reads as its file name', () => {
+    expect(quote('<video src="clip.mp4" />')).toBe('clip.mp4');
   });
 
   test('each resolves to the span its quote names', () => {
     expect(locate('<File src="docs/spec.pdf" name="The Spec" />')).toBe('The Spec');
     expect(locate('![[report.pdf]]')).toBe('report.pdf');
     expect(locate('<File src="docs/spec.pdf" />')).toBe('<File src="docs/spec.pdf" />');
-    expect(locate('<video src="clip.mp4" />')).toBe('<video src="clip.mp4" />');
+    expect(locate('<video src="clip.mp4" />')).toBe('clip.mp4');
   });
 });
 
@@ -247,5 +278,36 @@ describe('inline components', () => {
 
   test('a self-closing inline tag still reads as its source', () => {
     expect(quote('Read <Icon name="x" /> here.')).toBe('Read <Icon name="x" /> here.');
+  });
+});
+
+describe('which blocks a comment outlines as media', () => {
+  function blockComponents(md: string): Array<[string, boolean]> {
+    const doc = schema.nodeFromJSON(mdManager.parse(md));
+    const found: Array<[string, boolean]> = [];
+    doc.descendants((node) => {
+      if (node.type.name !== 'jsxComponent') return true;
+      found.push([String(node.attrs.componentName), isCommentMediaNode(node)]);
+      return false;
+    });
+    return found;
+  }
+
+  test.each([
+    ['an html image', '<img src="photo.png" alt="Photo" />'],
+    ['a markdown image', '![Photo](photo.png)'],
+    ['a wiki-embedded image', '![[photo.png]]'],
+    ['a wiki-embedded video', '![[clip.mp4]]'],
+    ['a wiki-embedded audio file', '![[voice.mp3]]'],
+    ['an html video', '<video src="clip.mp4" />'],
+  ])('%s', (_label, md) => {
+    const components = blockComponents(`Intro.\n\n${md}\n\nAfter.\n`);
+    expect(components).toHaveLength(1);
+    expect(components[0][1]).toBe(true);
+  });
+
+  test('a component that renders no media is not outlined as media', () => {
+    const chart = schema.nodes.jsxComponent.create({ componentName: 'Mermaid' });
+    expect(isCommentMediaNode(chart)).toBe(false);
   });
 });

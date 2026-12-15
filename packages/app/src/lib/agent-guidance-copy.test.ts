@@ -3,10 +3,9 @@ import {
   EDITOR_LABELS,
   GUIDANCE_KEYS,
   guidanceId,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import type { Messages } from '@lingui/core';
 import { describe, expect, test, vi } from 'vitest';
-import { followupHintText } from '@/lib/agent-followup-hint';
 import { guidanceText, troubleshootingText } from '@/lib/agent-guidance-copy';
 import { i18n } from '@/lib/i18n';
 import plCatalog from '@/locales/pl/messages.json';
@@ -31,17 +30,13 @@ describe('guidance and troubleshooting copy', () => {
     }
   });
 
-  test('every manifest key has a resolver, split by namespace', () => {
-    for (const key of GUIDANCE_KEYS) {
+  test('every guidance and troubleshooting key has a resolver', () => {
+    for (const key of GUIDANCE_KEYS.filter((key) => !key.startsWith('followup.'))) {
       const ref = {
         id: guidanceId(key),
         params: { agent: 'codex', sourceAgent: 'claude', honoredByDesktop: false },
       };
-      const text = key.startsWith('followup.')
-        ? followupHintText(ref)
-        : key.startsWith('guidance.')
-          ? guidanceText(ref)
-          : troubleshootingText(ref);
+      const text = key.startsWith('guidance.') ? guidanceText(ref) : troubleshootingText(ref);
       expect(text, key).not.toBeNull();
     }
   });
@@ -80,12 +75,12 @@ describe('guidance and troubleshooting copy', () => {
       id: guidanceId('troubleshooting.cursor.project-entry-not-loaded'),
       params: { agent: 'cursor' },
     });
-    expect(text).toContain('pick open-knowledge and');
+    expect(text).toContain('pick openknowledge and');
     expect(text).toContain('Customize → MCPs');
   });
 
   test("Cursor's note names the server key its reference carries", () => {
-    vi.stubGlobal('window', { okDesktop: { mcpServerName: 'open-knowledge-beta' } });
+    vi.stubGlobal('window', { okDesktop: { mcpServerName: 'openknowledge-beta' } });
     try {
       const text = troubleshootingText({
         id: guidanceId('troubleshooting.cursor.project-entry-not-loaded'),
@@ -98,13 +93,13 @@ describe('guidance and troubleshooting copy', () => {
   });
 
   test("Cursor's note names the desktop channel's own server key", () => {
-    vi.stubGlobal('window', { okDesktop: { mcpServerName: 'open-knowledge-beta' } });
+    vi.stubGlobal('window', { okDesktop: { mcpServerName: 'openknowledge-beta' } });
     try {
       const text = troubleshootingText({
         id: guidanceId('troubleshooting.cursor.project-entry-not-loaded'),
         params: { agent: 'cursor' },
       });
-      expect(text).toContain('pick open-knowledge-beta and');
+      expect(text).toContain('pick openknowledge-beta and');
     } finally {
       vi.unstubAllGlobals();
     }
@@ -114,7 +109,7 @@ describe('guidance and troubleshooting copy', () => {
     const previousLocale = i18n.locale;
     i18n.load('pl', plCatalog.messages as unknown as Messages);
     i18n.activate('pl');
-    vi.stubGlobal('window', { okDesktop: { mcpServerName: 'open-knowledge-beta' } });
+    vi.stubGlobal('window', { okDesktop: { mcpServerName: 'openknowledge-beta' } });
     try {
       const troubleshooting = troubleshootingText({
         id: guidanceId('troubleshooting.cursor.project-entry-not-loaded'),
@@ -129,7 +124,7 @@ describe('guidance and troubleshooting copy', () => {
         params: { agent: 'pi' },
       });
       expect(troubleshooting).toContain('team-knowledge');
-      expect(betaTroubleshooting).toContain('open-knowledge-beta');
+      expect(betaTroubleshooting).toContain('openknowledge-beta');
       expect(guidance).toContain('Pi');
     } finally {
       vi.unstubAllGlobals();

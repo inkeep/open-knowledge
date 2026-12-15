@@ -1,0 +1,3 @@
+export const SPAWN_STARTUP_DEADLINE_MS = 15_000;
+
+export const SPAWN_WAIT_EXTENSION_FACTOR = 8;

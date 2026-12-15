@@ -1,6 +1,8 @@
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { resolveVariable } from './binding.mjs';
 
-const SONNER = 'sonner';
+const NOTICE_MODULE = fileURLToPath(new URL('../../packages/app/src/lib/toast', import.meta.url));
 
 function importedName(specifier) {
   const imported = specifier.imported;
@@ -8,12 +10,21 @@ function importedName(specifier) {
   return imported.type === 'Identifier' ? imported.name : String(imported.value ?? '');
 }
 
-export function sonnerToastBindings(program) {
+function isNoticeModule(source, filename) {
+  const path = source.replace(/\.(?:js|ts)$/, '');
+  return (
+    path === '@/lib/toast' ||
+    (path.startsWith('.') && resolve(dirname(filename), path) === NOTICE_MODULE)
+  );
+}
+
+export function noticeToastBindings(program, filename) {
   const direct = new Set();
   const namespaces = new Set();
   for (const statement of program.body ?? []) {
     if (statement.type !== 'ImportDeclaration') continue;
-    if (statement.source?.value !== SONNER || statement.importKind === 'type') continue;
+    if (!isNoticeModule(statement.source.value, filename) || statement.importKind === 'type')
+      continue;
     for (const specifier of statement.specifiers ?? []) {
       if (specifier.type === 'ImportNamespaceSpecifier') {
         namespaces.add(specifier.local.name);
@@ -49,16 +60,24 @@ function isToastObject(node, bindings, sourceCode) {
   );
 }
 
-export function toastCallMethod(call, bindings, sourceCode) {
-  const callee = call.callee;
-  if (isToastObject(callee, bindings, sourceCode)) return '';
-  if (
-    callee?.type === 'MemberExpression' &&
-    !callee.computed &&
-    callee.property?.type === 'Identifier' &&
-    isToastObject(callee.object, bindings, sourceCode)
-  ) {
-    return callee.property.name;
-  }
-  return null;
+export function isNoticeTextProperty(property, bindings, sourceCode) {
+  if (property.computed) return false;
+  const key = property.key.name ?? property.key.value;
+  if (key !== 'title' && key !== 'description') return false;
+  let options = property.parent;
+  while (
+    options.parent?.type === 'TSAsExpression' ||
+    options.parent?.type === 'TSSatisfiesExpression'
+  )
+    options = options.parent;
+  const call = options.parent;
+  return (
+    call?.type === 'CallExpression' &&
+    call.arguments[0] === options &&
+    call.callee.type === 'MemberExpression' &&
+    !call.callee.computed &&
+    call.callee.property.type === 'Identifier' &&
+    call.callee.property.name === 'show' &&
+    isToastObject(call.callee.object, bindings, sourceCode)
+  );
 }

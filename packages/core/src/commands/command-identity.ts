@@ -1,13 +1,15 @@
 import type { MenuLabelKey } from '../constants/menu-labels.ts';
+import type { FileOpCapability, FileOpsCapabilities } from '../schemas/api/_envelope.ts';
 import type { PaneId } from '../terminal-layout.ts';
 
 export type CommandGroup = 'commands' | 'project' | 'file' | 'view' | 'terminal' | 'app';
 
-export type ContextualTargetKind = 'doc' | 'folder' | 'asset' | 'project' | 'none';
+export type ContextualTargetKind = 'doc' | 'folder' | 'asset' | 'other-file' | 'project' | 'none';
 
 export type CommandHostScope = 'all' | 'desktop';
 
 export interface CommandAvailabilitySpec {
+  readonly requiresHiddenFilesSetting?: boolean;
   readonly host?: CommandHostScope;
   readonly requiresTargetKinds?: readonly ContextualTargetKind[];
   readonly singleFileHidden?: boolean;
@@ -16,10 +18,26 @@ export interface CommandAvailabilitySpec {
   readonly requiresCanExpandAll?: boolean;
   readonly requiresCanCollapseAll?: boolean;
   readonly requiresActiveDoc?: boolean;
-  readonly requiresInstallSkill?: boolean;
+  readonly requiresFileOp?: FileOpCapability;
+  readonly requiresFileOpByTargetKind?: Readonly<
+    Partial<Record<ContextualTargetKind, FileOpCapability>>
+  >;
+  readonly requiresLocalFs?: boolean;
+  readonly requiresFilesOnDisk?: boolean;
+  readonly requiresLinkGraph?: boolean;
+  readonly requiresEdit?: boolean;
+  readonly requiresAgentChats?: boolean;
+}
+
+export interface CommandEnablementContext {
+  readonly canChangeShowHiddenFiles: boolean;
+  readonly activeTargetKind: ContextualTargetKind;
+  readonly storeOwnsDocIdentity: boolean;
+  readonly fileOps: FileOpsCapabilities;
 }
 
 export interface CommandContext {
+  readonly hiddenFilesOffered: boolean;
   readonly host: 'desktop' | 'web';
   readonly activeTargetKind: ContextualTargetKind;
   readonly singleFile: boolean;
@@ -28,13 +46,18 @@ export interface CommandContext {
   readonly canExpandAll: boolean;
   readonly canCollapseAll: boolean;
   readonly hasActiveDoc: boolean;
-  readonly showInstallSkill: boolean;
+  readonly localFs?: boolean;
+  readonly syncedFolder?: boolean;
+  readonly linkGraph?: boolean;
+  readonly canEdit?: boolean;
+  readonly agentChats?: boolean;
 }
 
 export function evaluateCommandAvailability(
   spec: CommandAvailabilitySpec,
   ctx: CommandContext,
 ): boolean {
+  if (spec.requiresHiddenFilesSetting && !ctx.hiddenFilesOffered) return false;
   if (spec.host === 'desktop' && ctx.host !== 'desktop') return false;
   if (spec.singleFileHidden && ctx.singleFile) return false;
   if (spec.requiresTerminalCapability && !ctx.terminalCapable) return false;
@@ -42,11 +65,41 @@ export function evaluateCommandAvailability(
   if (spec.requiresCanExpandAll && !ctx.canExpandAll) return false;
   if (spec.requiresCanCollapseAll && !ctx.canCollapseAll) return false;
   if (spec.requiresActiveDoc && !ctx.hasActiveDoc) return false;
-  if (spec.requiresInstallSkill && !ctx.showInstallSkill) return false;
-  if (spec.requiresTargetKinds && !spec.requiresTargetKinds.includes(ctx.activeTargetKind)) {
-    return false;
-  }
-  return true;
+  if (spec.requiresLocalFs && ctx.localFs === false) return false;
+  if (spec.requiresFilesOnDisk && ctx.localFs === false && ctx.syncedFolder !== true) return false;
+  if (spec.requiresLinkGraph && ctx.linkGraph === false) return false;
+  if (spec.requiresEdit && ctx.canEdit === false) return false;
+  if (spec.requiresAgentChats && ctx.agentChats === false) return false;
+  return commandAdmitsTargetKind(spec, ctx.activeTargetKind);
+}
+
+export function commandAdmitsTargetKind(
+  spec: CommandAvailabilitySpec,
+  targetKind: ContextualTargetKind,
+): boolean {
+  return spec.requiresTargetKinds === undefined || spec.requiresTargetKinds.includes(targetKind);
+}
+
+export function requiredFileOp(
+  spec: CommandAvailabilitySpec,
+  targetKind: ContextualTargetKind,
+): FileOpCapability | undefined {
+  return spec.requiresFileOpByTargetKind?.[targetKind] ?? spec.requiresFileOp;
+}
+
+export function commandAvailabilitySpecById(id: string): CommandAvailabilitySpec {
+  const command = COMMAND_IDENTITIES.find((candidate) => candidate.id === id);
+  if (!command) throw new Error(`unknown command id: ${id}`);
+  return command.availability;
+}
+
+export function evaluateCommandEnabled(
+  spec: CommandAvailabilitySpec,
+  ctx: CommandEnablementContext,
+): boolean {
+  if (spec.requiresHiddenFilesSetting && !ctx.canChangeShowHiddenFiles) return false;
+  const fileOp = requiredFileOp(spec, ctx.activeTargetKind);
+  return fileOp === undefined || ctx.fileOps[fileOp] === true;
 }
 
 export type MenuPlatform = 'all' | 'mac' | 'other';
@@ -57,7 +110,6 @@ export type MenuSection =
   | 'app-uninstall'
   | 'file-create'
   | 'file-project'
-  | 'file-worktree'
   | 'file-item'
   | 'file-reveal'
   | 'file-copy-path'
@@ -71,7 +123,6 @@ export type MenuSection =
   | 'view-history'
   | 'terminal'
   | 'window'
-  | 'help-install'
   | 'help-links'
   | 'help-updates';
 
@@ -94,8 +145,7 @@ export interface CommandStateToggle {
     | 'sidebarVisible'
     | 'docPanelVisible'
     | 'terminalVisible'
-    | 'agentPanelVisible'
-    | 'editorVisible';
+    | 'agentPanelVisible';
   readonly defaultVisible: boolean;
   readonly overrideKey?: MenuLabelKey;
   readonly overrideField?: 'hasEditorSelection';
@@ -106,11 +156,7 @@ interface CommandPlacementToggle {
   readonly rightKey: MenuLabelKey;
 }
 
-export type CommandCheckField =
-  | 'showHiddenFiles'
-  | 'showOkFolders'
-  | 'showOnlyMarkdownFiles'
-  | 'showSkillsSection';
+export type CommandCheckField = 'showHiddenFiles';
 
 export interface CommandPalettePresence {
   readonly group: CommandGroup;
@@ -243,7 +289,7 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     labelKey: 'newFile',
     keywords: ['create file', 'document', 'note'],
     shortcutId: 'new-item',
-    availability: {},
+    availability: { requiresEdit: true },
     palette: { group: 'commands', visibility: 'always' },
     menu: [{ section: 'file-create', order: 0, accelerator: 'CmdOrCtrl+N' }],
   },
@@ -252,17 +298,24 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     menuActionId: 'new-folder',
     labelKey: 'newFolder',
     keywords: ['create folder', 'directory'],
-    shortcutId: 'new-folder',
-    shortcutDesktopOnly: true,
-    availability: {},
+    availability: { requiresEdit: true, requiresFileOp: 'createFolder' },
     palette: { group: 'commands', visibility: 'always' },
-    menu: [{ section: 'file-create', order: 1, accelerator: 'CmdOrCtrl+Shift+N' }],
+    menu: [{ section: 'file-create', order: 1 }],
+  },
+  {
+    id: 'new-window',
+    labelKey: 'newWindow',
+    keywords: ['window', 'another'],
+    shortcutId: 'new-window',
+    shortcutDesktopOnly: true,
+    availability: { host: 'desktop' },
+    menu: [{ section: 'file-create', order: 2, accelerator: 'CmdOrCtrl+Shift+N' }],
   },
   {
     id: 'open-graph',
     labelKey: 'openGraph',
     keywords: ['graph panel network', 'show', 'view'],
-    availability: { requiresActiveDoc: true },
+    availability: { requiresActiveDoc: true, requiresLinkGraph: true },
     palette: { group: 'commands', visibility: 'always' },
   },
   {
@@ -274,17 +327,10 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     menu: [{ section: 'window', order: 0 }],
   },
   {
-    id: 'initialize-starter-pack',
-    labelKey: 'initializeStarterPack',
-    keywords: ['scaffold', 'seed', 'pack', 'starter'],
-    availability: {},
-    palette: { group: 'commands', visibility: 'always' },
-  },
-  {
     id: 'new-skill',
     labelKey: 'newSkill',
     keywords: ['skill', 'create', 'author', 'new'],
-    availability: { singleFileHidden: true },
+    availability: { singleFileHidden: true, requiresLocalFs: true, requiresEdit: true },
     palette: { group: 'commands', visibility: 'always' },
   },
   {
@@ -298,7 +344,8 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
   },
   {
     id: 'open-folder',
-    labelKey: 'openFolderOnDisk',
+    menuActionId: 'open-folder',
+    labelKey: 'openFolder',
     keywords: ['project', 'folder', 'disk'],
     shortcutId: 'open-folder',
     availability: { host: 'desktop' },
@@ -309,13 +356,12 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
         order: 2,
         accelerator: 'CmdOrCtrl+O',
         ellipsis: true,
-        menuLabelKey: 'openFolder',
       },
     ],
   },
   {
     id: 'open-file',
-    labelKey: 'openFileOnDisk',
+    labelKey: 'openFile',
     keywords: ['file', 'markdown', 'single', 'standalone', 'temporary'],
     shortcutId: 'open-file',
     availability: { host: 'desktop' },
@@ -326,7 +372,6 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
         order: 3,
         accelerator: 'CmdOrCtrl+Shift+O',
         ellipsis: true,
-        menuLabelKey: 'openFile',
       },
     ],
   },
@@ -334,25 +379,16 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     id: 'open-skills',
     labelKey: 'openSkills',
     keywords: ['skills marketplace explore import discover', 'browse', 'install', 'open'],
-    availability: { singleFileHidden: true },
+    availability: { singleFileHidden: true, requiresLocalFs: true },
     palette: { group: 'project', visibility: 'always' },
     menu: [],
-  },
-  {
-    id: 'switch-project',
-    labelKey: 'switchProject',
-    keywords: ['switch project navigator projects', 'change'],
-    shortcutId: 'switch-project',
-    availability: { host: 'desktop', singleFileHidden: true },
-    palette: { group: 'project', visibility: 'always' },
-    menu: [{ section: 'file-project', order: 1, accelerator: 'CmdOrCtrl+Shift+P', ellipsis: true }],
   },
   {
     id: 'settings',
     labelKey: 'settings',
     keywords: ['preferences config', 'open'],
     shortcutId: 'settings',
-    availability: { singleFileHidden: true },
+    availability: {},
     palette: { group: 'project', visibility: 'always' },
     menu: [
       {
@@ -368,21 +404,6 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
         platform: 'other',
         accelerator: 'CmdOrCtrl+,',
         ellipsis: true,
-      },
-    ],
-  },
-  {
-    id: 'install-claude-desktop',
-    labelKey: 'installClaudeDesktop',
-    keywords: ['claude desktop install cowork'],
-    availability: { requiresInstallSkill: true },
-    palette: { group: 'project', visibility: 'always' },
-    menu: [
-      {
-        section: 'help-install',
-        order: 0,
-        ellipsis: true,
-        menuLabelText: 'Install for Claude Chat & Cowork (desktop app)',
       },
     ],
   },
@@ -414,20 +435,17 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     menu: [{ section: 'help-links', order: 4, ellipsis: true }],
   },
   {
-    id: 'new-from-template',
-    menuActionId: 'new-from-template',
-    labelKey: 'newFromTemplate',
-    keywords: ['template', 'create', 'new'],
-    availability: { singleFileHidden: true },
-    palette: { group: 'file', visibility: 'search-only' },
-    menu: [{ section: 'file-create', order: 2, ellipsis: true }],
-  },
-  {
     id: 'rename',
     menuActionId: 'rename',
     labelKey: 'rename',
     keywords: ['rename', 'file', 'folder'],
-    availability: { host: 'desktop', requiresTargetKinds: ['doc', 'folder', 'asset'] },
+    availability: {
+      host: 'desktop',
+      requiresEdit: true,
+      requiresTargetKinds: ['doc', 'folder', 'asset', 'other-file'],
+      requiresFileOp: 'rename',
+      requiresFileOpByTargetKind: { asset: 'assetRename' },
+    },
     palette: { group: 'file', visibility: 'search-only' },
     menu: [{ section: 'file-item', order: 1 }],
   },
@@ -437,7 +455,13 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     labelKey: 'duplicate',
     keywords: ['duplicate', 'copy', 'file', 'folder'],
     shortcutId: 'file-tree-duplicate',
-    availability: { host: 'desktop', requiresTargetKinds: ['doc', 'folder'] },
+    availability: {
+      host: 'desktop',
+      requiresEdit: true,
+      requiresTargetKinds: ['doc', 'folder', 'asset'],
+      requiresFileOp: 'duplicate',
+      requiresFileOpByTargetKind: { asset: 'assetDuplicate' },
+    },
     palette: { group: 'file', visibility: 'search-only' },
     menu: [{ section: 'file-item', order: 0, accelerator: 'CmdOrCtrl+D' }],
   },
@@ -447,7 +471,14 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     labelKey: 'moveToTrash',
     keywords: ['delete', 'trash', 'remove', 'file', 'folder'],
     shortcutId: 'file-tree-delete',
-    availability: { host: 'desktop', requiresTargetKinds: ['doc', 'folder', 'asset'] },
+    availability: {
+      host: 'desktop',
+      singleFileHidden: true,
+      requiresEdit: true,
+      requiresTargetKinds: ['doc', 'folder', 'asset', 'other-file'],
+      requiresFileOp: 'delete',
+      requiresFileOpByTargetKind: { asset: 'assetDelete' },
+    },
     palette: { group: 'file', visibility: 'search-only' },
     menu: [{ section: 'file-item', order: 2, accelerator: 'CmdOrCtrl+Delete' }],
   },
@@ -456,7 +487,11 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     menuActionId: 'reveal-in-finder',
     labelKey: 'revealInFinder',
     keywords: ['finder', 'reveal', 'show', 'file', 'folder', 'open'],
-    availability: { host: 'desktop', requiresTargetKinds: ['doc', 'folder', 'asset', 'project'] },
+    availability: {
+      host: 'desktop',
+      requiresTargetKinds: ['doc', 'folder', 'asset', 'other-file', 'project'],
+      requiresFilesOnDisk: true,
+    },
     palette: { group: 'file', visibility: 'search-only' },
     menu: [{ section: 'file-reveal', order: 0 }],
   },
@@ -465,7 +500,11 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     menuActionId: 'send-to-ai',
     labelKey: 'openWithAi',
     keywords: ['ai', 'agent', 'handoff'],
-    availability: { host: 'desktop', requiresTargetKinds: ['doc', 'folder', 'project'] },
+    availability: {
+      host: 'desktop',
+      requiresTargetKinds: ['doc', 'folder', 'project'],
+      requiresLocalFs: true,
+    },
     menu: [{ section: 'file-reveal', order: 1 }],
   },
   {
@@ -473,7 +512,11 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     menuActionId: 'copy-full-path',
     labelKey: 'copyFullPath',
     keywords: ['copy', 'path', 'absolute', 'full'],
-    availability: { host: 'desktop', requiresTargetKinds: ['doc', 'folder', 'asset', 'project'] },
+    availability: {
+      host: 'desktop',
+      requiresTargetKinds: ['doc', 'folder', 'asset', 'other-file', 'project'],
+      requiresLocalFs: true,
+    },
     palette: { group: 'file', visibility: 'search-only' },
     menu: [{ section: 'file-copy-path', order: 0, menuLabelKey: 'fullPath' }],
   },
@@ -482,7 +525,10 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     menuActionId: 'copy-relative-path',
     labelKey: 'copyRelativePath',
     keywords: ['copy', 'path', 'relative'],
-    availability: { host: 'desktop', requiresTargetKinds: ['doc', 'folder', 'asset', 'project'] },
+    availability: {
+      host: 'desktop',
+      requiresTargetKinds: ['doc', 'folder', 'asset', 'other-file', 'project'],
+    },
     palette: { group: 'file', visibility: 'search-only' },
     menu: [{ section: 'file-copy-path', order: 1, menuLabelKey: 'relativePath' }],
   },
@@ -493,25 +539,7 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     keywords: ['close', 'tab', 'window'],
     availability: { host: 'desktop' },
     palette: { group: 'file', visibility: 'search-only' },
-    menu: [{ section: 'file-close', order: 0, platform: 'mac', accelerator: 'CmdOrCtrl+W' }],
-  },
-  {
-    id: 'new-worktree',
-    menuActionId: 'new-worktree',
-    labelKey: 'newWorktree',
-    keywords: ['worktree', 'branch', 'new', 'create'],
-    availability: { host: 'desktop' },
-    palette: { group: 'file', visibility: 'search-only' },
-    menu: [{ section: 'file-worktree', order: 0, ellipsis: true }],
-  },
-  {
-    id: 'switch-worktree',
-    menuActionId: 'switch-worktree',
-    labelKey: 'switchWorktree',
-    keywords: ['worktree', 'switch', 'branch', 'change', 'checkout'],
-    availability: { host: 'desktop' },
-    palette: { group: 'file', visibility: 'search-only' },
-    menu: [{ section: 'file-worktree', order: 1, ellipsis: true }],
+    menu: [{ section: 'file-close', order: 0, accelerator: 'CmdOrCtrl+W' }],
   },
   {
     id: 'toggle-sidebar',
@@ -578,7 +606,7 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
       'left',
       'position',
     ],
-    availability: {},
+    availability: { requiresAgentChats: true },
     palette: { group: 'view', visibility: 'search-only' },
   },
   {
@@ -595,23 +623,8 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
       'right',
       'position',
     ],
-    availability: {},
+    availability: { requiresAgentChats: true },
     palette: { group: 'view', visibility: 'search-only' },
-  },
-  {
-    id: 'toggle-editor',
-    menuActionId: 'toggle-editor',
-    labelKey: 'editorShow',
-    keywords: ['editor', 'document', 'pane', 'panel', 'show editor', 'hide editor'],
-    stateToggle: {
-      showKey: 'editorShow',
-      hideKey: 'editorHide',
-      stateField: 'editorVisible',
-      defaultVisible: true,
-    },
-    availability: { singleFileHidden: true },
-    palette: { group: 'view', visibility: 'search-only' },
-    menu: [{ section: 'view-panels', order: 2 }],
   },
   {
     id: 'toggle-terminal',
@@ -654,7 +667,7 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
       overrideKey: 'agentPanelAskSelection',
       overrideField: 'hasEditorSelection',
     },
-    availability: {},
+    availability: { requiresLocalFs: true, requiresAgentChats: true },
     palette: { group: 'view', visibility: 'search-only' },
     menu: [{ section: 'view-panels', order: 4, accelerator: 'CmdOrCtrl+L' }],
   },
@@ -664,41 +677,11 @@ export const COMMAND_IDENTITIES: readonly CommandIdentity[] = [
     labelKey: 'showHiddenFiles',
     keywords: ['hidden', 'dotfiles', 'files', 'show'],
     checkField: 'showHiddenFiles',
-    availability: {},
+    availability: { requiresHiddenFilesSetting: true },
     palette: { group: 'view', visibility: 'search-only' },
     menu: [
       { section: 'view-visibility', order: 0, accelerator: 'CmdOrCtrl+Shift+.', checkbox: true },
     ],
-  },
-  {
-    id: 'toggle-show-ok-folders',
-    menuActionId: 'toggle-show-ok-folders',
-    labelKey: 'showOkFolders',
-    keywords: ['ok', 'folders', 'hidden', 'show'],
-    checkField: 'showOkFolders',
-    availability: {},
-    palette: { group: 'view', visibility: 'search-only' },
-    menu: [{ section: 'view-visibility', order: 1, checkbox: true }],
-  },
-  {
-    id: 'toggle-show-only-markdown-files',
-    menuActionId: 'toggle-show-only-markdown-files',
-    labelKey: 'showOnlyMarkdownFiles',
-    keywords: ['markdown', 'filter', 'files', 'only'],
-    checkField: 'showOnlyMarkdownFiles',
-    availability: {},
-    palette: { group: 'view', visibility: 'search-only' },
-    menu: [{ section: 'view-visibility', order: 2, checkbox: true }],
-  },
-  {
-    id: 'toggle-show-skills-section',
-    menuActionId: 'toggle-show-skills-section',
-    labelKey: 'showSkillsSection',
-    keywords: ['skills', 'section', 'sidebar', 'show'],
-    checkField: 'showSkillsSection',
-    availability: {},
-    palette: { group: 'view', visibility: 'search-only' },
-    menu: [{ section: 'view-visibility', order: 3, checkbox: true }],
   },
   {
     id: 'expand-all-tree',

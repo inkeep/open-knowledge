@@ -1,23 +1,45 @@
-import { menuLabelForPlatform } from '@inkeep/open-knowledge-core';
+import { EventEmitter } from 'node:events';
+import { ALL_FILE_OPS_CAPABILITIES, menuLabelForPlatform } from '@inkeep/openknowledge-core';
+import type { OkDesktopWindowKind, OkMenuAction } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { WindowView } from '@inkeep/openknowledge-core/shell-bridge';
 import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
-import { buildMenuTemplate, type MenuDeps } from '../../src/main/menu.ts';
+import {
+  cloudBrain,
+  cloudBrainRef,
+  localBrain,
+  localBrainRef,
+  workspace,
+} from '../../src/main/landing/references.test-helper.ts';
+import {
+  buildDockMenuTemplate,
+  buildMenuTemplate,
+  buildWindowsTaskbarTasks,
+  type MenuDeps,
+  type ViewMenuWindow,
+} from '../../src/main/menu.ts';
+import { EditorServerCapabilitiesRegistry } from '../../src/main/server-capabilities-registry.ts';
+import { NEW_WINDOW_ARGUMENT } from '../../src/main/url-scheme.ts';
+import {
+  buildViewMenuStateDeps,
+  createDefaultEditorViewMenuState,
+  EditorViewMenuStateRegistry,
+} from '../../src/main/view-menu-state.ts';
+import { viewMenuWindowFor } from '../../src/main/view-menu-window.ts';
+import type { EditorViewMenuStateSnapshot } from '../../src/shared/ipc-channels.ts';
 
 const REVEAL_LABEL = menuLabelForPlatform('revealInFinder', process.platform);
-
-type RecentRow = { path: string; name: string };
+const TRASH_LABEL = menuLabelForPlatform('moveToTrash', process.platform);
 
 function makeDeps(overrides: Partial<MenuDeps> = {}): MenuDeps {
   return {
     appName: 'OpenKnowledge',
+    spellCheckEnabled: true,
     showDevToolsMenu: true,
     terminalCapable: true,
     dialog: {} as MenuDeps['dialog'],
     errorDialogParent: () => null,
-    openNavigator: vi.fn(() => {}),
-    openProject: vi.fn(() => Promise.resolve()),
-    getRecentProjects: vi.fn(() => []),
-    clearRecentProjects: vi.fn(() => {}),
+
     openExternalUrl: vi.fn(() => {}),
     ...overrides,
   };
@@ -51,155 +73,493 @@ function buildMenuTemplateForPlatform(
   }
 }
 
+describe('which window the View menu serves', () => {
+  const views = {
+    home: { kind: 'home', place: { host: 'device' } },
+    brain: { kind: 'brain', brain: localBrainRef(1), name: 'Plans' },
+    signedOut: { kind: 'signed-out-cloud-brain', brain: cloudBrain(1) },
+    other: { kind: 'other', place: null },
+  } satisfies Record<string, WindowView>;
+
+  test('no focused app window serves no window', () => {
+    expect(viewMenuWindowFor(null, undefined, false)).toBeNull();
+  });
+
+  test.each(['lone-file', 'note', 'terminal'] as const)(
+    'a focused %s window keeps its own kind',
+    (kind) => {
+      expect(viewMenuWindowFor(kind, undefined, false)).toBe(kind);
+    },
+  );
+
+  test.each([
+    ['Home', 'home', views.home, false],
+    ['a brain editor', 'main', views.brain, true],
+    [
+      'a Cloud brain editor',
+      'main',
+      { kind: 'brain', brain: cloudBrainRef(1), name: 'Wiki' },
+      true,
+    ],
+    ['another page', null, views.other, false],
+    ['another page with an editor', 'main', views.other, true],
+    ['the signed-out Cloud arrival', null, views.signedOut, false],
+    ['nothing yet', null, undefined, false],
+    ['an editor before its view report', 'main', undefined, true],
+  ] satisfies ReadonlyArray<
+    readonly [string, ViewMenuWindow | null, WindowView | undefined, boolean]
+  >)('a focused main window showing %s serves %s', (_label, expected, view, editorMenuEnabled) => {
+    expect(viewMenuWindowFor('main', view, editorMenuEnabled)).toBe(expected);
+  });
+});
+
+describe('focused window menu availability', () => {
+  const history = ['Back', 'Forward'];
+  const sidebar = 'Hide sidebar';
+  const tree = ['Show hidden files', 'Expand all', 'Collapse all'];
+  const editorPanes = [
+    'Hide document panel',
+    'Show Terminal',
+    'Move Terminal to right',
+    'Show Agents',
+  ];
+  const terminalSessions = ['New Terminal', 'Kill Terminal'];
+  const editorActions = [...history, sidebar, ...tree, ...editorPanes];
+
+  function menuForWindow(
+    viewMenuWindow: OkDesktopWindowKind | 'home' | null,
+    { terminalLive = false }: { terminalLive?: boolean } = {},
+  ): MenuItemConstructorOptions[] {
+    const deps = {
+      ...makeDeps({
+        noteWindow: viewMenuWindow === 'note',
+        singleFileWindow: viewMenuWindow === 'lone-file',
+        terminalCapable: viewMenuWindow !== 'home',
+        onNavigateBack: vi.fn(),
+        onNavigateForward: vi.fn(),
+        ...buildViewMenuStateDeps(
+          { ...createDefaultEditorViewMenuState(), canChangeShowHiddenFiles: true, terminalLive },
+          vi.fn(),
+        ),
+      }),
+      viewMenuWindow,
+    };
+    return buildMenuTemplate(deps);
+  }
+
+  function enabledItems(
+    viewMenuWindow: OkDesktopWindowKind | 'home' | null,
+    labels: readonly string[],
+    terminalLive = false,
+  ): string[] {
+    const template = menuForWindow(viewMenuWindow, { terminalLive });
+    return labels.filter((label) => {
+      const item = findByLabel(template, label);
+      return item !== undefined && item.visible !== false && item.enabled !== false;
+    });
+  }
+
+  test.each<{
+    window: OkDesktopWindowKind | 'home' | null;
+    description: string;
+    unavailable: string[];
+  }>([
+    { window: 'terminal', description: 'a standalone terminal', unavailable: editorActions },
+    {
+      window: null,
+      description: 'slides or no focused window',
+      unavailable: [...editorActions, ...terminalSessions],
+    },
+    {
+      window: 'note',
+      description: 'a note',
+      unavailable: [sidebar, ...tree, ...editorPanes, ...terminalSessions],
+    },
+    {
+      window: 'lone-file',
+      description: 'a lone file',
+      unavailable: [sidebar, ...tree],
+    },
+    {
+      window: 'home',
+      description: 'Home',
+      unavailable: [
+        ...tree,
+        ...editorPanes.filter((label) => label !== 'Show Agents'),
+        ...terminalSessions,
+      ],
+    },
+  ])('disables unavailable items for $description', ({ window, unavailable }) => {
+    expect(enabledItems(window, unavailable, true)).toEqual([]);
+  });
+
+  test('keeps terminal session actions available in a live terminal window', () => {
+    expect(enabledItems('terminal', terminalSessions, true)).toEqual(terminalSessions);
+  });
+
+  test('keeps the shell sidebar, history and agents panel available on Home', () => {
+    const shellActions = [sidebar, ...history, 'Show Agents'];
+    expect(enabledItems('home', shellActions)).toEqual(shellActions);
+  });
+
+  test('keeps navigation available in a note window', () => {
+    expect(enabledItems('note', history)).toEqual(history);
+  });
+
+  test('keeps navigation and the supported panes and terminal actions available in a lone file', () => {
+    const actions = [
+      ...history,
+      'Hide document panel',
+      'Show Terminal',
+      'Move Terminal to right',
+      ...terminalSessions,
+    ];
+    expect(enabledItems('lone-file', actions, true)).toEqual(actions);
+  });
+
+  test('keeps the supported controls available in an editor', () => {
+    const actions = [...editorActions, ...terminalSessions];
+    expect(enabledItems('main', actions, true)).toEqual(actions);
+  });
+
+  test('a main window opened to brain Settings has no editor or docked terminal commands', () => {
+    const brainView = { kind: 'brain', brain: localBrainRef(1), name: 'Plans' } as const;
+    const reports = new EditorViewMenuStateRegistry();
+    const menuWindow = viewMenuWindowFor('main', brainView, reports.get(1).editorMenuEnabled);
+
+    expect(enabledItems(menuWindow, [...editorActions, ...terminalSessions])).toEqual([]);
+  });
+
+  test('a replacement document offers editor commands only after its editor reports', () => {
+    const reports = new EditorViewMenuStateRegistry();
+    const webContents = new EventEmitter();
+    const window = Object.assign(new EventEmitter(), { id: 1, webContents });
+    const brainView = { kind: 'brain', brain: localBrainRef(1), name: 'Plans' } as const;
+    const actions = [...editorActions, ...terminalSessions];
+    let offered: string[] = [];
+    const refreshMenu = () => {
+      const state = reports.current(window.id);
+      const menuWindow = viewMenuWindowFor('main', brainView, state.editorMenuEnabled);
+      offered = enabledItems(menuWindow, actions, state.terminalLive);
+    };
+    const reportEditor = () => {
+      reports.update(window.id, { editorMenuEnabled: true, terminalLive: true });
+      refreshMenu();
+    };
+    reports.trackWindow(window, refreshMenu);
+    reportEditor();
+    reports.update(2, { editorMenuEnabled: true });
+    expect(offered).toEqual(actions);
+
+    const previous = reports.get(window.id);
+    webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+    webContents.emit('did-navigate-in-page', {}, 'https://example.test/brain#notes', true, 1, 1);
+    expect(offered).toEqual(actions);
+    expect(reports.get(window.id)).toEqual(previous);
+
+    webContents.emit('did-navigate', {}, 'https://example.test/brain#notes', 200, 'OK');
+    expect(offered).toEqual([]);
+    expect(reports.get(window.id)).toEqual({ ...previous, editorMenuEnabled: false });
+    expect(reports.get(2).editorMenuEnabled).toBe(true);
+
+    reportEditor();
+    expect(offered).toEqual(actions);
+  });
+
+  test('keeps the unavailable lone-file sidebar and tree items visible and disabled', () => {
+    const template = menuForWindow('lone-file');
+    for (const label of [sidebar, ...tree]) {
+      const item = findByLabel(template, label);
+      expect(item?.visible).not.toBe(false);
+      expect(item?.enabled).toBe(false);
+    }
+  });
+
+  test('disables Show Agents in a lone-file window', () => {
+    expect(findByLabel(menuForWindow('lone-file'), 'Show Agents')?.enabled).toBe(false);
+  });
+});
+
+describe('the terminal items while a Home window is focused', () => {
+  const homes = [
+    ["This Mac's Home", { kind: 'home', place: { host: 'device' } }],
+    ["a workspace's Home", { kind: 'home', place: workspace('ws_one'), name: 'Acme' }],
+  ] satisfies ReadonlyArray<readonly [string, WindowView]>;
+
+  function homeMenu(
+    view: WindowView,
+    {
+      terminalCapable = true,
+      reported = {},
+    }: { terminalCapable?: boolean; reported?: Partial<EditorViewMenuStateSnapshot> } = {},
+  ): { template: MenuItemConstructorOptions[]; sent: OkMenuAction[] } {
+    const state = { ...createDefaultEditorViewMenuState(), ...reported };
+    const sent: OkMenuAction[] = [];
+    const template = buildMenuTemplate(
+      makeDeps({
+        terminalCapable,
+        viewMenuWindow: viewMenuWindowFor('main', view, state.editorMenuEnabled),
+        ...buildViewMenuStateDeps(state, (action) => sent.push(action)),
+      }),
+    );
+    return { template, sent };
+  }
+
+  function choose(item: MenuItemConstructorOptions | undefined): void {
+    (item?.click as (() => void) | undefined)?.();
+  }
+
+  test.each(homes)(
+    'on %s, Show Terminal and New Terminal are offered and act on that window',
+    (_where, view) => {
+      const { template, sent } = homeMenu(view);
+      const toggle = findByLabel(template, 'Show Terminal');
+      const create = findByLabel(template, 'New Terminal');
+      expect(toggle?.enabled).toBe(true);
+      expect(create?.enabled).toBe(true);
+
+      choose(toggle);
+      choose(create);
+      expect(sent).toEqual(['toggle-terminal', 'new-terminal']);
+    },
+  );
+
+  test.each(homes)("on %s, the terminal toggle's shortcut is live", (_where, view) => {
+    expect(findByLabel(homeMenu(view).template, 'Show Terminal')).toMatchObject({
+      enabled: true,
+      accelerator: 'CmdOrCtrl+J',
+    });
+  });
+
+  test.each(homes)(
+    'on %s, the toggle reads Hide Terminal once Home shows its terminal',
+    (_where, view) => {
+      const { template, sent } = homeMenu(view, { reported: { terminalVisible: true } });
+      const hide = findByLabel(template, 'Hide Terminal');
+      expect(hide?.enabled).toBe(true);
+      expect(findByLabel(template, 'Show Terminal')).toBeUndefined();
+
+      choose(hide);
+      expect(sent).toEqual(['toggle-terminal']);
+    },
+  );
+
+  test.each(homes)(
+    'on %s, Kill Terminal is enabled only while a terminal is live',
+    (_where, view) => {
+      expect(findByLabel(homeMenu(view).template, 'Kill Terminal')?.enabled).toBe(false);
+
+      const { template, sent } = homeMenu(view, { reported: { terminalLive: true } });
+      const kill = findByLabel(template, 'Kill Terminal');
+      expect(kill?.enabled).toBe(true);
+      choose(kill);
+      expect(sent).toEqual(['kill-terminal']);
+    },
+  );
+
+  test.each(homes)(
+    'on %s, Move Terminal is not offered, since Home cannot move its terminal',
+    (_where, view) => {
+      const { template } = homeMenu(view, { reported: { terminalLive: true } });
+      expect(findByLabel(template, 'Show Terminal')?.enabled).toBe(true);
+      expect(findByLabel(template, 'Move Terminal to right')?.enabled).toBe(false);
+    },
+  );
+
+  test.each(homes)(
+    'on %s with no terminal on this machine, the terminal items stay off',
+    (_where, view) => {
+      const { template } = homeMenu(view, {
+        terminalCapable: false,
+        reported: { terminalLive: true },
+      });
+      const offered = [
+        'Show Terminal',
+        'New Terminal',
+        'New Terminal Window',
+        'Kill Terminal',
+      ].filter((label) => findByLabel(template, label)?.enabled !== false);
+      expect(findByLabel(template, 'Show Agents')).toBeDefined();
+      expect(offered).toEqual([]);
+    },
+  );
+});
+
 describe('buildMenuTemplate', () => {
   test('empty recents → "No recent projects" disabled placeholder', () => {
     const deps = makeDeps();
     const template = buildMenuTemplate(deps);
-    const openRecent = findByLabel(template, 'Recent project');
+    const openRecent = findByLabel(template, 'Recent brain');
     expect(openRecent).toBeDefined();
     const sub = openRecent?.submenu as MenuItemConstructorOptions[] | undefined;
     expect(Array.isArray(sub)).toBe(true);
     expect(sub?.length).toBe(1);
-    expect(sub?.[0]?.label).toBe('No recent projects');
+    expect(sub?.[0]?.label).toBe('No recent brains');
     expect(sub?.[0]?.enabled).toBe(false);
   });
 
-  test('populated recents → N entries + separator + Clear menu', () => {
-    const recents: RecentRow[] = [
-      { path: '/tmp/a', name: 'alpha' },
-      { path: '/tmp/b', name: 'beta' },
-    ];
-    const deps = makeDeps({ getRecentProjects: () => recents });
-    const template = buildMenuTemplate(deps);
-    const openRecent = findByLabel(template, 'Recent project');
-    const sub = openRecent?.submenu as MenuItemConstructorOptions[] | undefined;
-    expect(sub?.length).toBe(4);
-    expect(sub?.[0]?.label).toBe('alpha');
-    expect(sub?.[0]?.sublabel).toBe('/tmp/a');
-    expect(sub?.[1]?.label).toBe('beta');
-    expect(sub?.[2]?.type).toBe('separator');
-    expect(sub?.[3]?.label).toBe('Clear menu');
-  });
-
   test('clamps at 10 entries even when more are present', () => {
-    const recents: RecentRow[] = Array.from({ length: 15 }, (_, i) => ({
-      path: `/tmp/p${i}`,
-      name: `project-${i}`,
-    }));
-    const deps = makeDeps({ getRecentProjects: () => recents });
+    const deps = makeDeps({
+      getRecentBrains: () =>
+        Array.from({ length: 15 }, (_, i) => ({ brain: localBrain(i + 1), name: `brain-${i}` })),
+    });
     const template = buildMenuTemplate(deps);
-    const openRecent = findByLabel(template, 'Recent project');
+    const openRecent = findByLabel(template, 'Recent brain');
     const sub = openRecent?.submenu as MenuItemConstructorOptions[] | undefined;
     expect(sub?.length).toBe(12);
-    expect(sub?.[0]?.label).toBe('project-0');
-    expect(sub?.[9]?.label).toBe('project-9');
+    expect(sub?.[0]?.label).toBe('brain-0');
+    expect(sub?.[9]?.label).toBe('brain-9');
     expect(sub?.[10]?.type).toBe('separator');
     expect(sub?.[11]?.label).toBe('Clear menu');
   });
 
-  test('recent-row click dispatches deps.openProject(path, "recents")', () => {
-    const openProject = vi.fn(() => Promise.resolve());
-    const deps = makeDeps({
-      getRecentProjects: () => [{ path: '/tmp/foo', name: 'foo' }],
-      openProject,
-    });
-    const template = buildMenuTemplate(deps);
-    const openRecent = findByLabel(template, 'Recent project');
-    const sub = openRecent?.submenu as MenuItemConstructorOptions[] | undefined;
-    const row = sub?.[0];
-    (row?.click as (() => void) | undefined)?.();
-    expect(openProject).toHaveBeenCalledWith('/tmp/foo', 'recents');
-  });
-
-  test('File → Open folder click dispatches deps.openProject(path, "pick-existing")', async () => {
-    const openProject = vi.fn(() => Promise.resolve());
+  test('File → Open folder asks for a folder through onOpenFolder and shows no picker itself', () => {
+    const onOpenFolder = vi.fn(() => {});
     const showOpenDialog = vi.fn(() =>
       Promise.resolve({ canceled: false, filePaths: ['/tmp/picked'] }),
     );
     const deps = makeDeps({
-      openProject,
+      onOpenFolder,
       dialog: { showOpenDialog } as unknown as MenuDeps['dialog'],
     });
     const template = buildMenuTemplate(deps);
     const openFolder = findByLabel(template, 'Open folder…');
-    expect(openFolder).toBeDefined();
-    await (openFolder?.click as (() => Promise<void>) | undefined)?.();
-    expect(openProject).toHaveBeenCalledWith('/tmp/picked', 'pick-existing');
+    expect(openFolder?.enabled).toBe(true);
+    (openFolder?.click as (() => void) | undefined)?.();
+    expect(onOpenFolder).toHaveBeenCalledOnce();
+    expect(showOpenDialog).not.toHaveBeenCalled();
   });
 
-  test('File → Open folder reports a picker that closes without a folder', async () => {
-    const openProject = vi.fn(() => Promise.resolve());
-    const showOpenDialog = vi.fn(() => Promise.resolve({ canceled: false, filePaths: [] }));
-    const showMessageBox = vi.fn(() => Promise.resolve({ response: 0, checkboxChecked: false }));
-    const deps = makeDeps({
-      openProject,
-      dialog: { showOpenDialog, showMessageBox } as unknown as MenuDeps['dialog'],
-    });
-    const template = buildMenuTemplate(deps);
-    const openFolder = findByLabel(template, 'Open folder…');
-    await (openFolder?.click as (() => Promise<void>) | undefined)?.();
-    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
-    expect(openProject).not.toHaveBeenCalled();
+  test('File → Open folder is off when nothing can ask for a folder', () => {
+    const template = buildMenuTemplate(makeDeps({}));
+    expect(findByLabel(template, 'Open folder…')?.enabled).toBe(false);
   });
 
-  test('Clear menu click dispatches deps.clearRecentProjects()', () => {
-    const clearRecentProjects = vi.fn(() => {});
-    const deps = makeDeps({
-      getRecentProjects: () => [{ path: '/tmp/foo', name: 'foo' }],
-      clearRecentProjects,
-    });
-    const template = buildMenuTemplate(deps);
-    const clearMenu = findByLabel(template, 'Clear menu');
-    expect(clearMenu).toBeDefined();
-    (clearMenu?.click as (() => void) | undefined)?.();
-    expect(clearRecentProjects).toHaveBeenCalledTimes(1);
+  test.each(['darwin', 'win32', 'linux'] as const)(
+    'on %s, New window follows New file and New folder in the File menu, takes Shift+Cmd+N, and opens a window',
+    (platform) => {
+      const onNewWindow = vi.fn(() => {});
+      const template = buildMenuTemplateForPlatform(
+        platform,
+        makeDeps({ onNewFile: vi.fn(), onNewFolder: vi.fn(), onNewWindow }),
+      );
+      const fileMenu = template.find((item) => item.label === 'File');
+      if (!Array.isArray(fileMenu?.submenu)) throw new Error('File submenu missing');
+      const labels = fileMenu.submenu.map((item) => item.label);
+      expect(labels.slice(0, 3)).toEqual(['New file', 'New folder', 'New window']);
+      const newWindow = findByLabel(template, 'New window');
+      expect(newWindow?.accelerator).toBe('CmdOrCtrl+Shift+N');
+      expect(newWindow?.enabled).toBe(true);
+      (newWindow?.click as (() => void) | undefined)?.();
+      expect(onNewWindow).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test('New folder keeps its menus and gives up its key', () => {
+    const template = buildMenuTemplate(makeDeps({ onNewFolder: vi.fn(() => {}) }));
+    const newFolder = findByLabel(template, 'New folder');
+    expect(newFolder?.enabled).toBe(true);
+    expect(newFolder?.accelerator).toBeUndefined();
   });
 
-  test('Switch project click dispatches deps.openNavigator()', () => {
-    const openNavigator = vi.fn(() => {});
-    const deps = makeDeps({ openNavigator });
-    const template = buildMenuTemplate(deps);
-    const switchProject = findByLabel(template, 'Switch project…');
-    expect(switchProject).toBeDefined();
-    (switchProject?.click as (() => void) | undefined)?.();
-    expect(openNavigator).toHaveBeenCalledTimes(1);
+  test.each(['darwin', 'win32', 'linux'] as const)(
+    'on %s no two items in the application menu share a key',
+    (platform) => {
+      const accelerators: string[] = [];
+      const collect = (items: readonly MenuItemConstructorOptions[]) => {
+        for (const item of items) {
+          if (typeof item.accelerator === 'string' && item.accelerator !== '')
+            accelerators.push(item.accelerator);
+          if (Array.isArray(item.submenu)) collect(item.submenu);
+        }
+      };
+      collect(
+        buildMenuTemplateForPlatform(
+          platform,
+          makeDeps({ onNewFile: vi.fn(), onNewFolder: vi.fn(), onNewWindow: vi.fn() }),
+        ),
+      );
+      expect(accelerators).toContain('CmdOrCtrl+Shift+N');
+      const shared = accelerators.filter((key, index) => accelerators.indexOf(key) !== index);
+      expect(shared).toEqual([]);
+    },
+  );
+
+  test('the Recent brain submenu lists the brains windows reported, and choosing one or Clear menu acts by identity', () => {
+    const openRecentBrain = vi.fn();
+    const clearRecentBrains = vi.fn();
+    const template = buildMenuTemplate(
+      makeDeps({
+        getRecentBrains: () => [
+          { brain: cloudBrain(1), name: 'Team Wiki' },
+          { brain: localBrain(2), name: 'Plans' },
+        ],
+        openRecentBrain,
+        clearRecentBrains,
+      }),
+    );
+    const sub = findByLabel(template, 'Recent brain')?.submenu as MenuItemConstructorOptions[];
+    expect(sub.map((item) => item.label)).toEqual(['Team Wiki', 'Plans', undefined, 'Clear menu']);
+    (sub[1]?.click as (() => void) | undefined)?.();
+    expect(openRecentBrain).toHaveBeenCalledWith(localBrain(2));
+    (sub[3]?.click as (() => void) | undefined)?.();
+    expect(clearRecentBrains).toHaveBeenCalledTimes(1);
   });
 
-  test('Switch project rebound to Cmd+Shift+P (FR19 / D39 — Cmd+Shift+N now owns New folder)', () => {
-    const template = buildMenuTemplate(makeDeps());
-    const switchProject = findByLabel(template, 'Switch project…');
-    expect(switchProject?.accelerator).toBe('CmdOrCtrl+Shift+P');
+  test('the Dock menu offers New window', () => {
+    const onNewWindow = vi.fn();
+    const [item, ...rest] = buildDockMenuTemplate({ onNewWindow });
+    expect(rest).toEqual([]);
+    expect(item?.label).toBe('New window');
+    (item?.click as (() => void) | undefined)?.();
+    expect(onNewWindow).toHaveBeenCalledTimes(1);
   });
+
+  test("the Windows taskbar's New window task starts this app with the New Window argument", () => {
+    expect(buildWindowsTaskbarTasks({ execPath: 'C:\\Apps\\OpenKnowledge.exe' })).toEqual([
+      {
+        program: 'C:\\Apps\\OpenKnowledge.exe',
+        arguments: NEW_WINDOW_ARGUMENT,
+        title: 'New window',
+        description: 'New window',
+        iconPath: 'C:\\Apps\\OpenKnowledge.exe',
+        iconIndex: 0,
+      },
+    ]);
+  });
+
+  test.each(['darwin', 'win32', 'linux'] as const)(
+    'a lone-file window on %s offers no Open in New Window, and keeps Settings',
+    (platform) => {
+      const onOpenInNewWindow = vi.fn(() => {});
+      const openSettings = vi.fn(() => {});
+      const lonePlatformTemplate = (singleFileWindow: boolean) =>
+        buildMenuTemplateForPlatform(
+          platform,
+          makeDeps({
+            singleFileWindow,
+            onOpenInNewWindow,
+            openSettings,
+            activeTarget: { kind: 'doc', identifier: 'todo' },
+          }),
+        );
+
+      const brain = lonePlatformTemplate(false);
+      expect(findByLabel(brain, 'Open in New Window')?.enabled).toBe(true);
+
+      const loneFile = lonePlatformTemplate(true);
+      expect(findByLabel(loneFile, 'Open in New Window')).toBeUndefined();
+      const settings = findByLabel(loneFile, 'Settings…');
+      expect(settings?.enabled).not.toBe(false);
+      expect(settings?.accelerator).toBe('CmdOrCtrl+,');
+      (settings?.click as (() => void) | undefined)?.();
+      expect(openSettings).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test('"New Project…" label no longer appears in any submenu', () => {
     const template = buildMenuTemplate(makeDeps());
-    expect(findByLabel(template, 'New Project…')).toBeUndefined();
-  });
-
-  describe('Worktree items (SPEC: worktree = window)', () => {
-    test('New worktree… / Switch worktree… are disabled when their deps are unwired', () => {
-      const template = buildMenuTemplate(makeDeps());
-      expect(findByLabel(template, 'New worktree…')?.enabled).toBe(false);
-      expect(findByLabel(template, 'Switch worktree…')?.enabled).toBe(false);
-    });
-
-    test('New worktree… click dispatches deps.onNewWorktree()', () => {
-      const onNewWorktree = vi.fn(() => {});
-      const template = buildMenuTemplate(makeDeps({ onNewWorktree }));
-      const item = findByLabel(template, 'New worktree…');
-      expect(item?.enabled).toBe(true);
-      (item?.click as () => void)?.();
-      expect(onNewWorktree).toHaveBeenCalledTimes(1);
-    });
-
-    test('Switch worktree… click dispatches deps.onSwitchWorktree()', () => {
-      const onSwitchWorktree = vi.fn(() => {});
-      const template = buildMenuTemplate(makeDeps({ onSwitchWorktree }));
-      const item = findByLabel(template, 'Switch worktree…');
-      expect(item?.enabled).toBe(true);
-      (item?.click as () => void)?.();
-      expect(onSwitchWorktree).toHaveBeenCalledTimes(1);
-    });
+    expect(findByLabel(template, 'New Brain…')).toBeUndefined();
   });
 
   test('top-level menus include File / Edit / View / Terminal / Window / Help', () => {
@@ -221,10 +581,33 @@ describe('buildMenuTemplate', () => {
       return sub?.map((item) => item.role) ?? [];
     }
 
+    test.each([
+      ['Reload', 'CmdOrCtrl+R', 'reload'],
+      ['Force Reload', 'Shift+CmdOrCtrl+R', 'reload-ignoring-cache'],
+    ] as const)(
+      '%s keeps its shortcut and asks main for that reload, so a held unload can repeat it',
+      (label, accelerator, reload) => {
+        const onReload = vi.fn();
+        const item = findByLabel(buildMenuTemplate(makeDeps({ onReload })), label);
+
+        expect(item?.accelerator).toBe(accelerator);
+        (item?.click as (() => void) | undefined)?.();
+        expect(onReload).toHaveBeenCalledExactlyOnceWith(reload);
+      },
+    );
+
+    test('Reload and Force Reload are disabled when nothing in main can carry out the reload', () => {
+      const template = buildMenuTemplate(makeDeps());
+
+      expect(findByLabel(template, 'Reload')?.enabled).toBe(false);
+      expect(findByLabel(template, 'Force Reload')?.enabled).toBe(false);
+    });
+
     test('showDevToolsMenu: true exposes Reload / Force Reload / DevTools (dev + beta channel)', () => {
-      const roles = viewRoles(makeDeps({ showDevToolsMenu: true }));
-      expect(roles).toContain('reload');
-      expect(roles).toContain('forceReload');
+      const deps = makeDeps({ showDevToolsMenu: true });
+      const roles = viewRoles(deps);
+      expect(findByLabel(buildMenuTemplate(deps), 'Reload')).toBeDefined();
+      expect(findByLabel(buildMenuTemplate(deps), 'Force Reload')).toBeDefined();
       expect(roles).toContain('toggleDevTools');
       expect(roles).toContain('resetZoom');
       expect(roles).toContain('zoomIn');
@@ -233,14 +616,34 @@ describe('buildMenuTemplate', () => {
     });
 
     test('showDevToolsMenu: false keeps Reload / Force Reload, hides only DevTools (stable channel)', () => {
-      const roles = viewRoles(makeDeps({ showDevToolsMenu: false }));
-      expect(roles).toContain('reload');
-      expect(roles).toContain('forceReload');
+      const deps = makeDeps({ showDevToolsMenu: false });
+      const roles = viewRoles(deps);
+      expect(findByLabel(buildMenuTemplate(deps), 'Reload')).toBeDefined();
+      expect(findByLabel(buildMenuTemplate(deps), 'Force Reload')).toBeDefined();
       expect(roles).not.toContain('toggleDevTools');
       expect(roles).toContain('resetZoom');
       expect(roles).toContain('zoomIn');
       expect(roles).toContain('zoomOut');
       expect(roles).toContain('togglefullscreen');
+    });
+  });
+
+  describe('View → Simulate Offline', () => {
+    test('is absent unless the build offers it', () => {
+      expect(findByLabel(buildMenuTemplate(makeDeps()), 'Simulate Offline')).toBeUndefined();
+    });
+
+    test('is a checkbox that reflects the current state and toggles it', () => {
+      const onToggleSimulateOffline = vi.fn(() => {});
+      const item = findByLabel(
+        buildMenuTemplate(makeDeps({ simulateOfflineChecked: true, onToggleSimulateOffline })),
+        'Simulate Offline',
+      );
+
+      expect(item).toMatchObject({ id: 'simulate-offline', type: 'checkbox', checked: true });
+      const click = item?.click as (() => void) | undefined;
+      click?.();
+      expect(onToggleSimulateOffline).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -441,7 +844,7 @@ describe('buildMenuTemplate', () => {
     });
 
     test.each([
-      ['Documentation', 'https://openknowledge.ai/docs'],
+      ['Documentation', 'https://docs.openknowledge.com'],
       ['Join us on Discord', 'https://discord.gg/VRKk2EaGHN'],
     ])('%s opens %s externally', (label, url) => {
       const openExternalUrl = vi.fn(() => {});
@@ -510,6 +913,27 @@ describe('buildMenuTemplate', () => {
     });
   });
 
+  const closeShortcutPlatforms: NodeJS.Platform[] = ['darwin', 'win32', 'linux'];
+  test.each(closeShortcutPlatforms)('CmdOrCtrl+W belongs only to Close tab on %s', (platform) => {
+    const template = buildMenuTemplateForPlatform(
+      platform,
+      makeDeps({ onCloseActiveTabOrWindow: () => {} }),
+    );
+    const closeTab = findByLabel(template, 'Close tab');
+    expect(closeTab).toMatchObject({ accelerator: 'CmdOrCtrl+W', enabled: true });
+
+    const pending = [...template];
+    const owners: MenuItemConstructorOptions[] = [];
+    for (let item = pending.shift(); item !== undefined; item = pending.shift()) {
+      const ownsShortcut =
+        item.accelerator === 'CmdOrCtrl+W' ||
+        (item.role === 'close' && item.accelerator === undefined);
+      if (item.registerAccelerator !== false && ownsShortcut) owners.push(item);
+      if (Array.isArray(item.submenu)) pending.push(...item.submenu);
+    }
+    expect(owners).toEqual([closeTab]);
+  });
+
   test('File close item follows the current test host branch', () => {
     const template = buildMenuTemplate(makeDeps());
     const file = findByLabel(template, 'File');
@@ -536,15 +960,20 @@ describe('buildMenuTemplate', () => {
     expect(roles).toContain('minimize');
   });
 
-  test('Close tab click dispatches deps.onCloseActiveTabOrWindow on macOS', (ctx) => {
-    ctx.skip(process.platform !== 'darwin', 'macOS-only menu behaviour');
-    const onCloseActiveTabOrWindow = vi.fn(() => {});
-    const template = buildMenuTemplate(makeDeps({ onCloseActiveTabOrWindow }));
-    const closeTab = findByLabel(template, 'Close tab');
-    expect(closeTab?.enabled).toBe(true);
-    (closeTab?.click as (() => void) | undefined)?.();
-    expect(onCloseActiveTabOrWindow).toHaveBeenCalledTimes(1);
-  });
+  test.each(closeShortcutPlatforms)(
+    'Close tab click dispatches deps.onCloseActiveTabOrWindow on %s',
+    (platform) => {
+      const onCloseActiveTabOrWindow = vi.fn(() => {});
+      const template = buildMenuTemplateForPlatform(
+        platform,
+        makeDeps({ onCloseActiveTabOrWindow }),
+      );
+      const closeTab = findByLabel(template, 'Close tab');
+      expect(closeTab?.enabled).toBe(true);
+      (closeTab?.click as (() => void) | undefined)?.();
+      expect(onCloseActiveTabOrWindow).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR19)', () => {
@@ -555,18 +984,39 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     expect(newFile?.accelerator).toBe('CmdOrCtrl+N');
   });
 
-  test('New folder renders with Cmd+Shift+N accelerator (FR19 — rebound from Switch project)', () => {
-    const template = buildMenuTemplate(makeDeps({ onNewFolder: vi.fn(() => {}) }));
-    const newFolder = findByLabel(template, 'New folder');
-    expect(newFolder).toBeDefined();
-    expect(newFolder?.accelerator).toBe('CmdOrCtrl+Shift+N');
-  });
-
   test('Move to Trash renders with Cmd+Delete accelerator (FR19 — matches Finder + VSCode)', () => {
     const template = buildMenuTemplate(makeDeps({ onMoveToTrash: vi.fn(() => {}) }));
-    const moveToTrash = findByLabel(template, 'Move to Trash');
+    const moveToTrash = findByLabel(template, TRASH_LABEL);
     expect(moveToTrash).toBeDefined();
     expect(moveToTrash?.accelerator).toBe('CmdOrCtrl+Delete');
+  });
+
+  test.each(['darwin', 'win32', 'linux'] as const)(
+    'a single-file window on %s shows no Move to Trash',
+    (platform) => {
+      const deps = (singleFileWindow: boolean) =>
+        makeDeps({
+          singleFileWindow,
+          onMoveToTrash: vi.fn(() => {}),
+          fileOps: ALL_FILE_OPS_CAPABILITIES,
+          activeTarget: { kind: 'doc', identifier: 'todo' },
+        });
+      expect(
+        findByLabel(buildMenuTemplateForPlatform(platform, deps(false)), 'Move to Trash'),
+      ).toMatchObject({ accelerator: 'CmdOrCtrl+Delete' });
+      expect(
+        findByLabel(buildMenuTemplateForPlatform(platform, deps(true)), 'Move to Trash'),
+      ).toBeUndefined();
+    },
+  );
+
+  test('Move to Trash keeps its label on Windows', () => {
+    const template = buildMenuTemplateForPlatform(
+      'win32',
+      makeDeps({ onMoveToTrash: vi.fn(() => {}) }),
+    );
+    expect(findByLabel(template, 'Move to Trash')).toBeDefined();
+    expect(findByLabel(template, 'Move to Recycle Bin')).toBeUndefined();
   });
 
   test('Duplicate renders with Cmd+D accelerator', () => {
@@ -587,7 +1037,7 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     );
     expect(findByLabel(template, 'Rename')?.enabled).toBe(false);
     expect(findByLabel(template, 'Duplicate')?.enabled).toBe(false);
-    expect(findByLabel(template, 'Move to Trash')?.enabled).toBe(false);
+    expect(findByLabel(template, TRASH_LABEL)?.enabled).toBe(false);
   });
 
   test('Rename + Duplicate + Move to Trash ENABLED in doc scope (activeTarget.kind = "doc")', () => {
@@ -601,7 +1051,40 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     );
     expect(findByLabel(template, 'Rename')?.enabled).toBe(true);
     expect(findByLabel(template, 'Duplicate')?.enabled).toBe(true);
-    expect(findByLabel(template, 'Move to Trash')?.enabled).toBe(true);
+    expect(findByLabel(template, TRASH_LABEL)?.enabled).toBe(true);
+  });
+
+  test('Duplicate follows the server operation capability', () => {
+    const template = buildMenuTemplate(
+      makeDeps({
+        activeTarget: { kind: 'doc', identifier: 'notes/today' },
+        storeOwnsDocIdentity: true,
+        fileOps: { ...ALL_FILE_OPS_CAPABILITIES, duplicate: false },
+        onRename: vi.fn(() => {}),
+        onDuplicate: vi.fn(() => {}),
+        onMoveToTrash: vi.fn(() => {}),
+      }),
+    );
+    const duplicate = findByLabel(template, 'Duplicate');
+    expect(duplicate).toBeDefined();
+    expect(duplicate?.enabled).toBe(false);
+    expect(duplicate?.visible).toBeUndefined();
+    expect(findByLabel(template, 'Rename')?.enabled).toBe(true);
+    expect(findByLabel(template, TRASH_LABEL)?.enabled).toBe(true);
+  });
+
+  test('Duplicate stays enabled on a store-backed server that offers the operation', () => {
+    const template = buildMenuTemplate(
+      makeDeps({
+        activeTarget: { kind: 'doc', identifier: 'notes/today' },
+        storeOwnsDocIdentity: true,
+        fileOps: { ...ALL_FILE_OPS_CAPABILITIES, duplicate: true, upload: false },
+        onRename: vi.fn(() => {}),
+        onDuplicate: vi.fn(() => {}),
+        onMoveToTrash: vi.fn(() => {}),
+      }),
+    );
+    expect(findByLabel(template, 'Duplicate')?.enabled).toBe(true);
   });
 
   test('Rename + Duplicate + Move to Trash ENABLED in folder scope (activeTarget.kind = "folder")', () => {
@@ -615,10 +1098,10 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     );
     expect(findByLabel(template, 'Rename')?.enabled).toBe(true);
     expect(findByLabel(template, 'Duplicate')?.enabled).toBe(true);
-    expect(findByLabel(template, 'Move to Trash')?.enabled).toBe(true);
+    expect(findByLabel(template, TRASH_LABEL)?.enabled).toBe(true);
   });
 
-  test('asset scope enables Rename + Move to Trash but disables Duplicate and Open with AI', () => {
+  test('asset scope enables Rename + Duplicate + Move to Trash but disables Open with AI', () => {
     const template = buildMenuTemplate(
       makeDeps({
         activeTarget: { kind: 'asset', identifier: 'media/diagram.png' },
@@ -629,9 +1112,109 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
       }),
     );
     expect(findByLabel(template, 'Rename')?.enabled).toBe(true);
-    expect(findByLabel(template, 'Duplicate')?.enabled).toBe(false);
-    expect(findByLabel(template, 'Move to Trash')?.enabled).toBe(true);
+    expect(findByLabel(template, 'Duplicate')?.enabled).toBe(true);
+    expect(findByLabel(template, TRASH_LABEL)?.enabled).toBe(true);
     expect(findByLabel(template, 'Open with AI')?.enabled).toBe(false);
+  });
+
+  test('Duplicate on an asset follows assetDuplicate, not duplicate', () => {
+    const duplicateEnabled = (
+      kind: 'asset' | 'doc',
+      fileOps: typeof ALL_FILE_OPS_CAPABILITIES,
+    ): boolean | undefined =>
+      findByLabel(
+        buildMenuTemplate(
+          makeDeps({
+            activeTarget: { kind, identifier: kind === 'asset' ? 'media/diagram.png' : 'notes/a' },
+            fileOps,
+            onDuplicate: vi.fn(() => {}),
+          }),
+        ),
+        'Duplicate',
+      )?.enabled;
+    const withoutAssetDuplicate = { ...ALL_FILE_OPS_CAPABILITIES, assetDuplicate: false };
+    const assetDuplicateOnly = { ...ALL_FILE_OPS_CAPABILITIES, duplicate: false };
+    expect(duplicateEnabled('asset', withoutAssetDuplicate)).toBe(false);
+    expect(duplicateEnabled('doc', withoutAssetDuplicate)).toBe(true);
+    expect(duplicateEnabled('asset', assetDuplicateOnly)).toBe(true);
+    expect(duplicateEnabled('doc', assetDuplicateOnly)).toBe(false);
+  });
+
+  test('Rename and Move to Trash on an asset follow assetRename and assetDelete, not rename and delete', () => {
+    const enabled = (
+      label: string,
+      kind: 'asset' | 'doc',
+      fileOps: typeof ALL_FILE_OPS_CAPABILITIES,
+    ): boolean | undefined =>
+      findByLabel(
+        buildMenuTemplate(
+          makeDeps({
+            activeTarget: { kind, identifier: kind === 'asset' ? 'media/diagram.png' : 'notes/a' },
+            fileOps,
+            onRename: vi.fn(() => {}),
+            onMoveToTrash: vi.fn(() => {}),
+          }),
+        ),
+        label,
+      )?.enabled;
+    const withoutAssetGrants = {
+      ...ALL_FILE_OPS_CAPABILITIES,
+      assetRename: false,
+      assetDelete: false,
+    };
+    const assetGrantsOnly = { ...ALL_FILE_OPS_CAPABILITIES, rename: false, delete: false };
+    for (const label of ['Rename', TRASH_LABEL] as const) {
+      expect({ label, enabled: enabled(label, 'asset', withoutAssetGrants) }).toEqual({
+        label,
+        enabled: false,
+      });
+      expect({ label, enabled: enabled(label, 'doc', withoutAssetGrants) }).toEqual({
+        label,
+        enabled: true,
+      });
+      expect({ label, enabled: enabled(label, 'asset', assetGrantsOnly) }).toEqual({
+        label,
+        enabled: true,
+      });
+      expect({ label, enabled: enabled(label, 'doc', assetGrantsOnly) }).toEqual({
+        label,
+        enabled: false,
+      });
+    }
+  });
+
+  test("the menu enables asset Duplicate from a window's registered capabilities, defaulting to granted", () => {
+    const WIN_GRANTED = 1;
+    const WIN_REFUSED = 2;
+    const WIN_SILENT = 3;
+    const capabilities = new EditorServerCapabilitiesRegistry();
+    capabilities.update(WIN_GRANTED, {
+      storeOwnsDocIdentity: false,
+      fileOps: { ...ALL_FILE_OPS_CAPABILITIES, assetDuplicate: true },
+    });
+    capabilities.update(WIN_REFUSED, {
+      storeOwnsDocIdentity: false,
+      fileOps: { ...ALL_FILE_OPS_CAPABILITIES, duplicate: true, assetDuplicate: false },
+    });
+    const duplicateEnabledWhenFocused = (windowId: number): boolean | undefined => {
+      const snapshot = capabilities.current(windowId);
+      return findByLabel(
+        buildMenuTemplate(
+          makeDeps({
+            activeTarget: { kind: 'asset', identifier: 'media/diagram.png' },
+            storeOwnsDocIdentity: snapshot.storeOwnsDocIdentity,
+            fileOps: snapshot.fileOps,
+            onDuplicate: vi.fn(() => {}),
+          }),
+        ),
+        'Duplicate',
+      )?.enabled;
+    };
+
+    expect(duplicateEnabledWhenFocused(WIN_GRANTED)).toBe(true);
+    expect(duplicateEnabledWhenFocused(WIN_REFUSED)).toBe(false);
+    expect(duplicateEnabledWhenFocused(WIN_GRANTED)).toBe(true);
+    expect(duplicateEnabledWhenFocused(WIN_SILENT)).toBe(true);
   });
 
   test('Rename DISABLED when activeTarget is undefined (deps missing — unit-test default)', () => {
@@ -645,7 +1228,6 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
         activeTarget: { kind: null },
         onNewFile: vi.fn(() => {}),
         onNewFolder: vi.fn(() => {}),
-        onNewFromTemplate: vi.fn(() => {}),
         onRevealInFinder: vi.fn(() => {}),
         onSendToAi: vi.fn(() => {}),
         onCopyFullPath: vi.fn(() => {}),
@@ -654,7 +1236,6 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     );
     expect(findByLabel(template, 'New file')?.enabled).toBe(true);
     expect(findByLabel(template, 'New folder')?.enabled).toBe(true);
-    expect(findByLabel(template, 'New from template…')?.enabled).toBe(true);
     expect(findByLabel(template, REVEAL_LABEL)?.enabled).toBe(true);
     expect(findByLabel(template, 'Open with AI')?.enabled).toBe(true);
     expect(findByLabel(template, 'Copy path')?.enabled).toBe(true);
@@ -664,7 +1245,6 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     const template = buildMenuTemplate(makeDeps());
     expect(findByLabel(template, 'New file')?.enabled).toBe(false);
     expect(findByLabel(template, 'New folder')?.enabled).toBe(false);
-    expect(findByLabel(template, 'New from template…')?.enabled).toBe(false);
     expect(findByLabel(template, 'Duplicate')?.enabled).toBe(false);
     expect(findByLabel(template, REVEAL_LABEL)?.enabled).toBe(false);
     expect(findByLabel(template, 'Open with AI')?.enabled).toBe(false);
@@ -706,91 +1286,148 @@ describe('buildMenuTemplate — File menu state-aware items (US-020 / FR16 + FR1
     expect(onNewFile).toHaveBeenCalledTimes(1);
     (findByLabel(template, 'Duplicate')?.click as (() => void) | undefined)?.();
     expect(onDuplicate).toHaveBeenCalledTimes(1);
-    (findByLabel(template, 'Move to Trash')?.click as (() => void) | undefined)?.();
+    (findByLabel(template, TRASH_LABEL)?.click as (() => void) | undefined)?.();
     expect(onMoveToTrash).toHaveBeenCalledTimes(1);
     (findByLabel(template, 'Full path')?.click as (() => void) | undefined)?.();
     expect(onCopyFullPath).toHaveBeenCalledTimes(1);
   });
+});
 
-  test('Hide this file / Hide folder do NOT appear in File menu (D37 trim — stays sidebar-only)', () => {
-    const template = buildMenuTemplate(
-      makeDeps({
-        activeTarget: { kind: 'doc', identifier: 'a' },
-      }),
-    );
-    expect(findByLabel(template, 'Hide this file')).toBeUndefined();
-    expect(findByLabel(template, 'Hide folder')).toBeUndefined();
+describe('buildMenuTemplate — File menu for a person who can only view the project', () => {
+  const FILE_CHANGING_LABELS = ['New file', 'New folder', 'Rename', 'Duplicate', TRASH_LABEL];
+  const docDeps = (canEdit: boolean) =>
+    makeDeps({
+      activeTarget: { kind: 'doc', identifier: 'notes/today' },
+      canEdit,
+      onNewFile: vi.fn(() => {}),
+      onNewFolder: vi.fn(() => {}),
+      onRename: vi.fn(() => {}),
+      onDuplicate: vi.fn(() => {}),
+      onMoveToTrash: vi.fn(() => {}),
+    });
+
+  test.each(FILE_CHANGING_LABELS)('%s cannot be chosen by a Project Viewer', (label) => {
+    expect(findByLabel(buildMenuTemplate(docDeps(false)), label)?.enabled).toBe(false);
+  });
+
+  test.each(FILE_CHANGING_LABELS)('%s can be chosen by a Project Editor', (label) => {
+    expect(findByLabel(buildMenuTemplate(docDeps(true)), label)?.enabled).toBe(true);
   });
 });
 
 describe('buildMenuTemplate — New project… menu item', () => {
   test('renders enabled when onNewProject dep is provided', () => {
     const template = buildMenuTemplate(makeDeps({ onNewProject: vi.fn(() => {}) }));
-    const item = findByLabel(template, 'New project…');
+    const item = findByLabel(template, 'New brain…');
     expect(item).toBeDefined();
     expect(item?.enabled).toBe(true);
   });
 
   test('DISABLED when onNewProject dep is omitted (unit-test default = unwired)', () => {
     const template = buildMenuTemplate(makeDeps());
-    expect(findByLabel(template, 'New project…')?.enabled).toBe(false);
+    expect(findByLabel(template, 'New brain…')?.enabled).toBe(false);
   });
 
   test('enabled regardless of activeTarget scope (project-scope-independent)', () => {
     const template = buildMenuTemplate(
       makeDeps({ activeTarget: { kind: null }, onNewProject: vi.fn(() => {}) }),
     );
-    expect(findByLabel(template, 'New project…')?.enabled).toBe(true);
+    expect(findByLabel(template, 'New brain…')?.enabled).toBe(true);
   });
 
   test('click dispatches deps.onNewProject()', () => {
-    const onNewProject = vi.fn(() => {});
-    const template = buildMenuTemplate(makeDeps({ onNewProject }));
-    const item = findByLabel(template, 'New project…');
+    const onNewBrain = vi.fn(() => {});
+    const template = buildMenuTemplate(makeDeps({ onNewProject: onNewBrain }));
+    const item = findByLabel(template, 'New brain…');
     (item?.click as (() => void) | undefined)?.();
-    expect(onNewProject).toHaveBeenCalledTimes(1);
+    expect(onNewBrain).toHaveBeenCalledTimes(1);
   });
 
   test('click is a safe no-op when onNewProject dep is omitted', () => {
     const template = buildMenuTemplate(makeDeps());
-    const item = findByLabel(template, 'New project…');
+    const item = findByLabel(template, 'New brain…');
     expect(() => (item?.click as (() => void) | undefined)?.()).not.toThrow();
   });
 
-  test('project section mirrors the ProjectSwitcher order and sits right after New from template…', () => {
-    const template = buildMenuTemplate(makeDeps({ onNewProject: vi.fn(() => {}) }));
+  test('the brain section follows New window: Recent brain, New brain, then Open folder', () => {
+    const template = buildMenuTemplate(
+      makeDeps({ onNewProject: vi.fn(() => {}), onNewWindow: vi.fn(() => {}) }),
+    );
     const fileMenu = template.find((t) => t.label === 'File');
     const sub = fileMenu?.submenu as MenuItemConstructorOptions[] | undefined;
     if (!sub) throw new Error('File submenu missing');
     const idx = (label: string) => sub.findIndex((i) => i.label === label);
-    const newFromTemplateIdx = idx('New from template…');
-    const recentIdx = idx('Recent project');
-    const newProjectIdx = idx('New project…');
-    const switchIdx = idx('Switch project…');
+    const newWindowIdx = idx('New window');
+    const recentIdx = idx('Recent brain');
+    const newBrainIdx = idx('New brain…');
     const openFolderIdx = idx('Open folder…');
     const duplicateIdx = idx('Duplicate');
-    expect(newFromTemplateIdx).toBeGreaterThanOrEqual(0);
-    expect(recentIdx).toBeGreaterThan(newFromTemplateIdx);
-    expect(newProjectIdx).toBeGreaterThan(recentIdx);
-    expect(switchIdx).toBeGreaterThan(newProjectIdx);
-    expect(openFolderIdx).toBeGreaterThan(switchIdx);
+    expect(newWindowIdx).toBeGreaterThanOrEqual(0);
+    expect(recentIdx).toBeGreaterThan(newWindowIdx);
+    expect(newBrainIdx - recentIdx).toBe(1);
+    expect(openFolderIdx - newBrainIdx).toBe(1);
     expect(duplicateIdx).toBeGreaterThan(openFolderIdx);
-    expect(newProjectIdx - recentIdx).toBe(1);
-    expect(switchIdx - newProjectIdx).toBe(1);
-    expect(openFolderIdx - switchIdx).toBe(1);
   });
 
   test('does NOT reintroduce the ambiguous "New Project…" label (regression guard)', () => {
     const template = buildMenuTemplate(makeDeps({ onNewProject: vi.fn(() => {}) }));
-    expect(findByLabel(template, 'New Project…')).toBeUndefined();
-    expect(findByLabel(template, 'New project…')).toBeDefined();
+    expect(findByLabel(template, 'New Brain…')).toBeUndefined();
+    expect(findByLabel(template, 'New brain…')).toBeDefined();
   });
 });
 
 describe('buildMenuTemplate — View menu visibility toggles + tree-scoped expand/collapse', () => {
+  test('the native hidden-files item is disabled and unchecked before the window reports or after its brain closes', () => {
+    const windows = new EditorViewMenuStateRegistry();
+    const item = () =>
+      findByLabel(
+        buildMenuTemplate(
+          makeDeps({
+            viewMenuWindow: 'main',
+            ...buildViewMenuStateDeps(windows.get(1), () => {}),
+          }),
+        ),
+        'Show hidden files',
+      );
+    expect(item()).toMatchObject({ checked: false, enabled: false });
+    windows.update(1, { showHiddenFiles: true, canChangeShowHiddenFiles: true });
+    expect(item()).toMatchObject({ checked: true, enabled: true });
+    windows.update(1, { showHiddenFiles: false, canChangeShowHiddenFiles: false });
+    expect(item()).toMatchObject({ checked: false, enabled: false });
+  });
+
+  test('replacing a checked editor document clears the native check before the new page reports', () => {
+    const reports = new EditorViewMenuStateRegistry();
+    const window = Object.assign(new EventEmitter(), { id: 1, webContents: new EventEmitter() });
+    reports.trackWindow(window, () => {});
+    const brainView = { kind: 'brain', brain: localBrainRef(1), name: 'Plans' } as const;
+    const item = () => {
+      const report = reports.current(window.id);
+      const viewMenuWindow = viewMenuWindowFor('main', brainView, report.editorMenuEnabled);
+      return findByLabel(
+        buildMenuTemplate(
+          makeDeps({ viewMenuWindow, ...buildViewMenuStateDeps(report, () => {}) }),
+        ),
+        'Show hidden files',
+      );
+    };
+    reports.update(window.id, {
+      editorMenuEnabled: true,
+      showHiddenFiles: true,
+      canChangeShowHiddenFiles: true,
+    });
+    expect(item()).toMatchObject({ checked: true, enabled: true });
+    window.webContents.emit('did-navigate');
+    expect(item()).toMatchObject({ checked: false, enabled: false });
+  });
+
   test('Show hidden files renders as a checkbox-type item', () => {
     const template = buildMenuTemplate(
-      makeDeps({ onToggleShowHiddenFiles: vi.fn(() => {}), showHiddenFilesChecked: false }),
+      makeDeps({
+        onToggleShowHiddenFiles: vi.fn(() => {}),
+        showHiddenFilesChecked: false,
+        canChangeShowHiddenFiles: true,
+      }),
     );
     const item = findByLabel(template, 'Show hidden files');
     expect(item).toBeDefined();
@@ -801,7 +1438,11 @@ describe('buildMenuTemplate — View menu visibility toggles + tree-scoped expan
 
   test('Show hidden files binds Cmd+Shift+. accelerator (Finder convention)', () => {
     const template = buildMenuTemplate(
-      makeDeps({ onToggleShowHiddenFiles: vi.fn(() => {}), showHiddenFilesChecked: false }),
+      makeDeps({
+        onToggleShowHiddenFiles: vi.fn(() => {}),
+        showHiddenFilesChecked: false,
+        canChangeShowHiddenFiles: true,
+      }),
     );
     expect(findByLabel(template, 'Show hidden files')?.accelerator).toBe('CmdOrCtrl+Shift+.');
   });
@@ -884,142 +1525,11 @@ describe('buildMenuTemplate — View menu visibility toggles + tree-scoped expan
   });
 });
 
-describe('buildMenuTemplate — View → Show .ok folders', () => {
-  test('renders as a checkbox, unchecked by default', () => {
-    const template = buildMenuTemplate(makeDeps({ onToggleShowOkFolders: vi.fn(() => {}) }));
-    const item = findByLabel(template, 'Show .ok folders');
-    expect(item).toBeDefined();
-    expect(item?.type).toBe('checkbox');
-    expect(item?.checked).toBe(false);
-    expect(item?.enabled).toBe(true);
-  });
-
-  test('reflects showOkFoldersChecked', () => {
-    const template = buildMenuTemplate(
-      makeDeps({ onToggleShowOkFolders: vi.fn(() => {}), showOkFoldersChecked: true }),
-    );
-    expect(findByLabel(template, 'Show .ok folders')?.checked).toBe(true);
-  });
-
-  test('DISABLED when the toggle handler is missing (unit-test default)', () => {
-    const template = buildMenuTemplate(makeDeps());
-    expect(findByLabel(template, 'Show .ok folders')?.enabled).toBe(false);
-  });
-
-  test('sits directly after Show hidden files (menu order across every surface)', () => {
-    const template = buildMenuTemplate(makeDeps());
-    const view = findByLabel(template, 'View');
-    const sub = view?.submenu as MenuItemConstructorOptions[] | undefined;
-    const labels = sub?.map((i) => i.label).filter(Boolean) ?? [];
-    const hiddenIdx = labels.indexOf('Show hidden files');
-    const okIdx = labels.indexOf('Show .ok folders');
-    const onlyMdIdx = labels.indexOf('Show only markdown files');
-    expect(hiddenIdx).toBeGreaterThan(-1);
-    expect(okIdx).toBe(hiddenIdx + 1);
-    expect(onlyMdIdx).toBe(okIdx + 1);
-  });
-
-  test('binds no keyboard accelerator and click dispatches the toggle dep', () => {
-    const onToggleShowOkFolders = vi.fn(() => {});
-    const template = buildMenuTemplate(makeDeps({ onToggleShowOkFolders }));
-    const item = findByLabel(template, 'Show .ok folders');
-    expect(item?.accelerator).toBeUndefined();
-    (item?.click as (() => void) | undefined)?.();
-    expect(onToggleShowOkFolders).toHaveBeenCalledTimes(1);
-  });
-
-  test('click is a safe no-op when the dep is omitted', () => {
-    const template = buildMenuTemplate(makeDeps());
-    expect(() =>
-      (findByLabel(template, 'Show .ok folders')?.click as (() => void) | undefined)?.(),
-    ).not.toThrow();
-  });
-});
-
-describe('buildMenuTemplate — View → Show only markdown files / Skills section', () => {
-  test('Show only markdown files renders as a checkbox, unchecked by default', () => {
-    const template = buildMenuTemplate(
-      makeDeps({ onToggleShowOnlyMarkdownFiles: vi.fn(() => {}) }),
-    );
-    const item = findByLabel(template, 'Show only markdown files');
-    expect(item).toBeDefined();
-    expect(item?.type).toBe('checkbox');
-    expect(item?.checked).toBe(false);
-    expect(item?.enabled).toBe(true);
-  });
-
-  test('Show only markdown files reflects showOnlyMarkdownFilesChecked', () => {
-    const template = buildMenuTemplate(
-      makeDeps({
-        onToggleShowOnlyMarkdownFiles: vi.fn(() => {}),
-        showOnlyMarkdownFilesChecked: true,
-      }),
-    );
-    expect(findByLabel(template, 'Show only markdown files')?.checked).toBe(true);
-  });
-
-  test('Skills section renders as a checkbox, CHECKED by default (section is default-on)', () => {
-    const template = buildMenuTemplate(makeDeps({ onToggleShowSkillsSection: vi.fn(() => {}) }));
-    const item = findByLabel(template, 'Skills section');
-    expect(item).toBeDefined();
-    expect(item?.type).toBe('checkbox');
-    expect(item?.checked).toBe(true);
-    expect(item?.enabled).toBe(true);
-  });
-
-  test('Skills section reflects showSkillsSectionChecked', () => {
-    const template = buildMenuTemplate(
-      makeDeps({ onToggleShowSkillsSection: vi.fn(() => {}), showSkillsSectionChecked: false }),
-    );
-    expect(findByLabel(template, 'Skills section')?.checked).toBe(false);
-  });
-
-  test('both DISABLED when their toggle handler is missing (unit-test default)', () => {
-    const template = buildMenuTemplate(makeDeps());
-    expect(findByLabel(template, 'Show only markdown files')?.enabled).toBe(false);
-    expect(findByLabel(template, 'Skills section')?.enabled).toBe(false);
-  });
-
-  test('neither binds a keyboard accelerator (only Show hidden files carries Cmd+Shift+.)', () => {
-    const template = buildMenuTemplate(
-      makeDeps({
-        onToggleShowOnlyMarkdownFiles: vi.fn(() => {}),
-        onToggleShowSkillsSection: vi.fn(() => {}),
-      }),
-    );
-    expect(findByLabel(template, 'Show only markdown files')?.accelerator).toBeUndefined();
-    expect(findByLabel(template, 'Skills section')?.accelerator).toBeUndefined();
-  });
-
-  test('clicks dispatch their toggle deps', () => {
-    const onToggleShowOnlyMarkdownFiles = vi.fn(() => {});
-    const onToggleShowSkillsSection = vi.fn(() => {});
-    const template = buildMenuTemplate(
-      makeDeps({ onToggleShowOnlyMarkdownFiles, onToggleShowSkillsSection }),
-    );
-    (findByLabel(template, 'Show only markdown files')?.click as (() => void) | undefined)?.();
-    expect(onToggleShowOnlyMarkdownFiles).toHaveBeenCalledTimes(1);
-    (findByLabel(template, 'Skills section')?.click as (() => void) | undefined)?.();
-    expect(onToggleShowSkillsSection).toHaveBeenCalledTimes(1);
-  });
-
-  test('clicks are safe no-ops when the deps are omitted', () => {
-    const template = buildMenuTemplate(makeDeps());
-    expect(() =>
-      (findByLabel(template, 'Show only markdown files')?.click as (() => void) | undefined)?.(),
-    ).not.toThrow();
-    expect(() =>
-      (findByLabel(template, 'Skills section')?.click as (() => void) | undefined)?.(),
-    ).not.toThrow();
-  });
-
-  test('order: Show hidden files → Show .ok folders → Show only markdown files → Skills section → expand/collapse', () => {
+describe('buildMenuTemplate — View → visibility group', () => {
+  test('the visibility group holds Show hidden files alone, with no config-folder or only-markdown toggle', () => {
     const template = buildMenuTemplate(
       makeDeps({
         onToggleShowHiddenFiles: vi.fn(() => {}),
-        onToggleShowOkFolders: vi.fn(() => {}),
-        onToggleShowOnlyMarkdownFiles: vi.fn(() => {}),
-        onToggleShowSkillsSection: vi.fn(() => {}),
         onExpandAll: vi.fn(() => {}),
       }),
     );
@@ -1027,15 +1537,12 @@ describe('buildMenuTemplate — View → Show only markdown files / Skills secti
     const sub = view?.submenu as MenuItemConstructorOptions[] | undefined;
     const labels = sub?.map((i) => (i.role ? `[role:${i.role}]` : (i.label ?? '[sep]'))) ?? [];
     const hiddenIdx = labels.indexOf('Show hidden files');
-    const okIdx = labels.indexOf('Show .ok folders');
-    const onlyMdIdx = labels.indexOf('Show only markdown files');
-    const skillsIdx = labels.indexOf('Skills section');
-    const expandIdx = labels.indexOf('Expand all');
     expect(hiddenIdx).toBeGreaterThan(-1);
-    expect(okIdx).toBe(hiddenIdx + 1);
-    expect(onlyMdIdx).toBe(okIdx + 1);
-    expect(skillsIdx).toBe(onlyMdIdx + 1);
-    expect(expandIdx).toBeGreaterThan(skillsIdx);
+    expect(labels[hiddenIdx - 1]).toBe('[sep]');
+    expect(labels[hiddenIdx + 1]).toBe('[sep]');
+    expect(labels.indexOf('Expand all')).toBeGreaterThan(hiddenIdx + 1);
+    expect(labels).not.toContain('Show .openknowledge folders');
+    expect(labels).not.toContain('Show only markdown files');
   });
 });
 
@@ -1498,14 +2005,6 @@ describe('buildMenuTemplate — Edit → Check spelling while typing', () => {
     expect(item?.checked).toBe(false);
   });
 
-  test('defaults to checked when spellCheckEnabled dep is omitted (matches the on-by-default persistence default)', () => {
-    const item = findByLabel(
-      buildMenuTemplate(makeDeps({ onToggleSpellCheck: vi.fn(() => {}) })),
-      'Check spelling while typing',
-    );
-    expect(item?.checked).toBe(true);
-  });
-
   test('ENABLED when onToggleSpellCheck handler is provided', () => {
     const item = findByLabel(
       buildMenuTemplate(makeDeps({ onToggleSpellCheck: vi.fn(() => {}) })),
@@ -1696,48 +2195,139 @@ describe('Window → Open in New Window', () => {
   });
 });
 
-describe('buildMenuTemplate — View → Show/Hide Editor', () => {
-  const viewLabels = (deps: Partial<MenuDeps>) => {
-    const sub = findByLabel(buildMenuTemplate(makeDeps(deps)), 'View')?.submenu as
-      | MenuItemConstructorOptions[]
-      | undefined;
-    return sub?.map((i) => (i.role ? `[role:${i.role}]` : (i.label ?? '[sep]'))) ?? [];
-  };
+describe('project capability gating', () => {
+  const CLOUD_DISABLED_LABELS = [REVEAL_LABEL, 'Open with AI', 'Full path'] as const;
 
-  test('a project window offers Hide Editor while the editor shows and Show Editor once hidden, with no shortcut', () => {
-    const shown = buildMenuTemplate(makeDeps({ onToggleEditor: vi.fn(() => {}) }));
-    expect(findByLabel(shown, 'Hide Editor')).toBeDefined();
-    expect(findByLabel(shown, 'Hide Editor')?.accelerator).toBeUndefined();
-    const hidden = buildMenuTemplate(
-      makeDeps({ onToggleEditor: vi.fn(() => {}), editorVisible: false }),
-    );
-    expect(findByLabel(hidden, 'Show Editor')).toBeDefined();
-    expect(findByLabel(hidden, 'Hide Editor')).toBeUndefined();
-  });
-
-  test('clicking it sends the toggle to the renderer', () => {
-    const onToggleEditor = vi.fn(() => {});
-    const template = buildMenuTemplate(makeDeps({ onToggleEditor }));
-    (findByLabel(template, 'Hide Editor')?.click as (() => void) | undefined)?.();
-    expect(onToggleEditor).toHaveBeenCalledOnce();
-  });
-
-  test('sits before Terminal and Agents in the View panel cluster', () => {
-    const labels = viewLabels({
-      onToggleEditor: vi.fn(() => {}),
-      onToggleTerminal: vi.fn(() => {}),
-      onToggleAgentPanel: vi.fn(() => {}),
+  function localOnlyDeps(overrides: Partial<MenuDeps> = {}): MenuDeps {
+    return makeDeps({
+      activeTarget: { kind: 'doc', path: 'notes/plan.md' },
+      onRevealInFinder: vi.fn(() => {}),
+      onSendToAi: vi.fn(() => {}),
+      onCopyFullPath: vi.fn(() => {}),
+      onRename: vi.fn(() => {}),
+      onNewFile: vi.fn(() => {}),
+      reconfigureMcpWiring: vi.fn(() => {}),
+      getRecentFiles: () => [{ path: '/tmp/a.md', name: 'a.md' }],
+      clearRecentFiles: vi.fn(() => {}),
+      ...overrides,
     });
-    expect(labels.indexOf('Hide Editor')).toBeGreaterThanOrEqual(0);
-    expect(labels.indexOf('Hide Editor')).toBeLessThan(labels.indexOf('Show Terminal'));
-    expect(labels.indexOf('Show Terminal')).toBeLessThan(labels.indexOf('Show Agents'));
+  }
+
+  test('local windows keep every local-only command enabled', () => {
+    const template = buildMenuTemplate(localOnlyDeps());
+    for (const label of CLOUD_DISABLED_LABELS) {
+      expect(findByLabel(template, label)?.enabled, label).toBe(true);
+    }
   });
 
-  test('single-file and note windows do not offer it', () => {
-    for (const deps of [{ singleFileWindow: true }, { noteWindow: true }]) {
-      const labels = viewLabels({ ...deps, onToggleEditor: vi.fn(() => {}) });
-      expect(labels).not.toContain('Hide Editor');
-      expect(labels).not.toContain('Show Editor');
+  test('localFs:false disables the local-only commands', () => {
+    const template = buildMenuTemplate(localOnlyDeps({ localFs: false }));
+    for (const label of CLOUD_DISABLED_LABELS) {
+      expect(findByLabel(template, label)?.enabled, label).toBe(false);
     }
+  });
+
+  test('localFs:false drops the Recent Files submenu', () => {
+    expect(findByLabel(buildMenuTemplate(localOnlyDeps()), 'Recent files')).toBeDefined();
+    expect(
+      findByLabel(buildMenuTemplate(localOnlyDeps({ localFs: false })), 'Recent files'),
+    ).toBeUndefined();
+  });
+
+  test('a cloud window with folder sync on and running enables Reveal and only Reveal', () => {
+    const template = buildMenuTemplate(localOnlyDeps({ localFs: false, syncedFolder: true }));
+    const enabled = Object.fromEntries(
+      CLOUD_DISABLED_LABELS.map((label) => [label, findByLabel(template, label)?.enabled]),
+    );
+    expect(enabled).toEqual({
+      [REVEAL_LABEL]: true,
+      'Open with AI': false,
+      'Full path': false,
+    });
+    expect(findByLabel(template, 'Recent files')).toBeUndefined();
+  });
+
+  test('a cloud note window with folder sync on and running keeps Reveal enabled and choosing it asks to reveal', () => {
+    const onRevealInFinder = vi.fn(() => {});
+    const template = buildMenuTemplate(
+      localOnlyDeps({
+        localFs: false,
+        syncedFolder: true,
+        noteWindow: true,
+        onRevealInFinder,
+      }),
+    );
+    const reveal = findByLabel(template, REVEAL_LABEL);
+    expect(reveal?.enabled).toBe(true);
+
+    (reveal?.click as (() => void) | undefined)?.();
+
+    expect(onRevealInFinder).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cloud window whose folder sync is off or not running keeps Reveal disabled', () => {
+    const template = buildMenuTemplate(localOnlyDeps({ localFs: false, syncedFolder: false }));
+    expect(findByLabel(template, REVEAL_LABEL)?.enabled).toBe(false);
+  });
+
+  test('a cloud window keeps the substrate-independent commands', () => {
+    const template = buildMenuTemplate(localOnlyDeps({ localFs: false }));
+    expect(findByLabel(template, 'New file')?.enabled).toBe(true);
+    expect(findByLabel(template, 'Set up OpenKnowledge integrations…')?.enabled).toBe(true);
+    expect(findByLabel(template, 'Recent brain')).toBeDefined();
+  });
+});
+
+describe('buildMenuTemplate — View → panels', () => {
+  test.each<[string, Partial<MenuDeps>]>([
+    ['a brain window', {}],
+    ['a single-file window', { singleFileWindow: true }],
+  ])(
+    '%s lists the document panel, Terminal and Agents, with nothing to hide the editor',
+    (_window, deps) => {
+      const template = buildMenuTemplate(
+        makeDeps({
+          ...deps,
+          ...buildViewMenuStateDeps(createDefaultEditorViewMenuState(), vi.fn()),
+        }),
+      );
+      const view = findByLabel(template, 'View')?.submenu as MenuItemConstructorOptions[];
+      const panels = view.flatMap(({ label }) =>
+        label !== undefined && /document panel|Editor|Terminal|Agents/.test(label) ? [label] : [],
+      );
+      expect(panels).toEqual(['Hide document panel', 'Show Terminal', 'Show Agents']);
+    },
+  );
+});
+
+describe('buildMenuTemplate — Edit menu history', () => {
+  test.each([
+    ['darwin', 'Shift+CmdOrCtrl+Z'],
+    ['win32', 'Control+Y'],
+    ['linux', 'Shift+CmdOrCtrl+Z'],
+  ] as const)('on %s Undo and Redo send the edit history to the renderer', (platform, redo) => {
+    const onUndo = vi.fn(() => {});
+    const onRedo = vi.fn(() => {});
+    const edit = findByLabel(
+      buildMenuTemplateForPlatform(platform, makeDeps({ onUndo, onRedo })),
+      'Edit',
+    );
+    const items = Array.isArray(edit?.submenu) ? edit.submenu : [];
+    const undo = findByLabel(items, 'Undo');
+    const redoItem = findByLabel(items, 'Redo');
+    expect({ role: undo?.role, accelerator: undo?.accelerator }).toEqual({
+      role: undefined,
+      accelerator: 'CmdOrCtrl+Z',
+    });
+    expect({ role: redoItem?.role, accelerator: redoItem?.accelerator }).toEqual({
+      role: undefined,
+      accelerator: redo,
+    });
+
+    (undo?.click as (() => void) | undefined)?.();
+    (redoItem?.click as (() => void) | undefined)?.();
+
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onRedo).toHaveBeenCalledTimes(1);
   });
 });

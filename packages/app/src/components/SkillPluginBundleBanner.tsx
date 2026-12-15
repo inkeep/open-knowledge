@@ -1,4 +1,3 @@
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowUpRightIcon, PackageIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -7,20 +6,17 @@ import {
   SkillPluginBundleDialog,
 } from '@/components/SkillPluginBundleDialog';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/base-button';
+import { cn } from '@/lib/utils';
 
 export function SkillPluginBundleBanner({
   bundle,
   source,
-  scope,
   previewedName,
-  onInstalled,
 }: {
   bundle: SkillBundleDisclosure;
   source: string;
-  scope: SkillScope;
   previewedName: string;
-  onInstalled?: (landed: ReadonlyMap<string, string>) => void;
 }) {
   const { t } = useLingui();
   const [picking, setPicking] = useState(false);
@@ -53,12 +49,15 @@ export function SkillPluginBundleBanner({
         </AlertTitle>
         <AlertDescription className="min-w-0">
           {caps.length > 0 ? (
-            <Trans>
-              The plugin also ships {caps.join(', ')} — named here, never installed by OK.
-            </Trans>
+            <span>
+              <Trans>
+                The plugin also ships {caps.join(', ')} — named here, never installed by
+                OpenKnowledge.
+              </Trans>
+            </span>
           ) : null}
         </AlertDescription>
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 group-has-[>svg]/alert:col-start-2">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 [:where([class~='group/alert']):has(>svg)_&]:col-start-2">
           {shownSiblings.map((n) => (
             <code
               key={n}
@@ -77,20 +76,21 @@ export function SkillPluginBundleBanner({
             <Trans>See all {count} skills</Trans>
           </Button>
           {bundle.repositoryUrl ? (
-            <Button variant="ghost" size="sm" asChild>
-              <a href={bundle.repositoryUrl} target="_blank" rel="noreferrer">
-                <Trans>View plugin</Trans>
-                <ArrowUpRightIcon className="size-3.5" />
-              </a>
-            </Button>
+            <a
+              href={bundle.repositoryUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+            >
+              <Trans>View plugin</Trans>
+              <ArrowUpRightIcon className="size-3.5" />
+            </a>
           ) : null}
         </div>
       </Alert>
       <SkillPluginBundleDialog
         bundle={picking ? bundle : null}
         source={source}
-        defaultScope={scope}
-        onInstalled={onInstalled}
         onOpenChange={setPicking}
       />
     </div>

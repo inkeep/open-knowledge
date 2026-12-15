@@ -1,7 +1,32 @@
 diff --git a/dist/y-tiptap.cjs b/dist/y-tiptap.cjs
-index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f238df7b172 100644
+index 4dd5b4df7c0c589f4781807bf775f791e216e92a..eb1fa4135c599642a18d481b169ae44da9f7f1c3 100644
 --- a/dist/y-tiptap.cjs
 +++ b/dist/y-tiptap.cjs
+@@ -842,11 +842,11 @@ const createNodeFromYElement = (
+       // other.
+       const nextytext = /** @type {Y.ContentType} */ (type._item.right?.content)?.type;
+       if (nextytext instanceof Y__namespace.Text && !nextytext._item.deleted && nextytext._item.id.client === nextytext.doc.clientID) {
+-        type.applyDelta([
+-          { retain: type.length },
+-          ...nextytext.toDelta()
+-        ]);
+         nextytext.doc.transact(tr => {
++          type.applyDelta([
++            { retain: type.length },
++            ...nextytext.toDelta()
++          ]);
+           nextytext._item.delete(tr);
+         });
+       }
+@@ -875,7 +875,7 @@ const createNodeFromYElement = (
+       .forEach(createChildren);
+   }
+   try {
+-    const attrs = el.getAttributes(snapshot);
++    const attrs = plainYAttrs(el.getAttributes(snapshot), snapshot);
+     if (snapshot !== undefined) {
+       if (!isVisible(/** @type {Y.Item} */ (el._item), snapshot)) {
+         attrs.ychange = computeYChange
 @@ -887,14 +887,31 @@ const createNodeFromYElement = (
            : { type: 'added' };
        }
@@ -54,8 +79,12 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f23
      return null
    }
    // @ts-ignore
-@@ -968,6 +985,15 @@ const createTypeFromElementNode = (node, meta) => {
-       type.setAttribute(key, val);
+@@ -965,9 +982,18 @@ const createTypeFromElementNode = (node, meta) => {
+   for (const key in node.attrs) {
+     const val = node.attrs[key];
+     if (val !== null && key !== 'ychange') {
+-      type.setAttribute(key, val);
++      type.setAttribute(key, toYAttrValue(key, val));
      }
    }
 +  // Marks live on the node, not in node.attrs, so they need their own pass.
@@ -70,7 +99,269 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f23
    type.insert(
      0,
      normalizePNodeContent(node).map((n) =>
-@@ -1067,6 +1093,56 @@ const equalYTextPText = (ytext, ptexts) => {
+@@ -999,10 +1025,10 @@ const isObject = (val) => typeof val === 'object' && val !== null;
+  * @param {any} yattrs
+  */
+ const equalAttrs = (pattrs, yattrs) => {
+-  const keys = Object.keys(pattrs).filter((key) => pattrs[key] !== null);
++  const keys = Object.keys(pattrs).filter((key) => pattrs[key] != null);
+   let eq =
+     keys.length ===
+-      Object.keys(yattrs).filter((key) => yattrs[key] !== null).length;
++      Object.keys(yattrs).filter((key) => yattrs[key] != null).length;
+   for (let i = 0; i < keys.length && eq; i++) {
+     const key = keys[i];
+     const l = pattrs[key];
+@@ -1013,6 +1039,248 @@ const equalAttrs = (pattrs, yattrs) => {
+   return eq
+ };
+ 
++/**
++ * @param {any} l
++ * @param {any} r
++ */
++const equalAttrValue = (l, r) =>
++  l === r ||
++  (isObject(l) && isObject(r) && Array.isArray(l) === Array.isArray(r) && equalAttrs(l, r));
++
++/**
++ * @param {Object<string, any>} attrs
++ */
++const definedAttrs = (attrs) => {
++  const defined = {};
++  for (const key in attrs) {
++    if (attrs[key] !== undefined) {
++      defined[key] = attrs[key];
++    }
++  }
++  return defined
++};
++
++/**
++ * A `sourceRaw` attribute holds the verbatim source of its node, which for a
++ * container component is the source of everything inside it. As an atomic
++ * value, any edit inside the node re-sends the whole string, so a long one is
++ * stored as a nested Y.Text and updated by a character diff instead. Readers
++ * always see a string.
++ */
++const TEXT_BACKED_ATTRS = new Set(['sourceRaw']);
++const TEXT_BACKED_MIN_LENGTH = 64;
++
++/**
++ * @param {string} key
++ * @param {any} value
++ */
++const toYAttrValue = (key, value) =>
++  TEXT_BACKED_ATTRS.has(key) && typeof value === 'string' &&
++    value.length >= TEXT_BACKED_MIN_LENGTH
++    ? new Y__namespace.Text(value)
++    : value;
++
++/**
++ * @param {any} value
++ * @param {Y.Snapshot} [snapshot]
++ */
++const fromYAttrValue = (value, snapshot) => {
++  if (!(value instanceof Y__namespace.Text)) {
++    return value
++  }
++  if (snapshot === undefined) {
++    return value.toString()
++  }
++  return value.toDelta(snapshot).map((d) => typeof d.insert === 'string' ? d.insert : '').join('')
++};
++
++/**
++ * @param {Object<string, any>} yattrs
++ * @param {Y.Snapshot} [snapshot]
++ */
++const plainYAttrs = (yattrs, snapshot) => {
++  const plain = {};
++  for (const key in yattrs) {
++    plain[key] = fromYAttrValue(yattrs[key], snapshot);
++  }
++  return plain
++};
++
++/**
++ * Below this many changed characters a single prefix/suffix hunk is already
++ * as small as any finer diff, so the line pass is skipped.
++ */
++const SINGLE_HUNK_MAX_CHANGE = 64;
++/**
++ * Bounds the line diff. Past it the change is a rewrite, not an edit, and the
++ * single hunk is what it costs anyway.
++ */
++const LINE_DIFF_MAX_EDITS = 256;
++/**
++ * Two changed regions separated by fewer equal characters than this are sent
++ * as one hunk: re-sending the gap is cheaper than a second insert's header.
++ */
++const HUNK_MERGE_GAP = 16;
++
++/**
++ * @param {string} str
++ * @param {Map<string, number>} ids
++ * @return {{ tokens: Array<number>, ends: Array<number> }}
++ */
++const tokenizeLines = (str, ids) => {
++  const tokens = [];
++  const ends = [];
++  let start = 0;
++  while (start < str.length) {
++    const nl = str.indexOf('\n', start);
++    const end = nl === -1 ? str.length : nl + 1;
++    const line = str.slice(start, end);
++    let id = ids.get(line);
++    if (id === undefined) {
++      id = ids.size;
++      ids.set(line, id);
++    }
++    tokens.push(id);
++    ends.push(end);
++    start = end;
++  }
++  return { tokens, ends }
++};
++
++/**
++ * Myers' O((N+M)D) shortest edit script over two token arrays, returning the
++ * matched index pairs in order, or null when more than `maxEdits` edits are
++ * needed.
++ *
++ * @param {Array<number>} a
++ * @param {Array<number>} b
++ * @param {number} maxEdits
++ * @return {Array<[number, number]>|null}
++ */
++const matchTokens = (a, b, maxEdits) => {
++  const n = a.length;
++  const m = b.length;
++  const offset = maxEdits + 1;
++  const v = new Int32Array(2 * maxEdits + 3);
++  const trace = [];
++  for (let d = 0; d <= maxEdits; d++) {
++    trace.push(v.slice());
++    for (let k = -d; k <= d; k += 2) {
++      let x = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
++        ? v[offset + k + 1]
++        : v[offset + k - 1] + 1;
++      let y = x - k;
++      while (x < n && y < m && a[x] === b[y]) {
++        x++;
++        y++;
++      }
++      v[offset + k] = x;
++      if (x >= n && y >= m) {
++        const matches = [];
++        let bx = n;
++        let by = m;
++        for (let bd = d; bd >= 0; bd--) {
++          const bv = trace[bd];
++          const bk = bx - by;
++          const prevK = bk === -bd || (bk !== bd && bv[offset + bk - 1] < bv[offset + bk + 1])
++            ? bk + 1
++            : bk - 1;
++          const prevX = bd === 0 ? 0 : bv[offset + prevK];
++          const prevY = bd === 0 ? 0 : prevX - prevK;
++          while (bx > prevX && by > prevY) {
++            bx--;
++            by--;
++            matches.push([bx, by]);
++          }
++          bx = prevX;
++          by = prevY;
++        }
++        return matches.reverse()
++      }
++    }
++  }
++  return null
++};
++
++/**
++ * Hunks that turn `a` into `b`, in ascending order of their index in `a`.
++ * Unchanged lines between edits stay out of every hunk, so an edit to two
++ * distant lines of a long block costs those two lines, not the span between.
++ *
++ * @param {string} a
++ * @param {string} b
++ * @return {Array<{ index: number, remove: number, insert: string }>}
++ */
++const diffStringHunks = (a, b) => {
++  if (a === b) {
++    return []
++  }
++  const whole = diff.simpleDiff(a, b);
++  if (whole.remove + whole.insert.length <= SINGLE_HUNK_MAX_CHANGE) {
++    return [whole]
++  }
++  const midA = a.slice(whole.index, whole.index + whole.remove);
++  const midB = whole.insert;
++  const ids = new Map();
++  const la = tokenizeLines(midA, ids);
++  const lb = tokenizeLines(midB, ids);
++  const matches = matchTokens(la.tokens, lb.tokens, LINE_DIFF_MAX_EDITS);
++  if (matches === null) {
++    return [whole]
++  }
++  const startA = (i) => i === 0 ? 0 : la.ends[i - 1];
++  const startB = (i) => i === 0 ? 0 : lb.ends[i - 1];
++  const regions = [];
++  let ia = 0;
++  let ib = 0;
++  const close = (endA, endB) => {
++    const fromA = startA(ia);
++    const fromB = startB(ib);
++    const toA = endA === 0 ? 0 : la.ends[endA - 1];
++    const toB = endB === 0 ? 0 : lb.ends[endB - 1];
++    if (toA === fromA && toB === fromB) {
++      return
++    }
++    const last = regions[regions.length - 1];
++    if (last !== undefined && fromA - last.toA < HUNK_MERGE_GAP) {
++      last.toA = toA;
++      last.toB = toB;
++    } else {
++      regions.push({ fromA, toA, fromB, toB });
++    }
++  };
++  for (const [ma, mb] of matches) {
++    close(ma, mb);
++    ia = ma + 1;
++    ib = mb + 1;
++  }
++  close(la.tokens.length, lb.tokens.length);
++  const hunks = [];
++  for (const region of regions) {
++    const sub = diff.simpleDiff(midA.slice(region.fromA, region.toA), midB.slice(region.fromB, region.toB));
++    if (sub.remove > 0 || sub.insert.length > 0) {
++      hunks.push({
++        index: whole.index + region.fromA + sub.index,
++        remove: sub.remove,
++        insert: sub.insert
++      });
++    }
++  }
++  return hunks
++};
++
++/**
++ * @param {Y.Text} ytext
++ * @param {Array<{ index: number, remove: number, insert: string }>} hunks
++ */
++const applyHunks = (ytext, hunks) => {
++  for (let i = hunks.length - 1; i >= 0; i--) {
++    const { index, remove, insert } = hunks[i];
++    ytext.delete(index, remove);
++    ytext.insert(index, insert);
++  }
++};
++
+ /**
+  * @typedef {Array<Array<PModel.Node>|PModel.Node>} NormalizedPNodeContent
+  */
+@@ -1067,6 +1335,56 @@ const equalYTextPText = (ytext, ptexts) => {
      )
  };
  
@@ -127,14 +418,14 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f23
  /**
   * @param {Y.XmlElement|Y.XmlText|Y.XmlHook} ytype
   * @param {any|Array<any>} pnode
-@@ -1077,8 +1153,13 @@ const equalYTypePNode = (ytype, pnode) => {
+@@ -1077,8 +1395,13 @@ const equalYTypePNode = (ytype, pnode) => {
      matchNodeName(ytype, pnode)
    ) {
      const normalizedContent = normalizePNodeContent(pnode);
 +    // Split before comparing: a reserved mark key is absent from pnode.attrs by
 +    // construction, so leaving it in would make equalAttrs false on every
 +    // comparison forever and rewrite the element on every drain.
-+    const split = splitYAttrs(ytype.getAttributes());
++    const split = splitYAttrs(plainYAttrs(ytype.getAttributes()));
      return ytype._length === normalizedContent.length &&
 -      equalAttrs(ytype.getAttributes(), pnode.attrs) &&
 +      equalYMarks(split.marks, pnode.marks) &&
@@ -142,7 +433,73 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f23
        ytype.toArray().every((ychild, i) =>
          equalYTypePNode(ychild, normalizedContent[i])
        )
-@@ -1263,7 +1344,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1087,6 +1410,25 @@ const equalYTypePNode = (ytype, pnode) => {
+     equalYTextPText(ytype, pnode)
+ };
+ 
++const heldChildNodes = (yChildren, pChildren, meta) => {
++  const present = new Set(pChildren);
++  const held = [];
++  for (const ychild of yChildren) {
++    const mapped = meta.mapping.get(ychild);
++    if (mapped !== undefined && present.has(mapped)) {
++      held.push(mapped);
++    }
++  }
++  return held
++};
++
++const reordersHeldChildren = (heldInYOrder, pChildren) => {
++  const held = new Set(heldInYOrder);
++  const heldInPOrder = pChildren.filter((pchild) => held.has(pchild));
++  return heldInPOrder.length !== heldInYOrder.length ||
++    heldInYOrder.some((pnode, i) => pnode !== heldInPOrder[i])
++};
++
+ /**
+  * @param {PModel.Node | Array<PModel.Node> | undefined} mapped
+  * @param {PModel.Node | Array<PModel.Node>} pcontent
+@@ -1177,12 +1519,7 @@ const updateYText = (ytext, ptexts, meta) => {
+     insert: /** @type {any} */ (p).text,
+     attributes: Object.assign({}, nAttrs, marksToAttributes(p.marks, meta))
+   }));
+-  const { insert, remove, index } = diff.simpleDiff(
+-    str,
+-    content.map((c) => c.insert).join('')
+-  );
+-  ytext.delete(index, remove);
+-  ytext.insert(index, insert);
++  applyHunks(ytext, diffStringHunks(str, content.map((c) => c.insert).join('')));
+   ytext.applyDelta(
+     content.map((c) => ({ retain: c.insert.length, attributes: c.attributes }))
+   );
+@@ -1221,7 +1558,7 @@ const marksToAttributes = (marks, meta) => {
+   marks.forEach((mark) => {
+     if (mark.type.name !== 'ychange') {
+       const isOverlapping = map__namespace.setIfUndefined(meta.isOMark, mark.type, () => !mark.type.excludes(mark.type));
+-      pattrs[isOverlapping ? `${mark.type.name}--${hashOfJSON(mark.toJSON())}` : mark.type.name] = mark.attrs;
++      pattrs[isOverlapping ? `${mark.type.name}--${hashOfJSON(mark.toJSON())}` : mark.type.name] = definedAttrs(mark.attrs);
+     }
+   });
+   return pattrs
+@@ -1254,8 +1591,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     const pAttrs = pNode.attrs;
+     for (const key in pAttrs) {
+       if (pAttrs[key] !== null) {
+-        if (yDomAttrs[key] !== pAttrs[key] && key !== 'ychange') {
+-          yDomFragment.setAttribute(key, pAttrs[key]);
++        const yAttr = yDomAttrs[key];
++        if (key === 'ychange') {
++          continue
++        }
++        if (yAttr instanceof Y__namespace.Text && typeof pAttrs[key] === 'string') {
++          applyHunks(yAttr, diffStringHunks(yAttr.toString(), pAttrs[key]));
++        } else if (!equalAttrValue(yAttr, pAttrs[key])) {
++          yDomFragment.setAttribute(key, toYAttrValue(key, pAttrs[key]));
+         }
+       } else {
+         yDomFragment.removeAttribute(key);
+@@ -1263,7 +1606,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      }
      // remove all keys that are no longer in pAttrs
      for (const key in yDomAttrs) {
@@ -167,7 +524,345 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f23
          yDomFragment.removeAttribute(key);
        }
      }
-@@ -1643,7 +1740,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+@@ -1274,6 +1633,12 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+   const yChildren = yDomFragment.toArray();
+   const yChildCnt = yChildren.length;
+   const minCnt = math__namespace.min(pChildCnt, yChildCnt);
++  const heldInYOrder = heldChildNodes(yChildren, pChildren, meta);
++  const heldNodes = reordersHeldChildren(heldInYOrder, pChildren) ? new Set() : new Set(heldInYOrder);
++  const matchesByContent = (ychild, pchild) =>
++    !heldNodes.has(meta.mapping.get(ychild)) && !heldNodes.has(pchild) && equalYTypePNode(ychild, pchild);
++  const alignsByContent = (ychild, pchild) =>
++    heldNodes.has(meta.mapping.get(ychild)) === heldNodes.has(pchild) && equalYTypePNode(ychild, pchild);
+   let left = 0;
+   let right = 0;
+   // find number of matching elements from left
+@@ -1281,7 +1646,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     const leftY = yChildren[left];
+     const leftP = pChildren[left];
+     if (!mappedIdentity(meta.mapping.get(leftY), leftP)) {
+-      if (equalYTypePNode(leftY, leftP)) {
++      if (matchesByContent(leftY, leftP)) {
+         // update mapping
+         meta.mapping.set(leftY, leftP);
+       } else {
+@@ -1294,7 +1659,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     const rightY = yChildren[yChildCnt - right - 1];
+     const rightP = pChildren[pChildCnt - right - 1];
+     if (!mappedIdentity(meta.mapping.get(rightY), rightP)) {
+-      if (equalYTypePNode(rightY, rightP)) {
++      if (matchesByContent(rightY, rightP)) {
+         // update mapping
+         meta.mapping.set(rightY, rightP);
+       } else {
+@@ -1303,77 +1668,16 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     }
+   }
+   y.transact(() => {
+-    // try to compare and update
+-    while (yChildCnt - left - right > 0 && pChildCnt - left - right > 0) {
+-      const leftY = yChildren[left];
+-      const leftP = pChildren[left];
+-      const rightY = yChildren[yChildCnt - right - 1];
+-      const rightP = pChildren[pChildCnt - right - 1];
+-      if (leftY instanceof Y__namespace.XmlText && leftP instanceof Array) {
+-        if (!equalYTextPText(leftY, leftP)) {
+-          updateYText(leftY, leftP, meta);
+-        }
+-        left += 1;
+-      } else {
+-        let updateLeft = leftY instanceof Y__namespace.XmlElement &&
+-          matchNodeName(leftY, leftP);
+-        let updateRight = rightY instanceof Y__namespace.XmlElement &&
+-          matchNodeName(rightY, rightP);
+-        if (updateLeft && updateRight) {
+-          // decide which which element to update
+-          const equalityLeft = computeChildEqualityFactor(
+-            /** @type {Y.XmlElement} */ (leftY),
+-            /** @type {PModel.Node} */ (leftP),
+-            meta
+-          );
+-          const equalityRight = computeChildEqualityFactor(
+-            /** @type {Y.XmlElement} */ (rightY),
+-            /** @type {PModel.Node} */ (rightP),
+-            meta
+-          );
+-          if (
+-            equalityLeft.foundMappedChild && !equalityRight.foundMappedChild
+-          ) {
+-            updateRight = false;
+-          } else if (
+-            !equalityLeft.foundMappedChild && equalityRight.foundMappedChild
+-          ) {
+-            updateLeft = false;
+-          } else if (
+-            equalityLeft.equalityFactor < equalityRight.equalityFactor
+-          ) {
+-            updateLeft = false;
+-          } else {
+-            updateRight = false;
+-          }
+-        }
+-        if (updateLeft) {
+-          updateYFragment(
+-            y,
+-            /** @type {Y.XmlFragment} */ (leftY),
+-            /** @type {PModel.Node} */ (leftP),
+-            meta
+-          );
+-          left += 1;
+-        } else if (updateRight) {
+-          updateYFragment(
+-            y,
+-            /** @type {Y.XmlFragment} */ (rightY),
+-            /** @type {PModel.Node} */ (rightP),
+-            meta
+-          );
+-          right += 1;
+-        } else {
+-          meta.mapping.delete(yDomFragment.get(left));
+-          yDomFragment.delete(left, 1);
+-          yDomFragment.insert(left, [
+-            createTypeFromTextOrElementNode(leftP, meta)
+-          ]);
+-          left += 1;
+-        }
+-      }
++    let yEnd = yChildCnt - right;
++    let pEnd = pChildCnt - right;
++    const anchors = alignEqualChildren(yChildren, pChildren, left, yEnd, left, pEnd, meta, alignsByContent);
++    for (let i = anchors.length - 1; i >= 0; i--) {
++      const [yAnchor, pAnchor] = anchors[i];
++      updateYChildRange(y, yDomFragment, yChildren, pChildren, yAnchor + 1, yEnd, pAnchor + 1, pEnd, meta);
++      meta.mapping.set(yChildren[yAnchor], pChildren[pAnchor]);
++      yEnd = yAnchor;
++      pEnd = pAnchor;
+     }
+-    const yDelLen = yChildCnt - left - right;
+     if (
+       yChildCnt === 1 && pChildCnt === 0 && yChildren[0] instanceof Y__namespace.XmlText
+     ) {
+@@ -1381,18 +1685,210 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+       // Edge case handling https://github.com/yjs/y-prosemirror/issues/108
+       // Only delete the content of the Y.Text to retain remote changes on the same Y.Text object
+       yChildren[0].delete(0, yChildren[0].length);
+-    } else if (yDelLen > 0) {
+-      yDomFragment.slice(left, left + yDelLen).forEach(type => meta.mapping.delete(type));
+-      yDomFragment.delete(left, yDelLen);
++    } else {
++      updateYChildRange(y, yDomFragment, yChildren, pChildren, left, yEnd, left, pEnd, meta);
++    }
++  }, ySyncPluginKey);
++};
++
++const MAX_CHILD_ALIGNMENT_EDITS = 128;
++
++const MIN_CHILD_ALIGNMENT_EVALUATIONS = 1024;
++
++/**
++ * @param {Array<any>} trace
++ * @param {number} offset
++ * @param {number} edits
++ * @param {number} yLen
++ * @param {number} pLen
++ * @return {Array<Array<number>>}
++ */
++const backtrackAlignment = (trace, offset, edits, yLen, pLen) => {
++  const pairs = [];
++  let x = yLen;
++  let z = pLen;
++  for (let d = edits; d > 0; d--) {
++    const v = trace[d];
++    const k = x - z;
++    const prevK = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
++      ? k + 1
++      : k - 1;
++    const prevX = v[offset + prevK];
++    const prevZ = prevX - prevK;
++    while (x > prevX && z > prevZ) {
++      x--;
++      z--;
++      pairs.push([x, z]);
++    }
++    x = prevX;
++    z = prevZ;
++  }
++  while (x > 0 && z > 0) {
++    x--;
++    z--;
++    pairs.push([x, z]);
++  }
++  return pairs.reverse()
++};
++
++/**
++ * @param {Array<any>} yChildren
++ * @param {Array<any>} pChildren
++ * @param {number} yStart
++ * @param {number} yEnd
++ * @param {number} pStart
++ * @param {number} pEnd
++ * @param {BindingMetadata} meta
++ * @param {function(any, any): boolean} matchesByContent
++ * @return {Array<Array<number>>}
++ */
++const alignEqualChildren = (yChildren, pChildren, yStart, yEnd, pStart, pEnd, meta, matchesByContent) => {
++  const yLen = yEnd - yStart;
++  const pLen = pEnd - pStart;
++  if (
++    yLen === 0 || pLen === 0 || yLen + pLen <= 2 ||
++    Math.abs(yLen - pLen) > MAX_CHILD_ALIGNMENT_EDITS
++  ) {
++    return []
++  }
++  const memo = new Map();
++  const evaluationBudget = 4 * (yLen + pLen) + MIN_CHILD_ALIGNMENT_EVALUATIONS;
++  const equal = (i, j) => {
++    const key = i * (pLen + 1) + j;
++    let result = memo.get(key);
++    if (result === undefined) {
++      const ychild = yChildren[yStart + i];
++      const pchild = pChildren[pStart + j];
++      result = mappedIdentity(meta.mapping.get(ychild), pchild) || matchesByContent(ychild, pchild);
++      memo.set(key, result);
+     }
+-    if (left + right < pChildCnt) {
+-      const ins = [];
+-      for (let i = left; i < pChildCnt - right; i++) {
+-        ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
++    return result
++  };
++  const maxEdits = Math.min(yLen + pLen, MAX_CHILD_ALIGNMENT_EDITS);
++  const offset = maxEdits + 1;
++  const v = new Array(2 * maxEdits + 3).fill(0);
++  const trace = [];
++  for (let d = 0; d <= maxEdits; d++) {
++    trace.push(v.slice());
++    for (let k = -d; k <= d; k += 2) {
++      let x = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
++        ? v[offset + k + 1]
++        : v[offset + k - 1] + 1;
++      let z = x - k;
++      while (x < yLen && z < pLen && z >= 0 && equal(x, z)) {
++        x++;
++        z++;
++      }
++      v[offset + k] = x;
++      if (x >= yLen && z >= pLen) {
++        return backtrackAlignment(trace, offset, d, yLen, pLen)
++          .map(([i, j]) => [yStart + i, pStart + j])
++      }
++      if (memo.size > evaluationBudget) {
++        return []
+       }
+-      yDomFragment.insert(left, ins);
+     }
+-  }, ySyncPluginKey);
++  }
++  return []
++};
++
++/**
++ * @param {{transact: Function}} y
++ * @param {Y.XmlFragment} yDomFragment
++ * @param {Array<any>} yChildren
++ * @param {Array<any>} pChildren
++ * @param {number} yStart
++ * @param {number} yEnd
++ * @param {number} pStart
++ * @param {number} pEnd
++ * @param {BindingMetadata} meta
++ */
++const updateYChildRange = (y, yDomFragment, yChildren, pChildren, yStart, yEnd, pStart, pEnd, meta) => {
++  const yChildCnt = yEnd - yStart;
++  const pChildCnt = pEnd - pStart;
++  let left = 0;
++  let right = 0;
++  while (yChildCnt - left - right > 0 && pChildCnt - left - right > 0) {
++    const leftY = yChildren[yStart + left];
++    const leftP = pChildren[pStart + left];
++    const rightY = yChildren[yEnd - right - 1];
++    const rightP = pChildren[pEnd - right - 1];
++    if (leftY instanceof Y__namespace.XmlText && leftP instanceof Array) {
++      if (!equalYTextPText(leftY, leftP)) {
++        updateYText(leftY, leftP, meta);
++      }
++      left += 1;
++    } else {
++      let updateLeft = leftY instanceof Y__namespace.XmlElement &&
++        matchNodeName(leftY, leftP);
++      let updateRight = rightY instanceof Y__namespace.XmlElement &&
++        matchNodeName(rightY, rightP);
++      if (updateLeft && updateRight) {
++        // decide which which element to update
++        const equalityLeft = computeChildEqualityFactor(
++          /** @type {Y.XmlElement} */ (leftY),
++          /** @type {PModel.Node} */ (leftP),
++          meta
++        );
++        const equalityRight = computeChildEqualityFactor(
++          /** @type {Y.XmlElement} */ (rightY),
++          /** @type {PModel.Node} */ (rightP),
++          meta
++        );
++        if (
++          equalityLeft.foundMappedChild && !equalityRight.foundMappedChild
++        ) {
++          updateRight = false;
++        } else if (
++          !equalityLeft.foundMappedChild && equalityRight.foundMappedChild
++        ) {
++          updateLeft = false;
++        } else if (
++          equalityLeft.equalityFactor < equalityRight.equalityFactor
++        ) {
++          updateLeft = false;
++        } else {
++          updateRight = false;
++        }
++      }
++      if (updateLeft) {
++        updateYFragment(
++          y,
++          /** @type {Y.XmlFragment} */ (leftY),
++          /** @type {PModel.Node} */ (leftP),
++          meta
++        );
++        left += 1;
++      } else if (updateRight) {
++        updateYFragment(
++          y,
++          /** @type {Y.XmlFragment} */ (rightY),
++          /** @type {PModel.Node} */ (rightP),
++          meta
++        );
++        right += 1;
++      } else {
++        meta.mapping.delete(yDomFragment.get(yStart + left));
++        yDomFragment.delete(yStart + left, 1);
++        yDomFragment.insert(yStart + left, [
++          createTypeFromTextOrElementNode(leftP, meta)
++        ]);
++        left += 1;
++      }
++    }
++  }
++  const yDelLen = yChildCnt - left - right;
++  if (yDelLen > 0) {
++    yDomFragment.slice(yStart + left, yStart + left + yDelLen).forEach(type => meta.mapping.delete(type));
++    yDomFragment.delete(yStart + left, yDelLen);
++  }
++  if (left + right < pChildCnt) {
++    const ins = [];
++    for (let i = pStart + left; i < pEnd - right; i++) {
++      ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
++    }
++    yDomFragment.insert(yStart + left, ins);
++  }
+ };
+ 
+ /**
+@@ -1643,7 +2139,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
          if (t instanceof Y__namespace.XmlText) {
            pos += t._length;
          } else {
@@ -180,7 +875,7 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f23
          }
        }
        n = /** @type {Y.Item} */ (n.right);
-@@ -1667,7 +1768,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+@@ -1667,7 +2167,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
            if (contentType instanceof Y__namespace.XmlText) {
              pos += contentType._length;
            } else {
@@ -193,10 +888,44 @@ index 4dd5b4df7c0c589f4781807bf775f791e216e92a..f5e48a1b18d2c61f27dda46732aa0f23
            }
          }
          n = n.right;
+@@ -1902,7 +2406,7 @@ function yXmlFragmentToProsemirrorJSON (xmlFragment) {
+         type: item.nodeName
+       };
+ 
+-      const attrs = item.getAttributes();
++      const attrs = plainYAttrs(item.getAttributes());
+       if (Object.keys(attrs).length) {
+         response.attrs = attrs;
+       }
 diff --git a/dist/y-tiptap.js b/dist/y-tiptap.js
-index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a47de488ab 100644
+index 1cddd60120846234225be3c6768fd2da8410fc5c..e4f07a1e3d435db03ec1737a0504c9387808bfc5 100644
 --- a/dist/y-tiptap.js
 +++ b/dist/y-tiptap.js
+@@ -808,11 +808,11 @@ const createNodeFromYElement = (
+       // other.
+       const nextytext = /** @type {Y.ContentType} */ (type._item.right?.content)?.type;
+       if (nextytext instanceof Y.Text && !nextytext._item.deleted && nextytext._item.id.client === nextytext.doc.clientID) {
+-        type.applyDelta([
+-          { retain: type.length },
+-          ...nextytext.toDelta()
+-        ]);
+         nextytext.doc.transact(tr => {
++          type.applyDelta([
++            { retain: type.length },
++            ...nextytext.toDelta()
++          ]);
+           nextytext._item.delete(tr);
+         });
+       }
+@@ -841,7 +841,7 @@ const createNodeFromYElement = (
+       .forEach(createChildren);
+   }
+   try {
+-    const attrs = el.getAttributes(snapshot);
++    const attrs = plainYAttrs(el.getAttributes(snapshot), snapshot);
+     if (snapshot !== undefined) {
+       if (!isVisible(/** @type {Y.Item} */ (el._item), snapshot)) {
+         attrs.ychange = computeYChange
 @@ -853,14 +853,31 @@ const createNodeFromYElement = (
            : { type: 'added' };
        }
@@ -249,8 +978,12 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a4
      return null
    }
    // @ts-ignore
-@@ -934,6 +951,15 @@ const createTypeFromElementNode = (node, meta) => {
-       type.setAttribute(key, val);
+@@ -931,9 +948,18 @@ const createTypeFromElementNode = (node, meta) => {
+   for (const key in node.attrs) {
+     const val = node.attrs[key];
+     if (val !== null && key !== 'ychange') {
+-      type.setAttribute(key, val);
++      type.setAttribute(key, toYAttrValue(key, val));
      }
    }
 +  // Marks live on the node, not in node.attrs, so they need their own pass.
@@ -265,7 +998,269 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a4
    type.insert(
      0,
      normalizePNodeContent(node).map((n) =>
-@@ -1033,6 +1059,56 @@ const equalYTextPText = (ytext, ptexts) => {
+@@ -965,10 +991,10 @@ const isObject = (val) => typeof val === 'object' && val !== null;
+  * @param {any} yattrs
+  */
+ const equalAttrs = (pattrs, yattrs) => {
+-  const keys = Object.keys(pattrs).filter((key) => pattrs[key] !== null);
++  const keys = Object.keys(pattrs).filter((key) => pattrs[key] != null);
+   let eq =
+     keys.length ===
+-      Object.keys(yattrs).filter((key) => yattrs[key] !== null).length;
++      Object.keys(yattrs).filter((key) => yattrs[key] != null).length;
+   for (let i = 0; i < keys.length && eq; i++) {
+     const key = keys[i];
+     const l = pattrs[key];
+@@ -979,6 +1005,248 @@ const equalAttrs = (pattrs, yattrs) => {
+   return eq
+ };
+ 
++/**
++ * @param {any} l
++ * @param {any} r
++ */
++const equalAttrValue = (l, r) =>
++  l === r ||
++  (isObject(l) && isObject(r) && Array.isArray(l) === Array.isArray(r) && equalAttrs(l, r));
++
++/**
++ * @param {Object<string, any>} attrs
++ */
++const definedAttrs = (attrs) => {
++  const defined = {};
++  for (const key in attrs) {
++    if (attrs[key] !== undefined) {
++      defined[key] = attrs[key];
++    }
++  }
++  return defined
++};
++
++/**
++ * A `sourceRaw` attribute holds the verbatim source of its node, which for a
++ * container component is the source of everything inside it. As an atomic
++ * value, any edit inside the node re-sends the whole string, so a long one is
++ * stored as a nested Y.Text and updated by a character diff instead. Readers
++ * always see a string.
++ */
++const TEXT_BACKED_ATTRS = new Set(['sourceRaw']);
++const TEXT_BACKED_MIN_LENGTH = 64;
++
++/**
++ * @param {string} key
++ * @param {any} value
++ */
++const toYAttrValue = (key, value) =>
++  TEXT_BACKED_ATTRS.has(key) && typeof value === 'string' &&
++    value.length >= TEXT_BACKED_MIN_LENGTH
++    ? new Y.Text(value)
++    : value;
++
++/**
++ * @param {any} value
++ * @param {Y.Snapshot} [snapshot]
++ */
++const fromYAttrValue = (value, snapshot) => {
++  if (!(value instanceof Y.Text)) {
++    return value
++  }
++  if (snapshot === undefined) {
++    return value.toString()
++  }
++  return value.toDelta(snapshot).map((d) => typeof d.insert === 'string' ? d.insert : '').join('')
++};
++
++/**
++ * @param {Object<string, any>} yattrs
++ * @param {Y.Snapshot} [snapshot]
++ */
++const plainYAttrs = (yattrs, snapshot) => {
++  const plain = {};
++  for (const key in yattrs) {
++    plain[key] = fromYAttrValue(yattrs[key], snapshot);
++  }
++  return plain
++};
++
++/**
++ * Below this many changed characters a single prefix/suffix hunk is already
++ * as small as any finer diff, so the line pass is skipped.
++ */
++const SINGLE_HUNK_MAX_CHANGE = 64;
++/**
++ * Bounds the line diff. Past it the change is a rewrite, not an edit, and the
++ * single hunk is what it costs anyway.
++ */
++const LINE_DIFF_MAX_EDITS = 256;
++/**
++ * Two changed regions separated by fewer equal characters than this are sent
++ * as one hunk: re-sending the gap is cheaper than a second insert's header.
++ */
++const HUNK_MERGE_GAP = 16;
++
++/**
++ * @param {string} str
++ * @param {Map<string, number>} ids
++ * @return {{ tokens: Array<number>, ends: Array<number> }}
++ */
++const tokenizeLines = (str, ids) => {
++  const tokens = [];
++  const ends = [];
++  let start = 0;
++  while (start < str.length) {
++    const nl = str.indexOf('\n', start);
++    const end = nl === -1 ? str.length : nl + 1;
++    const line = str.slice(start, end);
++    let id = ids.get(line);
++    if (id === undefined) {
++      id = ids.size;
++      ids.set(line, id);
++    }
++    tokens.push(id);
++    ends.push(end);
++    start = end;
++  }
++  return { tokens, ends }
++};
++
++/**
++ * Myers' O((N+M)D) shortest edit script over two token arrays, returning the
++ * matched index pairs in order, or null when more than `maxEdits` edits are
++ * needed.
++ *
++ * @param {Array<number>} a
++ * @param {Array<number>} b
++ * @param {number} maxEdits
++ * @return {Array<[number, number]>|null}
++ */
++const matchTokens = (a, b, maxEdits) => {
++  const n = a.length;
++  const m = b.length;
++  const offset = maxEdits + 1;
++  const v = new Int32Array(2 * maxEdits + 3);
++  const trace = [];
++  for (let d = 0; d <= maxEdits; d++) {
++    trace.push(v.slice());
++    for (let k = -d; k <= d; k += 2) {
++      let x = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
++        ? v[offset + k + 1]
++        : v[offset + k - 1] + 1;
++      let y = x - k;
++      while (x < n && y < m && a[x] === b[y]) {
++        x++;
++        y++;
++      }
++      v[offset + k] = x;
++      if (x >= n && y >= m) {
++        const matches = [];
++        let bx = n;
++        let by = m;
++        for (let bd = d; bd >= 0; bd--) {
++          const bv = trace[bd];
++          const bk = bx - by;
++          const prevK = bk === -bd || (bk !== bd && bv[offset + bk - 1] < bv[offset + bk + 1])
++            ? bk + 1
++            : bk - 1;
++          const prevX = bd === 0 ? 0 : bv[offset + prevK];
++          const prevY = bd === 0 ? 0 : prevX - prevK;
++          while (bx > prevX && by > prevY) {
++            bx--;
++            by--;
++            matches.push([bx, by]);
++          }
++          bx = prevX;
++          by = prevY;
++        }
++        return matches.reverse()
++      }
++    }
++  }
++  return null
++};
++
++/**
++ * Hunks that turn `a` into `b`, in ascending order of their index in `a`.
++ * Unchanged lines between edits stay out of every hunk, so an edit to two
++ * distant lines of a long block costs those two lines, not the span between.
++ *
++ * @param {string} a
++ * @param {string} b
++ * @return {Array<{ index: number, remove: number, insert: string }>}
++ */
++const diffStringHunks = (a, b) => {
++  if (a === b) {
++    return []
++  }
++  const whole = simpleDiff(a, b);
++  if (whole.remove + whole.insert.length <= SINGLE_HUNK_MAX_CHANGE) {
++    return [whole]
++  }
++  const midA = a.slice(whole.index, whole.index + whole.remove);
++  const midB = whole.insert;
++  const ids = new Map();
++  const la = tokenizeLines(midA, ids);
++  const lb = tokenizeLines(midB, ids);
++  const matches = matchTokens(la.tokens, lb.tokens, LINE_DIFF_MAX_EDITS);
++  if (matches === null) {
++    return [whole]
++  }
++  const startA = (i) => i === 0 ? 0 : la.ends[i - 1];
++  const startB = (i) => i === 0 ? 0 : lb.ends[i - 1];
++  const regions = [];
++  let ia = 0;
++  let ib = 0;
++  const close = (endA, endB) => {
++    const fromA = startA(ia);
++    const fromB = startB(ib);
++    const toA = endA === 0 ? 0 : la.ends[endA - 1];
++    const toB = endB === 0 ? 0 : lb.ends[endB - 1];
++    if (toA === fromA && toB === fromB) {
++      return
++    }
++    const last = regions[regions.length - 1];
++    if (last !== undefined && fromA - last.toA < HUNK_MERGE_GAP) {
++      last.toA = toA;
++      last.toB = toB;
++    } else {
++      regions.push({ fromA, toA, fromB, toB });
++    }
++  };
++  for (const [ma, mb] of matches) {
++    close(ma, mb);
++    ia = ma + 1;
++    ib = mb + 1;
++  }
++  close(la.tokens.length, lb.tokens.length);
++  const hunks = [];
++  for (const region of regions) {
++    const sub = simpleDiff(midA.slice(region.fromA, region.toA), midB.slice(region.fromB, region.toB));
++    if (sub.remove > 0 || sub.insert.length > 0) {
++      hunks.push({
++        index: whole.index + region.fromA + sub.index,
++        remove: sub.remove,
++        insert: sub.insert
++      });
++    }
++  }
++  return hunks
++};
++
++/**
++ * @param {Y.Text} ytext
++ * @param {Array<{ index: number, remove: number, insert: string }>} hunks
++ */
++const applyHunks = (ytext, hunks) => {
++  for (let i = hunks.length - 1; i >= 0; i--) {
++    const { index, remove, insert } = hunks[i];
++    ytext.delete(index, remove);
++    ytext.insert(index, insert);
++  }
++};
++
+ /**
+  * @typedef {Array<Array<PModel.Node>|PModel.Node>} NormalizedPNodeContent
+  */
+@@ -1033,6 +1301,56 @@ const equalYTextPText = (ytext, ptexts) => {
      )
  };
  
@@ -322,14 +1317,14 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a4
  /**
   * @param {Y.XmlElement|Y.XmlText|Y.XmlHook} ytype
   * @param {any|Array<any>} pnode
-@@ -1043,8 +1119,13 @@ const equalYTypePNode = (ytype, pnode) => {
+@@ -1043,8 +1361,13 @@ const equalYTypePNode = (ytype, pnode) => {
      matchNodeName(ytype, pnode)
    ) {
      const normalizedContent = normalizePNodeContent(pnode);
 +    // Split before comparing: a reserved mark key is absent from pnode.attrs by
 +    // construction, so leaving it in would make equalAttrs false on every
 +    // comparison forever and rewrite the element on every drain.
-+    const split = splitYAttrs(ytype.getAttributes());
++    const split = splitYAttrs(plainYAttrs(ytype.getAttributes()));
      return ytype._length === normalizedContent.length &&
 -      equalAttrs(ytype.getAttributes(), pnode.attrs) &&
 +      equalYMarks(split.marks, pnode.marks) &&
@@ -337,7 +1332,73 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a4
        ytype.toArray().every((ychild, i) =>
          equalYTypePNode(ychild, normalizedContent[i])
        )
-@@ -1229,7 +1310,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1053,6 +1376,25 @@ const equalYTypePNode = (ytype, pnode) => {
+     equalYTextPText(ytype, pnode)
+ };
+ 
++const heldChildNodes = (yChildren, pChildren, meta) => {
++  const present = new Set(pChildren);
++  const held = [];
++  for (const ychild of yChildren) {
++    const mapped = meta.mapping.get(ychild);
++    if (mapped !== undefined && present.has(mapped)) {
++      held.push(mapped);
++    }
++  }
++  return held
++};
++
++const reordersHeldChildren = (heldInYOrder, pChildren) => {
++  const held = new Set(heldInYOrder);
++  const heldInPOrder = pChildren.filter((pchild) => held.has(pchild));
++  return heldInPOrder.length !== heldInYOrder.length ||
++    heldInYOrder.some((pnode, i) => pnode !== heldInPOrder[i])
++};
++
+ /**
+  * @param {PModel.Node | Array<PModel.Node> | undefined} mapped
+  * @param {PModel.Node | Array<PModel.Node>} pcontent
+@@ -1143,12 +1485,7 @@ const updateYText = (ytext, ptexts, meta) => {
+     insert: /** @type {any} */ (p).text,
+     attributes: Object.assign({}, nAttrs, marksToAttributes(p.marks, meta))
+   }));
+-  const { insert, remove, index } = simpleDiff(
+-    str,
+-    content.map((c) => c.insert).join('')
+-  );
+-  ytext.delete(index, remove);
+-  ytext.insert(index, insert);
++  applyHunks(ytext, diffStringHunks(str, content.map((c) => c.insert).join('')));
+   ytext.applyDelta(
+     content.map((c) => ({ retain: c.insert.length, attributes: c.attributes }))
+   );
+@@ -1187,7 +1524,7 @@ const marksToAttributes = (marks, meta) => {
+   marks.forEach((mark) => {
+     if (mark.type.name !== 'ychange') {
+       const isOverlapping = map.setIfUndefined(meta.isOMark, mark.type, () => !mark.type.excludes(mark.type));
+-      pattrs[isOverlapping ? `${mark.type.name}--${hashOfJSON(mark.toJSON())}` : mark.type.name] = mark.attrs;
++      pattrs[isOverlapping ? `${mark.type.name}--${hashOfJSON(mark.toJSON())}` : mark.type.name] = definedAttrs(mark.attrs);
+     }
+   });
+   return pattrs
+@@ -1220,8 +1557,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     const pAttrs = pNode.attrs;
+     for (const key in pAttrs) {
+       if (pAttrs[key] !== null) {
+-        if (yDomAttrs[key] !== pAttrs[key] && key !== 'ychange') {
+-          yDomFragment.setAttribute(key, pAttrs[key]);
++        const yAttr = yDomAttrs[key];
++        if (key === 'ychange') {
++          continue
++        }
++        if (yAttr instanceof Y.Text && typeof pAttrs[key] === 'string') {
++          applyHunks(yAttr, diffStringHunks(yAttr.toString(), pAttrs[key]));
++        } else if (!equalAttrValue(yAttr, pAttrs[key])) {
++          yDomFragment.setAttribute(key, toYAttrValue(key, pAttrs[key]));
+         }
+       } else {
+         yDomFragment.removeAttribute(key);
+@@ -1229,7 +1572,23 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
      }
      // remove all keys that are no longer in pAttrs
      for (const key in yDomAttrs) {
@@ -362,7 +1423,345 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a4
          yDomFragment.removeAttribute(key);
        }
      }
-@@ -1609,7 +1706,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+@@ -1240,6 +1599,12 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+   const yChildren = yDomFragment.toArray();
+   const yChildCnt = yChildren.length;
+   const minCnt = math.min(pChildCnt, yChildCnt);
++  const heldInYOrder = heldChildNodes(yChildren, pChildren, meta);
++  const heldNodes = reordersHeldChildren(heldInYOrder, pChildren) ? new Set() : new Set(heldInYOrder);
++  const matchesByContent = (ychild, pchild) =>
++    !heldNodes.has(meta.mapping.get(ychild)) && !heldNodes.has(pchild) && equalYTypePNode(ychild, pchild);
++  const alignsByContent = (ychild, pchild) =>
++    heldNodes.has(meta.mapping.get(ychild)) === heldNodes.has(pchild) && equalYTypePNode(ychild, pchild);
+   let left = 0;
+   let right = 0;
+   // find number of matching elements from left
+@@ -1247,7 +1612,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     const leftY = yChildren[left];
+     const leftP = pChildren[left];
+     if (!mappedIdentity(meta.mapping.get(leftY), leftP)) {
+-      if (equalYTypePNode(leftY, leftP)) {
++      if (matchesByContent(leftY, leftP)) {
+         // update mapping
+         meta.mapping.set(leftY, leftP);
+       } else {
+@@ -1260,7 +1625,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     const rightY = yChildren[yChildCnt - right - 1];
+     const rightP = pChildren[pChildCnt - right - 1];
+     if (!mappedIdentity(meta.mapping.get(rightY), rightP)) {
+-      if (equalYTypePNode(rightY, rightP)) {
++      if (matchesByContent(rightY, rightP)) {
+         // update mapping
+         meta.mapping.set(rightY, rightP);
+       } else {
+@@ -1269,77 +1634,16 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+     }
+   }
+   y.transact(() => {
+-    // try to compare and update
+-    while (yChildCnt - left - right > 0 && pChildCnt - left - right > 0) {
+-      const leftY = yChildren[left];
+-      const leftP = pChildren[left];
+-      const rightY = yChildren[yChildCnt - right - 1];
+-      const rightP = pChildren[pChildCnt - right - 1];
+-      if (leftY instanceof Y.XmlText && leftP instanceof Array) {
+-        if (!equalYTextPText(leftY, leftP)) {
+-          updateYText(leftY, leftP, meta);
+-        }
+-        left += 1;
+-      } else {
+-        let updateLeft = leftY instanceof Y.XmlElement &&
+-          matchNodeName(leftY, leftP);
+-        let updateRight = rightY instanceof Y.XmlElement &&
+-          matchNodeName(rightY, rightP);
+-        if (updateLeft && updateRight) {
+-          // decide which which element to update
+-          const equalityLeft = computeChildEqualityFactor(
+-            /** @type {Y.XmlElement} */ (leftY),
+-            /** @type {PModel.Node} */ (leftP),
+-            meta
+-          );
+-          const equalityRight = computeChildEqualityFactor(
+-            /** @type {Y.XmlElement} */ (rightY),
+-            /** @type {PModel.Node} */ (rightP),
+-            meta
+-          );
+-          if (
+-            equalityLeft.foundMappedChild && !equalityRight.foundMappedChild
+-          ) {
+-            updateRight = false;
+-          } else if (
+-            !equalityLeft.foundMappedChild && equalityRight.foundMappedChild
+-          ) {
+-            updateLeft = false;
+-          } else if (
+-            equalityLeft.equalityFactor < equalityRight.equalityFactor
+-          ) {
+-            updateLeft = false;
+-          } else {
+-            updateRight = false;
+-          }
+-        }
+-        if (updateLeft) {
+-          updateYFragment(
+-            y,
+-            /** @type {Y.XmlFragment} */ (leftY),
+-            /** @type {PModel.Node} */ (leftP),
+-            meta
+-          );
+-          left += 1;
+-        } else if (updateRight) {
+-          updateYFragment(
+-            y,
+-            /** @type {Y.XmlFragment} */ (rightY),
+-            /** @type {PModel.Node} */ (rightP),
+-            meta
+-          );
+-          right += 1;
+-        } else {
+-          meta.mapping.delete(yDomFragment.get(left));
+-          yDomFragment.delete(left, 1);
+-          yDomFragment.insert(left, [
+-            createTypeFromTextOrElementNode(leftP, meta)
+-          ]);
+-          left += 1;
+-        }
+-      }
++    let yEnd = yChildCnt - right;
++    let pEnd = pChildCnt - right;
++    const anchors = alignEqualChildren(yChildren, pChildren, left, yEnd, left, pEnd, meta, alignsByContent);
++    for (let i = anchors.length - 1; i >= 0; i--) {
++      const [yAnchor, pAnchor] = anchors[i];
++      updateYChildRange(y, yDomFragment, yChildren, pChildren, yAnchor + 1, yEnd, pAnchor + 1, pEnd, meta);
++      meta.mapping.set(yChildren[yAnchor], pChildren[pAnchor]);
++      yEnd = yAnchor;
++      pEnd = pAnchor;
+     }
+-    const yDelLen = yChildCnt - left - right;
+     if (
+       yChildCnt === 1 && pChildCnt === 0 && yChildren[0] instanceof Y.XmlText
+     ) {
+@@ -1347,18 +1651,210 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+       // Edge case handling https://github.com/yjs/y-prosemirror/issues/108
+       // Only delete the content of the Y.Text to retain remote changes on the same Y.Text object
+       yChildren[0].delete(0, yChildren[0].length);
+-    } else if (yDelLen > 0) {
+-      yDomFragment.slice(left, left + yDelLen).forEach(type => meta.mapping.delete(type));
+-      yDomFragment.delete(left, yDelLen);
++    } else {
++      updateYChildRange(y, yDomFragment, yChildren, pChildren, left, yEnd, left, pEnd, meta);
++    }
++  }, ySyncPluginKey);
++};
++
++const MAX_CHILD_ALIGNMENT_EDITS = 128;
++
++const MIN_CHILD_ALIGNMENT_EVALUATIONS = 1024;
++
++/**
++ * @param {Array<any>} trace
++ * @param {number} offset
++ * @param {number} edits
++ * @param {number} yLen
++ * @param {number} pLen
++ * @return {Array<Array<number>>}
++ */
++const backtrackAlignment = (trace, offset, edits, yLen, pLen) => {
++  const pairs = [];
++  let x = yLen;
++  let z = pLen;
++  for (let d = edits; d > 0; d--) {
++    const v = trace[d];
++    const k = x - z;
++    const prevK = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
++      ? k + 1
++      : k - 1;
++    const prevX = v[offset + prevK];
++    const prevZ = prevX - prevK;
++    while (x > prevX && z > prevZ) {
++      x--;
++      z--;
++      pairs.push([x, z]);
++    }
++    x = prevX;
++    z = prevZ;
++  }
++  while (x > 0 && z > 0) {
++    x--;
++    z--;
++    pairs.push([x, z]);
++  }
++  return pairs.reverse()
++};
++
++/**
++ * @param {Array<any>} yChildren
++ * @param {Array<any>} pChildren
++ * @param {number} yStart
++ * @param {number} yEnd
++ * @param {number} pStart
++ * @param {number} pEnd
++ * @param {BindingMetadata} meta
++ * @param {function(any, any): boolean} matchesByContent
++ * @return {Array<Array<number>>}
++ */
++const alignEqualChildren = (yChildren, pChildren, yStart, yEnd, pStart, pEnd, meta, matchesByContent) => {
++  const yLen = yEnd - yStart;
++  const pLen = pEnd - pStart;
++  if (
++    yLen === 0 || pLen === 0 || yLen + pLen <= 2 ||
++    Math.abs(yLen - pLen) > MAX_CHILD_ALIGNMENT_EDITS
++  ) {
++    return []
++  }
++  const memo = new Map();
++  const evaluationBudget = 4 * (yLen + pLen) + MIN_CHILD_ALIGNMENT_EVALUATIONS;
++  const equal = (i, j) => {
++    const key = i * (pLen + 1) + j;
++    let result = memo.get(key);
++    if (result === undefined) {
++      const ychild = yChildren[yStart + i];
++      const pchild = pChildren[pStart + j];
++      result = mappedIdentity(meta.mapping.get(ychild), pchild) || matchesByContent(ychild, pchild);
++      memo.set(key, result);
+     }
+-    if (left + right < pChildCnt) {
+-      const ins = [];
+-      for (let i = left; i < pChildCnt - right; i++) {
+-        ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
++    return result
++  };
++  const maxEdits = Math.min(yLen + pLen, MAX_CHILD_ALIGNMENT_EDITS);
++  const offset = maxEdits + 1;
++  const v = new Array(2 * maxEdits + 3).fill(0);
++  const trace = [];
++  for (let d = 0; d <= maxEdits; d++) {
++    trace.push(v.slice());
++    for (let k = -d; k <= d; k += 2) {
++      let x = k === -d || (k !== d && v[offset + k - 1] < v[offset + k + 1])
++        ? v[offset + k + 1]
++        : v[offset + k - 1] + 1;
++      let z = x - k;
++      while (x < yLen && z < pLen && z >= 0 && equal(x, z)) {
++        x++;
++        z++;
++      }
++      v[offset + k] = x;
++      if (x >= yLen && z >= pLen) {
++        return backtrackAlignment(trace, offset, d, yLen, pLen)
++          .map(([i, j]) => [yStart + i, pStart + j])
++      }
++      if (memo.size > evaluationBudget) {
++        return []
+       }
+-      yDomFragment.insert(left, ins);
+     }
+-  }, ySyncPluginKey);
++  }
++  return []
++};
++
++/**
++ * @param {{transact: Function}} y
++ * @param {Y.XmlFragment} yDomFragment
++ * @param {Array<any>} yChildren
++ * @param {Array<any>} pChildren
++ * @param {number} yStart
++ * @param {number} yEnd
++ * @param {number} pStart
++ * @param {number} pEnd
++ * @param {BindingMetadata} meta
++ */
++const updateYChildRange = (y, yDomFragment, yChildren, pChildren, yStart, yEnd, pStart, pEnd, meta) => {
++  const yChildCnt = yEnd - yStart;
++  const pChildCnt = pEnd - pStart;
++  let left = 0;
++  let right = 0;
++  while (yChildCnt - left - right > 0 && pChildCnt - left - right > 0) {
++    const leftY = yChildren[yStart + left];
++    const leftP = pChildren[pStart + left];
++    const rightY = yChildren[yEnd - right - 1];
++    const rightP = pChildren[pEnd - right - 1];
++    if (leftY instanceof Y.XmlText && leftP instanceof Array) {
++      if (!equalYTextPText(leftY, leftP)) {
++        updateYText(leftY, leftP, meta);
++      }
++      left += 1;
++    } else {
++      let updateLeft = leftY instanceof Y.XmlElement &&
++        matchNodeName(leftY, leftP);
++      let updateRight = rightY instanceof Y.XmlElement &&
++        matchNodeName(rightY, rightP);
++      if (updateLeft && updateRight) {
++        // decide which which element to update
++        const equalityLeft = computeChildEqualityFactor(
++          /** @type {Y.XmlElement} */ (leftY),
++          /** @type {PModel.Node} */ (leftP),
++          meta
++        );
++        const equalityRight = computeChildEqualityFactor(
++          /** @type {Y.XmlElement} */ (rightY),
++          /** @type {PModel.Node} */ (rightP),
++          meta
++        );
++        if (
++          equalityLeft.foundMappedChild && !equalityRight.foundMappedChild
++        ) {
++          updateRight = false;
++        } else if (
++          !equalityLeft.foundMappedChild && equalityRight.foundMappedChild
++        ) {
++          updateLeft = false;
++        } else if (
++          equalityLeft.equalityFactor < equalityRight.equalityFactor
++        ) {
++          updateLeft = false;
++        } else {
++          updateRight = false;
++        }
++      }
++      if (updateLeft) {
++        updateYFragment(
++          y,
++          /** @type {Y.XmlFragment} */ (leftY),
++          /** @type {PModel.Node} */ (leftP),
++          meta
++        );
++        left += 1;
++      } else if (updateRight) {
++        updateYFragment(
++          y,
++          /** @type {Y.XmlFragment} */ (rightY),
++          /** @type {PModel.Node} */ (rightP),
++          meta
++        );
++        right += 1;
++      } else {
++        meta.mapping.delete(yDomFragment.get(yStart + left));
++        yDomFragment.delete(yStart + left, 1);
++        yDomFragment.insert(yStart + left, [
++          createTypeFromTextOrElementNode(leftP, meta)
++        ]);
++        left += 1;
++      }
++    }
++  }
++  const yDelLen = yChildCnt - left - right;
++  if (yDelLen > 0) {
++    yDomFragment.slice(yStart + left, yStart + left + yDelLen).forEach(type => meta.mapping.delete(type));
++    yDomFragment.delete(yStart + left, yDelLen);
++  }
++  if (left + right < pChildCnt) {
++    const ins = [];
++    for (let i = pStart + left; i < pEnd - right; i++) {
++      ins.push(createTypeFromTextOrElementNode(pChildren[i], meta));
++    }
++    yDomFragment.insert(yStart + left, ins);
++  }
+ };
+ 
+ /**
+@@ -1609,7 +2105,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
          if (t instanceof Y.XmlText) {
            pos += t._length;
          } else {
@@ -375,7 +1774,7 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a4
          }
        }
        n = /** @type {Y.Item} */ (n.right);
-@@ -1633,7 +1734,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
+@@ -1633,7 +2133,11 @@ const relativePositionToAbsolutePosition = (y, documentType, relPos, mapping) =>
            if (contentType instanceof Y.XmlText) {
              pos += contentType._length;
            } else {
@@ -388,3 +1787,12 @@ index 1cddd60120846234225be3c6768fd2da8410fc5c..eefda74f42514889b6e306e2451884a4
            }
          }
          n = n.right;
+@@ -1868,7 +2372,7 @@ function yXmlFragmentToProsemirrorJSON (xmlFragment) {
+         type: item.nodeName
+       };
+ 
+-      const attrs = item.getAttributes();
++      const attrs = plainYAttrs(item.getAttributes());
+       if (Object.keys(attrs).length) {
+         response.attrs = attrs;
+       }

@@ -1,0 +1,223 @@
+import { describe, expect, test } from 'vitest';
+import {
+  type BrainSearchDocument,
+  type BrainSearchOptions,
+  createBrainSearchCorpus,
+  createBrainSearchDocument,
+  searchBrainCorpus,
+  updateBrainSearchCorpus,
+} from './brain-search.ts';
+
+function page(path: string, content: string, modifiedTs = 10, title?: string): BrainSearchDocument {
+  return createBrainSearchDocument({ kind: 'page', path, title, content, modifiedTs });
+}
+
+function folder(path: string, modifiedTs = 0): BrainSearchDocument {
+  return createBrainSearchDocument({ kind: 'folder', path, modifiedTs });
+}
+
+function file(path: string, modifiedTs = 5): BrainSearchDocument {
+  return createBrainSearchDocument({ kind: 'file', path, modifiedTs });
+}
+
+const baseDocuments: BrainSearchDocument[] = [
+  page('docs/api', 'HTTP endpoint contracts', 10, 'API Reference'),
+  page('architecture/overview', 'Observer bridge and CRDT topology', 30, 'Architecture Overview'),
+  page('notes/graphing', 'Visual explorer notes', 20, 'Graphing Notes'),
+  folder('docs'),
+  folder('architecture'),
+  folder('notes'),
+  file('assets/diagram.png'),
+];
+
+function expectSearchEquivalence(
+  incremental: ReturnType<typeof createBrainSearchCorpus>,
+  documents: readonly BrainSearchDocument[],
+  queries: readonly string[],
+  options: BrainSearchOptions = { intent: 'full_text' },
+) {
+  const fresh = createBrainSearchCorpus(documents);
+  for (const query of queries) {
+    const incrementalResults = searchBrainCorpus(incremental, query, options);
+    const freshResults = searchBrainCorpus(fresh, query, options);
+    expect(
+      incrementalResults.map((r) => ({
+        path: r.document.path,
+        kind: r.document.kind,
+        score: r.score,
+        signals: r.signals,
+      })),
+    ).toEqual(
+      freshResults.map((r) => ({
+        path: r.document.path,
+        kind: r.document.kind,
+        score: r.score,
+        signals: r.signals,
+      })),
+    );
+  }
+}
+
+describe('updateBrainSearchCorpus', () => {
+  test('inserting a document makes it searchable without a rebuild', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const next = [...baseDocuments, page('guides/tutorial', 'Zebra migration walkthrough', 40)];
+
+    const update = updateBrainSearchCorpus(corpus, next);
+
+    expect(update.rebuilt).toBe(false);
+    expect(update.inserted).toBe(1);
+    expect(update.updated).toBe(0);
+    expect(update.removed).toBe(0);
+    const results = searchBrainCorpus(update.corpus, 'zebra', { intent: 'full_text' });
+    expect(results.map((r) => r.document.path)).toContain('guides/tutorial');
+    expectSearchEquivalence(update.corpus, next, ['zebra', 'tutorial', 'topology', 'arch']);
+  });
+
+  test('updating a document swaps its indexed content', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const next = baseDocuments.map((doc) =>
+      doc.path === 'notes/graphing'
+        ? page('notes/graphing', 'Quokka habitat research', 21, 'Graphing Notes')
+        : doc,
+    );
+
+    const update = updateBrainSearchCorpus(corpus, next);
+
+    expect(update.rebuilt).toBe(false);
+    expect(update.inserted).toBe(0);
+    expect(update.updated).toBe(1);
+    expect(update.removed).toBe(0);
+    const newHits = searchBrainCorpus(update.corpus, 'quokka', { intent: 'full_text' });
+    expect(newHits.map((r) => r.document.path)).toContain('notes/graphing');
+    const oldHits = searchBrainCorpus(update.corpus, 'explorer', { intent: 'full_text' });
+    expect(oldHits.map((r) => r.document.path)).not.toContain('notes/graphing');
+    expectSearchEquivalence(update.corpus, next, ['quokka', 'explorer', 'notes']);
+  });
+
+  test('removing a document drops it from every search tier', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const next = baseDocuments.filter((doc) => doc.path !== 'docs/api');
+
+    const update = updateBrainSearchCorpus(corpus, next);
+
+    expect(update.rebuilt).toBe(false);
+    expect(update.inserted).toBe(0);
+    expect(update.updated).toBe(0);
+    expect(update.removed).toBe(1);
+    for (const query of ['endpoint', 'api']) {
+      const hits = searchBrainCorpus(update.corpus, query, { intent: 'full_text' });
+      expect(hits.map((r) => r.document.path)).not.toContain('docs/api');
+    }
+    expectSearchEquivalence(update.corpus, next, ['endpoint', 'api', 'contracts']);
+  });
+
+  test('unchanged document set patches nothing and stays searchable', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const next = baseDocuments.map((doc) =>
+      doc.kind === 'page' ? doc : createBrainSearchDocument({ ...doc }),
+    );
+
+    const update = updateBrainSearchCorpus(corpus, next);
+
+    expect(update.rebuilt).toBe(false);
+    expect(update.inserted).toBe(0);
+    expect(update.updated).toBe(0);
+    expect(update.removed).toBe(0);
+    expectSearchEquivalence(update.corpus, next, ['topology', 'arch', 'diagram']);
+  });
+
+  test('a removed id can be re-added across successive updates', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const without = baseDocuments.filter((doc) => doc.path !== 'docs/api');
+    const first = updateBrainSearchCorpus(corpus, without);
+    expect(first.rebuilt).toBe(false);
+
+    const readded = [...without, page('docs/api', 'Fresh endpoint catalog', 50, 'API Reference')];
+    const second = updateBrainSearchCorpus(first.corpus, readded);
+
+    expect(second.rebuilt).toBe(false);
+    const hits = searchBrainCorpus(second.corpus, 'catalog', { intent: 'full_text' });
+    expect(hits.map((r) => r.document.path)).toContain('docs/api');
+    expectSearchEquivalence(second.corpus, readded, ['catalog', 'endpoint']);
+  });
+
+  test('emptying the corpus rebuilds electively and leaves a searchable empty index', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const update = updateBrainSearchCorpus(corpus, []);
+    expect(update.rebuilt).toBe(true);
+    expect(update.rebuildReason).toBe('bulk-change');
+    expect(searchBrainCorpus(update.corpus, 'topology', { intent: 'full_text' })).toEqual([]);
+  });
+
+  test('duplicate ids fail loudly, matching the from-scratch build', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const duplicated = [...baseDocuments, page('docs/api', 'Shadow copy', 60)];
+    expect(() => createBrainSearchCorpus(duplicated)).toThrow();
+    expect(() => updateBrainSearchCorpus(corpus, duplicated)).toThrow();
+  });
+
+  test('reusing a consumed base falls back to a from-scratch rebuild', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const first = updateBrainSearchCorpus(corpus, [
+      ...baseDocuments,
+      page('guides/alpha', 'Alpha content', 40),
+    ]);
+    expect(first.rebuilt).toBe(false);
+
+    const next = [...baseDocuments, page('guides/beta', 'Beta content', 41)];
+    const second = updateBrainSearchCorpus(corpus, next);
+
+    expect(second.rebuilt).toBe(true);
+    expect(second.rebuildReason).toBe('stale-base');
+    expectSearchEquivalence(second.corpus, next, ['beta', 'alpha', 'topology']);
+  });
+
+  test('a diff touching more documents than a rebuild would insert rebuilds electively', () => {
+    const corpus = createBrainSearchCorpus(baseDocuments);
+    const next = [page('brand/new', 'Entirely new project', 70)];
+
+    const update = updateBrainSearchCorpus(corpus, next);
+
+    expect(update.rebuilt).toBe(true);
+    expect(update.rebuildReason).toBe('bulk-change');
+    expectSearchEquivalence(update.corpus, next, ['project', 'topology']);
+  });
+
+  test('mixed burst of inserts, updates, and removes matches a from-scratch build', () => {
+    let seed = 0xc0ffee;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    const words = ['alpha', 'bravo', 'crdt', 'delta', 'editor', 'fjord', 'graph', 'hocus'];
+    const makeContent = () =>
+      Array.from({ length: 5 }, () => words[Math.trunc(rand() * words.length)]).join(' ');
+
+    let documents: BrainSearchDocument[] = Array.from({ length: 40 }, (_, i) =>
+      page(`corpus/doc-${i}`, makeContent(), i),
+    );
+    let corpus = createBrainSearchCorpus(documents);
+
+    for (let step = 0; step < 8; step++) {
+      const next = [...documents];
+      next.splice(Math.trunc(rand() * next.length), 1);
+      for (let u = 0; u < 2; u++) {
+        const i = Math.trunc(rand() * next.length);
+        const target = next[i];
+        if (target) next[i] = page(target.path, makeContent(), target.modifiedTs + 100);
+      }
+      next.push(page(`corpus/new-${step}`, makeContent(), 1000 + step));
+
+      const update = updateBrainSearchCorpus(corpus, next);
+      expect(update.rebuilt).toBe(false);
+      corpus = update.corpus;
+      documents = next;
+
+      expectSearchEquivalence(corpus, documents, words, { intent: 'full_text' });
+      expectSearchEquivalence(corpus, documents, ['corpus', 'doc-3', 'new-'], {
+        intent: 'omnibar',
+      });
+    }
+  });
+});

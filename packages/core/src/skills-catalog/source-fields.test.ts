@@ -32,7 +32,7 @@ describe('skillsShSkillLinks', () => {
   test('preserves the actual repository in GitHub-backed skill routes', () => {
     expect(skillsShSkillLinks('larksuite/cli', 'lark-attendance')).toEqual({
       sourceKind: 'github',
-      skillsUrl: 'https://www.skills.sh/larksuite/cli/lark-attendance',
+      listingUrl: 'https://www.skills.sh/larksuite/cli/lark-attendance',
       sourceUrl: 'https://github.com/larksuite/cli',
     });
   });
@@ -40,7 +40,7 @@ describe('skillsShSkillLinks', () => {
   test('uses the site route and publisher URL for website-backed skills', () => {
     expect(skillsShSkillLinks('open.feishu.cn', 'lark-attendance')).toEqual({
       sourceKind: 'site',
-      skillsUrl: 'https://www.skills.sh/site/open.feishu.cn/lark-attendance',
+      listingUrl: 'https://www.skills.sh/site/open.feishu.cn/lark-attendance',
       sourceUrl: 'https://open.feishu.cn',
     });
   });
@@ -64,16 +64,16 @@ describe('the skills.sh URL we render is one we can parse back', () => {
     ['larksuite/cli', 'lark-attendance'],
     ['anthropics/skills', 'design'],
   ])('round-trips %s', (source, skill) => {
-    const { skillsUrl } = skillsShSkillLinks(source, skill);
-    expect(parseSkillsShSource(skillsUrl)).toEqual({
+    const { listingUrl } = skillsShSkillLinks(source, skill);
+    expect(parseSkillsShSource(listingUrl)).toEqual({
       owner: source.split('/')[0],
       skill,
     });
   });
 
   test('site routes still resolve owner from the hostname segment', () => {
-    const { skillsUrl } = skillsShSkillLinks('open.feishu.cn', 'lark-attendance');
-    expect(parseSkillsShSource(skillsUrl)).toEqual({
+    const { listingUrl } = skillsShSkillLinks('open.feishu.cn', 'lark-attendance');
+    expect(parseSkillsShSource(listingUrl)).toEqual({
       owner: 'open.feishu.cn',
       skill: 'lark-attendance',
     });

@@ -1,7 +1,8 @@
-import { stripFrontmatter } from '@inkeep/open-knowledge-core/extensions/frontmatter';
-import { createCodeFenceTracker } from '@inkeep/open-knowledge-core/utils/code-fence-tracker';
-import { graphemePrefix } from '@inkeep/open-knowledge-core/utils/grapheme-clip';
-import { getHeadingSlug, toWikiLinkSlug } from '@inkeep/open-knowledge-core/utils/slug';
+import { stripFrontmatter } from '@inkeep/openknowledge-core/extensions/frontmatter';
+import { decodeEntityRefs } from '@inkeep/openknowledge-core/markdown/entity-ref-guard';
+import { createCodeFenceTracker } from '@inkeep/openknowledge-core/utils/code-fence-tracker';
+import { graphemePrefix } from '@inkeep/openknowledge-core/utils/grapheme-clip';
+import { getHeadingSlug, toWikiLinkSlug } from '@inkeep/openknowledge-core/utils/slug';
 
 export interface DocExcerptOptions {
   anchor?: string | null;
@@ -15,6 +16,8 @@ const DEFAULT_MAX_CHARS = 240;
 const MAX_SCAN_LINES = 400;
 
 const ATX_HEADING_RE = /^(#{1,6})\s+(.*)$/;
+
+const IMAGE_OR_LINKED_IMAGE_RE = /\[?!\[[^\]]*\]\([^)]*\)(?:\]\([^)]*\))?/g;
 
 export function extractDocExcerpt(markdown: string, options: DocExcerptOptions = {}): string {
   const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
@@ -105,7 +108,7 @@ function findHeadingLineForAnchor(
   return null;
 }
 
-function stripLineMarkup(rawLine: string): string {
+export function stripLineMarkup(rawLine: string): string {
   if (isStructuralLine(rawLine)) return '';
 
   let line = rawLine;
@@ -113,6 +116,7 @@ function stripLineMarkup(rawLine: string): string {
   line = line.replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+|#{1,6}\s+)/, '');
 
   line = line.replace(/!\[\[[^\]]*\]\]/g, '');
+  if (line.replace(IMAGE_OR_LINKED_IMAGE_RE, '').trim() === '') return '';
   line = line.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
   line = line.replace(/\[\[([^\]]+)\]\]/g, (_match, inner: string) => wikiLinkDisplay(inner));
   line = line.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
@@ -130,7 +134,7 @@ function stripLineMarkup(rawLine: string): string {
   line = line.replace(/<\/?[A-Za-z][^>]*>/g, '');
   line = line.replace(/\\([\\`*_{}[\]()#+\-.!~>|])/g, '$1');
 
-  return line.replace(/\s+/g, ' ').trim();
+  return decodeEntityRefs(line).replace(/\s+/g, ' ').trim();
 }
 
 function wikiLinkDisplay(inner: string): string {

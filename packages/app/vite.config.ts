@@ -1,27 +1,59 @@
 import { join } from 'node:path';
-import babel from '@rolldown/plugin-babel';
-import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { sentryVitePlugin } from '@sentry/vite-plugin';
+import { tanstackRouter } from '@tanstack/router-plugin/vite';
+import {
+  type ConfigEnv,
+  defineConfig,
+  loadEnv,
+  mergeConfig,
+  type PluginOption,
+  type UserConfig,
+} from 'vite';
+import svgr from 'vite-plugin-svgr';
+import { z } from 'zod';
 import { injectAppVersionEnv } from './src/build/app-version';
 import { chromeTokensVitePlugin } from './src/build/chrome-tokens-vite-plugin';
 import { e2eCoverageDir } from './src/build/e2e-coverage-contract';
 import { e2eCoveragePlugin } from './src/build/e2e-coverage-plugin';
+import { excalidrawSubsetWorkerPlugin } from './src/build/excalidraw-subset-worker-plugin';
+import { mermaidLayoutPlugin } from './src/build/mermaid-layout-plugin.ts';
+import { PREBUILT_OUT_DIR_ENV } from './src/build/prebuilt-dev-contract';
+import { prepaintScriptPlugin } from './src/build/prepaint-script-plugin';
 import { rejectionLoopGuardPlugin } from './src/build/rejection-loop-guard-plugin';
-import { testLoopMarkerPlugin } from './src/build/test-loop-marker-plugin';
+import { startupChunkSizePlugin } from './src/build/startup-chunk-size-plugin';
 import { TEST_SERVER_STARTUP_ENV } from './src/build/test-server-startup-contract';
 import {
   parseTestServerStartupRequest,
   testServerStartupPlugin,
 } from './src/build/test-server-startup-plugin';
-import { hocuspocusPlugin } from './src/server/hocuspocus-plugin';
 import { RENDERER_DEDUPE } from './vite.dedupe';
 import { RENDERER_HTML_ENTRIES, rendererHtmlInput } from './vite.entries';
-import { RENDERER_BABEL_OPTIONS } from './vite.react-babel';
+import { devDomFreeParserAliasPlugin, workerDomFreeParserPlugin } from './vite.parser';
+import { rendererTransforms } from './vite.renderer-transforms';
+import { routeTreeConfig } from './vite.routes';
+import { rendererShikiShimAliases } from './vite.shiki-shims';
+import { APP_SVGR_OPTIONS } from './vite.svgr';
 
-// Inject the app's own version onto import.meta.env.VITE_APP_VERSION for the
-// browser bundle (telemetry resource + client-version wire builder). Covers
-// both `bun run dev` and the production bundle `ok ui` serves.
 injectAppVersionEnv();
+
+const optionalSentryEnvironmentSchema = z
+  .string()
+  .trim()
+  .transform((value) => value || undefined)
+  .optional()
+  .pipe(z.enum(['local', 'staging', 'production']).optional());
+
+const shareFrom0To1 = z.number().min(0).max(1);
+
+const optionalSentryTracesSampleRateSchema = z
+  .string()
+  .trim()
+  .transform((value) => value || undefined)
+  .optional()
+  .refine(
+    (rate) => rate === undefined || shareFrom0To1.safeParse(Number(rate)).success,
+    'VITE_SENTRY_TRACES_SAMPLE_RATE must be a number from 0 to 1',
+  );
 
 const vitePort = process.env.VITE_PORT ? Number.parseInt(process.env.VITE_PORT, 10) : undefined;
 const startupRequest = parseTestServerStartupRequest(process.env[TEST_SERVER_STARTUP_ENV]);
@@ -40,12 +72,7 @@ if (
 // everywhere else (production `vite build`, plain `bun run dev`) → Vite default.
 const viteCacheDir = process.env.OK_TEST_VITE_CACHE_DIR;
 
-export default defineConfig({
-  // Relative asset paths — `./assets/foo.js` in the built index.html.
-  // Works under both HTTP (`ok ui` serves from root) and `file://` (Electron's
-  // `loadFile()` resolves relative to the bundle path). Default `base: '/'`
-  // silently broke the packaged renderer: under `file://`, `/assets/foo.js`
-  // resolves to the filesystem root and every chunk 404s.
+const baseConfig = (rendererPlugins: PluginOption[]): UserConfig => ({
   base: './',
   // `undefined` lets Vite resolve its own default
   // (`<root>/node_modules/.vite`) for non-test paths; the per-worker
@@ -66,30 +93,43 @@ export default defineConfig({
   // an `OK_PERF_INSTRUMENT` prefix would have. New client-exposed perf
   // controls follow the same `VITE_OK_PERF_*` convention.
   plugins: [
+    mermaidLayoutPlugin(),
     // `rejectionLoopGuardPlugin` self-gates to `apply: 'serve'` and injects
     // an inline script at `head-prepend` so its `unhandledrejection`
     // listener registers before `@vite/client`. See the plugin's docblock
     // for the loop it breaks.
     rejectionLoopGuardPlugin(),
+    devDomFreeParserAliasPlugin(),
     chromeTokensVitePlugin(),
-    react(),
-    // Single Babel pass — Lingui macro (plugin) + React Compiler (preset).
-    // See `vite.react-babel.ts` for the plugin-before-preset rationale; the
-    // options are shared with the Electron renderer build.
-    babel(RENDERER_BABEL_OPTIONS),
-    hocuspocusPlugin(),
+    ...prepaintScriptPlugin(),
+    svgr(APP_SVGR_OPTIONS),
+    tanstackRouter({
+      target: 'react',
+      autoCodeSplitting: true,
+      ...routeTreeConfig(import.meta.dirname),
+    }),
+    ...rendererPlugins,
+    startupChunkSizePlugin({ limitKb: 1500 }),
+    excalidrawSubsetWorkerPlugin(),
     ...(startupRequest === undefined
       ? []
       : [
           testServerStartupPlugin(startupRequest),
-          testLoopMarkerPlugin(),
+          import(new URL('./src/build/test-loop-marker-plugin.ts', import.meta.url).href).then(
+            ({ testLoopMarkerPlugin }: typeof import('./src/build/test-loop-marker-plugin')) =>
+              testLoopMarkerPlugin(),
+          ),
           ...(e2eCoverageDir(process.env) === undefined
             ? []
             : [e2eCoveragePlugin(join(import.meta.dirname, '../..'))]),
         ]),
   ],
+  worker: {
+    plugins: () => [workerDomFreeParserPlugin()],
+  },
   resolve: {
     tsconfigPaths: true,
+    alias: rendererShikiShimAliases(import.meta.dirname),
     // Single source of truth — see `./vite.dedupe.ts` for the full
     // rationale (prosemirror dual-instance, React hook identity, yjs
     // import-guard + dual prosemirror-binding-stack identity-mismatch).
@@ -117,19 +157,31 @@ export default defineConfig({
       ],
     },
   },
+  json: { namedExports: false },
   build: {
-    // Largest chunk today is ~1.13 MB pre-gzip (≈350 kB gzipped). The bundle
-    // is the editor + collab stack + every shadcn primitive — known-large by
-    // construction. Bump just above current ceiling so the advisory still
-    // catches a future regression but doesn't fire on every clean build.
-    chunkSizeWarningLimit: 1500,
+    chunkSizeWarningLimit: 2500,
+    manifest: true,
     rolldownOptions: {
-      // Two HTML entries: the editor shell and the self-uninstall window.
-      // Absolute paths (not root-relative strings) because rollup resolves
-      // input ids against CWD, not Vite's `root`. Built from the shared map
-      // so this build and the Electron renderer build cannot disagree about
-      // which entries exist — see `vite.entries.ts`.
       input: rendererHtmlInput(import.meta.dirname),
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /[\\/]node_modules[\\/]react[\\/]/, priority: 1 },
+            { name: 'pierre-trees', test: /[\\/]node_modules[\\/]@pierre[\\/]trees[\\/]/ },
+            // STOP: zod-jitless.ts must share zod's chunk, so it runs before any other chunk builds a schema.
+            {
+              name: 'zod',
+              test: /[\\/]node_modules[\\/]zod[\\/]|[\\/]src[\\/]lib[\\/]zod-jitless\.ts$/,
+              priority: 1,
+            },
+            // WARN: the runtime chunks @excalidraw/excalidraw's dist/{prod,dev}/subset-worker.chunk.js import besides its subset chunk; keep in step with them on upgrade.
+            {
+              name: 'excalidraw-worker-runtime',
+              test: /[\\/]@excalidraw[\\/]excalidraw[\\/]dist[\\/](?:prod[\\/]chunk-(?:A66AFZZU|SRAX5OIU)|dev[\\/]chunk-(?:XDFCUUT6|Y3BTNZQY))\.js$/,
+            },
+          ],
+        },
+      },
       // Filter known false-positive warnings. Re-evaluate when bumping
       // rolldown / vite. Anything not matched falls through to default.
       onLog(level, log, defaultHandler) {
@@ -144,9 +196,6 @@ export default defineConfig({
         ) {
           return;
         }
-        // PLUGIN_TIMINGS is an informational performance breakdown; the bulk
-        // (84%) is @rolldown/plugin-babel for the React Compiler pass, which
-        // is intentional and not actionable from this side.
         if (log.code === 'PLUGIN_TIMINGS') {
           return;
         }
@@ -155,3 +204,55 @@ export default defineConfig({
     },
   },
 });
+
+export function createAppViteConfig({ mode, command }: ConfigEnv, rendererPlugins: PluginOption[]) {
+  const appConfig = baseConfig(rendererPlugins);
+  const environment = loadEnv(mode, import.meta.dirname, '');
+  const dsn = environment.VITE_SENTRY_DSN?.trim();
+  if (!dsn) return appConfig;
+  const authToken = environment.SENTRY_AUTH_TOKEN?.trim();
+  const org = environment.SENTRY_ORG?.trim();
+  const release = environment.VITE_SENTRY_RELEASE;
+  optionalSentryTracesSampleRateSchema.parse(environment.VITE_SENTRY_TRACES_SAMPLE_RATE);
+  const sentryEnvironment = optionalSentryEnvironmentSchema.parse(
+    environment.SENTRY_ENVIRONMENT ?? (command === 'serve' ? 'local' : undefined),
+  );
+  return mergeConfig(appConfig, {
+    plugins:
+      authToken && org
+        ? [
+            sentryVitePlugin({
+              org,
+              project: new URL(dsn).pathname.split('/').at(-1),
+              authToken,
+              release: { name: release },
+              sourcemaps: {
+                filesToDeleteAfterUpload: [
+                  join(import.meta.dirname, 'dist/**/*.map'),
+                  join(import.meta.dirname, 'dist-dev/**/*.map'),
+                  ...(environment[PREBUILT_OUT_DIR_ENV]
+                    ? [join(environment[PREBUILT_OUT_DIR_ENV], '**/*.map')]
+                    : []),
+                ],
+              },
+            }),
+          ]
+        : [],
+    define: {
+      ...(release && { 'import.meta.env.VITE_SENTRY_RELEASE': JSON.stringify(release) }),
+      ...(sentryEnvironment && {
+        'import.meta.env.VITE_SENTRY_ENVIRONMENT': JSON.stringify(sentryEnvironment),
+      }),
+    },
+    build: { sourcemap: authToken && org ? 'hidden' : false },
+  });
+}
+
+export default defineConfig((env) =>
+  createAppViteConfig(env, [
+    ...rendererTransforms(),
+    import(new URL('./src/server/hocuspocus-plugin.ts', import.meta.url).href).then(
+      ({ hocuspocusPlugin }: typeof import('./src/server/hocuspocus-plugin')) => hocuspocusPlugin(),
+    ),
+  ]),
+);

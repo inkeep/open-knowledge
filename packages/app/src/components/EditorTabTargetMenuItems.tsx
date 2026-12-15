@@ -1,21 +1,17 @@
-import { Trans, useLingui } from '@lingui/react/macro';
-import { toast } from 'sonner';
+import type { CloudSyncedItem } from '@inkeep/openknowledge-core/desktop-bridge';
+import { useLingui } from '@lingui/react/macro';
 import {
   FileTargetMenuItems,
+  type FileTargetMenuItemsProps,
   type FileTargetMenuPrimitives,
 } from '@/components/FileTargetMenuItems';
-import { buildOkignorePatternFromTarget } from '@/components/file-tree-okignore';
-import { hasOkPathSegment } from '@/components/file-tree-utils';
+import { deleteActionLabel, useDeleteDestination } from '@/components/file-tree-trash-copy';
+import { hasConfigPathSegment } from '@/components/file-tree-utils';
 import { OpenInAgentEmptySpaceSubmenu } from '@/components/handoff/OpenInAgentEmptySpaceSubmenu';
 import { useHandoffDispatch } from '@/components/handoff/useHandoffDispatch';
 import { useInstalledAgents } from '@/components/handoff/useInstalledAgents';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
-import {
-  appendPattern,
-  parseOkignoreDoc,
-  serializeOkignoreDoc,
-} from '@/components/settings/okignore-doc';
-import { TemplateMenuRows } from '@/components/template-menu-rows';
+import { usePageList } from '@/components/PageListContext';
 import {
   ContextMenuGroup,
   ContextMenuItem,
@@ -23,29 +19,32 @@ import {
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
-} from '@/components/ui/context-menu';
-import { useGitSyncStatusDetailed } from '@/hooks/use-git-sync-status';
-import { useConfigContext } from '@/lib/config-provider';
+} from '@/components/ui/base-context-menu';
+import { useDocumentAccess } from '@/editor/document-access';
+import type { DocumentIndex } from '@/editor/document-index';
+import { hasLocalFs, useControlPlane } from '@/lib/brain-capabilities';
+import { joinBrainPath } from '@/lib/brain-paths';
+import { copyFullPathWithToast, copyRelativePathWithToast } from '@/lib/copy-text-with-toast';
 import { emitCreateTopLevelFile } from '@/lib/create-file-events';
+import { hashFromAssetPath, hashFromFolderPath, hashFromListedDoc } from '@/lib/doc-hash';
+import { copyLinkForHash } from '@/lib/document-link';
 import {
   buildSendToAiInputForActiveTarget,
   resolveActiveTargetRelativePath,
 } from '@/lib/file-menu-target-resolvers';
+import { gatedRowAction, mutationRowAction } from '@/lib/file-op-gating';
+import {
+  fileOpForTarget,
+  useFileOpsCapabilities,
+  useFileOpsWaitForSetup,
+} from '@/lib/file-ops-capability-store';
 import {
   emitFileTreeMenuActionDelete,
   emitFileTreeMenuActionDuplicate,
-  emitFileTreeMenuActionImportTemplate,
 } from '@/lib/file-tree-menu-action-events';
 import { revealInFileManagerLabel } from '@/lib/platform-labels';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
-import {
-  buildDocShareInput,
-  buildFolderShareInput,
-  runShareAction,
-  type ShareTargetInput,
-} from '@/lib/share/run-share-action';
-import { useWorkspace } from '@/lib/use-workspace';
-import { joinWorkspacePath } from '@/lib/workspace-paths';
+import { revealSyncedItem, useSyncedFolderActive } from '@/lib/synced-folder';
+import { useBrain } from '@/lib/use-brain';
 
 export type EditorTabFileTarget = Extract<
   ResolvedNavigationTarget,
@@ -68,19 +67,29 @@ function relativePathForTarget(target: EditorTabFileTarget, docExt?: string): st
   return `${target.docName}${docExt ?? '.md'}`;
 }
 
-function shareInputForTarget(target: EditorTabFileTarget): ShareTargetInput | null {
-  if (target.kind === 'asset') return null;
-  if (target.kind === 'folder') return buildFolderShareInput(target.folderPath);
-  return buildDocShareInput(target.docName);
+function hashForTabTarget(
+  target: EditorTabFileTarget,
+  documentIndex: DocumentIndex,
+): string | null {
+  switch (target.kind) {
+    case 'doc':
+      return hashFromListedDoc(documentIndex, target.docName);
+    case 'folder':
+      return hashFromFolderPath(target.folderPath);
+    case 'asset':
+      return hashFromAssetPath(target.assetPath);
+  }
 }
 
-function okignoreTargetForTarget(
-  target: EditorTabFileTarget,
-  docExt?: string,
-): Parameters<typeof buildOkignorePatternFromTarget>[0] | null {
-  if (target.kind === 'doc') return { kind: 'file', path: target.docName, docExt };
-  if (target.kind === 'folder') return { kind: 'folder', path: target.folderPath };
-  return null;
+function syncedItemForTabTarget(target: EditorTabFileTarget): CloudSyncedItem {
+  switch (target.kind) {
+    case 'doc':
+      return { kind: 'document', docName: target.docName };
+    case 'folder':
+      return { kind: 'folder', relPath: target.folderPath };
+    case 'asset':
+      return { kind: 'asset', relPath: target.assetPath };
+  }
 }
 
 interface EditorTabTargetMenuItemsProps {
@@ -95,106 +104,77 @@ export function EditorTabTargetMenuItems({
   onRename,
 }: EditorTabTargetMenuItemsProps) {
   const { t } = useLingui();
-  const workspace = useWorkspace();
-  const { okignoreBinding } = useConfigContext();
-  const { status: gitSyncStatus } = useGitSyncStatusDetailed();
+  const fileOps = useFileOpsCapabilities();
+  const waitsForSetup = useFileOpsWaitForSetup();
+  const { canEdit } = useDocumentAccess();
+  const workspace = useBrain();
   const installStates = useInstalledAgents().states;
   const { dispatch } = useHandoffDispatch();
+  const { documentIndex } = usePageList();
   const relativePath = relativePathForTarget(target, docExt);
-  const isManaged = hasOkPathSegment(relativePath);
+  const linkHash = hashForTabTarget(target, documentIndex);
+  const isManaged = hasConfigPathSegment(relativePath);
+  const mutable = canEdit && !isManaged;
   const isAsset = target.kind === 'asset';
   const isFolder = target.kind === 'folder';
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
+  const localFs = hasLocalFs();
+  const syncedFolderActive = useSyncedFolderActive();
   const handoffInput = isAsset ? null : buildSendToAiInputForActiveTarget(target, workspace);
-  const shareInput = shareInputForTarget(target);
-  const canShare = gitSyncStatus?.hasRemote === true && shareInput !== null;
-  const okignoreTarget = okignoreTargetForTarget(target, docExt);
-
-  function copyPath(path: string, successMessage: string, errorMessage: string) {
-    void scheduleClipboardWrite(path)
-      .then(() => toast.success(successMessage, { description: path }))
-      .catch((error: unknown) => {
-        console.warn('[EditorTabTargetMenuItems] clipboard write failed:', error);
-        toast.error(errorMessage);
-      });
-  }
-
-  function shareTarget() {
-    if (!shareInput) return;
-    void runShareAction(
-      {
-        ...shareInput,
-        hasRemote: true,
-        onClickWhenNoRemote: () => toast.error(t`Connect this project to GitHub to share.`),
-      },
-      {
-        clipboardWrite: scheduleClipboardWrite,
-        toastSuccess: (message) => toast.success(message),
-        toastError: (message) => toast.error(message),
-        logEvent: (message) => console.log(message),
-      },
-    );
-  }
-
-  function hideTarget() {
-    if (!okignoreBinding || !okignoreTarget) return;
-    const doc = parseOkignoreDoc(okignoreBinding.current());
-    const updated = appendPattern(doc, buildOkignorePatternFromTarget(okignoreTarget));
-    if (updated === doc) return;
-    okignoreBinding.patch(serializeOkignoreDoc(updated));
-    const basename = relativePath.split('/').pop() ?? relativePath;
-    toast.success(isFolder ? t`Hidden folder “${basename}”` : t`Hidden “${basename}”`, {
-      description: t`Manage hidden files in Settings → Ignore patterns.`,
-      duration: 5000,
-    });
-  }
+  const duplicateFileOp = fileOpForTarget('duplicate', target.kind);
+  const cloud = useControlPlane().kind === 'cloud';
+  const deletesTo = useDeleteDestination();
+  const deleteAction = mutable
+    ? mutationRowAction(fileOps, 'delete', target.kind, () => emitFileTreeMenuActionDelete(target))
+    : undefined;
 
   const revealLabel = revealInFileManagerLabel(bridge?.platform ?? 'linux');
   const noWorkspaceHint = workspace ? null : t`No workspace`;
   const fullPath = workspace
-    ? joinWorkspacePath(workspace.contentDir, relativePath, workspace.pathSeparator)
+    ? joinBrainPath(workspace.contentDir, relativePath, workspace.pathSeparator)
     : '';
+
+  function revealAction(): FileTargetMenuItemsProps['reveal'] {
+    if (!bridge) return undefined;
+    if (localFs) {
+      return {
+        label: revealLabel,
+        ariaLabel: noWorkspaceHint ? `${revealLabel}, ${noWorkspaceHint}` : revealLabel,
+        disabled: !workspace,
+        hint: noWorkspaceHint,
+        onSelect: () => {
+          if (!workspace) return;
+          void bridge.shell.showItemInFolder(fullPath);
+        },
+      };
+    }
+    if (!syncedFolderActive) return undefined;
+    return {
+      label: revealLabel,
+      onSelect: () => {
+        void revealSyncedItem(syncedItemForTabTarget(target));
+      },
+    };
+  }
 
   return (
     <FileTargetMenuItems
       primitives={CONTEXT_FILE_TARGET_MENU_PRIMITIVES}
-      workspaceReady={workspace !== null}
       folderCreate={
-        isFolder && !isManaged
+        isFolder && !isManaged && (fileOps.createPage || fileOps.createFolder)
           ? {
-              onNewFile: () => emitCreateTopLevelFile({ initialDir: target.folderPath }),
-              onNewFolder: () =>
-                emitCreateTopLevelFile({ initialDir: target.folderPath, kind: 'folder' }),
-              templateItems: (
-                <TemplateMenuRows
-                  parentDir={target.folderPath}
-                  onSelectTemplate={(templateName) =>
-                    emitCreateTopLevelFile({
-                      template: { folder: target.folderPath, name: templateName },
-                    })
-                  }
-                  ItemComponent={ContextMenuItem}
-                />
-              ),
+              onNewFile: fileOps.createPage
+                ? () => emitCreateTopLevelFile({ initialDir: target.folderPath })
+                : undefined,
+              onNewFolder: fileOps.createFolder
+                ? () => emitCreateTopLevelFile({ initialDir: target.folderPath, kind: 'folder' })
+                : undefined,
             }
           : undefined
       }
-      reveal={
-        bridge
-          ? {
-              label: revealLabel,
-              ariaLabel: noWorkspaceHint ? `${revealLabel}, ${noWorkspaceHint}` : revealLabel,
-              disabled: !workspace,
-              hint: noWorkspaceHint,
-              onSelect: () => {
-                if (!workspace) return;
-                void bridge.shell.showItemInFolder(fullPath);
-              },
-            }
-          : undefined
-      }
+      reveal={revealAction()}
       openWithAi={
-        isAsset ? undefined : (
+        isAsset || !localFs ? undefined : (
           <OpenInAgentEmptySpaceSubmenu
             input={handoffInput}
             installStates={installStates}
@@ -202,33 +182,31 @@ export function EditorTabTargetMenuItems({
           />
         )
       }
-      share={canShare ? { onSelect: shareTarget } : undefined}
-      onCopyFullPath={() => {
-        if (!workspace) return;
-        copyPath(fullPath, t`Copied full path`, t`Could not copy full path`);
-      }}
-      onCopyRelativePath={() =>
-        copyPath(relativePath, t`Copied relative path`, t`Could not copy relative path`)
-      }
-      onImportTemplate={
-        target.kind === 'doc' && !isManaged
-          ? (deleteSource) => emitFileTreeMenuActionImportTemplate(target, deleteSource)
-          : undefined
-      }
-      onDuplicate={
-        !isAsset && !isManaged ? () => emitFileTreeMenuActionDuplicate(target) : undefined
-      }
-      onRename={!isManaged ? onRename : undefined}
-      hide={
-        okignoreTarget && !isManaged
+      copyFullPath={
+        localFs
           ? {
-              label: isFolder ? <Trans>Hide folder</Trans> : <Trans>Hide this file</Trans>,
-              disabled: okignoreBinding === null,
-              onSelect: hideTarget,
+              disabled: !workspace,
+              onSelect: () => {
+                if (!workspace) return;
+                copyFullPathWithToast(fullPath);
+              },
             }
           : undefined
       }
-      onDelete={!isManaged ? () => emitFileTreeMenuActionDelete(target) : undefined}
+      onCopyLink={cloud && linkHash !== null ? () => copyLinkForHash(linkHash) : undefined}
+      onCopyRelativePath={() => copyRelativePathWithToast(relativePath)}
+      duplicate={
+        mutable
+          ? gatedRowAction(
+              fileOps[duplicateFileOp] === true,
+              duplicateFileOp,
+              () => emitFileTreeMenuActionDuplicate(target),
+              waitsForSetup,
+            )
+          : undefined
+      }
+      rename={mutable ? mutationRowAction(fileOps, 'rename', target.kind, onRename) : undefined}
+      delete={deleteAction && { ...deleteAction, label: deleteActionLabel(deletesTo) }}
     />
   );
 }

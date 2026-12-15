@@ -1,4 +1,4 @@
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import type { JSONContent } from '@tiptap/core';
 import { getSchema } from '@tiptap/core';
 import type { Fragment } from '@tiptap/pm/model';

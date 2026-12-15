@@ -1,101 +1,21 @@
-import { okUserHomeDisplayPath } from '@inkeep/open-knowledge-core';
+import {
+  currentCliCommandName,
+  openKnowledgeUserHomeDisplayPath,
+} from '@inkeep/openknowledge-core';
 import {
   type ProcessStart,
+  type ProcessStartCause,
   readProcessStart,
-  registerNativeProcessStartReader,
-} from '@inkeep/open-knowledge-server';
-import { getCliLogger } from '../cli-logger.ts';
+} from '@inkeep/openknowledge-server';
+import { confirmBeforeEnding } from './end-process-advice.ts';
 import {
-  debugNativeLoadFailure,
-  describeNativeFailure,
-  describeValue,
-  type NativeConfigResolver,
-  requireNativeConfigModule,
-} from '../native/load-native-config.ts';
-
-const MAX_PROCESS_ID = 0xffff_ffff;
-
-type NativeFailureKind = 'unavailable' | 'query-failed';
-
-export interface NativeFailure {
-  kind: NativeFailureKind;
-  reason: string;
-}
-
-export interface WindowsNativeProcessStartOptions {
-  arch?: NodeJS.Architecture;
-  nativeResolver?: Partial<NativeConfigResolver>;
-  onNativeFailure?: (failure: NativeFailure) => void;
-}
+  type NativeFailure,
+  readWindowsNativeProcessStart,
+} from './windows-process-start-reader.ts';
 
 export interface HolderProcessStartOptions {
   platform?: NodeJS.Platform;
   onNativeFailure?: (failure: NativeFailure) => void;
-}
-
-type NativeFailureLogRecord = {
-  event: 'process-start-native-failure';
-  lockPid: number;
-  kind: NativeFailureKind;
-  reasons: string[];
-};
-
-interface NativeFailureLog {
-  warn(data: NativeFailureLogRecord, message: string): void;
-}
-
-function describeBinding(binding: unknown): string {
-  if (!binding || typeof binding !== 'object') return String(binding);
-  const exported = typeof (binding as Record<string, unknown>).readProcessStart;
-  return `${describeValue(binding)} readProcessStart=${exported}`;
-}
-
-export function readWindowsNativeProcessStart(
-  pid: number,
-  options: WindowsNativeProcessStartOptions = {},
-): number | null {
-  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_PROCESS_ID) return null;
-  const arch = options.arch ?? process.arch;
-  const reportNativeFailure = (kind: NativeFailureKind, context: string, detail: unknown): void => {
-    debugNativeLoadFailure(context, detail);
-    options.onNativeFailure?.({ kind, reason: describeNativeFailure(context, detail) });
-  };
-  try {
-    let loadFailureReported = false;
-    const binding = requireNativeConfigModule(options.nativeResolver, (context, detail) => {
-      loadFailureReported = true;
-      reportNativeFailure('unavailable', context, detail);
-    });
-    if (
-      !binding ||
-      typeof binding !== 'object' ||
-      !('readProcessStart' in binding) ||
-      typeof binding.readProcessStart !== 'function'
-    ) {
-      let detail: string;
-      if (binding !== null && binding !== undefined) detail = describeBinding(binding);
-      else if (loadFailureReported) detail = 'no usable binding was returned';
-      else detail = 'the addon was not found';
-      reportNativeFailure(
-        'unavailable',
-        `the Windows native addon (native-config.win32-${arch}-msvc.node) did not load or does not export readProcessStart`,
-        detail,
-      );
-      return null;
-    }
-    const startedAt: unknown = binding.readProcessStart(pid);
-    if (typeof startedAt === 'number' && Number.isSafeInteger(startedAt) && startedAt >= 0)
-      return startedAt;
-    reportNativeFailure(
-      'unavailable',
-      'readProcessStart returned an invalid value',
-      describeValue(startedAt),
-    );
-    return null;
-  } catch (err) {
-    reportNativeFailure('query-failed', 'readProcessStart failed', err);
-    return null;
-  }
 }
 
 export function readHolderProcessStart(
@@ -144,33 +64,64 @@ export function describeHolderStartReadFailure(args: {
           : '';
   const causeRecord =
     nativeFailures.length > 0 && causeRecorded
-      ? `The failure detail is recorded in the CLI log under ${okUserHomeDisplayPath('logs')}. `
+      ? `The failure detail is recorded in the CLI log under ${openKnowledgeUserHomeDisplayPath('logs')}. `
       : '';
   return probeRecovery + causeRecord;
 }
 
-export function registerWindowsProcessStartReader(log?: NativeFailureLog): () => void {
-  const recordedKinds = new Set<NativeFailureKind>();
-  return registerNativeProcessStartReader((pid) => {
-    const failures: NativeFailure[] = [];
-    const startedAt = readWindowsNativeProcessStart(pid, {
-      onNativeFailure: (failure) => {
-        failures.push(failure);
-      },
-    });
-    for (const kind of new Set(failures.map((failure) => failure.kind))) {
-      if (recordedKinds.has(kind)) continue;
-      recordedKinds.add(kind);
-      (log ?? getCliLogger())?.warn(
-        {
-          event: 'process-start-native-failure',
-          lockPid: pid,
-          kind,
-          reasons: failures.filter((failure) => failure.kind === kind).map((f) => f.reason),
-        },
-        'the Windows process-start query failed, so lock holders cannot be verified; later failures of this kind are not recorded again',
-      );
+export interface UnconfirmedHolderStart {
+  readonly cause: ProcessStartCause;
+  readonly pid: number;
+  readonly lockPath: string;
+  readonly platform: NodeJS.Platform;
+  readonly nativeFailures: readonly NativeFailure[];
+}
+
+export interface UnconfirmedHolderExplanation {
+  readonly reason: string;
+  readonly recovery: string;
+  readonly confirmFirst: string;
+  readonly laterConfirmation?: string;
+}
+
+function unconfirmedHolderReason(holder: UnconfirmedHolderStart): string {
+  const { pid, lockPath } = holder;
+  switch (holder.cause) {
+    case 'process-start-unreadable':
+      return `Could not read when process ${pid} started, so it cannot be confirmed as the server that wrote ${lockPath}`;
+    case 'process-start-incomparable':
+      return `The start of process ${pid} cannot be compared with the start recorded in ${lockPath}, so it cannot be confirmed as the server that wrote the lock`;
+    case 'process-start-mismatch':
+      return `Process ${pid} started before the start recorded in ${lockPath}, so it cannot be confirmed as the server that wrote the lock`;
+    case 'process-started-after-lock':
+      return `Process ${pid} started after the server lock at ${lockPath} was written, so it cannot be confirmed as the server that wrote the lock`;
+    case 'recorded-start-in-future':
+      return `The server lock at ${lockPath} records a start later than the current time on this machine, so process ${pid} cannot be confirmed as the server that wrote it`;
+    case 'writer-identity-unrecorded':
+      return `The server lock at ${lockPath} records neither a machine ID nor a process start, as locks written by version 0.25.0 and earlier do, so process ${pid} cannot be confirmed as the server that wrote it`;
+    default: {
+      const exhaustive: never = holder.cause;
+      return exhaustive;
     }
-    return startedAt;
-  });
+  }
+}
+
+export function explainUnconfirmedHolder(
+  holder: UnconfirmedHolderStart,
+  causeRecorded: boolean,
+): UnconfirmedHolderExplanation {
+  const { pid, platform, nativeFailures } = holder;
+  return {
+    reason: unconfirmedHolderReason(holder),
+    recovery:
+      holder.cause === 'process-start-unreadable'
+        ? describeHolderStartReadFailure({ platform, pid, nativeFailures, causeRecorded })
+        : '',
+    confirmFirst: confirmBeforeEnding(pid),
+    ...(holder.cause === 'writer-identity-unrecorded'
+      ? {
+          laterConfirmation: `A server you start again with this release records its machine ID, so \`${currentCliCommandName()} stop\` can confirm it.`,
+        }
+      : {}),
+  };
 }

@@ -1,56 +1,23 @@
 import {
   estimateSkillCost,
+  type SkillCostInput,
   type SkillCostTiers,
-} from '@inkeep/open-knowledge-core/skills-catalog/skill-cost';
-import { fetchSkillPreview } from '@/lib/skills-api';
+} from '@inkeep/openknowledge-core/skills-catalog/skill-cost';
 
-const cache = new Map<string, SkillCostTiers | null>();
-const inFlight = new Map<string, Promise<SkillCostTiers | null>>();
+const cache = new Map<string, SkillCostTiers>();
 
 function keyOf(source: string, name: string): string {
   return `${source}::${name}`;
 }
 
-export function peekSkillCardCost(source: string, name: string): SkillCostTiers | null | undefined {
+export function peekSkillCardCost(source: string, name: string): SkillCostTiers | undefined {
   return cache.get(keyOf(source, name));
 }
 
-export async function resolveSkillCardCost(
-  source: string,
-  name: string,
-): Promise<SkillCostTiers | null> {
-  const key = keyOf(source, name);
-  const cached = cache.get(key);
-  if (cached !== undefined) return cached;
-  const pending = inFlight.get(key);
-  if (pending) return pending;
-
-  const run = (async (): Promise<SkillCostTiers | null> => {
-    try {
-      const res = await fetchSkillPreview({ source, name });
-      if (!res.ok) return null;
-      return estimateSkillCost({
-        name: res.name,
-        description: res.description ?? '',
-        skillMd: res.skillMd,
-        files: res.files,
-      });
-    } catch {
-      return null;
-    }
-  })();
-
-  inFlight.set(key, run);
-  try {
-    const value = await run;
-    cache.set(key, value);
-    return value;
-  } finally {
-    inFlight.delete(key);
-  }
+export function cacheSkillCardCost(source: string, name: string, preview: SkillCostInput): void {
+  cache.set(keyOf(source, name), estimateSkillCost(preview));
 }
 
 export function clearSkillCardCostCache(): void {
   cache.clear();
-  inFlight.clear();
 }

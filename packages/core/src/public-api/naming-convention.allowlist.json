@@ -1,0 +1,4 @@
+{
+  "brains.skills.move": ["shared-verb-needs-noun"],
+  "local.device.skills.move": ["shared-verb-needs-noun"]
+}

@@ -1,0 +1,161 @@
+diff --git a/packages/just-bash/src/commands/ls/ls.test.ts b/packages/just-bash/src/commands/ls/ls.test.ts
+index b3288e47..ba9a407d 100644
+--- a/packages/just-bash/src/commands/ls/ls.test.ts
++++ b/packages/just-bash/src/commands/ls/ls.test.ts
+@@ -269,7 +269,7 @@ describe("ls", () => {
+       expect(result.stderr).toBe("");
+     });
+ 
+-    it("should show directory mode for symlinks to directories in long format", async () => {
++    it("shows a symlink to a directory as a link with its target classified in long format", async () => {
+       const env = new Bash({
+         files: {
+           "/dir/realdir/file.txt": "",
+@@ -279,9 +279,9 @@ describe("ls", () => {
+       const result = await env.exec("ls -lF /dir");
+       const lines = result.stdout.split("\n").filter((l) => l);
+       expect(lines[0]).toBe("total 2");
+-      // symlink to dir should show drwxr-xr-x mode but @ suffix
+-      expect(lines[1]).toMatch(/^drwxr-xr-x.*linkdir@$/);
+-      // real directory should show drwxr-xr-x mode with / suffix
++      expect(lines[1]).toMatch(
++        /^lrwxrwxrwx 1 user user +12 .* linkdir -> \/dir\/realdir\/$/,
++      );
+       expect(lines[2]).toMatch(/^drwxr-xr-x.*realdir\/$/);
+     });
+ 
+@@ -376,4 +376,47 @@ describe("ls", () => {
+       expect(result.stderr).toBe("");
+     });
+   });
++
++  describe("long format symlinks", () => {
++    it("shows a relative link with its target and leaves real entries unchanged", async () => {
++      const env = new Bash({
++        files: {
++          "/p/.agents/skills/a/SKILL.md": "x",
++          "/p/.claude/settings.json": "{}",
++          "/p/.claude/agents/x.md": "",
++        },
++      });
++      await env.exec("ln -s ../.agents/skills /p/.claude/skills");
++      const result = await env.exec("ls -l /p/.claude");
++      const lines = result.stdout.split("\n").filter((l) => l);
++      expect(lines[0]).toBe("total 3");
++      expect(lines[1]).toMatch(/^drwxr-xr-x 1 user user +0 .* agents$/);
++      expect(lines[2]).toMatch(/^-rw-r--r-- 1 user user +2 .* settings\.json$/);
++      expect(lines[3]).toMatch(
++        /^lrwxrwxrwx 1 user user +17 .* skills -> \.\.\/\.agents\/skills$/,
++      );
++      expect(result.exitCode).toBe(0);
++    });
++
++    it("shows a dangling link instead of a placeholder file", async () => {
++      const env = new Bash({ files: { "/dir/keep.txt": "" } });
++      await env.exec("ln -s /dir/missing /dir/gone");
++      const result = await env.exec("ls -l /dir");
++      const lines = result.stdout.split("\n").filter((l) => l);
++      expect(lines[1]).toMatch(/^lrwxrwxrwx .* gone -> \/dir\/missing$/);
++    });
++
++    it("shows a link operand itself with -l and with -ld", async () => {
++      const env = new Bash({ files: { "/dir/target.txt": "content" } });
++      await env.exec("ln -s target.txt /dir/link");
++      const file = await env.exec("ls -l /dir/link");
++      expect(file.stdout).toMatch(
++        /^lrwxrwxrwx 1 user user +10 .* \/dir\/link -> target\.txt\n$/,
++      );
++      const dir = await env.exec("ls -ld /dir/link");
++      expect(dir.stdout).toMatch(
++        /^lrwxrwxrwx .* \/dir\/link -> target\.txt\n$/,
++      );
++    });
++  });
+ });
+diff --git a/packages/just-bash/src/commands/ls/ls.ts b/packages/just-bash/src/commands/ls/ls.ts
+index 6e4319e9..1e7c6ba6 100644
+--- a/packages/just-bash/src/commands/ls/ls.ts
++++ b/packages/just-bash/src/commands/ls/ls.ts
+@@ -134,6 +134,28 @@ function classifySuffix(stat: FsStat): string {
+   return "";
+ }
+ 
++async function symlinkLongLine(
++  ctx: RuntimeCommandContext,
++  fullPath: string,
++  name: string,
++  humanReadable: boolean,
++  classifyFiles: boolean,
++): Promise<string | undefined> {
++  const linkStat = await ctx.fs.lstat(fullPath);
++  if (!linkStat.isSymbolicLink) return undefined;
++  const target = await ctx.fs.readlink(fullPath);
++  const size = utf8ByteLength(target);
++  const sizeStr = humanReadable
++    ? formatHumanSize(size).padStart(5)
++    : String(size).padStart(5);
++  const dateStr = formatDate(linkStat.mtime ?? new Date(0));
++  const targetStat = classifyFiles
++    ? await ctx.fs.stat(fullPath).catch(() => undefined)
++    : undefined;
++  const suffix = targetStat ? classifySuffix(targetStat) : "";
++  return `lrwxrwxrwx 1 user user ${sizeStr} ${dateStr} ${name} -> ${target}${suffix}\n`;
++}
++
+ const lsHelp = {
+   name: "ls",
+   summary: "list directory contents",
+@@ -235,6 +257,19 @@ export const lsCommand: RuntimeCommand = {
+         traversalBudget.visit(0);
+         const fullPath = ctx.fs.resolvePath(ctx.cwd, path);
+         try {
++          const linkLine = longFormat
++            ? await symlinkLongLine(
++                ctx,
++                fullPath,
++                path,
++                humanReadable,
++                classifyFiles,
++              )
++            : undefined;
++          if (linkLine !== undefined) {
++            stdout = appendLsOutput(ctx, stdout, linkLine);
++            continue;
++          }
+           const stat = await ctx.fs.stat(fullPath);
+           if (longFormat) {
+             const mode = stat.isDirectory ? "drwxr-xr-x" : "-rw-r--r--";
+@@ -490,6 +525,16 @@ async function listPath(
+         ? classifySuffix(await ctx.fs.lstat(fullPath))
+         : "";
+       if (longFormat) {
++        const linkLine = await symlinkLongLine(
++          ctx,
++          fullPath,
++          path,
++          humanReadable,
++          classifyFiles,
++        );
++        if (linkLine !== undefined) {
++          return { stdout: linkLine, stderr: "", exitCode: 0 };
++        }
+         const size = stat.size ?? 0;
+         const sizeStr = humanReadable
+           ? formatHumanSize(size).padStart(5)
+@@ -594,6 +639,16 @@ async function listPath(
+             const entryPath =
+               fullPath === "/" ? `/${entry}` : `${fullPath}/${entry}`;
+             try {
++              const linkLine = await symlinkLongLine(
++                ctx,
++                entryPath,
++                entry,
++                humanReadable,
++                classifyFiles,
++              );
++              if (linkLine !== undefined) {
++                return { name: entry, line: linkLine };
++              }
+               const entryStat = await ctx.fs.stat(entryPath);
+               const mode = entryStat.isDirectory ? "drwxr-xr-x" : "-rw-r--r--";
+               const suffix = classifyFiles

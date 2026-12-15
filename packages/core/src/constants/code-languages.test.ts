@@ -5,7 +5,9 @@ import {
   CODE_FILE_EXTENSIONS_TO_LANGUAGE,
   codeLanguageForBareFilename,
   codeLanguageForExtension,
+  hasEditableTextExtension,
   isEditableTextDocFile,
+  isTextDocumentBareName,
 } from './code-languages';
 
 describe('codeLanguageForExtension', () => {
@@ -173,9 +175,27 @@ describe('isEditableTextDocFile', () => {
     }
   });
 
-  test('excludes bare names and dotfiles (extension-less docNames mean markdown)', () => {
-    for (const path of ['Makefile', '.gitignore', 'dir/.env', 'noext']) {
+  test('admits the extensionless text allowlist by name, in any casing and folder', () => {
+    for (const path of [
+      'Makefile',
+      'makefile',
+      'Dockerfile',
+      'LICENSE',
+      'README',
+      '.gitignore',
+      'docker/Dockerfile',
+      '.github/CODEOWNERS',
+    ]) {
+      expect(isEditableTextDocFile(path), path).toBe(true);
+      expect(isTextDocumentBareName(path), path).toBe(true);
+      expect(hasEditableTextExtension(path), path).toBe(false);
+    }
+  });
+
+  test('excludes unlisted bare names, secret dotfiles and dotted stems of listed names', () => {
+    for (const path of ['noext', 'notes', 'dir/.env', '.npmrc', '.netrc', 'Makefile.md']) {
       expect(isEditableTextDocFile(path), path).toBe(false);
+      expect(isTextDocumentBareName(path), path).toBe(false);
     }
   });
 

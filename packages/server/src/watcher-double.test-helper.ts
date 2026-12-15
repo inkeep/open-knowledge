@@ -8,6 +8,7 @@ type WatcherDoubleEvent = Parameters<SubscribeCallback>[1][number];
 interface WatcherDoubleSubscription {
   readonly dir: string;
   readonly closed: boolean;
+  readonly emissionCount: number;
   readonly dead: boolean;
   deliver(events: WatcherDoubleEvent[]): void;
   fail(error: Error): void;
@@ -28,25 +29,36 @@ export function createWatcherDouble(): {
       const failure = subscribeFailures.get(dir)?.shift();
       if (failure) throw failure;
       let closed = false;
+      let emissionCount = 0;
       let dead = false;
       const subscription: WatcherDoubleSubscription = {
         dir,
         get closed() {
           return closed;
         },
+        get emissionCount() {
+          return emissionCount;
+        },
         get dead() {
           return dead;
         },
         deliver(events) {
-          if (!closed && !dead) callback(null, events);
+          if (!closed && !dead) {
+            emissionCount += 1;
+            callback(null, events);
+          }
         },
         fail(error) {
           if (closed || dead) return;
           dead = true;
+          emissionCount += 1;
           callback(error, []);
         },
         rescan(events = []) {
-          if (!closed && !dead) callback(new Error(rescanNotice), events);
+          if (!closed && !dead) {
+            emissionCount += 1;
+            callback(new Error(rescanNotice), events);
+          }
         },
       };
       subscriptions.push(subscription);

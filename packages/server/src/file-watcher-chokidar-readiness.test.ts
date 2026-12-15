@@ -105,9 +105,6 @@ function installMacosDirectoryWatchModel(): MacosDirectoryWatchModel {
   };
 }
 
-const STANDUP_TEMPLATE =
-  '---\ntitle: Standup\ndescription: a standup template\n---\n\n# {{date}}\n';
-
 type BeforeCreation = 'nothing' | 'close-a-directory-watch';
 
 interface ExposedCreation {
@@ -121,12 +118,10 @@ interface ExposedCreation {
 const EXPOSED_CREATIONS: readonly ExposedCreation[] = [
   {
     creation: 'a conflicted file created in an already-watched directory',
-    expected: "a conflict DiskEvent for '.ok/templates/daily'",
-    fixture: (contentDir) =>
-      mkdirSync(resolve(contentDir, '.ok', 'templates'), { recursive: true }),
-    create: (contentDir) =>
-      writeFileSync(resolve(contentDir, '.ok', 'templates', 'daily.md'), CONFLICTED),
-    matches: (e) => e.kind === 'conflict' && e.docName === '.ok/templates/daily',
+    expected: "a conflict DiskEvent for 'journal/daily'",
+    fixture: (contentDir) => mkdirSync(resolve(contentDir, 'journal'), { recursive: true }),
+    create: (contentDir) => writeFileSync(resolve(contentDir, 'journal', 'daily.md'), CONFLICTED),
+    matches: (e) => e.kind === 'conflict' && e.docName === 'journal/daily',
   },
   {
     creation: 'a directory created in the content root',
@@ -140,15 +135,15 @@ const EXPOSED_CREATIONS: readonly ExposedCreation[] = [
     matches: (e) => e.kind === 'folder-create' && e.relativePath === 'fresh',
   },
   {
-    creation: 'a template created under a brand-new nested folder',
-    expected: "a create or update DiskEvent for 'notes/.ok/templates/standup'",
+    creation: 'a page created under a brand-new nested folder',
+    expected: "a create or update DiskEvent for 'notes/standups/standup'",
     create: (contentDir) => {
-      const target = resolve(contentDir, 'notes', '.ok', 'templates', 'standup.md');
+      const target = resolve(contentDir, 'notes', 'standups', 'standup.md');
       mkdirSync(resolve(target, '..'), { recursive: true });
-      writeFileSync(target, STANDUP_TEMPLATE);
+      writeFileSync(target, '# Standup\n');
     },
     matches: (e) =>
-      (e.kind === 'create' || e.kind === 'update') && e.docName === 'notes/.ok/templates/standup',
+      (e.kind === 'create' || e.kind === 'update') && e.docName === 'notes/standups/standup',
   },
 ];
 
@@ -157,10 +152,10 @@ async function expectDiskEventForCreationAfterStart(
   dirs: { projectDir: string; contentDir: string },
   beforeCreation: BeforeCreation,
 ): Promise<void> {
-  const { projectDir, contentDir } = dirs;
+  const { projectDir: brainDir, contentDir } = dirs;
   site.fixture?.(contentDir);
   const contentRoot = realpathSync(contentDir);
-  const filter = createContentFilter({ projectDir, contentDir });
+  const filter = createContentFilter({ projectDir: brainDir, contentDir });
   const events: DiskEvent[] = [];
   const model = installMacosDirectoryWatchModel();
   try {

@@ -1,4 +1,5 @@
-import { z } from 'zod';
+import * as z from 'zod';
+import { refuseRepeatedEntries } from '../schemas/collection-changes.ts';
 
 export const RESERVED_FRONTMATTER_KEY = 'frontmatter';
 
@@ -44,24 +45,26 @@ function findTopLevelProtoKeyPath(value: unknown): (string | number)[] | null {
 function protoKeyRefusingRecord<T extends z.ZodType>(
   valueSchema: T,
   findProtoKeyPath: (value: unknown) => (string | number)[] | null,
-) {
+): z.ZodType<Record<string, z.output<T>>, Record<string, z.input<T>>> {
+  const record = z.record(z.string(), valueSchema);
   return z
-    .preprocess(
-      (value, ctx) => {
-        const path = findProtoKeyPath(value);
-        if (path !== null) {
-          ctx.addIssue({
-            code: 'custom',
-            path,
-            message: 'Unsupported frontmatter key: __proto__',
-          });
-        }
-        return value;
-      },
-      z.record(z.string(), valueSchema),
-    )
+    .preprocess<unknown, typeof record, Record<string, z.input<T>>>((value, ctx) => {
+      const path = findProtoKeyPath(value);
+      if (path !== null) {
+        ctx.addIssue({
+          code: 'custom',
+          path,
+          message: 'Unsupported frontmatter key: __proto__',
+        });
+      }
+      return value;
+    }, record)
     .nonoptional();
 }
+
+export const FrontmatterKeySchema = z
+  .string()
+  .refine((key) => key !== '__proto__', { error: 'Unsupported frontmatter key: __proto__' });
 
 export function frontmatterRecord<T extends z.ZodType>(valueSchema: T) {
   return protoKeyRefusingRecord(valueSchema, findOwnProtoKeyPath);
@@ -71,23 +74,33 @@ export function topLevelFrontmatterRecord<T extends z.ZodType>(valueSchema: T) {
   return protoKeyRefusingRecord(valueSchema, findTopLevelProtoKeyPath);
 }
 
-const FrontmatterArrayElementSchema: z.ZodType<FrontmatterValue> = z.lazy(() =>
-  z.union([
-    FrontmatterScalarLeafSchema.transform((v) => String(v)),
-    topLevelFrontmatterRecord(FrontmatterValueSchema),
-    z.array(FrontmatterArrayElementSchema),
-  ]),
-);
+const FrontmatterArrayElementSchema: z.ZodType<FrontmatterValue> = z
+  .lazy(() =>
+    z.union([
+      FrontmatterScalarLeafSchema.transform((v) => String(v)),
+      topLevelFrontmatterRecord(FrontmatterValueSchema),
+      z.array(FrontmatterArrayElementSchema),
+    ]),
+  )
+  .meta({
+    description:
+      'One item of a frontmatter list: text, where a number or boolean item is read as text, a nested list, or an object of further values.',
+  });
 
-export const FrontmatterValueSchema: z.ZodType<FrontmatterValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.array(FrontmatterArrayElementSchema),
-    topLevelFrontmatterRecord(FrontmatterValueSchema),
-  ]),
-);
+export const FrontmatterValueSchema: z.ZodType<FrontmatterValue> = z
+  .lazy(() =>
+    z.union([
+      z.string(),
+      z.number(),
+      z.boolean(),
+      z.array(FrontmatterArrayElementSchema),
+      topLevelFrontmatterRecord(FrontmatterValueSchema),
+    ]),
+  )
+  .meta({
+    description:
+      'A frontmatter property value: a string, number or boolean, a list, or an object of further values.',
+  });
 
 const ISO_8601_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function isIsoDateString(value: unknown): value is string {
@@ -132,6 +145,34 @@ export const FrontmatterPatchSchema = frontmatterRecord(
   z.union([FrontmatterValueSchema, z.null()]),
 );
 export type FrontmatterPatch = Record<string, FrontmatterValue | null>;
+
+export const FrontmatterListChangeSchema = z
+  .strictObject({
+    add: z.array(z.string()).optional().meta({
+      description:
+        'Text values to append, in this order, that the list does not already hold. A property that does not exist yet, or has no value, becomes a list of them.',
+    }),
+    remove: z.array(z.string()).optional().meta({
+      description:
+        'Text values to take out of the list: every item equal to one of them. A value the list does not hold changes nothing.',
+    }),
+  })
+  .superRefine((change, context) => {
+    const add = change.add ?? [];
+    const remove = change.remove ?? [];
+    if (add.length + remove.length === 0)
+      context.addIssue({ code: 'custom', message: 'Name at least one value to add or remove' });
+    refuseRepeatedEntries(context, 'value', ['add', add], ['remove', remove]);
+  })
+  .meta({
+    id: 'FrontmatterListChange',
+    description:
+      'Values to add to and remove from one list of text values. Numbers and booleans in the list count as their text.',
+  });
+export type FrontmatterListChange = z.output<typeof FrontmatterListChangeSchema>;
+
+export const FrontmatterListChangesSchema = frontmatterRecord(FrontmatterListChangeSchema);
+export type FrontmatterListChanges = Record<string, FrontmatterListChange>;
 
 export function isFrontmatterValueEmpty(value: FrontmatterValue | null): boolean {
   if (value === null) return true;

@@ -17,7 +17,7 @@ describe('RecentRemoveButton', () => {
     );
     const button = screen.getByTestId('project-switcher-recent-remove-/projects/one');
     expect(button.getAttribute('tabindex')).toBe('-1');
-    expect(button.getAttribute('aria-label')).toBe('Remove One from recent projects');
+    expect(button.getAttribute('aria-label')).toBe('Remove One from recent brains');
     fireEvent.click(button);
     expect(onRemoveRecent).toHaveBeenCalledWith('/projects/one');
   });

@@ -1,44 +1,43 @@
-import { resolve } from 'node:path';
 import {
   CHECKOUT_CLI_COMMAND,
-  currentCliCommandName,
   DEV_CHANNEL,
   desktopChannelLabel,
+  OK_CHANNEL_ENV,
   resolveDesktopProductName,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import { BRAIN_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
 import {
   assessLockHolder,
-  type Config,
   isProcessAlive,
   lockBaseUrl,
   type ProcessLockMetadata,
   type ProcessStart,
-  type ProcessStartCause,
-  resolveLockDir,
+  type RetireOutcome,
   type UnverifiedLockHolderCause,
-} from '@inkeep/open-knowledge-server';
-import { Command } from 'commander';
+} from '@inkeep/openknowledge-server';
 import type { Logger as PinoLoggerInstance } from 'pino';
+import { retireBrainServer } from '../background-host/children/supervisor.ts';
 import { getCliLogger } from '../cli-logger.ts';
-import { getInvocationCwd } from '../project-anchor.ts';
 import { escapeDisplayPath } from '../utils/escape-display-path.ts';
-import { discoverLockDirs } from '../utils/process-scan.ts';
 import {
-  describeHolderStartReadFailure,
+  explainUnconfirmedHolder,
   type HolderProcessStartOptions,
-  type NativeFailure,
   readHolderProcessStart,
+  type UnconfirmedHolderExplanation,
+  type UnconfirmedHolderStart,
 } from './holder-process-start.ts';
 import {
   describeForeignOwner,
   describeOtherHomeFolderRemedy,
+  describeUnconfirmedHolderLockRemoval,
   describeUnrecordedOwner,
   inspectLock,
   type LockState,
 } from './lock-state.ts';
-import { runPs } from './ps.ts';
+import type { NativeFailure } from './windows-process-start-reader.ts';
 
 const CLIENT_PROBE_TIMEOUT_MS = 1500;
+const RETIRE_TIMEOUT_MS = 60_000;
 
 export async function probeCollabClients(
   lockDir: string,
@@ -50,6 +49,8 @@ export async function probeCollabClients(
   if (baseUrl === null) return null;
   try {
     const res = await fetch(`${baseUrl}/api/server-info`, {
+      headers:
+        state.lock.brainId === undefined ? undefined : { [BRAIN_ID_HEADER]: state.lock.brainId },
       signal: AbortSignal.timeout(CLIENT_PROBE_TIMEOUT_MS),
       redirect: 'manual',
     });
@@ -114,28 +115,22 @@ interface RunStopDeps {
   force?: boolean;
   inspect?: () => LockState;
   kill?: (pid: number, signal: NodeJS.Signals) => void;
+  retire?: (lockDir: string) => Promise<RetireOutcome>;
+  retireTimeoutMs?: number;
   isAlive?: (pid: number) => boolean;
   readProcessStart?: (pid: number, options?: HolderProcessStartOptions) => ProcessStart | null;
   log?: (msg: string) => void;
   error?: (msg: string) => void;
   probeClients?: (lockDir: string, logger?: PinoLoggerInstance) => Promise<number | null>;
   logger?: PinoLoggerInstance;
-  selfChannel?: 'stable' | 'beta' | 'dev';
+  selfChannel?: 'stable' | 'beta' | 'cloud' | 'dev';
   platform?: NodeJS.Platform;
   readBootInstant?: () => number | null;
   refuseHolderStartedAfterLock?: boolean;
 }
 
-interface UnconfirmedStartHolder {
-  readonly cause: ProcessStartCause;
-  readonly pid: number;
-  readonly lockPath: string;
-  readonly platform: NodeJS.Platform;
-  readonly nativeFailures: readonly NativeFailure[];
-}
-
 type UnverifiedHolder =
-  | UnconfirmedStartHolder
+  | UnconfirmedHolderStart
   | {
       readonly cause: 'foreign-host';
       readonly pid: number;
@@ -178,11 +173,16 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
   const probeClients = deps.probeClients ?? probeCollabClients;
   const logger = deps.logger ?? getCliLogger();
   const platform = deps.platform ?? process.platform;
+  const retireTimeoutMs = deps.retireTimeoutMs ?? RETIRE_TIMEOUT_MS;
+  const retire =
+    deps.retire ?? ((lockDir) => retireBrainServer(lockDir, { timeoutMs: retireTimeoutMs }));
 
   const serverState = inspect();
   const plan = buildStopPlan(serverState, { isAlive: deps.isAlive });
   const { lock } = plan;
   const stopped: StopTargetPlan[] = [];
+  const retired: StopTargetPlan[] = [];
+  const signalled: StopTargetPlan[] = [];
   const failed: StopFailure[] = [];
   const refuse = (target: StopTarget, holder: UnverifiedHolder): void => {
     logger?.warn(
@@ -212,11 +212,12 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
     logger?.info(
       {
         lockDir: deps.lockDir,
-        signalled: stopped.map((t) => ({ name: t.name, pid: t.pid, port: t.port })),
+        retired: retired.map((t) => ({ name: t.name, pid: t.pid, port: t.port })),
+        signalled: signalled.map((t) => ({ name: t.name, pid: t.pid, port: t.port })),
         failed: failed.map(({ target, error: msg }) => ({ pid: target.pid, error: msg })),
         forced: deps.force === true,
       },
-      'stop signalled processes',
+      'stop finished',
     );
     if (failed.length > 0) {
       const rendered = failed
@@ -234,7 +235,7 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
   }
 
   if (lock === undefined) {
-    log('No running open-knowledge processes.');
+    log('No running openknowledge processes.');
     logger?.info({ lockDir: deps.lockDir, targets: 0 }, 'stop found nothing to signal');
     return { stopped: [], failed: [], hadTargets: false };
   }
@@ -249,7 +250,7 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
       error(
         `Not stopping: the server at ${deps.lockDir} belongs to ${desktopChannelLabel(holder)}. ` +
           (holder === DEV_CHANNEL
-            ? `Stop it from that dev build, or run \`${CHECKOUT_CLI_COMMAND} stop\` with OK_CHANNEL=dev set, or re-run with --force to terminate anyway.`
+            ? `Stop it from that dev build, or run \`${CHECKOUT_CLI_COMMAND} stop\` with ${OK_CHANNEL_ENV}=dev set, or re-run with --force to terminate anyway.`
             : 'Stop it from that app or its CLI, or re-run with --force to terminate anyway.'),
       );
       logger?.warn(
@@ -282,6 +283,55 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
   }
 
   for (const target of plan.targets) {
+    if (serverState.status === 'alive') {
+      const retirement = await retire(deps.lockDir).catch(
+        (cause: unknown): RetireOutcome => ({
+          kind: 'refused',
+          reason: 'not-asked',
+          message: cause instanceof Error ? cause.message : String(cause),
+        }),
+      );
+      switch (retirement.kind) {
+        case 'retired':
+          if (!retirement.clean) {
+            logger?.warn(
+              { lockDir: deps.lockDir, pid: target.pid, phaseErrors: retirement.phaseErrors },
+              'stop retired a server whose shutdown reported errors',
+            );
+            error(
+              `${target.name} (pid=${target.pid}) stopped, but its shutdown reported errors: ${retirement.phaseErrors.join('; ')}`,
+            );
+          }
+          retired.push(target);
+          stopped.push(target);
+          continue;
+        case 'timeout':
+          if (deps.force === true) {
+            logger?.warn(
+              { lockDir: deps.lockDir, pid: target.pid },
+              'stop falling back to a signal: the server was still shutting down at the retire deadline',
+            );
+            break;
+          }
+          failed.push({
+            target,
+            error: `it accepted the stop request but was still shutting down after ${retireTimeoutMs / 1000} seconds, so it was not signalled. Wait for it to finish, or re-run with --force, which asks again, waits again and then signals it once its process is confirmed as the server`,
+          });
+          continue;
+        case 'refused':
+          logger?.info(
+            { lockDir: deps.lockDir, pid: target.pid, refusal: retirement.message },
+            'stop falling back to a signal: the server did not accept a retire request',
+          );
+          break;
+        case 'not-running':
+          break;
+        default: {
+          const exhaustive: never = retirement;
+          return exhaustive;
+        }
+      }
+    }
     const nativeFailures: NativeFailure[] = [];
     const holderStart = (deps.readProcessStart ?? readHolderProcessStart)(target.pid, {
       platform,
@@ -300,6 +350,7 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
       case 'writer':
         try {
           kill(target.pid, 'SIGTERM');
+          signalled.push(target);
           stopped.push(target);
         } catch (err) {
           failed.push({ target, error: err instanceof Error ? err.message : String(err) });
@@ -311,7 +362,7 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
       case 'replaced':
         error(
           `Process ${target.pid} is no longer the server that wrote ${serverState.lockPath}; it was not signalled. ` +
-            `Run \`${currentCliCommandName()} clean\` to remove the stale lock.`,
+            "The lock is stale, and the brain's server replaces it when it next starts.",
         );
         break;
       case 'unverified':
@@ -374,7 +425,7 @@ function describeUnverifiedHolderForStop(holder: UnverifiedHolder, causeRecorded
         return (
           `The server lock at ${lockPath} ${describeForeignOwner(lock)}, and the start of process ${pid}, which is running on this machine, does not confirm it as the server that wrote the lock; ` +
           `${STOP_NOT_SIGNALLED} If ${escapeDisplayPath(lock.hostname)} is another machine, stop the server there. ` +
-          `If it is an earlier name of this machine, confirm that process ${pid} is an OpenKnowledge server before ending it yourself, and once no OpenKnowledge server is running for this project, remove ${lockPath}.`
+          `If it is an earlier name of this machine, confirm that process ${pid} is an OpenKnowledge server before ending it yourself, and once no OpenKnowledge server is running for this brain, remove ${lockPath}.`
         );
       }
       return (
@@ -389,64 +440,39 @@ function describeUnverifiedHolderForStop(holder: UnverifiedHolder, causeRecorded
         'Do not remove the lock file while that process is running.'
       );
     default: {
-      const refusal = describeUnconfirmedHolderStart(
-        holder,
+      const explanation = explainUnconfirmedHolder(holder, causeRecorded);
+      const refusal = composeUnconfirmedHolderRefusal(
+        explanation,
         STOP_NOT_SIGNALLED,
-        `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`,
-        causeRecorded,
+        describeUnconfirmedHolderLockRemoval(lockPath),
       );
-      if (holder.cause !== 'writer-identity-unrecorded') return refusal;
-      return `${refusal} A server you start again with this release records its machine ID, so \`${currentCliCommandName()} stop\` can confirm it.`;
+      return explanation.laterConfirmation === undefined
+        ? refusal
+        : `${refusal} ${explanation.laterConfirmation}`;
     }
   }
 }
 
+function composeUnconfirmedHolderRefusal(
+  explanation: UnconfirmedHolderExplanation,
+  notSignalled: string,
+  afterManualStop: string,
+): string {
+  const { reason, recovery, confirmFirst } = explanation;
+  return `${reason}; ${notSignalled} ${recovery}${confirmFirst} ${afterManualStop}`;
+}
+
 export function describeUnconfirmedHolderStart(
-  holder: UnconfirmedStartHolder,
+  holder: UnconfirmedHolderStart,
   notSignalled: string,
   afterManualStop: string,
   causeRecorded: boolean,
 ): string {
-  const { pid, lockPath, platform, nativeFailures } = holder;
-  const confirmFirst = `Before ending process ${pid} yourself, confirm that it is an OpenKnowledge server.`;
-  switch (holder.cause) {
-    case 'process-start-unreadable':
-      return (
-        `Could not read when process ${pid} started, so it cannot be confirmed as the server that wrote ${lockPath}; ` +
-        `${notSignalled} ` +
-        describeHolderStartReadFailure({ platform, pid, nativeFailures, causeRecorded }) +
-        `${confirmFirst} ${afterManualStop}`
-      );
-    case 'process-start-incomparable':
-      return (
-        `The start of process ${pid} cannot be compared with the start recorded in ${lockPath}, so it cannot be confirmed as the server that wrote the lock; ` +
-        `${notSignalled} ${confirmFirst} ${afterManualStop}`
-      );
-    case 'process-start-mismatch':
-      return (
-        `Process ${pid} started before the start recorded in ${lockPath}, so it cannot be confirmed as the server that wrote the lock; ` +
-        `${notSignalled} ${confirmFirst} ${afterManualStop}`
-      );
-    case 'process-started-after-lock':
-      return (
-        `Process ${pid} started after the server lock at ${lockPath} was written, so it cannot be confirmed as the server that wrote the lock; ` +
-        `${notSignalled} ${confirmFirst} ${afterManualStop}`
-      );
-    case 'recorded-start-in-future':
-      return (
-        `The server lock at ${lockPath} records a start later than the current time on this machine, so process ${pid} cannot be confirmed as the server that wrote it; ` +
-        `${notSignalled} ${confirmFirst} ${afterManualStop}`
-      );
-    case 'writer-identity-unrecorded':
-      return (
-        `The server lock at ${lockPath} records neither a machine ID nor a process start, as locks written by version 0.25.0 and earlier do, so process ${pid} cannot be confirmed as the server that wrote it; ` +
-        `${notSignalled} ${confirmFirst} ${afterManualStop}`
-      );
-    default: {
-      const exhaustive: never = holder.cause;
-      return exhaustive;
-    }
-  }
+  return composeUnconfirmedHolderRefusal(
+    explainUnconfirmedHolder(holder, causeRecorded),
+    notSignalled,
+    afterManualStop,
+  );
 }
 
 function isStoppableState(
@@ -456,131 +482,4 @@ function isStoppableState(
   if (state.status === 'alive') return true;
   if (state.status === 'foreign-host') return isAlive(state.lock.pid);
   return false;
-}
-
-async function findLockDirByNumber(
-  n: number,
-  isAlive: (pid: number) => boolean = isProcessAlive,
-): Promise<string | null> {
-  const lockDirs = await discoverLockDirs();
-  let pidMatch: string | null = null;
-  for (const lockDir of lockDirs) {
-    const server = inspectLock(lockDir, 'server');
-    if (!isStoppableState(server, isAlive)) continue;
-    if (server.lock.port === n) return lockDir;
-    if (pidMatch === null && server.lock.pid === n) pidMatch = lockDir;
-  }
-  return pidMatch;
-}
-
-function setExitCodeForStop(outcome: StopOutcome): void {
-  if (outcome.failed.length > 0 || outcome.declined !== undefined) process.exitCode = 1;
-}
-
-async function executeStop(lockDir: string, force: boolean): Promise<StopOutcome> {
-  const outcome = await runStop({ lockDir, force });
-  setExitCodeForStop(outcome);
-  return outcome;
-}
-
-export function formatNoTargetMessage(
-  targetDir: string,
-  otherRunningServers: number,
-  opts: {
-    listingFollows?: boolean;
-  } = {},
-): string {
-  if (otherRunningServers === 0) {
-    return `Nothing was running for ${targetDir}, and no other open-knowledge servers are running.`;
-  }
-  const agreement = otherRunningServers === 1 ? ' is' : 's are';
-  const pointer =
-    opts.listingFollows === true ? '' : ` — run \`${currentCliCommandName()} ps\` to list them`;
-  return (
-    `Nothing was running for ${targetDir}. ${otherRunningServers} other open-knowledge server` +
-    `${agreement} running${pointer}.`
-  );
-}
-
-async function countOtherRunningServers(exceptLockDir: string): Promise<number> {
-  const lockDirs = await discoverLockDirs();
-  let count = 0;
-  for (const lockDir of lockDirs) {
-    if (lockDir === exceptLockDir) continue;
-    if (isStoppableState(inspectLock(lockDir, 'server'), isProcessAlive)) {
-      count++;
-    }
-  }
-  return count;
-}
-
-export function stopCommand(getConfig: () => Config): Command {
-  return new Command('stop')
-    .description(
-      'Stop open-knowledge server(s). With no argument: stops the server for the enclosing project — run it from anywhere inside the project. ' +
-        'Pass a port number, a directory path, or "all" to target globally.',
-    )
-    .argument('[target...]', 'port number, directory path (spaces OK), or "all"')
-    .option(
-      '--force',
-      'Stop even when the server belongs to another OpenKnowledge app (Stable, Beta or a dev build run from source) or editor windows or agents are still connected to it',
-    )
-    .action(async (parts: string[], options: { force?: boolean }) => {
-      const force = options.force === true;
-      const target = parts.length === 0 ? undefined : parts.join(' ');
-
-      if (target === undefined) {
-        getConfig();
-        const lockDir = resolveLockDir(process.cwd());
-        const buffered: string[] = [];
-        const outcome = await runStop({ lockDir, force, log: (msg) => buffered.push(msg) });
-        if (outcome.hadTargets) {
-          for (const line of buffered) console.log(line);
-          setExitCodeForStop(outcome);
-        } else {
-          const others = await countOtherRunningServers(lockDir);
-          console.log(formatNoTargetMessage(process.cwd(), others, { listingFollows: others > 0 }));
-          if (others > 0) await runPs({});
-        }
-        return;
-      }
-
-      if (target === 'all') {
-        const lockDirs = await discoverLockDirs();
-        if (lockDirs.length === 0) {
-          console.log('No running open-knowledge servers found.');
-          return;
-        }
-        let stopped = 0;
-        for (const lockDir of lockDirs) {
-          if (!isStoppableState(inspectLock(lockDir, 'server'), isProcessAlive)) continue;
-          await executeStop(lockDir, force);
-          stopped++;
-        }
-        if (stopped === 0) console.log('No running open-knowledge servers found.');
-        return;
-      }
-
-      if (/^\d+$/.test(target)) {
-        const n = Number.parseInt(target, 10);
-        const lockDir = await findLockDirByNumber(n);
-        if (lockDir === null) {
-          console.log(`No running open-knowledge server found with port or PID ${n}.`);
-          return;
-        }
-        await executeStop(lockDir, force);
-        return;
-      }
-
-      const targetDir = resolve(getInvocationCwd(), target);
-      const lockDir = resolveLockDir(targetDir);
-      const buffered: string[] = [];
-      const outcome = await runStop({ lockDir, force, log: (msg) => buffered.push(msg) });
-      setExitCodeForStop(outcome);
-      if (outcome.hadTargets) {
-        for (const line of buffered) console.log(line);
-      } else {
-        console.log(formatNoTargetMessage(targetDir, await countOtherRunningServers(lockDir)));
-      }
-    });
 }

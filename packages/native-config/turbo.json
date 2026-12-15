@@ -10,9 +10,18 @@
         "src/**/*.rs",
         "package.json",
         "scripts/build.mjs",
+        "index.d.ts",
+        ".cargo/**",
+        "rust-toolchain",
+        "rust-toolchain.toml",
+        "$TURBO_ROOT$/packages/.cargo/**",
+        "$TURBO_ROOT$/packages/rust-toolchain",
+        "$TURBO_ROOT$/packages/rust-toolchain.toml",
+        "$TURBO_ROOT$/.cargo/**",
+        "$TURBO_ROOT$/rust-toolchain",
         "$TURBO_ROOT$/rust-toolchain.toml"
       ],
-      "outputs": ["index.js", "index.d.ts", "*.node"]
+      "outputs": ["index.js", "*.node"]
     },
     "test": {
       "dependsOn": ["build"],

@@ -1,13 +1,13 @@
 /**
- * Direct PM dispatch pattern (Precedent #28), NOT y-codemirror.next. The RawMdxFallbackView's
- * selectionUpdate effect (Precedent #31) then forwards focus + caret into the nested CM.
+ * Direct PM dispatch pattern (Precedent #direct-dispatch-for-nested-editors), NOT y-codemirror.next. The RawMdxFallbackView's
+ * selectionUpdate effect (Precedent #selection-as-plugin-state) then forwards focus + caret into the nested CM.
  */
-import { RawMdxFallback as BaseRawMdxFallback } from '@inkeep/open-knowledge-core/extensions/raw-mdx-fallback';
+import { RawMdxFallback as BaseRawMdxFallback } from '@inkeep/openknowledge-core/extensions/raw-mdx-fallback';
 import type { Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
 import { Selection } from '@tiptap/pm/state';
 import { ReactNodeViewRenderer } from '@tiptap/react';
-import { RawMdxFallbackView } from './RawMdxFallbackCMView';
+import { LazyRawMdxFallbackView } from '../components/lazy-code-mirror-surfaces';
 
 export function computeArrowIntoTargetAtBoundary(
   state: EditorState,
@@ -45,7 +45,7 @@ export const RawMdxFallback = BaseRawMdxFallback.extend({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(RawMdxFallbackView, {
+    return ReactNodeViewRenderer(LazyRawMdxFallbackView, {
       stopEvent: () => true,
       ignoreMutation: () => true,
     });

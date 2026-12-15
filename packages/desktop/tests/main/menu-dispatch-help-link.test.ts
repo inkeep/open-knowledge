@@ -3,8 +3,8 @@ import { menuDispatchHelpLinkUrl } from '../../src/main/menu-dispatch-help-link.
 
 describe('menuDispatchHelpLinkUrl', () => {
   test.each([
-    ['open-github', 'https://github.com/inkeep/open-knowledge'],
-    ['open-docs', 'https://openknowledge.ai/docs'],
+    ['open-github', 'https://github.com/inkeep/openknowledge'],
+    ['open-docs', 'https://docs.openknowledge.com'],
     ['open-discord', 'https://discord.gg/VRKk2EaGHN'],
   ] as const)('%s opens %s', (command, url) => {
     expect(menuDispatchHelpLinkUrl(command)).toBe(url);

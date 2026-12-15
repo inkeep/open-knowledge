@@ -7,7 +7,7 @@ import {
   type LogEntry,
   test,
   waitForActiveProviderSynced,
-  waitForPmSelectionInNode,
+  waitForPmCaretAt,
 } from './_helpers';
 
 const MINIMAL_SOURCE =
@@ -15,13 +15,12 @@ const MINIMAL_SOURCE =
 const EDITOR = '.ProseMirror:not(.composer-prosemirror):visible';
 
 interface ResidualFallbackCounters {
-  observerAResidualMergeSpliceLanded: number;
   observerAResidualMergeSpliceBlockedLossy: number;
   observerAResidualMergeSpliceUnavailable: Record<string, number>;
 }
 
 async function readFallbackCounters(baseURL: string): Promise<ResidualFallbackCounters> {
-  const res = await fetch(`${baseURL}/api/metrics/reconciliation`);
+  const res = await fetch(`${baseURL}/v1/local/metrics/reconciliation`);
   expect(res.status).toBe(200);
   return (await res.json()) as ResidualFallbackCounters;
 }
@@ -54,14 +53,14 @@ test('deleting an empty item before a link survives peer sync, persistence, and 
   });
 
   try {
-    await Promise.all([first.goto(`/#/${docName}`), second.goto(`/#/${docName}`)]);
+    await Promise.all([first.goto(`/#/${docName}.md`), second.goto(`/#/${docName}.md`)]);
     await Promise.all([waitForActiveProviderSynced(first), waitForActiveProviderSynced(second)]);
     await expect(first.locator(`${EDITOR} li`)).toHaveCount(4);
     await expect(second.locator(`${EDITOR} li`)).toHaveCount(4);
     const before = await readFallbackCounters(workerServer.baseURL);
 
     await first.locator(`${EDITOR} li p`).first().click();
-    await waitForPmSelectionInNode(first, 'listItem');
+    await waitForPmCaretAt(first, { text: '', edge: 'start' });
     await first.keyboard.press('Backspace');
 
     await expect(first.locator(`${EDITOR} li`)).toHaveCount(3);
@@ -78,9 +77,6 @@ test('deleting an empty item before a link survives peer sync, persistence, and 
       .toBe(source);
 
     const after = await readFallbackCounters(workerServer.baseURL);
-    expect(
-      after.observerAResidualMergeSpliceLanded - before.observerAResidualMergeSpliceLanded,
-    ).toBe(1);
     expect(
       after.observerAResidualMergeSpliceBlockedLossy -
         before.observerAResidualMergeSpliceBlockedLossy,

@@ -1,9 +1,12 @@
-import { mediaKindForSidebarAssetExtension } from '@inkeep/open-knowledge-core/constants/upload';
+import { storedAssetMediaKind } from '@inkeep/openknowledge-core/asset-type';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type {
   DuplicatePathSuccess,
+  PublicDuplicatePathSuccessSchema,
   RenamedAssetMapping,
   RenamedDocMapping,
-} from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/schemas/api';
+import type { z } from 'zod';
 import {
   docNameToTreePath,
   resolveExtensionlessAssetPath,
@@ -20,7 +23,6 @@ import {
   isFolderEntry,
   synthesizeFileAssetExt,
 } from '@/components/file-tree-utils';
-import { joinWorkspacePath, type Workspace } from '@/lib/workspace-paths';
 
 export type { RenamedAssetMapping, RenamedDocMapping };
 
@@ -32,6 +34,7 @@ export interface RenamedFolderMapping {
 export interface RenamedDocExtensionMapping {
   toDocName: string;
   docExt: string;
+  path?: DocumentPath;
 }
 
 interface FileTreeTargetBase {
@@ -46,6 +49,51 @@ export type FileTreeTarget =
       docExt?: string;
     })
   | (FileTreeTargetBase & { kind: 'asset'; docExt?: undefined });
+
+export type FileTargetIdentity =
+  | { readonly id: string; readonly symlinkId?: undefined }
+  | { readonly symlinkId: string; readonly id?: undefined }
+  | Record<string, never>;
+
+export type FileTreeDeleteTarget = FileTreeTarget & { readonly identity?: FileTargetIdentity };
+
+const ENTRY_KEY_PREFIX = { folder: 'folder:', file: 'doc:', asset: 'asset:' } as const;
+const SYMLINK_KEY_PREFIX = 'symlink:';
+
+function identityOfEntryKey(
+  kind: FileTreeTarget['kind'],
+  entryKey: string | undefined,
+): FileTargetIdentity {
+  if (entryKey === undefined) return {};
+  if (entryKey.startsWith(SYMLINK_KEY_PREFIX))
+    return { symlinkId: entryKey.slice(SYMLINK_KEY_PREFIX.length) };
+  const prefix = ENTRY_KEY_PREFIX[kind];
+  return entryKey.startsWith(prefix) ? { id: entryKey.slice(prefix.length) } : {};
+}
+
+export function entryIdentity(entry: FileEntry | undefined): FileTargetIdentity {
+  if (entry === undefined) return {};
+  const kind = isFolderEntry(entry) ? 'folder' : isDocumentEntry(entry) ? 'file' : 'asset';
+  return identityOfEntryKey(kind, entry.entryKey);
+}
+
+export function targetIdentity(
+  target: Pick<FileTreeTarget, 'kind' | 'path' | 'docExt'>,
+  documents: readonly FileEntry[],
+): FileTargetIdentity {
+  const entry = documents.find((candidate) =>
+    target.kind === 'folder'
+      ? isFolderEntry(candidate) && candidate.path === target.path
+      : target.kind === 'file'
+        ? isDocumentEntry(candidate) &&
+          candidate.docName === target.path &&
+          (target.docExt === undefined ||
+            docNameToTreePath(candidate.docName, candidate.docExt) ===
+              docNameToTreePath(target.path, target.docExt))
+        : isAssetEntry(candidate) && candidate.path === target.path,
+  );
+  return identityOfEntryKey(target.kind, entry?.entryKey);
+}
 
 export function normalizeRenameValue(_kind: FileTreeTarget['kind'], value: string): string {
   return value.trim();
@@ -96,13 +144,14 @@ export function applyRenameToDocuments(
           kind: 'asset',
           path: assetPath,
           assetExt,
-          mediaKind: mediaKindForSidebarAssetExtension(assetExt),
+          mediaKind: storedAssetMediaKind({ assetClass: undefined, name: assetPath }),
           size: entry.size,
           modified: entry.modified,
           referencedBy: [],
         };
       }
-      const docName = renamedMap.get(entry.docName) ?? entry.docName;
+      const docName =
+        renamedMap.get(entry.docName) ?? remapPathForFolderRenames(entry.docName, renamedFolders);
       return {
         ...entry,
         docName,
@@ -148,7 +197,10 @@ export function applyDeleteToDocuments(
   const deletedAssets = new Set(deletedAssetPaths);
   return documents.filter((entry) => {
     if (isDocumentEntry(entry)) {
-      return !deleted.has(entry.docName) && !isPathInsideFolder(entry.docName, deletedFolderPath);
+      return (
+        !deleted.has(entry.docName) &&
+        (deletedFolderPath === undefined || !entry.docName.startsWith(`${deletedFolderPath}/`))
+      );
     }
     if (isFolderEntry(entry)) {
       return !isPathInsideFolder(entry.path, deletedFolderPath);
@@ -160,10 +212,10 @@ export function applyDeleteToDocuments(
   });
 }
 
-export function canonicalizeAssetTargetForDelete(
-  target: FileTreeTarget,
+export function canonicalizeAssetTargetForDelete<Target extends FileTreeTarget>(
+  target: Target,
   documents: readonly FileEntry[],
-): FileTreeTarget {
+): Target {
   if (target.kind !== 'asset') return target;
   if (documents.some((entry) => isAssetEntry(entry) && entry.path === target.path)) return target;
 
@@ -177,10 +229,14 @@ export function canonicalizeAssetTargetForDelete(
   };
 }
 
+export function knownPathKind(kind: string): DuplicatePathSuccess['kind'] | null {
+  return kind === 'file' || kind === 'folder' || kind === 'asset' ? kind : null;
+}
+
 export function applyDuplicateToDocuments(
   documents: FileEntry[],
   target: FileTreeTarget,
-  duplicate: DuplicatePathSuccess,
+  duplicate: z.input<typeof PublicDuplicatePathSuccessSchema>,
   modified = new Date().toISOString(),
 ): FileEntry[] {
   let changed = false;
@@ -206,6 +262,26 @@ export function applyDuplicateToDocuments(
     return changed ? next : documents;
   }
 
+  if (duplicate.kind === 'asset') {
+    const source = documents.find(
+      (entry): entry is Extract<FileEntry, { kind: 'asset' }> =>
+        isAssetEntry(entry) && entry.path === target.path,
+    );
+    const derivedExt = getFileExtension(duplicate.path).toLowerCase().replace(/^\./, '');
+    addEntry({
+      kind: 'asset',
+      path: duplicate.path,
+      assetExt: source?.assetExt ?? derivedExt,
+      mediaKind: source
+        ? source.mediaKind
+        : storedAssetMediaKind({ assetClass: undefined, name: duplicate.path }),
+      size: source?.size ?? 0,
+      modified,
+      referencedBy: [],
+    });
+    return changed ? next : documents;
+  }
+
   const sourceFolder = documents.find(
     (entry): entry is Extract<FileEntry, { kind: 'folder' }> =>
       isFolderEntry(entry) && entry.path === target.path,
@@ -213,24 +289,11 @@ export function applyDuplicateToDocuments(
   addEntry({
     kind: 'folder',
     path: duplicate.path,
+    ...(duplicate.folderId !== undefined ? { entryKey: `folder:${duplicate.folderId}` } : {}),
+    hasChildren: duplicate.hasChildren,
     size: sourceFolder?.size ?? 0,
     modified,
   });
-
-  const duplicatedDocs = new Set(duplicate.duplicatedDocNames);
-  for (const entry of documents) {
-    if (isDocumentEntry(entry)) {
-      const docName = remapFolderDescendantPath(entry.docName, target.path, duplicate.path);
-      if (docName && duplicatedDocs.has(docName)) {
-        addEntry({ ...entry, docName, modified });
-      }
-      continue;
-    }
-    if (isFolderEntry(entry)) {
-      const path = remapPathAtOrInsideFolder(entry.path, target.path, duplicate.path);
-      if (path) addEntry({ ...entry, path, modified });
-    }
-  }
 
   return changed ? next : documents;
 }
@@ -241,12 +304,6 @@ export function remapActiveDocName(
 ): string | null {
   if (!activeDocName) return null;
   return renamed.find((entry) => entry.fromDocName === activeDocName)?.toDocName ?? activeDocName;
-}
-
-export function buildTrashAbsPath(target: FileTreeTarget, workspace: Workspace): string {
-  const relative =
-    target.kind === 'file' ? docNameToTreePath(target.path, target.docExt) : target.path;
-  return joinWorkspacePath(workspace.contentDir, relative, workspace.pathSeparator);
 }
 
 function remapPathForFolderRenames(path: string, renamedFolders: RenamedFolderMapping[]): string {
@@ -262,24 +319,6 @@ function entriesMatch(left: FileEntry, right: FileEntry): boolean {
   if (isFolderEntry(left) && isFolderEntry(right)) return left.path === right.path;
   if (isAssetEntry(left) && isAssetEntry(right)) return left.path === right.path;
   return false;
-}
-
-function remapPathAtOrInsideFolder(
-  path: string,
-  fromFolderPath: string,
-  toFolderPath: string,
-): string | null {
-  if (path === fromFolderPath) return toFolderPath;
-  return remapFolderDescendantPath(path, fromFolderPath, toFolderPath);
-}
-
-function remapFolderDescendantPath(
-  path: string,
-  fromFolderPath: string,
-  toFolderPath: string,
-): string | null {
-  if (!path.startsWith(`${fromFolderPath}/`)) return null;
-  return `${toFolderPath}${path.slice(fromFolderPath.length)}`;
 }
 
 function isPathInsideFolder(path: string, folderPath: string | undefined): boolean {

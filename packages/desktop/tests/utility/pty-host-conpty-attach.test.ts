@@ -371,6 +371,7 @@ describe.skipIf(process.platform === 'win32')(
         env: WINDOWS_ENV,
         platform: 'win32' as const,
         shellExists: (path: string) => path === PWSH,
+        pathProbe: () => null,
         startupTrace: { native: true },
         logger: {
           info: (entry: Record<string, unknown>) => entries.push(entry),
@@ -385,7 +386,6 @@ describe.skipIf(process.platform === 'win32')(
           cwd: current.dir,
           cols: 80,
           rows: 24,
-          shell: PWSH,
         });
         if (plan.kind === 'readiness-bound-fires-before-worker') vi.advanceTimersToNextTimer();
         if (plan.kind === 'attached-then-silent-exit') {

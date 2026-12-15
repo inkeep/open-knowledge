@@ -62,7 +62,6 @@ describe('parseTempoTimings — pure extraction', () => {
       { name: 'ok.mount-promise', durationMs: 40, mountId: 'mid-a' },
       { name: 'ok.sync-promise', durationMs: 240, mountId: 'mid-a' },
       { name: 'sync.handshake', durationMs: 12, mountId: 'mid-a' },
-      { name: 'persistence.onLoadDocument', durationMs: 8, mountId: 'mid-a' },
     ]);
     const result = parseTempoTimings(response, 'mid-a');
     expect(result.kind).toBe('success');
@@ -72,7 +71,6 @@ describe('parseTempoTimings — pure extraction', () => {
       expect(result.clientSpanTimings.mountPromiseMs).toBe(40);
       expect(result.clientSpanTimings.syncPromiseMs).toBe(240);
       expect(result.serverSpanTimings.syncHandshakeMs).toBe(12);
-      expect(result.serverSpanTimings.persistenceLoadMs).toBe(8);
     }
   });
 
@@ -83,13 +81,11 @@ describe('parseTempoTimings — pure extraction', () => {
       { name: 'ok.mount-promise', durationMs: 400, mountId: 'mid-other' },
       { name: 'ok.sync-promise', durationMs: 800, mountId: 'mid-other' },
       { name: 'sync.handshake', durationMs: 70, mountId: 'mid-other' },
-      { name: 'persistence.onLoadDocument', durationMs: 60, mountId: 'mid-other' },
       { name: 'ok.cold-mount', durationMs: 250, mountId: 'mid-a' },
       { name: 'ok.provider-pool.open', durationMs: 5, mountId: 'mid-a' },
       { name: 'ok.mount-promise', durationMs: 40, mountId: 'mid-a' },
       { name: 'ok.sync-promise', durationMs: 240, mountId: 'mid-a' },
       { name: 'sync.handshake', durationMs: 12, mountId: 'mid-a' },
-      { name: 'persistence.onLoadDocument', durationMs: 8, mountId: 'mid-a' },
     ]);
     expect(parseTempoTimings(response, 'mid-a')).toEqual({
       kind: 'success',
@@ -99,7 +95,7 @@ describe('parseTempoTimings — pure extraction', () => {
         mountPromiseMs: 40,
         syncPromiseMs: 240,
       },
-      serverSpanTimings: { syncHandshakeMs: 12, persistenceLoadMs: 8 },
+      serverSpanTimings: { syncHandshakeMs: 12 },
     });
   });
 
@@ -130,7 +126,6 @@ describe('parseTempoTimings — pure extraction', () => {
       expect(result.clientSpanTimings.mountPromiseMs).toBeNull();
       expect(result.clientSpanTimings.providerPoolOpenMs).toBeNull();
       expect(result.serverSpanTimings.syncHandshakeMs).toBeNull();
-      expect(result.serverSpanTimings.persistenceLoadMs).toBeNull();
     }
   });
 

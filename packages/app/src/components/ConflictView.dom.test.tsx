@@ -49,6 +49,37 @@ async function resolveWith(btnName: string, onResolve = vi.fn()) {
   return onResolve;
 }
 
+async function resolveFixture(
+  fixture: { ours: string; base: string; theirs: string },
+  selections: readonly ['current' | 'incoming' | 'both', ...('current' | 'incoming' | 'both')[]],
+): Promise<string> {
+  const onResolve = vi.fn();
+  render(<ConflictView {...fixture} fileName="notes/raw.txt" onResolve={onResolve} />);
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
+  const labels = {
+    current: 'Accept current',
+    incoming: 'Accept incoming',
+    both: 'Accept both',
+  } as const;
+  for (const selection of selections) {
+    const button = screen
+      .getAllByRole('button', { name: new RegExp(`^${labels[selection]}`) })
+      .at(0);
+    if (!button) throw new Error(`missing ${labels[selection]} button`);
+    button.click();
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+  }
+  screen.getByRole('button', { name: 'Apply changes' }).click();
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
+  return onResolve.mock.calls[0]?.[0] as string;
+}
+
 describe('ConflictView', () => {
   afterEach(() => {
     cleanup();
@@ -60,6 +91,12 @@ describe('ConflictView', () => {
     const root = document.querySelector('diffs-container')?.shadowRoot;
     expect(root?.textContent).toContain('sync-engine.md');
     expect(root?.textContent).not.toContain('conflict.md');
+    expect(root?.querySelector('[data-merge-conflict="marker-start"]')?.textContent).toBe(
+      '<<<<<<< ours',
+    );
+    expect(root?.querySelector('[data-merge-conflict="marker-end"]')?.textContent).toBe(
+      '>>>>>>> theirs',
+    );
   });
 
   test('base section is hidden by default', async () => {
@@ -274,6 +311,64 @@ describe('ConflictView resolution sweep — byte-exact readback', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
     expect(onResolve.mock.calls[0][0]).toBe(oursTabbed);
+  });
+
+  test.each([
+    { selection: 'current', expected: '\uFEFFalpha\r\n\tcurrent 😀' },
+    { selection: 'incoming', expected: '\uFEFFalpha\r\n\tincoming 😁' },
+    {
+      selection: 'both',
+      expected: '\uFEFFalpha\r\n\tcurrent 😀\r\n\tincoming 😁',
+    },
+  ] as const)(
+    '$selection preserves BOM, CRLF, tabs, Unicode, and a missing final newline',
+    async ({ selection, expected }) => {
+      const resolved = await resolveFixture(
+        {
+          ours: '\uFEFFalpha\r\n\tcurrent 😀',
+          base: '\uFEFFalpha\r\n\toriginal',
+          theirs: '\uFEFFalpha\r\n\tincoming 😁',
+        },
+        [selection],
+      );
+      expect(resolved).toBe(expected);
+    },
+  );
+
+  test('mixed line endings survive separate current and incoming choices without a final newline', async () => {
+    const resolved = await resolveFixture(
+      {
+        ours: 'one=1\nthree=A\r\nfive=5\nseven=7\r\nnine=A',
+        base: 'one=1\nthree=3\r\nfive=5\nseven=7\r\nnine=9',
+        theirs: 'one=1\nthree=C\r\nfive=5\nseven=7\r\nnine=C',
+      },
+      ['current', 'incoming'],
+    );
+    expect(resolved).toBe('one=1\nthree=A\r\nfive=5\nseven=7\r\nnine=C');
+  });
+
+  test('both preserves mixed line endings around a non-final conflict', async () => {
+    const resolved = await resolveFixture(
+      {
+        ours: 'one=1\nthree=A\r\nfive=5',
+        base: 'one=1\nthree=3\r\nfive=5',
+        theirs: 'one=1\nthree=C\r\nfive=5',
+      },
+      ['both'],
+    );
+    expect(resolved).toBe('one=1\nthree=A\r\nthree=C\r\nfive=5');
+  });
+
+  test('both uses the current source line ending before an incoming final newline', async () => {
+    const resolved = await resolveFixture(
+      {
+        ours: 'alpha\r\ncurrent',
+        base: 'alpha\r\noriginal',
+        theirs: 'alpha\r\nincoming\r\n',
+      },
+      ['both'],
+    );
+    expect(resolved).toBe('alpha\r\ncurrent\r\nincoming\r\n');
   });
 
   test('2-way (null base) current resolution reproduces ours byte-exactly', async () => {

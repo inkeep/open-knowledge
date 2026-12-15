@@ -1,18 +1,15 @@
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
 // oxlint-disable ok/no-raw-html-interactive-element -- pre-rule backlog — file uses raw <button>/<input>/<textarea> awaiting shadcn migration; tracked at https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-html-interactive-element
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
-import {
-  type BacklinkEntry,
-  BacklinksSuccessSchema,
-  type ForwardLinkEntry,
-  type ForwardLinkLocalTarget,
-  type ForwardLinksSuccess,
-  ForwardLinksSuccessSchema,
-  ProblemDetailsSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
-import { t } from '@lingui/core/macro';
+
+import { parseCloudPageLink } from '@inkeep/openknowledge-core/cloud-desktop-link';
+import { isExcalidrawDocFile } from '@inkeep/openknowledge-core/constants/upload';
+import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
+import { knownRows } from '@inkeep/openknowledge-core/public-api';
+import type {
+  ForwardLinkAssetReference,
+  KnownForwardLinkEntry,
+} from '@inkeep/openknowledge-core/schemas/api';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useQuery } from '@tanstack/react-query';
 import {
   ArrowUpRight,
   ChevronDown,
@@ -22,15 +19,20 @@ import {
   Image as ImageIcon,
   TriangleAlert,
 } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { resolveLinkTargetIntent } from '@/components/link-target-intent';
+import { useLinkedFilePath } from '@/components/linked-document-path';
 import { usePageList } from '@/components/PageListContext';
-import { LINT_NAV_EVENT, type LintNavDetail } from '@/components/ProblemsPanel';
-import { isKnownPageDocName } from '@/components/page-membership';
-import { Badge } from '@/components/ui/badge';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { isKnownPageOrTextDocName } from '@/components/page-membership';
+import { Badge } from '@/components/ui/base-badge';
+import { Button } from '@/components/ui/base-button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/base-collapsible';
+import { Separator } from '@/components/ui/base-separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import {
   Panel,
   PanelBody,
@@ -39,72 +41,36 @@ import {
   PanelError,
   PanelTitle,
 } from '@/components/ui/panel';
-import { Separator } from '@/components/ui/separator';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { HttpResponseParseError } from '@/editor/http-client';
+import { Spinner } from '@/components/ui/spinner';
+import { LINT_NAV_EVENT, type LintNavDetail } from '@/editor/lint-nav';
 import { rememberPendingSourceNavigation } from '@/editor/source-editor-navigation';
-import { type CreatePageSeed, createPageFromSeedAndUpdate } from '@/lib/create-page';
-import { hashFromDocName } from '@/lib/doc-hash';
+import { routeHref } from '@/lib/app-route';
+import { isDesktopPage } from '@/lib/brain-capabilities';
+import { getBrainScopeGeneration } from '@/lib/brain-scope';
+import { cloudLoadErrorMessage } from '@/lib/cloud-network-error';
+import {
+  type CreatePageSeed,
+  createPageFromSeedAndUpdate,
+  showCreatePageFailure,
+  writeCreatedPageHash,
+} from '@/lib/create-page';
+import { useResourceQuery } from '@/lib/data/resource';
+import { backlinks as backlinksResource } from '@/lib/data/resources/backlinks';
+import { forwardLinks } from '@/lib/data/resources/forward-links';
+import { hashFromDocPath, hashFromFolderPath } from '@/lib/doc-hash';
+import { docNameToDialogSeed } from '@/lib/doc-paths';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
+import { useLinkIndexBuilding } from '@/lib/link-index-building';
+import { isShownBrainFileAddress } from '@/lib/own-link-hand-off';
+import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
 import { cn } from '@/lib/utils';
-import { resolveTargetNavigationIntent } from './target-navigation-intent';
 
 const INITIAL_VISIBLE = 5;
-
-async function fetchBacklinks(docName: string): Promise<BacklinkEntry[]> {
-  const res = await fetch(`/api/backlinks?docName=${encodeURIComponent(docName)}`);
-  const body = (await res.json().catch(() => null)) as unknown;
-  if (!res.ok) {
-    const problem = ProblemDetailsSchema.safeParse(body);
-    const status = res.status;
-    if (!problem.success) {
-      throw new HttpResponseParseError(
-        t`Failed to parse backlinks error response (HTTP ${status})`,
-        { status },
-      );
-    }
-    throw new Error(problem.data.title);
-  }
-  const success = BacklinksSuccessSchema.safeParse(body);
-  if (!success.success) {
-    throw new HttpResponseParseError(t`Backlinks response did not match expected shape.`, {
-      status: res.status,
-    });
-  }
-  return success.data.backlinks;
-}
-
-async function fetchForwardLinks(docName: string): Promise<ForwardLinksSuccess> {
-  const res = await fetch(`/api/forward-links?docName=${encodeURIComponent(docName)}`);
-  const body = (await res.json().catch(() => null)) as unknown;
-  if (!res.ok) {
-    const problem = ProblemDetailsSchema.safeParse(body);
-    const status = res.status;
-    if (!problem.success) {
-      throw new HttpResponseParseError(
-        t`Failed to parse forward-links error response (HTTP ${status})`,
-        { status },
-      );
-    }
-    throw new Error(problem.data.title);
-  }
-  const success = ForwardLinksSuccessSchema.safeParse(body);
-  if (!success.success) {
-    throw new HttpResponseParseError(t`Forward-links response did not match expected shape.`, {
-      status: res.status,
-    });
-  }
-  return success.data;
-}
 
 function compactDocPath(docName: string): string {
   const segments = docName.split('/');
   if (segments.length <= 2) return docName;
   return `…/${segments.slice(-2).join('/')}`;
-}
-
-function navigateToDocHash(docName: string): void {
-  window.location.hash = hashFromDocName(docName);
 }
 
 function SectionTrigger({
@@ -119,11 +85,22 @@ function SectionTrigger({
   return (
     <CollapsibleTrigger className="group flex w-full cursor-pointer items-center px-5 py-3 text-left transition-colors hover:bg-muted/40">
       <span className="flex items-center gap-2.5">
-        <ChevronDown className="size-3.5 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />
+        <ChevronDown className="size-3.5 -rotate-90 text-muted-foreground transition-transform group-data-[panel-open]:rotate-0" />
         <PanelTitle>{title}</PanelTitle>
         {!isLoading && count !== null && <PanelCount>{count}</PanelCount>}
       </span>
     </CollapsibleTrigger>
+  );
+}
+
+function ListingFailedNotice({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-2 px-3">
+      <PanelError>{message}</PanelError>
+      <Button variant="outline" size="xs" onClick={onRetry}>
+        <Trans>Try again</Trans>
+      </Button>
+    </div>
   );
 }
 
@@ -146,7 +123,7 @@ function ShowMoreButton({
       onClick={onToggle}
     >
       {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-      {expanded ? <Trans>Show fewer</Trans> : <Trans>Show {hidden} more</Trans>}
+      <span>{expanded ? <Trans>Show fewer</Trans> : <Trans>Show {hidden} more</Trans>}</span>
     </button>
   );
 }
@@ -158,14 +135,13 @@ interface LinkRowProps {
   title: string;
   path?: string;
   anchor?: string | null;
-  snippet?: string | null;
   titleHover?: string;
   ariaLabel?: string;
   href?: string;
   external?: boolean;
+  opensLocally?: boolean;
   disabled?: boolean;
-  onClick?: (event: MouseEvent<HTMLElement>) => void;
-  onAuxClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  onClick?: () => void;
   trailing?: ReactNode;
 }
 
@@ -176,14 +152,13 @@ function LinkRow({
   title,
   path,
   anchor,
-  snippet,
   titleHover,
   ariaLabel,
   href,
   external,
+  opensLocally = false,
   disabled,
   onClick,
-  onAuxClick,
   trailing,
 }: LinkRowProps) {
   const showPath = path !== undefined && path !== title;
@@ -192,7 +167,7 @@ function LinkRow({
   );
 
   const overlayClassName =
-    'block w-full truncate text-left font-medium text-foreground no-underline outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring';
+    'block w-full truncate text-left font-medium text-foreground no-underline outline-none after:absolute after:inset-0 after:rounded-md focus-visible:outline-hidden focus-visible:after:ring-2 focus-visible:after:ring-ring';
   const primaryInteractive = href ? (
     <a
       href={href}
@@ -200,15 +175,25 @@ function LinkRow({
       rel={external ? 'noopener noreferrer' : undefined}
       aria-label={ariaLabel}
       title={titleHover}
-      onClick={onClick}
-      onAuxClick={onAuxClick}
+      onClick={
+        external
+          ? (event) => {
+              if (parseCloudPageLink(href) !== null && !isShownBrainFileAddress(href))
+                dispatchExternalLinkClick(event, href, true);
+            }
+          : onClick
+      }
       className={overlayClassName}
     >
       {title}
       {external ? (
         <span className="sr-only">
           {' '}
-          <Trans>(opens in new tab)</Trans>
+          {opensLocally ? (
+            <Trans>(opens in its default app or shows it in its folder)</Trans>
+          ) : (
+            <Trans>(opens in a new tab or window)</Trans>
+          )}
         </span>
       ) : null}
     </a>
@@ -239,7 +224,6 @@ function LinkRow({
             {anchor ? <span className="ml-1">· #{anchor}</span> : null}
           </div>
         ) : null}
-        {snippet ? <p className="line-clamp-2 text-muted-foreground">{snippet}</p> : null}
       </div>
       {trailing ? <div className="mt-0.5 flex shrink-0 items-center">{trailing}</div> : null}
     </div>
@@ -248,7 +232,7 @@ function LinkRow({
   if (rowTooltip) {
     return (
       <Tooltip>
-        <TooltipTrigger asChild>{row}</TooltipTrigger>
+        <TooltipTrigger render={row} />
         <TooltipContent side="top">{rowTooltip}</TooltipContent>
       </Tooltip>
     );
@@ -265,21 +249,32 @@ function BacklinksSection({
 }) {
   const { t } = useLingui();
   const {
-    folderPaths,
     pages,
-    pagesBySlug,
-    pagesByBasename,
+    documentIndex,
+    filePaths,
+    assetPaths,
     loading,
     error: pageListError,
+    refetch: refetchListing,
   } = usePageList();
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['backlinks', docName],
-    queryFn: () => fetchBacklinks(docName),
-    enabled: !loading && isKnownPageDocName(pages, docName),
-  });
-  const backlinks = data ?? [];
-  const isUnresolvable =
-    !loading && pageListError === null && !isKnownPageDocName(pages, docName) && data !== undefined;
+  const known = isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, docName);
+  const linkedPath = useLinkedFilePath(docName, { documentIndex, assetPaths });
+  const {
+    data,
+    isLoading: fetching,
+    error,
+    refetch,
+  } = useResourceQuery(
+    backlinksResource,
+    { enabled: !loading && known && linkedPath !== undefined },
+    linkedPath ?? '',
+  );
+  const listingError = linkedPath === undefined ? pageListError : null;
+  const isLoading = fetching || (known && linkedPath === undefined && listingError === null);
+  useCloudOfflineRetry(error, () => void refetch());
+  const building = useLinkIndexBuilding(error, () => void refetch());
+  const backlinks = data?.items ?? [];
+  const isUnresolvable = !loading && pageListError === null && !known && data !== undefined;
   const [expanded, setExpanded] = useState(false);
   const [prevDocName, setPrevDocName] = useState(docName);
   if (prevDocName !== docName) {
@@ -292,22 +287,29 @@ function BacklinksSection({
     <Collapsible defaultOpen>
       <SectionTrigger
         title={t`Backlinks`}
-        count={error !== null || isUnresolvable ? null : backlinks.length}
+        count={listingError !== null || error !== null || isUnresolvable ? null : backlinks.length}
         isLoading={isLoading}
       />
       <CollapsibleContent>
         <div className="px-2 pb-3" aria-busy={isLoading}>
-          {isUnresolvable ? (
+          {listingError !== null ? (
+            <ListingFailedNotice message={listingError} onRetry={() => void refetchListing()} />
+          ) : isUnresolvable ? (
             <div className="px-3">
               <PanelEmpty role="status">
                 <Trans>This page is no longer at this path.</Trans>
               </PanelEmpty>
             </div>
+          ) : building ? (
+            <div className="px-3">
+              <PanelEmpty role="status" className="flex items-center gap-2">
+                <Spinner aria-hidden="true" className="size-3.5" />
+                <Trans>Preparing links</Trans>
+              </PanelEmpty>
+            </div>
           ) : error ? (
             <div className="px-3">
-              <PanelError>
-                {error instanceof Error ? error.message : t`Failed to load backlinks`}
-              </PanelError>
+              <PanelError>{cloudLoadErrorMessage(error, t`Failed to load backlinks`)}</PanelError>
             </div>
           ) : backlinks.length === 0 && !isLoading ? (
             <div className="px-3">
@@ -318,25 +320,22 @@ function BacklinksSection({
           ) : (
             <>
               <div className="flex flex-col gap-1">
-                {visible.map((backlink, index) => {
-                  const navigationIntent = resolveTargetNavigationIntent(backlink.source, {
-                    pages,
-                    folderPaths,
-                    pagesBySlug,
-                    pagesByBasename,
-                  });
+                {visible.map((backlink) => {
+                  const backlinkPath = DocumentPathSchema.parse(backlink.path);
+                  const backlinkDocName = documentIndex.docNameAt(backlinkPath);
                   return (
                     <LinkRow
-                      // biome-ignore lint/suspicious/noArrayIndexKey: rows are stable per poll; source may repeat if API adds multiple edges per source
-                      key={`${backlink.source}-${index}`}
+                      key={backlink.id}
                       icon={<File className="size-3.5" />}
                       title={backlink.title}
-                      path={compactDocPath(backlink.source)}
-                      titleHover={backlink.source}
+                      path={compactDocPath(backlink.path)}
+                      titleHover={backlink.path}
                       anchor={backlink.anchor}
-                      snippet={backlink.snippet}
-                      href={hashFromDocName(navigationIntent.hashDocName, backlink.anchor)}
-                      onClick={() => onDestinationRequested?.(navigationIntent.hashDocName)}
+                      href={routeHref(hashFromDocPath(backlinkPath, backlink.anchor))}
+                      onClick={() => {
+                        if (backlinkDocName !== undefined)
+                          onDestinationRequested?.(backlinkDocName);
+                      }}
                     />
                   );
                 })}
@@ -364,24 +363,34 @@ function ForwardLinksSection({
   const { t } = useLingui();
   const {
     addPage,
-    folderPaths,
     pages,
-    pagesBySlug,
-    pagesByBasename,
+    documentIndex,
+    filePaths,
+    assetPaths,
     loading: pagesLoading,
     error: pageListError,
+    refetch: refetchListing,
   } = usePageList();
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['forward-links', docName],
-    queryFn: () => fetchForwardLinks(docName),
-    enabled: !pagesLoading && isKnownPageDocName(pages, docName),
-  });
-  const links = data?.forwardLinks ?? [];
-  const isUnresolvable =
-    !pagesLoading &&
-    pageListError === null &&
-    !isKnownPageDocName(pages, docName) &&
-    data !== undefined;
+  const known = isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, docName);
+  const linkedPath = useLinkedFilePath(docName, { documentIndex, assetPaths });
+  const {
+    data,
+    isLoading: fetching,
+    error,
+    refetch,
+  } = useResourceQuery(
+    forwardLinks,
+    { enabled: !pagesLoading && known && linkedPath !== undefined },
+    linkedPath ?? '',
+  );
+  const listingError = linkedPath === undefined ? pageListError : null;
+  const isLoading = fetching || (known && linkedPath === undefined && listingError === null);
+  useCloudOfflineRetry(error, () => void refetch());
+  const building = useLinkIndexBuilding(error, () => void refetch());
+  const items = data?.items ?? [];
+  const links = knownRows(items);
+  const hasOnlyUnsupportedLinks = items.length > 0 && links.length === 0;
+  const isUnresolvable = !pagesLoading && pageListError === null && !known && data !== undefined;
   const [creatingKey, setCreatingKey] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [prevDocName, setPrevDocName] = useState(docName);
@@ -395,69 +404,86 @@ function ForwardLinksSection({
   async function handleCreatePage(seed: CreatePageSeed, key: string) {
     if (creatingKey) return;
     setCreatingKey(key);
+    const scopeGeneration = getBrainScopeGeneration();
     try {
       await createPageFromSeedAndUpdate(seed, {
         addPage,
-        onCreated: (createdDocName) => {
+        onCreated: (createdDocName, createdPath) => {
           onDestinationRequested?.(createdDocName);
-          navigateToDocHash(createdDocName);
+          writeCreatedPageHash(createdDocName, createdPath, scopeGeneration);
         },
       });
       setCreatingKey(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t`Failed to create page`);
+      showCreatePageFailure(err);
       setCreatingKey(null);
     }
   }
 
-  function renderRow(link: ForwardLinkEntry) {
-    const { title: linkTitle } = link;
+  function renderRow(link: KnownForwardLinkEntry) {
     if (link.kind === 'external') {
       const titleIsUrl = link.title === link.url;
+      const opensLocally = isShownBrainFileAddress(link.url);
       return (
         <LinkRow
           key={`ext:${link.url}`}
           icon={<ArrowUpRight className="size-3.5" />}
-          rowTooltip={t`Opens in a new tab`}
+          rowTooltip={
+            opensLocally
+              ? t`Opens in its default app or shows it in its folder`
+              : t`Opens in a new tab or window`
+          }
           title={link.title}
           path={titleIsUrl ? undefined : link.url}
           titleHover={link.url}
-          snippet={link.snippet}
           href={link.url}
           external
-          onClick={(e) => dispatchExternalLinkClick(e, link.url)}
-          onAuxClick={(e) => {
-            if (e.button === 1) dispatchExternalLinkClick(e, link.url);
-          }}
+          opensLocally={opensLocally}
         />
       );
     }
 
-    const linkIntent = resolveLinkTargetIntent(link.docName, {
-      pages,
-      folderPaths,
-      pagesBySlug,
-      pagesByBasename,
-    });
-    const unresolved = !pagesLoading && linkIntent.kind === 'create';
-    const folderTarget =
-      !pagesLoading && linkIntent.kind === 'navigate' && linkIntent.displayState === 'folder';
-    const path = compactDocPath(link.docName);
-    const titleEqualsDocName = link.title === link.docName;
-    const displayTitle = titleEqualsDocName ? path : link.title;
-    const key = `doc:${link.docName}:${link.anchor ?? ''}`;
-    const navigateHashDocName =
-      linkIntent.kind === 'navigate' ? linkIntent.hashDocName : link.docName;
-    const navigateHref =
-      linkIntent.kind === 'navigate' && linkIntent.hash
-        ? linkIntent.hash
-        : hashFromDocName(navigateHashDocName, link.anchor);
+    const path = compactDocPath(link.target);
 
-    if (unresolved && linkIntent.kind === 'create') {
-      const seed = {
-        initialDir: linkIntent.initialDir,
-        suggestedName: linkIntent.suggestedName,
-      };
+    if (link.kind === 'folder') {
+      const linkTitle = compactDocPath(link.path);
+      return (
+        <LinkRow
+          key={`folder:${link.target}`}
+          icon={<Folder className="size-3.5" />}
+          iconColorClass="text-info"
+          ariaLabel={t`Folder target: ${linkTitle}. Click to open the overview.`}
+          title={linkTitle}
+          titleHover={link.path}
+          href={routeHref(hashFromFolderPath(link.path))}
+          onClick={() => onDestinationRequested?.(link.path)}
+        />
+      );
+    }
+
+    const key = `doc:${link.target}:${link.anchor ?? ''}`;
+
+    if (link.kind === 'missing_document' && isExcalidrawDocFile(link.target)) {
+      const linkTitle = path;
+      return (
+        <LinkRow
+          key={key}
+          icon={<TriangleAlert className="size-3.5" />}
+          iconColorClass="text-warning"
+          rowTooltip={t`Missing board`}
+          ariaLabel={t`Missing board: ${linkTitle}.`}
+          title={linkTitle}
+          path={path}
+          titleHover={link.target}
+          anchor={link.anchor}
+          disabled
+        />
+      );
+    }
+
+    if (link.kind === 'missing_document') {
+      const linkTitle = path;
+      const seed = docNameToDialogSeed(link.target);
       return (
         <LinkRow
           key={key}
@@ -469,46 +495,30 @@ function ForwardLinksSection({
               ? t`Creating page: ${linkTitle}.`
               : t`Missing page: ${linkTitle}. Click to create.`
           }
-          title={displayTitle}
+          title={linkTitle}
           path={path}
-          titleHover={link.docName}
+          titleHover={link.target}
           anchor={link.anchor}
-          snippet={link.snippet}
-          disabled={creatingKey !== null}
+          disabled={creatingKey !== null || pagesLoading}
           onClick={() => void handleCreatePage(seed, key)}
         />
       );
     }
 
-    if (folderTarget && linkIntent.kind === 'navigate') {
-      return (
-        <LinkRow
-          key={key}
-          icon={<Folder className="size-3.5" />}
-          iconColorClass="text-info"
-          ariaLabel={t`Folder target: ${linkTitle}. Click to open the overview.`}
-          title={displayTitle}
-          path={path}
-          titleHover={link.docName}
-          anchor={link.anchor}
-          snippet={link.snippet}
-          href={navigateHref}
-          onClick={() => onDestinationRequested?.(navigateHashDocName)}
-        />
-      );
-    }
-
+    const linkedPath = DocumentPathSchema.parse(link.path);
+    const linkedDocName = documentIndex.docNameAt(linkedPath);
     return (
       <LinkRow
         key={key}
         icon={<File className="size-3.5" />}
-        title={displayTitle}
-        path={path}
-        titleHover={link.docName}
+        title={link.title === link.target ? compactDocPath(link.path) : link.title}
+        path={compactDocPath(link.path)}
+        titleHover={link.path}
         anchor={link.anchor}
-        snippet={link.snippet}
-        href={navigateHref}
-        onClick={() => onDestinationRequested?.(navigateHashDocName)}
+        href={routeHref(hashFromDocPath(linkedPath, link.anchor))}
+        onClick={() => {
+          if (linkedDocName !== undefined) onDestinationRequested?.(linkedDocName);
+        }}
       />
     );
   }
@@ -517,28 +527,45 @@ function ForwardLinksSection({
     <Collapsible defaultOpen>
       <SectionTrigger
         title={t`Outgoing`}
-        count={error !== null || isUnresolvable ? null : links.length}
+        count={
+          listingError !== null || error !== null || isUnresolvable || hasOnlyUnsupportedLinks
+            ? null
+            : links.length
+        }
         isLoading={isLoading}
       />
       <CollapsibleContent>
         <div className="px-2 pb-3" aria-busy={isLoading}>
-          {isUnresolvable ? (
+          {listingError !== null ? (
+            <ListingFailedNotice message={listingError} onRetry={() => void refetchListing()} />
+          ) : isUnresolvable ? (
             <div className="px-3">
               <PanelEmpty role="status">
                 <Trans>This page is no longer at this path.</Trans>
               </PanelEmpty>
             </div>
+          ) : building ? (
+            <div className="px-3">
+              <PanelEmpty role="status" className="flex items-center gap-2">
+                <Spinner aria-hidden="true" className="size-3.5" />
+                <Trans>Preparing links</Trans>
+              </PanelEmpty>
+            </div>
           ) : error ? (
             <div className="px-3">
               <PanelError>
-                {error instanceof Error ? error.message : t`Failed to load outgoing links`}
+                {cloudLoadErrorMessage(error, t`Failed to load outgoing links`)}
               </PanelError>
             </div>
           ) : links.length === 0 && !isLoading ? (
             <div className="px-3">
-              <PanelEmpty>
-                <Trans>This page doesn't link to anything yet.</Trans>
-              </PanelEmpty>
+              {hasOnlyUnsupportedLinks ? (
+                <UnsupportedLinks />
+              ) : (
+                <PanelEmpty>
+                  <Trans>This page doesn't link to anything yet.</Trans>
+                </PanelEmpty>
+              )}
             </div>
           ) : (
             <>
@@ -556,6 +583,17 @@ function ForwardLinksSection({
   );
 }
 
+function UnsupportedLinks() {
+  const { t } = useLingui();
+  return (
+    <PanelEmpty>
+      {isDesktopPage()
+        ? t`This version of OpenKnowledge can't show these links. Update the app, then try again.`
+        : t`This version of OpenKnowledge can't show these links. Reload the page to get the latest version.`}
+    </PanelEmpty>
+  );
+}
+
 function LocalFilesSection({
   docName,
   onDestinationComplete,
@@ -564,80 +602,103 @@ function LocalFilesSection({
   onDestinationComplete?: (target?: HTMLElement) => void;
 }) {
   const { t } = useLingui();
-  const { pages, loading: pagesLoading, error: pageListError } = usePageList();
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['forward-links', docName],
-    queryFn: () => fetchForwardLinks(docName),
-    enabled: !pagesLoading && isKnownPageDocName(pages, docName),
-  });
-  const isUnresolvable =
-    !pagesLoading &&
-    pageListError === null &&
-    !isKnownPageDocName(pages, docName) &&
-    data !== undefined;
+  const {
+    pages,
+    documentIndex,
+    filePaths,
+    assetPaths,
+    loading: pagesLoading,
+    error: pageListError,
+    refetch: refetchListing,
+  } = usePageList();
+  const known = isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, docName);
+  const linkedPath = useLinkedFilePath(docName, { documentIndex, assetPaths });
+  const {
+    data,
+    isLoading: fetching,
+    error,
+    refetch,
+  } = useResourceQuery(
+    forwardLinks,
+    { enabled: !pagesLoading && known && linkedPath !== undefined },
+    linkedPath ?? '',
+  );
+  const listingError = linkedPath === undefined ? pageListError : null;
+  const isLoading = fetching || (known && linkedPath === undefined && listingError === null);
+  useCloudOfflineRetry(error, () => void refetch());
+  const building = useLinkIndexBuilding(error, () => void refetch());
+  const isUnresolvable = !pagesLoading && pageListError === null && !known && data !== undefined;
   const [expanded, setExpanded] = useState(false);
   const [prevDocName, setPrevDocName] = useState(docName);
   if (prevDocName !== docName) {
     setPrevDocName(docName);
     setExpanded(false);
   }
-  const localTargets = data?.localTargets;
-  const rows = localTargets ?? [];
+  const assets = data?.assets;
+  const supported = knownRows(assets ?? []);
+  const hasOnlyUnsupportedAssets =
+    assets !== undefined && assets.length > 0 && supported.length === 0;
+  const rows = supported.flatMap((asset) =>
+    asset.references.map((reference) => ({ asset, reference })),
+  );
   const visible = expanded ? rows : rows.slice(0, INITIAL_VISIBLE);
 
-  function navigateToOccurrence(target: ForwardLinkLocalTarget): void {
+  function navigateToReference(reference: ForwardLinkAssetReference): void {
     const detail: LintNavDetail = {
       docName,
-      line: target.line + 1,
-      column: target.column + 1,
-      source: 'links',
+      line: reference.line + 1,
+      column: reference.column + 1,
       onNavigated: onDestinationComplete,
     };
     rememberPendingSourceNavigation(docName, { kind: 'lint', detail });
     window.dispatchEvent(new CustomEvent(LINT_NAV_EVENT, { detail }));
   }
 
-  function renderLocalTargetRow(target: ForwardLinkLocalTarget) {
-    const isImage = target.role === 'image';
-    const resolved = target.status === 'exact' || target.status === 'fallback';
-    const identity = target.resolvedTarget ?? target.href;
-    const excluded = target.reason === 'excluded';
-    const statusWord = excluded
-      ? t`Excluded`
-      : target.status === 'missing'
-        ? t`Missing`
-        : t`Unresolvable`;
-    const ariaLabel = resolved
+  function renderAssetRow({
+    asset,
+    reference,
+  }: {
+    asset: (typeof supported)[number];
+    reference: ForwardLinkAssetReference;
+  }) {
+    const isImage = reference.role === 'image';
+    const exists = asset.kind === 'resolved' || asset.kind === 'untracked';
+    const identity = exists ? asset.path : asset.target;
+    const excluded = !exists && asset.reason === 'excluded';
+    const missing = asset.kind === 'missing';
+    const statusWord = excluded ? t`Excluded` : missing ? t`Missing` : t`Unresolvable`;
+    const line = reference.line + 1;
+    const ariaLabel = exists
       ? isImage
-        ? t`Image ${identity}. Go to reference.`
-        : t`File ${identity}. Go to reference.`
+        ? t`Image ${identity}, line ${line}. Go to reference.`
+        : t`File ${identity}, line ${line}. Go to reference.`
       : excluded
         ? isImage
-          ? t`Excluded image ${identity}. Go to reference.`
-          : t`Excluded file ${identity}. Go to reference.`
-        : target.status === 'missing'
+          ? t`Excluded image ${identity}, line ${line}. Go to reference.`
+          : t`Excluded file ${identity}, line ${line}. Go to reference.`
+        : missing
           ? isImage
-            ? t`Missing image ${identity}. Go to reference.`
-            : t`Missing file ${identity}. Go to reference.`
+            ? t`Missing image ${identity}, line ${line}. Go to reference.`
+            : t`Missing file ${identity}, line ${line}. Go to reference.`
           : isImage
-            ? t`Unresolvable image ${identity}. Go to reference.`
-            : t`Unresolvable file ${identity}. Go to reference.`;
+            ? t`Unresolvable image ${identity}, line ${line}. Go to reference.`
+            : t`Unresolvable file ${identity}, line ${line}. Go to reference.`;
     return (
       <LinkRow
-        key={`lt:${target.range.start}-${target.range.end}`}
+        key={`asset:${asset.kind}:${asset.target}:${reference.line}:${reference.column}`}
         icon={isImage ? <ImageIcon className="size-3.5" /> : <File className="size-3.5" />}
-        iconColorClass={resolved ? undefined : 'text-warning'}
+        iconColorClass={exists ? undefined : 'text-warning'}
         title={compactDocPath(identity)}
         titleHover={identity}
         ariaLabel={ariaLabel}
         trailing={
-          resolved ? undefined : (
+          exists ? undefined : (
             <Badge variant="outline" className="font-normal text-muted-foreground">
               {statusWord}
             </Badge>
           )
         }
-        onClick={() => navigateToOccurrence(target)}
+        onClick={() => navigateToReference(reference)}
       />
     );
   }
@@ -645,39 +706,54 @@ function LocalFilesSection({
   return (
     <Collapsible defaultOpen>
       <SectionTrigger
-        title={t`Local files`}
-        count={error !== null || isUnresolvable ? null : rows.length}
+        title={t`Assets`}
+        count={
+          listingError !== null || error !== null || isUnresolvable || hasOnlyUnsupportedAssets
+            ? null
+            : rows.length
+        }
         isLoading={isLoading}
       />
       <CollapsibleContent>
         <div className="px-2 pb-3" aria-busy={isLoading}>
-          {isUnresolvable ? (
+          {listingError !== null ? (
+            <ListingFailedNotice message={listingError} onRetry={() => void refetchListing()} />
+          ) : isUnresolvable ? (
             <div className="px-3">
               <PanelEmpty role="status">
                 <Trans>This page is no longer at this path.</Trans>
               </PanelEmpty>
             </div>
+          ) : building ? (
+            <div className="px-3">
+              <PanelEmpty role="status" className="flex items-center gap-2">
+                <Spinner aria-hidden="true" className="size-3.5" />
+                <Trans>Preparing links</Trans>
+              </PanelEmpty>
+            </div>
           ) : error ? (
             <div className="px-3">
-              <PanelError>
-                {error instanceof Error ? error.message : t`Failed to load local files`}
-              </PanelError>
+              <PanelError>{cloudLoadErrorMessage(error, t`Failed to load assets`)}</PanelError>
             </div>
-          ) : localTargets === undefined && !isLoading ? (
+          ) : assets === undefined && !isLoading ? (
             <div className="px-3">
               <PanelEmpty>
-                <Trans>Local file details aren't available yet.</Trans>
+                <Trans>Asset details aren't available yet.</Trans>
               </PanelEmpty>
             </div>
           ) : rows.length === 0 && !isLoading ? (
             <div className="px-3">
-              <PanelEmpty>
-                <Trans>This page references no local files or images.</Trans>
-              </PanelEmpty>
+              {hasOnlyUnsupportedAssets ? (
+                <UnsupportedLinks />
+              ) : (
+                <PanelEmpty>
+                  <Trans>This page references no assets.</Trans>
+                </PanelEmpty>
+              )}
             </div>
           ) : (
             <>
-              <div className="flex flex-col gap-1">{visible.map(renderLocalTargetRow)}</div>
+              <div className="flex flex-col gap-1">{visible.map(renderAssetRow)}</div>
               <ShowMoreButton
                 total={rows.length}
                 expanded={expanded}

@@ -1,133 +1,305 @@
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { encodeShareUrl } from '@inkeep/open-knowledge-core';
+import { appRevealUrl } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import fixture from '../../../../test-support/fixtures/share-url-v1-v2.json';
 import {
-  frozenV1CustomSchemeOutcome,
-  frozenV1DecodeShareToken,
-} from '../../../../test-support/share/frozen-v1-share-reader.test-helper.ts';
-import {
+  type AppLink,
+  admitCloudDeepLink,
+  parseAppLink,
   parseOpenKnowledgeFileUrl,
   parseOpenKnowledgeUrl,
   parseScreenUrl,
-  parseShareUrl,
+  registerProtocolHandler,
 } from './url-scheme.ts';
 
-describe('frozen pre-v2 reader compatibility oracle', () => {
-  test.each(fixture.customSchemeCases)('$id keeps its documented old-app outcome', (entry) => {
-    expect(frozenV1CustomSchemeOutcome(entry.uri)).toBe(entry.baseline);
+describe('parseOpenKnowledgeUrl — valid inputs', () => {
+  test('a thread link names the chat to open in its brain', () => {
+    expect(
+      parseOpenKnowledgeUrl(
+        'openknowledge-cloud://open?project=%2Fabs%2Fpath&thread=t-1',
+        'openknowledge-cloud',
+        { cloudProjects: true },
+      ),
+    ).toEqual({
+      host: 'open',
+      project: resolve('/abs/path'),
+      target: null,
+      threadId: 't-1',
+    });
+    expect(
+      parseOpenKnowledgeUrl(
+        'openknowledge-cloud://open?project=%2Fabs&thread=..%2Fx',
+        'openknowledge-cloud',
+        { cloudProjects: true },
+      ),
+    ).toBeNull();
   });
 
-  test.each(fixture.validShares.filter((entry) => entry.version === 2))(
-    '$id remains unsupported in universal and deferred old-app delivery',
-    (entry) => {
-      expect(frozenV1DecodeShareToken(entry.token)).toEqual({
-        kind: 'unsupported-version',
-        version: 2,
+  test('a link that names its brain under the new field opens it as the earlier field does', () => {
+    const open = (query: string) =>
+      parseOpenKnowledgeUrl(`openknowledge-cloud://open?${query}`, 'openknowledge-cloud', {
+        cloudProjects: true,
       });
-      expect(
-        frozenV1DecodeShareToken(
-          new URL(`https://openknowledge.ai/d/${entry.token}`).pathname.slice(3),
-        ),
-      ).toEqual({ kind: 'unsupported-version', version: 2 });
-    },
-  );
-});
-
-describe('parseOpenKnowledgeUrl — valid inputs', () => {
-  test('parses well-formed open/project/doc URL', () => {
-    const result = parseOpenKnowledgeUrl('openknowledge://open?project=/abs/path&doc=foo.md');
-    expect(result).toEqual({
+    const expected = {
       host: 'open',
-      project: '/abs/path',
-      kind: 'doc',
-      doc: 'foo.md',
+      project: resolve('/abs/path'),
+      target: null,
+      threadId: 't-1',
+    };
+    expect(open('brain=%2Fabs%2Fpath&thread=t-1')).toEqual(expected);
+    expect(open('project=%2Fabs%2Fpath&thread=t-1')).toEqual(expected);
+    expect(open('brain=%2Fabs%2Fpath&project=%2Fabs%2Fpath&thread=t-1')).toEqual(expected);
+    expect(open('brain=%2Fabs%2Fpath&project=%2Fother&thread=t-1')).toBeNull();
+    expect(parseOpenKnowledgeUrl('openknowledge://open?brain=%2Fabs%2Fpath&path=foo.md')).toEqual({
+      host: 'open',
+      project: resolve('/abs/path'),
+      target: { kind: 'doc', path: 'foo.md' },
     });
   });
 
-  test('url-decodes project + doc before validation', () => {
+  test('a folder sync link names the brain whose folder sync status to show, and nothing else with it', () => {
+    const cloud = (query: string) =>
+      parseOpenKnowledgeUrl(`openknowledge-cloud://open?${query}`, 'openknowledge-cloud', {
+        cloudProjects: true,
+      });
+    expect(cloud('project=%2Fabs%2Fpath&show=folder-sync')).toEqual({
+      host: 'open',
+      project: resolve('/abs/path'),
+      target: null,
+      folderSync: true,
+    });
+    expect(cloud('project=%2Fabs%2Fpath&show=folder-sync&thread=t-1')).toBeNull();
+    expect(cloud('project=%2Fabs%2Fpath&show=folder-sync&path=foo.md')).toBeNull();
+    expect(cloud('project=%2Fabs%2Fpath&show=other')).toEqual({
+      host: 'open',
+      project: resolve('/abs/path'),
+      target: null,
+    });
+    expect(
+      parseOpenKnowledgeUrl(
+        'openknowledge://open?project=%2Fabs%2Fpath&path=foo.md&show=folder-sync',
+      ),
+    ).toEqual({
+      host: 'open',
+      project: resolve('/abs/path'),
+      target: { kind: 'doc', path: 'foo.md' },
+    });
+  });
+
+  test('Stable and Beta ignore a thread parameter and open the page', () => {
+    for (const thread of ['t-1', '..%2Fx']) {
+      expect(
+        parseOpenKnowledgeUrl(
+          `openknowledge://open?project=%2Fabs%2Fpath&path=foo.md&thread=${thread}`,
+        ),
+      ).toEqual({
+        host: 'open',
+        project: resolve('/abs/path'),
+        target: { kind: 'doc', path: 'foo.md' },
+      });
+    }
+  });
+
+  test('a page link names the page by its file path, extension and all', () => {
+    expect(
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs/path&path=guides%2Fsetup.md'),
+    ).toEqual({
+      host: 'open',
+      project: resolve('/abs/path'),
+      target: { kind: 'doc', path: 'guides/setup.md' },
+    });
+  });
+
+  test('a page link keeps the .mdx of a page that shares its stem with a .md page', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs/path&path=foo.mdx')).toEqual({
+      host: 'open',
+      project: resolve('/abs/path'),
+      target: { kind: 'doc', path: 'foo.mdx' },
+    });
+  });
+
+  test('a page link that names the page under doc is refused, with or without an extension', () => {
+    for (const query of [
+      'doc=guides%2Fsetup',
+      'doc=guides%2Fsetup.md',
+      'doc=guides%2Fsetup.md&path=guides%2Fsetup.md',
+    ]) {
+      expect(parseOpenKnowledgeUrl(`openknowledge://open?project=/abs/path&${query}`)).toBeNull();
+      expect(
+        parseOpenKnowledgeUrl(
+          `openknowledge-cloud://open?project=%2Fabs%2Fpath&${query}`,
+          'openknowledge-cloud',
+          { cloudProjects: true },
+        ),
+      ).toBeNull();
+    }
+  });
+
+  test('url-decodes brain + path before validation', () => {
     const result = parseOpenKnowledgeUrl(
-      'openknowledge://open?project=%2Fabs%2Fmy%20path&doc=foo%20bar.md',
+      'openknowledge://open?project=%2Fabs%2Fmy%20path&path=foo%20bar.md',
     );
     expect(result).toEqual({
       host: 'open',
-      project: '/abs/my path',
-      kind: 'doc',
-      doc: 'foo bar.md',
+      project: resolve('/abs/my path'),
+      target: { kind: 'doc', path: 'foo bar.md' },
     });
   });
 
-  test('parses a folder= deep link with kind folder', () => {
+  test('parses a folder= deep link as a folder target', () => {
     expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&folder=specs%2Ffoo')).toEqual({
       host: 'open',
-      project: '/abs',
-      kind: 'folder',
-      doc: 'specs/foo',
+      project: resolve('/abs'),
+      target: { kind: 'folder', folder: 'specs/foo' },
     });
   });
 
-  test('rejects when BOTH doc and folder are present (ambiguous)', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=a&folder=b')).toBeNull();
+  test('rejects when BOTH path and folder are present (ambiguous)', () => {
+    expect(
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=a.md&folder=b'),
+    ).toBeNull();
   });
 
-  test('rejects when NEITHER doc nor folder is present', () => {
+  test('rejects when NEITHER path nor folder is present', () => {
     expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs')).toBeNull();
   });
 
-  test('applies the same traversal defense to folder= as doc=', () => {
+  test('rejects an empty path or folder', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=')).toBeNull();
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&folder=')).toBeNull();
+  });
+
+  test('applies the same traversal defense to folder= as path=', () => {
+    expect(
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=a%2F..%2Fb.md'),
+    ).toBeNull();
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=%2Fabs.md')).toBeNull();
     expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&folder=a%2F..%2Fb')).toBeNull();
     expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&folder=%2Fabs')).toBeNull();
   });
 
-  test('accepts flat doc-name', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=a_b-c.md')).toMatchObject({
-      doc: 'a_b-c.md',
-    });
-  });
-
-  test('accepts nested doc-name (common MCP producer shape)', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=docs%2Fa')).toMatchObject({
-      doc: 'docs/a',
-    });
-  });
-
-  test('accepts deeply nested doc-name', () => {
+  test('accepts a flat path', () => {
     expect(
-      parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=deep%2Fnested%2Fpath%2Fhere.md'),
-    ).toMatchObject({ doc: 'deep/nested/path/here.md' });
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=a_b-c.md')?.target,
+    ).toEqual({ kind: 'doc', path: 'a_b-c.md' });
   });
 
-  test('accepts unicode in nested doc-name', () => {
+  test('accepts a deeply nested path', () => {
+    expect(
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=deep%2Fnested%2Fpath%2Fhere.md')
+        ?.target,
+    ).toEqual({ kind: 'doc', path: 'deep/nested/path/here.md' });
+  });
+
+  test('accepts unicode in a nested path', () => {
     expect(
       parseOpenKnowledgeUrl(
-        'openknowledge://open?project=/abs&doc=notes%2F%E6%97%A5%E6%9C%AC%E8%AA%9E',
+        'openknowledge://open?project=/abs&path=notes%2F%E6%97%A5%E6%9C%AC%E8%AA%9E.md',
+      )?.target,
+    ).toEqual({ kind: 'doc', path: 'notes/日本語.md' });
+  });
+});
+
+describe('parseOpenKnowledgeUrl — Cloud app brain links', () => {
+  const earlierAddress =
+    'https://app.openknowledge.com/projects/1cbe628a-1f8f-40f8-b20b-c8ab656f3066';
+  const brain = earlierAddress.replace('/projects/', '/brains/');
+  const link = (query: string) =>
+    `openknowledge-cloud://open?project=${encodeURIComponent(earlierAddress)}${query}`;
+  const cloud = { cloudProjects: true };
+
+  test('accepts a Cloud brain URL with a page, a folder, or nothing, keyed by its /brains/ address', () => {
+    expect(parseOpenKnowledgeUrl(link('&path=notes%2Fa.md'), 'openknowledge-cloud', cloud)).toEqual(
+      {
+        host: 'open',
+        project: brain,
+        target: { kind: 'doc', path: 'notes/a.md' },
+      },
+    );
+    expect(parseOpenKnowledgeUrl(link('&folder=notes'), 'openknowledge-cloud', cloud)).toEqual({
+      host: 'open',
+      project: brain,
+      target: { kind: 'folder', folder: 'notes' },
+    });
+    expect(parseOpenKnowledgeUrl(link(''), 'openknowledge-cloud', cloud)).toEqual({
+      host: 'open',
+      project: brain,
+      target: null,
+    });
+  });
+
+  test('stable links still require a folder path and a page', () => {
+    expect(parseOpenKnowledgeUrl(link('&path=a.md'), 'openknowledge-cloud')).toBeNull();
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs')).toBeNull();
+  });
+
+  test('rejects Cloud URLs that are not a bare brain address, and traversal in the page', () => {
+    for (const bad of [
+      'https://app.openknowledge.com/other/1',
+      'https://user:pw@app.openknowledge.com/projects/1',
+      'file:///projects/1',
+      'javascript:alert(1)',
+    ]) {
+      expect(
+        parseOpenKnowledgeUrl(
+          `openknowledge-cloud://open?project=${encodeURIComponent(bad)}&path=a.md`,
+          'openknowledge-cloud',
+          cloud,
+        ),
+      ).toBeNull();
+    }
+    expect(parseOpenKnowledgeUrl(link('&path=..%2Fx.md'), 'openknowledge-cloud', cloud)).toBeNull();
+  });
+
+  test('accepts only what parseCloudBrainUrl accepts, keyed by the normalized brain URL', () => {
+    const parse = (brainUrl: string) =>
+      parseOpenKnowledgeUrl(
+        `openknowledge-cloud://open?project=${encodeURIComponent(brainUrl)}`,
+        'openknowledge-cloud',
+        cloud,
+      );
+    expect(parse('http://evil.example/projects/1cbe628a-1f8f-40f8-b20b-c8ab656f3066')).toBeNull();
+  });
+});
+
+describe('admitCloudDeepLink', () => {
+  const brainUrl = 'https://app.openknowledge.com/projects/1cbe628a-1f8f-40f8-b20b-c8ab656f3066';
+  const configured = 'https://app.openknowledge.com';
+
+  test('refuses an origin other than the configured one', () => {
+    expect(
+      admitCloudDeepLink(
+        'https://evil.example/projects/1cbe628a-1f8f-40f8-b20b-c8ab656f3066',
+        configured,
       ),
-    ).toMatchObject({ doc: 'notes/日本語' });
+    ).toBeNull();
+    expect(admitCloudDeepLink(brainUrl, undefined)).toBeNull();
   });
 });
 
 describe('parseOpenKnowledgeUrl — protocol + host validation', () => {
   test('accepts only the active variant scheme when one is supplied', () => {
-    const betaUrl = 'openknowledge-beta://open?project=/abs/path&doc=foo.md';
+    const betaUrl = 'openknowledge-beta://open?project=/abs/path&path=foo.md';
     expect(parseOpenKnowledgeUrl(betaUrl, 'openknowledge-beta')).toMatchObject({
       host: 'open',
-      project: '/abs/path',
-      doc: 'foo.md',
+      project: resolve('/abs/path'),
+      target: { kind: 'doc', path: 'foo.md' },
     });
     expect(parseOpenKnowledgeUrl(betaUrl)).toBeNull();
   });
 
   test('rejects non-openknowledge protocol', () => {
-    expect(parseOpenKnowledgeUrl('https://open?project=/abs/path&doc=foo.md')).toBeNull();
+    expect(parseOpenKnowledgeUrl('https://open?project=/abs/path&path=foo.md')).toBeNull();
   });
 
   test('rejects unknown host (host !== "open")', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://delete?project=/abs/path&doc=foo.md')).toBeNull();
+    expect(
+      parseOpenKnowledgeUrl('openknowledge://delete?project=/abs/path&path=foo.md'),
+    ).toBeNull();
   });
 
   test('rejects empty host', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge:?project=/abs&doc=x')).toBeNull();
+    expect(parseOpenKnowledgeUrl('openknowledge:?project=/abs&path=x')).toBeNull();
   });
 
   test('rejects obviously malformed URL', () => {
@@ -140,35 +312,35 @@ describe('parseOpenKnowledgeUrl — protocol + host validation', () => {
 });
 
 describe('parseOpenKnowledgeUrl — required params', () => {
-  test('rejects missing project', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?doc=foo.md')).toBeNull();
+  test('rejects missing brain', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?path=foo.md')).toBeNull();
   });
 
-  test('rejects missing doc', () => {
+  test('rejects missing path', () => {
     expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs/path')).toBeNull();
   });
 
-  test('rejects empty project', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=&doc=foo.md')).toBeNull();
+  test('rejects empty brain', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=&path=foo.md')).toBeNull();
   });
 
-  test('rejects empty doc', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=')).toBeNull();
+  test('rejects empty path', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=')).toBeNull();
   });
 });
 
 describe('parseOpenKnowledgeUrl — null-byte defense', () => {
   test.each([9, 10, 13])('rejects NUL escapes normalized across ASCII %i', (codePoint) => {
     const splitNulEscape = `%${String.fromCharCode(codePoint)}00`;
-    const project = encodeURIComponent(resolve(tmpdir(), 'safe-project'));
+    const brain = encodeURIComponent(resolve(tmpdir(), 'safe-project'));
     const file = encodeURIComponent(resolve(tmpdir(), 'safe-file'));
-    for (const kind of ['doc', 'folder']) {
+    for (const kind of ['path', 'folder']) {
       expect(
-        parseOpenKnowledgeUrl(`openknowledge://open?project=${project}&${kind}=x${splitNulEscape}`),
+        parseOpenKnowledgeUrl(`openknowledge://open?project=${brain}&${kind}=x${splitNulEscape}`),
       ).toBeNull();
     }
     expect(
-      parseOpenKnowledgeUrl(`openknowledge://open?project=${project}${splitNulEscape}&doc=x.md`),
+      parseOpenKnowledgeUrl(`openknowledge://open?project=${brain}${splitNulEscape}&path=x.md`),
     ).toBeNull();
     expect(
       parseOpenKnowledgeFileUrl(`openknowledge://open?file=${file}${splitNulEscape}.md`),
@@ -176,20 +348,22 @@ describe('parseOpenKnowledgeUrl — null-byte defense', () => {
   });
 
   test('rejects literal null byte in raw input', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs\x00&doc=x.md')).toBeNull();
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs\x00&path=x.md')).toBeNull();
   });
 
-  test('rejects %00 in project', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=%00/safe/proj&doc=x.md')).toBeNull();
-  });
-
-  test('rejects %00 in doc', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=x%00.md')).toBeNull();
-  });
-
-  test('rejects encoded NUL inside an otherwise absolute project', () => {
+  test('rejects %00 in brain', () => {
     expect(
-      parseOpenKnowledgeUrl('openknowledge://open?project=/abs/safe%00/proj&doc=x.md'),
+      parseOpenKnowledgeUrl('openknowledge://open?project=%00/safe/proj&path=x.md'),
+    ).toBeNull();
+  });
+
+  test('rejects %00 in path', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=x%00.md')).toBeNull();
+  });
+
+  test('rejects encoded NUL inside an otherwise absolute brain', () => {
+    expect(
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs/safe%00/proj&path=x.md'),
     ).toBeNull();
   });
 
@@ -198,438 +372,125 @@ describe('parseOpenKnowledgeUrl — null-byte defense', () => {
   });
 });
 
-describe.each(['doc', 'folder'] as const)('single-encoded %s links', (kind) => {
+describe('single-encoded links', () => {
   test.each(['100% complete', 'literal%20name', 'literal%00name', '日本語 café'])(
-    'preserves project and target names containing %s',
+    'preserves brain and page path names containing %s',
     (name) => {
-      const project = resolve(tmpdir(), 'open-knowledge-links', name);
+      const brain = resolve(tmpdir(), 'open-knowledge-links', name);
+      const target = `notes/${name}.md`;
+      const url = `openknowledge://open?project=${encodeURIComponent(brain)}&path=${encodeURIComponent(target)}`;
+      expect(parseOpenKnowledgeUrl(url)).toEqual({
+        host: 'open',
+        project: brain,
+        target: { kind: 'doc', path: target },
+      });
+    },
+  );
+
+  test.each(['100% complete', 'literal%20name', 'literal%00name', '日本語 café'])(
+    'preserves brain and folder names containing %s',
+    (name) => {
+      const brain = resolve(tmpdir(), 'open-knowledge-links', name);
       const target = `notes/${name}`;
-      const url = `openknowledge://open?project=${encodeURIComponent(project)}&${kind}=${encodeURIComponent(target)}`;
-      expect(parseOpenKnowledgeUrl(url)).toEqual({ host: 'open', project, kind, doc: target });
+      const url = `openknowledge://open?project=${encodeURIComponent(brain)}&folder=${encodeURIComponent(target)}`;
+      expect(parseOpenKnowledgeUrl(url)).toEqual({
+        host: 'open',
+        project: brain,
+        target: { kind: 'folder', folder: target },
+      });
     },
   );
 });
 
 describe('parseOpenKnowledgeUrl — path-traversal defense', () => {
-  test('rejects literal ../ in project', () => {
+  test('rejects literal ../ in brain', () => {
     expect(
-      parseOpenKnowledgeUrl('openknowledge://open?project=/abs/../etc/passwd&doc=x.md'),
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs/../etc/passwd&path=x.md'),
     ).toBeNull();
   });
 
-  test('rejects ../../ in project', () => {
+  test('rejects ../../ in brain', () => {
     expect(
-      parseOpenKnowledgeUrl('openknowledge://open?project=../../etc/passwd&doc=x.md'),
+      parseOpenKnowledgeUrl('openknowledge://open?project=../../etc/passwd&path=x.md'),
     ).toBeNull();
   });
 
   test('rejects URL-encoded %2e%2e path traversal', () => {
     expect(
-      parseOpenKnowledgeUrl('openknowledge://open?project=%2e%2e%2f%2e%2e%2fetc%2fpasswd&doc=x.md'),
+      parseOpenKnowledgeUrl(
+        'openknowledge://open?project=%2e%2e%2f%2e%2e%2fetc%2fpasswd&path=x.md',
+      ),
     ).toBeNull();
   });
 
-  test('rejects relative project path', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=relative/path&doc=x.md')).toBeNull();
-  });
-
-  test('rejects ".." as literal doc', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=..')).toBeNull();
-  });
-
-  test('rejects ".." segment inside nested doc (`a/../b`)', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=a%2F..%2Fb')).toBeNull();
-  });
-
-  test('rejects ".." at start of nested doc (`../foo`)', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=..%2Ffoo.md')).toBeNull();
-  });
-
-  test('rejects ".." at end of nested doc (`foo/..`)', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=foo%2F..')).toBeNull();
-  });
-
-  test('rejects leading slash in doc (absolute-path shape)', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=%2Ffoo.md')).toBeNull();
-  });
-
-  test('rejects backslash in doc (Windows-style separator)', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=sub\\foo.md')).toBeNull();
-  });
-
-  test('rejects URL-encoded backslash in nested doc', () => {
-    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=a%5Cb')).toBeNull();
-  });
-
-  test('rejects URL-encoded ../ prefix in doc', () => {
+  test('rejects relative brain path', () => {
     expect(
-      parseOpenKnowledgeUrl('openknowledge://open?project=/abs&doc=%2e%2e%2ffoo.md'),
+      parseOpenKnowledgeUrl('openknowledge://open?project=relative/path&path=x.md'),
+    ).toBeNull();
+  });
+
+  test('rejects ".." as literal path', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=..')).toBeNull();
+  });
+
+  test('rejects ".." segment inside nested path (`a/../b`)', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=a%2F..%2Fb')).toBeNull();
+  });
+
+  test('rejects ".." at start of nested path (`../foo`)', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=..%2Ffoo.md')).toBeNull();
+  });
+
+  test('rejects ".." at end of nested path (`foo/..`)', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=foo%2F..')).toBeNull();
+  });
+
+  test('rejects leading slash in path (absolute-path shape)', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=%2Ffoo.md')).toBeNull();
+  });
+
+  test('rejects backslash in path (Windows-style separator)', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=sub\\foo.md')).toBeNull();
+  });
+
+  test('rejects URL-encoded backslash in nested path', () => {
+    expect(parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=a%5Cb')).toBeNull();
+  });
+
+  test('rejects URL-encoded ../ prefix in path', () => {
+    expect(
+      parseOpenKnowledgeUrl('openknowledge://open?project=/abs&path=%2e%2e%2ffoo.md'),
     ).toBeNull();
   });
 });
 
 describe('parseOpenKnowledgeUrl — MCP producer/consumer round-trip', () => {
-  function buildProducerUrl(project: string, docName: string): string {
-    return `openknowledge://open?project=${encodeURIComponent(project)}&doc=${encodeURIComponent(docName)}`;
+  function buildProducerUrl(brain: string, path: string): string {
+    return `openknowledge://open?project=${encodeURIComponent(brain)}&path=${encodeURIComponent(path)}`;
   }
 
   test.each([
-    'README',
-    'notes/meeting',
-    'docs/a',
+    'README.md',
+    'notes/meeting.md',
+    'docs/a.mdx',
     'deeply/nested/path/here.md',
-    'with spaces/in name',
-    'unicode/日本語',
-    'punct/foo - bar',
-  ])('round-trips producer docName: %s', (docName: string) => {
-    const url = buildProducerUrl('/abs/project', docName);
-    const parsed = parseOpenKnowledgeUrl(url);
-    expect(parsed).not.toBeNull();
-    expect(parsed?.doc).toBe(docName);
-    expect(parsed?.project).toBe('/abs/project');
+    'with spaces/in name.md',
+    'unicode/日本語.md',
+    'punct/foo - bar.md',
+    'beta.md.md',
+  ])('round-trips producer path: %s', (path: string) => {
+    const url = buildProducerUrl('/abs/project', path);
+    expect(parseOpenKnowledgeUrl(url)).toEqual({
+      host: 'open',
+      project: resolve('/abs/project'),
+      target: { kind: 'doc', path },
+    });
   });
 
   test('producer-shape traversal attempts still rejected', () => {
     expect(parseOpenKnowledgeUrl(buildProducerUrl('/abs', 'a/../b'))).toBeNull();
     expect(parseOpenKnowledgeUrl(buildProducerUrl('/abs', '../escape'))).toBeNull();
     expect(parseOpenKnowledgeUrl(buildProducerUrl('/abs', '/absolute'))).toBeNull();
-  });
-});
-
-describe('parseShareUrl — universal-link happy path', () => {
-  test.each(fixture.validShares.filter((entry) => entry.version === 2))(
-    'projects canonical $id to its content-relative target',
-    (entry) => {
-      expect(parseShareUrl(`https://openknowledge.ai/d/${entry.token}`)).toMatchObject({
-        kind: 'ok',
-        source: 'universal-link',
-        payload: {
-          sharedUrl: entry.sharedUrl,
-          target: entry.target,
-        },
-      });
-    },
-  );
-
-  test.each(fixture.legacyAliases)('preserves tolerated v1 alias $id', (entry) => {
-    expect(parseShareUrl(`https://openknowledge.ai/d/${entry.token}`)).toMatchObject({
-      kind: 'ok',
-      payload: { sharedUrl: entry.sharedUrl },
-    });
-  });
-
-  test('parses universal-link URL with main branch', () => {
-    const encoded = encodeShareUrl('https://github.com/inkeep/playbooks/blob/main/marketing.md');
-    const result = parseShareUrl(`https://openknowledge.ai/d/${encoded}`);
-    expect(result).toEqual({
-      kind: 'ok',
-      source: 'universal-link',
-      dedupKey: '1:https://github.com/inkeep/playbooks/blob/main/marketing.md',
-      payload: {
-        contentRootDepth: null,
-        host: 'github.com',
-        owner: 'inkeep',
-        repo: 'playbooks',
-        branch: 'main',
-        repositoryTarget: { kind: 'doc', docPath: 'marketing.md' },
-        sharedUrl: 'https://github.com/inkeep/playbooks/blob/main/marketing.md',
-        target: { kind: 'doc', docPath: 'marketing.md' },
-      },
-    });
-  });
-
-  test('parses universal-link with www. subdomain (AASA dual-host parity)', () => {
-    const encoded = encodeShareUrl('https://github.com/inkeep/playbooks/blob/main/x.md');
-    const result = parseShareUrl(`https://www.openknowledge.ai/d/${encoded}`);
-    expect(result?.kind).toBe('ok');
-    expect(result?.source).toBe('universal-link');
-  });
-
-  test('parses universal-link with branch containing percent-encoded slash', () => {
-    const encoded = encodeShareUrl('https://github.com/o/r/blob/feat%2Ffoo/docs/sub/page.md');
-    const result = parseShareUrl(`https://openknowledge.ai/d/${encoded}`);
-    expect(result).toMatchObject({
-      kind: 'ok',
-      payload: { branch: 'feat/foo', target: { kind: 'doc', docPath: 'docs/sub/page.md' } },
-    });
-  });
-
-  test('parses universal-link with unicode + spaces in path (per-segment encoded)', () => {
-    const sharedUrl =
-      'https://github.com/inkeep/playbooks/blob/main/docs/Q4%20OKRs%20%E2%80%94%20Marketing.md';
-    const encoded = encodeShareUrl(sharedUrl);
-    const result = parseShareUrl(`https://openknowledge.ai/d/${encoded}`);
-    expect(result).toMatchObject({
-      kind: 'ok',
-      payload: { target: { kind: 'doc', docPath: 'docs/Q4 OKRs — Marketing.md' } },
-    });
-  });
-});
-
-describe('parseShareUrl — universal-link extensibility (D30 Axis 1+2)', () => {
-  test('tolerates unknown query parameters', () => {
-    const encoded = encodeShareUrl('https://github.com/o/r/blob/main/x.md');
-    const result = parseShareUrl(
-      `https://openknowledge.ai/d/${encoded}?utm_source=slack&ref=campaign`,
-    );
-    expect(result?.kind).toBe('ok');
-  });
-
-  test('tolerates a URL fragment', () => {
-    const encoded = encodeShareUrl('https://github.com/o/r/blob/main/x.md');
-    const result = parseShareUrl(`https://openknowledge.ai/d/${encoded}#section-2`);
-    expect(result?.kind).toBe('ok');
-  });
-
-  test('tolerates query + fragment together', () => {
-    const encoded = encodeShareUrl('https://github.com/o/r/blob/main/x.md');
-    const result = parseShareUrl(
-      `https://openknowledge.ai/d/${encoded}?utm_source=slack#section-2`,
-    );
-    expect(result?.kind).toBe('ok');
-  });
-});
-
-describe('parseShareUrl — universal-link error states', () => {
-  test.each(fixture.invalidTokens)('rejects canonical fixture case $id', (entry) => {
-    expect(parseShareUrl(`https://openknowledge.ai/d/${entry.token}`)).toEqual({
-      kind: 'invalid',
-      source: 'universal-link',
-    });
-  });
-
-  test('reports unsupported-version for a future payload', () => {
-    const future = fixture.unsupportedTokens[0];
-    const result = parseShareUrl(`https://openknowledge.ai/d/${future.token}`);
-    expect(result).toEqual({
-      kind: 'unsupported-version',
-      source: 'universal-link',
-      version: future.version,
-    });
-  });
-
-  test('reports invalid for corrupt base64url body', () => {
-    const result = parseShareUrl('https://openknowledge.ai/d/!!!not-base64!!!');
-    expect(result).toEqual({ kind: 'invalid', source: 'universal-link' });
-  });
-
-  test('reports invalid for empty encoded body', () => {
-    const result = parseShareUrl('https://openknowledge.ai/d/');
-    expect(result).toEqual({ kind: 'invalid', source: 'universal-link' });
-  });
-
-  test('reports invalid for non-github blob URL inside the payload', () => {
-    const encoded = encodeShareUrl('https://gitlab.com/o/r/-/blob/main/x.md');
-    const result = parseShareUrl(`https://openknowledge.ai/d/${encoded}`);
-    expect(result).toEqual({ kind: 'invalid', source: 'universal-link' });
-  });
-
-  test('parses a github /tree/ URL as a folder target', () => {
-    const encoded = encodeShareUrl('https://github.com/inkeep/playbooks/tree/main/docs');
-    const result = parseShareUrl(`https://openknowledge.ai/d/${encoded}`);
-    expect(result).toMatchObject({
-      kind: 'ok',
-      source: 'universal-link',
-      payload: {
-        host: 'github.com',
-        owner: 'inkeep',
-        repo: 'playbooks',
-        branch: 'main',
-        target: { kind: 'folder', folderPath: 'docs' },
-      },
-    });
-  });
-
-  test('reports invalid for extra path segments after /d/<encoded>', () => {
-    const encoded = encodeShareUrl('https://github.com/o/r/blob/main/x.md');
-    const result = parseShareUrl(`https://openknowledge.ai/d/${encoded}/extra`);
-    expect(result).toEqual({ kind: 'invalid', source: 'universal-link' });
-  });
-});
-
-describe('parseShareUrl — custom-scheme happy path', () => {
-  test('parses the canonical token-only v2 handoff without a second decode', () => {
-    const entry = fixture.validShares.find((item) => item.id === 'v2-one-segment-document');
-    if (!entry) throw new Error('fixture missing v2-one-segment-document');
-    expect(parseShareUrl(`openknowledge://share?token=${entry.token}`)).toMatchObject({
-      kind: 'ok',
-      source: 'custom-scheme',
-      payload: { sharedUrl: entry.sharedUrl, target: entry.target },
-    });
-  });
-
-  test('parses openknowledge://share?url=<blob-url>', () => {
-    const sharedUrl = 'https://github.com/inkeep/playbooks/blob/main/marketing.md';
-    const result = parseShareUrl(`openknowledge://share?url=${encodeURIComponent(sharedUrl)}`);
-    expect(result).toEqual({
-      kind: 'ok',
-      source: 'custom-scheme',
-      dedupKey: `1:${sharedUrl}`,
-      payload: {
-        contentRootDepth: null,
-        host: 'github.com',
-        owner: 'inkeep',
-        repo: 'playbooks',
-        branch: 'main',
-        repositoryTarget: { kind: 'doc', docPath: 'marketing.md' },
-        sharedUrl,
-        target: { kind: 'doc', docPath: 'marketing.md' },
-      },
-    });
-  });
-
-  test('parses custom-scheme with percent-encoded slash in branch', () => {
-    const sharedUrl = 'https://github.com/o/r/blob/feat%2Ffoo/docs/page.md';
-    const result = parseShareUrl(`openknowledge://share?url=${encodeURIComponent(sharedUrl)}`);
-    expect(result).toMatchObject({
-      kind: 'ok',
-      source: 'custom-scheme',
-      payload: { branch: 'feat/foo', target: { kind: 'doc', docPath: 'docs/page.md' } },
-    });
-  });
-
-  test('tolerates additional query params on custom-scheme path', () => {
-    const sharedUrl = 'https://github.com/o/r/blob/main/x.md';
-    const result = parseShareUrl(
-      `openknowledge://share?url=${encodeURIComponent(sharedUrl)}&ref=campaign`,
-    );
-    expect(result?.kind).toBe('ok');
-    expect(result?.source).toBe('custom-scheme');
-  });
-});
-
-describe('parseShareUrl — custom-scheme error states', () => {
-  test.each(
-    fixture.customSchemeCases.filter((entry) =>
-      ['v2-token-plus-url', 'v2-duplicate-token', 'v2-empty-token'].includes(entry.id),
-    ),
-  )('rejects authoritative malformed token form $id', (entry) => {
-    expect(parseShareUrl(entry.uri)).toEqual({ kind: 'invalid', source: 'custom-scheme' });
-  });
-
-  test('reports unsupported-version for a future payload token', () => {
-    const future = fixture.unsupportedTokens[0];
-    const result = parseShareUrl(`openknowledge://share?token=${future.token}`);
-    expect(result).toEqual({
-      kind: 'unsupported-version',
-      source: 'custom-scheme',
-      version: future.version,
-    });
-  });
-
-  test('reports invalid when url param is missing', () => {
-    const result = parseShareUrl('openknowledge://share');
-    expect(result).toEqual({ kind: 'invalid', source: 'custom-scheme' });
-  });
-
-  test('reports invalid when url param is empty', () => {
-    const result = parseShareUrl('openknowledge://share?url=');
-    expect(result).toEqual({ kind: 'invalid', source: 'custom-scheme' });
-  });
-
-  test('reports invalid for non-github URL', () => {
-    const sharedUrl = 'https://gitlab.com/o/r/-/blob/main/x.md';
-    const result = parseShareUrl(`openknowledge://share?url=${encodeURIComponent(sharedUrl)}`);
-    expect(result).toEqual({ kind: 'invalid', source: 'custom-scheme' });
-  });
-
-  test('reports invalid for github URL that is neither a blob nor a tree URL', () => {
-    const sharedUrl = 'https://github.com/o/r/pull/123';
-    const result = parseShareUrl(`openknowledge://share?url=${encodeURIComponent(sharedUrl)}`);
-    expect(result).toEqual({ kind: 'invalid', source: 'custom-scheme' });
-  });
-
-  test('parses a github /tree/ URL as a folder target (custom-scheme)', () => {
-    const sharedUrl = 'https://github.com/o/r/tree/main/docs';
-    const result = parseShareUrl(`openknowledge://share?url=${encodeURIComponent(sharedUrl)}`);
-    expect(result).toMatchObject({
-      kind: 'ok',
-      source: 'custom-scheme',
-      payload: {
-        owner: 'o',
-        repo: 'r',
-        branch: 'main',
-        target: { kind: 'folder', folderPath: 'docs' },
-      },
-    });
-  });
-
-  test('parses a github /tree/ root URL as a folder target with empty folderPath', () => {
-    const sharedUrl = 'https://github.com/o/r/tree/main';
-    const result = parseShareUrl(`openknowledge://share?url=${encodeURIComponent(sharedUrl)}`);
-    expect(result).toMatchObject({
-      kind: 'ok',
-      source: 'custom-scheme',
-      payload: {
-        owner: 'o',
-        repo: 'r',
-        branch: 'main',
-        target: { kind: 'folder', folderPath: '' },
-      },
-    });
-  });
-});
-
-describe('parseShareUrl — not-a-share-url (returns null, caller falls through)', () => {
-  test('returns null for openknowledge://open?... (legacy open action)', () => {
-    const result = parseShareUrl('openknowledge://open?project=/abs&doc=x.md');
-    expect(result).toBeNull();
-  });
-
-  test('returns null for openknowledge:// with unknown host (host !== share|open)', () => {
-    expect(parseShareUrl('openknowledge://delete?url=x')).toBeNull();
-  });
-
-  test('returns null for plain HTTPS URL not on openknowledge.ai', () => {
-    const result = parseShareUrl('https://example.com/d/abc');
-    expect(result).toBeNull();
-  });
-
-  test('returns null for openknowledge.ai URL not under /d/', () => {
-    expect(parseShareUrl('https://openknowledge.ai/docs/getting-started')).toBeNull();
-    expect(parseShareUrl('https://openknowledge.ai/')).toBeNull();
-    expect(parseShareUrl('https://openknowledge.ai')).toBeNull();
-  });
-
-  test('returns null for empty input', () => {
-    expect(parseShareUrl('')).toBeNull();
-  });
-
-  test('returns null for malformed URL', () => {
-    expect(parseShareUrl('not a url')).toBeNull();
-  });
-
-  test('classifies malformed share authorities as terminal invalid without claiming lookalikes', () => {
-    for (const input of [
-      'https://openknowledge.ai:bad/d/secret-token',
-      'https://www.openknowledge.ai:99999/d/secret-token',
-    ]) {
-      expect(parseShareUrl(input)).toEqual({ kind: 'invalid', source: 'universal-link' });
-    }
-    expect(parseShareUrl('openknowledge://share:bad?token=secret-token')).toEqual({
-      kind: 'invalid',
-      source: 'custom-scheme',
-    });
-
-    expect(parseShareUrl('https://example.com:bad/d/secret-token')).toBeNull();
-    expect(parseShareUrl('https://openknowledge.ai@evil.example:bad/d/secret-token')).toBeNull();
-    expect(parseShareUrl('openknowledge://shareholder:bad?token=secret-token')).toBeNull();
-  });
-
-  test('classifies share-shaped null-byte smuggle attempts as terminal invalid', () => {
-    expect(parseShareUrl('https://openknowledge.ai/d/abc\x00')).toEqual({
-      kind: 'invalid',
-      source: 'universal-link',
-    });
-    expect(parseShareUrl('https://openknowledge.ai/d/abc%00def')).toEqual({
-      kind: 'invalid',
-      source: 'universal-link',
-    });
-    expect(parseShareUrl('openknowledge://share?token=abc%00def')).toEqual({
-      kind: 'invalid',
-      source: 'custom-scheme',
-    });
-    expect(parseShareUrl('openknowledge://open?project=/tmp%00secret')).toBeNull();
   });
 });
 
@@ -641,22 +502,45 @@ describe('parseScreenUrl', () => {
     });
   });
 
-  test('parses the install-claude screen', () => {
-    expect(parseScreenUrl('openknowledge://screen?name=install-claude')).toEqual({
+  test('parses the Cloud app settings link the menu bar sends, in the Cloud scheme only', () => {
+    expect(
+      parseScreenUrl('openknowledge-cloud://screen?name=settings', 'openknowledge-cloud'),
+    ).toEqual({ host: 'screen', name: 'settings' });
+    expect(parseScreenUrl('openknowledge-cloud://screen?name=settings')).toBeNull();
+  });
+
+  test('parses the background-process and agent-connections settings sections the icon menus send, and ignores any other section', () => {
+    expect(
+      parseScreenUrl(
+        'openknowledge-cloud://screen?name=settings&section=background-process',
+        'openknowledge-cloud',
+      ),
+    ).toEqual({ host: 'screen', name: 'settings', section: 'background-process' });
+    expect(
+      parseScreenUrl(
+        'openknowledge-cloud://screen?name=settings&section=agent-connections',
+        'openknowledge-cloud',
+      ),
+    ).toEqual({ host: 'screen', name: 'settings', section: 'agent-connections' });
+    expect(parseScreenUrl('openknowledge://screen?name=settings&section=plugins')).toEqual({
       host: 'screen',
-      name: 'install-claude',
+      name: 'settings',
+    });
+    expect(parseScreenUrl('openknowledge://screen?name=settings&section=account')).toEqual({
+      host: 'screen',
+      name: 'settings',
     });
   });
 
   test('URL-decodes the name param', () => {
-    expect(parseScreenUrl('openknowledge://screen?name=install%2Dclaude')).toEqual({
+    expect(parseScreenUrl('openknowledge://screen?name=%73ettings')).toEqual({
       host: 'screen',
-      name: 'install-claude',
+      name: 'settings',
     });
   });
 
   test('does not reinterpret a literal escape as a screen name', () => {
-    expect(parseScreenUrl('openknowledge://screen?name=install%252Dclaude')).toBeNull();
+    expect(parseScreenUrl('openknowledge://screen?name=%2573ettings')).toBeNull();
   });
 
   test('returns null for an unknown screen name', () => {
@@ -686,5 +570,36 @@ describe('parseScreenUrl', () => {
     expect(parseScreenUrl('openknowledge://screen?name=sett\x00ings')).toBeNull();
     expect(parseScreenUrl('openknowledge://screen?name=settings%00')).toBeNull();
     expect(parseScreenUrl('openknowledge://screen?name=settings%2500')).toBeNull();
+  });
+});
+
+describe('app reveal link', () => {
+  test('brings the app forward only for the scheme of this app', () => {
+    const url = appRevealUrl('openknowledge-beta');
+    expect(parseAppLink(url, 'openknowledge-beta')).toEqual({ kind: 'reveal' });
+    expect(parseAppLink(url, 'openknowledge')).toBeNull();
+  });
+});
+
+describe('agents sign-in link', () => {
+  test('starts the agent sign-in and opens nothing else', () => {
+    const routed: AppLink[] = [];
+    const control = registerProtocolHandler({
+      app: {
+        on: () => {},
+        whenReady: () => new Promise<void>(() => {}),
+        isPackaged: true,
+        setAsDefaultProtocolClient: () => true,
+        removeAsDefaultProtocolClient: () => true,
+      },
+      routeLink: (link) => {
+        routed.push(link);
+      },
+      protocolScheme: 'openknowledge-beta',
+    });
+    control.routeUrl('openknowledge-beta://agents-sign-in');
+    control.routeUrl('openknowledge://agents-sign-in');
+    control.drainQueuedUrls();
+    expect(routed).toEqual([{ kind: 'agent-sign-in' }]);
   });
 });

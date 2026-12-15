@@ -1,0 +1,232 @@
+import {
+  brainCapabilities,
+  type WorkspacePermission,
+  workspaceCapabilities,
+  workspaceCapabilityInputs,
+} from '@inkeep/openknowledge-core/public-api';
+import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
+import { expect, test } from 'vitest';
+import { folderSyncCloud } from './folder-sync-cloud.ts';
+
+function answering(code: 'TOO_MANY_REQUESTS' | 'BAD_REQUEST' | 'TIMEOUT') {
+  return folderSyncCloud({
+    origin: 'https://cloud.example',
+    token: 'synthetic-token',
+    signInCode: 'cloud-cli-sign-in-required',
+    fetch: async () => {
+      const { status, headers, body } = publicApiErrorEnvelope(code, 'Cloud said no.');
+      return new Response(body, { status, headers });
+    },
+  });
+}
+
+const CREATE = {
+  workspaceId: 'ws1',
+  name: 'Notes',
+  alias: 'notes',
+  idempotencyKey: 'key-1',
+};
+
+test('a create Cloud rate-limits applied nothing and can be retried', async () => {
+  expect(await answering('TOO_MANY_REQUESTS').createBrain(CREATE)).toMatchObject({
+    kind: 'refused',
+    code: 'cloud-unavailable',
+    sent: 'not-applied',
+    retryable: true,
+  });
+});
+
+test('a create Cloud refuses outright is a failed creation, and a refused read is not', async () => {
+  const cloud = answering('BAD_REQUEST');
+  expect(await cloud.createBrain(CREATE)).toMatchObject({
+    kind: 'refused',
+    code: 'brain-create-failed',
+    retryable: false,
+  });
+  expect(await cloud.creation('brn_notes')).toMatchObject({
+    kind: 'refused',
+    code: 'cloud-unavailable',
+    retryable: false,
+  });
+});
+
+test('a workspace that no longer lists you asks for a workspace, and a missing brain asks for a Cloud brain', async () => {
+  const notFound = (data: unknown) =>
+    folderSyncCloud({
+      origin: 'https://cloud.example',
+      token: 'synthetic-token',
+      signInCode: 'cloud-cli-sign-in-required',
+      fetch: async () =>
+        Response.json(
+          { defined: true, code: 'NOT_FOUND', message: 'Not found', data },
+          { status: 404 },
+        ),
+    });
+  expect(await notFound({ resource: 'workspace' }).createBrain(CREATE)).toMatchObject({
+    kind: 'refused',
+    code: 'workspace-required',
+    retryable: false,
+  });
+  expect(await notFound({ resource: 'workspace' }).previewAlias('ws1', 'Notes')).toMatchObject({
+    kind: 'refused',
+    code: 'workspace-required',
+  });
+  expect(await notFound({ resource: 'brain' }).creation('op1')).toMatchObject({
+    kind: 'refused',
+    code: 'cloud-brain-required',
+  });
+});
+
+test('a create Cloud timed out may have run, so its key is kept for the retry', async () => {
+  expect(await answering('TIMEOUT').createBrain(CREATE)).toMatchObject({
+    kind: 'refused',
+    code: 'cloud-unavailable',
+    sent: 'unknown',
+    retryable: true,
+  });
+});
+
+test('an answer this build cannot read is a fault of its own, not a Cloud outage', async () => {
+  const cloud = folderSyncCloud({
+    origin: 'https://cloud.example',
+    token: 'synthetic-token',
+    signInCode: 'cloud-cli-sign-in-required',
+    fetch: async () =>
+      new Response(JSON.stringify({ items: [{ id: 'ws1', alias: 'acme', name: 'Acme' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  await expect(cloud.workspaces()).rejects.toThrow(TypeError);
+});
+
+function workspaceItem(
+  workspaceId: string,
+  granted: readonly WorkspacePermission[],
+  alias: string = workspaceId,
+) {
+  return {
+    id: workspaceId,
+    alias,
+    name: workspaceId,
+    kind: 'team',
+    capabilities: workspaceCapabilities(
+      workspaceCapabilityInputs({
+        permissions: { membership: 'applied', granted: new Set(granted) },
+      }),
+    ).capabilities,
+  };
+}
+
+test("a workspace's alias is read from the page that lists it, without waiting on the pages after it", async () => {
+  let pages = 0;
+  const cloud = folderSyncCloud({
+    origin: 'https://cloud.example',
+    token: 'synthetic-token',
+    signInCode: 'cloud-cli-sign-in-required',
+    fetch: async () => {
+      pages += 1;
+      if (pages > 1) throw new TypeError('the next page is unreachable');
+      return Response.json({
+        items: [workspaceItem('ws-other', []), workspaceItem('ws-target', [], 'target-slug')],
+        nextCursor: 'next',
+      });
+    },
+  });
+  expect(await cloud.workspaceAlias('ws-target')).toEqual({
+    kind: 'answered',
+    value: 'target-slug',
+  });
+  expect(pages).toBe(1);
+});
+
+test('a workspace can hold a new brain only when Cloud lets this account create brains in it', async () => {
+  const cloud = folderSyncCloud({
+    origin: 'https://cloud.example',
+    token: 'synthetic-token',
+    signInCode: 'cloud-cli-sign-in-required',
+    fetch: async () =>
+      Response.json({
+        items: [
+          workspaceItem('ws-maker', ['can_create_brains']),
+          workspaceItem('ws-editor', ['can_update']),
+        ],
+      }),
+  });
+  expect(await cloud.workspaces()).toMatchObject({
+    kind: 'answered',
+    value: [
+      { id: 'ws-maker', canCreateBrains: true },
+      { id: 'ws-editor', canCreateBrains: false },
+    ],
+  });
+});
+
+function brainRead(status: string) {
+  return {
+    kind: 'cloud',
+    id: 'brn_notes',
+    brainId: 'brn_notes',
+    workspaceId: 'ws1',
+    name: 'Notes',
+    alias: status === 'failed' ? 'brn_notes' : 'notes',
+    description: '',
+    status,
+    createdAt: '2026-12-05T10:00:00.000Z',
+    updatedAt: '2026-12-05T10:00:00.000Z',
+    ...brainCapabilities(
+      status === 'ready'
+        ? { kind: 'role', role: 'owner', workspaceReadOnly: false }
+        : { kind: status === 'failed' ? 'creation_failed' : 'setting_up' },
+    ),
+  };
+}
+
+test.each([
+  ['pending', { status: 'pending' }],
+  ['ready', { status: 'succeeded' }],
+  ['provisioning', { status: 'pending' }],
+  ['failed', { status: 'failed' }],
+] as const)('a new brain read as %s reports its creation as %o', async (status, creation) => {
+  const reads: string[] = [];
+  const cloud = folderSyncCloud({
+    origin: 'https://cloud.example',
+    token: 'synthetic-token',
+    signInCode: 'cloud-cli-sign-in-required',
+    fetch: async (request) => {
+      reads.push(new URL(request instanceof Request ? request.url : String(request)).pathname);
+      return Response.json(brainRead(status));
+    },
+  });
+  expect(await cloud.creation('brn_notes')).toEqual({ kind: 'answered', value: creation });
+  expect(reads).toEqual(['/v1/brains/brn_notes']);
+  expect(await cloud.brain('brn_notes')).toMatchObject({
+    kind: 'answered',
+    value: { id: 'brn_notes', creationFailed: status === 'failed' },
+  });
+});
+
+test.for([
+  { audience: 'restricted', read: 'restricted' },
+  { audience: 'organization', read: null },
+])(
+  'a brain whose audience Cloud answers as $audience reads as $read',
+  async ({ audience, read }) => {
+    const cloud = folderSyncCloud({
+      origin: 'https://cloud.example',
+      token: 'synthetic-token',
+      signInCode: 'cloud-cli-sign-in-required',
+      fetch: async () =>
+        Response.json({
+          brainId: 'b1',
+          workspaceId: 'ws1',
+          name: 'Notes',
+          alias: 'notes',
+          description: '',
+          kind: 'cloud',
+          audience,
+        }),
+    });
+    expect(await cloud.brain('b1')).toMatchObject({ kind: 'answered', value: { audience: read } });
+  },
+);

@@ -1,0 +1,1 @@
+export const CLOUD_ASSET_WRITE_BYTES_MAX = 20 * 1024 * 1024;

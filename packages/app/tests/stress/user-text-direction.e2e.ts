@@ -36,7 +36,7 @@ async function tabLabelDirection(page: Page, docName: string): Promise<string> {
 async function seedAndOpen(page: Page, api: ApiHelpers, markdown: string): Promise<string> {
   const docName = `bidi-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector(EDITOR_BODY);
   return docName;
 }

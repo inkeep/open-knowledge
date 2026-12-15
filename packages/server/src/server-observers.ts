@@ -1,6 +1,6 @@
 /**
- * Client observer cross-CRDT write paths are deleted (not gated) — see precedent #14. Dispatch
- * model (precedent #13(b)): the observers use `doc.on('afterAllTransactions', ...)` — per-drain,
+ * Client observer cross-CRDT write paths are deleted (not gated) — see precedent #single-writer-cross-crdt-sync. Dispatch
+ * model (precedent #bridge-invariants-enforced(settlement-based-propagation)): the observers use `doc.on('afterAllTransactions', ...)` — per-drain,
  * not per-transaction, and not a wall-clock `setTimeout` debounce.
  */
 
@@ -10,16 +10,18 @@ import type {
   MarkdownManager,
   PmStructuralNode,
   StructuralDivergenceReason,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import {
   addsBlankLines,
   applyFastDiff,
   applyIncrementalDiff,
   BridgeInvariantViolationError,
   BridgeMergeContentLossError,
+  bodyEdgeEmpties,
   comparePmStructural,
   composeWithDerivedBody,
   createMergeBoundarySpace,
+  createSerializeBlockMemo,
   DUPLICATION_GATE_MIN_LINE_LENGTH,
   docEdgeRunsDiffer,
   documentBodyLineEnding,
@@ -27,47 +29,59 @@ import {
   fnv1aDigest,
   fragmentHoldsPendingContent,
   isParseEquivalentBridge,
+  LEADING_LINE_BREAKS_RE,
+  MIN_CARRIED_LEADING_EMPTIES,
   mergeThreeWay,
   normalizeBridge,
+  opensWithLineBreak,
   overMultipliedBodyLines,
+  parsedBodyOf,
   pendingContentLines,
   prependFrontmatter,
+  replaceKeepingCommonEdges,
   spellLineEndings,
+  splitDocumentHeadBom,
   splitFmBoundarySlot,
+  splitUncarriedDocHead,
   stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import { applySourceEdits } from '@inkeep/openknowledge-core/bridge/apply-diff';
+import { composesAmbiguously } from '@inkeep/openknowledge-core/bridge/compose';
 import type { JSONContent } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
+import { withPreservedFragmentOnlyState } from './bridge-fragment-only-state.ts';
 import { detectApplyArmDrop } from './bridge-loss-detector.ts';
 import { attachQuiescenceTracker } from './bridge-quiescence.ts';
 import {
   assertBridgeInvariant,
   type BridgeSplitBrainSite,
-  createDocCanonicalizer,
   emitBridgeSplitBrainRederive,
   emitObserverAPathBFired,
 } from './bridge-watchdog.ts';
-import { isConfigDoc, isSystemDoc } from './cc1-broadcast.ts';
+import { isSystemDoc } from './cc1-broadcast.ts';
+import { connectionTraceLinks } from './connection-trace-registry.ts';
+import { createDocCanonicalizer } from './doc-canonicalizer.ts';
 import { recordFrontmatterEditSurface } from './frontmatter-telemetry.ts';
-import { getLogger } from './logger.ts';
 import {
   LOSS_EVENT_BACKSTOP_TRIP,
   LOSS_EVENT_CHECKPOINT_WRITE,
   LOSS_EVENT_DETECTOR_TRIP,
   LOSS_EVENT_GUARD_DEFER,
-  type LossCaptureRing,
-} from './loss-capture.ts';
+  type LossCaptureEventInput,
+  type LossCaptureSink,
+} from './loss-capture-model.ts';
 import {
+  computeCapturedSourceSplice,
   computeMapDrivenBodySplice,
+  computePublicationLeafSplices,
   createEditorMdastMemo,
   type EditorMdastMemo,
   type SerializedEditorBody,
   serializeEditorBody,
 } from './map-driven-splice.ts';
 import {
-  incrementBridgeMergeCheckpointCreated,
   incrementBridgeMergeContentGrowth,
   incrementBridgeMergeContentLoss,
   incrementBridgeSplitBrainRederives,
@@ -77,15 +91,12 @@ import {
   incrementMapDrivenSpliceMemoHit,
   incrementMapDrivenSpliceMemoSkip,
   incrementObserverAApplyLoss,
-  incrementObserverAApplyLossCheckpointCreated,
-  incrementObserverADuplicationCheckpointCreated,
   incrementObserverADuplicationRederives,
   incrementObserverAPathBFires,
   incrementObserverAResidualMergeRuns,
   incrementObserverAResidualMergeSpliceBlockedLossy,
   incrementObserverAResidualMergeSpliceLanded,
   incrementObserverAResidualMergeSpliceUnavailable,
-  incrementProducerGuardCheckpointCreated,
   incrementProducerGuardFires,
   incrementProducerGuardFiresSuppressed,
   incrementReDeriveBackstopTripped,
@@ -93,23 +104,28 @@ import {
   incrementServerObserverFire,
   type MapDrivenSpliceFallbackReason,
   type ResidualMergeSpliceUnavailableReason,
+  recordSerializeBlockMemoReport,
 } from './metrics.ts';
+import { createObserverTelemetry, type ObserverTelemetryMode } from './observer-telemetry.ts';
+import { type ParseEquivalenceMemo, watchEmbedLookups } from './parse-equivalence-memo.ts';
 import {
   type PreDrainController,
   type PreDrainOpInput,
   type PreDrainVerdict,
   planPreDrain,
 } from './pre-drain-discriminator.ts';
-import { registerBridgeDirtyProbe } from './server-workload-telemetry.ts';
-import { type ShadowHandle, saveInMemoryCheckpoint } from './shadow-repo.ts';
-import { setActiveSpanAttributes, withSpanSync } from './telemetry.ts';
+import { getLogger } from './runtime-logger.ts';
+import { setActiveSpanAttributes } from './telemetry-api.ts';
 
 const log = getLogger('server-observers');
 
-const checkpointLog = getLogger('server-observers');
+const toError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
+
+const totalLength = (parts: readonly string[]): number =>
+  parts.reduce((n, part) => n + part.length, 0);
 
 /**
- * Transaction origin for server observer cross-CRDT writes: an object reference per precedent #1,
+ * Transaction origin for server observer cross-CRDT writes: an object reference per precedent #typed-transaction-origins,
  * because identity matching in `Set.has`, `trackedOrigins` and the bridge watcher's enforcing sets
  * needs the exact ref. `skipStoreHooks` breaks the observer-persistence-watcher feedback loop.
  */
@@ -119,7 +135,7 @@ export const OBSERVER_SYNC_ORIGIN = {
   context: { origin: 'observer-sync' },
 } as const satisfies LocalTransactionOrigin;
 
-/** Compile-time extension of precedent #1. */
+/** Compile-time extension of precedent #typed-transaction-origins. */
 export type PairedWriteOrigin = LocalTransactionOrigin & {
   readonly context: {
     readonly origin: string;
@@ -127,7 +143,7 @@ export type PairedWriteOrigin = LocalTransactionOrigin & {
   };
 };
 
-/** Semantic match (precedent #1 extension). */
+/** Semantic match (precedent #typed-transaction-origins extension). */
 export const isPairedWriteOrigin = (origin: unknown): origin is PairedWriteOrigin => {
   if (origin == null || typeof origin !== 'object') return false;
   const ctx = (origin as { context?: { paired?: boolean } }).context;
@@ -163,12 +179,12 @@ export class ProducerGuardViolationError extends Error {
 const PRODUCER_GUARD_DANGER_TYPES = new Set(['jsxComponent', 'table', 'tableCell', 'tableHeader']);
 
 /**
- * Drain-count based, so it stays honest under the no-wall-clock rule (precedent #13(b)): the bound
+ * Drain-count based, so it stays honest under the no-wall-clock rule (precedent #bridge-invariants-enforced(settlement-based-propagation)): the bound
  * is "how many re-derive drains have been withheld," never elapsed time.
  */
 const MAX_DERIVE_TIMING_DEFERS = 8;
 
-/** Drain-count based (never wall-clock, precedent #13(b)). */
+/** Drain-count based (never wall-clock, precedent #bridge-invariants-enforced(settlement-based-propagation)). */
 const MAX_REDERIVE_ROUNDS = 8;
 
 const MERGE_BOUNDARY_SITE = 'merge-boundary';
@@ -197,16 +213,20 @@ interface YTextMapDrivenSplice {
   readonly spliceStart: number;
   readonly spliceEnd: number;
   readonly newSlice: string;
+  readonly keepsOtherBlockSpelling?: true;
 }
 
 interface TryComputeMapDrivenSpliceArgs {
+  readonly editorHolds?: (body: string) => boolean;
   readonly currentText: string;
   readonly lastSyncedXmlMd: string;
   readonly mdManager: MarkdownManager;
   readonly docName: string | undefined;
   readonly mdastMemo: EditorMdastMemo;
   readonly serializedNewPm: SerializedEditorBody;
+  readonly normalizedTarget: string;
   readonly onResidualFallback?: (reason: MapDrivenSpliceFallbackReason) => void;
+  readonly telemetry: boolean;
 }
 
 let mapDrivenParseErrorWarned = false;
@@ -219,7 +239,7 @@ function warnOnceMapDrivenParseError(docName: string | undefined, err: unknown):
   if (mapDrivenParseErrorWarned) return;
   mapDrivenParseErrorWarned = true;
   log.warn(
-    { docName: docName ?? 'unknown', err: err instanceof Error ? err : new Error(String(err)) },
+    { docName: docName ?? 'unknown', err: toError(err) },
     `[Server Observer A] Map-driven splice parse/serialize threw (doc: ${docName ?? 'unknown'}); drains fall back to the incremental diff (warned once; further failures count in mapDrivenSpliceFallback only)`,
   );
 }
@@ -234,7 +254,7 @@ function warnOnceMemoComposeFailure(docName: string | undefined, err: unknown): 
   if (memoComposeFailureWarned) return;
   memoComposeFailureWarned = true;
   log.warn(
-    { docName: docName ?? 'unknown', err: err instanceof Error ? err : new Error(String(err)) },
+    { docName: docName ?? 'unknown', err: toError(err) },
     `[Server Observer A] Spliced-body memo composition threw (doc: ${docName ?? 'unknown'}); the splice is unaffected and the next drain re-parses (warned once; further failures count in mapDrivenSpliceMemoSkips only)`,
   );
 }
@@ -249,54 +269,146 @@ function tryComputeMapDrivenSplice(
     docName,
     mdastMemo,
     serializedNewPm,
+    normalizedTarget,
     onResidualFallback,
+    telemetry,
   } = args;
-  const countsSpliceMetrics = onResidualFallback === undefined;
+  const countsSpliceMetrics = telemetry && onResidualFallback === undefined;
   const countFallback = (reason: MapDrivenSpliceFallbackReason): void => {
     if (onResidualFallback) onResidualFallback(reason);
-    else incrementMapDrivenSpliceFallback(reason);
+    else if (telemetry) incrementMapDrivenSpliceFallback(reason);
   };
   const newPmJson = serializedNewPm.json;
   if (currentText !== lastSyncedXmlMd) {
     countFallback('text-mismatch');
     return null;
   }
-  if (docName !== undefined && (isSystemDoc(docName) || isConfigDoc(docName))) {
+  if (docName !== undefined && isSystemDoc(docName)) {
     countFallback('synthetic-doc');
     return null;
   }
 
-  const { body: oldBody } = stripFrontmatter(currentText);
+  const oldBody = parsedBodyOf(currentText);
   const bodyOffset = currentText.length - oldBody.length;
   const splice = computeMapDrivenBodySplice(oldBody, newPmJson, mdManager, {
+    editorHolds: args.editorHolds,
     onFallback: (reason, err) => {
       countFallback(reason);
-      if (reason === 'parse-error') warnOnceMapDrivenParseError(docName, err);
+      if (telemetry && reason === 'parse-error') warnOnceMapDrivenParseError(docName, err);
     },
     onMemoHit: () => {
       if (countsSpliceMetrics) incrementMapDrivenSpliceMemoHit();
     },
     onMemoSkip: (reason, err) => {
       if (countsSpliceMetrics) incrementMapDrivenSpliceMemoSkip(reason);
-      if (reason === 'compose-failed') warnOnceMemoComposeFailure(docName, err);
+      if (telemetry && reason === 'compose-failed') warnOnceMemoComposeFailure(docName, err);
     },
     memo: mdastMemo,
     serializedNewPm,
+    reparse: {
+      accept: (candidate) =>
+        normalizeBridge(
+          currentText.slice(0, bodyOffset + candidate.spliceStart) +
+            candidate.newSlice +
+            currentText.slice(bodyOffset + candidate.spliceEnd),
+        ) === normalizedTarget,
+      onOutcome: (outcome) => {
+        if (telemetry) setActiveSpanAttributes({ 'observer.a.splice.reparse': outcome });
+      },
+    },
     lineEnding: documentBodyLineEnding(currentText),
   });
   if (!splice) return null;
 
   return {
+    ...splice,
     spliceStart: bodyOffset + splice.spliceStart,
     spliceEnd: bodyOffset + splice.spliceEnd,
-    newSlice: splice.newSlice,
   };
 }
 
-function applyMapDrivenSplice(ytext: Y.Text, splice: YTextMapDrivenSplice): void {
-  const deleteLength = splice.spliceEnd - splice.spliceStart;
-  if (deleteLength > 0) ytext.delete(splice.spliceStart, deleteLength);
-  if (splice.newSlice.length > 0) ytext.insert(splice.spliceStart, splice.newSlice);
+function paragraphTextEdit(event: Y.YTextEvent) {
+  const [block, child] = event.path;
+  if (event.path.length !== 2 || typeof block !== 'number' || typeof child !== 'number') return;
+  const delta = event.delta;
+  let start = 0;
+  let removed = 0;
+  let inserted = '';
+  for (const [index, op] of delta.entries()) {
+    if (op.attributes) return;
+    if (index === 0 && op.retain !== undefined) start = op.retain;
+    else if (op.delete !== undefined && removed === 0) removed = op.delete;
+    else if (typeof op.insert === 'string' && inserted === '') inserted = op.insert;
+    else return;
+  }
+  if ((removed === 0 && inserted === '') || /[\r\n]/.test(inserted)) return;
+  return { block, child, start, removed, inserted };
+}
+
+function editedOnlyByPeers(transactions: readonly Y.Transaction[]): boolean {
+  return transactions.every(
+    (transaction) =>
+      transaction.origin !== OBSERVER_SYNC_ORIGIN && !isPairedWriteOrigin(transaction.origin),
+  );
+}
+
+function leadingParagraphs(fragment: Y.XmlFragment): Y.XmlElement[] {
+  const paragraphs: Y.XmlElement[] = [];
+  let child = fragment.firstChild;
+  while (child instanceof Y.XmlElement && child.nodeName === 'paragraph' && child.length === 0) {
+    paragraphs.push(child);
+    child = child.nextSibling;
+  }
+  return child === null ? [] : paragraphs;
+}
+
+interface HeadWitness {
+  readonly count: number;
+  readonly run: string;
+  readonly usual: string;
+  readonly exceptions: ReadonlyMap<Y.XmlElement, string> | undefined;
+}
+
+export function leadingBreakRun(source: string): string | undefined {
+  return LEADING_LINE_BREAKS_RE.exec(splitDocumentHeadBom(parsedBodyOf(source)).source)?.[0];
+}
+
+function readHeadWitness(source: string, fragment: Y.XmlFragment): HeadWitness | undefined {
+  const run = leadingBreakRun(source);
+  if (run === undefined) return;
+  const paragraphs = leadingParagraphs(fragment);
+  const endings = run.match(/\r?\n/g) ?? [];
+  if (endings.length < MIN_CARRIED_LEADING_EMPTIES && paragraphs.length !== endings.length) return;
+  const count = paragraphs.length === endings.length ? paragraphs.length : 0;
+  const usual = count > 0 && source.includes('\r\n') ? documentBodyLineEnding(source) : '\n';
+  const exceptions = endings.flatMap((ending, i): [Y.XmlElement, string][] =>
+    count > 0 && ending !== usual ? [[paragraphs[i], ending]] : [],
+  );
+  return {
+    count,
+    run,
+    usual,
+    exceptions: exceptions.length ? new Map(exceptions) : undefined,
+  };
+}
+
+function applyMapDrivenSplice(
+  ytext: Y.Text,
+  currentText: string,
+  splice: YTextMapDrivenSplice,
+): void {
+  const removed = currentText.slice(splice.spliceStart, splice.spliceEnd);
+  if (
+    splice.spliceEnd === currentText.length &&
+    removed.endsWith('\n') &&
+    splice.newSlice.length > removed.length &&
+    splice.newSlice.startsWith(removed) &&
+    /\S/.test(removed)
+  ) {
+    ytext.insert(splice.spliceEnd, splice.newSlice.slice(removed.length));
+    return;
+  }
+  replaceKeepingCommonEdges(ytext, splice.spliceStart, removed, splice.newSlice);
 }
 
 const preDrainControllers = new WeakMap<Y.Doc, PreDrainController>();
@@ -317,13 +429,43 @@ export function getLastExternalEditorChangeMs(doc: Y.Doc): number | undefined {
   return externalEditorRecencies.get(doc)?.();
 }
 
-type ShadowAccessor = () => ShadowHandle | undefined;
+export type ObservedBridgeState = 'clean' | 'dirty' | 'deferred' | 'failed';
 
-type BranchAccessor = () => string;
+interface BridgeSettlementProbe {
+  readonly state: () => ObservedBridgeState;
+  readonly clearFailure: (converged: () => boolean) => boolean;
+  readonly settlePendingFragment: () => boolean;
+  readonly publicationReady: () => boolean;
+}
+
+const bridgeSettlementProbes = new WeakMap<Y.Doc, BridgeSettlementProbe>();
+
+export function readObservedBridgeState(doc: Y.Doc): ObservedBridgeState | undefined {
+  return bridgeSettlementProbes.get(doc)?.state();
+}
+
+export function settlePendingFragmentForPublication(doc: Y.Doc): boolean {
+  return bridgeSettlementProbes.get(doc)?.settlePendingFragment() === true;
+}
+
+export function isFragmentSettledForPublication(doc: Y.Doc): boolean {
+  return bridgeSettlementProbes.get(doc)?.publicationReady() === true;
+}
+
+export function clearObservedBridgeFailure(doc: Y.Doc, converged: () => boolean): boolean {
+  return bridgeSettlementProbes.get(doc)?.clearFailure(converged) ?? true;
+}
+
+type ObserverLoss = Omit<LossCaptureEventInput, 'docName' | 'writerId'>;
 
 export type ObserverDispatchKind = 'none' | 'a' | 'b';
 
 type ObserverDispatchHook = (kind: ObserverDispatchKind) => void;
+
+export interface AttachedFragment {
+  readonly fragmentBody: string;
+  readonly canonicalSource?: { readonly body: string; readonly canonical: string };
+}
 
 export interface SetupServerObserversOpts {
   doc: Y.Doc;
@@ -332,9 +474,7 @@ export interface SetupServerObserversOpts {
   mdManager: MarkdownManager;
   schema: Schema;
   docName?: string;
-  shadow?: ShadowAccessor;
-  getBranch?: BranchAccessor;
-  contentRoot?: string;
+  telemetry?: ObserverTelemetryMode;
   resolveEmbed?: (basename: string, sourcePath: string) => string | null;
   resolveSize?: (basename: string, sourcePath: string) => number | null;
   onDispatch?: ObserverDispatchHook;
@@ -343,14 +483,16 @@ export interface SetupServerObserversOpts {
   lossDetectorEnabled?: boolean;
   fixedPointBackstopEnabled?: boolean;
   preDrainEnabled?: boolean;
-  lossRing?: Pick<LossCaptureRing, 'record'>;
+  lossRing?: LossCaptureSink;
   onDeriveTimingDefer?: (snapshot: { canonicalWitness: string; rawWitness: string }) => void;
   onReDeriveBackstop?: (rounds: number) => void;
+  attachedFragment?: AttachedFragment;
+  parseEquivalenceMemo?: ParseEquivalenceMemo;
   __testApplyLossInjector?: (ytext: Y.Text) => void;
 }
 
 /**
- * Split-brain settlement predicate (the precedent #38 comparison): true when a drain is about to
+ * Split-brain settlement predicate (the precedent #ytext-is-truth comparison): true when a drain is about to
  * settle with Y.Text and the canonical fragment serialization (`md`) diverged beyond
  * `normalizeBridge` tolerance.
  */
@@ -373,7 +515,7 @@ function carrierKind(child: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
 }
 
 function mintingClientId(child: Y.XmlElement | Y.XmlText | Y.XmlHook): number | undefined {
-  return (child as { _item?: { id?: { client: number } } | null })._item?.id?.client;
+  return child._item?.id.client;
 }
 
 const collapseSpaces = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -407,16 +549,16 @@ export function findRaceDuplicatedSpans(
   overMultipliedLines: readonly string[],
 ): boolean {
   if (overMultipliedLines.length === 0) return false;
-  const children = xmlFragment.toArray();
-  const childBareTexts = children.map((child) => xmlBareText(child.toString()));
+  const children = xmlFragment
+    .toArray()
+    .map((child) => ({ child, bareText: xmlBareText(child.toString()) }));
   for (const line of overMultipliedLines) {
     const bareLine = markdownBareText(line);
     if (bareLine.length < DUPLICATION_GATE_MIN_LINE_LENGTH) continue;
     const serverKinds = new Set<string>();
     const foreignKinds = new Set<string>();
-    for (let i = 0; i < children.length; i++) {
-      const child = children[i];
-      if (child === undefined || !childBareTexts[i]?.includes(bareLine)) continue;
+    for (const { child, bareText } of children) {
+      if (!bareText.includes(bareLine)) continue;
       const client = mintingClientId(child);
       if (client === undefined) continue;
       if (client === serverClientId) serverKinds.add(carrierKind(child));
@@ -431,98 +573,41 @@ export function findRaceDuplicatedSpans(
   return false;
 }
 
-/** Dispatch (precedent #13(b)): Observer callbacks only flag dirty state. */
+/** Dispatch (precedent #bridge-invariants-enforced(settlement-based-propagation)): Observer callbacks only flag dirty state. */
 export function setupServerObservers(opts: SetupServerObserversOpts): () => void {
   const { doc, xmlFragment, ytext, mdManager, schema } = opts;
+  const telemetry = createObserverTelemetry(opts.telemetry);
+  const recordObserverLoss = (loss: ObserverLoss): void => {
+    if (!telemetry.enabled) return;
+    void opts.lossRing?.record({ ...loss, docName: opts.docName ?? '', writerId: null });
+  };
 
-  const handleBridgeMergeLoss = (
-    err: BridgeMergeContentLossError,
-    preMergeBaseline: string,
-  ): void => {
+  const handleBridgeMergeLoss = (err: BridgeMergeContentLossError): void => {
     const verbose = process.env.OK_TELEMETRY_VERBOSE === '1';
-    console.warn(
-      JSON.stringify({
-        ...err.toLog({ verbose }),
-        docName: opts.docName ?? null,
-        timestamp: new Date().toISOString(),
-      }),
+    telemetry.effect(() =>
+      console.warn(
+        JSON.stringify({
+          ...err.toLog({ verbose }),
+          docName: opts.docName ?? null,
+          timestamp: new Date().toISOString(),
+        }),
+      ),
     );
-    if (err.info.which === 'growth') incrementBridgeMergeContentGrowth();
-    else incrementBridgeMergeContentLoss();
-
-    const which = err.info.which;
-    const lostLen = err.info.lostSubstrings.reduce((n, s) => n + s.length, 0);
-
-    const shadow = opts.shadow?.();
-    if (!shadow || !opts.docName) {
-      void opts.lossRing?.record({
-        event: LOSS_EVENT_DETECTOR_TRIP,
-        docName: opts.docName ?? '',
-        writerId: null,
-        direction: 'a',
-        site: MERGE_BOUNDARY_SITE,
-        lostLen,
-        which,
-      });
-      return;
-    }
-    const branch = opts.getBranch?.() ?? 'main';
-    const contentRoot = opts.contentRoot ?? '';
-    queueMicrotask(() => {
-      saveInMemoryCheckpoint(shadow, contentRoot, {
-        kind: 'bridge-merge-loss',
-        docName: opts.docName as string,
-        contents: preMergeBaseline,
-        label: `Before concurrent merge @ ${new Date().toISOString()}`,
-        branch,
-        metadata: { lostSubstrings: err.info.lostSubstrings, which: err.info.which },
-      })
-        .then((sha) => {
-          incrementBridgeMergeCheckpointCreated();
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_DETECTOR_TRIP,
-            docName: opts.docName as string,
-            writerId: null,
-            direction: 'a',
-            site: MERGE_BOUNDARY_SITE,
-            lostLen,
-            which,
-            checkpointSha: sha,
-          });
-          console.warn(
-            JSON.stringify({
-              event: 'bridge-merge-checkpoint-created',
-              docName: opts.docName,
-              sha,
-              kind: 'bridge-merge-loss',
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        })
-        .catch((checkpointErr: unknown) => {
-          const err =
-            checkpointErr instanceof Error ? checkpointErr : new Error(String(checkpointErr));
-          log.warn({ err }, '[Server Observer A] Silent checkpoint write failed');
-          checkpointLog.warn(
-            { err, 'doc.name': opts.docName ?? null, branch, kind: 'bridge-merge-loss' },
-            'checkpoint write failed',
-          );
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_DETECTOR_TRIP,
-            docName: opts.docName as string,
-            writerId: null,
-            direction: 'a',
-            site: MERGE_BOUNDARY_SITE,
-            lostLen,
-            which,
-          });
-        });
+    if (err.info.which === 'growth') telemetry.effect(() => incrementBridgeMergeContentGrowth());
+    else telemetry.effect(() => incrementBridgeMergeContentLoss());
+    recordObserverLoss({
+      event: LOSS_EVENT_DETECTOR_TRIP,
+      direction: 'a',
+      site: MERGE_BOUNDARY_SITE,
+      lostLen: totalLength(err.info.lostSubstrings),
+      which: err.info.which,
     });
   };
 
   const recordSplitBrainRederive = (site: BridgeSplitBrainSite): void => {
     drainDidCorrectiveWork = true;
     pendingSplitBrainRederive = true;
+    if (!telemetry.enabled) return;
     try {
       if (emitBridgeSplitBrainRederive(site, opts.docName)) {
         incrementBridgeSplitBrainRederives();
@@ -545,46 +630,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       docName: opts.docName ?? '',
       writerId: null,
       direction: 'b',
-      lostLen: pendingLines.reduce((n, line) => n + line.length, 0),
-    });
-  };
-
-  const saveDuplicationCheckpoint = (contents: string, duplicatedLineCount: number): void => {
-    const shadow = opts.shadow?.();
-    if (!shadow || !opts.docName) return;
-    const branch = opts.getBranch?.() ?? 'main';
-    const contentRoot = opts.contentRoot ?? '';
-    const docName = opts.docName;
-    queueMicrotask(() => {
-      saveInMemoryCheckpoint(shadow, contentRoot, {
-        kind: 'observer-a-duplication',
-        docName,
-        contents,
-        label: `Before duplication re-derive @ ${new Date().toISOString()}`,
-        branch,
-        metadata: { duplicatedLineCount },
-      })
-        .then((sha) => {
-          incrementObserverADuplicationCheckpointCreated();
-          console.warn(
-            JSON.stringify({
-              event: 'observer-a-duplication-checkpoint-created',
-              docName,
-              sha,
-              kind: 'observer-a-duplication',
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        })
-        .catch((checkpointErr: unknown) => {
-          const e =
-            checkpointErr instanceof Error ? checkpointErr : new Error(String(checkpointErr));
-          log.warn({ docName, err: e }, '[Server Observer A] Duplication checkpoint write failed');
-          checkpointLog.warn(
-            { err: e, 'doc.name': docName, branch, kind: 'observer-a-duplication' },
-            'checkpoint write failed',
-          );
-        });
+      lostLen: totalLength(pendingLines),
     });
   };
 
@@ -597,223 +643,45 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     if (opts.lossDetectorEnabled === false) return;
     const dropped = detectApplyArmDrop(intendedMd, normIntended, appliedYText, normApplied);
     if (dropped.length === 0) return;
-    incrementObserverAApplyLoss();
-    const lostLen = dropped.reduce((n, s) => n + s.length, 0);
-    const digest = fnv1aDigest(dropped.join('\n'));
-    const shadow = opts.shadow?.();
-    if (!shadow || !opts.docName) {
-      void opts.lossRing?.record({
-        event: LOSS_EVENT_DETECTOR_TRIP,
-        docName: opts.docName ?? '',
-        writerId: null,
-        direction: 'a',
-        site: 'observer-a-apply',
-        lostLen,
-        digest,
-      });
-      return;
-    }
-    const branch = opts.getBranch?.() ?? 'main';
-    const contentRoot = opts.contentRoot ?? '';
-    const docName = opts.docName;
-    queueMicrotask(() => {
-      saveInMemoryCheckpoint(shadow, contentRoot, {
-        kind: 'observer-a-apply-loss',
-        docName,
-        contents: intendedMd,
-        label: `Before Observer-A apply content-loss @ ${new Date().toISOString()}`,
-        branch,
-        metadata: { lostSubstrings: dropped },
-      })
-        .then((sha) => {
-          incrementObserverAApplyLossCheckpointCreated();
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_DETECTOR_TRIP,
-            docName,
-            writerId: null,
-            direction: 'a',
-            site: 'observer-a-apply',
-            lostLen,
-            digest,
-            checkpointSha: sha,
-          });
-          console.warn(
-            JSON.stringify({
-              event: 'observer-a-apply-loss-checkpoint-created',
-              docName,
-              sha,
-              kind: 'observer-a-apply-loss',
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        })
-        .catch((checkpointErr: unknown) => {
-          const e =
-            checkpointErr instanceof Error ? checkpointErr : new Error(String(checkpointErr));
-          log.warn({ docName, err: e }, '[Server Observer A] Apply-loss checkpoint write failed');
-          checkpointLog.warn(
-            { err: e, 'doc.name': docName, branch, kind: 'observer-a-apply-loss' },
-            'checkpoint write failed',
-          );
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_DETECTOR_TRIP,
-            docName,
-            writerId: null,
-            direction: 'a',
-            site: 'observer-a-apply',
-            lostLen,
-            digest,
-          });
-        });
+    telemetry.effect(() => incrementObserverAApplyLoss());
+    recordObserverLoss({
+      event: LOSS_EVENT_DETECTOR_TRIP,
+      direction: 'a',
+      site: 'observer-a-apply',
+      lostLen: totalLength(dropped),
+      digest: fnv1aDigest(dropped.join('\n')),
     });
   };
 
-  const forceResolveExhaustedDefer = (
-    preResolveFragmentMd: string,
-    deferCount: number,
-    pendingLines: readonly string[],
-  ): void => {
-    incrementDeriveTimingDeferForceResolved();
-    const lostLen = pendingLines.reduce((n, line) => n + line.length, 0);
-    const shadow = opts.shadow?.();
-    const docName = opts.docName;
-    if (!shadow || !docName) {
-      void opts.lossRing?.record({
-        event: LOSS_EVENT_CHECKPOINT_WRITE,
-        docName: docName ?? '',
-        writerId: null,
-        direction: 'b',
-        site: 'derive-timing-exhaustion',
-        lostLen,
-      });
-      return;
-    }
-    const branch = opts.getBranch?.() ?? 'main';
-    const contentRoot = opts.contentRoot ?? '';
-    queueMicrotask(() => {
-      saveInMemoryCheckpoint(shadow, contentRoot, {
-        kind: 'defer-exhaustion-loss',
-        docName,
-        contents: preResolveFragmentMd,
-        label: `Before derive-defer force-resolve @ ${new Date().toISOString()}`,
-        branch,
-        metadata: { deferCount },
-      })
-        .then((sha) => {
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_CHECKPOINT_WRITE,
-            docName,
-            writerId: null,
-            direction: 'b',
-            site: 'derive-timing-exhaustion',
-            lostLen,
-            checkpointSha: sha,
-          });
-          console.warn(
-            JSON.stringify({
-              event: 'derive-defer-exhaustion-checkpoint-created',
-              docName,
-              sha,
-              kind: 'defer-exhaustion-loss',
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        })
-        .catch((checkpointErr: unknown) => {
-          const e =
-            checkpointErr instanceof Error ? checkpointErr : new Error(String(checkpointErr));
-          log.warn(
-            { docName, err: e },
-            '[Server Observer B] Derive-defer exhaustion checkpoint write failed',
-          );
-          checkpointLog.warn(
-            { err: e, 'doc.name': docName, branch, kind: 'defer-exhaustion-loss' },
-            'checkpoint write failed',
-          );
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_CHECKPOINT_WRITE,
-            docName,
-            writerId: null,
-            direction: 'b',
-            site: 'derive-timing-exhaustion',
-            lostLen,
-          });
-        });
+  const forceResolveExhaustedDefer = (pendingLines: readonly string[]): void => {
+    telemetry.effect(() => incrementDeriveTimingDeferForceResolved());
+    recordObserverLoss({
+      event: LOSS_EVENT_CHECKPOINT_WRITE,
+      direction: 'b',
+      site: 'derive-timing-exhaustion',
+      lostLen: totalLength(pendingLines),
     });
   };
 
   const tripReDeriveBackstop = (rounds: number): void => {
     bDirectionFrozen = true;
-    incrementReDeriveBackstopTripped();
+    telemetry.effect(() => incrementReDeriveBackstopTripped());
     opts.onReDeriveBackstop?.(rounds);
-    const frozenYText = ytext.toString();
-    const shadow = opts.shadow?.();
-    const docName = opts.docName;
-    if (!shadow || !docName) {
-      void opts.lossRing?.record({
-        event: LOSS_EVENT_BACKSTOP_TRIP,
-        docName: docName ?? '',
-        writerId: null,
-        direction: 'b',
-        site: 'rederive-backstop',
-      });
-      return;
-    }
-    const branch = opts.getBranch?.() ?? 'main';
-    const contentRoot = opts.contentRoot ?? '';
-    queueMicrotask(() => {
-      saveInMemoryCheckpoint(shadow, contentRoot, {
-        kind: 'bridge-backstop-trip',
-        docName,
-        contents: frozenYText,
-        label: `Before re-derive backstop freeze @ ${new Date().toISOString()}`,
-        branch,
-        metadata: { rounds },
-      })
-        .then((sha) => {
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_BACKSTOP_TRIP,
-            docName,
-            writerId: null,
-            direction: 'b',
-            site: 'rederive-backstop',
-            checkpointSha: sha,
-          });
-          console.warn(
-            JSON.stringify({
-              event: 'bridge-rederive-backstop-checkpoint-created',
-              docName,
-              sha,
-              kind: 'bridge-backstop-trip',
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        })
-        .catch((checkpointErr: unknown) => {
-          const e =
-            checkpointErr instanceof Error ? checkpointErr : new Error(String(checkpointErr));
-          log.warn(
-            { docName, err: e },
-            '[Server Observer B] Re-derive backstop checkpoint write failed',
-          );
-          checkpointLog.warn(
-            { err: e, 'doc.name': docName, branch, kind: 'bridge-backstop-trip' },
-            'checkpoint write failed',
-          );
-          void opts.lossRing?.record({
-            event: LOSS_EVENT_BACKSTOP_TRIP,
-            docName,
-            writerId: null,
-            direction: 'b',
-            site: 'rederive-backstop',
-          });
-        });
+    recordObserverLoss({
+      event: LOSS_EVENT_BACKSTOP_TRIP,
+      direction: 'b',
+      site: 'rederive-backstop',
     });
   };
 
+  const textEdits = new WeakMap<Y.Transaction, NonNullable<ReturnType<typeof paragraphTextEdit>>>();
   let lastSyncedCanonicalMd = '';
   let lastSyncedYTextBytes = '';
+  let headWitness: HeadWitness | undefined;
   const mdastMemo = createEditorMdastMemo();
+  const serializeBlockMemo = createSerializeBlockMemo(
+    telemetry.enabled ? recordSerializeBlockMemoReport : undefined,
+  );
   let canonicalWitnessCoherent = false;
   let xmlDirty = false;
   let textDirty = false;
@@ -842,9 +710,16 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
    * `ytext.toString()`, and `mergeThreeWay`'s diverged-branch base must be a
    * true Y.Text ancestor. It must only ever hold a real Y.Text byte
    * snapshot — never assign a serialized/recomposed string here.
+   * `recordDivergedAttachBaselines` is the one existing exception; its
+   * reason and open follow-ups are recorded under precedent #minimal-crdt-mutation-in-bridges(diff3-dmp-merge).
    */
-  const refreshYTextWitness = (): void => {
+  const refreshRawWitness = (): void => {
     lastSyncedYTextBytes = ytext.toString();
+    headWitness = readHeadWitness(lastSyncedYTextBytes, xmlFragment);
+  };
+
+  const refreshYTextWitness = (): void => {
+    refreshRawWitness();
     canonicalWitnessCoherent = false;
   };
 
@@ -860,6 +735,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   const recordDivergedAttachBaselines = (canonicalMd: string): void => {
     lastSyncedCanonicalMd = canonicalMd;
     lastSyncedYTextBytes = canonicalMd;
+    headWitness = undefined;
     canonicalWitnessCoherent = false;
   };
 
@@ -870,11 +746,12 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
 
   /**
    * The same-drain Observer B re-derive the caller enqueues then rebuilds the fragment from Y.Text
-   * (Y.Text-is-truth, precedent #38), so the split-brain state converges.
+   * (Y.Text-is-truth, precedent #ytext-is-truth), so the split-brain state converges.
    */
   const recordSplitBrainRecoveryBaselines = (canonicalMd: string): void => {
     lastSyncedCanonicalMd = canonicalMd;
     lastSyncedYTextBytes = ytext.toString();
+    headWitness = undefined;
     canonicalWitnessCoherent = true;
   };
 
@@ -885,10 +762,6 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     return composeWithDerivedBody(frontmatter, slot + derivedBody);
   };
 
-  const spellDerivedBody = (composition: BridgeComposition, currentText: string): string =>
-    composition.frontmatter +
-    spellLineEndings(composition.body, documentBodyLineEnding(currentText));
-
   const observerParseOpts =
     opts.resolveEmbed && opts.docName
       ? {
@@ -898,16 +771,21 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         }
       : undefined;
 
+  const embedLookups = watchEmbedLookups(opts);
   const canonicalizeBody = createDocCanonicalizer(mdManager, {
-    resolveEmbed: opts.resolveEmbed,
-    resolveSize: opts.resolveSize,
+    ...embedLookups.resolvers,
     docName: opts.docName,
   });
+  const readRespelledMarkup = (body: string) => mdManager.readRespelledMarkup(body);
 
   let memoParseEquivalentLeft = '';
   let memoParseEquivalentRight = '';
   let hasParseEquivalentMemo = false;
-  const isRestingParseEquivalent = (left: string, right: string): boolean => {
+  const isRestingParseEquivalent = (
+    left: string,
+    right: string,
+    canonicalize: (body: string) => string = canonicalizeBody,
+  ): boolean => {
     if (
       hasParseEquivalentMemo &&
       left === memoParseEquivalentLeft &&
@@ -915,7 +793,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     ) {
       return true;
     }
-    const equivalent = isParseEquivalentBridge(left, right, canonicalizeBody);
+    const equivalent = isParseEquivalentBridge(left, right, canonicalize, readRespelledMarkup);
     if (equivalent) {
       memoParseEquivalentLeft = left;
       memoParseEquivalentRight = right;
@@ -934,21 +812,70 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     !isRestingParseEquivalent(settledText, md);
 
   try {
-    const initialJson = yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON();
-    const initialBody = mdManager.serialize(initialJson);
+    const attached = opts.attachedFragment;
+    const initialBody =
+      attached?.fragmentBody ??
+      mdManager.serialize(yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON());
     const initialFrontmatter = readCurrentFm();
     const canonicalInit = composeDerivedBodyMd(initialFrontmatter, initialBody).md;
-    if (isRestingParseEquivalent(ytext.toString(), canonicalInit)) {
+    const attachedCanonical = attached?.canonicalSource;
+    const canonicalizeInit =
+      attachedCanonical === undefined
+        ? canonicalizeBody
+        : (body: string) =>
+            body === attachedCanonical.body ? attachedCanonical.canonical : canonicalizeBody(body);
+    const restingSource = ytext.toString();
+    const memo = opts.parseEquivalenceMemo;
+    const memoName = opts.docName;
+    const sourceSplit = stripFrontmatter(restingSource);
+    const initSplit = stripFrontmatter(canonicalInit);
+    const consultsMemo =
+      memo !== undefined &&
+      memoName !== undefined &&
+      sourceSplit.frontmatter === initSplit.frontmatter &&
+      sourceSplit.body !== initSplit.body;
+    const remembered = consultsMemo
+      ? memo.recall(memoName, restingSource, canonicalInit)
+      : undefined;
+    let settledAtInit: boolean;
+    if (remembered === 'parse-equivalent') {
+      memoParseEquivalentLeft = restingSource;
+      memoParseEquivalentRight = canonicalInit;
+      hasParseEquivalentMemo = true;
+      settledAtInit = true;
+    } else if (remembered !== undefined) {
+      settledAtInit = false;
+    } else {
+      let canonicalizeAttempted = false;
+      let canonicalizeCompleted = false;
+      settledAtInit = isRestingParseEquivalent(restingSource, canonicalInit, (body) => {
+        canonicalizeAttempted = true;
+        const canonical = canonicalizeInit(body);
+        canonicalizeCompleted = true;
+        return canonical;
+      });
+      const canonicalizeThrew = canonicalizeAttempted && !canonicalizeCompleted;
+      if (consultsMemo && !embedLookups.consulted() && !canonicalizeThrew)
+        memo.remember(
+          memoName,
+          restingSource,
+          canonicalInit,
+          settledAtInit ? 'parse-equivalent' : 'diverges',
+        );
+    }
+    if (settledAtInit) {
       recordSettledBaselines(canonicalInit);
     } else {
       recordDivergedAttachBaselines(canonicalInit);
     }
     lastConvergedFragmentMd = canonicalInit;
   } catch (err) {
-    incrementServerObserverError('a');
-    log.warn(
-      { err: err instanceof Error ? err : new Error(String(err)) },
-      '[Server Observer A] Baseline init failed — starting from empty snapshot',
+    telemetry.effect(() => incrementServerObserverError('a'));
+    telemetry.effect(() =>
+      log.warn(
+        { err: toError(err) },
+        '[Server Observer A] Baseline init failed — starting from empty snapshot',
+      ),
     );
     recordSettledBaselines('');
   }
@@ -957,16 +884,16 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   const PRODUCER_GUARD_LOG_COOLDOWN_MS = 5_000;
   const FRESHNESS_QUIESCENCE_MS = 2_000;
   const guardLogState = new Map<string, { lastMs: number; suppressed: number }>();
-  const guardCheckpointedPreLoss = new Map<string, string>();
 
   /**
-   * Never throws, never corrective-writes (precedent #38): the drain still persists the bytes
+   * Never throws, never corrective-writes (precedent #ytext-is-truth): the drain still persists the bytes
    * as-computed.
    */
   const reportProducerGuardViolation = (
     verdict: Extract<ReturnType<typeof comparePmStructural>, { equivalent: false }>,
     construct: string,
   ): void => {
+    if (!telemetry.enabled) return;
     const key = opts.docName ?? '__nodoc__';
     const now = Date.now();
     const prev = guardLogState.get(key);
@@ -990,49 +917,6 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         }),
       );
     }
-
-    const shadow = opts.shadow?.();
-    if (!shadow || !opts.docName) return;
-    const preLossSource = ytext.toString();
-    if (guardCheckpointedPreLoss.get(key) === preLossSource) return;
-    guardCheckpointedPreLoss.set(key, preLossSource);
-    const branch = opts.getBranch?.() ?? 'main';
-    const contentRoot = opts.contentRoot ?? '';
-    const docName = opts.docName;
-    queueMicrotask(() => {
-      saveInMemoryCheckpoint(shadow, contentRoot, {
-        kind: 'producer-guard-loss',
-        docName,
-        contents: preLossSource,
-        label: `Before producer-guard content-loss @ ${new Date().toISOString()}`,
-        branch,
-        metadata: { construct },
-      })
-        .then((sha) => {
-          incrementProducerGuardCheckpointCreated();
-          console.warn(
-            JSON.stringify({
-              event: 'producer-guard-checkpoint-created',
-              docName,
-              sha,
-              kind: 'producer-guard-loss',
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        })
-        .catch((checkpointErr: unknown) => {
-          if (guardCheckpointedPreLoss.get(key) === preLossSource) {
-            guardCheckpointedPreLoss.delete(key);
-          }
-          const e =
-            checkpointErr instanceof Error ? checkpointErr : new Error(String(checkpointErr));
-          log.warn({ err: e }, '[Server Observer A] Producer-guard checkpoint write failed');
-          checkpointLog.warn(
-            { err: e, 'doc.name': docName, branch, kind: 'producer-guard-loss' },
-            'checkpoint write failed',
-          );
-        });
-    });
   };
 
   const runProducerGuard = (json: PmStructuralNode, body: string): void => {
@@ -1054,21 +938,132 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     reportProducerGuardViolation(verdict, dangerSpaceLocator(json));
   };
 
-  const runObserverASyncImpl = (): void => {
+  const recordPublicationBaselines = (canonical: string): void => {
+    recordSettledBaselines(canonical);
+    lastConvergedFragmentMd = canonical;
+    fragmentMutatedSinceConverge = false;
+    consecutiveDeriveTimingDefers = 0;
+  };
+
+  const runObserverASyncImpl = (
+    beforePublication: boolean,
+    transactions: readonly Y.Transaction[] | undefined,
+  ): boolean => {
     try {
       const json = yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON();
       const rawWitnessCoherent = ytext.toString() === lastSyncedYTextBytes;
       const ytextQuiescent = Date.now() - lastExternalYtextChangeMs >= FRESHNESS_QUIESCENCE_MS;
       const freshnessSafe = rawWitnessCoherent && ytextQuiescent;
-      const serializedNewPm = serializeEditorBody(mdManager, json as JSONContent, {
-        skipFreshnessDerive: !freshnessSafe,
-      });
-      const body = serializedNewPm.body;
-      if (freshnessSafe) runProducerGuard(json as PmStructuralNode, body);
+      const serializedNewPm = serializeEditorBody(
+        mdManager,
+        json as JSONContent,
+        beforePublication
+          ? undefined
+          : {
+              skipFreshnessDerive: !freshnessSafe,
+              blockMemo: serializeBlockMemo,
+            },
+      );
+      if (freshnessSafe) runProducerGuard(json as PmStructuralNode, serializedNewPm.body);
       const frontmatter = readCurrentFm();
-      const composition = composeDerivedBodyMd(frontmatter, body);
-      const md = composition.md;
       const currentText = ytext.toString();
+      const canonical = composeDerivedBodyMd(frontmatter, serializedNewPm.body);
+      let body = serializedNewPm.body;
+      let publicationSplice: YTextMapDrivenSplice | undefined;
+      if (beforePublication) {
+        if (
+          !settlesSplitBrainChecked(currentText, canonical.md) &&
+          !addsBlankLines(currentText, canonical.md) &&
+          !docEdgeRunsDiffer(currentText, canonical.md)
+        ) {
+          recordPublicationBaselines(canonical.md);
+          return true;
+        }
+        if (
+          !rawWitnessCoherent &&
+          (!canonicalWitnessCoherent ||
+            settlesSplitBrainChecked(lastSyncedYTextBytes, lastConvergedFragmentMd))
+        )
+          return false;
+        const rawBody = parsedBodyOf(lastSyncedYTextBytes);
+        const currentBody = parsedBodyOf(currentText);
+        const leafEdits = computePublicationLeafSplices(
+          currentBody,
+          rawBody,
+          serializedNewPm.body,
+          mdManager,
+        );
+        if (leafEdits && leafEdits.splices.length > 0) {
+          const offset = currentText.length - currentBody.length;
+          const expected = currentText.slice(0, offset) + leafEdits.body;
+          doc.transact(() => {
+            for (const { spliceStart, spliceEnd, newSlice } of leafEdits.splices.toReversed()) {
+              if (spliceEnd > spliceStart)
+                ytext.delete(offset + spliceStart, spliceEnd - spliceStart);
+              if (newSlice !== '') ytext.insert(offset + spliceStart, newSlice);
+            }
+            opts.__testApplyLossInjector?.(ytext);
+          }, OBSERVER_SYNC_ORIGIN);
+          const applied = ytext.toString();
+          if (applied !== expected) {
+            detectObserverAApplyLoss(
+              expected,
+              normalizeBridge(expected),
+              applied,
+              normalizeBridge(applied),
+            );
+            return false;
+          }
+          recordPublicationBaselines(canonical.md);
+          if (settlesSplitBrainChecked(expected, canonical.md)) {
+            textDirty = true;
+            recordSplitBrainRederive('post-merge');
+          }
+          telemetry.effect(() => incrementServerObserverFire('a'));
+          return true;
+        }
+        const splice = computeMapDrivenBodySplice(rawBody, serializedNewPm.json, mdManager, {
+          serializedNewPm,
+          lineEnding: documentBodyLineEnding(lastSyncedYTextBytes),
+          onFallback: (reason, err) => {
+            telemetry.effect(() => incrementMapDrivenSpliceFallback(reason));
+            if (telemetry.enabled && reason === 'parse-error')
+              warnOnceMapDrivenParseError(opts.docName, err);
+          },
+        });
+        if (splice) {
+          body =
+            rawBody.slice(0, splice.spliceStart) +
+            splice.newSlice +
+            rawBody.slice(splice.spliceEnd);
+          const offset = lastSyncedYTextBytes.length - rawBody.length;
+          publicationSplice = {
+            spliceStart: offset + splice.spliceStart,
+            spliceEnd: offset + splice.spliceEnd,
+            newSlice: splice.newSlice,
+          };
+        }
+      }
+      const composition =
+        publicationSplice === undefined ? canonical : composeDerivedBodyMd(frontmatter, body);
+      const md = composition.md;
+
+      const settledHead = rawWitnessCoherent ? headWitness : undefined;
+      const currentParagraphs = settledHead === undefined ? [] : leadingParagraphs(xmlFragment);
+      let retainedHead: string | undefined;
+      if (settledHead && settledHead.count > 0) {
+        const { exceptions, usual } = settledHead;
+        retainedHead = exceptions
+          ? currentParagraphs.map((paragraph) => exceptions.get(paragraph) ?? usual).join('')
+          : usual.repeat(currentParagraphs.length);
+      }
+      const changedHeadSpelling = retainedHead !== undefined && retainedHead !== settledHead?.run;
+      const edgesDiffer = (): boolean =>
+        settledHead === undefined
+          ? docEdgeRunsDiffer(currentText, md)
+          : changedHeadSpelling ||
+            (settledHead.count === 0 && currentParagraphs.length >= MIN_CARRIED_LEADING_EMPTIES) ||
+            bodyEdgeEmpties(currentText).trailing !== bodyEdgeEmpties(md).trailing;
 
       const overMultiplied = overMultipliedBodyLines(
         md,
@@ -1079,47 +1074,46 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         overMultiplied.length > 0 &&
         findRaceDuplicatedSpans(xmlFragment, doc.clientID, overMultiplied)
       ) {
+        if (beforePublication) return false;
         recordDivergedAttachBaselines(md);
         textDirty = true;
         pendingDuplicationRecovery = true;
         recordSplitBrainRederive('duplication-guard');
-        incrementObserverADuplicationRederives();
-        saveDuplicationCheckpoint(md, overMultiplied.length);
-        setActiveSpanAttributes({ 'observer.a.path': 'gated-duplication-rederive' });
-        return;
+        telemetry.effect(() => incrementObserverADuplicationRederives());
+        telemetry.attributes({ 'observer.a.path': 'gated-duplication-rederive' });
+        return false;
       }
 
-      if (freshnessSafe) {
-        lastConvergedFragmentMd = md;
+      const deriveDeferPending = consecutiveDeriveTimingDefers > 0;
+      if (freshnessSafe && !beforePublication) {
+        lastConvergedFragmentMd = canonical.md;
         fragmentMutatedSinceConverge = false;
         consecutiveDeriveTimingDefers = 0;
       }
 
-      if (canonicalWitnessCoherent && lastSyncedCanonicalMd === md) {
+      if (canonicalWitnessCoherent && lastSyncedCanonicalMd === md && !changedHeadSpelling) {
         if (settlesSplitBrainChecked(ytext.toString(), md)) {
+          if (beforePublication) return false;
           recordDivergedAttachBaselines(md);
           textDirty = true;
           recordSplitBrainRederive('identity-gate');
-          setActiveSpanAttributes({ 'observer.a.path': 'gated-fragment-unchanged-rederive' });
+          telemetry.attributes({ 'observer.a.path': 'gated-fragment-unchanged-rederive' });
         } else {
-          setActiveSpanAttributes({ 'observer.a.path': 'gated-fragment-unchanged' });
+          telemetry.attributes({ 'observer.a.path': 'gated-fragment-unchanged' });
         }
-        return;
+        return !beforePublication;
       }
 
       const normCurrent = normalizeBridge(currentText);
       const normMd = normalizeBridge(md);
-      if (
-        normCurrent === normMd &&
-        !addsBlankLines(currentText, md) &&
-        !docEdgeRunsDiffer(currentText, md)
-      ) {
-        setActiveSpanAttributes({
+      if (normCurrent === normMd && !addsBlankLines(currentText, md) && !edgesDiffer()) {
+        telemetry.attributes({
           'observer.a.path': 'gated-in-sync',
           'observer.a.gate_reason': currentText === md ? 'bytes-identical' : 'tolerance-equivalent',
         });
-        recordSettledBaselines(md);
-        return;
+        recordSettledBaselines(canonical.md);
+        if (beforePublication) recordPublicationBaselines(canonical.md);
+        return true;
       }
 
       const preMergeBaseline = lastSyncedYTextBytes;
@@ -1129,7 +1123,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         canonicalWitnessCoherent &&
         lastSyncedYTextBytes !== lastSyncedCanonicalMd &&
         normCurrent !== normalizeBridge(lastSyncedCanonicalMd);
-      setActiveSpanAttributes({
+      telemetry.attributes({
         'observer.a.path': ytextInSync
           ? residualMergeEligible
             ? 'residual-merge'
@@ -1140,31 +1134,60 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
 
       const computeSplice = (
         onResidualFallback?: (reason: ResidualMergeSpliceUnavailableReason) => void,
+        editorHolds?: (body: string) => boolean,
       ): YTextMapDrivenSplice | null => {
         if (composition.adjusted !== 'none') {
           onResidualFallback?.('composition-adjusted');
           return null;
         }
-        if (docEdgeRunsDiffer(currentText, md)) {
+        if (edgesDiffer()) {
           onResidualFallback?.('doc-edge-runs');
           return null;
         }
-        return tryComputeMapDrivenSplice({
-          currentText,
-          lastSyncedXmlMd: lastSyncedYTextBytes,
-          mdManager,
-          docName: opts.docName,
-          mdastMemo,
-          serializedNewPm,
-          onResidualFallback,
-        });
+        const splice =
+          publicationSplice && ytextInSync
+            ? publicationSplice
+            : tryComputeMapDrivenSplice({
+                editorHolds,
+                currentText,
+                lastSyncedXmlMd: lastSyncedYTextBytes,
+                mdManager,
+                docName: opts.docName,
+                mdastMemo,
+                serializedNewPm,
+                normalizedTarget: normMd,
+                onResidualFallback,
+                telemetry: telemetry.enabled,
+              });
+        if (splice && settledHead?.exceptions) {
+          const rawBody = splitDocumentHeadBom(parsedBodyOf(currentText)).source;
+          const headEnd = currentText.length - rawBody.length + settledHead.run.length;
+          if (splice.spliceStart < headEnd) {
+            const overlap = currentText.slice(splice.spliceStart, headEnd);
+            const respelled = spellLineEndings(overlap, documentBodyLineEnding(currentText));
+            if (
+              splice.spliceEnd < headEnd ||
+              LEADING_LINE_BREAKS_RE.exec(overlap)?.[0] !== overlap ||
+              !splice.newSlice.startsWith(respelled)
+            ) {
+              onResidualFallback?.('doc-edge-runs');
+              return null;
+            }
+            return { ...splice, newSlice: overlap + splice.newSlice.slice(respelled.length) };
+          }
+        }
+        return splice;
       };
       const landResidualMerge = (merged: string): string => {
         if (!residualMergeEligible || !settlesSplitBrainChecked(merged, md, normMd)) return merged;
-        let unavailable: ResidualMergeSpliceUnavailableReason = 'not-settled';
-        const splice = computeSplice((reason) => {
-          unavailable = reason;
-        });
+        let unavailable: ResidualMergeSpliceUnavailableReason = deriveDeferPending
+          ? 'derive-defer-pending'
+          : 'not-settled';
+        const splice = deriveDeferPending
+          ? null
+          : computeSplice((reason) => {
+              unavailable = reason;
+            });
         if (splice !== null) {
           const spliced =
             currentText.slice(0, splice.spliceStart) +
@@ -1178,19 +1201,19 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
               splice.newSlice,
             );
             if (droppedSourceContent.length > 0) {
-              incrementObserverAResidualMergeSpliceBlockedLossy();
-              setActiveSpanAttributes({
+              telemetry.effect(() => incrementObserverAResidualMergeSpliceBlockedLossy());
+              telemetry.attributes({
                 'observer.a.residual_merge_fallback': 'splice-blocked-lossy',
               });
               return merged;
             }
-            incrementObserverAResidualMergeSpliceLanded();
-            setActiveSpanAttributes({ 'observer.a.residual_merge_fallback': 'map-driven-splice' });
+            telemetry.effect(() => incrementObserverAResidualMergeSpliceLanded());
+            telemetry.attributes({ 'observer.a.residual_merge_fallback': 'map-driven-splice' });
             return spliced;
           }
         }
-        incrementObserverAResidualMergeSpliceUnavailable(unavailable);
-        setActiveSpanAttributes({
+        telemetry.effect(() => incrementObserverAResidualMergeSpliceUnavailable(unavailable));
+        telemetry.attributes({
           'observer.a.residual_merge_fallback': 'splice-unavailable',
           'observer.a.residual_merge_fallback_reason': unavailable,
         });
@@ -1198,19 +1221,104 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       };
 
       const spliceComputeStart = performance.now();
-      const mapDrivenSplice = residualMergeEligible ? null : computeSplice();
+      const parseEditor = (body: string): JSONContent =>
+        withPreservedFragmentOnlyState(
+          xmlFragment,
+          schema,
+          schema.nodeFromJSON(mdManager.parse(body, observerParseOpts)),
+        ).toJSON();
+      const ordinarySplice = residualMergeEligible
+        ? null
+        : computeSplice(
+            undefined,
+            transactions && editedOnlyByPeers(transactions)
+              ? (body) =>
+                  JSON.stringify(
+                    withPreservedFragmentOnlyState(
+                      xmlFragment,
+                      schema,
+                      schema.nodeFromJSON(mdManager.parse(body, observerParseOpts)),
+                    ).toJSON().content,
+                  ) === JSON.stringify(json.content)
+              : undefined,
+          );
+      const changed = transactions?.filter((transaction) => transaction.changed.size > 0);
+      const textEdit = changed?.length === 1 ? textEdits.get(changed[0]) : undefined;
+      const capturedSplice =
+        textEdit &&
+        (ordinarySplice !== null || residualMergeEligible) &&
+        ytextInSync &&
+        !deriveDeferPending &&
+        !pendingDuplicationRecovery &&
+        !pendingSplitBrainRederive &&
+        composition.adjusted === 'none' &&
+        !edgesDiffer() &&
+        (opts.docName === undefined || !isSystemDoc(opts.docName))
+          ? computeCapturedSourceSplice(
+              currentText,
+              textEdit,
+              ordinarySplice,
+              serializedNewPm.json,
+              canonicalWitnessCoherent ? parsedBodyOf(lastSyncedCanonicalMd) : undefined,
+              mdManager,
+              parseEditor,
+              () => telemetry.attributes({ 'observer.a.captured_splice_declined': 'parse-error' }),
+            )
+          : null;
+      const mapDrivenSplice = capturedSplice ?? ordinarySplice;
       if (mapDrivenSplice) {
-        setActiveSpanAttributes({
+        telemetry.attributes({
           'observer.a.path': 'map-driven-splice',
           'observer.a.splice.compute_ms': Math.round(performance.now() - spliceComputeStart),
         });
       }
 
+      let publicationRefused = false;
+      const applyTarget = (target: string, ordinary: typeof applyFastDiff): boolean => {
+        if (beforePublication && settlesSplitBrainChecked(target, canonical.md)) {
+          publicationRefused = true;
+          return false;
+        }
+        (beforePublication ? applySourceEdits : ordinary)(ytext, currentText, target);
+        return true;
+      };
       doc.transact(() => {
         if (mapDrivenSplice) {
-          applyMapDrivenSplice(ytext, mapDrivenSplice);
+          if (beforePublication) {
+            const { spliceStart, spliceEnd, newSlice } = mapDrivenSplice;
+            const target =
+              currentText.slice(0, spliceStart) + newSlice + currentText.slice(spliceEnd);
+            if (!applyTarget(target, applyFastDiff)) return;
+          } else {
+            applyMapDrivenSplice(ytext, currentText, mapDrivenSplice);
+          }
         } else if (ytextInSync && !residualMergeEligible) {
-          applyIncrementalDiff(ytext, currentText, spellDerivedBody(composition, currentText));
+          const { slot } = splitFmBoundarySlot(frontmatter, stripFrontmatter(currentText).body);
+          const derivedHead = splitDocumentHeadBom(composition.body.slice(slot.length));
+          const derived = derivedHead.source;
+          const current = splitUncarriedDocHead(parsedBodyOf(currentText));
+          const ending = documentBodyLineEnding(currentText);
+          const bom = current.bom || (derivedHead.hadBom ? '\uFEFF' : '');
+          let headed: string;
+          if (retainedHead === undefined) {
+            headed =
+              (opensWithLineBreak(derived) ? '' : current.leading) +
+              spellLineEndings(derived, ending);
+          } else {
+            const unadjusted =
+              retainedHead +
+              spellLineEndings(
+                splitDocumentHeadBom(body).source.slice(currentParagraphs.length),
+                ending,
+              );
+            headed =
+              composition.adjusted === 'body' &&
+              composesAmbiguously(composition.frontmatter, slot + bom + unadjusted)
+                ? retainedHead + spellLineEndings(derived, ending)
+                : unadjusted;
+          }
+          const target = composition.frontmatter + slot + bom + headed;
+          if (!applyTarget(target, applyIncrementalDiff)) return;
         } else {
           const mergeBase = ytextInSync ? lastSyncedCanonicalMd : preMergeBaseline;
           const boundarySpace = createMergeBoundarySpace(body);
@@ -1227,12 +1335,16 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
                 ),
               ),
             );
-            applyFastDiff(ytext, currentText, mergedText);
+            if (!applyTarget(mergedText, applyFastDiff)) return;
             pathBState.mergedText = mergedText;
           } catch (mergeErr) {
             if (!(mergeErr instanceof BridgeMergeContentLossError)) throw mergeErr;
-            handleBridgeMergeLoss(mergeErr, preMergeBaseline);
+            handleBridgeMergeLoss(mergeErr);
             if (shouldRethrowBridgeMergeLoss()) throw mergeErr;
+            if (beforePublication) {
+              publicationRefused = true;
+              return;
+            }
             const asComputed = projectMerged(mergeErr.info.result);
             applyFastDiff(ytext, currentText, asComputed);
             pathBState.mergedText = asComputed;
@@ -1240,55 +1352,80 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         }
         opts.__testApplyLossInjector?.(ytext);
       }, OBSERVER_SYNC_ORIGIN);
+      if (publicationRefused) return false;
 
-      if (mapDrivenSplice) incrementMapDrivenSpliceApplied();
+      if (mapDrivenSplice) telemetry.effect(() => incrementMapDrivenSpliceApplied());
 
       const appliedYText = ytext.toString();
       const normApplied = normalizeBridge(appliedYText);
-      if (mapDrivenSplice || (ytextInSync && !residualMergeEligible)) {
+      if (mapDrivenSplice && (capturedSplice || mapDrivenSplice.keepsOtherBlockSpelling)) {
+        const splicedText =
+          currentText.slice(0, mapDrivenSplice.spliceStart) +
+          mapDrivenSplice.newSlice +
+          currentText.slice(mapDrivenSplice.spliceEnd);
+        detectObserverAApplyLoss(
+          splicedText,
+          normalizeBridge(splicedText),
+          appliedYText,
+          normApplied,
+        );
+      } else if (mapDrivenSplice || (ytextInSync && !residualMergeEligible)) {
         detectObserverAApplyLoss(md, normMd, appliedYText, normApplied);
       }
 
-      if (pathBState.mergedText !== null && !ytextInSync) {
-        if (emitObserverAPathBFired(opts.docName)) {
-          incrementObserverAPathBFires();
-          console.warn(
-            JSON.stringify({
-              event: 'observer-a-path-b-fired',
-              'doc.name': opts.docName ?? null,
-              xmlFragmentAdvanced: true,
-              ytextDiverged: !ytextInSync,
-              mergeBytesChanged: Math.abs(pathBState.mergedText.length - currentText.length),
-            }),
+      const mergedText = pathBState.mergedText;
+      if (mergedText !== null) {
+        if (ytextInSync) {
+          telemetry.effect(() => incrementObserverAResidualMergeRuns());
+        } else if (telemetry.enabled && emitObserverAPathBFired(opts.docName)) {
+          telemetry.effect(() => incrementObserverAPathBFires());
+          telemetry.effect(() =>
+            console.warn(
+              JSON.stringify({
+                event: 'observer-a-path-b-fired',
+                'doc.name': opts.docName ?? null,
+                xmlFragmentAdvanced: true,
+                ytextDiverged: true,
+                mergeBytesChanged: Math.abs(mergedText.length - currentText.length),
+              }),
+            ),
           );
         }
       }
 
-      if (pathBState.mergedText !== null && ytextInSync) {
-        incrementObserverAResidualMergeRuns();
+      telemetry.effect(() => incrementServerObserverFire('a'));
+      if (beforePublication) {
+        if (settlesSplitBrainChecked(appliedYText, canonical.md)) return false;
+        recordPublicationBaselines(canonical.md);
+        return true;
       }
-
-      incrementServerObserverFire('a');
-      recordSettledBaselines(md);
+      if (mapDrivenSplice?.keepsOtherBlockSpelling) {
+        refreshYTextWitness();
+        refreshCanonicalWitnessOnly(canonical.md);
+      } else {
+        recordSettledBaselines(canonical.md);
+      }
 
       if (settlesSplitBrainChecked(appliedYText, md, normMd, normApplied)) {
         if (appliedYText === preMergeBaseline) recordDivergedAttachBaselines(md);
         textDirty = true;
         recordSplitBrainRederive('post-merge');
       }
+      return true;
     } catch (err) {
-      if (err instanceof BridgeMergeContentLossError) {
+      if (
+        err instanceof BridgeMergeContentLossError ||
+        err instanceof ProducerGuardViolationError
+      ) {
         throw err;
       }
-      if (err instanceof ProducerGuardViolationError) {
-        throw err;
-      }
-      incrementServerObserverError('a');
-      log.error({ err }, '[Server Observer A] Failed to sync tree→text');
+      telemetry.effect(() => incrementServerObserverError('a'));
+      telemetry.effect(() => log.error({ err }, '[Server Observer A] Failed to sync tree→text'));
       try {
         const recoveryJson = yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON();
         const recoveryBody = mdManager.serialize(recoveryJson);
         const recoveryMd = composeDerivedBodyMd(readCurrentFm(), recoveryBody).md;
+        if (beforePublication) return false;
         if (settlesSplitBrainChecked(ytext.toString(), recoveryMd)) {
           recordSplitBrainRecoveryBaselines(recoveryMd);
           textDirty = true;
@@ -1297,30 +1434,36 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
           recordSettledBaselines(recoveryMd);
         }
       } catch (innerErr) {
-        log.warn(
-          {
-            docName: opts.docName ?? null,
-            originalError: err instanceof Error ? err.message : String(err),
-            recoveryError: innerErr instanceof Error ? innerErr.message : String(innerErr),
-          },
-          '[Server Observer A] Baseline recovery also failed',
+        telemetry.effect(() =>
+          log.warn(
+            {
+              docName: opts.docName ?? null,
+              originalError: err instanceof Error ? err.message : String(err),
+              recoveryError: innerErr instanceof Error ? innerErr.message : String(innerErr),
+            },
+            '[Server Observer A] Baseline recovery also failed',
+          ),
         );
-        lastSyncedCanonicalMd = '';
-        lastSyncedYTextBytes = '';
-        canonicalWitnessCoherent = false;
+        if (!beforePublication) {
+          lastSyncedCanonicalMd = '';
+          lastSyncedYTextBytes = '';
+          headWitness = undefined;
+          canonicalWitnessCoherent = false;
+        }
       }
+      return false;
     }
   };
 
-  const runObserverASync = (): void => {
-    withSpanSync(
-      'observer.runASync',
-      { attributes: { 'doc.name': opts.docName ?? '' } },
-      runObserverASyncImpl,
+  const runObserverASync = (
+    beforePublication: boolean,
+    transactions: readonly Y.Transaction[] | undefined,
+  ): boolean =>
+    telemetry.span('observer.runASync', { attributes: { 'doc.name': opts.docName ?? '' } }, () =>
+      runObserverASyncImpl(beforePublication, transactions),
     );
-  };
 
-  const observerA = (_events: Y.YEvent<Y.XmlFragment>[], transaction: Y.Transaction) => {
+  const observerA = (events: Y.YEvent<Y.XmlFragment>[], transaction: Y.Transaction) => {
     if (transaction.origin === OBSERVER_SYNC_ORIGIN) return;
 
     if (isPairedWriteOrigin(transaction.origin)) {
@@ -1332,16 +1475,28 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         consecutiveDeriveTimingDefers = 0;
         priorFmForTelemetry = frontmatter;
       } catch (err) {
-        incrementServerObserverError('a');
-        log.warn(
-          { err: err instanceof Error ? err : new Error(String(err)) },
-          '[Server Observer A] Paired-write baseline refresh failed — falling through to settlement',
+        telemetry.effect(() => incrementServerObserverError('a'));
+        telemetry.effect(() =>
+          log.warn(
+            { err: toError(err) },
+            '[Server Observer A] Paired-write baseline refresh failed — falling through to settlement',
+          ),
         );
         xmlDirty = true;
       }
       return;
     }
 
+    if (
+      events.length === 1 &&
+      events[0] instanceof Y.YTextEvent &&
+      lastSyncedYTextBytes.includes('<') &&
+      lastSyncedYTextBytes.includes('\r\n') &&
+      /(?<!\r)\n/.test(lastSyncedYTextBytes)
+    ) {
+      const edit = paragraphTextEdit(events[0]);
+      if (edit) textEdits.set(transaction, edit);
+    }
     if (isConnectionOrigin(transaction.origin)) lastExternalEditorChangeMs = Date.now();
 
     xmlDirty = true;
@@ -1359,8 +1514,8 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       }, OBSERVER_SYNC_ORIGIN);
       recordSettledBaselines(md);
     } catch (err) {
-      incrementServerObserverError('a');
-      log.error({ err }, '[Server Observer A] Failed initial sync');
+      telemetry.effect(() => incrementServerObserverError('a'));
+      telemetry.effect(() => log.error({ err }, '[Server Observer A] Failed initial sync'));
       recordSettledBaselines('');
     }
   }
@@ -1376,10 +1531,16 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       if (
         !pendingSplitBrainRederive &&
         normalizeBridge(lastSyncedYTextBytes) === normalizeBridge(md) &&
-        !docEdgeRunsDiffer(lastSyncedYTextBytes, md)
+        !docEdgeRunsDiffer(lastSyncedYTextBytes, md) &&
+        (headWitness === undefined ||
+          headWitness.count === 0 ||
+          (leadingBreakRun(md)?.match(/\r?\n/g) ?? []).length === headWitness.count)
       ) {
+        if (headWitness !== undefined && headWitness.run !== leadingBreakRun(md)) {
+          refreshRawWitness();
+        }
         if (priorFmForTelemetry !== frontmatter) {
-          recordFrontmatterEditSurface('source-mode');
+          telemetry.effect(() => recordFrontmatterEditSurface('source-mode'));
           priorFmForTelemetry = frontmatter;
         }
         if (fixedPointBackstopEnabled && canonicalWitnessCoherent && lastSyncedCanonicalMd === md) {
@@ -1389,7 +1550,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       }
 
       if (bDirectionFrozen) {
-        setActiveSpanAttributes({ 'observer.b.path': 'backstop-frozen' });
+        telemetry.attributes({ 'observer.b.path': 'backstop-frozen' });
         return;
       }
 
@@ -1403,12 +1564,10 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         if (fragmentHoldsPendingContent(freshFragmentMd, md, lastConvergedFragmentMd)) {
           if (consecutiveDeriveTimingDefers >= MAX_DERIVE_TIMING_DEFERS) {
             forceResolveExhaustedDefer(
-              freshFragmentMd,
-              consecutiveDeriveTimingDefers,
               pendingContentLines(freshFragmentMd, md, lastConvergedFragmentMd),
             );
             consecutiveDeriveTimingDefers = 0;
-            setActiveSpanAttributes({ 'observer.b.path': 'derive-timing-force-resolve' });
+            telemetry.attributes({ 'observer.b.path': 'derive-timing-force-resolve' });
           } else {
             consecutiveDeriveTimingDefers += 1;
             xmlDirty = true;
@@ -1419,7 +1578,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
               rawWitness: lastSyncedYTextBytes,
             });
             drainDeferred = true;
-            setActiveSpanAttributes({ 'observer.b.path': 'derive-timing-defer' });
+            telemetry.attributes({ 'observer.b.path': 'derive-timing-defer' });
             return;
           }
         }
@@ -1427,31 +1586,35 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
 
       const parsedJson = mdManager.parseWithFallback(parseBody, observerParseOpts);
 
-      const pmNode = opts.schema.nodeFromJSON(parsedJson);
+      const pmNode = schema.nodeFromJSON(parsedJson);
+
+      const derivedNode = withPreservedFragmentOnlyState(xmlFragment, schema, pmNode);
 
       doc.transact(() => {
         const meta = { mapping: new Map(), isOMark: new Map() };
-        updateYFragment(doc, xmlFragment, pmNode, meta);
+        updateYFragment(doc, xmlFragment, derivedNode, meta);
       }, OBSERVER_SYNC_ORIGIN);
       pendingSplitBrainRederive = false;
 
       if (fixedPointBackstopEnabled) drainDidCorrectiveWork = true;
 
       if (priorFmForTelemetry !== frontmatter) {
-        recordFrontmatterEditSurface('source-mode');
+        telemetry.effect(() => recordFrontmatterEditSurface('source-mode'));
         priorFmForTelemetry = frontmatter;
       }
 
-      incrementServerObserverFire('b');
+      telemetry.effect(() => incrementServerObserverFire('b'));
 
       try {
         const canonicalBody = mdManager.serialize(parsedJson);
         const canonicalYText = prependFrontmatter(frontmatter, fmBoundarySlot + canonicalBody);
         assertBridgeInvariant(ytext.toString(), canonicalYText, {
           site: 'observer-b',
+          telemetry: telemetry.enabled,
           docName: opts.docName,
           canonicalizeBody: (b) =>
             b === body ? fmBoundarySlot + canonicalBody : canonicalizeBody(b),
+          readRespelledMarkup,
         });
         recordSettledBaselines(canonicalYText);
         lastConvergedFragmentMd = canonicalYText;
@@ -1461,9 +1624,11 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         if (reserializeErr instanceof BridgeInvariantViolationError) {
           throw reserializeErr;
         }
-        log.warn(
-          { err: reserializeErr },
-          '[Server Observer B] Post-sync re-serialization failed — using input body as baseline',
+        telemetry.effect(() =>
+          log.warn(
+            { err: reserializeErr },
+            '[Server Observer B] Post-sync re-serialization failed — using input body as baseline',
+          ),
         );
         recordSettledBaselines(prependFrontmatter(frontmatter, body));
       }
@@ -1471,8 +1636,8 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       if (err instanceof BridgeInvariantViolationError) {
         throw err;
       }
-      incrementServerObserverError('b');
-      log.error({ err }, '[Server Observer B] Failed to sync text→tree');
+      telemetry.effect(() => incrementServerObserverError('b'));
+      telemetry.effect(() => log.error({ err }, '[Server Observer B] Failed to sync text→tree'));
       try {
         const postJson = yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON();
         const postBody = mdManager.serialize(postJson);
@@ -1482,13 +1647,15 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         if (innerErr instanceof BridgeInvariantViolationError) {
           throw innerErr;
         }
-        log.warn({ err: innerErr }, '[Server Observer B] Baseline recovery also failed');
+        telemetry.effect(() =>
+          log.warn({ err: innerErr }, '[Server Observer B] Baseline recovery also failed'),
+        );
       }
     }
   };
 
   const runObserverBSync = (): void => {
-    withSpanSync(
+    telemetry.span(
       'observer.runBSync',
       { attributes: { 'doc.name': opts.docName ?? '' } },
       runObserverBSyncImpl,
@@ -1504,10 +1671,12 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         refreshYTextWitness();
         priorFmForTelemetry = frontmatter;
       } catch (err) {
-        incrementServerObserverError('b');
-        log.warn(
-          { err: err instanceof Error ? err : new Error(String(err)) },
-          '[Server Observer B] Paired-write baseline refresh failed — falling through to settlement',
+        telemetry.effect(() => incrementServerObserverError('b'));
+        telemetry.effect(() =>
+          log.warn(
+            { err: toError(err) },
+            '[Server Observer B] Paired-write baseline refresh failed — falling through to settlement',
+          ),
         );
         textDirty = true;
       }
@@ -1520,34 +1689,70 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
     textDirty = true;
   };
 
-  // ─── Settlement dispatcher (precedent #13(b)) ────────
-  const afterAll = (_doc: Y.Doc, transactions: Y.Transaction[]): void => {
-    withSpanSync(
+  let escapedFailure = false;
+  let draining = false;
+  let transactionsDuringDrain: Y.Transaction[] = [];
+  const afterAll = (
+    _drained: Y.Doc,
+    transactions: Y.Transaction[],
+    beforePublication = false,
+  ): boolean => {
+    if (draining) {
+      transactionsDuringDrain.push(...transactions);
+      return false;
+    }
+    draining = true;
+    try {
+      const settled = dispatchDrain(transactions, beforePublication);
+      while (transactionsDuringDrain.some((t) => t.origin !== OBSERVER_SYNC_ORIGIN)) {
+        if (beforePublication && !settled) return false;
+        const next = transactionsDuringDrain;
+        transactionsDuringDrain = [];
+        dispatchDrain(next, false);
+      }
+      return settled;
+    } catch (error) {
+      escapedFailure = true;
+      throw error;
+    } finally {
+      draining = false;
+      transactionsDuringDrain = [];
+    }
+  };
+
+  const dispatchDrain = (transactions: Y.Transaction[], beforePublication: boolean): boolean => {
+    const links = telemetry.enabled ? connectionTraceLinks(transactions) : [];
+    return telemetry.span(
       'observer.dispatch',
-      { attributes: { 'doc.name': opts.docName ?? '' } },
+      { attributes: { 'doc.name': opts.docName ?? '' }, ...(links.length > 0 && { links }) },
       (span) => {
-        if (!xmlDirty && !textDirty) {
+        if (!beforePublication && !xmlDirty && !textDirty) {
           span.setAttribute('observer.dispatch', 'none');
           opts.onDispatch?.('none');
-          return;
+          return true;
         }
-        if (transactions.every((t) => t.origin === OBSERVER_SYNC_ORIGIN)) {
+        if (!beforePublication && transactions.every((t) => t.origin === OBSERVER_SYNC_ORIGIN)) {
           xmlDirty = false;
           textDirty = false;
           span.setAttribute('observer.dispatch', 'none');
           opts.onDispatch?.('none');
-          return;
+          return true;
         }
 
         drainDidCorrectiveWork = false;
         drainReachedRawFixedPoint = false;
         drainDeferred = false;
 
-        const ranA = xmlDirty;
-        if (xmlDirty) {
+        const ranA = beforePublication || xmlDirty;
+        if (ranA) {
           xmlDirty = false;
           opts.onDispatch?.('a');
-          runObserverASync();
+          const peerEdits = beforePublication || textDirty ? undefined : transactions;
+          if (!runObserverASync(beforePublication, peerEdits) && beforePublication) {
+            xmlDirty = fragmentMutatedSinceConverge;
+            span.setAttribute('observer.dispatch', 'a');
+            return false;
+          }
         }
         const ranB = textDirty;
         if (textDirty) {
@@ -1580,6 +1785,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
           'observer.dispatch',
           ranA && ranB ? 'a-then-b' : ranA ? 'a' : ranB ? 'b' : 'none',
         );
+        return true;
       },
     );
   };
@@ -1587,8 +1793,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
   xmlFragment.observeDeep(observerA);
   ytext.observe(observerB);
   doc.on('afterAllTransactions', afterAll);
-  const unregisterDirtyProbe = registerBridgeDirtyProbe(() => xmlDirty || textDirty);
-  const detachQuiescence = attachQuiescenceTracker(doc);
+  const detachQuiescence = telemetry.enabled ? attachQuiescenceTracker(doc) : () => {};
 
   const preDrainController: PreDrainController = {
     preDrain(op: PreDrainOpInput): PreDrainVerdict {
@@ -1598,7 +1803,7 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
       try {
         const json = yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON();
         const fullMd = ytext.toString();
-        const { body } = stripFrontmatter(fullMd);
+        const body = parsedBodyOf(fullMd);
         const fmPrefixLen = fullMd.length - body.length;
 
         const { preDrain, verdict, splice } = planPreDrain({
@@ -1621,11 +1826,10 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
           return { preDrain: false, reason: 'checkpoint-fm-ambiguous' };
         }
 
-        const bodyOffset = fullMd.length - body.length;
         doc.transact(() => {
-          applyMapDrivenSplice(ytext, {
-            spliceStart: bodyOffset + splice.spliceStart,
-            spliceEnd: bodyOffset + splice.spliceEnd,
+          applyMapDrivenSplice(ytext, fullMd, {
+            spliceStart: fmPrefixLen + splice.spliceStart,
+            spliceEnd: fmPrefixLen + splice.spliceEnd,
             newSlice: splice.newSlice,
           });
         }, OBSERVER_SYNC_ORIGIN);
@@ -1636,25 +1840,84 @@ export function setupServerObservers(opts: SetupServerObserversOpts): () => void
         consecutiveDeriveTimingDefers = 0;
         return verdict;
       } catch (err) {
-        incrementServerObserverError('a');
-        log.warn(
-          { err: err instanceof Error ? err : new Error(String(err)), docName: opts.docName },
-          '[Server pre-drain] Discrimination threw — routing to the checkpoint floor',
+        telemetry.effect(() => incrementServerObserverError('a'));
+        telemetry.effect(() =>
+          log.warn(
+            { err: toError(err), docName: opts.docName },
+            '[Server pre-drain] Discrimination threw — routing to the checkpoint floor',
+          ),
         );
         return { preDrain: false, reason: 'checkpoint-witness-mismatch' };
       }
     },
   };
   preDrainControllers.set(doc, preDrainController);
+  const fragmentHoldsUnconvergedContent = (): boolean => {
+    try {
+      const body = mdManager.serialize(
+        yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON(),
+      );
+      return fragmentHoldsPendingContent(
+        composeDerivedBodyMd(readCurrentFm(), body).md,
+        ytext.toString(),
+        lastConvergedFragmentMd,
+      );
+    } catch {
+      return true;
+    }
+  };
+  const publicationReady = (): boolean => {
+    if (escapedFailure || xmlDirty || textDirty || fragmentMutatedSinceConverge) return false;
+    const current = ytext.toString();
+    if (current !== lastSyncedYTextBytes) return false;
+    try {
+      const body = mdManager.serialize(
+        yXmlFragmentToProseMirrorRootNode(xmlFragment, schema).toJSON(),
+      );
+      return !settlesSplitBrainChecked(current, composeDerivedBodyMd(readCurrentFm(), body).md);
+    } catch (err) {
+      telemetry.effect(() =>
+        log.warn({ err, docName: opts.docName }, '[Server Observer A] Publication proof failed'),
+      );
+      return false;
+    }
+  };
+  bridgeSettlementProbes.set(doc, {
+    settlePendingFragment: () => {
+      if (escapedFailure) return false;
+      if (
+        (xmlDirty ||
+          textDirty ||
+          fragmentMutatedSinceConverge ||
+          ytext.toString() !== lastSyncedYTextBytes) &&
+        !afterAll(doc, [], true)
+      )
+        return false;
+      return publicationReady();
+    },
+    publicationReady,
+    state: () => {
+      if (escapedFailure) return 'failed';
+      if (xmlDirty || textDirty) return drainDeferred ? 'deferred' : 'dirty';
+      if (fragmentMutatedSinceConverge && fragmentHoldsUnconvergedContent()) return 'dirty';
+      return 'clean';
+    },
+    clearFailure: (converged) => {
+      if (!escapedFailure) return true;
+      if (!converged()) return false;
+      escapedFailure = false;
+      return true;
+    },
+  });
   convergedFragmentWitnesses.set(doc, () => lastConvergedFragmentMd);
   externalEditorRecencies.set(doc, () =>
     lastExternalEditorChangeMs > 0 ? lastExternalEditorChangeMs : undefined,
   );
 
   return () => {
-    unregisterDirtyProbe();
     detachQuiescence();
     preDrainControllers.delete(doc);
+    bridgeSettlementProbes.delete(doc);
     convergedFragmentWitnesses.delete(doc);
     externalEditorRecencies.delete(doc);
     doc.off('afterAllTransactions', afterAll);

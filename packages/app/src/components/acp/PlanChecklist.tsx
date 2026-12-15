@@ -1,9 +1,10 @@
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Button } from '@/components/ui/base-button';
 import type { PlanEntry } from '@/lib/acp/thread-event-model';
 import { cn } from '@/lib/utils';
+import type { PlanAnswer } from './thread-turn-request-state';
 
 export interface PlanApprovalHandlers {
   onApprove: () => void;
@@ -14,9 +15,11 @@ export interface PlanApprovalHandlers {
 export function PlanChecklist({
   plan,
   approval,
+  focusAnswer = null,
 }: {
   plan: readonly PlanEntry[];
   approval?: PlanApprovalHandlers;
+  focusAnswer?: PlanAnswer | null;
 }): ReactNode {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -24,9 +27,23 @@ export function PlanChecklist({
   const hasPending = plan.some((p) => p.status !== 'completed');
   const showApprovals = approval !== undefined && hasPending;
 
+  const approveRef = useRef<HTMLButtonElement>(null);
+  const rejectRef = useRef<HTMLButtonElement>(null);
+
   useEffect(() => {
     if (showApprovals) setOpen(true);
   }, [showApprovals]);
+
+  const returnFocusTo = useEffectEvent((answer: PlanAnswer) => {
+    if (!showApprovals) return;
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    (answer === 'approve' ? approveRef : rejectRef).current?.focus();
+  });
+
+  useEffect(() => {
+    if (focusAnswer !== null) returnFocusTo(focusAnswer);
+  }, [focusAnswer]);
 
   return (
     <div className="border-border/60 border-b bg-muted/30 px-3 py-1.5">
@@ -69,8 +86,9 @@ export function PlanChecklist({
           data-testid="agent-thread-plan-approval"
         >
           <Button
+            ref={rejectRef}
             type="button"
-            variant="ghost"
+            variant="ghost-mono"
             size="sm"
             className="h-7 text-muted-foreground text-xs hover:text-foreground"
             onClick={approval.onReject}
@@ -80,7 +98,7 @@ export function PlanChecklist({
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="outline-mono"
             size="sm"
             className="h-7 text-xs"
             onClick={approval.onAskChanges}
@@ -89,6 +107,7 @@ export function PlanChecklist({
             {t`Ask changes…`}
           </Button>
           <Button
+            ref={approveRef}
             type="button"
             variant="default"
             size="sm"

@@ -1,17 +1,19 @@
-import type { ParsedCheckpoint, ShadowContributor } from '../shadow-repo-layout.ts';
+import type { WriterCredit } from '../public-api/schemas.ts';
+import type { ShadowContributor } from '../shadow-repo-layout.ts';
 
 export type { ShadowContributor };
 
-export type EntryType = 'checkpoint' | 'wip' | 'upstream' | 'park';
+export interface TimelineRename {
+  from: string;
+  to: string;
+}
 
 export interface TimelineEntry {
-  sha: string;
-  timestamp: string;
-  author: string;
-  authorEmail: string;
-  type: EntryType;
-  message: string;
-  contributors: ShadowContributor[];
-  checkpoint: ParsedCheckpoint | null;
-  parentSha?: string | null;
+  version: string;
+  previousVersion: string | null;
+  startedAt: string;
+  endedAt: string;
+  rename: TimelineRename | null;
+  contributors: readonly [WriterCredit, ...WriterCredit[]];
+  summaries: string[];
 }

@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { SERVER_CRASH_LOG } from '@inkeep/open-knowledge-core';
+import { SERVER_CRASH_LOG } from '@inkeep/openknowledge-core';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
 import { getLocalDir } from './config/paths.ts';
 import { logsCurrentPath } from './telemetry-file-sink.ts';
 
@@ -26,14 +28,18 @@ export function buildCrashRecord(err: unknown, origin: string): CrashRecord {
   };
 }
 
-export function writeCrashArtifacts(projectDir: string, record: CrashRecord): void {
-  const localDir = getLocalDir(projectDir);
+export function writeCrashArtifacts(
+  brainDir: string,
+  record: CrashRecord,
+  home?: string,
+  localDir: string = getLocalDir(brainDir),
+): void {
   try {
-    mkdirSync(localDir, { recursive: true });
-    writeFileSync(join(localDir, SERVER_CRASH_LOG), `${JSON.stringify(record, null, 2)}\n`);
+    mkdirSync(localDir, { recursive: true, mode: cloudStateDirectoryMode(localDir) });
+    atomicWriteFileSync(join(localDir, SERVER_CRASH_LOG), `${JSON.stringify(record, null, 2)}\n`);
   } catch {}
   try {
-    const logsPath = logsCurrentPath(projectDir);
+    const logsPath = logsCurrentPath(brainDir, home);
     mkdirSync(dirname(logsPath), { recursive: true, mode: 0o700 });
     const line = {
       level: 60,
@@ -49,14 +55,17 @@ export function writeCrashArtifacts(projectDir: string, record: CrashRecord): vo
   } catch {}
 }
 
-const capturedProjectDirs = new Map<string, number>();
+const capturedBrainDirs = new Map<
+  string,
+  { count: number; home: string | undefined; localDir: string | undefined }
+>();
 let monitorRegistered = false;
 
 function onMonitor(err: unknown, origin: string): void {
   try {
     const record = buildCrashRecord(err, origin);
-    for (const projectDir of capturedProjectDirs.keys()) {
-      writeCrashArtifacts(projectDir, record);
+    for (const [brainDir, { home, localDir }] of capturedBrainDirs) {
+      writeCrashArtifacts(brainDir, record, home, localDir);
     }
   } catch {}
 }
@@ -65,8 +74,16 @@ export interface CrashCaptureHandle {
   uninstall: () => void;
 }
 
-export function installCrashCapture(projectDir: string): CrashCaptureHandle {
-  capturedProjectDirs.set(projectDir, (capturedProjectDirs.get(projectDir) ?? 0) + 1);
+export function installCrashCapture(
+  brainDir: string,
+  home?: string,
+  localDir?: string,
+): CrashCaptureHandle {
+  capturedBrainDirs.set(brainDir, {
+    count: (capturedBrainDirs.get(brainDir)?.count ?? 0) + 1,
+    home,
+    localDir,
+  });
   if (!monitorRegistered) {
     monitorRegistered = true;
     process.on('uncaughtExceptionMonitor', onMonitor);
@@ -76,9 +93,9 @@ export function installCrashCapture(projectDir: string): CrashCaptureHandle {
     uninstall: () => {
       if (uninstalled) return;
       uninstalled = true;
-      const count = capturedProjectDirs.get(projectDir) ?? 0;
-      if (count <= 1) capturedProjectDirs.delete(projectDir);
-      else capturedProjectDirs.set(projectDir, count - 1);
+      const captured = capturedBrainDirs.get(brainDir);
+      if (captured === undefined || captured.count <= 1) capturedBrainDirs.delete(brainDir);
+      else capturedBrainDirs.set(brainDir, { ...captured, count: captured.count - 1 });
     },
   };
 }

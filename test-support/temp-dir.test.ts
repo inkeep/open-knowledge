@@ -1,8 +1,16 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { runningAsRoot } from './capabilities.test-helper.ts';
-import { createTempDirFactory, withTempDir } from './temp-dir.test-helper.ts';
+import { createTempDirFactory, outsideTempDir, withTempDir } from './temp-dir.test-helper.ts';
 
 async function withSystemTempDirAt(fn: (root: string) => Promise<void>): Promise<void> {
   await withTempDir('ok-temp-owner-', async (root) => {
@@ -111,3 +119,60 @@ test('registered cleanup rejects with the original error when one removal fails'
     expect(failure).toMatchObject({ code: 'EACCES', path: locked });
   });
 });
+
+async function withSystemTempDirNamed(name: string, fn: (root: string) => void): Promise<void> {
+  await withTempDir('ok-temp-outside-', async (parent) => {
+    const root = join(parent, name);
+    mkdirSync(root);
+    for (const key of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(key, root);
+    try {
+      fn(root);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+}
+
+test('outsideTempDir hides the system temp path and keeps every other mention of its words', async () => {
+  await withSystemTempDirNamed('permissions', (root) => {
+    const fixture = join(root, 'ok-fixture-abc123', 'project');
+    expect(outsideTempDir(`Could not read ${fixture}; check its permissions`)).toBe(
+      `Could not read ${join('<temp-dir>', 'ok-fixture-abc123', 'project')}; check its permissions`,
+    );
+    expect(outsideTempDir(`Could not read ${fixture}`)).not.toContain('permissions');
+    expect(outsideTempDir(undefined)).toBeUndefined();
+  });
+});
+
+test.skipIf(process.platform === 'win32')(
+  'outsideTempDir hides the JSON-escaped spelling of the system temp path',
+  async () => {
+    await withSystemTempDirNamed('quoted "null"', (root) => {
+      const rendered = JSON.stringify({ directory: join(root, 'project'), host: null });
+      expect(outsideTempDir(rendered)).toBe('{"directory":"<temp-dir>/project","host":null}');
+      expect(outsideTempDir(rendered.replace(',"host":null', ''))).not.toContain('null');
+    });
+  },
+);
+
+test.skipIf(process.platform === 'win32')(
+  'outsideTempDir hides both the linked and the resolved spelling when the system temp path is a symlink',
+  async () => {
+    await withTempDir('ok-temp-outside-', async (parent) => {
+      const resolved = join(parent, 'permissions');
+      mkdirSync(resolved);
+      const link = join(parent, 'temp-link');
+      symlinkSync(resolved, link);
+      for (const key of ['TMPDIR', 'TMP', 'TEMP']) vi.stubEnv(key, link);
+      try {
+        const resolvedFixture = join(realpathSync(link), 'project');
+        const linkedFixture = join(link, 'project');
+        expect(outsideTempDir(`read ${resolvedFixture}, wrote ${linkedFixture}`)).toBe(
+          `read ${join('<temp-dir>', 'project')}, wrote ${join('<temp-dir>', 'project')}`,
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  },
+);

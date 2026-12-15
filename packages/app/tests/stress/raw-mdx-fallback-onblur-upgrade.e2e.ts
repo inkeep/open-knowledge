@@ -1,7 +1,7 @@
 /**
  * Assert: PM still has `rawMdxFallback` — the node is NOT replaced with another rawMdxFallback
  * (which would churn Y.XmlElement identity, break y-prosemirror Item mapping, and cascade to
- * observers per Precedent #10).
+ * observers per Precedent #opaque-content-bearing-nodes).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -20,7 +20,7 @@ async function setupDoc(page: Page, api: ApiHelpers, markdown: string): Promise<
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
   await api.replaceDoc(docName, markdown);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
@@ -98,14 +98,6 @@ test('S21: fixing broken MDX in nested CM upgrades rawMdxFallback to jsxComponen
   ).toHaveLength(1);
 });
 
-/*
- * WARN: this fixture is still-invalid, so `tryParseUpgrade` returns null and the
- * on-blur upgrade branch never runs. It does not cover the unregistered-but-VALID
- * source, where the parse yields a `jsxComponent` that `JsxComponentView` converts
- * straight back to a `rawMdxFallback` — a two-hop identity churn with no user-visible
- * change. Covering that needs a new fixture, not stronger assertions here. Evidence:
- * reports/e2e-jsx-nodeselection-delete/REPORT.md.
- */
 test('S22: blur with still-invalid source does not churn the rawMdxFallback node', async ({
   page,
   api,

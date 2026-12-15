@@ -1,5 +1,5 @@
-import type * as AgentRegistry from '@inkeep/open-knowledge-core/agent-registry';
-import type { HandoffTarget, TargetData } from '@inkeep/open-knowledge-core/handoff';
+import type * as AgentRegistry from '@inkeep/openknowledge-core/agent-registry';
+import type { HandoffTarget, TargetData } from '@inkeep/openknowledge-core/handoff';
 
 type HostPlatforms = ReadonlyArray<AgentRegistry.HandoffHostPlatform>;
 

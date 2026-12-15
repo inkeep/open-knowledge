@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fetchDocumentHeadingsAtPath, postToHost } from './test-harness';
 
 export const OLD_FOLDER = 'offsite/liveblocks';
 export const NEW_PARENT = 'offsite/2026-08-31-day-1';
@@ -36,18 +37,12 @@ export const BODY = [
 export const BODY_HEADING_COUNT = 7;
 
 export async function post(port: number, path: string, body: unknown) {
-  const res = await fetch(`http://127.0.0.1:${port}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  const res = await postToHost(port, path, body);
   return { status: res.status, body: (await res.json().catch(() => null)) as unknown };
 }
 
 export async function getHeadings(port: number, docName: string) {
-  const res = await fetch(
-    `http://127.0.0.1:${port}/api/page-headings?docName=${encodeURIComponent(docName)}`,
-  );
+  const res = await fetchDocumentHeadingsAtPath(port, `${docName}.md`);
   return {
     status: res.status,
     body: (await res.json().catch(() => null)) as Record<string, unknown>,

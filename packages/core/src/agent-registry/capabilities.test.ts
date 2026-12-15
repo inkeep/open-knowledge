@@ -25,14 +25,14 @@ describe('what each grant is allowed to accept', () => {
     expect(getCapabilityRecord('mcp-preapproval')).toMatchObject({
       piece: 'mcp',
       scope: 'project',
-      requiredStrictness: 'pre-approval-exact',
+      requiredStrictness: 'pre_approval_exact',
     });
   });
 
   it('lets tool auto-approve read either scope', () => {
     const record = getCapabilityRecord('tool-autoapprove');
     expect(record?.scope).toBeUndefined();
-    expect(record?.requiredStrictness).toBe('pre-approval-exact');
+    expect(record?.requiredStrictness).toBe('pre_approval_exact');
   });
 
   it('guards every multi-scope grant against a name shadow', () => {
@@ -43,7 +43,7 @@ describe('what each grant is allowed to accept', () => {
 
   it('never accepts an answer weaker than the exact predicate', () => {
     for (const record of CAPABILITY_RECORDS) {
-      expect(record.requiredStrictness).toBe('pre-approval-exact');
+      expect(record.requiredStrictness).toBe('pre_approval_exact');
     }
   });
 });

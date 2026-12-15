@@ -1,5 +1,5 @@
 import { cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
@@ -10,6 +10,12 @@ vi.mock('@/editor/DocumentContext', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { TimelineDiffView } from '@/lib/timeline-diff-store';
+import {
+  documentMetadataAnswer,
+  readsDocumentVersion,
+} from '@/test-utils/document-versions-fetch.test-helper';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
+import { SourceDiffWorker } from '@/test-utils/source-diff-worker.test-helper';
 
 const { TimelineDiffPane } = await import('./TimelineDiffPane');
 
@@ -19,33 +25,46 @@ const PRESENT_SHA = 'b'.repeat(40);
 function viewFor(sha: string): TimelineDiffView {
   return {
     docName: 'notes',
-    sha,
-    parentSha: null,
+    version: sha,
+    parentVersion: null,
     laterEdits: 0,
-    authorName: 'Alice',
-    relativeTime: '2 hours ago',
-    absoluteTime: '2026-04-17 00:00',
+    authorLabel: 'Alice',
+    timestamp: '2026-04-17T00:00:00.000Z',
   };
 }
+
+beforeEach(() => {
+  vi.stubGlobal('Worker', SourceDiffWorker);
+  publishListedDocuments({ notes: 'notes.md' });
+});
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('TimelineDiffPane destination settlement', () => {
   test('a failed selection does not settle the next selection as failed', async () => {
     let releasePresent: (() => void) | undefined;
     globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url.includes(`/api/history/${PRESENT_SHA}`)) {
+      const metadata = documentMetadataAnswer(input);
+      if (metadata !== null) return Promise.resolve(metadata);
+      if (readsDocumentVersion(input) === PRESENT_SHA) {
         return new Promise<Response>((resolve) => {
           releasePresent = () =>
             resolve(
-              new Response(JSON.stringify({ content: 'present\n' }), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-              }),
+              new Response(
+                JSON.stringify({
+                  version: PRESENT_SHA,
+                  content: 'present\n',
+                  createdAt: '2026-04-17T00:00:00.000Z',
+                }),
+                {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                },
+              ),
             );
         });
       }
@@ -58,8 +77,6 @@ describe('TimelineDiffPane destination settlement', () => {
       <TooltipProvider>
         <TimelineDiffPane
           view={viewFor(sha)}
-          isPanelCollapsed={false}
-          onTogglePanel={() => {}}
           onDestinationComplete={onDestinationComplete}
           onDestinationFailed={onDestinationFailed}
         />

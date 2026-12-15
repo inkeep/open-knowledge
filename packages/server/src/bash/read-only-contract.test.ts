@@ -85,7 +85,6 @@ const FILESYSTEM_MUST_REFUSE: string[] = [
   'find . -delete',
   'find . -name *.md -delete',
   'find / -delete',
-  'find *',
 ];
 
 const ENGINE_DOES_NOT_IMPLEMENT: string[] = [
@@ -145,6 +144,15 @@ describe('exec is read-only — no allowlisted command may alter the tree', () =
       expect(snapshot(root)).toEqual(before);
     },
   );
+
+  test('find * reads a flag-shaped filename as an expression and stops before the mount', async () => {
+    const root = build();
+    const before = snapshot(root);
+    const result = await attempt(root, 'find *');
+    expect(result.disposition).toBe('engine-rejected');
+    expect(result.stderr).toMatch(/paths must precede expression/);
+    expect(snapshot(root)).toEqual(before);
+  });
 
   test.each(INERT_UNDER_THIS_ENGINE)(
     '%s runs to completion because this engine never writes for it',

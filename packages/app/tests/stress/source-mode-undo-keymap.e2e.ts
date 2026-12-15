@@ -53,10 +53,10 @@ test.describe('source-mode undo keymap', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-source-undo-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.getByRole('radio', { name: 'Markdown source' }).click();
+    await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
     await page.waitForSelector('.cm-content', { timeout: 10_000 });
   });
 

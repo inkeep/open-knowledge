@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
+import { z } from 'zod';
 import {
   type ApiHelpers,
   acpCatalogBody,
@@ -9,6 +10,7 @@ import {
 
 const SIDEBAR_PINS_KEY = 'ok-sidebar-pins-v2';
 const SIDEBAR_STATE_COOKIE_NAME = 'sidebar_state';
+const FILE_SIDEBAR_SIDE_KEY = 'ok-file-sidebar-side-v1';
 
 const CHROME_VANILLA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
@@ -21,6 +23,8 @@ const WIDE = { width: 1300, height: 800 } as const;
 const NARROW = { width: 800, height: 800 } as const;
 const VERY_NARROW = { width: 560, height: 800 } as const;
 const ABOVE_1024_BELOW_1280 = { width: 1100, height: 800 } as const;
+const PHONE = { width: 411, height: 700 } as const;
+const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 
 async function seedSidebarPinsBeforeLoad(page: Page, pins: object) {
   await page.addInitScript(
@@ -53,9 +57,11 @@ async function docPanelOpen(page: Page): Promise<boolean> {
 async function expectEmbeddedHeaderAddsOnlyAgents(page: Page, api: ApiHelpers, slug: string) {
   const name = `${slug}-${test.info().workerIndex}`;
   await seedDoc(api, name);
-  await page.route('**/api/acp/catalog', (route) => route.fulfill({ json: acpCatalogBody([]) }));
+  await page.route('**/v1/local/agents/catalog', (route) =>
+    route.fulfill({ json: acpCatalogBody([]) }),
+  );
   await page.setViewportSize(WIDE);
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
     timeout: 30_000,
@@ -110,7 +116,7 @@ test.describe('non-embedded UA', () => {
   test('QA-003a: left sidebar expanded at 1200px (above threshold)', async ({ page, api }) => {
     await seedDoc(api, 'qa-003a');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-003a');
+    await page.goto('/#/qa-003a.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute('aria-expanded', 'true');
   });
@@ -121,7 +127,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-003b');
     await page.setViewportSize(NARROW);
-    await page.goto('/#/qa-003b');
+    await page.goto('/#/qa-003b.md');
     await waitForActiveProviderSynced(page);
     const state = await leftSidebarState(page);
     expect(state, 'left sidebar should be collapsed at narrow width with no pin').toBe('collapsed');
@@ -133,7 +139,7 @@ test.describe('non-embedded UA', () => {
   test('QA-003c: resize 900px → 1200px expands left sidebar', async ({ page, api }) => {
     await seedDoc(api, 'qa-003c');
     await page.setViewportSize({ width: 900, height: 800 });
-    await page.goto('/#/qa-003c');
+    await page.goto('/#/qa-003c.md');
     await waitForActiveProviderSynced(page);
     expect(await leftSidebarState(page)).toBe('collapsed');
     await page.setViewportSize({ width: 1200, height: 800 });
@@ -143,7 +149,7 @@ test.describe('non-embedded UA', () => {
   test('QA-004: right panel pushes (no Sheet/scrim) at 800px', async ({ page, api }) => {
     await seedDoc(api, 'qa-004');
     await page.setViewportSize({ width: 800, height: 800 });
-    await page.goto('/#/qa-004');
+    await page.goto('/#/qa-004.md');
     await waitForActiveProviderSynced(page);
     await page.locator('[data-doc-panel-toggle]').click();
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'true');
@@ -168,7 +174,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-005');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-005');
+    await page.goto('/#/qa-005.md');
     await waitForActiveProviderSynced(page);
     expect(await leftSidebarState(page)).toBe('expanded');
     await page.locator('[data-sidebar="trigger"]').click();
@@ -191,7 +197,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-008a');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-008a');
+    await page.goto('/#/qa-008a.md');
     const firstFrame = await page.locator('[data-sidebar="trigger"]').getAttribute('aria-expanded');
     await waitForActiveProviderSynced(page);
     const afterSettle = await page
@@ -208,7 +214,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-012a');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-012a');
+    await page.goto('/#/qa-012a.md');
     await waitForActiveProviderSynced(page);
     const trigger = page.locator('[data-sidebar="trigger"]');
     const ariaLabel = await trigger.getAttribute('aria-label');
@@ -222,7 +228,7 @@ test.describe('non-embedded UA', () => {
   test('QA-012b: right toggle exposes accessible name + aria-expanded', async ({ page, api }) => {
     await seedDoc(api, 'qa-012b');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-012b');
+    await page.goto('/#/qa-012b.md');
     await waitForActiveProviderSynced(page);
     const toggle = page.locator('[data-doc-panel-toggle]');
     const ariaLabel = await toggle.getAttribute('aria-label');
@@ -238,7 +244,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-doc-handle-collapse');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-doc-handle-collapse');
+    await page.goto('/#/qa-doc-handle-collapse.md');
     await waitForActiveProviderSynced(page);
 
     const docPanelHandle = page.locator('[data-doc-panel-handle]');
@@ -247,12 +253,14 @@ test.describe('non-embedded UA', () => {
     expect(await docPanelOpen(page)).toBe(true);
     await expect(docPanelHandle).toHaveAttribute('tabindex', '0');
     await expect(docPanelHandle).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(docPanelHandle).not.toHaveCSS('background-color', TRANSPARENT);
 
     await page.locator('[data-doc-panel-toggle]').click();
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'false');
 
     await expect(docPanelHandle).toHaveAttribute('aria-disabled', 'true');
     await expect(docPanelHandle).not.toHaveAttribute('tabindex', '0');
+    await expect(docPanelHandle).toHaveCSS('background-color', TRANSPARENT);
 
     const box = await docPanelHandle.boundingBox();
     if (box) {
@@ -268,6 +276,29 @@ test.describe('non-embedded UA', () => {
     await page.locator('[data-doc-panel-toggle]').click();
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'true');
     await expect(docPanelHandle).toHaveAttribute('tabindex', '0');
+    await expect(docPanelHandle).not.toHaveCSS('background-color', TRANSPARENT);
+  });
+
+  test('phone width with every panel closed draws no divider at the editor edges', async ({
+    page,
+    api,
+  }) => {
+    await seedDoc(api, 'qa-phone-edge-dividers');
+    await page.setViewportSize(PHONE);
+    await page.goto('/#/qa-phone-edge-dividers.md');
+    await waitForActiveProviderSynced(page);
+
+    expect(await docPanelOpen(page)).toBe(false);
+    const disabledHandles = page.locator(
+      '[data-slot="resizable-handle"][data-separator="disabled"]',
+    );
+    await expect(page.locator('[data-doc-panel-handle]')).toHaveAttribute('aria-disabled', 'true');
+    const count = await disabledHandles.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index++) {
+      await expect(disabledHandles.nth(index)).toHaveCSS('background-color', TRANSPARENT);
+      await expect(disabledHandles.nth(index)).toHaveCSS('pointer-events', 'none');
+    }
   });
 
   test('QA-013: focus inside left sidebar → too narrow to fit → focus on trigger (FR-9)', async ({
@@ -276,7 +307,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-013');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-013');
+    await page.goto('/#/qa-013.md');
     await waitForActiveProviderSynced(page);
     const sidebarFirstButton = page.locator('#app-file-sidebar button').first();
     await sidebarFirstButton.focus();
@@ -293,10 +324,29 @@ test.describe('non-embedded UA', () => {
     ).toBe(true);
   });
 
+  test('QA-013 (control): focus outside the left sidebar stays where it is when the sidebar collapses for width', async ({
+    page,
+    api,
+  }) => {
+    await seedDoc(api, 'qa-013-outside');
+    await page.setViewportSize(WIDE);
+    await page.goto('/#/qa-013-outside.md');
+    await waitForActiveProviderSynced(page);
+    const editor = page.locator('.ProseMirror:not(.composer-prosemirror)').first();
+    await editor.click();
+    await expect(editor).toBeFocused();
+    await page.setViewportSize(VERY_NARROW);
+    await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(editor).toBeFocused();
+  });
+
   test('QA-015: right panel is non-modal — no Radix focus-trap', async ({ page, api }) => {
     await seedDoc(api, 'qa-015');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-015');
+    await page.goto('/#/qa-015.md');
     await waitForActiveProviderSynced(page);
     const focusGuards = await page.locator('[data-radix-focus-guard]').count();
     expect(focusGuards, 'no Radix focus-guard sentinels (Sheet→push)').toBe(0);
@@ -313,7 +363,7 @@ test.describe('non-embedded UA', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await seedDoc(api, 'qa-016a');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-016a');
+    await page.goto('/#/qa-016a.md');
     await waitForActiveProviderSynced(page);
     const dur = await page.evaluate(() => {
       const el = document.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null;
@@ -328,7 +378,7 @@ test.describe('non-embedded UA', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await seedDoc(api, 'qa-016b');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-016b');
+    await page.goto('/#/qa-016b.md');
     await waitForActiveProviderSynced(page);
     const dur = await page.evaluate(() => {
       const el = document.querySelector('#doc-panel') as HTMLElement | null;
@@ -341,7 +391,7 @@ test.describe('non-embedded UA', () => {
   test('QA-017: ⌥⌘S toggles left sidebar (web, non-Electron)', async ({ page, api }) => {
     await seedDoc(api, 'qa-017');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-017');
+    await page.goto('/#/qa-017.md');
     await waitForActiveProviderSynced(page);
     expect(await leftSidebarState(page)).toBe('expanded');
     await page.keyboard.press('ControlOrMeta+Alt+KeyS');
@@ -356,7 +406,7 @@ test.describe('non-embedded UA', () => {
   test('QA-018: ⌥⌘B toggles right doc-panel (web, non-Electron)', async ({ page, api }) => {
     await seedDoc(api, 'qa-018');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-018');
+    await page.goto('/#/qa-018.md');
     await waitForActiveProviderSynced(page);
     expect(await docPanelOpen(page)).toBe(true);
     await page.keyboard.press('ControlOrMeta+Alt+KeyB');
@@ -365,10 +415,7 @@ test.describe('non-embedded UA', () => {
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('QA-020 + QA-033: SHOW_INSTALL_SKILL=false hides install entries; non-embedded shows AI handoff', async ({
-    page,
-    api,
-  }) => {
+  test('QA-033: the non-embedded empty state shows the AI handoff', async ({ page, api }) => {
     await page.setViewportSize(WIDE);
     await seedDoc(api, 'qa-033-seed');
     await page.goto('/');
@@ -377,23 +424,12 @@ test.describe('non-embedded UA', () => {
       page.getByTestId('create-with-agent').or(page.getByTestId('create-no-agents')).first(),
       'empty-state AI surface (composer button or install nudge) visible when non-embedded',
     ).toBeVisible();
-    await seedDoc(api, 'qa-020');
-    await page.goto('/#/qa-020');
-    await waitForActiveProviderSynced(page);
-    await page.keyboard.press('ControlOrMeta+KeyK');
-    await page.keyboard.type('install');
-    const installResults = await page
-      .locator('[role="option"], [role="menuitem"], [role="listbox"] *')
-      .filter({ hasText: /install (for )?claude/i })
-      .count();
-    expect(installResults, 'no install-skill items in palette').toBe(0);
-    await page.keyboard.press('Escape');
   });
 
   test('QA-021: right panel resizing does not animate', async ({ page, api }) => {
     await seedDoc(api, 'qa-021');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-021');
+    await page.goto('/#/qa-021.md');
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 60_000,
     });
@@ -407,7 +443,7 @@ test.describe('non-embedded UA', () => {
   test('QA-022: data-dragging attribute appears during handle drag', async ({ page, api }) => {
     await seedDoc(api, 'qa-022');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-022');
+    await page.goto('/#/qa-022.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 30_000,
@@ -433,7 +469,7 @@ test.describe('non-embedded UA', () => {
     await context.clearCookies();
     await seedDoc(api, 'qa-024');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-024');
+    await page.goto('/#/qa-024.md');
     await waitForActiveProviderSynced(page);
     await page.locator('[data-sidebar="trigger"]').click();
     await page.locator('[data-sidebar="trigger"]').click();
@@ -448,7 +484,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-025');
     await page.setViewportSize(ABOVE_1024_BELOW_1280);
-    await page.goto('/#/qa-025');
+    await page.goto('/#/qa-025.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute('aria-expanded', 'true');
   });
@@ -456,7 +492,7 @@ test.describe('non-embedded UA', () => {
   test('QA-026: right pin persists independently of left', async ({ page, api }) => {
     await seedDoc(api, 'qa-026');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-026');
+    await page.goto('/#/qa-026.md');
     await waitForActiveProviderSynced(page);
     await page.locator('[data-doc-panel-toggle]').click();
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'false');
@@ -477,7 +513,7 @@ test.describe('non-embedded UA', () => {
     await seedSidebarPinsBeforeLoad(page, { right: { below: 'open' } });
     await seedDoc(api, 'qa-027');
     await page.setViewportSize({ width: 800, height: 800 });
-    await page.goto('/#/qa-027');
+    await page.goto('/#/qa-027.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 30_000,
@@ -515,7 +551,7 @@ test.describe('non-embedded UA', () => {
     });
     await seedDoc(api, 'qa-028');
     await page.setViewportSize({ width: 1100, height: 800 });
-    await page.goto('/#/qa-028');
+    await page.goto('/#/qa-028.md');
     await waitForActiveProviderSynced(page);
     for (let i = 0; i < 6; i++) {
       await page.setViewportSize({ width: 800, height: 800 });
@@ -534,7 +570,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-031');
     await page.setViewportSize(NARROW);
-    await page.goto('/#/qa-031');
+    await page.goto('/#/qa-031.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 30_000,
@@ -572,7 +608,7 @@ test.describe('non-embedded UA', () => {
     });
     await seedDoc(api, 'qa-037');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-037');
+    await page.goto('/#/qa-037.md');
     await waitForActiveProviderSynced(page);
     const leftLabel = await page.locator('[data-sidebar="trigger"]').getAttribute('aria-label');
     expect(leftLabel, 'left toggle aria-label includes spoken Option Command S').toContain(
@@ -592,7 +628,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-039');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-039');
+    await page.goto('/#/qa-039.md');
     await waitForActiveProviderSynced(page);
     await page.locator('[data-doc-panel-toggle]').click();
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'false');
@@ -609,7 +645,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-001');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-001');
+    await page.goto('/#/qa-001.md');
     await waitForActiveProviderSynced(page);
     expect(await leftSidebarState(page)).toBe('expanded');
     expect(await docPanelOpen(page)).toBe(true);
@@ -642,7 +678,7 @@ test.describe('non-embedded UA', () => {
     }, '340');
     await seedDoc(api, 'qa-041');
     await page.setViewportSize({ width: 1400, height: 800 });
-    await page.goto('/#/qa-041');
+    await page.goto('/#/qa-041.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 30_000,
@@ -744,7 +780,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-044');
     await page.setViewportSize(NARROW);
-    await page.goto('/#/qa-044');
+    await page.goto('/#/qa-044.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute(
       'aria-expanded',
@@ -769,7 +805,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-042');
     await page.setViewportSize({ width: 1100, height: 800 });
-    await page.goto('/#/qa-042');
+    await page.goto('/#/qa-042.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'false');
@@ -782,7 +818,7 @@ test.describe('non-embedded UA', () => {
     await seedDoc(api, 'qa-045');
     await seedSidebarPinsBeforeLoad(page, { right: { above: 'open' } });
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-045');
+    await page.goto('/#/qa-045.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'true');
     await page.setViewportSize(ABOVE_1024_BELOW_1280);
@@ -797,7 +833,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-right-unpinned-widen');
     await page.setViewportSize(ABOVE_1024_BELOW_1280);
-    await page.goto('/#/qa-right-unpinned-widen');
+    await page.goto('/#/qa-right-unpinned-widen.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'false');
     expect(await readPinsFromPage(page)).toBeNull();
@@ -813,7 +849,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-046');
     await page.setViewportSize(ABOVE_1024_BELOW_1280);
-    await page.goto('/#/qa-046');
+    await page.goto('/#/qa-046.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'false');
     await page.locator('[data-doc-panel-toggle]').click();
@@ -836,7 +872,7 @@ test.describe('non-embedded UA', () => {
   }) => {
     await seedDoc(api, 'qa-047');
     await page.setViewportSize(ABOVE_1024_BELOW_1280);
-    await page.goto('/#/qa-047');
+    await page.goto('/#/qa-047.md');
     await waitForActiveProviderSynced(page);
     await page.locator('[data-doc-panel-toggle]').click();
     await expect(page.locator('[data-doc-panel-toggle]')).toHaveAttribute('aria-expanded', 'true');
@@ -887,11 +923,15 @@ async function waitForShellLayoutSettled(page: Page) {
         const sample = () => {
           const widthOf = (selector: string) =>
             Math.round(document.querySelector(selector)?.getBoundingClientRect().width ?? 0);
+          const leftOf = (selector: string) =>
+            Math.round(document.querySelector(selector)?.getBoundingClientRect().left ?? 0);
           return [
-            widthOf('[data-slot="sidebar-inset"]'),
+            widthOf('[data-files-inset]'),
             widthOf('[data-slot="sidebar-container"]'),
             widthOf('[data-slot="sidebar-gap"]'),
             widthOf('header[data-editor-header]'),
+            leftOf('[data-files-inset]'),
+            leftOf('[data-slot="sidebar-container"]'),
           ].join(':');
         };
         let previous = '';
@@ -1049,13 +1089,13 @@ function trailingHeaderActionKeys(probe: HeaderProbe): string[] {
 test.describe('below-threshold header layout — controls must not occlude one another', () => {
   test.use({ userAgent: CHROME_VANILLA, viewport: PHONE_STANDARD });
 
-  test('MOBILE-HEADER-1: 393x852 — the Files cover keeps Back hit-testable and Hide Files reachable', async ({
+  test('MOBILE-HEADER-1: 393x852 — the Files cover keeps Back hit-testable', async ({
     page,
     api,
   }) => {
     await seedDoc(api, 'mobile-header-toggle');
     await page.setViewportSize(PHONE_STANDARD);
-    await page.goto('/#/mobile-header-toggle');
+    await page.goto('/#/mobile-header-toggle.md');
     await waitForActiveProviderSynced(page);
     await openFileNavigator(page);
 
@@ -1072,8 +1112,7 @@ test.describe('below-threshold header layout — controls must not occlude one a
       true,
     );
 
-    await cover.getByRole('button', { name: 'Tree view options' }).click();
-    await page.getByRole('menuitem', { name: 'Hide Files', exact: true }).click();
+    await back.click();
     await expect(cover).not.toBeVisible();
     await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute(
       'aria-expanded',
@@ -1087,7 +1126,7 @@ test.describe('below-threshold header layout — controls must not occlude one a
   }) => {
     await seedDoc(api, 'mobile-header-overflow');
     await page.setViewportSize(ROOMY_BELOW_THRESHOLD);
-    await page.goto('/#/mobile-header-overflow');
+    await page.goto('/#/mobile-header-overflow.md');
     await waitForActiveProviderSynced(page);
     await openFileNavigator(page);
 
@@ -1164,7 +1203,7 @@ test.describe('below-threshold header layout — controls must not occlude one a
   }) => {
     await seedDoc(api, 'mobile-header-roomy');
     await page.setViewportSize(ROOMY_BELOW_THRESHOLD);
-    await page.goto('/#/mobile-header-roomy');
+    await page.goto('/#/mobile-header-roomy.md');
     await waitForActiveProviderSynced(page);
     await waitForShellLayoutSettled(page);
 
@@ -1217,7 +1256,7 @@ test.describe('below-threshold header layout — controls must not occlude one a
   }) => {
     await seedDoc(api, 'mobile-header-participant');
     await page.setViewportSize(ROOMY_BELOW_THRESHOLD);
-    await page.goto('/#/mobile-header-participant');
+    await page.goto('/#/mobile-header-participant.md');
     await waitForActiveProviderSynced(page);
     await waitForShellLayoutSettled(page);
 
@@ -1230,7 +1269,7 @@ test.describe('below-threshold header layout — controls must not occlude one a
             .writeAsAgent(
               'mobile-header-participant',
               '# mobile-header-participant\n\nwritten by a peer agent\n',
-              { agentId: 'mobile-header-probe', agentName, clientName: 'claude-code' },
+              { agentId: 'mobile-header-probe', agentName },
             )
             .then(
               () => null,
@@ -1301,15 +1340,13 @@ test.describe('phone-width shell geometry — characterization of the shipped re
   }) => {
     await seedDoc(api, 'mobile-push-393');
     await page.setViewportSize(PHONE_STANDARD);
-    await page.goto('/#/mobile-push-393');
+    await page.goto('/#/mobile-push-393.md');
     await waitForActiveProviderSynced(page);
     await openFileNavigator(page);
 
     await expect(page.locator('[data-files-cover]')).toBeVisible();
     const geometry = await page.evaluate(() => {
-      const workspace = document
-        .querySelector('[data-slot="sidebar-inset"]')
-        ?.getBoundingClientRect();
+      const workspace = document.querySelector('[data-files-inset]')?.getBoundingClientRect();
       const cover = document.querySelector('[data-files-cover]')?.getBoundingClientRect();
       if (workspace == null || cover == null)
         throw new Error('MOBILE-PUSH-1: workspace or cover missing');
@@ -1344,7 +1381,7 @@ test.describe('Cursor UA (embedded)', () => {
   }) => {
     await seedDoc(api, 'qa-002');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-002');
+    await page.goto('/#/qa-002.md');
     await waitForActiveProviderSynced(page);
     expect(await leftSidebarState(page)).toBe('collapsed');
     expect(await docPanelOpen(page)).toBe(false);
@@ -1363,7 +1400,7 @@ test.describe('Cursor UA (embedded)', () => {
   }) => {
     await seedDoc(api, 'qa-043');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-043');
+    await page.goto('/#/qa-043.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 30_000,
@@ -1431,6 +1468,17 @@ test.describe('Cursor UA (embedded)', () => {
     await expectEmbeddedHeaderAddsOnlyAgents(page, api, 'embedded-header-cursor');
   });
 
+  test('a folder view shows no Ask AI composer', async ({ page, api }) => {
+    const folder = `embedded-folder-${test.info().workerIndex}`;
+    await api.seedDocs([{ name: `${folder}/child`, markdown: '# Folder child\n' }]);
+    await page.setViewportSize(WIDE);
+    await page.goto(`/#/${folder}`);
+    await expect(page.getByRole('heading', { level: 1, name: folder })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId('bottom-composer')).toHaveCount(0);
+  });
+
   test('QA-019: AI-handoff affordances hidden when embedded (palette + empty-state)', async ({
     page,
   }) => {
@@ -1455,7 +1503,7 @@ test.describe('Codex(Dev) UA — parenthetical-tolerant embedded', () => {
   }) => {
     await seedDoc(api, 'qa-023');
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto('/#/qa-023');
+    await page.goto('/#/qa-023.md');
     await waitForActiveProviderSynced(page);
     expect(await leftSidebarState(page)).toBe('collapsed');
     expect(await docPanelOpen(page)).toBe(false);
@@ -1464,7 +1512,7 @@ test.describe('Codex(Dev) UA — parenthetical-tolerant embedded', () => {
   test('QA-008c: Codex UA first-paint no flash (both collapsed)', async ({ page, api }) => {
     await seedDoc(api, 'qa-008c');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-008c');
+    await page.goto('/#/qa-008c.md');
     const firstFrame = await page.locator('[data-sidebar="trigger"]').getAttribute('aria-expanded');
     expect(firstFrame).toBe('false');
     await waitForActiveProviderSynced(page);
@@ -1477,7 +1525,7 @@ test.describe('Codex(Dev) UA — parenthetical-tolerant embedded', () => {
   test('QA-035: embedded pin persists across width change on reload', async ({ page, api }) => {
     await seedDoc(api, 'qa-035');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-035');
+    await page.goto('/#/qa-035.md');
     await waitForActiveProviderSynced(page);
     await page.locator('[data-sidebar="trigger"]').click();
     await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute('aria-expanded', 'true');
@@ -1499,7 +1547,7 @@ test.describe('Codex(Dev) UA — parenthetical-tolerant embedded', () => {
   test('QA-038: embedded + install hidden + handoff hidden composite', async ({ page, api }) => {
     await seedDoc(api, 'qa-038');
     await page.setViewportSize(WIDE);
-    await page.goto('/#/qa-038');
+    await page.goto('/#/qa-038.md');
     await waitForActiveProviderSynced(page);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 30_000,
@@ -1526,7 +1574,7 @@ test.describe('Claude(Canary) UA — embedded', () => {
   }) => {
     await seedDoc(api, 'qa-023b');
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto('/#/qa-023b');
+    await page.goto('/#/qa-023b.md');
     await waitForActiveProviderSynced(page);
     expect(await leftSidebarState(page)).toBe('collapsed');
     expect(await docPanelOpen(page)).toBe(false);
@@ -1539,3 +1587,420 @@ test.describe('Claude(Canary) UA — embedded', () => {
     await expectEmbeddedHeaderAddsOnlyAgents(page, api, 'embedded-header-claude');
   });
 });
+
+test.describe('file sidebar rail, width and keyboard', () => {
+  test.use({ userAgent: CHROME_VANILLA, viewport: WIDE });
+
+  test('Escape in the Search files box leaves the narrow file sidebar open', async ({
+    page,
+    api,
+  }) => {
+    await seedDoc(api, 'escape-search');
+    await page.setViewportSize(NARROW);
+    await page.goto('/#/escape-search.md');
+    await waitForActiveProviderSynced(page);
+    const trigger = page.locator('[data-sidebar="trigger"]');
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('button', { name: 'Search files', exact: true }).click();
+    const search = page
+      .locator('[data-slot="sidebar-container"]')
+      .getByRole('textbox', { name: 'Search files' });
+    await expect(search).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('a corrupt pins value falls back to the default for the window width', async ({
+    page,
+    api,
+  }) => {
+    await seedDoc(api, 'corrupt-pins');
+    await page.addInitScript((key) => localStorage.setItem(key, '{not json'), SIDEBAR_PINS_KEY);
+    await page.setViewportSize(NARROW);
+    await page.goto('/#/corrupt-pins.md');
+    await waitForActiveProviderSynced(page);
+    expect(await leftSidebarState(page)).toBe('collapsed');
+    await page.setViewportSize(WIDE);
+    await page.reload();
+    await waitForActiveProviderSynced(page);
+    expect(await leftSidebarState(page)).toBe('expanded');
+  });
+
+  test('the file sidebar opens at its saved width and ignores a malformed one', async ({
+    page,
+    api,
+    baseURL,
+  }) => {
+    await seedDoc(api, 'saved-width');
+    const container = page.locator('[data-slot="sidebar-container"]');
+    const width = async () => (await container.boundingBox())?.width;
+    await page.context().addCookies([{ name: 'sidebar_width', value: '17.5rem', url: baseURL }]);
+    await page.goto('/#/saved-width.md');
+    await expect.poll(width).toBe(280);
+    await page
+      .context()
+      .addCookies([
+        { name: 'sidebar_width', value: encodeURIComponent('calc(100vw)'), url: baseURL },
+      ]);
+    await page.reload();
+    await expect.poll(width).toBe(288);
+  });
+
+  test('dragging the Files rail covers the page with the resize cursor, fades the sidebar past its minimum width, and collapses it', async ({
+    page,
+    api,
+  }) => {
+    await seedDoc(api, 'rail-drag');
+    await page.goto('/#/rail-drag.md');
+    await waitForActiveProviderSynced(page);
+    const sidebar = page.locator('[data-slot="sidebar"]').first();
+    const container = page.locator('[data-slot="sidebar-container"]');
+    const inner = page.locator('[data-slot="sidebar-inner"]').first();
+    const overlay = page.locator('[data-slot="sidebar-rail-drag-overlay"]');
+    const rail = await page.locator('[data-slot="sidebar-rail"]').boundingBox();
+    const start = await container.boundingBox();
+    if (rail === null || start === null) throw new Error('the file sidebar did not render');
+    const y = rail.y + rail.height / 2;
+    const x = rail.x + rail.width / 2;
+    const toWidth = (width: number) => x + (width - start.width);
+    const opacity = () => inner.evaluate((element) => Number(getComputedStyle(element).opacity));
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 12, y, { steps: 3 });
+    await expect(overlay).toBeVisible();
+    await expect(overlay).toHaveClass(/cursor-w-resize/);
+    await expect.poll(opacity).toBe(1);
+
+    await page.mouse.move(toWidth(160), y, { steps: 4 });
+    await expect.poll(opacity).toBeLessThan(1);
+    await expect(sidebar).toHaveAttribute('data-state', 'expanded');
+
+    await page.mouse.move(toWidth(40), y, { steps: 4 });
+    await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
+    await expect.poll(opacity).toBe(1);
+    await expect(overlay).toHaveClass(/cursor-e-resize/);
+    await page.mouse.up();
+    await expect(overlay).toHaveCount(0);
+  });
+
+  test('the Files sidebar fade clears when a rail drag moves back above the minimum width or ends there', async ({
+    page,
+    api,
+  }) => {
+    await seedDoc(api, 'rail-fade-reset');
+    await page.goto('/#/rail-fade-reset.md');
+    await waitForActiveProviderSynced(page);
+    const sidebar = page.locator('[data-slot="sidebar"]').first();
+    const container = page.locator('[data-slot="sidebar-container"]');
+    const inner = page.locator('[data-slot="sidebar-inner"]').first();
+    const rail = await page.locator('[data-slot="sidebar-rail"]').boundingBox();
+    const start = await container.boundingBox();
+    if (rail === null || start === null) throw new Error('the file sidebar did not render');
+    const y = rail.y + rail.height / 2;
+    const x = rail.x + rail.width / 2;
+    const toWidth = (width: number) => x + (width - start.width);
+    const opacity = () => inner.evaluate((element) => Number(getComputedStyle(element).opacity));
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(toWidth(160), y, { steps: 4 });
+    await expect.poll(opacity).toBeLessThan(1);
+    await page.mouse.move(toWidth(260), y, { steps: 4 });
+    await expect.poll(opacity).toBe(1);
+
+    await page.mouse.move(toWidth(160), y, { steps: 4 });
+    await expect.poll(opacity).toBeLessThan(1);
+    await page.mouse.up();
+    await expect.poll(opacity).toBe(1);
+    await expect(sidebar).toHaveAttribute('data-state', 'expanded');
+  });
+
+  test('a rail drag step restyles the file sidebar, not the whole page', async ({ page, api }) => {
+    const paragraphs = Array.from({ length: 400 }, (_, index) => `Paragraph ${index}`).join('\n\n');
+    await api.seedDocs([
+      { name: 'rail-restyle', markdown: `# Rail restyle\n\n${paragraphs}\n` },
+      { name: 'rail-restyle-companion-a', markdown: '# Companion A' },
+      { name: 'rail-restyle-companion-b', markdown: '# Companion B' },
+    ]);
+    await page.goto('/#/rail-restyle.md');
+    await waitForActiveProviderSynced(page);
+    const editorSelector = '.ProseMirror:not(.composer-prosemirror)';
+    await expect(page.locator(editorSelector).first()).toContainText('Paragraph 399');
+    const rail = await page.locator('[data-slot="sidebar-rail"]').boundingBox();
+    if (rail === null) throw new Error('the file sidebar rail did not render');
+    const y = rail.y + rail.height / 2;
+    const x = rail.x + rail.width / 2;
+
+    const session = await page.context().newCDPSession(page);
+    try {
+      const { root } = await session.send('DOM.getDocument', { depth: 0 });
+      const sidebarNodes = await subtreeBackendIds(
+        session,
+        root.nodeId,
+        '[data-slot="file-sidebar-frame"]',
+      );
+      const editorNodes = await subtreeBackendIds(session, root.nodeId, editorSelector);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 16, y, { steps: 2 });
+      await nextFrames(page);
+      const dragStep = await restyledNodesDuring(session, 'drag', async () => {
+        await page.mouse.move(x + 48, y, { steps: 2 });
+        await nextFrames(page);
+      });
+      await page.mouse.up();
+      if (dragStep === undefined) return;
+      const wholePage = await restyledNodesDuring(session, 'whole-page control', async () => {
+        await page.evaluate(() => document.body.style.setProperty('--ok-restyle-probe', '1'));
+        await nextFrames(page);
+      });
+      if (wholePage === undefined) return;
+
+      expect(
+        wholePage.intersection(editorNodes).size,
+        'the whole-page probe reached the document editor',
+      ).toBeGreaterThan(0);
+      expect(
+        dragStep.intersection(sidebarNodes).size,
+        'the drag restyled the Files sidebar',
+      ).toBeGreaterThan(0);
+      expect(dragStep.intersection(editorNodes).size, 'the drag restyled the document editor').toBe(
+        0,
+      );
+    } finally {
+      await session.detach();
+    }
+  });
+
+  for (const dir of ['ltr', 'rtl'] as const) {
+    for (const side of ['start', 'end'] as const) {
+      test(`the hovered Files rail line keeps its full width beside the editor header (${dir}, files at the ${side})`, async ({
+        page,
+        api,
+      }) => {
+        const name = `rail-line-${dir}-${side}`;
+        await seedDoc(api, name);
+        await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+          key: FILE_SIDEBAR_SIDE_KEY,
+          value: side,
+        });
+        await page.setViewportSize(WIDE);
+        await page.goto(`/#/${name}.md`);
+        await waitForActiveProviderSynced(page);
+        await page.evaluate((value) => {
+          document.documentElement.dir = value;
+        }, dir);
+        const rail = page.locator('[data-slot="sidebar-rail"]');
+        const box = await rail.boundingBox();
+        if (box === null) throw new Error('the file sidebar rail did not render');
+        const strip = (y: number) => ({
+          x: Math.round(box.x),
+          y: Math.round(box.y + y),
+          width: Math.round(box.width),
+          height: 1,
+        });
+        const clips = { header: strip(24), below: strip(300) };
+        const lineColor = () =>
+          rail.evaluate((element) => getComputedStyle(element, '::after').backgroundColor);
+
+        await page.mouse.move(box.x + box.width + 200, clips.below.y);
+        await expect.poll(lineColor).toBe(TRANSPARENT);
+        await nextFrames(page);
+        const idle = {
+          header: await page.screenshot({ clip: clips.header }),
+          below: await page.screenshot({ clip: clips.below }),
+        };
+        const changedSinceIdle = async (row: 'header' | 'below') =>
+          changedPixels(page, idle[row], await page.screenshot({ clip: clips[row] }));
+        await page.mouse.move(box.x + box.width / 2, clips.below.y);
+        await expect.poll(lineColor).not.toBe(TRANSPARENT);
+        await expect.poll(() => changedSinceIdle('below')).toBeGreaterThanOrEqual(2);
+        const lineBelow = await changedSinceIdle('below');
+        const lineInHeader = await changedSinceIdle('header');
+        expect(
+          lineInHeader,
+          `the line shows ${lineInHeader} of its ${lineBelow} pixels beside the editor header`,
+        ).toBe(lineBelow);
+      });
+    }
+  }
+});
+
+async function changedPixels(page: Page, before: Buffer, after: Buffer): Promise<number> {
+  return await page.evaluate(
+    async ([first, second]) => {
+      const pixels = async (base64: string) => {
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext('2d');
+        if (context === null) throw new Error('no 2d canvas context');
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      };
+      const [a, b] = await Promise.all([pixels(first), pixels(second)]);
+      let changed = 0;
+      for (let index = 0; index < a.length; index += 4) {
+        if (
+          a[index] !== b[index] ||
+          a[index + 1] !== b[index + 1] ||
+          a[index + 2] !== b[index + 2]
+        ) {
+          changed += 1;
+        }
+      }
+      return changed;
+    },
+    [before.toString('base64'), after.toString('base64')] as const,
+  );
+}
+
+function nextFrames(page: Page) {
+  return page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+}
+
+async function subtreeBackendIds(session: CDPSession, rootId: number, selector: string) {
+  const { nodeId } = await session.send('DOM.querySelector', { nodeId: rootId, selector });
+  if (nodeId === 0) throw new Error(`No DOM node matched ${selector}`);
+  const { node } = await session.send('DOM.describeNode', { nodeId, depth: -1 });
+  const ids = new Set<number>();
+  const pending = [node];
+  for (const child of pending) {
+    ids.add(child.backendNodeId);
+    if (child.children) pending.push(...child.children);
+  }
+  return ids;
+}
+
+const styleTrace = z.object({
+  traceEvents: z.array(
+    z.custom<Record<string, unknown>>(
+      (event) => event !== null && typeof event === 'object' && !Array.isArray(event),
+    ),
+  ),
+});
+
+const styleTraceBufferStats = z.object({
+  metadata: z.object({
+    trace_processor_stats: z.object({
+      traced_buf: z
+        .array(
+          z.object({
+            buffer_size: z.number(),
+            bytes_written: z.number(),
+            chunks_discarded: z.number(),
+            chunks_overwritten: z.number(),
+            trace_writer_packet_loss: z.number(),
+            abi_violations: z.number(),
+          }),
+        )
+        .nonempty(),
+    }),
+  }),
+});
+
+async function readStyleTrace(session: CDPSession, stream: string | undefined): Promise<unknown> {
+  if (stream === undefined) throw new Error('Chromium did not return the style trace stream');
+  const chunks: Buffer[] = [];
+  try {
+    while (true) {
+      const { data, base64Encoded, eof } = await session.send('IO.read', { handle: stream });
+      chunks.push(Buffer.from(data, base64Encoded ? 'base64' : 'utf8'));
+      if (eof) break;
+    }
+  } finally {
+    await session.send('IO.close', { handle: stream });
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function restyledNodesDuring(
+  session: CDPSession,
+  traceWindow: 'drag' | 'whole-page control',
+  action: () => Promise<void>,
+) {
+  await session.send('Tracing.start', {
+    categories: 'devtools.timeline,disabled-by-default-devtools.timeline.invalidationTracking',
+    transferMode: 'ReturnAsStream',
+    streamFormat: 'json',
+  });
+  const complete = new Promise<{ dataLossOccurred: boolean; stream?: string }>((resolve) =>
+    session.once('Tracing.tracingComplete', resolve),
+  );
+  const stopTrace = async () => {
+    await session.send('Tracing.end');
+    return complete;
+  };
+  try {
+    await action();
+  } catch (actionError) {
+    await stopTrace()
+      .then(async ({ stream }) => {
+        if (stream !== undefined) await session.send('IO.close', { handle: stream });
+      })
+      .catch(() => undefined);
+    throw actionError;
+  }
+  const capture = await stopTrace();
+  if (capture.dataLossOccurred) {
+    const annotation = {
+      type: 'rail-style-trace-loss',
+      description: JSON.stringify({ window: traceWindow, buffers: 'unavailable' }),
+    };
+    test.info().annotations.push(annotation);
+    expect.soft(capture.dataLossOccurred, 'Chromium lost style trace events').toBe(false);
+    try {
+      const payload = await readStyleTrace(session, capture.stream);
+      const stats = styleTraceBufferStats.safeParse(payload);
+      if (stats.success) {
+        annotation.description = JSON.stringify({
+          window: traceWindow,
+          buffers: stats.data.metadata.trace_processor_stats.traced_buf,
+        });
+      }
+    } catch {
+      annotation.description = JSON.stringify({
+        window: traceWindow,
+        buffers: 'stream unreadable',
+      });
+    }
+    return;
+  }
+
+  const { traceEvents } = styleTrace.parse(await readStyleTrace(session, capture.stream));
+  const updates = [];
+  const resolutions = [];
+  for (const { name, ph, ts, dur, pid, tid, args } of traceEvents) {
+    if (typeof ts !== 'number') continue;
+    if (name === 'UpdateLayoutTree' && ph === 'X' && typeof dur === 'number') {
+      updates.push({ pid, tid, start: ts, end: ts + dur });
+    }
+    if (
+      name === 'StyleResolver::ResolveStyle' &&
+      args &&
+      typeof args === 'object' &&
+      'data' in args
+    ) {
+      const { data } = args;
+      if (data && typeof data === 'object' && 'nodeId' in data && typeof data.nodeId === 'number') {
+        resolutions.push({ pid, tid, ts, nodeId: data.nodeId });
+      }
+    }
+  }
+  const restyled = new Set<number>();
+  for (const { pid, tid, ts, nodeId } of resolutions) {
+    if (
+      updates.some(
+        (update) =>
+          update.pid === pid && update.tid === tid && update.start <= ts && ts <= update.end,
+      )
+    ) {
+      restyled.add(nodeId);
+    }
+  }
+  return restyled;
+}

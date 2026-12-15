@@ -1,4 +1,4 @@
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import {
@@ -10,16 +10,17 @@ import {
 } from '@tiptap/react';
 import type { ReactNode } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
-import { isLiveBoardSrc } from '@/editor/components/ExcalidrawEmbed';
+import { useOptionalPageList } from '@/components/PageListContext';
+import { isLiveBoardSrc } from '@/editor/components/board-src';
 import { JsxComponentHostProvider } from '@/editor/components/jsx-host-context';
 import { LiveDocAccessContext } from '@/editor/components/live-doc-pool';
 import { getEditorDocName } from '@/editor/extensions/doc-context';
 import { JsxComponent } from '@/editor/extensions/jsx-component';
 import {
+  extractPrimitiveProps,
   JSX_WRAPPER_CLASS,
   jsxChildrenClassName,
   jsxWrapperDataAttributes,
-  prepareJsxProps,
   reportJsxRenderFailure,
   resolveJsxRenderProps,
   resolveJsxSourceDocName,
@@ -122,6 +123,7 @@ function DiffJsxBlock({
   children: ReactNode;
 }) {
   const { t } = useLingui();
+  const pageList = useOptionalPageList();
   const unregisteredComponentName = String(node.attrs.componentName ?? '');
   const descriptor = getDescriptor(unregisteredComponentName);
   const label = descriptor.displayName ?? descriptor.name;
@@ -134,18 +136,16 @@ function DiffJsxBlock({
     );
   }
 
-  const { props: primitiveProps, error: propsError } = prepareJsxProps(node.attrs, descriptor);
-  if (propsError) {
+  if (descriptor.name === 'MermaidFence') {
     return (
-      <div>
-        <div role="status" className="text-xs text-warning">
-          <Trans>This component is too large to render.</Trans>
-        </div>
+      <FallbackBlock node={node} heading={label}>
         {children}
-      </div>
+      </FallbackBlock>
     );
   }
-  const renderProps = resolveJsxRenderProps(descriptor, primitiveProps, docName);
+
+  const primitiveProps = extractPrimitiveProps(node.attrs, descriptor);
+  const renderProps = resolveJsxRenderProps(descriptor, primitiveProps, docName, pageList);
 
   if (
     shouldRenderPlaceholder(descriptor, nodeProps(node)) ||

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { commands } from 'vitest/browser';
 import type { BrowserFixtureRun } from './browser-fixture-run';
+import unlistedPackage from './fixtures/dependency-reload/unlisted-package/package.json';
 import { NESTED_RUN_TIMEOUT_MS } from './nested-run-budget';
 
 function fixtureOutcome(run: BrowserFixtureRun, file: string) {
@@ -19,11 +20,15 @@ describe('a dependency outside the pre-bundled list fails the browser tier inste
       const outcome = fixtureOutcome(await commands.runBrowserFixture({ files: [file] }), file);
 
       expect(outcome.statuses).toEqual(['passed']);
-      expect(outcome.output).toContain('optimized dependencies changed. reloading');
-      expect(outcome.output).toContain(
-        'this run needed dependencies outside it: @codemirror/legacy-modes/mode/cobol.',
+      expect(
+        outcome.output,
+        'The unlisted fixture must discover its dependency after initial pre-bundling.',
+      ).toContain('optimized dependencies changed. reloading');
+      expect(outcome.output).toMatch(
+        new RegExp(`^Error: .*${RegExp.escape(unlistedPackage.name)}\\b`, 'm'),
       );
-      expect(outcome.output).toContain('Add them to BROWSER_OPTIMIZE_DEPS_INCLUDE');
+      expect(outcome.output).toContain('node scripts/check-browser-optimizer-includes.mjs --write');
+      expect(outcome.output).toContain('EXPLICIT_BROWSER_OPTIMIZE_DEPS_INCLUDE');
       expect(outcome.exitCode).toBe(1);
     },
     NESTED_RUN_TIMEOUT_MS,
@@ -37,7 +42,7 @@ describe('a dependency outside the pre-bundled list fails the browser tier inste
 
       expect(outcome.statuses).toEqual(['passed']);
       expect(outcome.output).not.toContain('optimized dependencies changed. reloading');
-      expect(outcome.output).not.toContain('Add them to BROWSER_OPTIMIZE_DEPS_INCLUDE');
+      expect(outcome.output).not.toContain('EXPLICIT_BROWSER_OPTIMIZE_DEPS_INCLUDE');
       expect(outcome.exitCode).toBe(0);
     },
     NESTED_RUN_TIMEOUT_MS,

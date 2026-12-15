@@ -1,6 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LOCAL_DIR } from '@inkeep/open-knowledge-core';
+import { DESKTOP_PRODUCTS, LOCAL_DIR } from '@inkeep/openknowledge-core';
+import {
+  backgroundHostPaths,
+  ensurePrivateRunDir,
+  readGatewayDiscovery,
+} from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { legacyServerLock } from '../../../test-support/owned-process.test-helper.ts';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
@@ -19,24 +24,16 @@ const startReads = vi.hoisted(() => ({
   holderStart: null as ProcessStart | null,
 }));
 
-vi.mock('./process-identity.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./process-identity.ts')>();
+vi.mock('@inkeep/openknowledge-core/server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@inkeep/openknowledge-core/server')>();
   return {
     ...actual,
-    createRecentProcessStartReader: (
-      options: Parameters<typeof actual.createRecentProcessStartReader>[0],
-    ) =>
-      actual.createRecentProcessStartReader({
-        ...options,
-        now: () => startReads.nowMs,
-        read: (pid) => {
-          startReads.pids.push(pid);
-          return startReads.holderStart;
-        },
-      }),
+    readSystemProcessStart: (pid: number) => {
+      startReads.pids.push(pid);
+      return startReads.holderStart;
+    },
   };
 });
-
 const LOCK_NAME: LockName = 'server';
 const LOCK_READ_MAX_AGE_MS = 1_000;
 const tempDir = createTempDirFactory(afterEach);
@@ -46,6 +43,7 @@ let lockDir: string;
 beforeEach(() => {
   startReads.pids = [];
   startReads.nowMs += 60_000;
+  vi.spyOn(performance, 'now').mockImplementation(() => startReads.nowMs);
   const startedAt = new Date();
   startReads.holderStart = { startedAtMs: startedAt.getTime(), clock: 'creation' };
   lockDir = resolve(tempDir('ok-process-lock-read-cache-'), '.ok', LOCAL_DIR);
@@ -64,6 +62,8 @@ beforeEach(() => {
   );
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('reading a live server lock repeatedly', () => {
   test('readProcessLock reads the holder start once inside the maximum age', () => {
     expect(readProcessLock({ lockName: LOCK_NAME, lockDir })?.pid).toBe(process.pid);
@@ -76,6 +76,34 @@ describe('reading a live server lock repeatedly', () => {
     expect(readProcessLockDetailed({ lockName: LOCK_NAME, lockDir }).status).toBe('live');
     startReads.nowMs += LOCK_READ_MAX_AGE_MS - 1;
     expect(readProcessLockDetailed({ lockName: LOCK_NAME, lockDir }).status).toBe('live');
+    expect(startReads.pids).toEqual([process.pid]);
+  });
+
+  test('gateway discovery and process-lock discovery reuse the same holder start', () => {
+    const paths = backgroundHostPaths(DESKTOP_PRODUCTS.cloud, tempDir('ok-gateway-start-'));
+    ensurePrivateRunDir(paths);
+    writeFileSync(
+      paths.discoveryPath,
+      JSON.stringify({
+        ...legacyServerLock({
+          pid: process.pid,
+          startedAt: new Date().toISOString(),
+          machineId: getMachineId(),
+          worktreeRoot: paths.home,
+          port: 24819,
+        }),
+        discoveryVersion: 1,
+        host: 'cli',
+        tokenPath: paths.tokenPath,
+        controlSocket: paths.controlSocketPath,
+      }),
+      { mode: 0o600 },
+    );
+    expect(readGatewayDiscovery(paths)?.pid).toBe(process.pid);
+    expect(readProcessLock({ lockName: 'gateway', lockDir: paths.runDir })?.pid).toBe(process.pid);
+    expect(startReads.pids).toEqual([]);
+    startReads.nowMs += 60_000;
+    expect(readProcessLock({ lockName: 'gateway', lockDir: paths.runDir })?.pid).toBe(process.pid);
     expect(startReads.pids).toEqual([process.pid]);
   });
 

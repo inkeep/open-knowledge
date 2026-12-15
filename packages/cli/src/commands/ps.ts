@@ -1,316 +1,389 @@
-import { basename, dirname } from 'node:path';
+import { AGENT_ASKS_USER } from '@inkeep/openknowledge-core/brain-discovery';
+import { type StartAtLogin, StartAtLoginSchema } from '@inkeep/openknowledge-core/local-api';
 import {
-  currentCliCommandName,
-  formatRelativeAge,
-  LOCAL_DIR,
-  OK_DIR,
-  RELATIVE_TIME_UNKNOWN,
-} from '@inkeep/open-knowledge-core';
-import { lockAdvertisesUi } from '@inkeep/open-knowledge-server';
-import { Command } from 'commander';
-import pc from 'picocolors';
-import {
-  discoverLockDirs,
-  extractOkBinaryPath,
-  type ProcessUsage,
-  processCommand,
-  processUsage,
-} from '../utils/process-scan.ts';
-import { inspectLock, type LockState } from './lock-state.ts';
+  BACKGROUND_COPY,
+  backgroundCopy,
+  type CloudReach,
+  type HoldKind,
+  type MenuServingState,
+  type MenuTone,
+  type MenuView,
+  type ProcessLifetime,
+} from '@inkeep/openknowledge-core/server';
+import { z } from 'zod';
+import { brainCliProduct } from '../brain/running-product.ts';
+import { printableText } from './printable-text.ts';
+import { startAtLoginLabel } from './start-at-login.ts';
 
-interface PsEntry {
-  directory: string | null;
-  server: {
-    port: number | null;
-    status: Exclude<LockState['status'], 'missing' | 'corrupt' | 'read-error'>;
-    pid: number;
-    startedAt: string | null;
-    usage: ProcessUsage | null;
-  };
-  ui: {
-    port: number;
-    status: LockState['status'];
-    pid: number;
-    startedAt: string;
-    usage: ProcessUsage | null;
-  } | null;
-  hostname: string | null;
-  lockPath: string;
-  binary: string | null;
-  command: string | null;
-  isDesktop: boolean;
+type McpState = NonNullable<MenuView['mcp']>['state'];
+
+const SERVING_TEXT = {
+  running: 'running',
+  starting: 'starting',
+  crashed: 'stopped unexpectedly',
+  idle: null,
+  stopped: null,
+} as const satisfies Record<MenuServingState, string | null>;
+
+const REACH_TEXT = {
+  online: 'signed in · online',
+  offline: 'offline',
+  'signed-out': 'not signed in',
+  unknown: 'checking',
+} as const satisfies Record<CloudReach, string>;
+
+const MCP_TEXT = {
+  ready: 'ready',
+  'port-in-use': 'port in use',
+} as const satisfies Record<McpState, string>;
+
+const HOLD_TEXT = {
+  app: () => 'the app',
+  icon: (_count, platform) => (platform === 'darwin' ? 'the menu bar icon' : 'the tray icon'),
+  call: (count) => (count === 1 ? 'a call in progress' : `${count} calls in progress`),
+  upload: (count) =>
+    count === 1 ? 'an upload still transferring' : `${count} uploads still transferring`,
+  'folder-edit': (count) =>
+    count === 1 ? 'a folder edit not yet saved' : `folder edits not yet saved in ${count} folders`,
+  sync: (count) =>
+    count === 1 ? 'a command keeping folders in sync' : `${count} commands keeping folders in sync`,
+} as const satisfies Record<HoldKind, (count: number, platform: NodeJS.Platform) => string>;
+
+const isHoldKind = (kind: string): kind is HoldKind => Object.hasOwn(HOLD_TEXT, kind);
+
+export const reportedHoldsSchema = z.array(
+  z.strictObject({ kind: z.string(), count: z.number().int().positive() }),
+);
+
+type ReportedHolds = z.infer<typeof reportedHoldsSchema>;
+
+export const reportedIconSchema = z
+  .strictObject({ on: z.boolean(), showing: z.boolean() })
+  .nullable();
+
+type ReportedIcon = z.infer<typeof reportedIconSchema>;
+
+export const reportedStartAtLoginSchema = StartAtLoginSchema.nullable();
+
+export type ReportedStartAtLogin = {
+  readonly chosen: StartAtLogin['chosen'];
+  readonly system: StartAtLogin['system'] | null;
+};
+
+const START_AT_LOGIN_SYSTEM_TEXT: Readonly<Record<string, string>> = {
+  registered: 'registered',
+  not_registered: 'not registered',
+  needs_approval: 'needs approval in System Settings',
+};
+
+export function startAtLoginPsLine(
+  startAtLogin: ReportedStartAtLogin,
+  platform: NodeJS.Platform,
+): readonly [string, string] {
+  const system =
+    startAtLogin.system === null
+      ? 'system not asked'
+      : (START_AT_LOGIN_SYSTEM_TEXT[startAtLogin.system] ?? 'system could not be read');
+  return [
+    'Start at login',
+    `${startAtLoginLabel(startAtLogin.chosen, platform).toLowerCase()} · ${system}`,
+  ];
 }
 
-export function isDesktopCommand(command: string | null): boolean {
-  if (command == null) return false;
-  return (
-    command.includes('--type=utility') &&
-    command.includes('--utility-sub-type=node.mojom.NodeService')
+function iconLabel(platform: NodeJS.Platform): string {
+  return platform === 'darwin' ? 'Menu bar icon' : 'Tray icon';
+}
+
+function iconText(icon: NonNullable<ReportedIcon>): string {
+  if (!icon.on) return icon.showing ? 'off · showing' : 'off';
+  return icon.showing ? 'on · showing' : 'on · not showing';
+}
+
+function holdText({ kind, count }: ReportedHolds[number], platform: NodeJS.Platform): string {
+  return isHoldKind(kind) ? HOLD_TEXT[kind](count, platform) : `${kind} (${count})`;
+}
+
+function waitText(ms: number): string {
+  return `the wait after its last call or start, ${ms < 60_000 ? 'less than a minute' : `${Math.ceil(ms / 60_000)} min`} more`;
+}
+
+const ENDING_TEXT: Readonly<Record<string, string>> = { idle: 'nothing was using it' };
+
+const TONES = {
+  active: true,
+  ok: true,
+  syncing: true,
+  warning: true,
+  muted: true,
+} as const satisfies Record<MenuTone, true>;
+
+const keys = <T extends string>(table: Record<T, unknown>) => Object.keys(table) as [T, ...T[]];
+
+const syncSchema = z.object({
+  phase: z.string(),
+  pending: z.number(),
+  lastSyncedAt: z.number().nullable(),
+  pauseReason: z.string().nullable(),
+  holds: z.array(z.string()).optional(),
+  registrationPending: z.boolean().optional(),
+  connecting: z.boolean().optional(),
+  retrying: z.boolean().optional(),
+});
+
+const rowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  detail: z.string(),
+  status: z.string(),
+  tone: z.enum(keys(TONES)),
+  serving: z.enum(keys(SERVING_TEXT)).optional(),
+  startProblem: z.string().optional(),
+  bound: z.boolean().optional(),
+  sync: syncSchema.nullable().optional(),
+});
+
+export const menuViewSchema = z.object({
+  summary: z.string(),
+  reach: z.enum(keys(REACH_TEXT)),
+  mcp: z
+    .object({ state: z.enum(keys(MCP_TEXT)), localUrl: z.string().nullable(), agents: z.number() })
+    .optional(),
+  local: z.array(rowSchema),
+  cloud: z.array(rowSchema),
+  agents: z
+    .array(
+      z.object({
+        name: z.string(),
+        folder: z.string(),
+        pid: z.number().nullable(),
+        seen: z.string(),
+        inApp: z.boolean(),
+        place: z.string().optional(),
+      }),
+    )
+    .default([]),
+});
+
+export type PsView = z.infer<typeof menuViewSchema>;
+type PsRow = PsView['local'][number];
+
+interface CloudPsServer {
+  readonly name: string;
+  readonly pid: number | null;
+  readonly port: string | null;
+}
+
+export interface CloudPsRunning {
+  readonly version: string;
+  readonly pid: number;
+  readonly url: string;
+  readonly directUrls: 'enabled' | 'disabled';
+  readonly startedAt: string | null;
+  readonly view: PsView;
+  readonly servers: readonly CloudPsServer[];
+  readonly holds: ReportedHolds;
+  readonly icon: ReportedIcon;
+  readonly startAtLogin: ReportedStartAtLogin | null;
+  readonly lifetime: ProcessLifetime;
+}
+
+function since(iso: string | null, now: number): string | null {
+  if (iso === null) return null;
+  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (Number.isNaN(minutes)) return null;
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`;
+  return `${Math.floor(minutes / (24 * 60))} d`;
+}
+
+function columns(rows: readonly (readonly string[])[], indent = '  '): string[] {
+  const cleaned = rows.map((row) => row.map(printableText));
+  const widths: number[] = [];
+  for (const row of cleaned)
+    row.forEach((cell, at) => {
+      widths[at] = Math.max(widths[at] ?? 0, cell.length);
+    });
+  return cleaned.map(
+    (row) =>
+      indent +
+      row
+        .map((cell, at) => (at === row.length - 1 ? cell : cell.padEnd(widths[at] ?? 0)))
+        .join('   ')
+        .trimEnd(),
   );
 }
 
-export function startedCell(isoString: string | null, now = Date.now()): string {
-  if (isoString === null) return '—';
-  const age = formatRelativeAge(isoString, now);
-  return age === RELATIVE_TIME_UNKNOWN ? '—' : age;
+function isBound(row: PsRow): boolean {
+  return row.bound ?? (row.sync !== undefined && row.sync !== null);
 }
 
-function projectDirectoryForLockDir(lockDir: string): string | null {
-  const parent = dirname(lockDir);
-  if (basename(lockDir) === LOCAL_DIR && basename(parent) === OK_DIR) return dirname(parent);
-  if (basename(lockDir) === OK_DIR) return parent;
-  return null;
+function folders(view: PsView): readonly PsRow[] {
+  return view.cloud.filter(isBound);
 }
 
-function buildEntry(
-  lockDir: string,
-  serverState: LockState,
-  command: string | null,
-  serverUsage: ProcessUsage | null,
-): PsEntry | null {
-  if (
-    serverState.status === 'missing' ||
-    serverState.status === 'corrupt' ||
-    serverState.status === 'read-error'
-  ) {
-    return null;
-  }
+function runningLocal(view: PsView): readonly PsRow[] {
+  return view.local.filter(
+    (row) => row.serving !== undefined && SERVING_TEXT[row.serving] !== null,
+  );
+}
 
-  if (serverState.status === 'unverified-owner') {
-    return {
-      directory: projectDirectoryForLockDir(lockDir),
-      server: {
-        port: null,
-        status: serverState.status,
-        pid: serverState.pid,
-        startedAt: null,
-        usage: null,
-      },
-      ui: null,
-      hostname: null,
-      lockPath: serverState.lockPath,
-      binary: null,
-      command: null,
-      isDesktop: false,
-    };
-  }
-  const serverLock = serverState.lock;
+function localAttention(view: PsView): readonly (PsRow & { readonly startProblem: string })[] {
+  return view.local.filter(
+    (row): row is PsRow & { readonly startProblem: string } => row.startProblem !== undefined,
+  );
+}
 
-  const ui: PsEntry['ui'] =
-    serverState.status === 'alive' && lockAdvertisesUi(serverLock)
-      ? {
-          port: serverLock.port,
-          status: serverState.status,
-          pid: serverLock.pid,
-          startedAt: serverLock.startedAt,
-          usage: serverUsage,
-        }
-      : null;
-
+export function cloudPsJson(running: CloudPsRunning): Record<string, unknown> {
+  const { view } = running;
+  const servers = new Map(running.servers.map((server) => [server.name, server]));
   return {
-    directory: serverLock.worktreeRoot,
-    server: {
-      port: serverLock.port,
-      status: serverState.status,
-      pid: serverLock.pid,
-      startedAt: serverLock.startedAt,
-      usage: serverUsage,
-    },
-    ui,
-    hostname: serverLock.hostname,
-    lockPath: serverState.lockPath,
-    binary: command == null ? null : extractOkBinaryPath(command),
-    command,
-    isDesktop: isDesktopCommand(command),
+    running: true,
+    version: running.version,
+    pid: running.pid,
+    url: running.url,
+    directUrls: running.directUrls,
+    startedAt: running.startedAt,
+    holds: running.holds,
+    icon: running.icon,
+    startAtLogin: running.startAtLogin,
+    lifetime: running.lifetime,
+    ...(running.lifetime.state === 'ending' ? { stopping: { pid: running.pid } } : {}),
+    mcp: view.mcp ?? null,
+    cloud: view.reach,
+    folders: folders(view).map((row) => ({
+      id: row.id,
+      name: row.name,
+      detail: row.detail,
+      status: row.status,
+      attention: row.tone === 'warning',
+      sync: row.sync ?? null,
+    })),
+    localBrains: runningLocal(view).map((row) => ({
+      id: row.id,
+      name: row.name,
+      serving: row.serving,
+      pid: servers.get(row.name)?.pid ?? null,
+      port: servers.get(row.name)?.port ?? null,
+    })),
+    localAttention: localAttention(view).map((row) => ({
+      id: row.id,
+      name: row.name,
+      status: row.status,
+      startProblem: row.startProblem,
+    })),
+    agents: view.agents,
+    cloudOnly: view.cloud.filter((row) => !isBound(row)).length,
   };
 }
 
-type DisplayStatus = 'running' | 'desktop' | 'foreign' | 'stale' | 'unverified';
-
-function displayStatus(entry: PsEntry): DisplayStatus {
-  const serverStatus = entry.server.status;
-  switch (serverStatus) {
-    case 'unverified-owner':
-      return 'unverified';
-    case 'alive':
-      return entry.isDesktop ? 'desktop' : 'running';
-    case 'foreign-host':
-      return entry.isDesktop ? 'desktop' : 'foreign';
-    case 'dead-pid':
-    case 'reused-pid':
-      return 'stale';
-    default: {
-      const exhaustive: never = serverStatus;
-      return exhaustive;
-    }
-  }
-}
-
-const DEFAULT_VISIBLE: ReadonlySet<DisplayStatus> = new Set([
-  'running',
-  'desktop',
-  'foreign',
-  'unverified',
-]);
-
-function colorStatus(label: DisplayStatus): string {
-  switch (label) {
-    case 'running':
-      return pc.green(label);
-    case 'desktop':
-      return pc.blue(label);
-    case 'foreign':
-      return pc.cyan(label);
-    case 'unverified':
-    case 'stale':
-      return pc.yellow(label);
-  }
-}
-
-function formatUsage(usage: ProcessUsage | null): string {
-  if (usage == null) return '—';
-  return `${usage.cpuPercent.toFixed(1)}% / ${usage.memPercent.toFixed(1)}%`;
-}
-
-function formatCombinedUsage(entry: PsEntry): string {
-  return `${formatUsage(entry.server.usage)} | ${formatUsage(entry.ui?.usage ?? null)}`;
-}
-
-function formatPorts(entry: PsEntry): string {
-  const serverPort =
-    entry.server.port === null
-      ? '—'
-      : entry.server.port === 0
-        ? '(starting)'
-        : String(entry.server.port);
-  const uiPort = entry.ui == null ? '—' : String(entry.ui.port);
-  return `${serverPort} / ${uiPort}`;
-}
-
-export function renderTable(entries: PsEntry[]): string {
-  if (entries.length === 0) {
-    return 'No open-knowledge servers found.';
-  }
-
-  const headers = [
-    'DIRECTORY',
-    'PORTS (API/UI)',
-    'CPU/MEM (API | UI)',
-    'STATUS',
-    'PID',
-    'STARTED',
-    'BINARY',
+export function renderCloudPs(
+  running: CloudPsRunning,
+  command: string,
+  now: number,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const { view } = running;
+  const up = since(running.startedAt, now);
+  const { lifetime } = running;
+  const ending = lifetime.state === 'ending' ? ENDING_TEXT[lifetime.reason] : undefined;
+  const lines = [
+    `Background process   ${lifetime.state === 'ending' ? 'ending' : 'running'}${ending === undefined ? '' : ` · ${ending}`} · ${running.version} · pid ${running.pid}${up === null ? '' : ` · up ${up}`}`,
   ];
-  const rows = entries.map((e) => {
-    return [
-      e.directory ?? '—',
-      formatPorts(e),
-      formatCombinedUsage(e),
-      displayStatus(e),
-      String(e.server.pid),
-      startedCell(e.server.startedAt),
-      e.binary ?? '—',
-    ];
-  });
+  const keeping = [
+    ...running.holds.map((hold) => holdText(hold, platform)),
+    ...(lifetime.state === 'serving' && lifetime.waitEndsInMs > 0
+      ? [waitText(lifetime.waitEndsInMs)]
+      : []),
+  ];
+  const status: string[][] = [];
+  if (view.mcp !== undefined && lifetime.state !== 'ending')
+    status.push([
+      'MCP server',
+      `${MCP_TEXT[view.mcp.state]} at ${view.mcp.localUrl ?? running.url} · ${view.mcp.agents} active ${view.mcp.agents === 1 ? 'agent' : 'agents'}`,
+    ]);
+  if (running.directUrls === 'disabled')
+    status.push(['', 'its usual port was busy, so direct URLs are off']);
+  status.push(['Cloud', REACH_TEXT[view.reach]]);
+  if (running.icon !== null) status.push([iconLabel(platform), iconText(running.icon)]);
+  if (running.startAtLogin !== null)
+    status.push([...startAtLoginPsLine(running.startAtLogin, platform)]);
+  lines.push(...columns(status));
 
-  const colCount = headers.length;
-  const widths: number[] = headers.map((h) => h.length);
-  for (const row of rows) {
-    for (let i = 0; i < colCount; i++) {
-      widths[i] = Math.max(widths[i] ?? 0, (row[i] ?? '').length);
-    }
+  lines.push(
+    '',
+    'Kept running by',
+    ...(keeping.length === 0 ? ['  nothing right now'] : keeping.map((line) => `  ${line}`)),
+  );
+
+  const synced = folders(view);
+  const attention = synced.filter((row) => row.tone === 'warning').length;
+  if (attention > 0)
+    lines.push(
+      '',
+      `${attention} synced ${attention === 1 ? 'folder needs' : 'folders need'} attention.`,
+    );
+
+  if (synced.length > 0)
+    lines.push(
+      '',
+      'Synced folders',
+      ...columns(synced.map((row) => [row.name, row.detail, row.status])),
+    );
+
+  const failed = localAttention(view);
+  if (failed.length > 0)
+    lines.push(
+      '',
+      'Local brains that need attention',
+      ...columns(failed.map((row) => [row.name, row.startProblem])),
+    );
+
+  const local = runningLocal(view);
+  if (local.length > 0) {
+    const servers = new Map(running.servers.map((server) => [server.name, server]));
+    lines.push(
+      '',
+      'Local brains running here',
+      ...columns(
+        local.map((row) => {
+          const server = servers.get(row.name);
+          return [
+            row.name,
+            row.serving === undefined ? '' : (SERVING_TEXT[row.serving] ?? ''),
+            server?.pid == null ? '' : `pid ${server.pid}`,
+            server?.port == null ? '' : `port ${server.port}`,
+          ];
+        }),
+      ),
+    );
   }
 
-  const headerLine = headers
-    .map((h, i) => h.padEnd(widths[i] ?? 0))
-    .join('  ')
-    .trimEnd();
+  lines.push('', BACKGROUND_COPY.agentsHeading);
+  lines.push(
+    ...(view.agents.length === 0
+      ? [`  ${BACKGROUND_COPY.noAgents}`]
+      : columns(
+          view.agents.map((agent) => [
+            agent.name,
+            agent.place === undefined
+              ? agent.folder
+              : backgroundCopy('rowLine', { label: agent.folder, detail: agent.place }),
+            agent.pid === null ? '' : `pid ${agent.pid}`,
+            agent.seen,
+          ]),
+        )),
+  );
 
-  const dataLines = entries.map((entry, rowIdx) => {
-    const row = rows[rowIdx] ?? [];
-    const cols: string[] = [];
-    for (let i = 0; i < colCount; i++) {
-      let cell = (row[i] ?? '').padEnd(widths[i] ?? 0);
-      if (i === 3) {
-        const rawCell = row[i] ?? '';
-        const colored = colorStatus(displayStatus(entry));
-        const padding = ' '.repeat(Math.max(0, (widths[i] ?? 0) - rawCell.length));
-        cell = colored + padding;
-      }
-      cols.push(cell);
-    }
-    return cols.join('  ').trimEnd();
-  });
-
-  const hint = pc.dim(`To stop a server: ${currentCliCommandName()} stop <port|pid|directory|all>`);
-  return [headerLine, ...dataLines, '', hint].join('\n');
-}
-
-interface RunPsDeps {
-  discover?: () => Promise<string[]>;
-  inspect?: (lockDir: string) => LockState;
-  resolveCommand?: (pid: number) => string | null;
-  resolveUsage?: (pid: number) => ProcessUsage | null;
-  json?: boolean;
-  all?: boolean;
-  log?: (msg: string) => void;
-}
-
-export async function runPs(deps: RunPsDeps = {}): Promise<void> {
-  const discover = deps.discover ?? discoverLockDirs;
-  const inspect = deps.inspect ?? ((dir) => inspectLock(dir, 'server'));
-  const log = deps.log ?? ((msg) => console.log(msg));
-  const resolveCommand = deps.resolveCommand ?? processCommand;
-  const resolveUsage = deps.resolveUsage ?? processUsage;
-
-  const lockDirs = await discover();
-
-  const entries: PsEntry[] = [];
-  for (const lockDir of lockDirs) {
-    const serverState = inspect(lockDir);
-    const command =
-      serverState.status === 'missing' ||
-      serverState.status === 'corrupt' ||
-      serverState.status === 'read-error' ||
-      serverState.status === 'unverified-owner' ||
-      serverState.status === 'reused-pid'
-        ? null
-        : resolveCommand(serverState.lock.pid);
-    const serverUsage =
-      serverState.status === 'missing' ||
-      serverState.status === 'corrupt' ||
-      serverState.status === 'read-error' ||
-      serverState.status === 'unverified-owner' ||
-      serverState.status === 'reused-pid'
-        ? null
-        : resolveUsage(serverState.lock.pid);
-    const entry = buildEntry(lockDir, serverState, command, serverUsage);
-    if (entry != null) {
-      entries.push(entry);
-    }
-  }
-
-  if (deps.json) {
-    const enriched = entries.map((e) => ({ ...e, displayStatus: displayStatus(e) }));
-    log(JSON.stringify(enriched, null, 2));
-    return;
-  }
-
-  const filtered = deps.all
-    ? entries
-    : entries.filter((e) => DEFAULT_VISIBLE.has(displayStatus(e)));
-
-  log(renderTable(filtered));
-}
-
-export function psCommand(): Command {
-  return new Command('ps')
-    .description('List all running open-knowledge servers')
-    .argument('[modifier]', '"all" to include stale entries')
-    .option('--all', 'Include stale entries (foreign and unverified entries already show)')
-    .option('--json', 'Emit structured JSON (always includes all statuses)')
-    .action(async (modifier: string | undefined, opts: { all?: boolean; json?: boolean }) => {
-      const all = opts.all === true || modifier === 'all';
-      await runPs({ all, json: opts.json === true });
-    });
+  const cloudOnly = view.cloud.filter((row) => !isBound(row)).length;
+  if (cloudOnly > 0)
+    lines.push(
+      '',
+      `${cloudOnly} Cloud ${cloudOnly === 1 ? 'brain runs' : 'brains run'} nothing here; agents reach ${cloudOnly === 1 ? 'it' : 'them'} through the MCP server.`,
+    );
+  lines.push(
+    '',
+    `More detail: ${command} ps --verbose`,
+    `Stop every local brain's server ${brainCliProduct().productName} runs: ${command} stop all. ${AGENT_ASKS_USER}`,
+  );
+  return lines.join('\n');
 }

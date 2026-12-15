@@ -20,8 +20,8 @@ import {
   PROJECT_SKILL_EDITOR_IDS,
   USER_SKILL_EDITOR_IDS,
   USER_SKILL_HOSTS,
-} from '@inkeep/open-knowledge-core';
-import { parseSkillDir } from '@inkeep/open-knowledge-core/skills-catalog';
+} from '@inkeep/openknowledge-core';
+import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   hostSkillsRootEscapes,
@@ -68,7 +68,7 @@ function makeSkill(
   body: string,
   frontmatter = `name: ${name}\ndescription: Use when testing.`,
 ) {
-  const dir = join(root, '.ok', 'skills', name);
+  const dir = join(root, '.openknowledge', 'skills', name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'SKILL.md'), `---\n${frontmatter}\n---\n${body}`, 'utf-8');
   return dir;
@@ -126,7 +126,7 @@ describe('validateSkillForInstall', () => {
       validateSkillForInstall(makeSkill('b', 'x', 'name: b\ndescription: Use <folder> here.'), 'b')
         .ok,
     ).toBe(false);
-    const noFm = join(root, '.ok', 'skills', 'nofm');
+    const noFm = join(root, '.openknowledge', 'skills', 'nofm');
     mkdirSync(noFm, { recursive: true });
     writeFileSync(join(noFm, 'SKILL.md'), '# no frontmatter', 'utf-8');
     expect(validateSkillForInstall(noFm, 'nofm').ok).toBe(false);
@@ -301,13 +301,13 @@ describe('readSkillBundledFiles', () => {
 });
 
 describe('hostSkillsRootEscapes', () => {
-  test('false for a missing host root (created inside the project) and a normal dir', () => {
+  test('false for a missing host root (created inside the brain) and a normal dir', () => {
     expect(hostSkillsRootEscapes(root, join(root, '.claude', 'skills'))).toBe(false);
     mkdirSync(join(root, '.claude', 'skills'), { recursive: true });
     expect(hostSkillsRootEscapes(root, join(root, '.claude', 'skills'))).toBe(false);
   });
 
-  test('true when the host root is a symlink escaping the project', () => {
+  test('true when the host root is a symlink escaping the brain', () => {
     const outside = mkdtempSync(join(tmpdir(), 'ok-outside-'));
     try {
       mkdirSync(join(root, '.claude'), { recursive: true });
@@ -368,19 +368,19 @@ describe('projectInPlaceSkill / removeInPlaceSkillCopies (in-place fan-out guard
   });
 
   test("replaces a built-in's DRIFTED projection — it is stale, not a fork", () => {
-    const canonical = makeAt('.agents/skills/open-knowledge', '# Current');
-    makeAt('.cursor/skills/open-knowledge', '# An OLD release of the same skill');
+    const canonical = makeAt('.agents/skills/openknowledge', '# Current');
+    makeAt('.cursor/skills/openknowledge', '# An OLD release of the same skill');
     const r = projectInPlaceSkill({
       canonicalAbs: canonical,
       canonicalHash: hashOf(canonical),
       canonicalRootRel: '.agents/skills',
-      name: 'open-knowledge',
+      name: 'openknowledge',
       cwd: root,
       targets: ['cursor'],
     });
     expect(r.conflicted).toEqual([]);
     expect(r.hosts).toEqual(['cursor']);
-    expect(readFileSync(join(root, '.cursor/skills/open-knowledge/SKILL.md'), 'utf-8')).toContain(
+    expect(readFileSync(join(root, '.cursor/skills/openknowledge/SKILL.md'), 'utf-8')).toContain(
       '# Current',
     );
   });
@@ -403,17 +403,17 @@ describe('projectInPlaceSkill / removeInPlaceSkillCopies (in-place fan-out guard
   });
 
   test("uninstall removes a built-in's drifted projection too", () => {
-    const canonical = makeAt('.agents/skills/open-knowledge', '# Current');
-    makeAt('.cursor/skills/open-knowledge', '# An OLD release');
+    const canonical = makeAt('.agents/skills/openknowledge', '# Current');
+    makeAt('.cursor/skills/openknowledge', '# An OLD release');
     const removed = removeInPlaceSkillCopies({
       canonicalAbs: canonical,
       canonicalHash: hashOf(canonical),
-      name: 'open-knowledge',
+      name: 'openknowledge',
       cwd: root,
       targets: ['cursor'],
     });
     expect(removed).toEqual(['cursor']);
-    expect(existsSync(join(root, '.cursor/skills/open-knowledge'))).toBe(false);
+    expect(existsSync(join(root, '.cursor/skills/openknowledge'))).toBe(false);
   });
 
   test('remove deletes only lossless occurrences; canonical + forks survive', () => {
@@ -496,7 +496,7 @@ describe('projectInPlaceSkill / removeInPlaceSkillCopies (in-place fan-out guard
 });
 
 describe('hostSlotPaths pairs the id list with the root map it was given', () => {
-  test('a global root map enumerates every user-scope host, not the project set', () => {
+  test('a global root map enumerates every user-scope host, not the brain set', () => {
     const paths = hostSlotPaths('/h', 'x', EDITOR_USER_SKILL_ROOT);
     for (const id of USER_SKILL_EDITOR_IDS) {
       const root = EDITOR_USER_SKILL_ROOT[id];
@@ -505,7 +505,7 @@ describe('hostSlotPaths pairs the id list with the root map it was given', () =>
     }
   });
 
-  test('a project root map still enumerates the project set', () => {
+  test('a brain root map still enumerates the brain set', () => {
     const paths = hostSlotPaths('/p', 'x', EDITOR_PROJECT_SKILL_ROOT);
     for (const id of PROJECT_SKILL_EDITOR_IDS) {
       const root = EDITOR_PROJECT_SKILL_ROOT[id];
@@ -516,7 +516,7 @@ describe('hostSlotPaths pairs the id list with the root map it was given', () =>
 });
 
 describe('resolvedHosts keeps the hosts its scope actually has', () => {
-  test('a global request keeps the user-tier-only hosts a project request drops', () => {
+  test('a global request keeps the user-tier-only hosts a brain request drops', () => {
     expect(resolvedHosts(['antigravity', 'lm-studio', 'claude'], 'global')).toEqual([
       'antigravity',
       'lm-studio',
@@ -544,20 +544,20 @@ describe('resolveSkillTargets finds the Pi bridge the running channel wrote', ()
   }
 
   test('a Beta server detects Pi from the Beta bridge alone', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    writePiBridge('open-knowledge-beta.ts');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    writePiBridge('openknowledge-beta.ts');
     expect(resolveSkillTargets(dir)).toEqual(['pi']);
   });
 
   test('a Beta server does not take the Stable bridge as its own', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    writePiBridge('open-knowledge.ts');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    writePiBridge('openknowledge.ts');
     expect(resolveSkillTargets(dir)).toEqual([]);
   });
 
   test('a Stable server detects Pi from the Stable bridge', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
-    writePiBridge('open-knowledge.ts');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    writePiBridge('openknowledge.ts');
     expect(resolveSkillTargets(dir)).toEqual(['pi']);
   });
 });

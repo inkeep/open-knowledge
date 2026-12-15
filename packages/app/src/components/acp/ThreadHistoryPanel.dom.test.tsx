@@ -1,4 +1,4 @@
-import type { ThreadInfo } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import {
   act,
   cleanup,
@@ -61,6 +61,7 @@ function HistoryHarness({
       {open ? (
         <ThreadHistoryPanel
           threads={threads}
+          listStatus="loaded"
           openThreadIds={openThreadIds}
           activeThreadId={activeThreadId}
           onSelectThread={onSelectThread}
@@ -258,6 +259,7 @@ function panelTree(mode: 'cover' | 'docked', threads: readonly ThreadInfo[]) {
       <ThreadHistorySearchProvider scope="project-a">
         <ThreadHistoryPanel
           threads={threads}
+          listStatus="loaded"
           openThreadIds={new Set()}
           activeThreadId={null}
           onSelectThread={() => {}}
@@ -278,13 +280,15 @@ describe('ThreadHistoryPanel elapsed time', () => {
       vi.setSystemTime(start);
       rtlRender(panelTree('docked', [thread({ lastActivityAt: start })]));
 
-      expect(screen.getByTestId('agent-thread-history-open-t1').textContent).toContain('just now');
+      expect(screen.getByTestId('agent-thread-history-open-t1').textContent).toContain('now');
 
       act(() => {
         vi.advanceTimersByTime(120_000);
       });
 
-      expect(screen.getByTestId('agent-thread-history-open-t1').textContent).toContain('2m ago');
+      expect(screen.getByTestId('agent-thread-history-open-t1').textContent).toContain(
+        '2 minutes ago',
+      );
     } finally {
       vi.useRealTimers();
     }

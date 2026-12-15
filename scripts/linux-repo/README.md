@@ -24,7 +24,7 @@ is revisited.
   emits metadata for exactly the packages it is given (latest-only per
   channel). Older versions stay downloadable from their GitHub Releases.
 - Publisher: [`.github/workflows/publish-linux-repo.yml`](../../.github/workflows/publish-linux-repo.yml)
-  — `workflow_dispatch` **on the mirror** (`inkeep/open-knowledge`): give it a
+  — `workflow_dispatch` **on the mirror** (`inkeep/openknowledge`): give it a
   release tag + channel; it downloads the release's `.deb`/`.rpm` assets,
   generates, signs, syncs.
 
@@ -56,14 +56,14 @@ is revisited.
    Settings → Custom Domains; this also fronts it with Cloudflare's CDN), and
    create an R2 API token scoped to that bucket (Object Read & Write).
 
-3. **Secrets + variable on the mirror** (`inkeep/open-knowledge`):
+3. **Secrets + variable on the mirror** (`inkeep/openknowledge`):
 
    ```bash
-   gh secret set LINUX_REPO_GPG_PRIVATE_KEY  --repo inkeep/open-knowledge < ok-packages-signing.key
-   gh secret set LINUX_REPO_R2_ACCESS_KEY_ID --repo inkeep/open-knowledge
-   gh secret set LINUX_REPO_R2_SECRET_ACCESS_KEY --repo inkeep/open-knowledge
-   gh secret set LINUX_REPO_R2_ENDPOINT      --repo inkeep/open-knowledge   # https://<account-id>.r2.cloudflarestorage.com
-   gh variable set LINUX_REPO_BUCKET         --repo inkeep/open-knowledge --body ok-packages
+   gh secret set LINUX_REPO_GPG_PRIVATE_KEY  --repo inkeep/openknowledge < ok-packages-signing.key
+   gh secret set LINUX_REPO_R2_ACCESS_KEY_ID --repo inkeep/openknowledge
+   gh secret set LINUX_REPO_R2_SECRET_ACCESS_KEY --repo inkeep/openknowledge
+   gh secret set LINUX_REPO_R2_ENDPOINT      --repo inkeep/openknowledge   # https://<account-id>.r2.cloudflarestorage.com
+   gh variable set LINUX_REPO_BUCKET         --repo inkeep/openknowledge --body ok-packages
    ```
 
 4. Shred the local `ok-packages-signing.key` copy once the offline backup +
@@ -76,7 +76,7 @@ standard desktop release flow attaches the Windows and Linux installers at
 release-cut time; this repository publisher consumes those release assets.
 
 ```bash
-gh workflow run publish-linux-repo.yml --repo inkeep/open-knowledge \
+gh workflow run publish-linux-repo.yml --repo inkeep/openknowledge \
   -f tag=v0.46.0 -f channel=stable            # add -f dry_run=true to rehearse
 ```
 

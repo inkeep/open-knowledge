@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   mediaKindForAccept,
-  mediaUrlPlaceholder,
   mediaUrlValidationMessage,
   validateMediaUrl,
 } from './validate-media-url';
@@ -336,20 +335,6 @@ describe('mediaKindForAccept', () => {
     expect(mediaKindForAccept(['application/pdf'])).toBeUndefined();
     expect(mediaKindForAccept(['*/*'])).toBeUndefined();
     expect(mediaKindForAccept(['text/plain'])).toBeUndefined();
-  });
-});
-
-describe('mediaUrlPlaceholder', () => {
-  test('names the kind and every accepted extension', () => {
-    const p = mediaUrlPlaceholder('video');
-    expect(p).toContain('video');
-    expect(p).toContain('.mp4');
-    expect(p).toContain('.mkv');
-  });
-
-  test('audio + image placeholders name their canonical sets', () => {
-    expect(mediaUrlPlaceholder('audio')).toContain('.flac');
-    expect(mediaUrlPlaceholder('image')).toContain('.webp');
   });
 });
 

@@ -1,4 +1,4 @@
-import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
+import type { DocumentView, ResolvedNavigationTarget } from '@/components/navigation-targets';
 
 export type EditorPaneId = string;
 
@@ -23,9 +23,18 @@ export interface PersistedEditorPane {
   id: EditorPaneId;
   openTabs: string[];
   pinnedTabIds: string[];
+  textTabIds?: string[];
+  studioTabIds?: string[];
   activeTabId: string | null;
   size: number;
 }
+
+export interface RecordedTabIds {
+  text: ReadonlySet<string>;
+  studio: ReadonlySet<string>;
+}
+
+export const NO_RECORDED_TAB_IDS: RecordedTabIds = { text: new Set(), studio: new Set() };
 
 export interface PersistedEditorWorkspace {
   panes: PersistedEditorPane[];
@@ -35,6 +44,7 @@ export interface PersistedEditorWorkspace {
 export interface RecentlyClosedEditorTab {
   paneId: EditorPaneId;
   tabId: string;
+  view: DocumentView;
 }
 
 export type PaneSide = 'left' | 'right';
@@ -79,7 +89,7 @@ export type EditorWorkspaceCommand =
       newPaneId: EditorPaneId;
     }
   | { type: 'resize-panes'; sizes: readonly number[] }
-  | { type: 'remap-tabs'; remap: (tabId: string) => string | null }
+  | { type: 'remap-tabs'; remap: (tabId: string) => string | null; preservePreview?: boolean }
   | { type: 'prune-tabs'; keep: (tabId: string) => boolean };
 
 export interface EditorWorkspaceTransition {
@@ -125,17 +135,17 @@ function normalizeTabIds(value: unknown, claimedTabIds = new Set<string>()): str
   return tabIds;
 }
 
-function normalizePinnedTabIds(value: unknown, openTabs: readonly string[]): string[] {
+function normalizeOpenTabSubset(value: unknown, openTabs: readonly string[]): string[] {
   if (!Array.isArray(value)) return [];
   const openTabIds = new Set(openTabs);
   const seen = new Set<string>();
-  const pinnedTabIds: string[] = [];
+  const subset: string[] = [];
   for (const candidate of value) {
     if (!isTabId(candidate) || !openTabIds.has(candidate) || seen.has(candidate)) continue;
     seen.add(candidate);
-    pinnedTabIds.push(candidate);
+    subset.push(candidate);
   }
-  return pinnedTabIds;
+  return subset;
 }
 
 function activeTabIdFor(openTabs: readonly string[], value: unknown): string | null {
@@ -176,7 +186,7 @@ function normalizePane(
     requestedActiveTabId ?? (requestedActiveNewTabId === null ? (openTabs[0] ?? null) : null);
   const activeNewTabId =
     activeTabId === null ? (requestedActiveNewTabId ?? newTabIds[0] ?? null) : null;
-  const pinnedTabIds = normalizePinnedTabIds(pane.pinnedTabIds, openTabs);
+  const pinnedTabIds = normalizeOpenTabSubset(pane.pinnedTabIds, openTabs);
   const previewTabId =
     isCurrentTabId(pane.previewTabId) &&
     openTabs.includes(pane.previewTabId) &&
@@ -237,7 +247,7 @@ export function createEmptyEditorWorkspace(
 }
 
 export function hydrateEditorWorkspace(session: PersistedEditorWorkspace): EditorWorkspaceState {
-  const panes = session.panes.map((pane) => ({
+  const panes = session.panes.map(({ textTabIds: _text, studioTabIds: _studio, ...pane }) => ({
     ...pane,
     previewTabId: null,
     newTabIds: [],
@@ -252,16 +262,25 @@ export function hydrateEditorWorkspace(session: PersistedEditorWorkspace): Edito
   };
 }
 
-export function persistEditorWorkspace(workspace: EditorWorkspaceState): PersistedEditorWorkspace {
+export function persistEditorWorkspace(
+  workspace: EditorWorkspaceState,
+  recorded: RecordedTabIds,
+): PersistedEditorWorkspace {
   const normalized = normalizeEditorWorkspace(workspace);
   return {
-    panes: normalized.panes.map(({ id, openTabs, pinnedTabIds, activeTabId, size }) => ({
-      id,
-      openTabs,
-      pinnedTabIds,
-      activeTabId,
-      size,
-    })),
+    panes: normalized.panes.map(({ id, openTabs, pinnedTabIds, activeTabId, size }) => {
+      const paneTextTabIds = openTabs.filter((tabId) => recorded.text.has(tabId));
+      const paneStudioTabIds = openTabs.filter((tabId) => recorded.studio.has(tabId));
+      return {
+        id,
+        openTabs,
+        pinnedTabIds,
+        ...(paneTextTabIds.length > 0 ? { textTabIds: paneTextTabIds } : {}),
+        ...(paneStudioTabIds.length > 0 ? { studioTabIds: paneStudioTabIds } : {}),
+        activeTabId,
+        size,
+      };
+    }),
     focusedPaneId: normalized.focusedPaneId,
   };
 }
@@ -307,10 +326,14 @@ export function parsePersistedEditorWorkspace(
   for (const { pane, id } of claimOrder) {
     const openTabs = normalizeTabIds(pane.openTabs, claimedTabIds);
     const activeTabId = activeTabIdFor(openTabs, pane.activeTabId);
+    const textTabIds = normalizeOpenTabSubset(pane.textTabIds, openTabs);
+    const studioTabIds = normalizeOpenTabSubset(pane.studioTabIds, openTabs);
     claimedPanes.set(id, {
       id,
       openTabs,
-      pinnedTabIds: normalizePinnedTabIds(pane.pinnedTabIds, openTabs),
+      pinnedTabIds: normalizeOpenTabSubset(pane.pinnedTabIds, openTabs),
+      ...(textTabIds.length > 0 ? { textTabIds } : {}),
+      ...(studioTabIds.length > 0 ? { studioTabIds } : {}),
       activeTabId: activeTabId ?? openTabs[0] ?? null,
       size: isPositiveFiniteNumber(pane.size) ? pane.size : 1,
     });
@@ -721,6 +744,7 @@ export function closeTabsInPane(
 export function remapWorkspaceTabs(
   workspace: EditorWorkspaceState,
   remapTabId: (tabId: string) => string | null,
+  preservePreview = false,
 ): EditorWorkspaceState {
   const mappedByOriginal = new Map<string, string | null>();
   const mappedPinnedTabIds = new Set<string>();
@@ -755,11 +779,12 @@ export function remapWorkspaceTabs(
     const pinnedTabIds = openTabs.filter((tabId) =>
       isIndependentViewTabId(tabId) ? localPinnedTabIds.has(tabId) : mappedPinnedTabIds.has(tabId),
     );
-    const activeTabId = pane.activeTabId ? (mapping.get(pane.activeTabId) ?? null) : null;
+    const mappedActiveTabId = pane.activeTabId ? mappedByOriginal.get(pane.activeTabId) : null;
+    const activeTabId =
+      mappedActiveTabId && seenTabIds.has(mappedActiveTabId) ? mappedActiveTabId : null;
+    const mappedPreview = pane.previewTabId ? mapping.get(pane.previewTabId) : undefined;
     const previewTabId =
-      pane.previewTabId && mapping.get(pane.previewTabId) === pane.previewTabId
-        ? pane.previewTabId
-        : null;
+      preservePreview || mappedPreview === pane.previewTabId ? mappedPreview : null;
     return {
       ...pane,
       openTabs,
@@ -1032,7 +1057,9 @@ export function transitionEditorWorkspace(
     }
 
     case 'remap-tabs':
-      return finishTransition(remapWorkspaceTabs(workspace, command.remap));
+      return finishTransition(
+        remapWorkspaceTabs(workspace, command.remap, command.preservePreview),
+      );
 
     case 'prune-tabs':
       return finishTransition(pruneWorkspaceTabs(workspace, command.keep));

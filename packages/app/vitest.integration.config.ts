@@ -1,5 +1,5 @@
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
-import { appVitestConfig } from './vitest.config';
+import { appVitestConfig } from './vitest.config.ts';
 
 export const WORKER_LIFETIME_TESTS = [
   'tests/meta/worker-server-lifetime.test.ts',

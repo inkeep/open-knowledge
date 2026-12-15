@@ -1,0 +1,39 @@
+diff --git a/dist/force-graph.js b/dist/force-graph.js
+index fe999436588a20ac37650e0d90292e2d51b6e770..11f713d1c95999f3eac8fd88213b8878b01d6396 100644
+--- a/dist/force-graph.js	
++++ b/dist/force-graph.js
+@@ -12423,7 +12423,7 @@
+           return null;
+         }
+         var obj = getObjUnderPointer();
+-        return obj && obj.type === 'Node' ? obj.d : null; // Only drag nodes
++        return obj && obj.type === 'Node' && !obj.d.__initialDragPos ? obj.d : null; // Only drag nodes
+       }).on('start', function (ev) {
+         var obj = ev.subject;
+         obj.__initialDragPos = {
+diff --git a/dist/force-graph.mjs b/dist/force-graph.mjs
+index c6be1b1d03d91c232ec9f744ecffeb63d532efcc..db538331f323815dcec2d941b9394fd75274cd00 100644
+--- a/dist/force-graph.mjs	
++++ b/dist/force-graph.mjs
+@@ -1414,7 +1414,7 @@ var forceGraph = Kapsule({
+         return null;
+       }
+       var obj = getObjUnderPointer();
+-      return obj && obj.type === 'Node' ? obj.d : null; // Only drag nodes
++      return obj && obj.type === 'Node' && !obj.d.__initialDragPos ? obj.d : null; // Only drag nodes
+     }).on('start', function (ev) {
+       var obj = ev.subject;
+       obj.__initialDragPos = {
+diff --git a/src/force-graph.js b/src/force-graph.js
+index 1f716848588e7d722fc49a332eae994785ca83e8..b753f8e1746c5c0e59c5ac91468d4879060c2edb 100644
+--- a/src/force-graph.js	
++++ b/src/force-graph.js
+@@ -400,7 +400,7 @@ export default Kapsule({
+         .subject(() => {
+           if (!state.enableNodeDrag) { return null; }
+           const obj = getObjUnderPointer();
+-          return (obj && obj.type === 'Node') ? obj.d : null; // Only drag nodes
++          return (obj && obj.type === 'Node' && !obj.d.__initialDragPos) ? obj.d : null; // Only drag nodes
+         })
+         .on('start', ev => {
+           const obj = ev.subject;

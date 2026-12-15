@@ -1,7 +1,6 @@
 import type { HandoffHostPlatform } from '../agent-registry/schema.ts';
 
 export type HandoffTarget =
-  | 'claude-cowork'
   | 'claude-code'
   | 'codex'
   | 'copilot'
@@ -13,7 +12,7 @@ export type HandoffTarget =
   | 'hermes';
 
 /**
- * The precedent #60 invariant ("agent grounds via OK MCP, not native attach") holds by construction:
+ * The precedent #native-handoff-payload invariant ("agent grounds via OK MCP, not native attach") holds by construction:
  * the payload carries only a short directive `prompt` and the project / folder path, never file
  * content or a `file=` attach param.
  */

@@ -13,8 +13,8 @@ describe('buildAboutInfo', () => {
     ).toEqual({
       productName: 'OpenKnowledge Beta',
       version: '0.83.0-beta.8',
-      releasesUrl: 'https://github.com/inkeep/open-knowledge/releases',
-      releaseNotesUrl: 'https://github.com/inkeep/open-knowledge/releases/tag/v0.83.0-beta.8',
+      releasesUrl: 'https://github.com/inkeep/openknowledge/releases',
+      releaseNotesUrl: 'https://github.com/inkeep/openknowledge/releases/tag/v0.83.0-beta.8',
       updateChecks: 'available',
     });
   });
@@ -27,5 +27,17 @@ describe('buildAboutInfo', () => {
     });
     expect(info.productName).toBe('OpenKnowledge');
     expect(info.updateChecks).toBe('unavailable');
+  });
+
+  test('links a Cloud build to its release on the public repository', () => {
+    const info = buildAboutInfo({
+      version: '0.81.5-cloud.1343',
+      variant: DESKTOP_VARIANTS.cloud,
+      updateChecksAvailable: true,
+    });
+    expect(info.releasesUrl).toBe('https://github.com/inkeep/openknowledge/releases');
+    expect(info.releaseNotesUrl).toBe(
+      'https://github.com/inkeep/openknowledge/releases/tag/v0.81.5-cloud.1343',
+    );
   });
 });

@@ -3,6 +3,11 @@ import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+  INSTANCE_SECRET_HEADER,
+  LOCAL_SERVER_RETIRE_PATH,
+} from '@inkeep/openknowledge-core/local-api';
+import { RETIRE_SECRET_FILE } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   installSignalBoundary,
@@ -16,6 +21,7 @@ const STAND_IN_LIFETIME_MS = 5_000;
 const LOCK_READY_BOUND_MS = 20_000;
 const REAP_LIVENESS_BOUND_MS = 120_000;
 const INJECTED_RELEASE_BOUND_MS = 1_000;
+const LINGER_AFTER_UNLINK_MS = 1_000;
 
 const STAND_IN_SERVER = [
   "const fs = require('node:fs');",
@@ -48,6 +54,55 @@ const LIFELINE_STAND_IN_SERVER = [
   'process.stdin.resume();',
 ].join('\n');
 
+const LINGERING_STAND_IN_SERVER = [
+  "const fs = require('node:fs');",
+  "const path = require('node:path');",
+  'const [lockPath, logPath, lingerMs] = process.argv.slice(1);',
+  'fs.mkdirSync(path.dirname(lockPath), { recursive: true });',
+  "fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, hostname: 'stand-in', kind: 'interactive', port: 0, startedAt: new Date().toISOString() }));",
+  'const exitAfterLingering = (line) => {',
+  "  try { fs.appendFileSync(logPath, line + '\\n'); } catch {}",
+  "  try { if (JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === process.pid) fs.unlinkSync(lockPath); } catch {}",
+  '  setTimeout(() => process.exit(0), Number(lingerMs));',
+  '};',
+  "for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT', 'SIGUSR1', 'SIGUSR2']) process.on(name, () => exitAfterLingering('signal:' + name));",
+  "process.stdin.on('end', () => exitAfterLingering('lifeline-closed'));",
+  'process.stdin.resume();',
+].join('\n');
+
+const RETIRING_STAND_IN_SERVER = [
+  "const fs = require('node:fs');",
+  "const http = require('node:http');",
+  "const path = require('node:path');",
+  'const [lockPath, logPath, retirePath, secretFile, secretHeader] = process.argv.slice(1);',
+  "const secret = 'stand-in-secret';",
+  'const log = (line) => {',
+  "  try { fs.appendFileSync(logPath, line + '\\n'); } catch {}",
+  '};',
+  'const release = () => {',
+  "  try { if (JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid === process.pid) fs.unlinkSync(lockPath); } catch {}",
+  '  process.exit(0);',
+  '};',
+  'const server = http.createServer((request, response) => {',
+  "  if (request.method === 'POST' && request.url === retirePath && request.headers[secretHeader] === secret) {",
+  "    log('retire-requested');",
+  "    response.writeHead(200, { 'content-type': 'application/json' });",
+  '    response.end(\'{"accepted":true}\', () => release());',
+  '    return;',
+  '  }',
+  '  response.writeHead(404);',
+  '  response.end();',
+  '});',
+  "server.listen(0, '127.0.0.1', () => {",
+  '  fs.mkdirSync(path.dirname(lockPath), { recursive: true });',
+  '  fs.writeFileSync(path.join(path.dirname(lockPath), secretFile), secret);',
+  "  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, hostname: 'stand-in', kind: 'interactive', port: server.address().port, startedAt: new Date().toISOString() }));",
+  '});',
+  "for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT', 'SIGUSR1', 'SIGUSR2']) process.on(name, () => { log('signal:' + name); release(); });",
+  "process.stdin.on('end', () => { log('lifeline-closed'); release(); });",
+  'process.stdin.resume();',
+].join('\n');
+
 let root: string;
 let boundary: SignalBoundary;
 let standIns: ChildProcess[];
@@ -68,7 +123,7 @@ afterEach(async () => {
 });
 
 function seedLock(dir: string, lock: Record<string, unknown>): string {
-  const local = join(dir, '.ok', 'local');
+  const local = join(dir, '.openknowledge', 'local');
   mkdirSync(local, { recursive: true });
   const lockPath = join(local, 'server.lock');
   writeFileSync(lockPath, JSON.stringify(lock));
@@ -130,6 +185,56 @@ function describeOutcome(outcome: { value: unknown; error: unknown }): string {
   return outcome.value === undefined ? '' : JSON.stringify(outcome.value);
 }
 
+describe('reapDetachedServers — asks each live server to stop through its own retire endpoint', () => {
+  test(
+    'a live server that answers the retire request releases its lock before the bound, and nothing is signalled',
+    async () => {
+      const lockPath = join(root, '.openknowledge', 'local', 'server.lock');
+      const logPath = join(root, 'stand-in.log');
+      const standIn = spawn(
+        process.execPath,
+        [
+          '-e',
+          RETIRING_STAND_IN_SERVER,
+          lockPath,
+          logPath,
+          LOCAL_SERVER_RETIRE_PATH,
+          RETIRE_SECRET_FILE,
+          INSTANCE_SECRET_HEADER,
+        ],
+        { stdio: ['pipe', 'ignore', 'ignore'] },
+      );
+      standIns.push(standIn);
+      let observed: Record<string, unknown>;
+      try {
+        if (standIn.pid === undefined) await once(standIn, 'spawn');
+        const standInPid = standIn.pid;
+        if (standInPid === undefined) throw new Error('the stand-in server never received a pid');
+        await waitForLockNaming(lockPath, standInPid);
+        expect(process.kill).toBe(boundary.send);
+
+        const survivors = await reapDetachedServers([root]);
+        observed = {
+          survivors,
+          standInLog: logLines(logPath),
+          lockLeftOnDisk: existsSync(lockPath),
+          refused: boundary.refused,
+        };
+      } finally {
+        standIn.stdin?.end();
+      }
+
+      expect(observed).toEqual({
+        survivors: [],
+        standInLog: ['retire-requested'],
+        lockLeftOnDisk: false,
+        refused: [],
+      });
+    },
+    REAP_LIVENESS_BOUND_MS,
+  );
+});
+
 describe('reapDetachedServers — signals only what it holds', () => {
   test(
     'a server.lock naming a process this code never spawned draws no signal, at every depth the reaper searches',
@@ -154,7 +259,7 @@ describe('reapDetachedServers — signals only what it holds', () => {
   test(
     'a live process named by a server.lock is neither signalled nor assumed stopped: it stops on its own or the reaper reports it',
     async () => {
-      const lockPath = join(root, '.ok', 'local', 'server.lock');
+      const lockPath = join(root, '.openknowledge', 'local', 'server.lock');
       const logPath = join(root, 'stand-in.log');
       const standIn = spawnStandIn(lockPath, logPath);
       if (standIn.pid === undefined) await once(standIn, 'spawn');
@@ -237,7 +342,7 @@ describe('reapDetachedServers — reports what outlives the release bound, never
     lockPath: string;
     logPath: string;
   }> {
-    const lockPath = join(root, '.ok', 'local', 'server.lock');
+    const lockPath = join(root, '.openknowledge', 'local', 'server.lock');
     const logPath = join(root, 'stand-in.log');
     const standIn = spawnLifelineStandIn(lockPath, logPath);
     if (standIn.pid === undefined) await once(standIn, 'spawn');
@@ -291,7 +396,7 @@ describe('reapDetachedServers — reports what outlives the release bound, never
   test(
     'a live server that outlives the release bound is returned and warned with its pid and exact lock path, and is never signalled',
     async () => {
-      const lockPath = join(root, '.ok', 'local', 'server.lock');
+      const lockPath = join(root, '.openknowledge', 'local', 'server.lock');
       const logPath = join(root, 'stand-in.log');
       const staleLockPath = seedLock(join(root, 'stale-project'), {
         pid: PID_BEYOND_ANY_KERNEL_LIMIT,
@@ -350,6 +455,46 @@ describe('reapDetachedServers — reports what outlives the release bound, never
     REAP_LIVENESS_BOUND_MS + INJECTED_RELEASE_BOUND_MS,
   );
 
+  test(
+    'a live server whose stop request fails before it is sent is still returned and warned with that failure, and is never signalled',
+    async () => {
+      const { standIn, standInPid, lockPath, logPath } = await startLifelineStandIn();
+      mkdirSync(join(root, '.openknowledge', 'local', RETIRE_SECRET_FILE));
+      const warnings = captureWarnings();
+      expect(process.kill).toBe(boundary.send);
+
+      let outcome: { value: unknown; error: unknown };
+      try {
+        outcome = await settle(() =>
+          reapDetachedServers([root], { boundMs: INJECTED_RELEASE_BOUND_MS }),
+        );
+      } finally {
+        standIn.stdin?.end();
+      }
+      if (standIn.exitCode === null && standIn.signalCode === null) await once(standIn, 'exit');
+
+      expect({
+        error: outcome.error,
+        survivors: outcome.value,
+        warnedWithTheFailedStopRequest: warnings().some(
+          (line) =>
+            line.includes(lockPath) &&
+            mentionsPid(line, standInPid) &&
+            line.includes('its stop request failed'),
+        ),
+        refused: boundary.refused,
+        signalsThatReachedTheStandIn: signalsThatReached(standIn, logPath),
+      }).toEqual({
+        error: undefined,
+        survivors: [{ lockPath, pid: standInPid }],
+        warnedWithTheFailedStopRequest: true,
+        refused: [],
+        signalsThatReachedTheStandIn: [],
+      });
+    },
+    REAP_LIVENESS_BOUND_MS + INJECTED_RELEASE_BOUND_MS,
+  );
+
   test.each<[string, (lockText: string) => string]>([
     ['empty', () => ''],
     ['short of its last byte', (lockText) => lockText.slice(0, -1)],
@@ -398,6 +543,64 @@ describe('reapDetachedServers — reports what outlives the release bound, never
       });
     },
     REAP_LIVENESS_BOUND_MS + INJECTED_RELEASE_BOUND_MS,
+  );
+
+  test(
+    'a server that removes its lock before its process has exited is waited for until that process is gone, and is never signalled',
+    async () => {
+      const lockPath = join(root, '.openknowledge', 'local', 'server.lock');
+      const logPath = join(root, 'stand-in.log');
+      const standIn = spawn(
+        process.execPath,
+        ['-e', LINGERING_STAND_IN_SERVER, lockPath, logPath, String(LINGER_AFTER_UNLINK_MS)],
+        { stdio: ['pipe', 'ignore', 'ignore'] },
+      );
+      lifelines.push(standIn);
+      if (standIn.pid === undefined) await once(standIn, 'spawn');
+      const standInPid = standIn.pid;
+      if (standInPid === undefined) throw new Error('the stand-in server never received a pid');
+      await waitForLockNaming(lockPath, standInPid);
+      const warnings = captureWarnings();
+      expect(process.kill).toBe(boundary.send);
+
+      const sequence: string[] = [];
+      standIn.once('exit', () => {
+        sequence.push('server exited');
+      });
+      let survivors: unknown;
+      try {
+        const reaping = reapDetachedServers([root]).then((value) => {
+          sequence.push('reaper returned');
+          return value;
+        });
+        standIn.stdin?.end();
+        survivors = await reaping;
+      } finally {
+        standIn.stdin?.end();
+      }
+      if (standIn.exitCode === null && standIn.signalCode === null) await once(standIn, 'exit');
+
+      expect({
+        standInLog: logLines(logPath),
+        lockLeftOnDisk: existsSync(lockPath),
+        sequence,
+        survivors,
+        warningsNamingTheLock: warnings().filter(
+          (line) => line.includes(lockPath) || mentionsPid(line, standInPid),
+        ),
+        refused: boundary.refused,
+        signalsThatReachedTheStandIn: signalsThatReached(standIn, logPath),
+      }).toEqual({
+        standInLog: ['lifeline-closed'],
+        lockLeftOnDisk: false,
+        sequence: ['server exited', 'reaper returned'],
+        survivors: [],
+        warningsNamingTheLock: [],
+        refused: [],
+        signalsThatReachedTheStandIn: [],
+      });
+    },
+    REAP_LIVENESS_BOUND_MS + DETACHED_SERVER_RELEASE_BOUND_MS,
   );
 
   test(

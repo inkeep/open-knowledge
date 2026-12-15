@@ -69,6 +69,7 @@ function createSession(options: { traced: boolean; platform: 'win32' | 'linux'; 
       },
     },
     shellExists: () => true,
+    pathProbe: () => null,
     spawn: options.spawn,
   });
   receive({
@@ -78,7 +79,6 @@ function createSession(options: { traced: boolean; platform: 'win32' | 'linux'; 
       cwd: windows ? 'C:\\project' : '/project',
       cols: 80,
       rows: 24,
-      shell: windows ? 'C:\\Windows\\System32\\cmd.exe' : '/bin/bash',
     },
   });
   return { records, posted, timeline };
@@ -119,6 +119,7 @@ test('attributes a controlled slow shell lookup to the shell-resolution phase', 
       clock += SHELL_LOOKUP_DELAY_MS;
       return true;
     },
+    pathProbe: () => 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
     spawn: () => pty,
   });
   receive({
@@ -128,14 +129,13 @@ test('attributes a controlled slow shell lookup to the shell-resolution phase', 
       cwd: 'C:\\project',
       cols: 80,
       rows: 24,
-      shell: 'C:\\Windows\\System32\\cmd.exe',
     },
   });
   expect(posted).toContainEqual({
     type: 'shell-notice',
     ptyId: 'phase-session',
     notice: 'shell-resolved',
-    shellFamily: 'cmd',
+    shellFamily: 'powershell',
   });
   const durations = phases
     .filter((record) => record.edge === 'end')
@@ -180,6 +180,7 @@ test('reports an exceptional shell lookup without changing the thrown value', ()
         throw error;
       }
     },
+    pathProbe: () => null,
     spawn: () => {
       throw new Error('lookup failed before native spawn');
     },
@@ -192,7 +193,6 @@ test('reports an exceptional shell lookup without changing the thrown value', ()
         cwd: 'C:\\project',
         cols: 80,
         rows: 24,
-        shell: 'C:\\Windows\\System32\\cmd.exe',
       },
     });
   } catch (error) {

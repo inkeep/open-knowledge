@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { getMetrics } from '@inkeep/open-knowledge-server';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
-  agentWriteMd,
+  agentUndoRequest,
+  agentWriteMdRequest,
+  agentWriteSession,
   awaitDocQuiescence,
   createTestClient,
   createTestServer,
@@ -28,81 +31,86 @@ async function writeMd(
   markdown: string,
   opts: { docName: string; position: 'append' | 'prepend' | 'replace' },
 ) {
-  return fetch(`http://127.0.0.1:${port}/api/agent-write-md`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ markdown, ...opts }),
-  });
+  return agentWriteMdRequest(port, { markdown, ...opts });
 }
 
-async function agentUndoRaw(
-  port: number,
-  opts: { docName: string; connectionId: string; scope?: 'last' | 'session' },
-) {
-  return fetch(`http://127.0.0.1:${port}/api/agent-undo`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      docName: opts.docName,
-      connectionId: opts.connectionId,
-      scope: opts.scope ?? 'last',
-    }),
-  });
-}
+const KEEP_BOTH_APPEND =
+  'an outside edit before an agent append keeps both versions, and the append lands once';
+const KEEP_BOTH_UNDO =
+  "undo after an outside edit removes only the agent's edit and keeps the outside edit";
 
 describe('store-time compare: an outside write between the pre-write merge and the store', () => {
-  test('is merged with the agent write instead of refusing it, and the agent line lands once', async () => {
+  test(KEEP_BOTH_APPEND, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
-    const { port, contentDir } = server;
-    const docName = `l3-content-${randomUUID()}`;
-
-    const seed = await writeMd(port, '# V1\n\nbody-v1\n', { docName, position: 'replace' });
+    const { contentDir } = server;
+    const docName = `keep-both-append-${randomUUID()}`;
+    const seed = await writeMd(server.port, '# V1\n\nbody-v1\n', { docName, position: 'replace' });
     expect(seed.status).toBe(200);
     await pollUntil(() => readTestDoc(contentDir, docName).includes('body-v1'));
-    const mergesBefore = getMetrics().storeDiskCompare.changed ?? 0;
 
-    process.env.OK_TEST_STORE_DIVERGENCE = docName;
-    const attempt = await writeMd(port, 'AGENT-APPEND-XYZ\n', { docName, position: 'append' });
-    expect(attempt.status).toBe(200);
-    delete process.env.OK_TEST_STORE_DIVERGENCE;
+    writeFileSync(join(contentDir, `${docName}.md`), `# NATIVE\n\n${INJECTED_MARKER}\n`, 'utf-8');
+    const appended = await writeMd(server.port, 'AGENT-APPEND-XYZ\n', {
+      docName,
+      position: 'append',
+    });
+    expect(appended.status).toBe(200);
 
-    const merged = '# NATIVE\n\nnative-divergence-injected\n\nAGENT-APPEND-XYZ\n';
-    await pollUntil(() => readTestDoc(contentDir, docName) === merged);
-    expect(server.instance.hocuspocus.documents.get(docName)?.getText('source').toString()).toBe(
-      merged,
-    );
-    expect(merged.split('AGENT-APPEND-XYZ')).toHaveLength(2);
-    expect(getMetrics().storeDiskCompare.changed ?? 0).toBeGreaterThan(mergesBefore);
-    expect(server.instance.conflicts.findByDocName(docName)).toBeUndefined();
+    const both = (text: string) =>
+      text.includes(INJECTED_MARKER) && text.split('AGENT-APPEND-XYZ').length - 1 === 1;
+    await pollUntil(() => both(readTestDoc(contentDir, docName)), 10_000);
+    const live = server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    expect(both(live)).toBe(true);
   });
 
-  test('an agent undo whose store meets an outside write merges it and the undo lands', async () => {
+  test(KEEP_BOTH_UNDO, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
-    const { port, contentDir } = server;
-    const docName = `l3-undo-${randomUUID()}`;
-
-    await agentWriteMd(port, '# Base\n\nbase-body\n', {
+    const { contentDir } = server;
+    const docName = `keep-both-undo-${randomUUID()}`;
+    const live = () =>
+      server?.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    const seed = await agentWriteMdRequest(server, {
       docName,
+      markdown: '# Base\n\nbase-body\n',
       position: 'replace',
       agentId: 'u1',
     });
+    expect(seed.status).toBe(200);
     await pollUntil(() => readTestDoc(contentDir, docName).includes('base-body'));
     await new Promise((r) => setTimeout(r, 700));
-    await agentWriteMd(port, 'UNDO-ME-LINE\n', { docName, position: 'append', agentId: 'u1' });
+    const appended = await agentWriteMdRequest(server, {
+      docName,
+      markdown: 'UNDO-ME-LINE\n',
+      position: 'append',
+      agentId: 'u1',
+    });
+    expect(appended.status).toBe(200);
     await pollUntil(() => readTestDoc(contentDir, docName).includes('UNDO-ME-LINE'));
 
-    process.env.OK_TEST_STORE_DIVERGENCE = docName;
-    const undoRes = await agentUndoRaw(port, { docName, connectionId: 'agent-u1', scope: 'last' });
-    expect(undoRes.status).toBe(200);
-    delete process.env.OK_TEST_STORE_DIVERGENCE;
+    writeFileSync(
+      join(contentDir, `${docName}.md`),
+      `${readTestDoc(contentDir, docName)}\n${INJECTED_MARKER}\n`,
+      'utf-8',
+    );
+    await pollUntil(() => live().includes(INJECTED_MARKER), 10_000);
 
-    const merged = '# NATIVE\n\nnative-divergence-injected\n';
-    await pollUntil(() => readTestDoc(contentDir, docName) === merged);
-    expect(readTestDoc(contentDir, docName)).not.toContain('UNDO-ME-LINE');
-    expect(server.instance.conflicts.findByDocName(docName)).toBeUndefined();
+    const undone = await agentUndoRequest(server, {
+      docName,
+      sessionId: await agentWriteSession(appended),
+    });
+    expect(undone.status, await undone.clone().text()).toBe(200);
+    expect(await undone.json()).toMatchObject({ undone: true });
+    expect(live()).toContain(INJECTED_MARKER);
+    expect(live()).toContain('base-body');
+    expect(live()).not.toContain('UNDO-ME-LINE');
+    await pollUntil(() => {
+      const disk = readTestDoc(contentDir, docName);
+      return disk.includes(INJECTED_MARKER) && !disk.includes('UNDO-ME-LINE');
+    }, 10_000);
   });
 
-  test('a person store over the same outside write keeps the person edit', async () => {
+  const PERSON_STORE = 'a person store over the same outside write keeps the person edit';
+
+  test(PERSON_STORE, async () => {
     server = await createTestServer({ debounce: 50, maxDebounce: 200 });
     const { port, contentDir } = server;
     const docName = `l3-gate-human-${randomUUID()}`;
@@ -115,7 +123,12 @@ describe('store-time compare: an outside write between the pre-write merge and t
     try {
       await pollUntil(() => client.ytext.toString().includes('seed-body'), 5000);
 
-      process.env.OK_TEST_STORE_DIVERGENCE = docName;
+      writeFileSync(
+        join(contentDir, `${docName}.md`),
+        `${readTestDoc(contentDir, docName)}\n${INJECTED_MARKER}\n`,
+        'utf-8',
+      );
+      await pollUntil(() => client.ytext.toString().includes(INJECTED_MARKER), 10_000);
 
       const HUMAN_MARK = 'HUMAN-EDIT-NOT-REVERTED';
       client.doc.transact(() => {
@@ -125,8 +138,8 @@ describe('store-time compare: an outside write between the pre-write merge and t
 
       await pollUntil(() => readTestDoc(contentDir, docName).includes(HUMAN_MARK), 8000);
       expect(readTestDoc(contentDir, docName)).toContain(INJECTED_MARKER);
+      expect(client.ytext.toString()).toContain(HUMAN_MARK);
     } finally {
-      delete process.env.OK_TEST_STORE_DIVERGENCE;
       await client.cleanup();
     }
   });

@@ -11,7 +11,7 @@ import {
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { statMtime } from '@inkeep/open-knowledge-core/server';
+import { statMtime } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createContentFilter } from './content-filter.ts';
 import type { DiskEvent } from './file-watcher';
@@ -20,7 +20,6 @@ import {
   contentHash,
   evictStaleTrackerEntries,
   type FileIndexEntry,
-  getWatcherDecisionRingSnapshot,
   handleRawEvents,
   isSelfRemoval,
   isSelfWrite,
@@ -30,7 +29,6 @@ import {
   registerRemoval,
   registerWrite,
   removalTracker,
-  resetWatcherDecisionDiagnostics,
   retractRemoval,
   startWatcher,
   toParcelIgnorePaths,
@@ -38,7 +36,12 @@ import {
   updateLastKnownHash,
   writeTracker,
 } from './file-watcher';
+import { localDocExtensions } from './local-doc-extensions.ts';
 import { getLogger } from './logger.ts';
+import {
+  getWatcherDecisionRingSnapshot,
+  resetWatcherDecisionDiagnostics,
+} from './watcher-decisions.ts';
 
 describe('writeTracker', () => {
   beforeEach(() => {
@@ -537,6 +540,51 @@ describe('an outside write in the same batch as an own save', () => {
   });
 });
 
+describe('a watcher event for the content folder itself', () => {
+  let contentDir: string;
+
+  beforeEach(async () => {
+    lastKnownHash.clear();
+    contentDir = realpathSync(await mkdtemp(resolve(tmpdir(), 'ok-root-event-test-')));
+  });
+
+  afterEach(async () => {
+    await rm(contentDir, { recursive: true, force: true });
+  });
+
+  test.each(['create', 'update', 'delete'] as const)(
+    'a root %s does not stop the rest of its batch from dispatching',
+    async (rootType) => {
+      const siblingPath = resolve(contentDir, 'data.csv');
+      writeFileSync(siblingPath, 'a,b\n1,2\n', 'utf-8');
+
+      const dispatched: DiskEvent[] = [];
+      await handleRawEvents(
+        [
+          { type: rootType, path: contentDir },
+          { type: 'create', path: siblingPath },
+        ],
+        contentDir,
+        createContentFilter({ projectDir: contentDir, contentDir }),
+        new Map(),
+        new Map(),
+        async (event) => {
+          dispatched.push(event);
+        },
+      );
+
+      expect(dispatched.filter((event) => event.path === contentDir)).toEqual([]);
+      expect(dispatched).toContainEqual(
+        expect.objectContaining({
+          kind: 'file-create',
+          path: siblingPath,
+          relativePath: 'data.csv',
+        }),
+      );
+    },
+  );
+});
+
 describe('classifyEvents', () => {
   let tmpDir: string;
   let contentDir: string;
@@ -826,25 +874,25 @@ describe('startWatcher file index', () => {
     }
   });
 
-  test('initial scan preserves uppercase .MD/.MDX extension casing', async () => {
-    writeFileSync(resolve(contentDir, 'Upper.MD'), '# Upper\n');
-    writeFileSync(resolve(contentDir, 'Mixed.MdX'), '# Mixed\n');
+  test('a standalone watcher owns learned extension casing without mutating the module catalog', async () => {
+    const upperName = 'StandaloneUppercaseOwner';
+    const mixedName = 'StandaloneMixedOwner';
+    localDocExtensions.forgetDocExtension(upperName);
+    localDocExtensions.forgetDocExtension(mixedName);
+    writeFileSync(resolve(contentDir, `${upperName}.MD`), '# Upper\n');
+    writeFileSync(resolve(contentDir, `${mixedName}.MdX`), '# Mixed\n');
 
     const handle = await startWatcher(contentDir, async () => {});
     try {
-      const { getDocExtension } = await import('./doc-extensions.ts');
-      const { safeContentPath } = await import('./content-path.ts');
-
-      expect(getDocExtension('Upper')).toBe('.MD');
-      expect(getDocExtension('Mixed')).toBe('.MdX');
-
-      const upperPath = safeContentPath('Upper', contentDir);
-      expect(upperPath.endsWith('/Upper.MD')).toBe(true);
-
-      const mixedPath = safeContentPath('Mixed', contentDir);
-      expect(mixedPath.endsWith('/Mixed.MdX')).toBe(true);
+      const index = handle.getFileIndex();
+      expect(index.get(upperName)?.canonicalPath.endsWith(`/${upperName}.MD`)).toBe(true);
+      expect(index.get(mixedName)?.canonicalPath.endsWith(`/${mixedName}.MdX`)).toBe(true);
+      expect(localDocExtensions.getDocExtension(upperName)).toBe('.md');
+      expect(localDocExtensions.getDocExtension(mixedName)).toBe('.md');
     } finally {
       await handle.unsubscribe();
+      localDocExtensions.forgetDocExtension(upperName);
+      localDocExtensions.forgetDocExtension(mixedName);
     }
   });
 
@@ -871,11 +919,11 @@ describe('startWatcher file index', () => {
     }
   });
 
-  test('file index excludes files matching .okignore patterns', async () => {
+  test('file index excludes files matching .gitignore patterns', async () => {
     mkdirSync(resolve(contentDir, 'archive'), { recursive: true });
     writeFileSync(resolve(contentDir, 'readme.md'), '# README\n');
     writeFileSync(resolve(contentDir, 'archive', 'old.md'), '# Old\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), 'content/archive/\n');
+    writeFileSync(resolve(tmpDir, '.gitignore'), 'content/archive/\n');
 
     const filter = createContentFilter({
       projectDir: tmpDir,
@@ -901,7 +949,7 @@ describe('startWatcher file index', () => {
       docName: 'new-file',
       content: '# New File\n',
     };
-    updateFileIndex(event, index);
+    updateFileIndex(event, index, localDocExtensions);
     expect(index.has('new-file')).toBe(true);
     expect(index.get('new-file')?.size).toBe(Buffer.byteLength('# New File\n', 'utf-8'));
     expect(index.get('new-file')?.modified).toBeTruthy();
@@ -914,7 +962,7 @@ describe('startWatcher file index', () => {
       path: resolve(contentDir, 'existing.md'),
       docName: 'existing',
     };
-    updateFileIndex(event, index);
+    updateFileIndex(event, index, localDocExtensions);
     expect(index.has('existing')).toBe(false);
   });
 
@@ -927,7 +975,7 @@ describe('startWatcher file index', () => {
       docName: 'doc',
       content: '# Updated content with more text\n',
     };
-    updateFileIndex(event, index);
+    updateFileIndex(event, index, localDocExtensions);
     expect(index.get('doc')?.size).toBe(
       Buffer.byteLength('# Updated content with more text\n', 'utf-8'),
     );
@@ -944,7 +992,7 @@ describe('startWatcher file index', () => {
       newDocName: 'new-name',
       content: '# Renamed\n',
     };
-    updateFileIndex(event, index);
+    updateFileIndex(event, index, localDocExtensions);
     expect(index.has('old-name')).toBe(false);
     expect(index.has('new-name')).toBe(true);
     expect(index.get('new-name')?.size).toBe(Buffer.byteLength('# Renamed\n', 'utf-8'));
@@ -961,6 +1009,7 @@ describe('startWatcher file index', () => {
         content: '---\ntitle: Created\nicon: 🚀\n---\n\nBody\n',
       },
       index,
+      localDocExtensions,
     );
     expect(index.get('doc')?.title).toBe('Created');
     expect(index.get('doc')?.icon).toBe('🚀');
@@ -973,6 +1022,7 @@ describe('startWatcher file index', () => {
         content: '# Edited Title\n',
       },
       index,
+      localDocExtensions,
     );
     expect(index.get('doc')?.title).toBe('Edited Title');
     expect(index.get('doc')?.icon).toBeUndefined();
@@ -987,6 +1037,7 @@ describe('startWatcher file index', () => {
         content: '---\ntitle: Renamed Title\nicon: 🔖\n---\n\nBody\n',
       },
       index,
+      localDocExtensions,
     );
     expect(index.get('renamed')?.title).toBe('Renamed Title');
     expect(index.get('renamed')?.icon).toBe('🔖');
@@ -999,6 +1050,7 @@ describe('startWatcher file index', () => {
         content: '---\ntitle: Conflicted\nicon: ⚠️\n---\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x\n',
       },
       index,
+      localDocExtensions,
     );
     expect(index.get('renamed')?.title).toBe('Conflicted');
     expect(index.get('renamed')?.icon).toBe('⚠️');
@@ -1016,7 +1068,7 @@ describe('startWatcher file index', () => {
   test('pruneFileIndexNowExcluded removes entries that became excluded after rebuild', async () => {
     writeFileSync(resolve(contentDir, 'keep.md'), '# Keep\n');
     writeFileSync(resolve(contentDir, 'hide-me.md'), '# Hide me\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), '');
+    writeFileSync(resolve(tmpDir, '.gitignore'), '');
 
     const filter = createContentFilter({
       projectDir: tmpDir,
@@ -1028,7 +1080,7 @@ describe('startWatcher file index', () => {
       expect(handle.getFileIndex().has('keep')).toBe(true);
       expect(handle.getFileIndex().has('hide-me')).toBe(true);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), 'hide-me.md\n');
+      writeFileSync(resolve(tmpDir, '.gitignore'), 'hide-me.md\n');
       await filter.rebuildIgnorePatterns();
 
       const pruned = handle.pruneFileIndexNowExcluded();
@@ -1043,7 +1095,7 @@ describe('startWatcher file index', () => {
   test('pruneFolderIndexNowExcluded removes folders that became excluded after rebuild', async () => {
     mkdirSync(resolve(contentDir, 'archive', 'sub'), { recursive: true });
     writeFileSync(resolve(contentDir, 'archive', 'sub', 'old.md'), '# Old\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), '');
+    writeFileSync(resolve(tmpDir, '.gitignore'), '');
 
     const filter = createContentFilter({
       projectDir: tmpDir,
@@ -1055,7 +1107,7 @@ describe('startWatcher file index', () => {
       expect(handle.getFolderIndex().has('archive')).toBe(true);
       expect(handle.getFolderIndex().has('archive/sub')).toBe(true);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), 'content/archive/\n');
+      writeFileSync(resolve(tmpDir, '.gitignore'), 'content/archive/\n');
       await filter.rebuildIgnorePatterns();
 
       const pruned = handle.pruneFolderIndexNowExcluded();
@@ -1069,7 +1121,7 @@ describe('startWatcher file index', () => {
 
   test('pruneFileIndexNowExcluded is a no-op when nothing is now-excluded', async () => {
     writeFileSync(resolve(contentDir, 'keep.md'), '# Keep\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), '');
+    writeFileSync(resolve(tmpDir, '.gitignore'), '');
 
     const filter = createContentFilter({
       projectDir: tmpDir,
@@ -1080,7 +1132,7 @@ describe('startWatcher file index', () => {
     try {
       expect(handle.getFileIndex().has('keep')).toBe(true);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), 'something-else.md\n');
+      writeFileSync(resolve(tmpDir, '.gitignore'), 'something-else.md\n');
       await filter.rebuildIgnorePatterns();
 
       expect(handle.pruneFileIndexNowExcluded()).toBe(0);
@@ -1092,7 +1144,7 @@ describe('startWatcher file index', () => {
 
   test('pruneFolderIndexNowExcluded is a no-op when nothing is now-excluded', async () => {
     mkdirSync(resolve(contentDir, 'keep'), { recursive: true });
-    writeFileSync(resolve(tmpDir, '.okignore'), '');
+    writeFileSync(resolve(tmpDir, '.gitignore'), '');
 
     const filter = createContentFilter({
       projectDir: tmpDir,
@@ -1103,7 +1155,7 @@ describe('startWatcher file index', () => {
     try {
       expect(handle.getFolderIndex().has('keep')).toBe(true);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), 'content/something-else/\n');
+      writeFileSync(resolve(tmpDir, '.gitignore'), 'content/something-else/\n');
       await filter.rebuildIgnorePatterns();
 
       expect(handle.pruneFolderIndexNowExcluded()).toBe(0);
@@ -1194,7 +1246,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
   test('re-includes files previously excluded after pattern removal (start-with-pattern → remove)', async () => {
     writeFileSync(resolve(contentDir, 'keep.md'), '# Keep\n');
     writeFileSync(resolve(contentDir, 'hide-me.md'), '# Hide me\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), 'hide-me.md\n');
+    writeFileSync(resolve(tmpDir, '.gitignore'), 'hide-me.md\n');
 
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
@@ -1202,7 +1254,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       expect(handle.getFileIndex().has('keep')).toBe(true);
       expect(handle.getFileIndex().has('hide-me')).toBe(false);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), '');
+      writeFileSync(resolve(tmpDir, '.gitignore'), '');
       const result = await filter.rebuildIgnorePatterns();
       expect(result.ok).toBe(true);
 
@@ -1219,7 +1271,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
   test('still prunes now-excluded files after pattern addition (other direction)', async () => {
     writeFileSync(resolve(contentDir, 'keep.md'), '# Keep\n');
     writeFileSync(resolve(contentDir, 'will-hide.md'), '# Will hide\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), '');
+    writeFileSync(resolve(tmpDir, '.gitignore'), '');
 
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
@@ -1227,7 +1279,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       expect(handle.getFileIndex().has('keep')).toBe(true);
       expect(handle.getFileIndex().has('will-hide')).toBe(true);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), 'will-hide.md\n');
+      writeFileSync(resolve(tmpDir, '.gitignore'), 'will-hide.md\n');
       const result = await filter.rebuildIgnorePatterns();
       expect(result.ok).toBe(true);
 
@@ -1245,7 +1297,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
     mkdirSync(resolve(contentDir, 'archive', 'sub'), { recursive: true });
     writeFileSync(resolve(contentDir, 'archive', 'sub', 'old.md'), '# Old\n');
     writeFileSync(resolve(contentDir, 'keep.md'), '# Keep\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), 'archive/\n');
+    writeFileSync(resolve(tmpDir, '.gitignore'), 'archive/\n');
 
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
@@ -1255,7 +1307,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       expect(handle.getFileIndex().has('archive/sub/old')).toBe(false);
       expect(handle.getFileIndex().has('keep')).toBe(true);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), '');
+      writeFileSync(resolve(tmpDir, '.gitignore'), '');
       const result = await filter.rebuildIgnorePatterns();
       expect(result.ok).toBe(true);
 
@@ -1270,12 +1322,12 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
 
   test('returns zero counts when no pattern matches existing entries', async () => {
     writeFileSync(resolve(contentDir, 'keep.md'), '# Keep\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), '');
+    writeFileSync(resolve(tmpDir, '.gitignore'), '');
 
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
     try {
-      writeFileSync(resolve(tmpDir, '.okignore'), 'unrelated.md\n');
+      writeFileSync(resolve(tmpDir, '.gitignore'), 'unrelated.md\n');
       await filter.rebuildIgnorePatterns();
       const { prunedFiles, prunedFolders } = await reconcileFileIndexAfterFilterRebuild(handle);
       expect(prunedFiles).toBe(0);
@@ -1289,7 +1341,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
   test('prunes one file while re-including another in the same reconcile (pattern swap)', async () => {
     writeFileSync(resolve(contentDir, 'will-hide.md'), '# Will hide\n');
     writeFileSync(resolve(contentDir, 'was-hidden.md'), '# Was hidden\n');
-    writeFileSync(resolve(tmpDir, '.okignore'), 'was-hidden.md\n');
+    writeFileSync(resolve(tmpDir, '.gitignore'), 'was-hidden.md\n');
 
     const filter = createContentFilter({ projectDir: tmpDir, contentDir });
     const handle = await startWatcher(contentDir, async () => {}, filter);
@@ -1297,7 +1349,7 @@ describe('reconcileFileIndexAfterFilterRebuild', () => {
       expect(handle.getFileIndex().has('will-hide')).toBe(true);
       expect(handle.getFileIndex().has('was-hidden')).toBe(false);
 
-      writeFileSync(resolve(tmpDir, '.okignore'), 'will-hide.md\n');
+      writeFileSync(resolve(tmpDir, '.gitignore'), 'will-hide.md\n');
       const result = await filter.rebuildIgnorePatterns();
       expect(result.ok).toBe(true);
 
@@ -2223,23 +2275,24 @@ describe('startWatcher symlink handling', () => {
 });
 
 describe('toParcelIgnorePaths', () => {
-  let projectDir: string;
+  let brainDir: string;
 
   beforeEach(async () => {
-    projectDir = await mkdtemp(resolve(tmpdir(), 'ok-parcel-ignore-'));
+    brainDir = await mkdtemp(resolve(tmpdir(), 'ok-parcel-ignore-'));
   });
 
   afterEach(async () => {
-    await rm(projectDir, { recursive: true, force: true });
+    await rm(brainDir, { recursive: true, force: true });
   });
 
   test('keeps the structural roots a prefix match can stand in for', () => {
-    const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
     expect(toParcelIgnorePaths(filter.getWatcherIgnoreGlobs()).sort()).toEqual([
       '.git',
-      '.ok/local',
-      '.ok/worktrees',
+      '.ok',
+      '.openknowledge/local',
+      '.openknowledge/worktrees',
       'node_modules',
     ]);
   });
@@ -2260,10 +2313,9 @@ describe('toParcelIgnorePaths', () => {
   });
 
   test('drops ordinary user exclusions, whose subtrees can still admit content', () => {
-    writeFileSync(resolve(projectDir, '.gitignore'), 'dist/\ntmp/\n');
-    writeFileSync(resolve(projectDir, '.okignore'), 'drafts/\n');
+    writeFileSync(resolve(brainDir, '.gitignore'), 'dist/\ntmp/\ndrafts/\n');
 
-    const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
     const ignorePaths = toParcelIgnorePaths(filter.getWatcherIgnoreGlobs());
 
     expect(filter.getWatcherIgnoreGlobs()).toEqual(
@@ -2276,11 +2328,11 @@ describe('toParcelIgnorePaths', () => {
 
   test('never hands @parcel/watcher an entry its native matcher reads as a glob', () => {
     writeFileSync(
-      resolve(projectDir, '.gitignore'),
+      resolve(brainDir, '.gitignore'),
       ['dist/', '*.log', 'build/**', 'coverage', '**/*.tmp', 'a[0-9]/', 'x{1,2}/'].join('\n'),
     );
 
-    const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
     const ignorePaths = toParcelIgnorePaths(filter.getWatcherIgnoreGlobs());
 
     expect(ignorePaths.length).toBeGreaterThan(0);
@@ -2303,8 +2355,15 @@ describe('structural-ignore discovery feeds the parcel prefix list', () => {
 
   test('merges discovered nested occurrences with the structural roots', () => {
     const merged = toParcelIgnorePaths(
-      ['.git', 'node_modules', '.ok/local', '.ok/worktrees', '**/node_modules/**', 'dist/'],
-      ['packages/app/node_modules', 'vendor/lib/.git', 'sub/.ok/local'],
+      [
+        '.git',
+        'node_modules',
+        '.openknowledge/local',
+        '.openknowledge/worktrees',
+        '**/node_modules/**',
+        'dist/',
+      ],
+      ['packages/app/node_modules', 'vendor/lib/.git', 'sub/.openknowledge/local'],
     );
 
     expect(merged).toEqual(
@@ -2313,7 +2372,7 @@ describe('structural-ignore discovery feeds the parcel prefix list', () => {
         'node_modules',
         'packages/app/node_modules',
         'vendor/lib/.git',
-        'sub/.ok/local',
+        'sub/.openknowledge/local',
       ]),
     );
     expect(merged).not.toContain('**/node_modules/**');
@@ -2355,10 +2414,8 @@ describe('structural-ignore discovery feeds the parcel prefix list', () => {
     }
   });
 
-  test('records a nested two-segment root, whose match is a suffix not a segment', async () => {
-    mkdirSync(resolve(contentDir, 'packages/sub/.ok/local/logs'), { recursive: true });
-    mkdirSync(resolve(contentDir, 'packages/sub/.ok/templates'), { recursive: true });
-    writeFileSync(resolve(contentDir, 'packages/sub/.ok/templates/note.md'), '# tmpl\n');
+  test('records a two-segment root by its whole path, not its first segment', async () => {
+    mkdirSync(resolve(contentDir, '.openknowledge/local/logs'), { recursive: true });
 
     const filter = createContentFilter({ projectDir: contentDir, contentDir });
     const watcher = await startWatcher(contentDir, async () => {}, filter, {
@@ -2366,8 +2423,8 @@ describe('structural-ignore discovery feeds the parcel prefix list', () => {
     });
     try {
       const discovered = [...watcher.getStructuralIgnoreDirs()];
-      expect(discovered).toContain('packages/sub/.ok/local');
-      expect(discovered).not.toContain('packages/sub/.ok');
+      expect(discovered).toContain('.openknowledge/local');
+      expect(discovered).not.toContain('.openknowledge');
     } finally {
       await watcher.unsubscribe();
     }

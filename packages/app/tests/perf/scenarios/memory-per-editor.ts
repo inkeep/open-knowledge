@@ -1,5 +1,6 @@
 import { markerFor } from '../lib/doc-markers.ts';
 import { installLongtaskObserver } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
 const DOC_BUCKETS = (
@@ -7,7 +8,7 @@ const DOC_BUCKETS = (
     ? process.env.OK_PERF_M1_DOCS.split(',')
         .map((s) => s.trim())
         .filter(Boolean)
-    : ['README', 'AGENTS', 'perf-fixtures/big-doc']
+    : ['README.md', 'AGENTS.md', 'perf-fixtures/big-doc.md']
 ) as readonly string[];
 const LEAK_CYCLES = Number(process.env.OK_PERF_M1_LEAK_CYCLES ?? 10);
 const MOUNT_TEN_COUNT = Number(process.env.OK_PERF_M1_MOUNT_COUNT ?? 10);
@@ -155,10 +156,11 @@ export default defineScenario({
     ctx.recordMetric('stage_A_MB', round2(stageAMb));
     ctx.note(`Stage A (empty tab): ${round2(stageAMb)} MB`);
 
-    for (const doc of DOC_BUCKETS) {
+    for (const docPath of DOC_BUCKETS) {
+      const doc = pageNameOf(docPath);
       ctx.note(`--- doc bucket: ${doc} ---`);
 
-      await page.goto(`${opts.target}/#/${encodeURIComponent(doc)}`, {
+      await page.goto(`${opts.target}/${pageHash(docPath)}`, {
         waitUntil: 'domcontentloaded',
         timeout: 60_000,
       });
@@ -173,7 +175,7 @@ export default defineScenario({
       const stageBMb = await readHeapMb(page);
       ctx.recordMetric(`${doc}_stageB_MB`, round2(stageBMb));
 
-      await page.goto(`${opts.target}/#/${encodeURIComponent(doc)}`, {
+      await page.goto(`${opts.target}/${pageHash(docPath)}`, {
         waitUntil: 'domcontentloaded',
         timeout: 60_000,
       });
@@ -193,15 +195,16 @@ export default defineScenario({
       );
 
       const otherDocs = [
-        'README',
-        'AGENTS',
-        'CLAUDE',
-        'perf-fixtures/medium-doc',
-        'perf-fixtures/big-doc',
+        'README.md',
+        'AGENTS.md',
+        'CLAUDE.md',
+        'perf-fixtures/medium-doc.md',
+        'perf-fixtures/big-doc.md',
       ];
       for (let i = 0; i < MOUNT_TEN_COUNT; i++) {
-        const next = otherDocs[i % otherDocs.length];
-        await page.goto(`${opts.target}/#/${encodeURIComponent(next)}`, {
+        const nextPath = otherDocs[i % otherDocs.length];
+        const next = pageNameOf(nextPath);
+        await page.goto(`${opts.target}/${pageHash(nextPath)}`, {
           waitUntil: 'domcontentloaded',
           timeout: 60_000,
         });
@@ -223,7 +226,7 @@ export default defineScenario({
       const cycleHeaps: number[] = [];
       for (let cycle = 0; cycle < LEAK_CYCLES; cycle++) {
         await page.goto(`${opts.target}/#/`, { waitUntil: 'domcontentloaded' });
-        await page.goto(`${opts.target}/#/${encodeURIComponent(doc)}`, {
+        await page.goto(`${opts.target}/${pageHash(docPath)}`, {
           waitUntil: 'domcontentloaded',
           timeout: 60_000,
         });

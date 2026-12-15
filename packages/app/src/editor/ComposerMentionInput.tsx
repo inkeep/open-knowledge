@@ -4,14 +4,18 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { type DragEvent, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { clearComposerDraft } from '@/components/composer-draft-store';
 import { isExternalFileDrag } from '@/components/file-tree-adapter';
+import { composerDocHasContent } from '@/editor/composer-mention/composer-doc';
 import {
   type ComposerAttachmentPart,
   composerMentionExtensions,
   composerMentionSuggestionKey,
   EMPTY_MENTION_RECENCY,
   isComposerEmpty,
+  type MentionPageSource,
   type MentionRecency,
+  OPEN_BRAIN_PAGES,
   serializeComposerContent,
+  setMentionPages,
   setMentionRecency,
 } from '@/editor/composer-mention/composer-mention';
 import {
@@ -20,19 +24,13 @@ import {
   getSlashCommands,
   reconcileCommandNodes,
   resolveSlashTokenHint,
-  type SlashCommandItem,
+  type SlashCommandsSetting,
   type SlashTokenHint,
   setSlashCommands,
 } from '@/editor/composer-mention/composer-slash-command';
 import { suggestionHasSelectableItem } from '@/editor/extensions/suggestion-floating-ui';
 import { collectAllFiles } from '@/lib/acp/image-attachment';
 import { cn } from '@/lib/utils';
-
-function seedDocHasContent(doc: JSONContent | undefined): boolean {
-  const blocks = doc?.content;
-  if (!Array.isArray(blocks) || blocks.length === 0) return false;
-  return blocks.some((block) => Array.isArray(block.content) && block.content.length > 0);
-}
 
 interface ComposerEditorView {
   dom: HTMLElement;
@@ -87,6 +85,7 @@ export function ComposerMentionInput({
   testId,
   slashCommands,
   mentionRecency,
+  mentionPages = OPEN_BRAIN_PAGES,
   attachmentDrop,
 }: {
   ref?: Ref<ComposerMentionInputHandle>;
@@ -103,8 +102,9 @@ export function ComposerMentionInput({
   initialDoc?: JSONContent;
   disabled?: boolean;
   testId?: string;
-  slashCommands?: SlashCommandItem[] | null;
+  slashCommands?: SlashCommandsSetting;
   mentionRecency?: MentionRecency;
+  mentionPages?: MentionPageSource;
   attachmentDrop: ComposerAttachmentDropPolicy;
 }) {
   const { t } = useLingui();
@@ -213,8 +213,8 @@ export function ComposerMentionInput({
     if (setSlashCommands(editor, slashCommands ?? null)) {
       const view = (editor as unknown as { editorView?: ComposerEditorView }).editorView;
       if (view) view.dispatch(editor.state.tr.setMeta('addToHistory', false));
-      reconcileCommandNodes(editor);
     }
+    reconcileCommandNodes(editor);
     setSlashHint(resolveSlashTokenHint(composerFirstLineText(editor), getSlashCommands(editor)));
   }, [editor, slashCommands]);
 
@@ -223,10 +223,15 @@ export function ComposerMentionInput({
     setMentionRecency(editor, mentionRecency ?? EMPTY_MENTION_RECENCY);
   }, [editor, mentionRecency]);
 
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    setMentionPages(editor, mentionPages);
+  }, [editor, mentionPages]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: mount-once seed-integrity check; initialDoc is the one-time draft seed and must not re-trigger this effect.
   useEffect(() => {
     if (!editor) return;
-    if (isComposerEmpty(editor) && seedDocHasContent(initialDoc)) {
+    if (isComposerEmpty(editor) && composerDocHasContent(initialDoc)) {
       console.warn('composer draft was incompatible with the current schema — clearing it');
       clearComposerDraft();
     }
@@ -332,11 +337,7 @@ export function ComposerMentionInput({
 
   return (
     <>
-      <EditorContent // oxlint-disable-line ok/no-unportaled-editor-content -- standalone single-instance composer editor — not an Activity-pool document editor. EditorContent's own wrapper element still exclusively parents view.dom (every other node this component renders is a sibling of that wrapper, never inside it), so the H6 cross-doc DOM vacuum the portal guards against (precedent #44) cannot apply here.
-        editor={editor}
-        className={className}
-        {...dropSurfaceProps}
-      />
+      <EditorContent editor={editor} className={className} {...dropSurfaceProps} />
       {dropPolicy.kind !== 'host' ? (
         <div role="status" aria-live="polite" data-testid="composer-drop-refusal">
           {dropRefusal !== null ? (

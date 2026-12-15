@@ -2,7 +2,7 @@ import {
   builtInComponents,
   getAgentCanonicalDescriptors,
   getCanonicalDescriptors,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
 import {
   _resetPendingLinkEditForTest,
@@ -77,6 +77,13 @@ describe('getComponentItems (slash menu)', () => {
     for (const compatName of ['CommonMarkImage', 'GFMCallout', 'HtmlDetailsAccordion']) {
       expect(items.some((i) => i.name === `component-${compatName}`)).toBe(false);
     }
+  });
+
+  test('every component and inline item in the slash menu shows a description in its preview', () => {
+    const missing = [...getComponentItems(), ...getInlineComponentItems()]
+      .filter((item) => !item.preview?.description)
+      .map((item) => item.label);
+    expect(missing).toEqual([]);
   });
 
   test('every component preview description fits the slash aside 3-line budget (<= 120 chars)', () => {

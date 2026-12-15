@@ -1,7 +1,7 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/open-knowledge-core/util/windows-program-lookup';
-import { describe, expect, test } from 'vitest';
+import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
+import { describe, expect, test, vi } from 'vitest';
 import { spawnDetachedScrubbed, spawnDetachedScrubbedAndWait } from './detached-spawn.ts';
 
 describe('spawnDetachedScrubbed', () => {
@@ -126,4 +126,49 @@ describe('spawnDetachedScrubbed', () => {
     expect(outcome).toEqual({ ok: false, reason: 'timeout' });
     expect(unrefCalled).toBe(true);
   });
+});
+
+test('a spawned folder launcher uses the existing spawn deadline, then only observes its exit', async () => {
+  vi.useFakeTimers();
+  try {
+    const child = new EventEmitter() as ChildProcess;
+    child.unref = vi.fn(() => child);
+    const onExit = vi.fn();
+    let resolved = false;
+    const opened = spawnDetachedScrubbedAndWait('launcher', [], {
+      observeExitWithinSpawnBudget: true,
+      onExit,
+      spawn: (() => child) as typeof import('node:child_process').spawn,
+    }).then((outcome) => {
+      resolved = true;
+      return outcome;
+    });
+    child.emit('spawn');
+    await vi.advanceTimersByTimeAsync(2_000 - 1);
+    expect(resolved).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await opened).toEqual({ ok: true });
+    expect(child.unref).toHaveBeenCalledOnce();
+    child.emit('exit', 4, null);
+    expect(onExit).toHaveBeenCalledExactlyOnceWith(4, null);
+    expect(await opened).toEqual({ ok: true });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('the same deadline refuses a folder launcher that never spawned', async () => {
+  vi.useFakeTimers();
+  try {
+    const child = new EventEmitter() as ChildProcess;
+    child.unref = () => child;
+    const opened = spawnDetachedScrubbedAndWait('launcher', [], {
+      observeExitWithinSpawnBudget: true,
+      spawn: (() => child) as typeof import('node:child_process').spawn,
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await opened).toEqual({ ok: false, reason: 'timeout' });
+  } finally {
+    vi.useRealTimers();
+  }
 });

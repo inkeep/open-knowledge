@@ -1,3 +1,15 @@
+diff --git a/dist/components/FileDiff.js b/dist/components/FileDiff.js
+index 4ee3d95f21fa52834ebd4e726d88669a90722dbd..197eecfc74975a54449ae88f2b744d48262b3ba9 100644
+--- a/dist/components/FileDiff.js
++++ b/dist/components/FileDiff.js
+@@ -280,6 +280,7 @@ var FileDiff = class {
+ 		if (!recycle) this.lineAnnotations = [];
+ 		this.clearAuxiliaryNodes();
+ 		this.annotationCache.clear();
++		this.pre?.remove();
+ 		this.pre = void 0;
+ 		this.codeUnified = void 0;
+ 		this.codeDeletions = void 0;
 diff --git a/dist/renderers/UnresolvedFileHunksRenderer.js b/dist/renderers/UnresolvedFileHunksRenderer.js
 index 2b11e3982015a6583f8ba1e5ce77b72634ba8ed9..1326707982dada290cc5fc42d4708bba4363d724 100644
 --- a/dist/renderers/UnresolvedFileHunksRenderer.js

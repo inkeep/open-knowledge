@@ -132,6 +132,18 @@ describe('builtInComponents manifest', () => {
     }
   });
 
+  test('every enum PropDef declares a default or offers None, so an omitted value never shows as the first option', () => {
+    for (const meta of builtInComponents) {
+      for (const prop of meta.props) {
+        if (prop.type !== 'enum') continue;
+        expect(
+          prop.defaultValue !== undefined || prop.unsetChoice === true,
+          `${meta.name}.${prop.name} needs a defaultValue or unsetChoice`,
+        ).toBe(true);
+      }
+    }
+  });
+
   test('only Tabs registers emptyChildName (single compound parent in the canonical pack)', () => {
     const containers = builtInComponents.filter((m) => m.emptyChildName);
     const names = containers.map((c) => `${c.name}→${c.emptyChildName}`).sort();
@@ -169,7 +181,7 @@ describe('builtInComponents manifest', () => {
   });
 
   test('Callout has 15 first-class type enum values (GFM 5 + Obsidian-parity 10)', () => {
-    // Precedent #9 schema-add-only: the enum is widened, never narrowed.
+    // Precedent #schema-is-add-only schema-add-only: the enum is widened, never narrowed.
     const callout = builtInComponents.find((m) => m.name === 'Callout');
     expect(callout).toBeDefined();
     if (!callout) return;
@@ -716,7 +728,6 @@ describe('common/advanced split per descriptor', () => {
     });
   }
 
-  // ─── Schema-flip-drift meta-test (parallel to precedent #47) ─────────
   test('no required string prop declares `defaultValue: ""` (defeats key-absence predicate)', () => {
     const EXEMPT_BY_UPLOAD_FLOW = new Set<string>([
       'img.src',
@@ -742,7 +753,7 @@ describe('common/advanced split per descriptor', () => {
     if (offenders.length > 0) {
       throw new Error(
         `Schema-flip drift detected — these required string props declare \`defaultValue: ""\` ` +
-          `which silently disables the chrome-bar gear nudge (precedent #46). Drop \`defaultValue\` ` +
+          `which silently disables the chrome-bar gear nudge (precedent #key-absence-for-required-props). Drop \`defaultValue\` ` +
           `to make the key-absence predicate fire on slash-insert (correct behavior for ` +
           `the WCAG-1.1.1 decorative opt-in pattern), or set a meaningful non-empty default ` +
           `if the prop has a real default value. Offenders: ${offenders.join(', ')}. ` +

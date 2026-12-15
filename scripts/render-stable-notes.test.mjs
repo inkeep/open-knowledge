@@ -13,11 +13,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
-import { configureTestGitRepository } from '../test-support/configure-git-fixture.test-helper.ts';
 import {
   NOTES_SOURCE_MARKER as DOCS_NOTES_SOURCE_MARKER,
   markedNotes,
 } from '../docs/src/lib/releases.ts';
+import { configureTestGitRepository } from '../test-support/configure-git-fixture.test-helper.ts';
 import { fixedGroupOf } from './changeset-versions.mjs';
 import { gitCleanEnv } from './git-clean-env.mjs';
 import {
@@ -37,13 +37,13 @@ import {
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const OK_ROOT = dirname(SCRIPTS);
-const OK = '@inkeep/open-knowledge';
-const CORE = '@inkeep/open-knowledge-core';
+const OK = '@inkeep/openknowledge';
+const CORE = '@inkeep/openknowledge-core';
 const FIXED = [
   OK,
   CORE,
-  '@inkeep/open-knowledge-server',
-  '@inkeep/open-knowledge-app',
+  '@inkeep/openknowledge-server',
+  '@inkeep/openknowledge-app',
   '@inkeep/open-knowledge-desktop',
 ];
 const CONFIG = JSON.stringify({ changelog: '@changesets/cli/changelog', fixed: [FIXED] });
@@ -313,7 +313,7 @@ describe('noteLevel', () => {
     const releases = [
       { name: OK, type: 'patch' },
       { name: CORE, type: 'minor' },
-      { name: '@inkeep/open-knowledge-docs', type: 'major' },
+      { name: '@inkeep/openknowledge-docs', type: 'major' },
     ];
     expect(noteLevel(releases, FIXED)).toBe('patch');
   });
@@ -322,7 +322,7 @@ describe('noteLevel', () => {
     const releases = [
       { name: '@inkeep/open-knowledge-desktop', type: 'patch' },
       { name: CORE, type: 'minor' },
-      { name: '@inkeep/open-knowledge-docs', type: 'major' },
+      { name: '@inkeep/openknowledge-docs', type: 'major' },
     ];
     expect(noteLevel(releases, FIXED)).toBe('minor');
   });
@@ -336,7 +336,7 @@ describe('noteLevel', () => {
   });
 
   test('is null for a changeset that names no fixed-group package or only `none`', () => {
-    expect(noteLevel([{ name: '@inkeep/open-knowledge-docs', type: 'patch' }], FIXED)).toBeNull();
+    expect(noteLevel([{ name: '@inkeep/openknowledge-docs', type: 'patch' }], FIXED)).toBeNull();
     expect(noteLevel([{ name: OK, type: 'none' }], FIXED)).toBeNull();
   });
 
@@ -351,15 +351,15 @@ describe('collectStableNotes over a release history', () => {
   test('lists only changesets no other stable tag carries, with their text at the commit', () => {
     const h = releaseHistory();
     const a = h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X shipped in A.') });
-    h.tag('v0.10.0', a);
+    h.tag('v1.10.0', a);
     h.commit('B', { 'y-fix.md': changeset(`"${OK}": patch`, 'Y as first written.') });
     const c = h.commit('C', {
       'y-fix.md': changeset(`"${OK}": patch`, 'Y as it ships.'),
       'z-feature.md': changeset(`"${CORE}": minor`, 'Z.'),
-      'docs-only.md': changeset('"@inkeep/open-knowledge-docs": patch', 'Docs only.'),
+      'docs-only.md': changeset('"@inkeep/openknowledge-docs": patch', 'Docs only.'),
     });
 
-    const notes = collectStableNotes({ commit: c, excludeTags: ['v0.11.0'] }, noteReaderAt(h.base));
+    const notes = collectStableNotes({ commit: c, excludeTags: ['v1.11.0'] }, noteReaderAt(h.base));
     expect(notes).toEqual([
       { id: 'y-fix', level: 'patch', summary: 'Y as it ships.' },
       { id: 'z-feature', level: 'minor', summary: 'Z.' },
@@ -369,29 +369,29 @@ describe('collectStableNotes over a release history', () => {
   test('a changeset a revert point release removed stays released for every later stable', () => {
     const h = releaseHistory();
     const a = h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') });
-    h.tag('v0.10.0', a);
+    h.tag('v1.10.0', a);
     const main = h.commit('main after A', { 'y-fix.md': changeset(`"${OK}": patch`, 'Y.') });
     git(h.root, ['checkout', '-q', '--detach', a]);
     const revert = h.commit('revert X', {}, ['x-fix.md']);
-    h.tag('v0.10.1', revert);
+    h.tag('v1.10.1', revert);
     git(h.root, ['checkout', '-q', 'main']);
     expect(git(h.root, ['ls-tree', '--name-only', main, '--', '.changeset/'])).toContain(
       'x-fix.md',
     );
 
     const reader = noteReaderAt(h.base);
-    const notes = collectStableNotes({ commit: main, excludeTags: ['v0.11.0'] }, reader);
+    const notes = collectStableNotes({ commit: main, excludeTags: ['v1.11.0'] }, reader);
     expect(notes.map((entry) => entry.id)).toEqual(['y-fix']);
   });
 
   test('the tag being rendered is excluded, so a re-run renders the same notes', () => {
     const h = releaseHistory();
-    h.tag('v0.10.0', h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
+    h.tag('v1.10.0', h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
     const b = h.commit('B', { 'y-fix.md': changeset(`"${OK}": patch`, 'Y.') });
-    h.tag('v0.10.1', b);
+    h.tag('v1.10.1', b);
     const reader = noteReaderAt(h.base);
     expect(
-      collectStableNotes({ commit: b, excludeTags: ['v0.10.1'] }, reader).map((e) => e.id),
+      collectStableNotes({ commit: b, excludeTags: ['v1.10.1'] }, reader).map((e) => e.id),
     ).toEqual(['y-fix']);
     expect(collectStableNotes({ commit: b }, reader)).toEqual([]);
   });
@@ -405,7 +405,7 @@ describe('collectStableNotes over a release history', () => {
   });
 
   test('from a monorepo subtree it reads the subtree .changeset', () => {
-    const h = releaseHistory({ subtree: 'public/open-knowledge' });
+    const h = releaseHistory({ subtree: 'public/openknowledge' });
     const a = h.commit('A', { 'x-fix.md': changeset(`"${OK}": minor`, 'X.') });
     expect(collectStableNotes({ commit: a }, noteReaderAt(h.base))).toEqual([
       { id: 'x-fix', level: 'minor', summary: 'X.' },
@@ -416,32 +416,32 @@ describe('collectStableNotes over a release history', () => {
 describe('only stable tags whose Release published count as released', () => {
   test('a stable whose Release never published releases nothing, so the next one lists its changesets', () => {
     const h = releaseHistory();
-    h.tag('v0.9.0', h.commit('A', { 'w-fix.md': changeset(`"${OK}": patch`, 'W.') }));
-    h.tag('v0.10.0', h.commit('B', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
+    h.tag('v1.9.0', h.commit('A', { 'w-fix.md': changeset(`"${OK}": patch`, 'W.') }));
+    h.tag('v1.10.0', h.commit('B', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
     const c = h.commit('C', { 'y-fix.md': changeset(`"${OK}": patch`, 'Y.') });
     const reader = noteReaderAt(h.base);
 
     const published = collectStableNotes(
-      { commit: c, excludeTags: ['v0.10.1'], releasedTags: ['v0.9.0'] },
+      { commit: c, excludeTags: ['v1.10.1'], releasedTags: ['v1.9.0'] },
       reader,
     );
     expect(published.map((entry) => entry.id)).toEqual(['x-fix', 'y-fix']);
     expect(
-      collectStableNotes({ commit: c, excludeTags: ['v0.10.1'] }, reader).map((entry) => entry.id),
+      collectStableNotes({ commit: c, excludeTags: ['v1.10.1'] }, reader).map((entry) => entry.id),
     ).toEqual(['y-fix']);
   });
 
   test('the marker follows the released set: only a published list marks the body', () => {
     const h = releaseHistory();
-    h.tag('v0.9.0', h.commit('A', { 'w-fix.md': changeset(`"${OK}": patch`, 'W.') }));
-    h.tag('v0.10.0', h.commit('B', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
+    h.tag('v1.9.0', h.commit('A', { 'w-fix.md': changeset(`"${OK}": patch`, 'W.') }));
+    h.tag('v1.10.0', h.commit('B', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
     const c = h.commit('C', { 'y-fix.md': changeset(`"${OK}": patch`, 'Y.') });
     const reader = noteReaderAt(h.base);
 
     expect(
-      stableNotes({ commit: c, excludeTags: ['v0.10.1'], publishedTags: ['v0.9.0'] }, reader),
+      stableNotes({ commit: c, excludeTags: ['v1.10.1'], publishedTags: ['v1.9.0'] }, reader),
     ).toBe(`### Patch Changes\n\n- X.\n- Y.\n\n${NOTES_SOURCE_MARKER}\n`);
-    expect(stableNotes({ commit: c, excludeTags: ['v0.10.1'] }, reader)).toBe(
+    expect(stableNotes({ commit: c, excludeTags: ['v1.10.1'] }, reader)).toBe(
       '### Patch Changes\n\n- Y.\n',
     );
   });
@@ -498,7 +498,7 @@ describe('parseArgs', () => {
         '--commit',
         'abc',
         '--exclude-tag',
-        'v0.10.0',
+        'v1.10.0',
         '--exclude-tag',
         '',
         '--read-levels',
@@ -506,7 +506,7 @@ describe('parseArgs', () => {
     ).toEqual({
       readLevels: true,
       commit: 'abc',
-      excludeTags: ['v0.10.0'],
+      excludeTags: ['v1.10.0'],
       releasesFile: '',
     });
     expect(parseArgs(['--commit', 'abc', '--releases', '/tmp/r']).releasesFile).toBe('/tmp/r');
@@ -565,16 +565,16 @@ describe('the release job renders the notes with no node_modules at all', () => 
 
   test('the reader job records note_levels and the release job renders byte-identical notes from them', () => {
     const h = releaseHistory();
-    h.tag('v0.10.0', h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
+    h.tag('v1.10.0', h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
     const b = h.commit('B', {
       'y-fix.md': changeset(`"${OK}": patch`, 'Y.'),
       'z-feature.md': changeset(`"${CORE}": minor`, 'Z.'),
     });
     const releases = releaseListing([
-      ['v0.10.0', false],
-      ['v0.11.0-beta.1', false],
+      ['v1.10.0', false],
+      ['v1.11.0-beta.1', false],
     ]);
-    const args = ['--commit', b, '--exclude-tag', 'v0.11.0', '--releases', releases];
+    const args = ['--commit', b, '--exclude-tag', 'v1.11.0', '--releases', releases];
 
     const withReader = run(join(SCRIPTS, 'render-stable-notes.mjs'), h.root, args);
     expect(withReader.status, withReader.stderr).toBe(0);
@@ -598,12 +598,12 @@ describe('the release job renders the notes with no node_modules at all', () => 
 
   test('a stable tag whose Release is still a draft releases nothing, so its changesets are listed again', () => {
     const h = releaseHistory();
-    h.tag('v0.9.0', h.commit('A', { 'w-fix.md': changeset(`"${OK}": patch`, 'W.') }));
-    h.tag('v0.10.0', h.commit('B', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
+    h.tag('v1.9.0', h.commit('A', { 'w-fix.md': changeset(`"${OK}": patch`, 'W.') }));
+    h.tag('v1.10.0', h.commit('B', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
     const c = h.commit('C', { 'y-fix.md': changeset(`"${OK}": patch`, 'Y.') });
     const releases = releaseListing([
-      ['v0.9.0', false],
-      ['v0.10.0', true],
+      ['v1.9.0', false],
+      ['v1.10.0', true],
     ]);
     const res = run(join(SCRIPTS, 'render-stable-notes.mjs'), h.root, [
       '--commit',
@@ -615,22 +615,22 @@ describe('the release job renders the notes with no node_modules at all', () => 
     expect(res.stdout).toBe(`### Patch Changes\n\n- X.\n- Y.\n\n${NOTES_SOURCE_MARKER}\n`);
   });
 
-  test('a changeset a v1 stable released and the v0 line ported under the same name is still listed for a v0 stable', () => {
+  test('a changeset a v0 stable released and the v1 line ported under the same name is still listed for a v1 stable', () => {
     const h = releaseHistory();
     const a = h.commit('A', { 'w-fix.md': changeset(`"${OK}": patch`, 'W.') });
-    h.tag('v0.10.0', a);
-    h.tag('v1.0.0', h.commit('B', { 'ported-fix.md': changeset(`"${OK}": patch`, 'Ported.') }));
+    h.tag('v1.10.0', a);
+    h.tag('v0.89.0', h.commit('B', { 'ported-fix.md': changeset(`"${OK}": patch`, 'Ported.') }));
     git(h.root, ['checkout', '-q', '--detach', a]);
     const c = h.commit('C', { 'ported-fix.md': changeset(`"${OK}": patch`, 'Ported.') });
     const releases = releaseListing([
-      ['v0.10.0', false],
-      ['v1.0.0', false],
+      ['v1.10.0', false],
+      ['v0.89.0', false],
     ]);
     const res = run(join(SCRIPTS, 'render-stable-notes.mjs'), h.root, [
       '--commit',
       c,
       '--exclude-tag',
-      'v0.10.1',
+      'v1.10.1',
       '--releases',
       releases,
     ]);
@@ -640,7 +640,7 @@ describe('the release job renders the notes with no node_modules at all', () => 
 
   test('when the published Releases cannot be read the notes carry no marker and warn they may omit changesets', () => {
     const h = releaseHistory();
-    h.tag('v0.10.0', h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
+    h.tag('v1.10.0', h.commit('A', { 'x-fix.md': changeset(`"${OK}": patch`, 'X.') }));
     const b = h.commit('B', { 'y-fix.md': changeset(`"${OK}": patch`, 'Y.') });
     const res = run(join(SCRIPTS, 'render-stable-notes.mjs'), h.root, [
       '--commit',

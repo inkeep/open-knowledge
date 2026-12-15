@@ -2,8 +2,8 @@ import { docsUrl } from '../docs.mjs';
 
 const URL = docsUrl('no-split-suggestion-dispatch');
 
-const CHAIN_MESSAGE = `Split suggestion dispatch: this chain dispatches the trigger-range delete on its own. Compose the delete and the insert into ONE chain (\`.deleteRange(range).insertContent(...).run()\`) or route through an applySlashCommandItem-style boundary so the item contributes steps to the same transaction (precedent #58). A separately dispatched delete lets a re-entrant transaction remap the selection and the follow-up insert silently replace an adjacent node. See ${URL}`;
-const COMMANDS_MESSAGE = `Split suggestion dispatch: \`commands.deleteRange\` dispatches the trigger-range delete immediately as its own transaction. Compose the delete and the insert into ONE chain (\`.deleteRange(range).insertContent(...).run()\`) or route through an applySlashCommandItem-style boundary so the item contributes steps to the same transaction (precedent #58). See ${URL}`;
+const CHAIN_MESSAGE = `Split suggestion dispatch: this chain dispatches the trigger-range delete on its own. Compose the delete and the insert into ONE chain (\`.deleteRange(range).insertContent(...).run()\`) or route through an applySlashCommandItem-style boundary so the item contributes steps to the same transaction (precedent #one-transaction-menu-insert). A separately dispatched delete lets a re-entrant transaction remap the selection and the follow-up insert silently replace an adjacent node. See ${URL}`;
+const COMMANDS_MESSAGE = `Split suggestion dispatch: \`commands.deleteRange\` dispatches the trigger-range delete immediately as its own transaction. Compose the delete and the insert into ONE chain (\`.deleteRange(range).insertContent(...).run()\`) or route through an applySlashCommandItem-style boundary so the item contributes steps to the same transaction (precedent #one-transaction-menu-insert). See ${URL}`;
 
 function memberName(node) {
   const callee = node?.callee;

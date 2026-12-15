@@ -1,7 +1,7 @@
-import { CreateFolderSuccessSchema, ProblemDetailsSchema } from '@inkeep/open-knowledge-core';
+import { CreateFolderSuccessSchema, ProblemDetailsSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import { cliFetch, createTestServer, type TestServer } from '../test-harness';
 
 let server: TestServer;
 
@@ -16,7 +16,7 @@ afterAll(async () => {
 const UUID_RE = /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function postCreate(body: Record<string, unknown>): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}/api/create-folder`, {
+  return cliFetch(`http://127.0.0.1:${server.port}/api/create-folder`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -39,7 +39,7 @@ describe('create-folder envelope (RFC 9457)', () => {
     expect((body as Record<string, unknown>).ok).toBeUndefined();
   });
 
-  test('missing path emits urn:ok:error:invalid-request', async () => {
+  test('missing path emits urn:openknowledge:error:invalid-request', async () => {
     const res = await postCreate({});
     expect(res.status).toBe(400);
     expect(res.headers.get('content-type')).toBe('application/problem+json');
@@ -48,34 +48,34 @@ describe('create-folder envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:invalid-request');
       if (parsed.data.instance) expect(parsed.data.instance).toMatch(UUID_RE);
     }
   });
 
-  test('path traversal emits urn:ok:error:invalid-request', async () => {
+  test('path traversal emits urn:openknowledge:error:invalid-request', async () => {
     const res = await postCreate({ path: '../outside' });
     expect(res.status).toBe(400);
     const body = await res.json();
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:invalid-request');
     }
   });
 
-  test('reserved .ok prefix emits urn:ok:error:reserved-doc-name', async () => {
-    const res = await postCreate({ path: '.ok/cache' });
+  test('reserved .openknowledge prefix emits urn:openknowledge:error:reserved-doc-name', async () => {
+    const res = await postCreate({ path: '.openknowledge/cache' });
     expect(res.status).toBe(400);
     const body = await res.json();
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:reserved-doc-name');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:reserved-doc-name');
     }
   });
 
-  test('duplicate folder emits urn:ok:error:doc-already-exists (409)', async () => {
+  test('duplicate folder emits urn:openknowledge:error:doc-already-exists (409)', async () => {
     const path = `dup-folder-${crypto.randomUUID().slice(0, 8)}`;
     const first = await postCreate({ path });
     expect(first.status).toBe(200);
@@ -88,31 +88,33 @@ describe('create-folder envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:doc-already-exists');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:doc-already-exists');
       expect(parsed.data.status).toBe(409);
     }
   });
 
-  test('non-string summary emits urn:ok:error:invalid-request', async () => {
+  test('non-string summary emits urn:openknowledge:error:invalid-request', async () => {
     const res = await postCreate({ path: 'notes', summary: 42 });
     expect(res.status).toBe(400);
     const body = await res.json();
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:invalid-request');
     }
   });
 
   test('method-not-allowed on GET emits problem+json with Allow: POST', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/create-folder`, { method: 'GET' });
+    const res = await cliFetch(`http://127.0.0.1:${server.port}/api/create-folder`, {
+      method: 'GET',
+    });
     expect(res.status).toBe(405);
     expect(res.headers.get('allow')).toBe('POST');
     const body = await res.json();
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:method-not-allowed');
     }
   });
 });

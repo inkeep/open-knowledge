@@ -17,7 +17,7 @@ async function setupDocWithTrailingEmptyParagraph(
 ): Promise<string> {
   const docName = `placeholder-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown: `${componentMarkdown}\n\n` }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(() => Boolean(window.__activeEditor), null, { timeout: 5_000 });
   await page.evaluate(() => {
@@ -47,12 +47,12 @@ test('placeholder hides when Callout prop panel opens; restores on close', async
   const gear = wrapper.locator('button[aria-label*="properties"]').first();
   await gear.waitFor({ state: 'visible', timeout: 5000 });
   await gear.click({ force: true });
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]');
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]');
 
   await expect.poll(() => placeholderContent(page), { timeout: 2_000 }).toBe('none');
 
   await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]', {
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]', {
     state: 'detached',
     timeout: 5_000,
   });
@@ -80,12 +80,12 @@ test('placeholder hides when Accordion prop panel opens; restores on close', asy
   const gear = wrapper.locator('button[aria-label*="properties"]').first();
   await gear.waitFor({ state: 'visible', timeout: 5000 });
   await gear.click({ force: true });
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]');
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]');
 
   await expect.poll(() => placeholderContent(page), { timeout: 2_000 }).toBe('none');
 
   await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]', {
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]', {
     state: 'detached',
     timeout: 5_000,
   });
@@ -94,7 +94,7 @@ test('placeholder hides when Accordion prop panel opens; restores on close', asy
     .toContain("Type '/' for commands");
 });
 
-test('placeholder still paints when a Radix popover sibling to JSX chrome is open', async ({
+test('placeholder still paints when a popover sibling to JSX chrome is open', async ({
   page,
   api,
 }) => {
@@ -113,7 +113,7 @@ test('placeholder still paints when a Radix popover sibling to JSX chrome is ope
     if (!root) throw new Error('.tiptap-editor not found');
     const btn = document.createElement('button');
     btn.setAttribute('data-slot', 'popover-trigger');
-    btn.setAttribute('data-state', 'open');
+    btn.setAttribute('data-popup-open', '');
     btn.textContent = 'fake-link-panel';
     root.appendChild(btn);
   });

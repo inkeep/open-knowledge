@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import {
   type EditorId,
   PROJECT_SKILL_EDITOR_IDS,
@@ -9,9 +9,11 @@ type ProjectSkillEditorId = Exclude<
   EditorId,
   'claude-desktop' | 'openclaw' | 'antigravity' | 'lm-studio' | 'hermes'
 >;
-export const SkillTargetEditorSchema = z.enum(
-  PROJECT_SKILL_EDITOR_IDS as unknown as readonly [ProjectSkillEditorId, ...ProjectSkillEditorId[]],
-);
+export const SKILL_TARGET_EDITOR_IDS = PROJECT_SKILL_EDITOR_IDS as unknown as readonly [
+  ProjectSkillEditorId,
+  ...ProjectSkillEditorId[],
+];
+export const SkillTargetEditorSchema = z.enum(SKILL_TARGET_EDITOR_IDS);
 export type SkillTargetEditor = z.infer<typeof SkillTargetEditorSchema>;
 
 type UserSkillEditorId = Exclude<EditorId, 'claude-desktop' | 'openclaw' | 'hermes'>;

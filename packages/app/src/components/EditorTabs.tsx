@@ -4,7 +4,11 @@
 
 import { useDndContext } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable';
-import { isMarkdownDocFile } from '@inkeep/open-knowledge-core/constants/upload';
+import {
+  isManagedArtifactDocName,
+  parseExternalSkillDocName,
+} from '@inkeep/openknowledge-core/constants/cc1';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   AlertTriangle,
@@ -18,11 +22,15 @@ import {
   XIcon,
 } from 'lucide-react';
 import {
+  Fragment,
   type HTMLAttributes,
   type KeyboardEvent,
+  type ReactElement,
   type ReactNode,
   type Ref,
+  type TouchEventHandler,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -31,40 +39,50 @@ import {
   type EditorTabFileTarget,
   EditorTabTargetMenuItems,
 } from '@/components/EditorTabTargetMenuItems';
+import { useBrainEditAccess } from '@/components/empty-state/use-brain-edit-access';
+import { useNewTabCreatesFile } from '@/components/empty-state/use-empty-tab-offers-only-new-file';
 import { FileTargetRenameDialog } from '@/components/FileTargetRenameDialog';
 import {
   SkillContextMenuItems,
   SkillFileContextMenuItems,
   useSkillActions,
 } from '@/components/skill-actions';
-import { Button } from '@/components/ui/button';
+import { UserText } from '@/components/UserText';
+import { Button } from '@/components/ui/base-button';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu';
+} from '@/components/ui/base-context-menu';
 import { Kbd } from '@/components/ui/kbd';
 import { isBlobRunnerNewTabId, useDocumentContext } from '@/editor/DocumentContext';
 import {
+  brainSkillTabParts,
+  documentTabExtension,
   filterClosableTabIds,
-  isSkillBundleShapedPath,
-  isSkillDocName,
+  getDocumentTabFolderHints,
+  hidesDocumentTabExtension,
   parseEditorTabId,
+  showsSkillChrome,
   tabIdForNavigationTarget,
   tabParts,
 } from '@/editor/editor-tabs';
 import { useDocConflict } from '@/hooks/use-conflicts';
 import { skillFileForDocName } from '@/hooks/use-reconcile-skill-tabs';
 import { useSkills } from '@/hooks/use-skills';
+import { emitCreateUntitledFile } from '@/lib/create-file-events';
 import { emitFileTreeMenuActionRename } from '@/lib/file-tree-menu-action-events';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
 import { skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
 import { openDocInNoteWindow } from '@/lib/open-note-window';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import { revealEditorBeforeActing } from '@/lib/reveal-editor';
+import { sessionTabsHostHasFocus } from '@/lib/session-tabs-host';
+import { useStudioDocNames } from '@/lib/studio-doc-views';
 import { cn } from '@/lib/utils';
 import {
   type EditorTabDragData,
@@ -80,10 +98,10 @@ import {
 } from './editor-tabs-chrome';
 import { usePageList } from './PageListContext';
 import { scrollTabStripOnWheel } from './tab-strip-wheel';
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/base-tooltip';
 
 const TAB_BASE_CLASS =
-  'group @container/tab relative flex h-7 min-w-32 max-w-48 grow-0 basis-36 shrink cursor-grab items-center overflow-hidden border border-transparent font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:cursor-grabbing';
+  'group @container/tab relative flex h-7 pointer-coarse:h-9 min-w-32 pointer-coarse:min-w-26 max-w-48 grow-0 basis-(--ok-tab-basis) shrink cursor-grab items-center overflow-hidden border border-transparent font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:cursor-grabbing';
 const TAB_ACTIVE_CLASS = `z-10 rounded-md ${TAB_SELECTED_SURFACE_CLASS}`;
 const TAB_ACTIVE_UNFOCUSED_CLASS =
   'z-10 rounded-md bg-sidebar-hover text-sidebar-hover-muted-foreground';
@@ -101,15 +119,29 @@ function tabTitleClassName(isActive: boolean, isPreview: boolean): string {
   return cn(TAB_BUTTON_CLASS, isActive && 'font-semibold', isPreview && 'italic');
 }
 
-function syncTabOverflowIndicators(scrollContainer: HTMLElement): void {
-  const overflowRoot = scrollContainer.closest<HTMLElement>('[data-editor-tab-overflow-root]');
-  if (!overflowRoot) return;
-  const maxScrollLeft = Math.max(0, scrollContainer.scrollWidth - scrollContainer.clientWidth);
-  overflowRoot.toggleAttribute('data-overflow-left', scrollContainer.scrollLeft > 1);
-  overflowRoot.toggleAttribute(
-    'data-overflow-right',
-    scrollContainer.scrollLeft < maxScrollLeft - 1,
+function scrollTabStripTo(scrollContainer: HTMLElement, tab: HTMLElement): void {
+  const strip = scrollContainer.getBoundingClientRect();
+  const { left, right, width } = tab.getBoundingClientRect();
+  scrollContainer.style.setProperty(
+    '--tabs-reveal-room',
+    `${Math.max(0, (strip.width - width) / 2)}px`,
   );
+  const clearance =
+    Number.parseFloat(getComputedStyle(scrollContainer).scrollPaddingInlineStart) || 0;
+  const hiddenLeft = strip.left + clearance - left;
+  const hiddenRight = right - (strip.right - clearance);
+  if (hiddenLeft > 0) scrollContainer.scrollLeft -= hiddenLeft;
+  else if (hiddenRight > 0) scrollContainer.scrollLeft += hiddenRight;
+}
+
+function syncTabOverflowFade(scrollContainer: HTMLElement): void {
+  const scrollRange = Math.max(0, scrollContainer.scrollWidth - scrollContainer.clientWidth);
+  const offset = scrollContainer.scrollLeft;
+  const logicalOffset = scrollContainer.matches(':dir(rtl)') ? -offset : offset;
+  const hiddenAtStart = Math.min(scrollRange, Math.max(0, Math.round(logicalOffset)));
+  scrollContainer.style.setProperty('--tabs-hidden-at-start', `${hiddenAtStart}px`);
+  scrollContainer.style.setProperty('--tabs-hidden-at-end', `${scrollRange - hiddenAtStart}px`);
+  scrollContainer.toggleAttribute('data-overflowing', scrollRange > 0);
 }
 
 function hasTabShortcutModifier(event: globalThis.KeyboardEvent): boolean {
@@ -155,6 +187,22 @@ function TabShortcutHint({ value }: { value: string }) {
   );
 }
 
+function assignTabRef(ref: Ref<HTMLDivElement> | undefined, node: HTMLDivElement | null) {
+  if (typeof ref === 'function') ref(node);
+  else if (ref && 'current' in ref) ref.current = node;
+}
+
+function useComposedTabRef(
+  setNodeRef: (node: HTMLElement | null) => void,
+  outerRef: Ref<HTMLDivElement> | undefined,
+) {
+  'use memo';
+  return (node: HTMLDivElement | null) => {
+    setNodeRef(node);
+    assignTabRef(outerRef, node);
+  };
+}
+
 function SortableTab({
   activateFromKeyboard,
   children,
@@ -198,13 +246,7 @@ function SortableTab({
     transform,
     transition,
   });
-  function composedRef(node: HTMLDivElement | null) {
-    setNodeRef(node);
-    if (typeof outerRef === 'function') outerRef(node);
-    else if (outerRef && 'current' in outerRef) {
-      outerRef.current = node;
-    }
-  }
+  const composedRef = useComposedTabRef(setNodeRef, outerRef);
   const sortableKeyDown = listeners?.onKeyDown;
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     onKeyDown?.(event);
@@ -264,6 +306,26 @@ function SortableTab({
   );
 }
 
+function tabIdsOtherThan(tabIds: readonly string[], tabId: string): string[] {
+  return tabIds.filter((openTabId) => openTabId !== tabId);
+}
+
+function OpenTabInNewWindowItem({ docName }: { docName: string }) {
+  const path = usePageList().documentIndex.pathOf(docName);
+  if (path === undefined) return null;
+  return (
+    <ContextMenuItem
+      data-testid="editor-tab-context-open-in-new-window"
+      onClick={() => {
+        void openDocInNoteWindow(path, 'tab-menu');
+      }}
+    >
+      <SquareArrowOutUpRight aria-hidden="true" />
+      <Trans>Open in New Window</Trans>
+    </ContextMenuItem>
+  );
+}
+
 function EditorTabContextMenu({
   canSplit = true,
   children,
@@ -271,6 +333,7 @@ function EditorTabContextMenu({
   closeTabs,
   canPin = true,
   docExt,
+  folderPath,
   isPreview = false,
   openTabs,
   pinTab,
@@ -284,12 +347,13 @@ function EditorTabContextMenu({
   renameName,
   unpinTab,
 }: {
-  children: ReactNode;
+  children: ReactElement;
   canPin?: boolean;
   canSplit?: boolean;
   docExt?: string;
   closeTab: (tabId: string) => void;
   closeTabs: (tabIds: readonly string[]) => void;
+  folderPath?: string;
   isPreview?: boolean;
   openTabs: readonly string[];
   pinTab: (tabId: string) => void;
@@ -303,12 +367,12 @@ function EditorTabContextMenu({
   renameName?: string;
   unpinTab: (tabId: string) => void;
 }) {
+  const { t } = useLingui();
   const [renameOpen, setRenameOpen] = useState(false);
+  const [openedByTouch, setOpenedByTouch] = useState(false);
+  const menuOpeningTouch = useRef<number | null>(null);
   const isPinned = canPin && pinnedTabIds.includes(tabId);
-  const otherTabIds = filterClosableTabIds(
-    openTabs.filter((openTabId) => openTabId !== tabId),
-    pinnedTabIds,
-  );
+  const otherTabIds = filterClosableTabIds(tabIdsOtherThan(openTabs, tabId), pinnedTabIds);
   const closableTabIds = filterClosableTabIds(openTabs, pinnedTabIds);
   const canMoveToNewPane = canSplit && openTabs.length > 1;
   const parsedTab = parseEditorTabId(tabId);
@@ -316,20 +380,51 @@ function EditorTabContextMenu({
     parsedTab.kind === 'doc' && target && typeof window !== 'undefined' && window.okDesktop
       ? parsedTab.docName
       : null;
+  const finishMenuOpeningTouch: TouchEventHandler<HTMLDivElement> = (event) => {
+    if (
+      !Array.from(event.changedTouches).some(
+        (touch) => touch.identifier === menuOpeningTouch.current,
+      )
+    )
+      return;
+    menuOpeningTouch.current = null;
+    if (event.type === 'touchend') event.preventDefault();
+  };
 
   return (
     <>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenu
+        onOpenChange={(open, { event }) => {
+          if (open) setOpenedByTouch(event.type === 'touchstart');
+          menuOpeningTouch.current =
+            open && event.type === 'touchstart' && 'changedTouches' in event
+              ? (event.changedTouches.item(0)?.identifier ?? null)
+              : null;
+        }}
+      >
+        <ContextMenuTrigger
+          render={children}
+          onTouchEndCapture={finishMenuOpeningTouch}
+          onTouchCancelCapture={finishMenuOpeningTouch}
+        />
         <ContextMenuContent className="min-w-56">
           <ContextMenuGroup>
-            <ContextMenuItem disabled={isPinned} onSelect={() => closeTab(tabId)}>
+            {openedByTouch && folderPath !== undefined && (
+              <ContextMenuLabel className="break-all">
+                {folderPath === '' ? (
+                  t`Brain root`
+                ) : (
+                  <UserText translate="no">{folderPath}</UserText>
+                )}
+              </ContextMenuLabel>
+            )}
+            <ContextMenuItem disabled={isPinned} onClick={() => closeTab(tabId)}>
               <XIcon aria-hidden="true" />
               <Trans>Close</Trans>
             </ContextMenuItem>
             <ContextMenuItem
               disabled={otherTabIds.length === 0}
-              onSelect={() => {
+              onClick={() => {
                 closeTabs(otherTabIds);
               }}
             >
@@ -339,7 +434,7 @@ function EditorTabContextMenu({
             <ContextMenuItem
               disabled={closableTabIds.length === 0}
               data-testid="editor-tab-context-close-all"
-              onSelect={() => {
+              onClick={() => {
                 closeTabs(closableTabIds);
               }}
             >
@@ -365,7 +460,7 @@ function EditorTabContextMenu({
               <ContextMenuSeparator />
               <ContextMenuItem
                 data-testid="editor-tab-context-keep-open"
-                onSelect={() => promoteTab(tabId)}
+                onClick={() => promoteTab(tabId)}
               >
                 <PinIcon aria-hidden="true" />
                 <Trans>Keep open</Trans>
@@ -377,7 +472,7 @@ function EditorTabContextMenu({
               <ContextMenuSeparator />
               <ContextMenuItem
                 data-testid="editor-tab-context-pin-toggle"
-                onSelect={() => (isPinned ? unpinTab(tabId) : pinTab(tabId))}
+                onClick={() => (isPinned ? unpinTab(tabId) : pinTab(tabId))}
               >
                 <PinIcon aria-hidden="true" />
                 {isPinned ? <Trans>Unpin tab</Trans> : <Trans>Pin tab</Trans>}
@@ -389,7 +484,7 @@ function EditorTabContextMenu({
             <ContextMenuItem
               disabled={!canMoveToNewPane}
               data-testid="editor-tab-context-split-left"
-              onSelect={() => splitTab(tabId, 'left', tabLabel)}
+              onClick={() => splitTab(tabId, 'left', tabLabel)}
             >
               <PanelLeft aria-hidden="true" />
               <Trans>Move to new pane left</Trans>
@@ -397,22 +492,12 @@ function EditorTabContextMenu({
             <ContextMenuItem
               disabled={!canMoveToNewPane}
               data-testid="editor-tab-context-split-right"
-              onSelect={() => splitTab(tabId, 'right', tabLabel)}
+              onClick={() => splitTab(tabId, 'right', tabLabel)}
             >
               <PanelRight aria-hidden="true" />
               <Trans>Move to new pane right</Trans>
             </ContextMenuItem>
-            {popOutDocName ? (
-              <ContextMenuItem
-                data-testid="editor-tab-context-open-in-new-window"
-                onSelect={() => {
-                  void openDocInNoteWindow(popOutDocName, 'tab-menu');
-                }}
-              >
-                <SquareArrowOutUpRight aria-hidden="true" />
-                <Trans>Open in New Window</Trans>
-              </ContextMenuItem>
-            ) : null}
+            {popOutDocName ? <OpenTabInNewWindowItem docName={popOutDocName} /> : null}
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
@@ -490,12 +575,21 @@ function TabPinOrCloseButton({
   );
 }
 
-function TabPathTooltip({ children, path }: { children: ReactNode; path: string }) {
+function shownTabParts(parts: ReturnType<typeof tabParts>): ReturnType<typeof tabParts> {
+  return {
+    baseName: escapeNameForDisplay(parts.baseName),
+    extension: escapeNameForDisplay(parts.extension),
+    label: escapeNameForDisplay(parts.label),
+    prefix: escapeNameForDisplay(parts.prefix),
+  };
+}
+
+function TabPathTooltip({ children, path }: { children: ReactElement; path: string }) {
   const { active } = useDndContext();
   if (active) return children;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger render={children} />
       <TooltipContent side="bottom" sideOffset={8} className="max-w-xs break-all">
         {path}
       </TooltipContent>
@@ -516,10 +610,12 @@ function TabConflictBadge({ hasConflict }: { hasConflict: boolean }) {
 
 function DocumentTabButton({
   accessibleLabel,
+  activeLabelId,
   activateTab,
   baseName,
   docName,
   extension,
+  folderHint,
   hideDocExtension,
   isActive,
   isPreview,
@@ -527,10 +623,12 @@ function DocumentTabButton({
   tabId,
 }: {
   accessibleLabel: string;
+  activeLabelId?: string;
   activateTab: (tabId: string) => void;
   baseName: string;
   docName: string;
   extension: string;
+  folderHint: string | undefined;
   hideDocExtension: boolean;
   isActive: boolean;
   isPreview: boolean;
@@ -541,6 +639,7 @@ function DocumentTabButton({
   const docConflict = useDocConflict(docName);
   const hasConflict = docConflict !== null;
   const buttonAccessibleLabel = hasConflict ? t`${accessibleLabel} (conflict)` : accessibleLabel;
+  const fadeTitle = isActive && folderHint === undefined;
 
   return (
     <TabPathTooltip path={buttonAccessibleLabel}>
@@ -560,14 +659,31 @@ function DocumentTabButton({
         tabIndex={-1}
       >
         <TabConflictBadge hasConflict={hasConflict} />
-        <span className="flex min-w-0 flex-1 items-center">
-          <span
-            data-editor-tab-title-overflow={isActive ? 'fade' : 'ellipsis'}
-            className={cn('min-w-0 flex-1', getTabTitleOverflowClassName(isActive))}
-          >
-            {baseName}
+        <span className="contents" id={activeLabelId}>
+          <span className={cn('flex min-w-0 items-center', folderHint === undefined && 'flex-1')}>
+            <span
+              data-editor-tab-title-overflow={fadeTitle ? 'fade' : 'ellipsis'}
+              className={cn(
+                'min-w-0 flex-1',
+                folderHint === undefined ? getTabTitleOverflowClassName(isActive) : 'truncate',
+              )}
+            >
+              {baseName}
+            </span>
+            {!hideDocExtension && <span className="shrink-0">{extension}</span>}
           </span>
-          {!hideDocExtension && <span className="shrink-0">{extension}</span>}
+          {folderHint !== undefined && (
+            <span
+              dir="auto"
+              className={cn(
+                'min-w-0 flex-1 truncate indent-1.5 font-normal',
+                isActive ? 'text-(--sidebar-selected-muted-foreground)' : 'text-muted-foreground',
+              )}
+            >
+              {' '}
+              {folderHint === '' ? t`Brain root` : escapeNameForDisplay(folderHint)}
+            </span>
+          )}
         </span>
       </button>
     </TabPathTooltip>
@@ -583,6 +699,7 @@ interface EditorTabFrameProps {
   closeTabs: (tabIds: readonly string[]) => void;
   docExt?: string;
   dropIndicatorSide?: 'before' | 'after';
+  folderPath?: string;
   forceCloseVisible: boolean;
   isActive: boolean;
   isFocusedPane: boolean;
@@ -611,6 +728,7 @@ function EditorTabFrame({
   closeTabs,
   docExt,
   dropIndicatorSide,
+  folderPath,
   forceCloseVisible,
   isActive,
   isFocusedPane,
@@ -633,6 +751,7 @@ function EditorTabFrame({
     <EditorTabContextMenu
       tabId={tabId}
       docExt={docExt}
+      folderPath={folderPath}
       target={target}
       renameName={renameName}
       openTabs={openTabs}
@@ -685,17 +804,25 @@ function EditorTabFrame({
 }
 
 interface EditorTabsProps {
+  stacked?: boolean;
+  tabless?: boolean;
+  panePicker?: ReactNode;
   dropIndicatorIndex?: number | null;
   paneId: string;
   onSplitComplete?: (paneId: string, tabId: string) => void;
   leading?: ReactNode;
+  actions?: ReactNode;
   trailing?: ReactNode;
 }
 
 export function EditorTabs({
+  stacked = false,
+  tabless = false,
+  panePicker,
   dropIndicatorIndex = null,
   paneId,
   onSplitComplete,
+  actions,
   leading,
   trailing,
 }: EditorTabsProps) {
@@ -717,9 +844,13 @@ export function EditorTabs({
   const activeNewTabId = pane?.activeNewTabId ?? null;
   const isNewTabActive = activeNewTabId !== null;
   const isFocusedPane = context.focusedPaneId === resolvedPaneId;
+  const studioDocNames = useStudioDocNames();
   const hasSkillTab = visibleTabIds.some((tabId) => {
     const tab = parseEditorTabId(tabId);
-    return tab.kind === 'skill-file' || (tab.kind === 'doc' && isSkillDocName(tab.docName));
+    return (
+      tab.kind === 'skill-file' ||
+      (tab.kind === 'doc' && showsSkillChrome(tab.docName, studioDocNames.has(tab.docName)))
+    );
   });
   const skillsState = useSkills({ enabled: hasSkillTab });
   const skillActions = useSkillActions();
@@ -743,13 +874,33 @@ export function EditorTabs({
   const closeTab = (tabId: string) => context.closeTabInPane(resolvedPaneId, tabId);
   const closeTabs = (tabIds: readonly string[]) => context.closeTabsInPane(resolvedPaneId, tabIds);
   const closeNewTab = (tabId: string) => context.closeNewTabInPane(resolvedPaneId, tabId);
-  const openNewTab = () => context.openNewTabInPane(resolvedPaneId);
+  const newTabCreatesFile = useNewTabCreatesFile();
+  const offersNewTab = useBrainEditAccess() !== 'view-only';
+  const openNewTab = () => {
+    if (newTabCreatesFile) emitCreateUntitledFile({ paneId: resolvedPaneId });
+    else context.openNewTabInPane(resolvedPaneId);
+  };
+  const openNewTabFromShortcut = useEffectEvent(() => {
+    if (!offersNewTab) return;
+    revealEditorBeforeActing();
+    openNewTab();
+  });
   const pinTab = (tabId: string) => context.pinTabInPane(resolvedPaneId, tabId);
   const unpinTab = (tabId: string) => context.unpinTabInPane(resolvedPaneId, tabId);
   const promoteTab = (tabId: string) => context.promoteTabInPane(resolvedPaneId, tabId);
   const [splitAnnouncement, setSplitAnnouncement] = useState({ id: 0, text: '' });
   function splitTab(tabId: string, side: 'left' | 'right', label: string) {
-    const nextPaneId = context.moveTabToNewPane(tabId, side);
+    const result = context.moveTabToNewPane(tabId, side);
+    if (result instanceof Promise) {
+      void result.then((paneId) => completeSplit(paneId, tabId, side, label));
+    } else completeSplit(result, tabId, side, label);
+  }
+  function completeSplit(
+    nextPaneId: string | null,
+    tabId: string,
+    side: 'left' | 'right',
+    label: string,
+  ) {
     if (!nextPaneId) return;
     const text =
       side === 'left'
@@ -759,6 +910,7 @@ export function EditorTabs({
     onSplitComplete?.(nextPaneId, tabId);
   }
   const { pageMeta } = usePageList();
+  const folderHints = getDocumentTabFolderHints(context.panes, pageMeta, studioDocNames);
   const [showTabShortcutHints, setShowTabShortcutHints] = useState(false);
   const tabScrollRef = useRef<HTMLDivElement>(null);
   const tabShortcutHintTimerRef = useRef<number | null>(null);
@@ -829,7 +981,7 @@ export function EditorTabs({
       if (showTabShortcutHintsRef.current || tabShortcutHintTimerRef.current !== null) return;
       tabShortcutHintTimerRef.current = window.setTimeout(() => {
         tabShortcutHintTimerRef.current = null;
-        if (!isTabShortcutModifierHeldRef.current) return;
+        if (!isTabShortcutModifierHeldRef.current || sessionTabsHostHasFocus()) return;
         setTabShortcutHintsVisible(true);
       }, TAB_SHORTCUT_HINT_DELAY_MS);
     }
@@ -863,12 +1015,12 @@ export function EditorTabs({
     function onKeyDown(event: globalThis.KeyboardEvent) {
       if (!hasTabShortcutModifier(event)) return;
       if (isOverlayLayerOpen()) return;
-      scheduleTabShortcutHintReveal();
+      const sessionTabsOwnNumberKeys = sessionTabsHostHasFocus();
+      if (!sessionTabsOwnNumberKeys) scheduleTabShortcutHintReveal();
 
       if (matchesKeyboardShortcut(event, 'tab-new')) {
         event.preventDefault();
-        revealEditorBeforeActing();
-        context.openNewTabInPane(resolvedPaneId);
+        openNewTabFromShortcut();
         return;
       }
       if (matchesKeyboardShortcut(event, 'tab-reopen-closed')) {
@@ -890,6 +1042,7 @@ export function EditorTabs({
         return;
       }
 
+      if (sessionTabsOwnNumberKeys) return;
       const jumpIndex = jumpTabIndexFromShortcut(event, currentVisibleTabIds.length);
       if (jumpIndex === null) return;
       event.preventDefault();
@@ -901,22 +1054,27 @@ export function EditorTabs({
       if (!event.metaKey && !event.ctrlKey) clearShortcutHints();
     }
 
+    function onFocusIn() {
+      if (sessionTabsHostHasFocus()) clearShortcutHints();
+    }
+
     window.addEventListener('keydown', onKeyDown, { capture: true });
     window.addEventListener('keyup', onKeyUp, { capture: true });
     window.addEventListener('blur', clearShortcutHints);
     document.addEventListener('visibilitychange', clearShortcutHints);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       window.removeEventListener('keydown', onKeyDown, { capture: true });
       window.removeEventListener('keyup', onKeyUp, { capture: true });
       window.removeEventListener('blur', clearShortcutHints);
       document.removeEventListener('visibilitychange', clearShortcutHints);
+      document.removeEventListener('focusin', onFocusIn);
     };
   }, [
     activeNewTabId,
     activeTabId,
     context.activateNewTabInPane,
     context.activateTabInPane,
-    context.openNewTabInPane,
     isFocusedPane,
     isNewTabActive,
     newTabIds,
@@ -927,52 +1085,114 @@ export function EditorTabs({
   const forceTabCloseVisible = showTabShortcutHints;
   const selectedTabId = isNewTabActive ? activeNewTabId : activeTabId;
   const previousSelectedTabIdRef = useRef(selectedTabId);
+  const shownTabsKey = visibleTabIds.join('\n');
 
   useLayoutEffect(() => {
     const scrollContainer = tabScrollRef.current;
     if (!scrollContainer) return;
-    syncTabOverflowIndicators(scrollContainer);
+    syncTabOverflowFade(scrollContainer);
   });
 
   useLayoutEffect(() => {
     const scrollContainer = tabScrollRef.current;
     if (!scrollContainer || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => syncTabOverflowIndicators(scrollContainer));
+    const observer = new ResizeObserver(() => syncTabOverflowFade(scrollContainer));
     observer.observe(scrollContainer);
     return () => observer.disconnect();
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a restored or closed tab moves the selected one, so the shown tabs re-run the reveal.
   useEffect(() => {
     const previousSelectedTabId = previousSelectedTabIdRef.current;
     previousSelectedTabIdRef.current = selectedTabId;
-    if (selectedTabId === null || selectedTabId === previousSelectedTabId) return;
-
     const scrollContainer = tabScrollRef.current;
-    if (!scrollContainer) return;
-    findEditorTabElement(scrollContainer, resolvedPaneId, selectedTabId)?.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-    });
-  }, [resolvedPaneId, selectedTabId]);
+    if (selectedTabId === null || !scrollContainer) return;
+    const tab = findEditorTabElement(scrollContainer, resolvedPaneId, selectedTabId);
+    if (!tab) return;
+    if (selectedTabId !== previousSelectedTabId) {
+      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => scrollTabStripTo(scrollContainer, tab));
+    observer.observe(scrollContainer);
+    observer.observe(tab);
+    return () => {
+      observer.disconnect();
+      scrollContainer.style.removeProperty('--tabs-reveal-room');
+    };
+  }, [resolvedPaneId, selectedTabId, shownTabsKey]);
 
+  const twoRows = stacked && !tabless;
+  const endControls = (
+    <Fragment key="pane-actions">
+      {actions}
+      {twoRows ? (
+        <div className="col-start-3 row-start-1 flex items-center">{trailing}</div>
+      ) : (
+        trailing
+      )}
+    </Fragment>
+  );
+  const newTabLabel = tabless && newTabCreatesFile ? t`New file` : t`New tab`;
+  const newTabButton = offersNewTab ? (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            size={tabless ? 'icon-sm' : 'icon-xs'}
+            variant="ghost"
+            aria-label={newTabLabel}
+            data-testid="editor-new-tab-button"
+            className={cn(
+              'shrink-0',
+              tabless ? 'ms-auto text-muted-foreground' : 'pointer-coarse:ms-1.5',
+              isElectronHost && '[-webkit-app-region:no-drag]',
+            )}
+            onClick={openNewTab}
+          />
+        }
+      >
+        <PlusIcon aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent>{newTabLabel}</TooltipContent>
+    </Tooltip>
+  ) : null;
   return (
     <div
-      data-editor-pane-tabs={resolvedPaneId}
+      data-editor-pane-tabs={stacked ? undefined : resolvedPaneId}
+      data-stacked-pane-header={stacked ? '' : undefined}
+      data-tabless-pane-header={tabless ? '' : undefined}
       data-electron-drag={isElectronHost ? '' : undefined}
       className={cn(
-        'flex h-11 w-full min-w-0 touch-manipulation items-center overflow-hidden ps-2',
+        'w-full min-w-0 touch-manipulation items-center overflow-hidden ps-2',
+        twoRows
+          ? 'grid h-22 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-2 gap-x-1 pe-2'
+          : 'flex h-11',
+        tabless && 'gap-x-1 pe-2',
         isElectronHost && '[-webkit-app-region:drag]',
       )}
     >
-      {leading}
+      {twoRows ? (
+        <div className="col-start-1 row-start-1 flex items-center">{leading}</div>
+      ) : (
+        leading
+      )}
+      {tabless && panePicker}
+      {tabless && newTabButton}
+      {stacked && endControls}
       <div
+        data-editor-pane-tabs={stacked ? resolvedPaneId : undefined}
         data-editor-tab-overflow-root=""
         data-electron-drag={isElectronHost ? '' : undefined}
         className={cn(
-          'group/tab-overflow relative flex min-w-0 flex-1 self-stretch items-center gap-px overflow-hidden',
+          'relative min-w-0 flex-1 self-stretch items-center gap-px overflow-hidden',
+          tabless ? 'hidden' : 'flex',
+          twoRows && 'col-span-full row-start-2',
           isElectronHost && '[-webkit-app-region:drag]',
         )}
       >
+        {tabless ? null : panePicker}
         <span
           aria-atomic="true"
           aria-live="polite"
@@ -984,19 +1204,16 @@ export function EditorTabs({
         <SortableContext items={[...visibleTabIds]} strategy={horizontalListSortingStrategy}>
           <div
             className={cn(
-              'relative h-full w-fit max-w-[calc(100%-1.75rem)] min-w-0 flex-none self-center',
+              'relative h-full w-fit min-w-0 shrink self-center',
               isElectronHost && '[-webkit-app-region:no-drag]',
             )}
           >
             <div
               ref={tabScrollRef}
               data-editor-tab-scroll=""
-              className="scrollbar-none flex h-full w-fit max-w-full min-w-0 items-center gap-px overflow-x-auto overflow-y-hidden overscroll-x-contain group-data-[overflow-left]/tab-overflow:mask-l-from-[calc(100%-4rem)] group-data-[overflow-right]/tab-overflow:mask-r-from-[calc(100%-4rem)]"
-              onScroll={(event) => syncTabOverflowIndicators(event.currentTarget)}
-              onWheel={(event) => {
-                scrollTabStripOnWheel(event);
-                syncTabOverflowIndicators(event.currentTarget);
-              }}
+              className="[--ok-tab-basis:--spacing(36)] scrollbar-none flex h-full w-fit max-w-full min-w-0 items-center gap-px overflow-x-auto overflow-y-hidden overscroll-x-contain"
+              onScroll={(event) => syncTabOverflowFade(event.currentTarget)}
+              onWheel={scrollTabStripOnWheel}
             >
               {visibleTabIds.length === 0 && dropIndicatorIndex === 0 ? (
                 <span
@@ -1016,7 +1233,7 @@ export function EditorTabs({
                   const isActive = tabId === activeNewTabId;
                   return (
                     <EditorTabContextMenu
-                      key={tabId}
+                      key={context.tabMountKeys?.get(tabId) ?? tabId}
                       tabId={tabId}
                       canPin={false}
                       openTabs={visibleTabIds}
@@ -1096,11 +1313,12 @@ export function EditorTabs({
                 const isPinned = pinnedTabIds.includes(tabId);
                 const isPreview = tabId === previewTabId;
                 if (tab.kind === 'folder') {
-                  const { baseName, label, prefix } = tabParts(tab.folderPath, '/');
+                  const parts = tabParts(tab.folderPath, '/');
+                  const { baseName, label, prefix } = shownTabParts(parts);
                   const accessibleLabel = `${prefix}${label}`;
                   return (
                     <EditorTabFrame
-                      key={tabId}
+                      key={context.tabMountKeys?.get(tabId) ?? tabId}
                       accessibleLabel={accessibleLabel}
                       activateTab={activateTab}
                       ariaKeyShortcuts={ariaKeyShortcuts}
@@ -1112,7 +1330,7 @@ export function EditorTabs({
                         target: tab.folderPath,
                         folderPath: tab.folderPath,
                       }}
-                      renameName={baseName}
+                      renameName={parts.baseName}
                       openTabs={visibleTabIds}
                       closeTab={closeTab}
                       closeTabs={closeVisibleTabs}
@@ -1181,7 +1399,8 @@ export function EditorTabs({
                       labelPath = tab.name;
                       break;
                   }
-                  const { baseName, label, prefix } = tabParts(labelPath, '');
+                  const parts = tabParts(labelPath, '');
+                  const { baseName, label, prefix } = shownTabParts(parts);
                   const accessibleLabel = `${prefix}${label}`;
                   const skillFileCandidates =
                     tab.kind === 'skill-file'
@@ -1199,7 +1418,7 @@ export function EditorTabs({
                       : undefined;
                   return (
                     <EditorTabFrame
-                      key={tabId}
+                      key={context.tabMountKeys?.get(tabId) ?? tabId}
                       accessibleLabel={accessibleLabel}
                       activateTab={activateTab}
                       ariaKeyShortcuts={ariaKeyShortcuts}
@@ -1216,7 +1435,10 @@ export function EditorTabs({
                             }
                           : undefined
                       }
-                      renameName={tab.kind === 'asset' ? baseName : undefined}
+                      renameName={tab.kind === 'asset' ? parts.baseName : undefined}
+                      folderPath={
+                        tab.kind === 'skill-file' && prefix !== '' ? prefix.slice(0, -1) : undefined
+                      }
                       openTabs={visibleTabIds}
                       closeTab={closeTab}
                       closeTabs={closeVisibleTabs}
@@ -1245,6 +1467,7 @@ export function EditorTabs({
                       <TabPathTooltip path={accessibleLabel}>
                         <button
                           type="button"
+                          id={isActive ? `editor-active-tab-${resolvedPaneId}` : undefined}
                           aria-label={accessibleLabel}
                           dir="auto"
                           className={tabTitleClassName(isActive, isPreview)}
@@ -1279,20 +1502,28 @@ export function EditorTabs({
                 }
 
                 const docName = tab.docName;
-                const skill = editableSkillsByTabId.get(docName);
-                const metadataDocExt = pageMeta.get(docName)?.docExt;
-                const docExt = metadataDocExt ?? (isMarkdownDocFile(docName) ? '.md' : '');
-                const bundleFile = skill
-                  ? null
-                  : skillFileForDocName(docName, editableSkills, docExt);
-                const { baseName, extension, label, prefix } = tabParts(docName, docExt);
+                const studio = studioDocNames.has(docName);
+                const hasFileTargetActions = !showsSkillChrome(docName, studio);
+                const skill = hasFileTargetActions ? undefined : editableSkillsByTabId.get(docName);
+                const docExt = documentTabExtension(docName, pageMeta.get(docName)?.docExt);
+                const bundleFile =
+                  skill || hasFileTargetActions
+                    ? null
+                    : skillFileForDocName(docName, editableSkills, docExt);
+                const fileParts = tabParts(docName, docExt);
+                const parts = (studio ? brainSkillTabParts(docName) : null) ?? fileParts;
+                const { baseName, extension, label, prefix } = shownTabParts(parts);
                 const accessibleLabel = `${prefix}${label}`;
-                const hideDocExtension = docExt === '' || docExt === '.md' || docExt === '.mdx';
-                const hasFileTargetActions =
-                  !isSkillDocName(docName) && !isSkillBundleShapedPath(docName);
+                const hideDocExtension = hidesDocumentTabExtension(docExt);
+                const externalFile = parseExternalSkillDocName(docName)?.rel;
+                const folderPath = externalFile
+                  ? tabParts(externalFile, '').prefix.slice(0, -1) || undefined
+                  : isManagedArtifactDocName(docName)
+                    ? undefined
+                    : fileParts.prefix.slice(0, -1);
                 return (
                   <EditorTabFrame
-                    key={tabId}
+                    key={context.tabMountKeys?.get(tabId) ?? tabId}
                     accessibleLabel={accessibleLabel}
                     activateTab={activateTab}
                     ariaKeyShortcuts={ariaKeyShortcuts}
@@ -1300,10 +1531,15 @@ export function EditorTabs({
                     tabId={tabId}
                     paneId={resolvedPaneId}
                     docExt={docExt}
+                    folderPath={
+                      folderPath === undefined ? undefined : escapeNameForDisplay(folderPath)
+                    }
                     target={
                       hasFileTargetActions ? { kind: 'doc', target: docName, docName } : undefined
                     }
-                    renameName={hasFileTargetActions ? `${baseName}${extension}` : undefined}
+                    renameName={
+                      hasFileTargetActions ? `${parts.baseName}${parts.extension}` : undefined
+                    }
                     openTabs={visibleTabIds}
                     closeTab={closeTab}
                     closeTabs={closeVisibleTabs}
@@ -1337,11 +1573,13 @@ export function EditorTabs({
                     unpinTab={unpinTab}
                   >
                     <DocumentTabButton
+                      activeLabelId={isActive ? `editor-active-tab-${resolvedPaneId}` : undefined}
                       accessibleLabel={accessibleLabel}
                       activateTab={activateTab}
                       baseName={baseName}
                       docName={docName}
                       extension={extension}
+                      folderHint={folderHints.get(docName)}
                       hideDocExtension={hideDocExtension}
                       isActive={isActive}
                       isPreview={isPreview}
@@ -1354,26 +1592,9 @@ export function EditorTabs({
             </div>
           </div>
         </SortableContext>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label={t`New tab`}
-              data-testid="editor-new-tab-button"
-              className={cn('shrink-0', isElectronHost && '[-webkit-app-region:no-drag]')}
-              onClick={openNewTab}
-            >
-              <PlusIcon aria-hidden="true" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <Trans>New tab</Trans>
-          </TooltipContent>
-        </Tooltip>
+        {tabless ? null : newTabButton}
       </div>
-      {trailing}
+      {!stacked && endControls}
       {skillActions.dialogs}
     </div>
   );

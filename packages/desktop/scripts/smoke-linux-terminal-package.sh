@@ -3,6 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 DRIVER_PATH="$SCRIPT_DIR/smoke-terminal-package-cdp.py"
+SMOKE_PROJECT=/tmp/ok-smoke-project
+SMOKE_BRAIN_HEADING='Container terminal smoke'
 
 usage() {
   printf '%s\n' \
@@ -83,10 +85,12 @@ launch_app() {
   runuser -u ok-smoke -- env \
     HOME=/home/ok-smoke \
     DISPLAY=:99 \
+    OK_CLOUD_ORIGIN="$OK_CLOUD_ORIGIN" \
     OK_DESKTOP_E2E_SMOKE=1 \
+    OK_DESKTOP_TEST_PICKED_PATH="$SMOKE_PROJECT" \
+    OPENKNOWLEDGE_RECLAIM_DISABLE=1 \
     "$executable" \
     "${flags[@]}" \
-    'openknowledge://open?project=%2Ftmp%2Fok-smoke-project&doc=start' \
     >/tmp/openknowledge-smoke.log 2>&1 &
 }
 
@@ -141,17 +145,15 @@ inside_container() {
     fail "container architecture is $actual_arch, expected $requested_arch"
 
   install_container_dependencies "$image" "$artifact"
+  local app_executable=/opt/OpenKnowledge/openknowledge
+  [[ -x "$app_executable" ]] || fail "installed package did not provide $app_executable"
   command -v openknowledge >/dev/null 2>&1 ||
-    fail "installed package did not provide the openknowledge executable"
+    fail "installed package did not put the openknowledge command on PATH"
 
   useradd --create-home --shell /bin/bash ok-smoke
-  install -d -o ok-smoke -g ok-smoke \
-    /tmp/ok-smoke-project/.ok/local \
-    /tmp/ok-smoke-user-data
-  printf "content:\n  dir: '.'\n" >/tmp/ok-smoke-project/.ok/config.yml
-  printf 'terminal:\n  enabled: true\n' >/tmp/ok-smoke-project/.ok/local/config.yml
-  printf '# Container terminal smoke\n' >/tmp/ok-smoke-project/start.md
-  chown -R ok-smoke:ok-smoke /tmp/ok-smoke-project /tmp/ok-smoke-user-data
+  install -d -o ok-smoke -g ok-smoke "$SMOKE_PROJECT" /tmp/ok-smoke-user-data
+  printf '# %s\n' "$SMOKE_BRAIN_HEADING" >"$SMOKE_PROJECT/start.md"
+  chown -R ok-smoke:ok-smoke "$SMOKE_PROJECT" /tmp/ok-smoke-user-data
 
   Xvfb :99 -screen 0 1280x800x24 >/tmp/xvfb.log 2>&1 &
   local xvfb_pid=$!
@@ -162,7 +164,7 @@ inside_container() {
     launch_mode=require
   fi
   printf 'Launching installed app with sandbox mode: %s\n' "$launch_mode"
-  launch_app "$(command -v openknowledge)" "$launch_mode"
+  launch_app "$app_executable" "$launch_mode"
 
   if ! wait_for_debugger; then
     if [[ "$sandbox_mode" != auto ]]; then
@@ -171,14 +173,18 @@ inside_container() {
     fi
     printf '%s\n' 'Sandboxed launch did not start; retrying once with --no-sandbox.'
     stop_app
-    launch_app "$(command -v openknowledge)" disable
+    launch_app "$app_executable" disable
     if ! wait_for_debugger; then
       tail -80 /tmp/openknowledge-smoke.log >&2 || true
       fail "installed app did not start even with --no-sandbox"
     fi
   fi
 
-  runuser -u ok-smoke -- python3 /tmp/smoke-terminal-package-cdp.py
+  runuser -u ok-smoke -- env \
+    OK_SMOKE_APP_ORIGIN="$OK_SMOKE_APP_ORIGIN" \
+    OK_SMOKE_BRAIN_DOC_HASH="$OK_SMOKE_BRAIN_DOC_HASH" \
+    OK_SMOKE_BRAIN_HEADING="$SMOKE_BRAIN_HEADING" \
+    python3 /tmp/smoke-terminal-package-cdp.py
   printf 'PASS: installed %s package launched and completed a packaged PTY echo round-trip\n' "$requested_arch"
 }
 
@@ -224,6 +230,18 @@ host_main() {
 
   local extension=${absolute_package##*.}
   local container_artifact="/tmp/OpenKnowledge.$extension"
+  local brain_page
+  brain_page=$(cd "$SCRIPT_DIR/.." && node --input-type=module -e "
+    const { APP_SHELL_ORIGIN } = await import('@inkeep/openknowledge-core');
+    const { documentLinkHash } = await import('@inkeep/openknowledge-core/doc-route');
+    const { cloudOriginForLaunch } = await import('./tests/smoke/_helpers/desktop-target.ts');
+    const cloudOrigin = cloudOriginForLaunch(process.env);
+    process.stdout.write([APP_SHELL_ORIGIN, documentLinkHash('start.md'), cloudOrigin].join('\\n'));
+  ") || fail 'could not read the app address, the document link form and the Cloud origin'
+  local app_origin=${brain_page%%$'\n'*}
+  local rest=${brain_page#*$'\n'}
+  local doc_hash=${rest%%$'\n'*}
+  local cloud_origin=${rest#*$'\n'}
 
   if ! docker pull --platform "$(docker_platform "$normalized_arch")" "$image"; then
     fail "container image unavailable: $image ($(docker_platform "$normalized_arch"))"
@@ -235,6 +253,9 @@ host_main() {
     --mount "type=bind,src=$SCRIPT_DIR/smoke-linux-terminal-package.sh,dst=/tmp/smoke-linux-terminal-package.sh,readonly" \
     --mount "type=bind,src=$DRIVER_PATH,dst=/tmp/smoke-terminal-package-cdp.py,readonly" \
     --env "OK_CONTAINER_SANDBOX=${OK_CONTAINER_SANDBOX:-auto}" \
+    --env "OK_SMOKE_APP_ORIGIN=$app_origin" \
+    --env "OK_SMOKE_BRAIN_DOC_HASH=$doc_hash" \
+    --env "OK_CLOUD_ORIGIN=$cloud_origin" \
     "$image" \
     bash /tmp/smoke-linux-terminal-package.sh \
       --inside "$image" "$normalized_arch" "$container_artifact"

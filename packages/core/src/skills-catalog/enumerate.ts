@@ -1,5 +1,9 @@
 import { realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
+import { OPENKNOWLEDGE_DIR } from '../constants/openknowledge-dir.ts';
+import { hasReservedSkillNamePrefix } from '../constants/skills.ts';
+import { brainStateRoot } from '../named-brain-lock-dir.ts';
+import type { SkillScope } from '../schemas/api/tags-search.ts';
 import { parseSkillDir } from './acquire/parse.ts';
 import type { RawSkill, SkillBundle } from './adapters/shared.ts';
 import { enumerateSkillDir } from './adapters/skill-dir.ts';
@@ -13,10 +17,9 @@ import { catalogRawScopeToOkScope, isDetectedSkillInProject } from './scope.ts';
 export interface EnumerateOptions {
   home?: string;
   projectDir?: string;
+  scope?: SkillScope;
   hashOf?: (skillDir: string) => string | undefined;
 }
-
-const OK_OWNED_SKILL_PREFIX = 'open-knowledge';
 
 export interface InstalledSkillsResult {
   skills: CatalogSkill[];
@@ -133,7 +136,9 @@ export function enumerateInstalledSkills(opts: EnumerateOptions = {}): Installed
     try {
       switch (h.kind) {
         case 'plugin-provider':
-          bundles.push(...enumeratePluginProvider(h.provider, h.dir, h.harness, opts.projectDir));
+          bundles.push(
+            ...enumeratePluginProvider(h.provider, h.dir, h.harness, opts.projectDir, opts.scope),
+          );
           break;
         case 'skill-dir':
           bundles.push(...enumerateSkillDir(h.dir, h.harness));
@@ -179,12 +184,16 @@ export function enumerateInstalledSkills(opts: EnumerateOptions = {}): Installed
 }
 
 function enumerateProjectHarnessSkills(projectDir: string): SkillBundle[] {
-  const okSkillsRoot = realOrSelf(resolve(projectDir, '.ok', 'skills'));
+  const openKnowledgeSkillsRoot = realOrSelf(
+    resolve(brainStateRoot(projectDir), OPENKNOWLEDGE_DIR, 'skills'),
+  );
   const out: SkillBundle[] = [];
   for (const h of projectHarnessHomes(projectDir)) {
     try {
       for (const bundle of enumerateSkillDir(h.dir, h.harness)) {
-        const skills = bundle.skills.filter((s) => !isOkOwnedProjection(s, okSkillsRoot));
+        const skills = bundle.skills.filter(
+          (s) => !isOpenKnowledgeOwnedProjection(s, openKnowledgeSkillsRoot),
+        );
         if (skills.length === 0) continue;
         out.push({ ...bundle, skills: skills.map((s) => stampProjectScope(s, projectDir)) });
       }
@@ -203,10 +212,10 @@ function stampProjectScope(s: RawSkill, projectDir: string): RawSkill {
   return { ...s, provenance: { ...s.provenance, scope: 'project', projectPath: projectDir } };
 }
 
-function isOkOwnedProjection(s: RawSkill, okSkillsRoot: string): boolean {
-  if (s.name.startsWith(OK_OWNED_SKILL_PREFIX)) return true;
+function isOpenKnowledgeOwnedProjection(s: RawSkill, openKnowledgeSkillsRoot: string): boolean {
+  if (hasReservedSkillNamePrefix(s.name)) return true;
   const real = realOrSelf(s.home);
-  return real === okSkillsRoot || real.startsWith(okSkillsRoot + sep);
+  return real === openKnowledgeSkillsRoot || real.startsWith(openKnowledgeSkillsRoot + sep);
 }
 
 function realOrSelf(p: string): string {

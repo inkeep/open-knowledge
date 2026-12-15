@@ -392,3 +392,122 @@ describe('RegisterParams.handlePrimary (review Critical #3 / Major #4)', () => {
     expect(reg?.handlePrimary).toBeUndefined();
   });
 });
+
+describe('RegisterParams.onDismiss across the ways a live registration stops being active', () => {
+  function trackedReg(nodeId: string, dismissed: string[], extra: Partial<RegisterParams> = {}) {
+    return { ...makeReg(nodeId, 'wikiLink'), ...extra, onDismiss: () => dismissed.push(nodeId) };
+  }
+
+  function createLayerWithEditorEvents() {
+    const listeners = new Map<string, (ev: Event) => void>();
+    const dom = {
+      addEventListener: (type: string, handler: (ev: Event) => void) => {
+        listeners.set(type, handler);
+      },
+      removeEventListener: () => {},
+    } as unknown as HTMLElement;
+    const layer = createInteractionLayer({ editor: { editorView: { dom } } });
+    const fire = (type: string, ev: object): void => {
+      const handler = listeners.get(type);
+      if (!handler) throw new Error(`no ${type} listener on the editor DOM`);
+      handler(ev as Event);
+    };
+    return { layer, fire };
+  }
+
+  test('setActiveNode(null) dismisses the active registration', () => {
+    const s = new InteractionLayerStore();
+    const dismissed: string[] = [];
+    s.register(trackedReg('w1', dismissed));
+    s.setActiveNode('w1');
+    s.setActiveNode(null);
+    expect(s.getActiveNode()).toBeNull();
+    expect(dismissed).toEqual(['w1']);
+  });
+
+  test('holdActivation dismisses the active registration', () => {
+    const s = new InteractionLayerStore();
+    const dismissed: string[] = [];
+    s.register(trackedReg('w1', dismissed));
+    s.setActiveNode('w1');
+    const release = s.holdActivation();
+    expect(s.getActiveNode()).toBeNull();
+    expect(dismissed).toEqual(['w1']);
+    release();
+  });
+
+  test('the handle setActiveNode(null) dismisses the active registration', () => {
+    const { layer } = createLayerWithEditorEvents();
+    const dismissed: string[] = [];
+    layer.register(trackedReg('w1', dismissed));
+    layer.setActiveNode('w1');
+    layer.setActiveNode(null);
+    expect(layer.getActiveNode()).toBeNull();
+    expect(dismissed).toEqual(['w1']);
+    layer.destroy();
+  });
+
+  test('a handled primary click on the active node ends it without dismissing it', () => {
+    const { layer, fire } = createLayerWithEditorEvents();
+    const dismissed: string[] = [];
+    layer.register(trackedReg('w1', dismissed, { handlePrimary: () => true }));
+    layer.setActiveNode('w1');
+    fire('click', {
+      type: 'click',
+      button: 0,
+      detail: 1,
+      metaKey: false,
+      ctrlKey: false,
+      target: makeElement({ 'data-node-id': 'w1' }),
+      preventDefault: () => {},
+    });
+    expect(layer.getActiveNode()).toBeNull();
+    expect(dismissed).toEqual([]);
+    layer.destroy();
+  });
+
+  test('a handled primary Enter on the active node ends it without dismissing it', () => {
+    const { layer, fire } = createLayerWithEditorEvents();
+    const dismissed: string[] = [];
+    layer.register(trackedReg('w1', dismissed, { handlePrimary: () => true }));
+    layer.setActiveNode('w1');
+    fire('keydown', {
+      key: 'Enter',
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      repeat: false,
+      target: makeElement({ 'data-node-id': 'w1' }),
+      preventDefault: () => {},
+    });
+    expect(layer.getActiveNode()).toBeNull();
+    expect(dismissed).toEqual([]);
+    layer.destroy();
+  });
+
+  test('switching to another registration dismisses only the outgoing one', () => {
+    const s = new InteractionLayerStore();
+    const dismissed: string[] = [];
+    s.register(trackedReg('w1', dismissed));
+    s.register(trackedReg('w2', dismissed));
+    s.setActiveNode('w1');
+    s.setActiveNode('w2');
+    expect(s.getActiveNode()).toBe('w2');
+    expect(dismissed).toEqual(['w1']);
+  });
+
+  test('deregister and clear end a registration without dismissing it', () => {
+    const s = new InteractionLayerStore();
+    const dismissed: string[] = [];
+    s.register(trackedReg('w1', dismissed));
+    s.register(trackedReg('w2', dismissed));
+    s.setActiveNode('w1');
+    s.deregister('w1');
+    expect(s.getActiveNode()).toBeNull();
+    s.setActiveNode('w2');
+    s.clear();
+    expect(s.getActiveNode()).toBeNull();
+    expect(dismissed).toEqual([]);
+  });
+});

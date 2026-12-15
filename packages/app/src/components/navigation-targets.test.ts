@@ -1,11 +1,19 @@
-import { createTargetNamespace, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/open-knowledge-core';
-import { describe, expect, test } from 'vitest';
+import { createTargetNamespace, DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { afterEach, describe, expect, test } from 'vitest';
+import { documentIndexOf } from '@/editor/document-index';
+import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
 import {
+  assetNavigationTarget,
+  configContentNavigationTarget,
+  createDirForNavigationTarget,
   deriveKnownFolderPaths,
   docNameForNavigationTarget,
+  docNavigationTarget,
   downgradeFolderIndexForHashNav,
+  hashFromDocNavigationTarget,
   largeFileNavigationTarget,
-  okContentNavigationTarget,
+  machineSkillOpen,
   resolveNavigationTarget,
   withLargeFileOpenGuard,
 } from './navigation-targets';
@@ -41,26 +49,8 @@ describe('resolveNavigationTarget', () => {
     });
   });
 
-  test('redirects a stale `__template__/…` deep-link to the content doc', () => {
-    expect(resolveNavigationTarget('__template__/notes/daily', { pages: new Set() })).toEqual({
-      kind: 'doc',
-      target: 'notes/.ok/templates/daily',
-      docName: 'notes/.ok/templates/daily',
-    });
-    expect(resolveNavigationTarget('__template__/daily', { pages: new Set() })).toEqual({
-      kind: 'doc',
-      target: '.ok/templates/daily',
-      docName: '.ok/templates/daily',
-    });
-    expect(resolveNavigationTarget('__template__/My%20Notes/daily', { pages: new Set() })).toEqual({
-      kind: 'doc',
-      target: 'My Notes/.ok/templates/daily',
-      docName: 'My Notes/.ok/templates/daily',
-    });
-  });
-
   test('resolves a PROJECT skill content doc without page-index membership', () => {
-    const target = '.ok/skills/new-skill/SKILL';
+    const target = '.openknowledge/skills/new-skill/SKILL';
     expect(resolveNavigationTarget(target, { pages: new Set() })).toEqual({
       kind: 'doc',
       target,
@@ -93,41 +83,21 @@ describe('resolveNavigationTarget', () => {
     });
   });
 
-  test('redirects a stale `__skill__/project/<name>` deep-link to the content doc', () => {
+  test('redirects a stale `__skill__/brain/<name>` deep-link to the content doc', () => {
     expect(resolveNavigationTarget('__skill__/project/foo', { pages: new Set() })).toEqual({
       kind: 'doc',
-      target: '.ok/skills/foo/SKILL',
-      docName: '.ok/skills/foo/SKILL',
+      target: '.openknowledge/skills/foo/SKILL',
+      docName: '.openknowledge/skills/foo/SKILL',
     });
   });
 
-  test('resolves skill and template file-path links as content docs', () => {
-    const skillDoc = '.ok/skills/open-knowledge-pack-knowledge-base/SKILL';
+  test('resolves skill file-path links as content docs', () => {
+    const skillDoc = '.openknowledge/skills/open-knowledge-pack-knowledge-base/SKILL';
     expect(resolveNavigationTarget(skillDoc, { pages: new Set([skillDoc]) })).toEqual({
       kind: 'doc',
       target: skillDoc,
       docName: skillDoc,
     });
-    expect(resolveNavigationTarget('notes/.ok/templates/daily', { pages: new Set() })).toEqual({
-      kind: 'doc',
-      target: 'notes/.ok/templates/daily',
-      docName: 'notes/.ok/templates/daily',
-    });
-  });
-
-  test('resolves a template content doc structurally, normalizing a .md link to ext-less', () => {
-    expect(resolveNavigationTarget('projects/.ok/templates/plan', { pages: new Set() })).toEqual({
-      kind: 'doc',
-      target: 'projects/.ok/templates/plan',
-      docName: 'projects/.ok/templates/plan',
-    });
-    expect(resolveNavigationTarget('projects/.ok/templates/plan.md', { pages: new Set() })).toEqual(
-      {
-        kind: 'doc',
-        target: 'projects/.ok/templates/plan',
-        docName: 'projects/.ok/templates/plan',
-      },
-    );
   });
 
   test('prefers an exact document over folder landing notes', () => {
@@ -273,7 +243,7 @@ describe('resolveNavigationTarget', () => {
     });
   });
 
-  test('basename match is slug-normalized so [[Project X]] resolves to subfolder/project-x', () => {
+  test('basename match is slug-normalized so [[Brain X]] resolves to subfolder/brain-x', () => {
     const resolved = resolveNavigationTarget('Project X', {
       pages: new Set(['subfolder/project-x']),
       pagesByBasename: new Map([['project-x', 'subfolder/project-x']]),
@@ -393,117 +363,172 @@ describe('resolveNavigationTarget', () => {
   });
 });
 
-describe('okContentNavigationTarget (read-only .ok routing)', () => {
-  const pages = new Set(['notes/real', '.ok/skills/writer/SKILL']);
-
-  test('targets without a .ok path segment are not governed', () => {
-    expect(okContentNavigationTarget('notes/real', { pages })).toBeNull();
-    expect(okContentNavigationTarget('brand-new/idea', { pages })).toBeNull();
-    expect(okContentNavigationTarget('docs/ok/guide', { pages })).toBeNull();
+describe('the stored file a link or a restored tab opens', () => {
+  test.each([
+    ['skills/demo/LOGO.PNG', 'skillfile', 'image'],
+    ['skills/demo/logo.svg', 'skillfile', null],
+    ['media/anim.png', 'apng', 'image'],
+    ['icons/icon.bmp', 'bmp', 'image'],
+    ['photos/photo.png', 'heic', null],
+    ['scans/scan.tiff', 'tiff', null],
+    ['flows/diagram.mmd', 'text', 'mermaid'],
+    ['blobs/photo.png', 'generic', null],
+  ] as const)('%s, listed as %s, opens with media kind %s', (assetPath, assetClass, mediaKind) => {
+    expect(assetNavigationTarget(assetPath, assetClass)).toEqual({
+      kind: 'asset',
+      target: assetPath,
+      assetPath,
+      mediaKind,
+    });
   });
 
-  test('a template content doc keeps the normal doc flow even when it lags the page index', () => {
-    expect(okContentNavigationTarget('.ok/templates/meeting', { pages })).toBeNull();
-    expect(okContentNavigationTarget('team/.ok/templates/spec', { pages })).toBeNull();
+  test.each([
+    ['photo.png', 'image'],
+    ['blob.dat', null],
+    ['diagram.mmd', 'mermaid'],
+    ['icon.bmp', 'image'],
+    ['skills/demo/logo.svg', 'image'],
+  ] as const)(
+    '%s opens with media kind %s from its name while the listing has no class for it',
+    (assetPath, mediaKind) => {
+      expect(assetNavigationTarget(assetPath, undefined).mediaKind).toBe(mediaKind);
+    },
+  );
+});
+
+describe('configContentNavigationTarget (read-only .openknowledge routing)', () => {
+  const pages = new Set(['notes/real', '.openknowledge/skills/writer/SKILL']);
+
+  test('targets without a .openknowledge path segment are not governed', () => {
+    expect(configContentNavigationTarget('notes/real', { pages })).toBeNull();
+    expect(configContentNavigationTarget('brand-new/idea', { pages })).toBeNull();
+    expect(configContentNavigationTarget('docs/ok/guide', { pages })).toBeNull();
   });
 
   test('page-list members stay normal content docs (skills carve-out)', () => {
-    expect(okContentNavigationTarget('.ok/skills/writer/SKILL', { pages })).toBeNull();
+    expect(
+      configContentNavigationTarget('.openknowledge/skills/writer/SKILL', { pages }),
+    ).toBeNull();
   });
 
-  test('doc-shaped .ok targets resolve to the read-only text viewer on their .md path', () => {
-    expect(okContentNavigationTarget('.ok/raw-probe', { pages })).toEqual({
+  test('doc-shaped .openknowledge targets resolve to the read-only text viewer on their .md path', () => {
+    expect(configContentNavigationTarget('.openknowledge/raw-probe', { pages })).toEqual({
       kind: 'asset',
-      target: '.ok/raw-probe.md',
-      assetPath: '.ok/raw-probe.md',
+      target: '.openknowledge/raw-probe.md',
+      assetPath: '.openknowledge/raw-probe.md',
       mediaKind: 'text',
     });
-    expect(okContentNavigationTarget('notes/.ok/frontmatter', { pages })).toEqual({
+    expect(configContentNavigationTarget('notes/.openknowledge/frontmatter', { pages })).toEqual({
       kind: 'asset',
-      target: 'notes/.ok/frontmatter.md',
-      assetPath: 'notes/.ok/frontmatter.md',
+      target: 'notes/.openknowledge/frontmatter.md',
+      assetPath: 'notes/.openknowledge/frontmatter.md',
       mediaKind: 'text',
     });
   });
 
   test('a known on-disk extension overrides the .md default', () => {
-    expect(okContentNavigationTarget('.ok/templates/a/b', { pages, docExt: '.mdx' })).toEqual({
+    expect(
+      configContentNavigationTarget('.openknowledge/templates/a/b', { pages, docExt: '.mdx' }),
+    ).toEqual({
       kind: 'asset',
-      target: '.ok/templates/a/b.mdx',
-      assetPath: '.ok/templates/a/b.mdx',
+      target: '.openknowledge/templates/a/b.mdx',
+      assetPath: '.openknowledge/templates/a/b.mdx',
       mediaKind: 'text',
+    });
+  });
+
+  test('an empty extension means the doc name already is the on-disk path', () => {
+    expect(
+      configContentNavigationTarget('.openknowledge/LICENSE', { pages, docExt: '' }),
+    ).toMatchObject({
+      kind: 'asset',
+      target: '.openknowledge/LICENSE',
+      assetPath: '.openknowledge/LICENSE',
     });
   });
 
   test('nested template paths are not template files — they land on the viewer', () => {
-    expect(okContentNavigationTarget('.ok/templates/a/b', { pages })).toMatchObject({
+    expect(configContentNavigationTarget('.openknowledge/templates/a/b', { pages })).toMatchObject({
       kind: 'asset',
-      assetPath: '.ok/templates/a/b.md',
+      assetPath: '.openknowledge/templates/a/b.md',
     });
   });
 
-  test('extension-carrying .ok leaves resolve as their own asset path', () => {
-    expect(okContentNavigationTarget('.ok/config.yml', { pages })).toEqual({
+  test('extension-carrying .openknowledge leaves resolve as their own asset path', () => {
+    expect(configContentNavigationTarget('.openknowledge/config.yml', { pages })).toEqual({
       kind: 'asset',
-      target: '.ok/config.yml',
-      assetPath: '.ok/config.yml',
+      target: '.openknowledge/config.yml',
+      assetPath: '.openknowledge/config.yml',
       mediaKind: 'text',
     });
-    expect(okContentNavigationTarget('.ok/assets/logo.png', { pages })).toMatchObject({
+    expect(
+      configContentNavigationTarget('.openknowledge/assets/logo.png', { pages }),
+    ).toMatchObject({
       kind: 'asset',
-      assetPath: '.ok/assets/logo.png',
+      assetPath: '.openknowledge/assets/logo.png',
       mediaKind: 'image',
     });
   });
 
   test('worktrees and local paths land read-only even though listings exclude them', () => {
-    for (const target of ['.ok/worktrees/checkout/README', '.ok/local/config.yml']) {
-      expect(okContentNavigationTarget(target, { pages })?.kind).toBe('asset');
+    for (const target of [
+      '.openknowledge/worktrees/checkout/README',
+      '.openknowledge/local/config.yml',
+    ]) {
+      expect(configContentNavigationTarget(target, { pages })?.kind).toBe('asset');
     }
   });
 
   test('the docName contract is file-shaped: a leaf still gains its .md extension', () => {
-    expect(okContentNavigationTarget('articles/.ok', { pages })).toMatchObject({
+    expect(configContentNavigationTarget('articles/.openknowledge', { pages })).toMatchObject({
       kind: 'asset',
-      assetPath: 'articles/.ok.md',
+      assetPath: 'articles/.openknowledge.md',
     });
   });
 });
 
-describe('resolveNavigationTarget — folder-shaped .ok targets', () => {
+describe('resolveNavigationTarget — folder-shaped .openknowledge targets', () => {
   const options = {
     pages: new Set(['articles/intro']),
     folderPaths: new Set(['articles']),
   };
 
-  test('a revealed .ok directory does not resolve to a phantom .md asset', () => {
-    for (const target of ['articles/.ok/', 'articles/.ok/templates/', '.ok/']) {
+  test('a revealed .openknowledge directory does not resolve to a phantom .md asset', () => {
+    for (const target of [
+      'articles/.openknowledge/',
+      'articles/.openknowledge/templates/',
+      '.openknowledge/',
+    ]) {
       expect(resolveNavigationTarget(target, options).kind).not.toBe('asset');
     }
   });
 
-  test('folder-shaped misses resolve the same inside and outside .ok', () => {
+  test('folder-shaped misses resolve the same inside and outside .openknowledge', () => {
     expect(resolveNavigationTarget('articles/nope/', options)).toEqual({
       kind: 'missing',
       target: 'articles/nope',
     });
-    expect(resolveNavigationTarget('articles/.ok/', options)).toEqual({
+    expect(resolveNavigationTarget('articles/.openknowledge/', options)).toEqual({
       kind: 'missing',
-      target: 'articles/.ok',
+      target: 'articles/.openknowledge',
     });
-    expect(resolveNavigationTarget('articles/.ok/templates/', options)).toEqual({
+    expect(resolveNavigationTarget('articles/.openknowledge/templates/', options)).toEqual({
       kind: 'missing',
-      target: 'articles/.ok/templates',
+      target: 'articles/.openknowledge/templates',
     });
-    expect(resolveNavigationTarget('.ok/', options)).toEqual({
+    expect(resolveNavigationTarget('.openknowledge/', options)).toEqual({
       kind: 'missing',
-      target: '.ok',
+      target: '.openknowledge',
     });
   });
 
-  test('.ok folders backed by indexed skill docs still resolve as folders', () => {
-    const skillOptions = { pages: new Set(['.ok/skills/writer/SKILL']) };
-    for (const folderPath of ['.ok', '.ok/skills', '.ok/skills/writer']) {
+  test('.openknowledge folders backed by indexed skill docs still resolve as folders', () => {
+    const skillOptions = { pages: new Set(['.openknowledge/skills/writer/SKILL']) };
+    for (const folderPath of [
+      '.openknowledge',
+      '.openknowledge/skills',
+      '.openknowledge/skills/writer',
+    ]) {
       expect(resolveNavigationTarget(`${folderPath}/`, skillOptions)).toEqual({
         kind: 'folder',
         target: folderPath,
@@ -512,76 +537,68 @@ describe('resolveNavigationTarget — folder-shaped .ok targets', () => {
     }
   });
 
-  test('doc-shaped .ok targets keep their read-only routing', () => {
-    expect(resolveNavigationTarget('articles/.ok/templates/meeting', options)).toEqual({
-      kind: 'doc',
-      target: 'articles/.ok/templates/meeting',
-      docName: 'articles/.ok/templates/meeting',
-    });
+  test('doc-shaped .openknowledge targets keep their read-only routing', () => {
     expect(
-      resolveNavigationTarget('.ok/skills/writer/SKILL', {
-        pages: new Set(['.ok/skills/writer/SKILL']),
+      resolveNavigationTarget('.openknowledge/skills/writer/SKILL', {
+        pages: new Set(['.openknowledge/skills/writer/SKILL']),
       }),
     ).toEqual({
       kind: 'doc',
-      target: '.ok/skills/writer/SKILL',
-      docName: '.ok/skills/writer/SKILL',
+      target: '.openknowledge/skills/writer/SKILL',
+      docName: '.openknowledge/skills/writer/SKILL',
     });
-    expect(resolveNavigationTarget('articles/.ok', options)).toMatchObject({
+    expect(resolveNavigationTarget('articles/.openknowledge', options)).toMatchObject({
       kind: 'asset',
-      assetPath: 'articles/.ok.md',
+      assetPath: 'articles/.openknowledge.md',
     });
   });
 
   test('a trailing-slash template path returns missing (folder-shaped, not a doc)', () => {
-    expect(resolveNavigationTarget('articles/.ok/templates/meeting/', options)).toEqual({
+    expect(resolveNavigationTarget('articles/.openknowledge/templates/meeting/', options)).toEqual({
       kind: 'missing',
-      target: 'articles/.ok/templates/meeting',
+      target: 'articles/.openknowledge/templates/meeting',
     });
   });
 });
 
-describe('resolveNavigationTarget .ok guard', () => {
-  const options = { pages: new Set(['notes/real', '.ok/skills/writer/SKILL']) };
+describe('resolveNavigationTarget .openknowledge guard', () => {
+  const options = { pages: new Set(['notes/real', '.openknowledge/skills/writer/SKILL']) };
 
-  test('doc-shaped .ok targets never resolve to missing — the viewer replaces create-mode', () => {
-    expect(resolveNavigationTarget('.ok/raw-probe', options)).toEqual({
+  test('doc-shaped .openknowledge targets never resolve to missing — the viewer replaces create-mode', () => {
+    expect(resolveNavigationTarget('.openknowledge/raw-probe', options)).toEqual({
       kind: 'asset',
-      target: '.ok/raw-probe.md',
-      assetPath: '.ok/raw-probe.md',
+      target: '.openknowledge/raw-probe.md',
+      assetPath: '.openknowledge/raw-probe.md',
       mediaKind: 'text',
     });
-    expect(resolveNavigationTarget('notes/.ok/frontmatter', options)).toMatchObject({
+    expect(resolveNavigationTarget('notes/.openknowledge/frontmatter', options)).toMatchObject({
       kind: 'asset',
-      assetPath: 'notes/.ok/frontmatter.md',
+      assetPath: 'notes/.openknowledge/frontmatter.md',
     });
-    expect(resolveNavigationTarget('.ok/worktrees/checkout/README', options)).toMatchObject({
+    expect(
+      resolveNavigationTarget('.openknowledge/worktrees/checkout/README', options),
+    ).toMatchObject({
       kind: 'asset',
     });
   });
 
-  test('sanctioned .ok resolutions: skills and templates both stay content docs', () => {
-    expect(resolveNavigationTarget('.ok/skills/writer/SKILL', options)).toEqual({
+  test('sanctioned .openknowledge resolutions: skills stay content docs', () => {
+    expect(resolveNavigationTarget('.openknowledge/skills/writer/SKILL', options)).toEqual({
       kind: 'doc',
-      target: '.ok/skills/writer/SKILL',
-      docName: '.ok/skills/writer/SKILL',
-    });
-    expect(resolveNavigationTarget('.ok/templates/meeting', options)).toEqual({
-      kind: 'doc',
-      target: '.ok/templates/meeting',
-      docName: '.ok/templates/meeting',
+      target: '.openknowledge/skills/writer/SKILL',
+      docName: '.openknowledge/skills/writer/SKILL',
     });
   });
 
-  test('.ok folder targets keep resolving to the folder overview', () => {
-    expect(resolveNavigationTarget('.ok', options)).toEqual({
+  test('.openknowledge folder targets keep resolving to the folder overview', () => {
+    expect(resolveNavigationTarget('.openknowledge', options)).toEqual({
       kind: 'folder',
-      target: '.ok',
-      folderPath: '.ok',
+      target: '.openknowledge',
+      folderPath: '.openknowledge',
     });
   });
 
-  test('non-.ok misses keep the create-mode missing resolution', () => {
+  test('non-.openknowledge misses keep the create-mode missing resolution', () => {
     expect(resolveNavigationTarget('brand-new/idea', options)).toEqual({
       kind: 'missing',
       target: 'brand-new/idea',
@@ -629,6 +646,106 @@ describe('docNameForNavigationTarget', () => {
         limit: 100,
       }),
     ).toBe('big');
+  });
+});
+
+describe('createDirForNavigationTarget', () => {
+  test('a selected file places new items in the folder that holds it', () => {
+    expect(
+      createDirForNavigationTarget({
+        kind: 'asset',
+        target: 'Cabinet/drawer/diagram.png',
+        assetPath: 'Cabinet/drawer/diagram.png',
+        mediaKind: 'image',
+      }),
+    ).toBe('Cabinet/drawer');
+    expect(
+      createDirForNavigationTarget({
+        kind: 'large-file',
+        target: 'Cabinet/huge',
+        docName: 'Cabinet/huge',
+        size: 101,
+        limit: 100,
+      }),
+    ).toBe('Cabinet');
+    expect(
+      createDirForNavigationTarget({
+        kind: 'doc',
+        target: 'notes/q1/plan',
+        docName: 'notes/q1/plan',
+      }),
+    ).toBe('notes/q1');
+    expect(createDirForNavigationTarget({ kind: 'missing', target: 'reports/new-note' })).toBe(
+      'reports',
+    );
+  });
+
+  test('a selected root-level file or no selection places new items at the root', () => {
+    expect(createDirForNavigationTarget({ kind: 'doc', target: 'README', docName: 'README' })).toBe(
+      '',
+    );
+    expect(
+      createDirForNavigationTarget({
+        kind: 'asset',
+        target: 'logo.png',
+        assetPath: 'logo.png',
+        mediaKind: 'image',
+      }),
+    ).toBe('');
+    expect(createDirForNavigationTarget(null)).toBe('');
+  });
+
+  test('a selected folder or folder index page places new items inside that folder', () => {
+    expect(
+      createDirForNavigationTarget({
+        kind: 'folder',
+        target: 'reports/q1',
+        folderPath: 'reports/q1',
+      }),
+    ).toBe('reports/q1');
+    expect(
+      createDirForNavigationTarget({
+        kind: 'folder-index',
+        target: 'reports',
+        folderPath: 'reports',
+        docName: 'reports/index',
+        noteKind: 'canonical-index',
+      }),
+    ).toBe('reports');
+    expect(
+      createDirForNavigationTarget({
+        kind: 'folder-index',
+        target: 'reports',
+        folderPath: 'reports',
+        docName: 'reports/reports',
+        noteKind: 'legacy-folder-note',
+      }),
+    ).toBe('reports');
+  });
+
+  test('a selection inside a reserved configuration folder places new items at the root', () => {
+    expect(
+      createDirForNavigationTarget({
+        kind: 'doc',
+        target: '.openknowledge/skills/writer/SKILL',
+        docName: '.openknowledge/skills/writer/SKILL',
+      }),
+    ).toBe('');
+    expect(
+      createDirForNavigationTarget({
+        kind: 'asset',
+        target: 'notes/.openknowledge/frontmatter.md',
+        assetPath: 'notes/.openknowledge/frontmatter.md',
+        mediaKind: 'text',
+      }),
+    ).toBe('');
+    expect(
+      createDirForNavigationTarget({
+        kind: 'folder',
+        target: 'notes/.ok',
+        folderPath: 'notes/.ok',
+      }),
+    ).toBe('');
   });
 });
 
@@ -842,21 +959,14 @@ describe('markdown-extension normalization preserves document identity', () => {
     });
   });
 
-  test('system and config doc names pass through untouched', () => {
-    const synthetic = [
-      '__system__',
-      '__config__/project',
-      '__local__/project',
-      '__user__/config.yml',
-    ];
-    for (const docName of synthetic) {
-      expect(resolveNavigationTarget(docName, { pages: new Set([docName]) })).toEqual({
-        kind: 'doc',
-        target: docName,
-        docName,
-      });
-      expect(resolveNavigationTarget(docName, { pages: new Set<string>() }).target).toBe(docName);
-    }
+  test('the system document name passes through untouched', () => {
+    const docName = '__system__';
+    expect(resolveNavigationTarget(docName, { pages: new Set([docName]) })).toEqual({
+      kind: 'doc',
+      target: docName,
+      docName,
+    });
+    expect(resolveNavigationTarget(docName, { pages: new Set<string>() }).target).toBe(docName);
   });
 
   test('non-markdown doc names keep their extension', () => {
@@ -909,5 +1019,113 @@ describe('resolveNavigationTarget across canonically equivalent spellings', () =
       kind: 'missing',
       target: NFC,
     });
+  });
+});
+
+describe('machineSkillOpen', () => {
+  test('a global skill document opens its SKILL.md file, keeping the host', () => {
+    expect(
+      machineSkillOpen({
+        kind: 'doc',
+        target: '__skill__/global/demo@codex',
+        docName: '__skill__/global/demo@codex',
+      }),
+    ).toEqual({
+      kind: 'file',
+      target: {
+        kind: 'skill-file',
+        target: 'global/demo:codex/SKILL.md',
+        scope: 'global',
+        name: 'demo',
+        path: 'SKILL.md',
+        host: 'codex',
+      },
+    });
+  });
+
+  test('a global reference document leaves its extension to be resolved', () => {
+    expect(
+      machineSkillOpen({
+        kind: 'doc',
+        target: '__skill__/global/demo@codex/references/notes',
+        docName: '__skill__/global/demo@codex/references/notes',
+      }),
+    ).toEqual({
+      kind: 'reference',
+      name: 'demo',
+      host: 'codex',
+      stem: 'references/notes',
+      missingPath: 'references/notes.md',
+    });
+  });
+
+  test('project skills, ordinary documents and other targets are left alone', () => {
+    for (const docName of ['__skill__/project/demo', '.claude/skills/demo/SKILL', 'notes/a']) {
+      expect(machineSkillOpen({ kind: 'doc', target: docName, docName })).toBeNull();
+    }
+    expect(machineSkillOpen({ kind: 'folder', target: 'notes', folderPath: 'notes' })).toBeNull();
+  });
+});
+
+describe('the view a document opens in', () => {
+  test("a brain skill's SKILL.md opens in Skills Studio at its Studio address", () => {
+    const target = docNavigationTarget('.claude/skills/run tests/SKILL', 'studio');
+    expect(target).toEqual({
+      kind: 'doc',
+      target: '.claude/skills/run tests/SKILL',
+      docName: '.claude/skills/run tests/SKILL',
+      view: 'studio',
+    });
+    expect(hashFromDocNavigationTarget(target)).toBe(
+      '#/__skills__/.claude/skills/run%20tests/SKILL',
+    );
+  });
+
+  function listDocuments(documents: Readonly<Record<string, string>>) {
+    const paths = new Map(
+      Object.entries(documents).map(([docName, path]) => [docName, storedDocumentPath(path)]),
+    );
+    setPageListCache({
+      pages: new Set(paths.keys()),
+      folderPaths: new Set(),
+      pagesBySlug: new Map(),
+      documentIndex: documentIndexOf(paths, true),
+    });
+  }
+
+  afterEach(() => {
+    __resetPageListCacheForTests();
+  });
+
+  test.each([
+    ['.agents/skills/demo/references/notes', '#/.agents/skills/demo/references/notes.mdx'],
+    ['notes/SKILL', '#/notes/SKILL.md'],
+    ['__skill__/global/demo', '#/__skill__/global/demo'],
+  ])('%s has only the plain view, at its file address %s', (docName, address) => {
+    listDocuments({
+      '.agents/skills/demo/references/notes': '.agents/skills/demo/references/notes.mdx',
+      'notes/SKILL': 'notes/SKILL.md',
+    });
+    const target = docNavigationTarget(docName, 'studio');
+    expect(target).toEqual({ kind: 'doc', target: docName, docName });
+    expect(hashFromDocNavigationTarget(target)).toBe(address);
+  });
+
+  test('a SKILL.md opened in the plain view stays at its file address', () => {
+    listDocuments({ '.agents/skills/demo/SKILL': '.agents/skills/demo/SKILL.md' });
+    const target = docNavigationTarget('.agents/skills/demo/SKILL', 'plain');
+    expect(target).toEqual({
+      kind: 'doc',
+      target: '.agents/skills/demo/SKILL',
+      docName: '.agents/skills/demo/SKILL',
+    });
+    expect(hashFromDocNavigationTarget(target)).toBe('#/.agents/skills/demo/SKILL.md');
+  });
+
+  test('a page that is not listed yet is addressed at the .md file creating it would make', () => {
+    listDocuments({});
+    expect(hashFromDocNavigationTarget(docNavigationTarget('notes/Untitled', 'plain'))).toBe(
+      '#/notes/Untitled.md',
+    );
   });
 });

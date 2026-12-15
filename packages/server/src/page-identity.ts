@@ -1,8 +1,17 @@
+import { stripFrontmatter, toWikiLinkSlug } from '@inkeep/openknowledge-core';
 import {
-  stripFrontmatter,
-  toWikiLinkSlug,
-  unwrapFrontmatterFences,
-} from '@inkeep/open-knowledge-core';
+  extractFrontmatterScalar,
+  normalizeFrontmatterScalar,
+  splitFrontmatterLines,
+} from '@inkeep/openknowledge-core/extensions/frontmatter';
+import { extractPageTitle } from '@inkeep/openknowledge-core/page-title';
+import { isScalar, parseDocument } from 'yaml';
+
+export {
+  extractDeclaredPageTitle,
+  extractFirstHeading,
+  extractPageTitle,
+} from '@inkeep/openknowledge-core/page-title';
 
 export interface PageIdentity {
   docName: string;
@@ -10,32 +19,6 @@ export interface PageIdentity {
   aliases: string[];
   matchLabels: string[];
   normalizedMatchLabels: string[];
-}
-
-function splitFrontmatterLines(frontmatter: string): string[] {
-  if (!frontmatter) return [];
-  return unwrapFrontmatterFences(frontmatter).split(/\r?\n/);
-}
-
-function normalizeFrontmatterScalar(value: string): string {
-  const trimmed = value.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).trim();
-  }
-  return trimmed;
-}
-
-function extractFrontmatterScalar(frontmatter: string, key: string): string | null {
-  const prefix = `${key}:`;
-  for (const line of splitFrontmatterLines(frontmatter)) {
-    if (!line.startsWith(prefix)) continue;
-    const value = normalizeFrontmatterScalar(line.slice(prefix.length));
-    return value || null;
-  }
-  return null;
 }
 
 function parseInlineAliases(value: string): string[] {
@@ -118,21 +101,9 @@ export function extractPageAliases(content: string): string[] {
   return [];
 }
 
-export function extractPageTitle(content: string, filename: string): string {
-  const { frontmatter, body } = stripFrontmatter(content);
-  const title = extractFrontmatterScalar(frontmatter, 'title');
-  if (title) return title;
-
-  return extractFirstHeading(body) ?? filename;
-}
-
-export function extractFirstHeading(body: string): string | undefined {
-  const headingMatch = body.match(/^# (.+)$/m);
-  return headingMatch ? headingMatch[1].trim() : undefined;
-}
-
 const ICON_VALUE_LENGTH_CAP = 2048;
 
+// STOP: stored heads keep the icon this derives, so a change to the rule must bump LINK_INDEX_VERSION to re-derive them.
 export function extractPageIcon(content: string): string | undefined {
   const { frontmatter } = stripFrontmatter(content);
   const icon = extractFrontmatterScalar(frontmatter, 'icon');
@@ -163,12 +134,36 @@ export interface FrontmatterMetadata {
   tags: string[] | undefined;
 }
 
+function extractCluster(frontmatter: string): string | undefined {
+  const lines = splitFrontmatterLines(frontmatter);
+  for (const [index, line] of lines.entries()) {
+    if (!line.startsWith('cluster:')) continue;
+
+    let end = index + 1;
+    while (end < lines.length && /^(?:[ \t#]|$|-(?:\s|$))/.test(lines[end])) end++;
+    const entry = parseDocument(lines.slice(index, end).join('\n'));
+    const scalar = entry.get('cluster', true);
+    if (
+      entry.errors.length === 0 &&
+      isScalar(scalar) &&
+      scalar.range &&
+      scalar.range[1] <= line.length &&
+      (scalar.type === 'PLAIN' || scalar.type === 'QUOTE_SINGLE' || scalar.type === 'QUOTE_DOUBLE')
+    ) {
+      if (scalar.value === null) return undefined;
+      return String(scalar.value).trim() || undefined;
+    }
+    return normalizeFrontmatterScalar(line.slice('cluster:'.length)) || undefined;
+  }
+  return undefined;
+}
+
 export function parseFrontmatterMetadata(rawYaml: string): FrontmatterMetadata {
   if (!rawYaml?.trim()) {
     return { cluster: undefined, category: undefined, tags: undefined };
   }
 
-  const cluster = extractFrontmatterScalar(rawYaml, 'cluster') ?? undefined;
+  const cluster = extractCluster(rawYaml);
   const category = extractFrontmatterScalar(rawYaml, 'category') ?? undefined;
   const tags = extractFrontmatterArray(rawYaml, 'tags');
 

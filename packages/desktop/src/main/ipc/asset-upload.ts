@@ -1,5 +1,5 @@
-import { MAX_BUG_REPORT_ATTACHMENTS_TOTAL_BYTES } from '@inkeep/open-knowledge-core';
-import type { OkAssetUploadResult } from '@inkeep/open-knowledge-core/desktop-bridge';
+import { MAX_BUG_REPORT_ATTACHMENTS_TOTAL_BYTES } from '@inkeep/openknowledge-core';
+import type { OkAssetUploadResult } from '@inkeep/openknowledge-core/desktop-bridge';
 import { logIpcError } from '../ipc-log.ts';
 import {
   isValidAttachmentContentType,

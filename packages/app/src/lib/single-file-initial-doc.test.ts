@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, test } from 'vitest';
-import { seedInitialDocHash, seedInitialDocHashFromWindow } from './single-file-initial-doc';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { describe, expect, test } from 'vitest';
+import { seedInitialDocHash } from './single-file-initial-doc';
 
 describe('seedInitialDocHash', () => {
-  function harness(initialDoc: string | null | undefined, startHash: string) {
+  function harness(initialPath: string | null | undefined, startHash: string) {
+    const initialDoc = initialPath ? storedDocumentPath(initialPath) : initialPath;
     let hash = startHash;
     const sets: string[] = [];
     seedInitialDocHash({
@@ -16,23 +18,23 @@ describe('seedInitialDocHash', () => {
     return { hash, sets };
   }
 
-  test('seeds #/<doc> when the hash is empty', () => {
-    const { hash, sets } = harness('todo', '');
-    expect(hash).toBe('#/todo');
-    expect(sets).toEqual(['#/todo']);
+  test('seeds the address of the file path when the hash is empty', () => {
+    const { hash, sets } = harness('todo.md', '');
+    expect(hash).toBe('#/todo.md');
+    expect(sets).toEqual(['#/todo.md']);
   });
 
   test('seeds over the bare `#` and content-root `#/` base states', () => {
-    expect(harness('todo', '#').hash).toBe('#/todo');
-    expect(harness('todo', '#/').hash).toBe('#/todo');
+    expect(harness('todo.md', '#').hash).toBe('#/todo.md');
+    expect(harness('todo.mdx', '#/').hash).toBe('#/todo.mdx');
   });
 
-  test('percent-encodes a docName with a space', () => {
-    expect(harness('My Notes', '').hash).toBe('#/My%20Notes');
+  test('percent-encodes a file path with a space', () => {
+    expect(harness('My Notes.md', '').hash).toBe('#/My%20Notes.md');
   });
 
-  test('percent-encodes a docName containing a route metacharacter', () => {
-    expect(harness('# 2 - Tokens', '').hash).toBe('#/%23%202%20-%20Tokens');
+  test('percent-encodes a file path containing a route metacharacter', () => {
+    expect(harness('# 2 - Tokens.md', '').hash).toBe('#/%23%202%20-%20Tokens.md');
   });
 
   test('no-op when initialDoc is null (every non-ephemeral window)', () => {
@@ -51,32 +53,6 @@ describe('seedInitialDocHash', () => {
 
   test('does not clobber an asset or dialog hash', () => {
     expect(harness('todo', '#/__asset__/img.png').sets).toEqual([]);
-    expect(harness('todo', '#settings').sets).toEqual([]);
-  });
-});
-
-describe('seedInitialDocHashFromWindow', () => {
-  const original = (globalThis as { window?: unknown }).window;
-  afterEach(() => {
-    (globalThis as { window?: unknown }).window = original;
-  });
-
-  function seedWith(okDesktop: unknown, startHash = ''): string {
-    const location = { hash: startHash };
-    (globalThis as { window?: unknown }).window = { okDesktop, location };
-    seedInitialDocHashFromWindow();
-    return location.hash;
-  }
-
-  test('seeds the live hash from an ephemeral bridge config', () => {
-    expect(seedWith({ config: { initialDoc: 'todo' } })).toBe('#/todo');
-  });
-
-  test('no-op when the bridge reports no initialDoc (a normal project window)', () => {
-    expect(seedWith({ config: { initialDoc: null } })).toBe('');
-  });
-
-  test('no-op when there is no desktop bridge (web/CLI)', () => {
-    expect(seedWith(undefined)).toBe('');
+    expect(harness('todo', '#new-doc').sets).toEqual([]);
   });
 });

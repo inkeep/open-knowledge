@@ -1,12 +1,12 @@
 import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
-import type { RenderedItem } from '@/lib/acp/thread-event-model';
+import { isUnfinishedToolStatus, type RenderedItem } from '@/lib/acp/thread-event-model';
 
 export function activeToolKind(items: readonly RenderedItem[]): string | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     if (item.kind !== 'tool_call') continue;
-    if (item.status === 'in_progress' || item.status === 'pending') return item.toolKind;
+    if (isUnfinishedToolStatus(item.status)) return item.toolKind;
   }
   return null;
 }

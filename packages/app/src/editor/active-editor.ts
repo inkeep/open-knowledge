@@ -1,4 +1,5 @@
 import type { Editor } from '@tiptap/core';
+import { useSyncExternalStore } from 'react';
 import { getEditorView } from '@/editor/utils/get-editor-view';
 
 const editors = new Map<string, Editor>();
@@ -35,4 +36,12 @@ export function getVisibleEditorForDoc(docName: string): Editor | null {
 export function subscribeEditorRegistry(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function useVisibleEditorForDoc(docName: string): Editor | null {
+  return useSyncExternalStore(
+    subscribeEditorRegistry,
+    () => getVisibleEditorForDoc(docName),
+    () => null,
+  );
 }

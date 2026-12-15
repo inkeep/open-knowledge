@@ -5,13 +5,12 @@ import {
   type HostSnapshot,
   type SatisfierId,
   type SurfaceState,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { connectionsFromSnapshot } from './AgentConnectionDialogs';
 import {
   deriveRowConnectionStatus,
   deriveRowFollowup,
-  followupRowFamily,
   resolvePresence,
 } from './agent-connection-status';
 
@@ -85,22 +84,22 @@ describe('deriveRowConnectionStatus', () => {
     expect(status).toBe('no-status');
   });
 
-  test('reads no-status when a required user-scope entry was never probed', () => {
+  test('reads not-connected when a required user-scope entry was never probed', () => {
     const status = deriveRowConnectionStatus({
       agentId: 'claude-desktop',
       mode: 'external',
       snapshot: snapshot({ detected: ['claude-desktop'] }),
     });
-    expect(status).toBe('no-status');
+    expect(status).toBe('not-connected');
   });
 
-  test('reads no-status for an unprobed entry even in terminal mode, where the launch gate would count it', () => {
+  test('reads not-connected for an unprobed entry even in terminal mode, where the launch gate would count it', () => {
     const status = deriveRowConnectionStatus({
       agentId: 'claude',
       mode: 'terminal',
       snapshot: snapshot({ detected: ['claude'] }),
     });
-    expect(status).toBe('no-status');
+    expect(status).toBe('not-connected');
   });
 
   test('reads not-installed when a probe ran and did not find the tool, even with entries on disk', () => {
@@ -249,10 +248,10 @@ describe('resolvePresence', () => {
 });
 
 describe('deriveRowFollowup', () => {
-  const projectCell = (snap: HostSnapshot, agentId: AgentId) =>
+  const brainCell = (snap: HostSnapshot, agentId: AgentId) =>
     connectionsFromSnapshot(snap).find((c) => c.id === agentId)?.cells.projectMcp;
 
-  test('returns the project follow-up when the project entry alone meets the requirement', () => {
+  test('returns the brain follow-up when the brain entry alone meets the requirement', () => {
     const snap = snapshot({
       states: {
         [mcpSatisfierId('cursor', 'project')]: 'satisfied',
@@ -264,12 +263,12 @@ describe('deriveRowFollowup', () => {
       agentId: 'cursor',
       mode: 'external',
       snapshot: snap,
-      projectMcp: projectCell(snap, 'cursor'),
+      projectMcp: brainCell(snap, 'cursor'),
     });
     expect(ref).toEqual({ id: 'followup.enable-manually', params: { agent: 'cursor' } });
   });
 
-  test('stays silent for an agent whose project entry declares no follow-up', () => {
+  test('stays silent for an agent whose brain entry declares no follow-up', () => {
     const snap = snapshot({
       states: {
         [mcpSatisfierId('claude', 'project')]: 'satisfied',
@@ -282,7 +281,7 @@ describe('deriveRowFollowup', () => {
         agentId: 'claude',
         mode: 'terminal',
         snapshot: snap,
-        projectMcp: projectCell(snap, 'claude'),
+        projectMcp: brainCell(snap, 'claude'),
       }),
     ).toBeUndefined();
   });
@@ -300,7 +299,7 @@ describe('deriveRowFollowup', () => {
         agentId: 'cursor',
         mode: 'external',
         snapshot: snap,
-        projectMcp: projectCell(snap, 'cursor'),
+        projectMcp: brainCell(snap, 'cursor'),
       }),
     ).toBeUndefined();
   });
@@ -318,7 +317,7 @@ describe('deriveRowFollowup', () => {
         agentId: 'cursor',
         mode: 'external',
         snapshot: snap,
-        projectMcp: projectCell(snap, 'cursor'),
+        projectMcp: brainCell(snap, 'cursor'),
       }),
     ).toBeUndefined();
     expect(
@@ -329,14 +328,5 @@ describe('deriveRowFollowup', () => {
         projectMcp: undefined,
       }),
     ).toBeUndefined();
-  });
-});
-
-describe('followupRowFamily', () => {
-  test('a manual enable step belongs to the desktop row, the rest to the terminal row', () => {
-    expect(followupRowFamily('enable-manually')).toBe('external');
-    expect(followupRowFamily('approve-once')).toBe('terminal');
-    expect(followupRowFamily('trust-gated')).toBe('terminal');
-    expect(followupRowFamily('none')).toBe('terminal');
   });
 });

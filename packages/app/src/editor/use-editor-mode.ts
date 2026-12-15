@@ -1,4 +1,8 @@
+import { t } from '@lingui/core/macro';
 import { useState } from 'react';
+import { brainSetupUnavailableCopy } from '@/lib/cloud-connection-copy';
+import { presentedPendingBrain, usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
+import { toast, toastId } from '@/lib/toast';
 
 const STORAGE_KEY = 'ok-editor-mode-v1';
 
@@ -42,7 +46,9 @@ export function readInitialMode(
 export function persistMode(
   next: EditorModeValue,
   storage: Pick<Storage, 'setItem'> = localStorage,
+  preload: { __OK_EDITOR_MODE__?: unknown } | null = typeof window === 'undefined' ? null : window,
 ): boolean {
+  if (preload !== null) preload.__OK_EDITOR_MODE__ = next;
   try {
     storage.setItem(STORAGE_KEY, next);
     return true;
@@ -61,4 +67,34 @@ export function useEditorMode(): readonly [EditorModeValue, (next: EditorModeVal
   }
 
   return [mode, persistAndSet] as const;
+}
+
+export function sourceModeHeld(): boolean {
+  return presentedPendingBrain() !== null;
+}
+
+export function useSourceModeHeld(): boolean {
+  return usePresentedPendingBrain() !== null;
+}
+
+export function announceSourceModeHeld(): void {
+  toast.show({
+    title: t`Markdown source`,
+    tone: 'info',
+    id: toastId('source-mode-held'),
+    description: brainSetupUnavailableCopy(),
+  });
+}
+
+export function useHeldEditorMode(
+  initial: EditorModeValue,
+): readonly [EditorModeValue, (next: EditorModeValue) => void] {
+  const [chosen, setChosen] = useState<EditorModeValue>(initial);
+  const held = useSourceModeHeld();
+  if (held && chosen === 'source') setChosen('wysiwyg');
+  const [choose] = useState(() => (next: EditorModeValue) => {
+    if (next === 'source' && sourceModeHeld()) return;
+    setChosen(next);
+  });
+  return [chosen, choose] as const;
 }

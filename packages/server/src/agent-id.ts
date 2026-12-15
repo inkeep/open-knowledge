@@ -1,36 +1,27 @@
+import {
+  agentPresenceKey,
+  isPrincipalWriterId,
+  PRINCIPAL_ANONYMOUS_WRITER_ID,
+} from '@inkeep/openknowledge-core';
 import { sanitizeGitIdentity } from './git-identity-sanitize.ts';
-import { getLogger } from './logger.ts';
+import { isOwnEntrySession } from './own-entry-sessions.ts';
+import { getLogger } from './runtime-logger.ts';
 
-export const AGENT_ID_RE = /^[a-zA-Z0-9_-]+$/;
+export { AGENT_ID_MAX_LEN, AGENT_ID_RE, validateAgentId } from './agent-id-validation.ts';
 
-export const AGENT_ID_MAX_LEN = 64;
-
-type AgentIdRejection = 'not-a-string' | 'empty' | 'too-long' | 'charset';
-
-function classifyAgentIdRejection(suppliedAgentId: unknown): AgentIdRejection | null {
-  if (typeof suppliedAgentId !== 'string') return 'not-a-string';
-  if (suppliedAgentId.length === 0) return 'empty';
-  if (suppliedAgentId.length > AGENT_ID_MAX_LEN) return 'too-long';
-  if (!AGENT_ID_RE.test(suppliedAgentId)) return 'charset';
-  return null;
-}
-
-export function validateAgentId(rawAgentId: string | undefined | null): string | null {
-  if (typeof rawAgentId !== 'string') return null;
-  return classifyAgentIdRejection(rawAgentId) === null ? rawAgentId : null;
-}
+import { AGENT_ID_MAX_LEN, classifyAgentIdRejection } from './agent-id-validation.ts';
 
 export function toBroadcasterKey(rawAgentId: string): string {
-  if (rawAgentId.startsWith('agent-')) return rawAgentId;
-  return `agent-${rawAgentId}`;
+  return agentPresenceKey(rawAgentId);
 }
 
-/**
- * Form-write handlers attribute writes to `principal-<UUID>` (precedent #25 writer-ID taxonomy) —
- * the local human editing their own properties is the principal, not an agent.
- */
+export function agentWriteSession(rawAgentId: string | undefined): string {
+  if (rawAgentId === undefined) return crypto.randomUUID();
+  return isOwnEntrySession(rawAgentId) ? toBroadcasterKey(rawAgentId) : rawAgentId;
+}
+
 export function isPresenceEligibleAgentId(agentId: string): boolean {
-  return !agentId.startsWith('principal-');
+  return !isPrincipalWriterId(agentId);
 }
 
 export function resolveAgentType(clientName: string | undefined): string {
@@ -47,7 +38,7 @@ export function resolveAgentType(clientName: string | undefined): string {
 
 export const AGENT_NAME_MAX_LEN = 128;
 
-export const ANONYMOUS_WRITER_ID = 'principal-anonymous';
+export const ANONYMOUS_WRITER_ID = PRINCIPAL_ANONYMOUS_WRITER_ID;
 
 export const UNIDENTIFIED_WRITER_ID = 'claude-1';
 

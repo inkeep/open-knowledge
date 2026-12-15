@@ -66,6 +66,14 @@ beforeAll(() => {
   );
   writeSkill(join(activePath, 'skills', 'malformed'), 'name: [unterminated\n  : : :');
   mkdirSync(join(activePath, 'skills', 'no-md'), { recursive: true });
+  const userPath = join(pluginsDir, 'cache', 'inkeep-team-skills', 'user-pack', '1.0.0');
+  mkdirSync(join(userPath, '.claude-plugin'), { recursive: true });
+  writeFileSync(
+    join(userPath, '.claude-plugin', 'plugin.json'),
+    JSON.stringify({ name: 'user-pack', version: '1.0.0' }),
+    'utf-8',
+  );
+  writeSkill(join(userPath, 'skills', 'user-only'), 'name: user-only\ndescription: User skill');
 
   writeSkill(join(oldPath, 'skills', 'ghost'), 'name: ghost\ndescription: should not appear');
 
@@ -105,6 +113,14 @@ beforeAll(() => {
             orphaned_at: '2026-12-31T00:00:00.000Z',
           },
         ],
+        'user-pack@inkeep-team-skills': [
+          {
+            scope: 'user',
+            installPath: userPath,
+            version: '1.0.0',
+            lastUpdated: '2026-07-01T00:00:00.000Z',
+          },
+        ],
       },
     }),
     'utf-8',
@@ -129,7 +145,7 @@ describe('enumerateInstalledSkills', () => {
     const { skills, packs } = enumerateInstalledSkills({ home });
     const names = skills.map((s) => s.name);
 
-    expect(names).toEqual(['alpha', 'malformed', 'shared-skill', 'shared-skill']);
+    expect(names).toEqual(['alpha', 'malformed', 'shared-skill', 'shared-skill', 'user-only']);
     expect(names).not.toContain('ghost');
     expect(names).not.toContain('orphan-skill');
 
@@ -167,7 +183,7 @@ describe('enumerateInstalledSkills', () => {
     const codexOnly = enumerateInstalledSkills({ home }).skills;
     expect(codexOnly).toEqual(skills);
 
-    expect(packs.map((p) => p.name)).toEqual(['eng', 'shared-skill']);
+    expect(packs.map((p) => p.name)).toEqual(['eng', 'shared-skill', 'user-pack']);
     const eng = packs.find((p) => p.name === 'eng');
     expect(eng?.version).toBe('2.0.0');
     expect(eng?.description).toBe('Eng skills');
@@ -190,7 +206,57 @@ describe('enumerateInstalledSkills', () => {
 
     expect(result.skills.map((s) => s.name)).not.toContain('alpha');
     expect(result.packs.map((pack) => pack.name)).not.toContain('eng');
+    expect(result.packs.map((pack) => pack.name)).toContain('user-pack');
     expect(result.skills.filter((s) => s.name === 'shared-skill')).toHaveLength(1);
+  });
+
+  test('global-scoped enumeration keeps every global plugin install and skips project-scoped ones', () => {
+    const scopedHome = mkdtempSync(join(tmpdir(), 'ok-skills-scoped-'));
+    try {
+      const pluginsDir = join(scopedHome, '.claude', 'plugins');
+      const installs: Record<string, Record<string, string>> = {
+        user: { scope: 'user' },
+        managed: { scope: 'managed' },
+        unscoped: {},
+        project: { scope: 'project', projectPath: '/proj' },
+        local: { scope: 'local', projectPath: '/proj' },
+      };
+      const plugins: Record<string, unknown[]> = {};
+      for (const [name, site] of Object.entries(installs)) {
+        const installPath = join(pluginsDir, 'cache', 'mkt', `${name}-pack`, '1.0.0');
+        mkdirSync(join(installPath, '.claude-plugin'), { recursive: true });
+        writeFileSync(
+          join(installPath, '.claude-plugin', 'plugin.json'),
+          JSON.stringify({ name: `${name}-pack`, version: '1.0.0' }),
+          'utf-8',
+        );
+        writeSkill(
+          join(installPath, 'skills', `${name}-only`),
+          `name: ${name}-only\ndescription: ${name} skill`,
+        );
+        plugins[`${name}-pack@mkt`] = [{ ...site, installPath, version: '1.0.0' }];
+      }
+      writeFileSync(
+        join(pluginsDir, 'installed_plugins.json'),
+        JSON.stringify({ version: 2, plugins }),
+        'utf-8',
+      );
+
+      const result = enumerateInstalledSkills({ home: scopedHome, scope: 'global' });
+
+      expect(result.skills.map((skill) => skill.name).sort()).toEqual([
+        'managed-only',
+        'unscoped-only',
+        'user-only',
+      ]);
+      expect(result.packs.map((pack) => pack.name).sort()).toEqual([
+        'managed-pack',
+        'unscoped-pack',
+        'user-pack',
+      ]);
+    } finally {
+      rmSync(scopedHome, { recursive: true, force: true });
+    }
   });
 
   test('empty home → empty result', () => {
@@ -230,16 +296,23 @@ describe('enumerateInstalledSkills — projectDir (harness-symmetric project det
     );
     writeSkill(join(proj, '.codex', 'skills', 'dup'), 'name: dup\ndescription: same');
     writeSkill(join(proj, '.claude', 'skills', 'dup'), 'name: dup\ndescription: same');
-    writeSkill(join(proj, '.ok', 'skills', 'mine'), 'name: mine\ndescription: OK-managed');
+    writeSkill(
+      join(proj, '.openknowledge', 'skills', 'mine'),
+      'name: mine\ndescription: OK-managed',
+    );
     mkdirSync(join(proj, '.claude', 'skills'), { recursive: true });
     symlinkSync(
-      join(proj, '.ok', 'skills', 'mine'),
+      join(proj, '.openknowledge', 'skills', 'mine'),
       join(proj, '.claude', 'skills', 'mine'),
       'dir',
     );
     writeSkill(
       join(proj, '.claude', 'skills', 'open-knowledge'),
       'name: open-knowledge\ndescription: shipped bundle',
+    );
+    writeSkill(
+      join(proj, '.claude', 'skills', 'openknowledge'),
+      'name: openknowledge\ndescription: shipped bundle',
     );
   });
 
@@ -264,11 +337,12 @@ describe('enumerateInstalledSkills — projectDir (harness-symmetric project det
     expect(rows[0]?.sourceHarnesses).toEqual(['claude', 'codex']);
   });
 
-  test('OK-owned projections (symlink into .ok/skills, reserved bundle name) are excluded', () => {
+  test('OK-owned projections (symlink into .openknowledge/skills, reserved bundle name) are excluded', () => {
     const { skills } = enumerateInstalledSkills({ home: emptyHome, projectDir: proj });
     const names = skills.map((s) => s.name);
     expect(names).not.toContain('mine');
     expect(names).not.toContain('open-knowledge');
+    expect(names).not.toContain('openknowledge');
   });
 
   test('without projectDir, no project harness skills surface', () => {

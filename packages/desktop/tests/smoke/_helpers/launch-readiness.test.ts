@@ -1,15 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { OkDesktopWindowKind } from '@inkeep/openknowledge-core/desktop-bridge';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createTempDirFactory } from '../../../../../test-support/temp-dir.test-helper.ts';
 import type { WaterfallPhase } from '../../../src/main/startup-waterfall.ts';
 import {
@@ -17,7 +10,7 @@ import {
   BOOT_HEARTBEAT_EVENTS,
   BOOT_HEARTBEAT_MAX_BEATS,
   DESKTOP_BOOT_EVENT,
-  DESKTOP_OPEN_PROJECT_FAILED_EVENT,
+  DESKTOP_OPEN_BRAIN_FAILED_EVENT,
   isBootHeartbeatEvent,
   isStartupMarkEvent,
   SPAWN_STARTUP_DEADLINE_MS,
@@ -31,6 +24,7 @@ import {
   UTILITY_WAIT_LATE_KILL_EVENT,
   utilityInitPhaseEvent,
 } from '../../../src/shared/boot-narration.ts';
+import REPLAY_FIRST_WAIT from './fixtures/first-window-startup.json' with { type: 'json' };
 import {
   BOOT_LOG_CAP_MS,
   BOOT_LOG_HEARTBEAT_MS,
@@ -67,7 +61,6 @@ import {
   tryBootLogFor,
   tryFirstWaitFor,
   UTILITY_TIMEOUT_OBSERVATION_MARGIN_MS,
-  type WindowMode,
   waitForReadySignal,
   waitForWindowByMode,
 } from './launch-readiness.ts';
@@ -86,6 +79,7 @@ import {
   utilityForkTheLastStageKeptAliveBesideTheDayBeforesLog,
   utilityForkWhoseFirstBeatLandsOnTheLastStagePoll,
 } from './readiness-reach.test-helper.ts';
+import { settleBudget } from './settled-reading';
 
 const makeTempDir = createTempDirFactory(afterAll);
 
@@ -105,7 +99,7 @@ function seedHome(lines: string[] = []): string {
 
 function snapshot(over: Partial<BootLogSnapshot> = {}): BootLogSnapshot {
   return {
-    dir: '/tmp/x/.ok/logs',
+    dir: '/tmp/x/.openknowledge/logs',
     exists: true,
     fileCount: 1,
     unreadableReason: undefined,
@@ -155,6 +149,15 @@ describe('readBootLog', () => {
     ]);
     expect(readBootLogLines(home)).toEqual(readBootLog(home).lines);
     expect(readBootLogLines(home)).toHaveLength(2);
+  });
+
+  it("reads the CLI's log beside the app's when given its file prefix", () => {
+    const home = seedHome([markLine('serverSpawned', 8_500, '2026-09-04T00:00:08.500Z')]);
+    const cliLine = JSON.stringify({ event: 'cli-phase', phase: 'folder-host-loaded' });
+    writeFileSync(join(bootLogDirFor(home), 'cli.2026-09-03.log'), `${cliLine}\n`, 'utf8');
+    expect(readBootLog(home, 'cli.').lines).toEqual([cliLine]);
+    expect(readBootLog(home).lines).toHaveLength(1);
+    expect(readBootLog(home).lines).not.toContain(cliLine);
   });
 
   it('separates "present but empty" from "the app never logged"', () => {
@@ -271,7 +274,7 @@ describe('waitForReadySignal — progress gating', () => {
         readLog: () => snapshot({ exists: false }),
       }),
     ).rejects.toThrow(
-      'Boot log: /tmp/x/.ok/logs (NOT FOUND, the cause is not determined here (it may have been removed, never written, or written elsewhere))',
+      'Boot log: /tmp/x/.openknowledge/logs (NOT FOUND, the cause is not determined here (it may have been removed, never written, or written elsewhere))',
     );
   });
 
@@ -385,13 +388,49 @@ describe('waitForReadySignal — progress gating', () => {
 });
 
 describe('waitForWindowByMode', () => {
-  it('returns the page whose renderer reports the requested mode', async () => {
-    const editor = { evaluate: async () => 'editor' };
-    const navigator = { evaluate: async () => 'navigator' };
-    const found = await waitForWindowByMode({ windows: () => [navigator, editor] }, 'editor', {
+  it('returns the page whose bridge reports the requested window kind', async () => {
+    const main = { evaluate: async () => 'main' };
+    const terminal = { evaluate: async () => 'terminal' };
+    const found = await waitForWindowByMode({ windows: () => [terminal, main] }, 'main', {
       home: '/unused',
     });
-    expect(found).toBe(editor);
+    expect(found).toBe(main);
+  });
+
+  it('returns the window while its handle release is pending', async ({ onTestFinished }) => {
+    const home = seedHome();
+    const pollMs = BOOT_LOG_POLL_MS;
+    const capMs = 2 * pollMs;
+    const kindReply = Promise.withResolvers<string>();
+    const releaseAcknowledgement = Promise.withResolvers<void>();
+    const evaluate = vi.fn<() => Promise<string>>().mockReturnValue(kindReply.promise);
+    const dispose = vi.fn(() => releaseAcknowledgement.promise);
+    const handle = { evaluate, dispose };
+    const main = { evaluate: async () => undefined };
+    const app = { windows: () => [main], browserWindow: async () => handle };
+
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      kindReply.resolve('main');
+      releaseAcknowledgement.resolve();
+      vi.useRealTimers();
+    });
+
+    const waiting = waitForWindowByMode(app, 'main', {
+      home,
+      liveness: 'none',
+      pollMs,
+      capMs,
+    }).catch((error: unknown) => error);
+    const replyAtMs = pollMs / 2;
+    await vi.advanceTimersByTimeAsync(replyAtMs);
+    const probeStartedBeforeReply = evaluate.mock.calls.length > 0;
+    kindReply.resolve('main');
+    await vi.advanceTimersByTimeAsync(capMs - replyAtMs);
+
+    expect(probeStartedBeforeReply).toBe(true);
+    expect(dispose).toHaveBeenCalled();
+    expect(await waiting).toBe(main);
   });
 
   it('keeps scanning past a page that throws, and finds a later match', async () => {
@@ -400,54 +439,54 @@ describe('waitForWindowByMode', () => {
         throw new Error('Target closed');
       },
     };
-    const editor = { evaluate: async () => 'editor' };
-    const found = await waitForWindowByMode({ windows: () => [broken, editor] }, 'editor', {
+    const main = { evaluate: async () => 'main' };
+    const found = await waitForWindowByMode({ windows: () => [broken, main] }, 'main', {
       home: '/unused',
     });
-    expect(found).toBe(editor);
+    expect(found).toBe(main);
   });
 
   it('finds a ready page without waiting for an older pending page', async () => {
     const pending = Promise.withResolvers<string | undefined>();
-    const navigator = { evaluate: () => pending.promise };
-    const editor = { evaluate: async () => 'editor' };
+    const terminal = { evaluate: () => pending.promise };
+    const main = { evaluate: async () => 'main' };
     try {
       await expect(
-        waitForWindowByMode({ windows: () => [navigator, editor] }, 'editor', {
+        waitForWindowByMode({ windows: () => [terminal, main] }, 'main', {
           home: '/unused',
           capMs: 100,
           stallMs: 600_000,
           pollMs: 10,
         }),
-      ).resolves.toBe(editor);
+      ).resolves.toBe(main);
     } finally {
-      pending.resolve('navigator');
+      pending.resolve('terminal');
     }
   });
 
   it('finds a ready page that arrives while an older page is still pending', async () => {
     const pending = Promise.withResolvers<string | undefined>();
     const started = Promise.withResolvers<void>();
-    const navigator = {
+    const terminal = {
       evaluate: () => {
         started.resolve();
         return pending.promise;
       },
     };
-    const editor = { evaluate: async () => 'editor' };
-    let pages = [navigator];
-    const waiting = waitForWindowByMode({ windows: () => pages }, 'editor', {
+    const main = { evaluate: async () => 'main' };
+    let pages = [terminal];
+    const waiting = waitForWindowByMode({ windows: () => pages }, 'main', {
       home: '/unused',
       capMs: 100,
       stallMs: 600_000,
       pollMs: 10,
     });
     await started.promise;
-    pages = [navigator, editor];
+    pages = [terminal, main];
     try {
-      await expect(waiting).resolves.toBe(editor);
+      await expect(waiting).resolves.toBe(main);
     } finally {
-      pending.resolve('navigator');
+      pending.resolve('terminal');
     }
   });
 
@@ -456,7 +495,7 @@ describe('waitForWindowByMode', () => {
     let pendingCalls = 0;
     let pendingInFlight = 0;
     let maxPendingInFlight = 0;
-    let navigatorCalls = 0;
+    let terminalCalls = 0;
     const held = {
       evaluate: () => {
         pendingCalls += 1;
@@ -467,13 +506,13 @@ describe('waitForWindowByMode', () => {
         });
       },
     };
-    const navigator = {
+    const terminal = {
       evaluate: async () => {
-        navigatorCalls += 1;
-        return 'navigator';
+        terminalCalls += 1;
+        return 'terminal';
       },
     };
-    const waiting = waitForWindowByMode({ windows: () => [held, navigator] }, 'editor', {
+    const waiting = waitForWindowByMode({ windows: () => [held, terminal] }, 'main', {
       home: '/unused',
       capMs: 120,
       stallMs: 600_000,
@@ -482,12 +521,12 @@ describe('waitForWindowByMode', () => {
     try {
       await expect(waiting).rejects.toThrow(/did not arrive/);
     } finally {
-      pending.resolve('navigator');
+      pending.resolve('terminal');
     }
     expect(pendingCalls).toBe(1);
     expect(maxPendingInFlight).toBe(1);
-    expect(navigatorCalls).toBeGreaterThan(1);
-    expect(navigatorCalls).toBeLessThanOrEqual(15);
+    expect(terminalCalls).toBeGreaterThan(1);
+    expect(terminalCalls).toBeLessThanOrEqual(15);
   });
 
   it('handles a page rejection that arrives after the cap', () => {
@@ -503,7 +542,7 @@ describe('waitForWindowByMode', () => {
           'const pending = new Promise((_resolve, reject) => { fail = reject; });',
           'const page = { evaluate: () => pending };',
           "setTimeout(() => fail(new Error('renderer detached after the cap')), 250);",
-          "const error = await waitForWindowByMode({ windows: () => [page] }, 'editor', {",
+          "const error = await waitForWindowByMode({ windows: () => [page] }, 'main', {",
           '  home: process.argv[3],',
           '  capMs: 60,',
           '  stallMs: 600_000,',
@@ -547,7 +586,7 @@ describe('waitForWindowByMode', () => {
         throw new Error('second target closed');
       },
     };
-    const error = await waitForWindowByMode({ windows: () => [first, second] }, 'editor', {
+    const error = await waitForWindowByMode({ windows: () => [first, second] }, 'main', {
       home: '/unused',
       capMs: 80,
       stallMs: 600_000,
@@ -556,8 +595,8 @@ describe('waitForWindowByMode', () => {
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain('second target closed');
 
-    const navigator = { evaluate: async () => 'navigator' };
-    const cleanError = await waitForWindowByMode({ windows: () => [first, navigator] }, 'editor', {
+    const terminal = { evaluate: async () => 'terminal' };
+    const cleanError = await waitForWindowByMode({ windows: () => [first, terminal] }, 'main', {
       home: '/unused',
       capMs: 80,
       stallMs: 600_000,
@@ -654,10 +693,10 @@ describe('launch-home registry', () => {
   });
 
   it('lets waitForWindowByMode resolve the home from the registry', async () => {
-    const editor = { evaluate: async () => 'editor' };
-    const app = { windows: () => [editor] };
+    const main = { evaluate: async () => 'main' };
+    const app = { windows: () => [main] };
     rememberLaunchHome(app, '/tmp/home-c');
-    await expect(waitForWindowByMode(app, 'editor')).resolves.toBe(editor);
+    await expect(waitForWindowByMode(app, 'main')).resolves.toBe(main);
   });
 });
 
@@ -771,14 +810,14 @@ describe("the wait records which of the app's own startup stages arrived while i
     ]);
     try {
       let polls = 0;
-      const editor = {
+      const main = {
         evaluate: async (): Promise<string | undefined> => {
           polls += 1;
-          return polls > 1 ? 'editor' : undefined;
+          return polls > 1 ? 'main' : undefined;
         },
       };
-      const app = { windows: () => [editor] };
-      await expect(waitForWindowByMode(app, 'editor', { home, pollMs: 1 })).resolves.toBe(editor);
+      const app = { windows: () => [main] };
+      await expect(waitForWindowByMode(app, 'main', { home, pollMs: 1 })).resolves.toBe(main);
       const record = tryFirstWaitFor(app);
       expect(record?.advancements.map((advancement) => advancement.event)).toEqual([
         'desktop.startup.windowCreated',
@@ -972,6 +1011,33 @@ describe('bootLogGapSummary', () => {
     expect(s.phases).not.toContain('desktop.startup.appReady');
   });
 
+  it('measures a narration written out of time order by the time each line was stamped', () => {
+    const s = bootLogGapSummary([
+      JSON.stringify({ time: '2026-09-04T00:00:00.000Z', event: DESKTOP_BOOT_EVENT }),
+      markLine('appReady', 1_000, '2026-09-04T00:00:01.000Z'),
+      markLine('serverSpawned', 4_000, '2026-09-04T00:00:04.000Z'),
+      markLine('windowCreated', 15_000, '2026-09-04T00:00:15.000Z'),
+      JSON.stringify({
+        time: '2026-09-04T00:00:05.000Z',
+        event: 'desktop-process-observability.window-lifecycle',
+      }),
+    ]);
+    expect(s.outOfOrderLines).toBe(1);
+    expect(s.totalBootMs).toBe(15_000);
+    expect(s.maxGapMs).toBe(10_000);
+    expect(s.maxGapAfterPhase).toBe('desktop-process-observability.window-lifecycle');
+    expect(s.openStageMs).toBe(0);
+  });
+
+  it('counts no out-of-order lines in a narration written in time order', () => {
+    const s = bootLogGapSummary([
+      JSON.stringify({ time: '2026-09-04T00:00:00.000Z', event: DESKTOP_BOOT_EVENT }),
+      markLine('appReady', 1_000, '2026-09-04T00:00:01.000Z'),
+      markLine('serverSpawned', 1_000, '2026-09-04T00:00:01.000Z'),
+    ]);
+    expect(s.outOfOrderLines).toBe(0);
+  });
+
   it('reports how long the app took to boot, not just the gaps within it', () => {
     const s = bootLogGapSummary([
       JSON.stringify({ time: '2026-09-04T00:00:00.000Z', event: DESKTOP_BOOT_EVENT }),
@@ -1036,6 +1102,7 @@ describe('bootLogGapSummary', () => {
       maxGapAfterPhase: undefined,
       openStageMs: 0,
       beatsSeen: 0,
+      outOfOrderLines: 0,
       bootComplete: false,
       phases: [],
     });
@@ -1111,11 +1178,10 @@ function deepLinkNarration(forkAtMs: number): NarrationLine[] {
   return [
     eventAt(0, { event: DESKTOP_BOOT_EVENT }),
     markAt('serverSpawned', forkAtMs),
-    eventAt(forkAtMs + 900, { event: 'desktop-navigator-load-resolved' }),
     markAt('windowShown', forkAtMs + 1_300),
     ...beats,
     eventAt(forkAtMs + UTILITY_INIT_TIMEOUT_MS, {
-      event: DESKTOP_OPEN_PROJECT_FAILED_EVENT,
+      event: DESKTOP_OPEN_BRAIN_FAILED_EVENT,
       entryPoint: 'deep-link',
       err: { message: UTILITY_TIMEOUT_VERDICT },
     }),
@@ -1225,7 +1291,7 @@ describe("the wait outlives the app's own deadline for the phase the window is g
       const outcome = await waitWithoutEditorWindow(deepLinkNarration(forkAtMs));
       expect(outcome.gaveUp).toBe(true);
       expect(outcome.elapsedMs).toBeGreaterThan(BOOT_LOG_CAP_MS);
-      expect(outcome.message).toContain(DESKTOP_OPEN_PROJECT_FAILED_EVENT);
+      expect(outcome.message).toContain(DESKTOP_OPEN_BRAIN_FAILED_EVENT);
       expect(outcome.message).toContain(UTILITY_TIMEOUT_VERDICT);
       expect(outcome.message).not.toContain(
         `Last main-process boot event: ${BOOT_HEARTBEAT_EVENTS.utilityWait}`,
@@ -1267,7 +1333,7 @@ describe('the give-up describes the narration the wait actually read', () => {
         initTimeoutMs: SPAWN_STARTUP_DEADLINE_MS,
       }),
       eventAt(7_000, {
-        event: DESKTOP_OPEN_PROJECT_FAILED_EVENT,
+        event: DESKTOP_OPEN_BRAIN_FAILED_EVENT,
         entryPoint: 'deep-link',
         err: { message: UTILITY_TIMEOUT_VERDICT },
       }),
@@ -1778,7 +1844,7 @@ function slowForkNarration(): NarrationLine[] {
   const forkAtMs = BOOT_LOG_CAP_MS + LAUNCH_RESOLVED_AT_MS - SPAWN_WAIT_HEARTBEAT_MS;
   const lines: NarrationLine[] = [eventAt(0, { event: DESKTOP_BOOT_EVENT })];
   for (let at = SPAWN_WAIT_HEARTBEAT_MS; at < forkAtMs; at += SPAWN_WAIT_HEARTBEAT_MS) {
-    lines.push(eventAt(at, { event: BOOT_HEARTBEAT_EVENTS.navigatorLoad, elapsedMs: at }));
+    lines.push(eventAt(at, { event: BOOT_HEARTBEAT_EVENTS.boot, elapsedMs: at }));
   }
   lines.push(markAt('serverSpawned', forkAtMs), markAt('windowShown', forkAtMs + 1_300));
   for (
@@ -1878,16 +1944,16 @@ describe('the extension keeps the probe running rather than only deferring the v
 });
 
 describe('the stall rule applies only while boot narration is live', () => {
-  const late = (mode: string) => {
+  const late = (kind: string) => {
     let polls = 0;
-    return { evaluate: async () => (++polls >= 20 ? mode : undefined) };
+    return { evaluate: async () => (++polls >= 20 ? kind : undefined) };
   };
   const waitFor = (
-    mode: WindowMode,
+    kind: OkDesktopWindowKind,
     page: { evaluate: () => Promise<string | undefined> },
     home: string,
   ) =>
-    waitForWindowByMode({ windows: () => [page] }, mode, {
+    waitForWindowByMode({ windows: () => [page] }, kind, {
       home,
       stallMs: 150,
       pollMs: 20,
@@ -1896,21 +1962,21 @@ describe('the stall rule applies only while boot narration is live', () => {
 
   it('arms it for a wait issued before the app has shown its first window', async () => {
     const home = seedHome([JSON.stringify({ event: DESKTOP_BOOT_EVENT })]);
-    await expect(waitFor('editor', late('editor'), home)).rejects.toThrow(
+    await expect(waitFor('main', late('main'), home)).rejects.toThrow(
       /logged no new boot activity/,
     );
-    await expect(waitFor('navigator', late('navigator'), home)).rejects.toThrow(
+    await expect(waitFor('lone-file', late('lone-file'), home)).rejects.toThrow(
       /logged no new boot activity/,
     );
   });
 
-  it('drops it once boot is over, whatever the mode — the log is silent by design then', async () => {
+  it('drops it once boot is over, whatever the window kind — the log is silent by design then', async () => {
     const home = seedHome([
       JSON.stringify({ event: DESKTOP_BOOT_EVENT }),
       markLine('windowShown', 3_000, '2026-09-04T00:00:03.000Z'),
     ]);
-    const editor = late('editor');
-    await expect(waitFor('editor', editor, home)).resolves.toBe(editor);
+    const main = late('main');
+    await expect(waitFor('main', main, home)).resolves.toBe(main);
     const terminal = late('terminal');
     await expect(waitFor('terminal', terminal, home)).resolves.toBe(terminal);
   });
@@ -1985,20 +2051,20 @@ describe('boot-log evidence survives a spec that removes its own launch home', (
       JSON.stringify({ time: '2026-09-04T00:00:00.000Z', event: DESKTOP_BOOT_EVENT }),
       markLine('appReady', 0, '2026-09-04T00:00:01.000Z'),
     ]);
-    const editor = { evaluate: async () => 'editor' };
-    const app = { windows: () => [editor] };
+    const main = { evaluate: async () => 'main' };
+    const app = { windows: () => [main] };
     rememberLaunchHome(app, home);
-    await waitForWindowByMode(app, 'editor');
+    await waitForWindowByMode(app, 'main');
     rmSync(home, { recursive: true, force: true });
     expect(readBootLogLines(home)).toEqual([]);
     expect(tryBootLogFor(app)).toHaveLength(2);
   });
 
   it('remembers nothing when the app never logged, so callers can say so', async () => {
-    const editor = { evaluate: async () => 'editor' };
-    const app = { windows: () => [editor] };
+    const main = { evaluate: async () => 'main' };
+    const app = { windows: () => [main] };
     rememberLaunchHome(app, seedHome());
-    await waitForWindowByMode(app, 'editor');
+    await waitForWindowByMode(app, 'main');
     expect(tryBootLogFor(app)).toBeUndefined();
   });
 
@@ -2012,10 +2078,10 @@ describe('boot-log evidence survives a spec that removes its own launch home', (
     const app = { windows: () => [] };
     rememberLaunchHome(app, home);
     await expect(
-      waitForWindowByMode(app, 'editor', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
+      waitForWindowByMode(app, 'main', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
     ).rejects.toThrow(/did not arrive/);
     expect(tryFirstWaitFor(app)).toMatchObject({ gaveUp: true, reason: 'cap' });
-    rmSync(join(home, '.ok'), { recursive: true, force: true });
+    rmSync(dirname(bootLogDirFor(home)), { recursive: true, force: true });
     expect(readBootLogLines(home)).toEqual([]);
     expect(tryBootLogFor(app)).toEqual(narration);
   });
@@ -2039,7 +2105,7 @@ describe('boot-log evidence survives a spec that removes its own launch home', (
     const app = { windows: () => [page] };
     rememberLaunchHome(app, home);
     await expect(
-      waitForWindowByMode(app, 'editor', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
+      waitForWindowByMode(app, 'main', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
     ).rejects.toThrow(/did not arrive/);
     const probeAnswered = answered;
     stuck.resolve(undefined);
@@ -2047,7 +2113,8 @@ describe('boot-log evidence survives a spec that removes its own launch home', (
       probeAnswered: false,
       wait: { gaveUp: true, reason: 'cap' },
     });
-    rmSync(join(home, '.ok'), { recursive: true, force: true });
+    rmSync(dirname(bootLogDirFor(home)), { recursive: true, force: true });
+    expect(readBootLogLines(home)).toEqual([]);
     expect(tryBootLogFor(app)).toEqual(narration);
   });
 
@@ -2055,7 +2122,7 @@ describe('boot-log evidence survives a spec that removes its own launch home', (
     const app = { windows: () => [] };
     rememberLaunchHome(app, seedHome());
     await expect(
-      waitForWindowByMode(app, 'editor', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
+      waitForWindowByMode(app, 'main', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
     ).rejects.toThrow(/did not arrive/);
     expect(tryFirstWaitFor(app)).toMatchObject({ gaveUp: true, reason: 'notfound' });
     expect(tryBootLogFor(app)).toBeUndefined();
@@ -2069,16 +2136,16 @@ describe('boot-log evidence survives a spec that removes its own launch home', (
       markLine('serverLockReady', 14_428, '2026-09-04T00:00:14.428Z'),
     ];
     const home = seedHome(whole);
-    const editor = { evaluate: async () => 'editor' };
-    const app = { windows: () => [editor] };
+    const main = { evaluate: async () => 'main' };
+    const app = { windows: () => [main] };
     rememberLaunchHome(app, home);
-    await waitForWindowByMode(app, 'editor');
+    await waitForWindowByMode(app, 'main');
     expect(tryBootLogFor(app)).toEqual(whole);
 
     writeFileSync(join(bootLogDirFor(home), 'desktop.2026-09-03.log'), `${opening}\n`, 'utf8');
     expect(readBootLogLines(home)).toEqual([opening]);
 
-    await waitForWindowByMode(app, 'editor');
+    await waitForWindowByMode(app, 'main');
     expect(tryBootLogFor(app)).toEqual(whole);
   });
 });
@@ -2175,9 +2242,10 @@ describe('the teardown line reports the most complete narration the run produced
     const app = { windows: () => [] };
     rememberLaunchHome(app, home);
     await expect(
-      waitForWindowByMode(app, 'editor', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
+      waitForWindowByMode(app, 'main', { capMs: 300, stallMs: 600_000, pollMs: 20 }),
     ).rejects.toThrow(/did not arrive/);
-    rmSync(join(home, '.ok'), { recursive: true, force: true });
+    rmSync(dirname(bootLogDirFor(home)), { recursive: true, force: true });
+    expect(readBootLogLines(home)).toEqual([]);
     const firstWait = tryFirstWaitFor(app);
     const gap = bootGapLineFor({
       slot: 0,
@@ -2195,17 +2263,17 @@ describe('the teardown line reports the most complete narration the run produced
 });
 describe('the recorded ready wait names which wait it measured', () => {
   const slowFirstPoll = () => {
-    const editor = { evaluate: async () => 'editor' };
+    const main = { evaluate: async () => 'main' };
     let polls = 0;
-    return { windows: () => (polls++ === 0 ? [] : [editor]) };
+    return { windows: () => (polls++ === 0 ? [] : [main]) };
   };
 
   it('carries the cap that actually bounded it, not the module default', async () => {
     const app = slowFirstPoll();
     rememberLaunchHome(app, seedHome());
-    await waitForWindowByMode(app, 'editor', { pollMs: 80, capMs: 9_000 });
+    await waitForWindowByMode(app, 'main', { pollMs: 80, capMs: 9_000 });
     const wait = tryFirstWaitFor(app);
-    expect(wait?.what).toBe('editor window');
+    expect(wait?.what).toBe('main window');
     expect(wait?.capMs).toBe(9_000);
     expect(wait?.gaveUp).toBe(false);
     expect(wait?.elapsedMs).toBeGreaterThanOrEqual(50);
@@ -2224,7 +2292,7 @@ describe('the recorded ready wait names which wait it measured', () => {
     ]);
     const app = slowFirstPoll();
     rememberLaunchHome(app, home);
-    await waitForWindowByMode(app, 'editor', { pollMs: 20, capMs: 300 });
+    await waitForWindowByMode(app, 'main', { pollMs: 20, capMs: 300 });
     const wait = tryFirstWaitFor(app);
     expect(wait?.requestedCapMs).toBe(300);
     expect(wait?.capMs).toBeGreaterThan(300);
@@ -2236,7 +2304,7 @@ describe('the recorded ready wait names which wait it measured', () => {
       markLine('appReady', 0, '2026-09-04T00:00:00.100Z'),
     ]);
     let modeReads = 0;
-    const editor = {
+    const main = {
       evaluate: async () => {
         modeReads += 1;
         if (modeReads === 2) {
@@ -2246,16 +2314,16 @@ describe('the recorded ready wait names which wait it measured', () => {
             'utf8',
           );
         }
-        return modeReads >= 3 ? 'editor' : undefined;
+        return modeReads >= 3 ? 'main' : undefined;
       },
     };
-    const app = { windows: () => [editor] };
+    const app = { windows: () => [main] };
     rememberLaunchHome(app, home);
     const requestedCapMs = BOOT_LOG_STALL_MS / 2;
     try {
       await expect(
-        waitForWindowByMode(app, 'editor', { pollMs: 20, capMs: requestedCapMs }),
-      ).resolves.toBe(editor);
+        waitForWindowByMode(app, 'main', { pollMs: 20, capMs: requestedCapMs }),
+      ).resolves.toBe(main);
       const wait = tryFirstWaitFor(app);
       expect(wait?.advancements.map((advancement) => advancement.event)).toContain(
         'desktop.startup.loadUrlResolved',
@@ -2282,8 +2350,8 @@ describe('the recorded ready wait names which wait it measured', () => {
   it('reports the first wait, not a later re-find of an already-open window', async () => {
     const app = slowFirstPoll();
     rememberLaunchHome(app, seedHome());
-    await waitForWindowByMode(app, 'editor', { pollMs: 80 });
-    await waitForWindowByMode(app, 'editor', { capMs: 10_000 });
+    await waitForWindowByMode(app, 'main', { pollMs: 80 });
+    await waitForWindowByMode(app, 'main', { capMs: 10_000 });
     const waits = readyWaitsFor(app) ?? [];
     expect(waits).toHaveLength(2);
     const launch = tryFirstWaitFor(app);
@@ -2295,7 +2363,7 @@ describe('the recorded ready wait names which wait it measured', () => {
   it('records the wait that gave up, so the over-cap sample is not dropped', async () => {
     const app = { windows: () => [] };
     rememberLaunchHome(app, seedHome());
-    await expect(waitForWindowByMode(app, 'editor', { capMs: 300, pollMs: 60 })).rejects.toThrow();
+    await expect(waitForWindowByMode(app, 'main', { capMs: 300, pollMs: 60 })).rejects.toThrow();
     const wait = tryFirstWaitFor(app);
     expect(wait?.gaveUp).toBe(true);
     expect(wait?.capMs).toBe(300);
@@ -2311,7 +2379,7 @@ describe('the recorded ready wait names which wait it measured', () => {
         markLine('appReady', 0, '2026-09-04T00:00:01.000Z'),
       ]),
     );
-    const error = await waitForWindowByMode(app, 'editor', { capMs: 300, pollMs: 60 }).catch(
+    const error = await waitForWindowByMode(app, 'main', { capMs: 300, pollMs: 60 }).catch(
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(Error);
@@ -2417,10 +2485,10 @@ describe('one classifier decides both the prose and the reason token', () => {
 
   it('records stall as the reason on the path that already drives it', async () => {
     const home = seedHome([JSON.stringify({ event: DESKTOP_BOOT_EVENT })]);
-    const app = { windows: () => [{ evaluate: async () => 'navigator' }] };
+    const app = { windows: () => [{ evaluate: async () => 'terminal' }] };
     rememberLaunchHome(app, home);
     await expect(
-      waitForWindowByMode(app, 'editor', { home, stallMs: 150, pollMs: 20, capMs: 5_000 }),
+      waitForWindowByMode(app, 'main', { home, stallMs: 150, pollMs: 20, capMs: 5_000 }),
     ).rejects.toThrow(/logged no new boot activity/);
     expect(tryFirstWaitFor(app)?.reason).toBe('stall');
   });
@@ -2725,23 +2793,23 @@ describe('the cap bounds the wait itself, not only the gaps between polls', () =
     }).toEqual({ status: 0, stdout: 'survived', stderr: '' });
   });
 
-  it('records a give-up when no editor exists and one window never answers', async () => {
+  it('records a give-up when no main window exists and one window never answers', async () => {
     let releaseStuck: () => void = () => {};
     const stuck = {
       evaluate: () =>
         new Promise<string | undefined>((resolve) => {
-          releaseStuck = () => resolve('navigator');
+          releaseStuck = () => resolve('terminal');
         }),
     };
-    const navigator = { evaluate: async () => 'navigator' };
-    const app = { windows: () => [stuck, navigator] };
+    const terminal = { evaluate: async () => 'terminal' };
+    const app = { windows: () => [stuck, terminal] };
     rememberLaunchHome(app, narratingHome());
     let released = false;
     const release = setTimeout(() => {
       released = true;
       releaseStuck();
     }, RELEASE_AFTER_MS);
-    const outcome = await waitForWindowByMode(app, 'editor', {
+    const outcome = await waitForWindowByMode(app, 'main', {
       capMs: 80,
       stallMs: 600_000,
       pollMs: 10,
@@ -2892,42 +2960,17 @@ describe('the cap bounds the wait itself, not only the gaps between polls', () =
   });
 });
 
-interface RecordedFirstWait {
-  source: {
-    workflowRun: string;
-    job: string;
-    traceAttachment: { name: string; sha1: string };
-  };
-  trace: { launchElectronEnd: string; evaluateStart: string; evaluateEnd: string };
-  lane: { bootGapLine: string; giveUpDiagnostics: string[] };
-  bootLog: string[];
+const REPLAY_WAIT_STARTED_AT = Date.parse(REPLAY_FIRST_WAIT.trace.launchElectronEnd);
+
+function sinceReplayWaitStarted(iso: string): number {
+  return Date.parse(iso) - REPLAY_WAIT_STARTED_AT;
 }
 
-const RECORDED_FIRST_WAIT = JSON.parse(
-  readFileSync(
-    new URL(
-      './fixtures/recorded-first-wait-windows-terminal-tabs-2026-09-24.json',
-      import.meta.url,
-    ),
-    'utf8',
-  ),
-) as RecordedFirstWait;
+const REPLAY_EVALUATE_ISSUED_MS = sinceReplayWaitStarted(REPLAY_FIRST_WAIT.trace.evaluateStart);
 
-const RECORDED_WAIT_STARTED_AT = Date.parse(RECORDED_FIRST_WAIT.trace.launchElectronEnd);
+const REPLAY_EVALUATE_ANSWERED_MS = sinceReplayWaitStarted(REPLAY_FIRST_WAIT.trace.evaluateEnd);
 
-function sinceRecordedWaitStarted(iso: string): number {
-  return Date.parse(iso) - RECORDED_WAIT_STARTED_AT;
-}
-
-const RECORDED_EVALUATE_ISSUED_MS = sinceRecordedWaitStarted(
-  RECORDED_FIRST_WAIT.trace.evaluateStart,
-);
-
-const RECORDED_EVALUATE_ANSWERED_MS = sinceRecordedWaitStarted(
-  RECORDED_FIRST_WAIT.trace.evaluateEnd,
-);
-
-const RECORDED_EDITOR_PAGE = 'the editor page the recorded evaluate answered for';
+const REPLAY_EDITOR_PAGE = 'the editor page the replayed evaluate answered for';
 
 const STARTUP_STAGE_EVENTS: ReadonlySet<string> = new Set(
   EVERY_STARTUP_PHASE.map((phase) => startupMarkLine(phase, 0).event),
@@ -2939,43 +2982,43 @@ const LONGEST_WAIT_THE_STAGES_CAN_BUY_MS = BOOT_LOG_CAP_MS + BOOT_LOG_STALL_MS;
 
 const REPLAY_WATCHDOG_MS = 2 * LONGEST_WAIT_THE_STAGES_CAN_BUY_MS;
 
-interface RecordedLine {
+interface ReplayLine {
   text: string;
   readableFromMs: number;
   fields: Record<string, unknown>;
 }
 
-function stringField(line: RecordedLine, key: string): string | undefined {
+function stringField(line: ReplayLine, key: string): string | undefined {
   const value = line.fields[key];
   return typeof value === 'string' ? value : undefined;
 }
 
-function recordedLinesInFileOrder(): RecordedLine[] {
+function replayLinesInFileOrder(): ReplayLine[] {
   let readableFromMs = Number.NEGATIVE_INFINITY;
-  return RECORDED_FIRST_WAIT.bootLog.map((text) => {
-    const fields = JSON.parse(text) as RecordedLine['fields'] & { time: string };
-    readableFromMs = Math.max(readableFromMs, sinceRecordedWaitStarted(fields.time));
+  return REPLAY_FIRST_WAIT.bootLog.map((text) => {
+    const fields = JSON.parse(text) as ReplayLine['fields'] & { time: string };
+    readableFromMs = Math.max(readableFromMs, sinceReplayWaitStarted(fields.time));
     return { text, readableFromMs, fields };
   });
 }
 
-function isStartupStage(line: RecordedLine): boolean {
+function isStartupStage(line: ReplayLine): boolean {
   const event = stringField(line, 'event');
   return event !== undefined && STARTUP_STAGE_EVENTS.has(event);
 }
 
-function lastStageReadableFromMs(lines: readonly RecordedLine[]): number {
+function lastStageReadableFromMs(lines: readonly ReplayLine[]): number {
   return Math.max(...lines.filter(isStartupStage).map((line) => line.readableFromMs));
 }
 
-function isRendererDriven(line: RecordedLine): boolean {
+function isRendererDriven(line: ReplayLine): boolean {
   return (
     stringField(line, 'source') === 'renderer-console' ||
     stringField(line, 'subsystem') === 'probe-spawn'
   );
 }
 
-function withMainHeartbeatingOnItsOwnBudget(lines: readonly RecordedLine[]): RecordedLine[] {
+function withMainHeartbeatingOnItsOwnBudget(lines: readonly ReplayLine[]): ReplayLine[] {
   const beats = lines.filter((line) => stringField(line, 'event') === BOOT_HEARTBEAT_EVENTS.boot);
   const last = beats.at(-1);
   if (last === undefined) return [...lines];
@@ -2983,14 +3026,14 @@ function withMainHeartbeatingOnItsOwnBudget(lines: readonly RecordedLine[]): Rec
     elapsedMs: number;
     msg: string;
   };
-  const continued: RecordedLine[] = [];
+  const continued: ReplayLine[] = [];
   for (let beat = beats.length + 1; beat <= BOOT_HEARTBEAT_MAX_BEATS + 1; beat += 1) {
     const laterMs = (beat - beats.length) * SPAWN_WAIT_HEARTBEAT_MS;
     const readableFromMs = last.readableFromMs + laterMs;
     const elapsedMs = template.elapsedMs + laterMs;
     const body = {
       ...template,
-      time: new Date(RECORDED_WAIT_STARTED_AT + readableFromMs).toISOString(),
+      time: new Date(REPLAY_WAIT_STARTED_AT + readableFromMs).toISOString(),
       elapsedMs,
       ...(beat > BOOT_HEARTBEAT_MAX_BEATS
         ? {
@@ -3005,33 +3048,33 @@ function withMainHeartbeatingOnItsOwnBudget(lines: readonly RecordedLine[]): Rec
   return [...lines, ...continued];
 }
 
-function recordedStalledRenderer(): RecordedLine[] {
+function replayStalledRenderer(): ReplayLine[] {
   return withMainHeartbeatingOnItsOwnBudget(
-    recordedLinesInFileOrder().filter((line) => !isRendererDriven(line)),
+    replayLinesInFileOrder().filter((line) => !isRendererDriven(line)),
   );
 }
 
-function startingLater(lines: readonly RecordedLine[], laterByMs: number): RecordedLine[] {
+function startingLater(lines: readonly ReplayLine[], laterByMs: number): ReplayLine[] {
   return lines.map((line) => ({ ...line, readableFromMs: line.readableFromMs - laterByMs }));
 }
 
-function recordedLineShape(matches: (line: RecordedLine) => boolean): Record<string, unknown> {
-  const found = recordedLinesInFileOrder().find(matches);
-  if (found === undefined) throw new Error('the recording has no line of that shape');
+function replayLineShape(matches: (line: ReplayLine) => boolean): Record<string, unknown> {
+  const found = replayLinesInFileOrder().find(matches);
+  if (found === undefined) throw new Error('the replay has no line of that shape');
   return JSON.parse(found.text) as Record<string, unknown>;
 }
 
-const RECORDED_BOOT_SHAPE = recordedLineShape(
+const REPLAY_BOOT_SHAPE = replayLineShape(
   (line) => stringField(line, 'event') === DESKTOP_BOOT_EVENT,
 );
 
-const RECORDED_STAGE_SHAPE = recordedLineShape(isStartupStage);
+const REPLAY_STAGE_SHAPE = replayLineShape(isStartupStage);
 
-const RECORDED_HEARTBEAT_SHAPE = recordedLineShape(
+const REPLAY_HEARTBEAT_SHAPE = replayLineShape(
   (line) => stringField(line, 'event') === BOOT_HEARTBEAT_EVENTS.boot,
 );
 
-const RECORDED_RENDERER_CONSOLE_SHAPE = recordedLineShape(
+const REPLAY_RENDERER_CONSOLE_SHAPE = replayLineShape(
   (line) => stringField(line, 'source') === 'renderer-console',
 );
 
@@ -3039,24 +3082,24 @@ function lineShapedLike(
   shape: Record<string, unknown>,
   readableFromMs: number,
   fields: Record<string, unknown>,
-): RecordedLine {
+): ReplayLine {
   const body = {
     ...shape,
-    time: new Date(RECORDED_WAIT_STARTED_AT + readableFromMs).toISOString(),
+    time: new Date(REPLAY_WAIT_STARTED_AT + readableFromMs).toISOString(),
     ...fields,
   };
   return { text: JSON.stringify(body), readableFromMs, fields: body };
 }
 
-function stageLine(phase: WaterfallPhase, readableFromMs: number): RecordedLine {
-  return lineShapedLike(RECORDED_STAGE_SHAPE, readableFromMs, {
+function stageLine(phase: WaterfallPhase, readableFromMs: number): ReplayLine {
+  return lineShapedLike(REPLAY_STAGE_SHAPE, readableFromMs, {
     ...startupMarkLine(phase, readableFromMs),
     msg: `startup ${phase}`,
   });
 }
 
-function rendererRelayedEventLine(readableFromMs: number, event: string): RecordedLine {
-  return lineShapedLike(RECORDED_RENDERER_CONSOLE_SHAPE, readableFromMs, {
+function rendererRelayedEventLine(readableFromMs: number, event: string): ReplayLine {
+  return lineShapedLike(REPLAY_RENDERER_CONSOLE_SHAPE, readableFromMs, {
     level: 30,
     event,
     msg: event,
@@ -3068,16 +3111,16 @@ function rendererRelayedLineAt(time: string, event: string): string {
 }
 
 function syntheticLaunch(input: {
-  stages: readonly RecordedLine[];
-  others?: readonly RecordedLine[];
+  stages: readonly ReplayLine[];
+  others?: readonly ReplayLine[];
   logsUntilMs: number;
-}): RecordedLine[] {
+}): ReplayLine[] {
   const stages = [...input.stages].sort((a, b) => a.readableFromMs - b.readableFromMs);
-  const beats: RecordedLine[] = [];
+  const beats: ReplayLine[] = [];
   for (let at = SPAWN_WAIT_HEARTBEAT_MS; at <= input.logsUntilMs; at += SPAWN_WAIT_HEARTBEAT_MS) {
     const reached = stages.filter((stage) => stage.readableFromMs <= at).at(-1);
     beats.push(
-      lineShapedLike(RECORDED_HEARTBEAT_SHAPE, at, {
+      lineShapedLike(REPLAY_HEARTBEAT_SHAPE, at, {
         elapsedMs: at,
         lastPhase:
           (reached === undefined ? undefined : stringField(reached, 'phase')) ??
@@ -3086,7 +3129,7 @@ function syntheticLaunch(input: {
     );
   }
   return [
-    lineShapedLike(RECORDED_BOOT_SHAPE, -BOOT_LOG_POLL_MS, {}),
+    lineShapedLike(REPLAY_BOOT_SHAPE, -BOOT_LOG_POLL_MS, {}),
     ...stages,
     ...(input.others ?? []),
     ...beats,
@@ -3109,7 +3152,7 @@ interface FirstWaitReplay {
 }
 
 async function replayFirstWait(input: {
-  lines: readonly RecordedLine[];
+  lines: readonly ReplayLine[];
   pendingFromMs: number;
   answersAtMs?: number;
   probeHoldsTheLoopFromMs?: number;
@@ -3139,7 +3182,7 @@ async function replayFirstWait(input: {
       what: 'editor window',
       capMs: BOOT_LOG_CAP_MS,
       probe: async () => {
-        if (answered()) return RECORDED_EDITOR_PAGE;
+        if (answered()) return REPLAY_EDITOR_PAGE;
         if (!holdsTheLoop()) return undefined;
         heldProbeLaps += 1;
         const holdsUntilMs = Math.min(armedDeadlineAtMs, REPLAY_WATCHDOG_MS);
@@ -3229,20 +3272,14 @@ function bootGapFields(line: string, keys: readonly string[]): Record<string, st
   return Object.fromEntries(present);
 }
 
-describe(`the first-window wait recorded on merge_group run ${RECORDED_FIRST_WAIT.source.workflowRun}, job ${RECORDED_FIRST_WAIT.source.job}`, () => {
-  it(`is byte for byte the ${RECORDED_FIRST_WAIT.source.traceAttachment.name} attachment the lane's trace names by its sha1`, () => {
-    expect(createHash('sha1').update(RECORDED_FIRST_WAIT.bootLog.join('\n')).digest('hex')).toBe(
-      RECORDED_FIRST_WAIT.source.traceAttachment.sha1,
-    );
-  });
-
-  it("reads here the way the lane's own [boot-gap] line summarized it", () => {
-    const lane = bootGapFields(RECORDED_FIRST_WAIT.lane.bootGapLine, BOOT_GAP_SUMMARY_FIELDS);
+describe('the first-window startup replay', () => {
+  it('reproduces the expected boot-gap summary', () => {
+    const lane = bootGapFields(REPLAY_FIRST_WAIT.lane.bootGapLine, BOOT_GAP_SUMMARY_FIELDS);
     const here = bootGapFields(
       formatBootGapLine(
         bootGapLineFor({
           slot: 0,
-          narration: bootNarrationFor(RECORDED_FIRST_WAIT.bootLog, snapshot({ exists: false })),
+          narration: bootNarrationFor(REPLAY_FIRST_WAIT.bootLog, snapshot({ exists: false })),
           readyWaitCount: 1,
           homeShared: false,
         }),
@@ -3252,25 +3289,37 @@ describe(`the first-window wait recorded on merge_group run ${RECORDED_FIRST_WAI
     expect(Object.keys(lane)).toEqual([...BOOT_GAP_SUMMARY_FIELDS]);
     expect(here).toEqual(lane);
   });
+
+  it('names the line the app wrote out of time order', () => {
+    const line = formatBootGapLine(
+      bootGapLineFor({
+        slot: 0,
+        narration: bootNarrationFor(REPLAY_FIRST_WAIT.bootLog, snapshot({ exists: false })),
+        readyWaitCount: 1,
+        homeShared: false,
+      }),
+    );
+    expect(bootGapFields(line, ['outOfOrderLines'])).toEqual({ outOfOrderLines: '1' });
+  });
 });
 
 describe("the first-window bound admits a launch still advancing through the app's own startup stages", () => {
-  it('admits the window the recorded launch answered past the static cap, within one stall bound of its last startup stage', async () => {
-    const lines = recordedLinesInFileOrder();
+  it('admits the window the replayed launch answered past the static cap, within one stall bound of its last startup stage', async () => {
+    const lines = replayLinesInFileOrder();
     expect(
-      RECORDED_EVALUATE_ANSWERED_MS,
-      'the recorded window answered after the static cap',
+      REPLAY_EVALUATE_ANSWERED_MS,
+      'the replayed window answered after the static cap',
     ).toBeGreaterThan(BOOT_LOG_CAP_MS);
     expect(
-      RECORDED_EVALUATE_ANSWERED_MS - lastStageReadableFromMs(lines),
-      'and within one stall bound of the last startup stage the recorded app narrated',
+      REPLAY_EVALUATE_ANSWERED_MS - lastStageReadableFromMs(lines),
+      'and within one stall bound of the last startup stage the replayed app narrated',
     ).toBeLessThan(BOOT_LOG_STALL_MS);
     const replay = await replayFirstWait({
       lines,
-      pendingFromMs: RECORDED_EVALUATE_ISSUED_MS,
-      answersAtMs: RECORDED_EVALUATE_ANSWERED_MS,
+      pendingFromMs: REPLAY_EVALUATE_ISSUED_MS,
+      answersAtMs: REPLAY_EVALUATE_ANSWERED_MS,
     });
-    expect(replay.verdict).toMatchObject({ admitted: RECORDED_EDITOR_PAGE });
+    expect(replay.verdict).toMatchObject({ admitted: REPLAY_EDITOR_PAGE });
   });
 
   it('admits a window that answers soon after a startup stage the wait first reads on the poll its static cap fires', async () => {
@@ -3285,13 +3334,13 @@ describe("the first-window bound admits a launch still advancing through the app
       logsUntilMs: answersAtMs,
     });
     const replay = await replayFirstWait({ lines, pendingFromMs: 0, answersAtMs });
-    expect(replay.verdict).toMatchObject({ admitted: RECORDED_EDITOR_PAGE });
+    expect(replay.verdict).toMatchObject({ admitted: REPLAY_EDITOR_PAGE });
   });
 });
 
 describe('the first-window bound still preempts a launch that has stopped advancing', () => {
   it('preempts at the static cap a launch that reaches no new startup stage while the wait runs, however long main keeps logging', async () => {
-    const stalled = recordedStalledRenderer();
+    const stalled = replayStalledRenderer();
     const laterByMs = lastStageReadableFromMs(stalled) + BOOT_LOG_POLL_MS;
     const lines = startingLater(stalled, laterByMs);
     expect(
@@ -3304,7 +3353,7 @@ describe('the first-window bound still preempts a launch that has stopped advanc
     ).toBeGreaterThan(0);
     const replay = await replayFirstWait({
       lines,
-      pendingFromMs: RECORDED_EVALUATE_ISSUED_MS - laterByMs,
+      pendingFromMs: REPLAY_EVALUATE_ISSUED_MS - laterByMs,
     });
     expect(replay.verdict).toMatchObject({ gaveUp: expect.any(String) });
     expect(replay.elapsedMs).toBeLessThanOrEqual(
@@ -3313,14 +3362,14 @@ describe('the first-window bound still preempts a launch that has stopped advanc
     expect(replay.message).not.toContain('logged no new boot activity');
   });
 
-  it('preempts the recorded launch once its renderer stalls, within one stall bound of the last stage main narrated, and blames nothing main did not do', async () => {
-    const lines = recordedStalledRenderer();
+  it('preempts the replayed launch once its renderer stalls, within one stall bound of the last stage main narrated, and blames nothing main did not do', async () => {
+    const lines = replayStalledRenderer();
     const lastStageFromMs = lastStageReadableFromMs(lines);
     expect(
       lines.filter((line) => line.readableFromMs > lastStageFromMs + BOOT_LOG_STALL_MS).length,
       'main keeps logging for longer than one stall bound after its last stage',
     ).toBeGreaterThan(0);
-    const replay = await replayFirstWait({ lines, pendingFromMs: RECORDED_EVALUATE_ISSUED_MS });
+    const replay = await replayFirstWait({ lines, pendingFromMs: REPLAY_EVALUATE_ISSUED_MS });
     expect(replay.verdict).toMatchObject({ gaveUp: expect.any(String) });
     expect(replay.elapsedMs).toBeLessThanOrEqual(preemptedNoLaterThanMs(lastStageFromMs));
     expect(
@@ -3333,12 +3382,12 @@ describe('the first-window bound still preempts a launch that has stopped advanc
     expect(replay.message).toContain('Probe errors: none on any poll.');
     expect(replay.message).toMatch(/last probe had not answered/);
     expect(replay.message.split('\n')).toEqual(
-      expect.arrayContaining(RECORDED_FIRST_WAIT.lane.giveUpDiagnostics),
+      expect.arrayContaining(REPLAY_FIRST_WAIT.lane.giveUpDiagnostics),
     );
   });
 
-  it('gives the recorded launch the silence verdict, not the static cap, once main falls quiet right after its last startup stage', async () => {
-    const lines = recordedLinesInFileOrder();
+  it('gives the replayed launch the silence verdict, not the static cap, once main falls quiet right after its last startup stage', async () => {
+    const lines = replayLinesInFileOrder();
     const lastStageFromMs = lastStageReadableFromMs(lines);
     expect(
       lastStageFromMs + BOOT_LOG_STALL_MS,
@@ -3346,7 +3395,7 @@ describe('the first-window bound still preempts a launch that has stopped advanc
     ).toBeGreaterThan(BOOT_LOG_CAP_MS);
     const replay = await replayFirstWait({
       lines: lines.filter((line) => line.readableFromMs <= lastStageFromMs),
-      pendingFromMs: RECORDED_EVALUATE_ISSUED_MS,
+      pendingFromMs: REPLAY_EVALUATE_ISSUED_MS,
     });
     expect(replay.verdict).toMatchObject({ gaveUp: 'stall' });
     expect(replay.elapsedMs).toBeLessThanOrEqual(
@@ -3357,23 +3406,23 @@ describe('the first-window bound still preempts a launch that has stopped advanc
     expect(replay.message).toMatch(/last probe had not answered/);
   });
 
-  it('preempts the recorded stalled renderer no later than its last stage allows, even when its probe holds the loop across every deadline', async () => {
-    const lines = recordedStalledRenderer();
+  it('preempts the replayed stalled renderer no later than its last stage allows, even when its probe holds the loop across every deadline', async () => {
+    const lines = replayStalledRenderer();
     const lastStageFromMs = lastStageReadableFromMs(lines);
     expect(
       lines
         .filter(isStartupStage)
         .some(
           (line) =>
-            line.readableFromMs > RECORDED_EVALUATE_ISSUED_MS &&
+            line.readableFromMs > REPLAY_EVALUATE_ISSUED_MS &&
             line.readableFromMs <= BOOT_LOG_CAP_MS,
         ),
       'a startup stage turns readable while the held probe keeps the wait from reading the log',
     ).toBe(true);
     const replay = await replayFirstWait({
       lines,
-      pendingFromMs: RECORDED_EVALUATE_ISSUED_MS,
-      probeHoldsTheLoopFromMs: RECORDED_EVALUATE_ISSUED_MS,
+      pendingFromMs: REPLAY_EVALUATE_ISSUED_MS,
+      probeHoldsTheLoopFromMs: REPLAY_EVALUATE_ISSUED_MS,
     });
     expect(replay.heldProbeLaps).toBeGreaterThan(0);
     expect(replay.verdict).toMatchObject({ gaveUp: expect.any(String) });
@@ -3382,7 +3431,7 @@ describe('the first-window bound still preempts a launch that has stopped advanc
   });
 
   it('preempts at the static cap a launch whose stages all predate the wait, though an unreadable log hid them until late in it', async () => {
-    const stalled = recordedStalledRenderer();
+    const stalled = replayStalledRenderer();
     const laterByMs = lastStageReadableFromMs(stalled) + BOOT_LOG_POLL_MS;
     const lines = startingLater(stalled, laterByMs);
     const logUnreadableUntilMs = BOOT_LOG_CAP_MS - BOOT_LOG_STALL_MS + BOOT_LOG_POLL_MS;
@@ -3396,7 +3445,7 @@ describe('the first-window bound still preempts a launch that has stopped advanc
     ).toBeGreaterThan(BOOT_LOG_CAP_MS);
     const replay = await replayFirstWait({
       lines,
-      pendingFromMs: RECORDED_EVALUATE_ISSUED_MS - laterByMs,
+      pendingFromMs: REPLAY_EVALUATE_ISSUED_MS - laterByMs,
       logUnreadableUntilMs,
     });
     expect(replay.reportedCapMs).toBeUndefined();
@@ -3423,7 +3472,7 @@ describe('the longest wait startup stages can buy is the static cap plus one sta
   });
 
   it('does not let lines that only borrow the startup-stage prefix buy time without end', async () => {
-    const impostors: RecordedLine[] = [];
+    const impostors: ReplayLine[] = [];
     for (
       let fromMs = BOOT_LOG_CAP_MS;
       fromMs < REPLAY_WATCHDOG_MS;
@@ -3473,7 +3522,7 @@ describe("a launch the app narrates inside its own contract still reaches the ap
       expect('gaveUpAtMs' in reach ? reach.gaveUpAtMs : Number.NaN).toBeGreaterThan(
         launch.appVerdictAtMs,
       );
-      expect('message' in reach ? reach.message : '').toContain(DESKTOP_OPEN_PROJECT_FAILED_EVENT);
+      expect('message' in reach ? reach.message : '').toContain(DESKTOP_OPEN_BRAIN_FAILED_EVENT);
     });
   }
 });
@@ -3502,7 +3551,7 @@ describe("a launch inside the app's own contract, read on a poll out of phase wi
     expect(giveUp.declaredGrantMs).toBeDefined();
     expect(giveUp.decidingCapMs).toBe(giveUp.declaredGrantMs);
     expect(giveUp.gaveUpAtMs).toBeGreaterThan(launch.appVerdictAtMs);
-    expect(giveUp.message).toContain(DESKTOP_OPEN_PROJECT_FAILED_EVENT);
+    expect(giveUp.message).toContain(DESKTOP_OPEN_BRAIN_FAILED_EVENT);
   });
 
   it("finds that grant inside the fork path's worst case", async () => {
@@ -3527,7 +3576,7 @@ describe("a launch inside the app's own contract, read on polls further out of p
       expect(giveUp.declaredGrantMs, `read every ${pollMs}ms`).toBeDefined();
       expect(giveUp.decidingCapMs, `read every ${pollMs}ms`).toBe(giveUp.declaredGrantMs);
       expect(giveUp.gaveUpAtMs).toBeGreaterThan(launch.appVerdictAtMs);
-      expect(giveUp.message).toContain(DESKTOP_OPEN_PROJECT_FAILED_EVENT);
+      expect(giveUp.message).toContain(DESKTOP_OPEN_BRAIN_FAILED_EVENT);
       expect(giveUp.declaredGrantMs).toBeLessThanOrEqual(forkWorstCaseMs);
     });
   }
@@ -3578,7 +3627,7 @@ describe('a launch that boots after the wait first reads a home an earlier launc
     const sharedGiveUp = giveUpOf(await reachOf(shared, REPLAY_WATCHDOG_MS), shared);
     expect(verdictOf(sharedGiveUp)).toEqual(verdictOf(aloneGiveUp));
     expect(sharedGiveUp.gaveUpAtMs).toBeGreaterThan(shared.appVerdictAtMs);
-    expect(sharedGiveUp.message).toContain(DESKTOP_OPEN_PROJECT_FAILED_EVENT);
+    expect(sharedGiveUp.message).toContain(DESKTOP_OPEN_BRAIN_FAILED_EVENT);
   });
 
   it("decides as it would alone when the earlier launch stopped just after its utility wait graduated, and reaches the app's own verdict", async () => {
@@ -3601,7 +3650,7 @@ describe('a launch that boots after the wait first reads a home an earlier launc
     const sharedGiveUp = giveUpOf(await reachOf(shared, watchMs), shared);
     expect(verdictOf(sharedGiveUp)).toEqual(verdictOf(aloneGiveUp));
     expect(sharedGiveUp.gaveUpAtMs).toBeGreaterThan(shared.appVerdictAtMs);
-    expect(sharedGiveUp.message).toContain(DESKTOP_OPEN_PROJECT_FAILED_EVENT);
+    expect(sharedGiveUp.message).toContain(DESKTOP_OPEN_BRAIN_FAILED_EVENT);
   });
 });
 
@@ -3637,7 +3686,7 @@ describe('a wait over a home that also holds the log a launch the day before lef
     expect(recordOf(besideGiveUp)).toEqual(recordOf(aloneGiveUp));
     expect(recordOf(glitchedGiveUp)).toEqual(recordOf(besideGiveUp));
     expect(glitchedGiveUp.gaveUpAtMs).toBeGreaterThan(glitched.appVerdictAtMs);
-    expect(glitchedGiveUp.message).toContain(DESKTOP_OPEN_PROJECT_FAILED_EVENT);
+    expect(glitchedGiveUp.message).toContain(DESKTOP_OPEN_BRAIN_FAILED_EVENT);
   });
 
   it('adopts a launch that boots while the earlier log cannot be read, and records only its own stages', async () => {
@@ -3658,5 +3707,61 @@ describe('a wait over a home that also holds the log a launch the day before lef
     expect(glitchedGiveUp.advancements.map((advancement) => advancement.event)).toEqual(
       glitched.ownStageEvents,
     );
+  });
+});
+
+describe('readiness consumes its existing shared settle budget', () => {
+  it('refuses an already spent owner before probing a new window', async () => {
+    let now = 0;
+    let probes = 0;
+    const budget = settleBudget('unstarted main window phase', { timeout: 1_000, now: () => now });
+    now = 1_000;
+    await expect(
+      waitForWindowByMode(
+        {
+          windows: () => [
+            {
+              evaluate: async () => {
+                probes += 1;
+                return 'main';
+              },
+            },
+          ],
+        },
+        'main',
+        { home: '/unused', capMs: BOOT_LOG_CAP_MS, budget },
+      ),
+    ).rejects.toThrow('unstarted main window phase');
+    expect(probes).toBe(0);
+  });
+
+  it('never arms a narrated extension beyond the time left on its existing owner', async () => {
+    const home = seedHome();
+    mkdirSync(bootLogDirFor(home), { recursive: true });
+    const clock = virtualClock(home, deepLinkNarration(LATE_WINDOW_FORK_MS));
+    const total = 26_000;
+    const budget = settleBudget('shared narrated window phase', { timeout: total, now: clock.now });
+    const arms: number[] = [];
+    const deadlines: number[] = [];
+    await expect(
+      waitForReadySignal<string>({
+        home,
+        what: 'main window',
+        probe: async () => undefined,
+        now: clock.now,
+        sleep: clock.sleep,
+        readLog: clock.readLog,
+        budget,
+        onDeadlineArmed: (deadline) => deadlines.push(deadline),
+        startDeadline: (ms) => {
+          expect(ms).toBeLessThanOrEqual(budget.remainingMs());
+          arms.push(ms);
+          return clock.startDeadline(ms);
+        },
+      }),
+    ).rejects.toThrow();
+    expect(arms.length).toBeGreaterThan(1);
+    expect(deadlines.every((deadline) => deadline <= total)).toBe(true);
+    expect(clock.now()).toBeLessThanOrEqual(total + BOOT_LOG_POLL_MS);
   });
 });

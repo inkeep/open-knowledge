@@ -21,12 +21,12 @@ claude plugin marketplace add https://github.com/your-org/team-skills.git --spar
 
 ## What a plugin costs
 
-**Plugin skills are read-only here, and getting one into a second tool forks it.**
+**Plugin skills are read-only here, and changing one forks it.**
 
-Every install destination offered for a plugin skill makes one real copy first, at the first location picked, and points the rest at that copy. That happens even when someone only wanted the skill in a second editor. The copy is shared across their tools normally, but it no longer follows the plugin's updates.
+**Edit a copy** makes one real copy of a plugin skill, in the brain or your Global skills. The copy is edited and shared like any other skill, but it no longer follows the plugin's updates.
 
 The reason is ownership: the plugin folder belongs to the harness, which replaces its files whenever the plugin updates. A link into it would break on the next update, and OpenKnowledge could neither version nor edit what it points at.
 
-So anyone adapting a plugin skill, or spreading it across their tools, quietly leaves the channel you set up. With a repository they stay on it.
+So anyone adapting a plugin skill quietly leaves the channel you set up. With a repository they stay on it.
 
-Authoring is the same either way: you open the repository as an OpenKnowledge project. The plugin adds distribution, not a place to edit.
+Authoring is the same either way: you open the repository as an OpenKnowledge brain. The plugin adds distribution, not a place to edit.

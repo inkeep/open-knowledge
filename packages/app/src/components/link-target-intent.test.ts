@@ -1,3 +1,4 @@
+import { createTargetNamespace } from '@inkeep/openknowledge-core/utils/target-namespace';
 import { describe, expect, test } from 'vitest';
 import { resolveLinkTargetIntent } from './link-target-intent';
 
@@ -64,6 +65,19 @@ describe('resolveLinkTargetIntent', () => {
       },
       hashDocName: 'reports',
       hash: null,
+    });
+  });
+
+  test('a folder link spelled with a decomposed accent navigates to the folder exact address', () => {
+    const intent = resolveLinkTargetIntent('Café'.normalize('NFD'), {
+      pages: createTargetNamespace('document'),
+      folderPaths: createTargetNamespace('folder', ['Café']),
+    });
+    expect(intent).toMatchObject({
+      kind: 'navigate',
+      displayState: 'folder',
+      resolvedTarget: { kind: 'folder', folderPath: 'Café' },
+      hashDocName: 'Café',
     });
   });
 

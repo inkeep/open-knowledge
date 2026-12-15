@@ -83,8 +83,9 @@ function looksLikeTypeParameterList(source, afterAngle) {
 }
 
 export function extractComments(source, { jsx = false } = {}) {
+  if (!source.includes('//') && !source.includes('/*')) return [];
   const comments = [];
-  const emit = commentFactory(source);
+  let emit;
   const stack = [{ kind: 'code', braceDepth: 0, closing: false }];
   let lastTok = '';
   let i = 0;
@@ -95,6 +96,7 @@ export function extractComments(source, { jsx = false } = {}) {
   }
 
   const pushComment = (kind, start, end) => {
+    emit ??= commentFactory(source);
     comments.push(emit(kind, start, end));
   };
 

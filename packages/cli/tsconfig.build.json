@@ -3,5 +3,5 @@
   "compilerOptions": {
     "customConditions": []
   },
-  "include": ["src"]
+  "include": ["src/index.ts"]
 }

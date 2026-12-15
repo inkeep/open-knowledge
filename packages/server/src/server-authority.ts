@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { lstatSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   currentCliCommandName,
   LOCAL_DIR,
-  OK_DIR,
+  OPENKNOWLEDGE_DIR,
+  RETIRED_HYPHENATED_CONFIG_DIR,
   SERVER_AUTHORITY_REGISTRY_FILENAME,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { z } from 'zod';
 import {
   normalizeFsPath,
@@ -43,7 +45,7 @@ type ServerAuthorityVerification =
   | { kind: 'failed'; error: ServerAuthorityLeaseVerificationError };
 
 function ownershipRegistryRecovery(registryPath: string | undefined): string {
-  return `Run ${currentCliCommandName()} stop all and confirm every OpenKnowledge server under this OS account has exited. Then back up and remove ${registryPath ?? 'the named ownership registry'} together with its -journal file if present, keeping them together as one backup. Never remove either while a server is running.`;
+  return `Stop every OpenKnowledge server under this OS account: ${currentCliCommandName()} stop all stops the brains the app runs, each other OpenKnowledge app's own stop all stops its brains, and Ctrl+C or ending its process stops one started another way, such as with ${currentCliCommandName()} start or by an AI tool. Confirm every one has exited, and keep the apps and AI tools that could start one closed until the recovery is done. Then back up and remove ${registryPath ?? 'the named ownership registry'} together with its -journal file if present, keeping them together as one backup. Never remove either while a server is running.`;
 }
 
 function unverifiedOwnershipMessage(
@@ -78,7 +80,7 @@ export class ServerAuthorityCollisionError extends Error {
   ) {
     super(
       verification.kind === 'held'
-        ? `OpenKnowledge content ownership is already held by ${existing.scope.kind === 'file' ? `a single-file preview of ${existing.scope.path}` : `the project server for ${existing.projectDir}`} (pid ${existing.pid}, content ${existing.scope.path}). Close that session before opening an overlapping content scope.`
+        ? `OpenKnowledge content ownership is already held by ${existing.scope.kind === 'file' ? `a single-file preview of ${existing.scope.path}` : `the brain server for ${existing.projectDir}`} (pid ${existing.pid}, content ${existing.scope.path}). Close that session before opening an overlapping content scope.`
         : unverifiedOwnershipMessage(existing, registryPath, verification),
       verification.kind === 'failed' ? { cause: verification.error } : undefined,
     );
@@ -171,6 +173,7 @@ const scopeSchema = z.discriminatedUnion('kind', [
 ]);
 const holderRowSchema = z.object({
   server_instance_id: z.string().min(1),
+  // oxlint-disable-next-line ok/no-raw-uuid-validator -- a server authority owner token is a local lease token, never a Cloud resource ID
   owner_token: z.uuid(),
   pid: z.number().int().positive(),
   lease_protocol: z.string().min(1),
@@ -240,8 +243,95 @@ function resolveServerAuthorityRegistryPath(override?: string): string {
     osHome = dirname(override);
   }
   return pathSchema.parse(
-    override ?? resolve(osHome, OK_DIR, LOCAL_DIR, SERVER_AUTHORITY_REGISTRY_FILENAME),
+    override ?? resolve(osHome, OPENKNOWLEDGE_DIR, LOCAL_DIR, SERVER_AUTHORITY_REGISTRY_FILENAME),
   );
+}
+
+export function retiredServerAuthorityRegistryPath(registryPath: string): string | undefined {
+  const local = dirname(registryPath);
+  const configDir = dirname(local);
+  if (basename(configDir) !== OPENKNOWLEDGE_DIR) return undefined;
+  return resolve(
+    dirname(configDir),
+    RETIRED_HYPHENATED_CONFIG_DIR,
+    basename(local),
+    basename(registryPath),
+  );
+}
+
+export type RetiredServerAuthorityHolders =
+  | { readonly kind: 'verified'; readonly holders: readonly ServerAuthorityHolder[] }
+  | { readonly kind: 'unverified'; readonly cause: unknown };
+
+function leaseGone(database: DatabaseSync, registryPath: string, ownerToken: string): boolean {
+  try {
+    return isServerAuthorityLeaseReleased(registryPath, ownerToken);
+  } catch (error) {
+    if (
+      error instanceof ServerAuthorityLeaseVerificationError &&
+      error.kind === 'missing' &&
+      database.prepare('SELECT 1 FROM server_authority WHERE owner_token = ?').get(ownerToken) ===
+        undefined
+    )
+      return true;
+    throw error;
+  }
+}
+
+function registryAbsent(registryPath: string): boolean {
+  try {
+    lstatSync(registryPath);
+    return false;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+    throw error;
+  }
+}
+
+export function liveServerAuthorityHolders(registryPath: string): RetiredServerAuthorityHolders {
+  let database: DatabaseSync | undefined;
+  try {
+    if (registryAbsent(registryPath)) return { kind: 'verified', holders: [] };
+    database = new DatabaseSync(registryPath, { timeout: 2_000 });
+    const rows = database
+      .prepare('SELECT * FROM server_authority')
+      .all()
+      .map((value) => holderRowSchema.parse(value));
+    const holders: ServerAuthorityHolder[] = [];
+    for (const row of rows) {
+      if (
+        row.lease_protocol === SERVER_AUTHORITY_LEASE_PROTOCOL &&
+        leaseGone(database, registryPath, row.owner_token)
+      )
+        continue;
+      holders.push({
+        projectDir: row.project_dir,
+        scope: immutableScope(JSON.parse(row.scope_json)),
+        pid: row.pid,
+        serverInstanceId: row.server_instance_id,
+      });
+    }
+    return { kind: 'verified', holders };
+  } catch (cause) {
+    return { kind: 'unverified', cause };
+  } finally {
+    database?.close();
+  }
+}
+
+function refuseRetiredRegistryHolder(registryPath: string, scope: ContentScope): void {
+  const retired = retiredServerAuthorityRegistryPath(registryPath);
+  if (retired === undefined) return;
+  const live = liveServerAuthorityHolders(retired);
+  if (live.kind === 'unverified') {
+    throw new ServerAuthorityRegistryError(
+      classifyServerAuthorityRegistryError(live.cause),
+      retired,
+      live.cause,
+    );
+  }
+  const holder = live.holders.find((existing) => contentScopesOverlap(scope, existing.scope));
+  if (holder !== undefined) throw new ServerAuthorityCollisionError(holder, retired);
 }
 
 function openServerAuthorityRegistry(registryPath: string, timeout = 5_000): DatabaseSync {
@@ -329,8 +419,8 @@ export function withServerAuthorityRegistryTransaction(
   });
 }
 
-export function withServerAuthorityProjectDirs(
-  fn: (projectDirs: ReadonlySet<string> | null) => void,
+export function withServerAuthorityBrainDirs(
+  fn: (brainDirs: ReadonlySet<string> | null) => void,
   registryPathOverride?: string,
   timeout = 5_000,
 ): void {
@@ -390,9 +480,10 @@ export function acquireServerAuthority(options: {
   registryPath?: string;
 }): { scope: ContentScope; release: () => void } {
   const scope = immutableScope(options.scope);
-  const projectDir = pathSchema.parse(options.projectDir);
+  const brainDir = pathSchema.parse(options.projectDir);
   const serverInstanceId = z.string().min(1).parse(options.serverInstanceId);
   const registryPath = resolveServerAuthorityRegistryPath(options.registryPath);
+  refuseRetiredRegistryHolder(registryPath, scope);
   const ownerToken = randomUUID();
   let releaseLease: (() => void) | undefined;
   const db = authoritySpan('acquire', registryPath, () => {
@@ -473,7 +564,7 @@ export function acquireServerAuthority(options: {
           ownerToken,
           process.pid,
           SERVER_AUTHORITY_LEASE_PROTOCOL,
-          projectDir,
+          brainDir,
           JSON.stringify(scope),
           new Date().toISOString(),
         );

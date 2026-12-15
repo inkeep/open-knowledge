@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, type TestServer } from './test-harness';
+import { createDocument, createTestServer, type TestServer } from './test-harness';
 
 let server: TestServer;
 
@@ -15,7 +15,8 @@ afterAll(async () => {
 describe('US-008: per-session UndoManager integration', () => {
   test('S1.um.undo() reverts only S1 write — S2 write preserved', async () => {
     const docName = `test-um-s1s2-${crypto.randomUUID()}`;
-    const sessionManager = server.instance.sessionManager;
+    await createDocument(server, `${docName}.md`, '');
+    const sessionManager = server.sessionManager;
 
     const s1 = await sessionManager.getSession(docName, 'agent-s1');
     const s2 = await sessionManager.getSession(docName, 'agent-s2');
@@ -45,7 +46,8 @@ describe('US-008: per-session UndoManager integration', () => {
 
   test('one transact() on [Y.Text + flashMap] = one undo step', async () => {
     const docName = `test-um-atomic-${crypto.randomUUID()}`;
-    const sessionManager = server.instance.sessionManager;
+    await createDocument(server, `${docName}.md`, '');
+    const sessionManager = server.sessionManager;
 
     const session = await sessionManager.getSession(docName, 'agent-atomic');
     const ytext = session.dc.document.getText('source');
@@ -68,7 +70,8 @@ describe('US-008: per-session UndoManager integration', () => {
 
   test('closeSession() destroys the UM — no longer tracks new writes', async () => {
     const docName = `test-um-destroy-${crypto.randomUUID()}`;
-    const sessionManager = server.instance.sessionManager;
+    await createDocument(server, `${docName}.md`, '');
+    const sessionManager = server.sessionManager;
 
     const session = await sessionManager.getSession(docName, 'agent-destroy');
     const ytext = session.dc.document.getText('source');

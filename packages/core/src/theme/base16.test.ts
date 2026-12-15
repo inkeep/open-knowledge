@@ -5,6 +5,7 @@ import {
   type Base16Scheme,
   base16ToTokens,
   base16ToYaml,
+  contrastRatio,
   isBase16Hex,
   mixHex,
   parseBase16Scheme,
@@ -288,78 +289,77 @@ describe('base16ToTokens', () => {
     expect(await reportsAfterDragging(48)).toBe(shortDrag);
   });
 
-  test("status tokens use the palette's own colors, nudged only as far as their own tint needs", () => {
-    const t = base16ToTokens({
-      name: 'Harvest Ember Light',
-      variant: 'light',
-      palette: {
-        base00: '#fbf4e8',
-        base01: '#f1e8d6',
-        base02: '#e3d5bd',
-        base03: '#a08868',
-        base04: '#7a624a',
-        base05: '#3a2c20',
-        base06: '#2a2018',
-        base07: '#1a1410',
-        base08: '#a8432c',
-        base09: '#a85a26',
-        base0A: '#7a5a10',
-        base0B: '#566c2c',
-        base0C: '#4a7a6c',
-        base0D: '#43659a',
-        base0E: '#8a4058',
-        base0F: '#7a4a2c',
-      },
+  test('uses the authored palette slots for sidebar text and thread accents', () => {
+    const palette = paletteOf({
+      base00: '#f0f0f0',
+      base01: '#eeeeee',
+      base04: '#dfddd9',
+      base05: '#ece8e2',
     });
-    expect(t.success).toBe('#455623');
-    expect(t.warning).toBe('#674c0e');
-    expect(t.info).toBe('#35507b');
-    expect(t.destructive).toBe('#873623');
-    expect(t['identity-1']).toBe('#8a4058');
-    expect(t['identity-2']).toBe('#4a7a6c');
-    expect(t['identity-3']).toBe('#a85a26');
-    expect(t['identity-4']).toBe('#7a4a2c');
+    const tokens = base16ToTokens({ name: 'Pale', variant: 'light', palette });
+    expect(tokens).toMatchObject({
+      'desk-muted-foreground': palette.base04,
+      'sidebar-inactive-foreground': palette.base05,
+      'identity-1': palette.base0E,
+      'identity-2': palette.base0C,
+      'identity-3': palette.base09,
+      'identity-4': palette.base0F,
+    });
   });
 
-  test('status tokens that already read on the page, cards and their own tint keep the palette color', () => {
-    const palette = {
-      ...paletteOf(),
-      base00: '#000000',
-      base01: '#101010',
-      base08: '#ff9090',
-      base0A: '#ffd060',
-      base0B: '#80e080',
-      base0D: '#80b0ff',
-    };
-    const t = base16ToTokens({ name: 'Bright', variant: 'dark', palette });
-    expect(t.destructive).toBe(palette.base08);
-    expect(t.warning).toBe(palette.base0A);
-    expect(t.success).toBe(palette.base0B);
-    expect(t.info).toBe(palette.base0D);
-  });
-
-  test('on a mid-gray page no tint can hold, so status tokens still read on the page and keep distinct hues', () => {
-    const palette = {
-      ...paletteOf(),
-      base00: '#808080',
-      base01: '#7a7a7a',
-      base08: '#d04040',
-      base0A: '#d0a020',
-      base0B: '#40a040',
-      base0D: '#4060d0',
-    };
-    const t = base16ToTokens({ name: 'Mid gray', variant: 'light', palette });
-    const status = [t.destructive, t.warning, t.success, t.info];
-    for (const color of status) {
-      for (const surface of [palette.base00, palette.base01]) {
-        const a = relativeLuminance(surface);
-        const b = relativeLuminance(color ?? '');
-        expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), color).toBeGreaterThanOrEqual(
-          4.5,
-        );
-      }
+  test('status colors keep the palette value when it is visible on the page and cards, and shift only as far as 3:1 when it is not', () => {
+    const palette = paletteOf({
+      base00: '#eff1f5',
+      base01: '#e6e9ef',
+      base08: '#d20f39',
+      base0A: '#df8e1d',
+      base0B: '#40a02b',
+      base0D: '#1d62ec',
+    });
+    const tokens = base16ToTokens({ name: 'Latte', variant: 'light', palette });
+    expect(tokens.destructive).toBe(palette.base08);
+    expect(tokens.info).toBe(palette.base0D);
+    const channels = (hex: string) =>
+      [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+    const distance = (a: string, b: string) =>
+      Math.hypot(...channels(a).map((value, i) => value - (channels(b)[i] ?? 0)));
+    for (const [token, slot, otherSlot] of [
+      ['warning', 'base0A', 'base0B'],
+      ['success', 'base0B', 'base0A'],
+    ] as const) {
+      const shifted = tokens[token] ?? '';
+      expect(shifted, token).not.toBe(palette[slot]);
+      expect(distance(shifted, palette[slot]), token).toBeLessThan(
+        distance(shifted, palette[otherSlot]),
+      );
+      const nearest = Math.min(
+        contrastRatio(palette.base00, shifted),
+        contrastRatio(palette.base01, shifted),
+      );
+      expect(nearest, token).toBeGreaterThanOrEqual(3);
+      expect(nearest, token).toBeLessThan(3.1);
     }
-    expect(new Set(status).size).toBe(4);
+  });
+
+  test('a status color that falls short moves whichever way reaches 3:1 on both the page and the card', () => {
+    const palette = paletteOf({ base00: '#888888', base01: '#000000', base08: '#666666' });
+    const { destructive = '' } = base16ToTokens({ name: 'Split', variant: 'dark', palette });
+    expect(contrastRatio(palette.base00, destructive)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(palette.base01, destructive)).toBeGreaterThanOrEqual(3);
+  });
+
+  test('when both directions pass, a status color moves to the nearer one', () => {
+    const palette = paletteOf({ base00: '#949494', base01: '#949494', base08: '#f5f5f5' });
+    const { destructive = '' } = base16ToTokens({ name: 'Pale slot', variant: 'light', palette });
+    expect(contrastRatio(palette.base01, destructive)).toBeGreaterThanOrEqual(3);
+    expect(relativeLuminance(destructive)).toBeGreaterThan(relativeLuminance(palette.base08));
+  });
+
+  test('when no color reaches 3:1 on both the page and the card, a status color still reaches it on the card', () => {
+    const palette = paletteOf({ base00: '#555555', base01: '#aaaaaa', base08: '#666666' });
+    const { destructive = '' } = base16ToTokens({ name: 'Apart', variant: 'dark', palette });
+    expect(destructive).toMatch(HEX);
+    expect(contrastRatio(palette.base01, destructive)).toBeGreaterThanOrEqual(3);
   });
 
   test('covers the surfaces that a palette without slot roles could not reach', () => {

@@ -1,0 +1,188 @@
+diff --git a/packages/just-bash/src/browser.ts b/packages/just-bash/src/browser.ts
+index f7c7ac2c..6263820a 100644
+--- a/packages/just-bash/src/browser.ts
++++ b/packages/just-bash/src/browser.ts
+@@ -72,4 +72,6 @@ export type {
+   ExecResult,
+   IFileSystem,
+   ResolvedCommandContext,
++  TraceCallback,
++  TraceEvent,
+ } from "./types.js";
+diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
+index 219f5e23..edafdde8 100644
+--- a/packages/just-bash/src/commands/grep/grep.ts
++++ b/packages/just-bash/src/commands/grep/grep.ts
+@@ -32,6 +32,7 @@ import {
+   LineMatcherError,
+ } from "../search-engine/line-matcher.js";
+ import type { PreFilter } from "../search-engine/regex.js";
++import { searchCompileEvent } from "../search-engine/trace.js";
+ 
+ /**
+  * The name GNU grep prints for the `-` operand. It appears wherever a real
+@@ -500,6 +501,7 @@ export const grepCommand: RuntimeCommand = {
+         : perlRegex
+           ? "perl"
+           : "basic";
++    const compileStart = Date.now();
+     const compiled = compilePatterns(patterns, {
+       mode: regexMode,
+       ignoreCase,
+@@ -514,6 +516,13 @@ export const grepCommand: RuntimeCommand = {
+       };
+     }
+     const { regex, kResetGroup, preFilter, selector } = compiled;
++    ctx.trace?.(
++      searchCompileEvent(
++        "grep",
++        Date.now() - compileStart,
++        preFilter !== undefined && !invertMatch,
++      ),
++    );
+     const lineMatcher =
+       selector === null
+         ? undefined
+diff --git a/packages/just-bash/src/commands/rg/rg-search.ts b/packages/just-bash/src/commands/rg/rg-search.ts
+index 401044ef..15681f48 100644
+--- a/packages/just-bash/src/commands/rg/rg-search.ts
++++ b/packages/just-bash/src/commands/rg/rg-search.ts
+@@ -29,6 +29,7 @@ import {
+   type LineMatcher,
+ } from "../search-engine/line-matcher.js";
+ import type { PreFilter } from "../search-engine/regex.js";
++import { searchCompileEvent } from "../search-engine/trace.js";
+ import { FileTypeRegistry } from "./file-types.js";
+ import { GitignoreManager, loadGitignores } from "./gitignore.js";
+ import type { RgOptions } from "./rg-options.js";
+@@ -269,6 +270,7 @@ export async function executeSearch(
+ 
+     // Determine case sensitivity and compile while pattern storage is leased.
+     const effectiveIgnoreCase = determineIgnoreCase(options, patterns);
++    const compileStart = Date.now();
+     try {
+       const regexResult = buildSearchRegex(
+         patterns,
+@@ -287,6 +289,13 @@ export async function executeSearch(
+         exitCode: 2,
+       };
+     }
++    ctx.trace?.(
++      searchCompileEvent(
++        "rg",
++        Date.now() - compileStart,
++        preFilter !== undefined && !options.invertMatch && !options.passthru,
++      ),
++    );
+   } finally {
+     for (const lease of patternSourceLeases) lease.release();
+   }
+diff --git a/packages/just-bash/src/commands/search-engine/trace.test.ts b/packages/just-bash/src/commands/search-engine/trace.test.ts
+new file mode 100644
+index 00000000..95ef70c7
+--- /dev/null
++++ b/packages/just-bash/src/commands/search-engine/trace.test.ts
+@@ -0,0 +1,65 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../../Bash.js";
++import type { TraceEvent } from "../../types.js";
++
++const files = {
++  "/d/a.txt": "foo bar\nbaz\ncafé\n",
++  "/d/b.txt": "nothing\n",
++};
++
++async function compileEvents(command: string): Promise<TraceEvent[]> {
++  const events: TraceEvent[] = [];
++  const bash = new Bash({ files, trace: (event) => events.push(event) });
++  await bash.exec(command);
++  return events.filter((event) => event.name === "compile");
++}
++
++describe("search compile trace events", () => {
++  it.each([
++    ["grep foo /d/a.txt", "grep", true],
++    ["grep -r -c foo /d", "grep", true],
++    ["grep -l -i FOO /d/a.txt", "grep", true],
++    ["grep -e foo -e baz /d/a.txt", "grep", true],
++    ["grep -w -x 'foo bar' /d/a.txt", "grep", true],
++    ["egrep 'foo|baz' /d/a.txt", "grep", true],
++    ["fgrep 'a.b' /d/a.txt", "grep", true],
++    ["grep -v foo /d/a.txt", "grep", false],
++    ["grep 'fo*' /d/a.txt", "grep", false],
++    ["grep -e foo -e 'ba.' /d/a.txt", "grep", false],
++    ["grep -i café /d/a.txt", "grep", false],
++    ["rg foo /d", "rg", true],
++    ["rg -c -S Foo /d", "rg", true],
++    ["rg -e foo -e baz /d", "rg", true],
++    ["rg -F -e a.b -e '(' /d", "rg", true],
++    ["rg -v foo /d", "rg", false],
++    ["rg --passthru foo /d", "rg", false],
++    ["rg -U foo /d", "rg", false],
++    ["rg 'fo+' /d", "rg", false],
++  ] as const)("%s reports literalPrefilter %s %s", async (command, category, literalPrefilter) => {
++    const events = await compileEvents(command);
++    expect(events).toHaveLength(1);
++    expect(events[0]).toMatchObject({
++      category,
++      name: "compile",
++      details: { literalPrefilter },
++    });
++    expect(events[0].durationMs).toBeGreaterThanOrEqual(0);
++  });
++
++  it("reports each search of a pipeline once", async () => {
++    const events = await compileEvents(
++      "grep -h foo /d/a.txt /d/b.txt | rg -v bar | grep -c x",
++    );
++    expect(
++      events
++        .map((event) => `${event.category} ${event.details?.literalPrefilter}`)
++        .sort(),
++    ).toEqual(["grep true", "grep true", "rg false"]);
++  });
++
++  it("reports no compile for a pattern that does not compile or a command that does not search", async () => {
++    expect(await compileEvents("grep -E 'a(' /d/a.txt")).toEqual([]);
++    expect(await compileEvents("rg 'a(' /d")).toEqual([]);
++    expect(await compileEvents("cat /d/a.txt")).toEqual([]);
++  });
++});
+diff --git a/packages/just-bash/src/commands/search-engine/trace.ts b/packages/just-bash/src/commands/search-engine/trace.ts
+new file mode 100644
+index 00000000..7ef7a87d
+--- /dev/null
++++ b/packages/just-bash/src/commands/search-engine/trace.ts
+@@ -0,0 +1,21 @@
++import type { TraceEvent } from "../../types.js";
++
++/**
++ * The trace event grep and rg emit once a search's patterns compile.
++ * `details.literalPrefilter` says whether the search skips the lines, and the
++ * files, that hold none of the literals every match contains: a prefilter was
++ * extracted from the patterns and the search reads only matching lines, so it
++ * is not inverted, not multiline and not `--passthru`.
++ */
++export function searchCompileEvent(
++  category: "grep" | "rg",
++  durationMs: number,
++  literalPrefilter: boolean,
++): TraceEvent {
++  return {
++    category,
++    name: "compile",
++    durationMs,
++    details: { literalPrefilter },
++  };
++}
+diff --git a/packages/just-bash/src/index.ts b/packages/just-bash/src/index.ts
+index d494d0ee..aae0c5ea 100644
+--- a/packages/just-bash/src/index.ts
++++ b/packages/just-bash/src/index.ts
+@@ -149,4 +149,6 @@ export type {
+   ExecResult,
+   IFileSystem,
+   ResolvedCommandContext,
++  TraceCallback,
++  TraceEvent,
+ } from "./types.js";

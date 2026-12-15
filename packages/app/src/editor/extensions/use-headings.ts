@@ -1,8 +1,12 @@
-import type { HeadingEntry } from '@inkeep/open-knowledge-core/utils/slug';
+import type { HeadingEntry } from '@inkeep/openknowledge-core/utils/slug';
 import { useEffect, useState } from 'react';
-import { fetchHeadings } from './wiki-link-suggestion';
+import { listDocumentHeadings } from '@/lib/document-versions-client';
 
-export function useHeadings(docName: string, enabled: boolean): HeadingEntry[] | null {
+export function useHeadings(
+  docName: string,
+  enabled: boolean,
+  load: (docName: string) => Promise<HeadingEntry[]> = listDocumentHeadings,
+): HeadingEntry[] | null {
   const [headings, setHeadings] = useState<HeadingEntry[] | null>(null);
 
   useEffect(() => {
@@ -14,7 +18,7 @@ export function useHeadings(docName: string, enabled: boolean): HeadingEntry[] |
     let cancelled = false;
     setHeadings(null);
 
-    void fetchHeadings(docName)
+    void load(docName)
       .then((next) => {
         if (!cancelled) {
           setHeadings(next);
@@ -29,7 +33,7 @@ export function useHeadings(docName: string, enabled: boolean): HeadingEntry[] |
     return () => {
       cancelled = true;
     };
-  }, [docName, enabled]);
+  }, [docName, enabled, load]);
 
   return headings;
 }

@@ -7,9 +7,11 @@ import {
   DOCUMENT_SCROLL_HOST_SELECTOR,
   DOCUMENT_SCROLLPORT_SELECTORS,
   type DocumentScrollportSelector,
+  EXCALIDRAW_BOARD_FOOTER_SELECTOR,
   FULL_PAGE_CM_HOST_SELECTORS,
   FULL_PAGE_CM_SCROLLPORTS,
   type FullPageCmHost,
+  SLIDE_DECK_EDITOR_SELECTOR,
 } from './editor/document-scrollports';
 import { COMPOSER_SCAN_ROOT } from './globals.composer-inset-cascade.reads';
 import {
@@ -70,6 +72,8 @@ const COMPOSER_INSET_RULES: readonly ComposerInsetRule[] = [
     prelude: FULL_PAGE_CM_HOST_SELECTORS.mermaidDocEditor,
     scrollport: FULL_PAGE_CM_SCROLLPORTS.mermaidDocEditor,
   },
+  { prelude: SLIDE_DECK_EDITOR_SELECTOR, scrollport: DOCUMENT_SCROLL_HOST_SELECTOR },
+  { prelude: EXCALIDRAW_BOARD_FOOTER_SELECTOR, scrollport: DOCUMENT_SCROLL_HOST_SELECTOR },
   { prelude: CONFLICT_SCROLLPORT_SELECTOR, scrollport: CONFLICT_SCROLLPORT_SELECTOR },
   {
     prelude: `${CONFLICT_SCROLLPORT_SELECTOR} diffs-container`,

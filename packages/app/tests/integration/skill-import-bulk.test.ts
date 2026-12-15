@@ -1,6 +1,5 @@
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -12,7 +11,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { runningAsRoot } from '../../../../test-support/capabilities.test-helper.ts';
-import { createTestServer, HARNESS_BOOT_TIMEOUT_MS, type TestServer } from './test-harness.ts';
+import {
+  brainApiUrl,
+  cliFetch,
+  createTestServer,
+  HARNESS_BOOT_TIMEOUT_MS,
+  type TestServer,
+} from './test-harness.ts';
 
 let srcRoot: string;
 
@@ -39,29 +44,24 @@ afterAll(() => {
   rmSync(srcRoot, { recursive: true, force: true });
 });
 
-describe('POST /api/skills/import-bulk', () => {
-  test('an imported pack keeps the identity marker, and nothing else upstream', async () => {
+const importSkill = (server: TestServer, skill: string) =>
+  cliFetch(brainApiUrl(server.port, 'skills/import'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source: join(srcRoot, 'bundle'), skill }),
+  });
+
+describe('POST /v1/brains/local/skills/import, one request per skill', () => {
+  test('an imported pack keeps the upstream SKILL.md as its author wrote it', async () => {
     const server = await createTestServer();
     try {
-      const res = await fetch(`http://127.0.0.1:${server.port}/api/skills/import-bulk`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scope: 'project',
-          source: join(srcRoot, 'bundle'),
-          skills: ['note-taking'],
-        }),
-      });
-      expect(res.status).toBe(200);
+      const res = await importSkill(server, 'note-taking');
+      expect(res.status).toBe(201);
 
-      const candidates = ['.agents/skills', '.ok/skills', '.claude/skills'].map((root) =>
-        join(server.contentDir, ...root.split('/'), 'note-taking', 'SKILL.md'),
+      const written = join(server.contentDir, '.agents', 'skills', 'note-taking', 'SKILL.md');
+      expect(readFileSync(written, 'utf-8')).toBe(
+        readFileSync(join(srcRoot, 'bundle', 'note-taking', 'SKILL.md'), 'utf-8'),
       );
-      const found = candidates.find((c) => existsSync(c));
-      expect(found, `note-taking not written to any of ${candidates.join(', ')}`).toBeDefined();
-      const written = readFileSync(found as string, 'utf-8');
-      expect(written).toContain('pack: plain-notes');
-      expect(written).not.toContain('Inkeep');
     } finally {
       await server.cleanup();
     }
@@ -75,58 +75,33 @@ describe('POST /api/skills/import-bulk', () => {
     await server.cleanup();
   });
 
-  const importBulk = (payload: Record<string, unknown>) =>
-    fetch(`http://127.0.0.1:${server.port}/api/skills/import-bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
   async function listedNames(): Promise<string[]> {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/skills`);
-    const body = (await res.json()) as { skills: Array<{ name: string }> };
-    return body.skills.map((s) => s.name);
-  }
-
-  interface BulkBody {
-    results: Array<{ requested: string; status: string; name?: string; error?: string }>;
-    imported: number;
-    alreadyImported: number;
-    failed: number;
+    const res = await cliFetch(brainApiUrl(server.port, 'skills'));
+    const body = (await res.json()) as { items: Array<{ name: string }> };
+    return body.items.map((s) => s.name);
   }
 
   test('imports exactly the selected skills and leaves the rest alone', async () => {
-    const res = await importBulk({
-      source: join(srcRoot, 'bundle'),
-      skills: ['alpha-skill', 'gamma-skill'],
-      install: false,
-    });
-    expect(res.status).toBe(200);
-    const out = (await res.json()) as BulkBody;
-    expect(out.imported).toBe(2);
-    expect(out.failed).toBe(0);
-    expect(out.results.map((r) => r.status)).toEqual(['imported', 'imported']);
+    for (const name of ['alpha-skill', 'gamma-skill']) {
+      const res = await importSkill(server, name);
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as { outcome: string }).outcome).toBe('created');
+    }
     const names = await listedNames();
     expect(names).toContain('alpha-skill');
     expect(names).toContain('gamma-skill');
     expect(names).not.toContain('beta-skill');
   });
 
-  test('a name absent from the source is per-skill, not a failed request', async () => {
-    const res = await importBulk({
-      source: join(srcRoot, 'bundle'),
-      skills: ['alpha-skill', 'nope-skill'],
-      install: false,
-    });
-    expect(res.status).toBe(200);
-    const out = (await res.json()) as BulkBody;
-    expect(out.imported).toBe(1);
-    expect(out.failed).toBe(1);
-    expect(out.results.find((r) => r.requested === 'nope-skill')?.status).toBe('not-found');
+  test('a name absent from the source is refused and does not stop the other imports', async () => {
+    expect((await importSkill(server, 'alpha-skill')).status).toBe(201);
+    const missing = await importSkill(server, 'nope-skill');
+    expect(missing.status).toBe(404);
     expect(await listedNames()).toContain('alpha-skill');
+    expect(await listedNames()).not.toContain('nope-skill');
   });
 
-  test('an unreadable bundle fails only itself, not the selection', async (ctx) => {
+  test('an unreadable bundle is refused and does not stop the other imports', async (ctx) => {
     ctx.skip(runningAsRoot, 'root bypasses the chmod refusal this test induces');
     const locked = join(srcRoot, 'bundle', 'locked-skill');
     writeSkillDir(locked, 'locked-skill', 'Cannot be read');
@@ -141,35 +116,22 @@ describe('POST /api/skills/import-bulk', () => {
     })();
     try {
       if (readable) return;
-      const res = await importBulk({
-        source: join(srcRoot, 'bundle'),
-        skills: ['alpha-skill', 'locked-skill'],
-        install: false,
-      });
-      expect(res.status).toBe(200);
-      const out = (await res.json()) as BulkBody;
-      expect(['failed', 'not-found']).toContain(
-        out.results.find((r) => r.requested === 'locked-skill')?.status,
-      );
-      expect(out.failed).toBe(1);
-      expect(out.imported).toBe(1);
-      expect(await listedNames()).toContain('alpha-skill');
+      expect((await importSkill(server, 'alpha-skill')).status).toBe(201);
+      const refused = await importSkill(server, 'locked-skill');
+      expect(refused.ok).toBe(false);
+      const names = await listedNames();
+      expect(names).toContain('alpha-skill');
+      expect(names).not.toContain('locked-skill');
     } finally {
       chmodSync(locked, 0o755);
       rmSync(locked, { recursive: true, force: true });
     }
   });
 
-  test('re-importing the same selection is a content-hash no-op', async () => {
-    const payload = {
-      source: join(srcRoot, 'bundle'),
-      skills: ['beta-skill'],
-      install: false,
-    };
-    expect((await importBulk(payload)).status).toBe(200);
-    const second = (await (await importBulk(payload)).json()) as BulkBody;
-    expect(second.imported).toBe(0);
-    expect(second.alreadyImported).toBe(1);
-    expect(second.failed).toBe(0);
+  test('re-importing the same skill is a content-hash no-op', async () => {
+    expect((await importSkill(server, 'beta-skill')).status).toBe(201);
+    const second = await importSkill(server, 'beta-skill');
+    expect(second.status).toBe(200);
+    expect(((await second.json()) as { outcome: string }).outcome).toBe('unchanged');
   });
 });

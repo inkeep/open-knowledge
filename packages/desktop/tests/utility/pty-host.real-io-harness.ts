@@ -54,11 +54,13 @@ const runner = createHarnessScenarioRunner({
 const createHost = (
   env: Record<string, string | undefined>,
   shellExists?: (path: string) => boolean,
+  pathProbe?: (command: string) => string | null,
 ): ReturnType<typeof createPtyHostProbe> => {
   const host = createPtyHostProbe({
     spawn,
     env,
     shellExists,
+    ...(pathProbe === undefined ? {} : { pathProbe }),
     logger: hostLogger,
     startupTrace: { native: process.platform === 'win32' },
     osCaptureDeadlineAt: () =>
@@ -201,10 +203,14 @@ async function main(): Promise<void> {
       if (!existsSync(powershell)) throw new Error(`Windows PowerShell is missing: ${powershell}`);
 
       const launchToken = randomUUID();
-      const host = createHost({
-        ...BASE_ENV,
-        OK_HARNESS_LAUNCH_TOKEN: launchToken,
-      });
+      const host = createHost(
+        {
+          ...BASE_ENV,
+          OK_HARNESS_LAUNCH_TOKEN: launchToken,
+        },
+        (path) => !/[\\/]pwsh\.exe$/i.test(path) && existsSync(path),
+        () => null,
+      );
       const launch = host.streamOf('launch');
       const readiness = createHarnessReadinessObserver(
         launch,
@@ -217,7 +223,6 @@ async function main(): Promise<void> {
         cwd: tmp,
         cols: 80,
         rows: 24,
-        shell: powershell,
         launchCommand: {
           executable: 'cmd.exe',
           args: ['/d', '/c', 'echo', '%OK_HARNESS_LAUNCH_TOKEN%'],
@@ -228,6 +233,10 @@ async function main(): Promise<void> {
         'PowerShell EncodedCommand output',
         { stallMs: HARNESS_WINDOWS_LAUNCH_STALL_MS },
       );
+      const resolvedFamily = host.shellFamilyOf('launch');
+      if (resolvedFamily !== 'powershell') {
+        throw new Error(`PowerShell launch resolved shell family ${String(resolvedFamily)}`);
+      }
       await waitForWindowsInputReady(
         host,
         'launch',
@@ -277,7 +286,11 @@ async function main(): Promise<void> {
       tmp,
       process.platform === 'win32' ? 'no-such-shell-xyz.exe' : 'no-such-shell-xyz',
     );
-    const host = createHost(BASE_ENV, (path) => path === badShell || existsSync(path));
+    const host = createHost(
+      { ...BASE_ENV, SHELL: badShell },
+      (path) => path === badShell || existsSync(path),
+      () => badShell,
+    );
     const bad = host.streamOf('bad');
     host.send({
       type: 'create',
@@ -285,7 +298,6 @@ async function main(): Promise<void> {
       cwd: tmp,
       cols: 80,
       rows: 24,
-      shell: badShell,
     });
     await waitForCondition(
       bad,

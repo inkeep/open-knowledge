@@ -1,5 +1,15 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -15,20 +25,38 @@ import ignore from 'ignore';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import {
+  AmbiguousIgnoreDirectoryError,
   type ContentFilter,
   createContentFilter,
   createContentFilterAsync,
+  IgnoreFileReadError,
+  IgnorePolicyUnavailableError,
+  isLocalOnlyViewPath,
+  isNeverSyncedInboundFolder,
+  isNeverSyncedInboundPath,
+  isOpenKnowledgeSidecarPath,
+  isPathAlwaysWithheld,
+  isPathWithheldFromReads,
+  NonRegularIgnoreFileError,
+  pathHasBuiltinSkipSegment,
+  readGitCommonDirAsync,
+  VCS_AND_DEPENDENCY_DIRS,
 } from './content-filter.ts';
+import { gitExecutable } from './git-preflight.ts';
 import { getLogger, installTestLoggers, loggerFactory } from './logger.ts';
 import { getMetrics } from './metrics.ts';
 
+vi.mock('node:fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:fs')>()),
+}));
+
 describe('ContentFilter', () => {
-  let projectDir: string;
+  let brainDir: string;
   let xdgDir: string;
   let prevXdg: string | undefined;
 
   beforeEach(async () => {
-    projectDir = await mkdtemp(join(tmpdir(), 'content-filter-test-'));
+    brainDir = await mkdtemp(join(tmpdir(), 'content-filter-test-'));
     xdgDir = await mkdtemp(join(tmpdir(), 'content-filter-xdg-'));
     prevXdg = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = xdgDir;
@@ -37,7 +65,7 @@ describe('ContentFilter', () => {
   afterEach(async () => {
     if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = prevXdg;
-    await rm(projectDir, { recursive: true, force: true });
+    await rm(brainDir, { recursive: true, force: true });
     await rm(xdgDir, { recursive: true, force: true });
   });
 
@@ -47,59 +75,444 @@ describe('ContentFilter', () => {
   ] as const)(
     '%s filtering preserves captured exclusions after a nested marker is removed',
     async (_name, create) => {
-      const child = join(projectDir, 'child');
-      mkdirSync(join(child, '.ok'), { recursive: true });
-      writeFileSync(join(child, '.ok', 'config.yml'), '');
+      const child = join(brainDir, 'child');
+      mkdirSync(join(child, '.openknowledge'), { recursive: true });
+      writeFileSync(join(child, '.openknowledge', 'config.yml'), '');
       writeFileSync(join(child, 'note.md'), '# Child\n');
       const filter = await create({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         isContentScopeExcluded: (path) => path === child || path.startsWith(`${child}${sep}`),
       });
-      unlinkSync(join(child, '.ok', 'config.yml'));
+      unlinkSync(join(child, '.openknowledge', 'config.yml'));
       await filter.rebuildIgnorePatterns();
       expect(filter.isExcluded('child/note.md')).toBe(true);
       expect(filter.isDirExcluded('child')).toBe(true);
       expect(filter.isExcluded('child/note.md', { bypassFilters: true, showOk: true })).toBe(true);
-      expect(filter.isDirExcluded('child', { syncScope: { pathBase: 'project' } })).toBe(true);
       expect(filter.isExcluded('own.md')).toBe(false);
     },
   );
+
+  test.each([
+    ['sync', createContentFilter],
+    ['async', createContentFilterAsync],
+  ] as const)(
+    '%s canonical ignore matching covers every ignore source and rebuild',
+    async (_name, create) => {
+      execFileSync('git', ['init', '-q'], { cwd: brainDir });
+      configureTestGitRepository(brainDir);
+      const rootPatterns = 'prive\u0301/résumé.png\n*.pdf\n!public.pdf\ncache\u0301/privé.png\n';
+      writeFileSync(join(brainDir, '.gitignore'), rootPatterns);
+      mkdirSync(join(brainDir, 'équipe'));
+      writeFileSync(join(brainDir, 'équipe/.gitignore'), 'secre\u0301t.png\n');
+      writeFileSync(join(brainDir, '.git/info/exclude'), 'clone\u0301/privé.png\n');
+      const globalIgnore = join(xdgDir, 'global-ignore');
+      writeFileSync(globalIgnore, 'globale\u0301/privé.png\n');
+      execFileSync('git', ['config', '--local', 'core.excludesfile', globalIgnore], {
+        cwd: brainDir,
+      });
+
+      const opts = { projectDir: brainDir, contentDir: brainDir, normalizeIgnorePaths: true };
+      const filter = await create(opts);
+      for (const path of [
+        'privé/résumé.png',
+        'caché/privé.png',
+        'équipe/secrét.png',
+        'cloné/privé.png',
+        'globalé/privé.png',
+      ]) {
+        expect(filter.isPathIgnored(path), path).toBe(true);
+        expect(filter.isPathIgnored(path.normalize('NFD')), path).toBe(true);
+      }
+      expect(filter.isPathIgnored('public.pdf')).toBe(false);
+      expect(filter.isPathIgnored('private.pdf')).toBe(true);
+      expect(filter.isPathIgnored('public.png')).toBe(false);
+      expect(
+        (await create({ projectDir: brainDir, contentDir: brainDir })).isPathIgnored(
+          'privé/résumé.png',
+        ),
+      ).toBe(false);
+
+      writeFileSync(join(brainDir, '.gitignore'), `${rootPatterns}apre\u0300s/résumé.png\n`);
+      expect((await filter.rebuildIgnorePatterns()).ok).toBe(true);
+      expect(filter.isPathIgnored('après/résumé.png')).toBe(true);
+    },
+  );
+
+  test.each([
+    ['sync', createContentFilter],
+    ['async', createContentFilterAsync],
+  ] as const)(
+    '%s canonical matching retains exclusions for the requested spelling',
+    async (_name, create) => {
+      writeFileSync(join(brainDir, '.gitignore'), 'privé.png\n!prive\u0301.png\n');
+      const filter = await create({
+        projectDir: brainDir,
+        contentDir: brainDir,
+        normalizeIgnorePaths: true,
+      });
+      expect(filter.isPathIgnored('privé.png')).toBe(true);
+      expect(filter.isPathIgnored('prive\u0301.png')).toBe(false);
+    },
+  );
+
+  test.each([
+    ['sync', createContentFilter],
+    ['async', createContentFilterAsync],
+  ] as const)(
+    '%s canonical matching preserves same-spelling Unicode exceptions in both lanes',
+    async (_name, create) => {
+      for (const form of ['NFC', 'NFD'] as const) {
+        const name = 'résumé'.normalize(form);
+        writeFileSync(join(brainDir, '.gitignore'), `*.pdf\n!${name}.pdf\n*.md\n!${name}.md\n`);
+        const filter = await create({
+          projectDir: brainDir,
+          contentDir: brainDir,
+          normalizeIgnorePaths: true,
+        });
+        expect(filter.isPathIgnored(`${name}.pdf`), form).toBe(false);
+        expect(filter.isExcluded(`${name}.md`), form).toBe(false);
+        expect(filter.isPathIgnored('private.pdf'), form).toBe(true);
+        expect(filter.isExcluded('private.md'), form).toBe(true);
+      }
+    },
+  );
+
+  test.each(['normalizing', 'distinct-spellings'] as const)(
+    'live canonical policy discovery on %s filesystems retains stored anchoring and ordinary negation',
+    (filesystem) => {
+      const storedDirectory = 'privé';
+      const aliasDirectory = storedDirectory.normalize('NFD');
+      mkdirSync(join(brainDir, storedDirectory));
+      writeFileSync(join(brainDir, storedDirectory, '.gitignore'), '*.png\n!résumé.png\n');
+      const filter = createContentFilter({
+        projectDir: brainDir,
+        contentDir: brainDir,
+        includeAssets: false,
+        liveIgnoreFiles: true,
+        normalizeIgnorePaths: true,
+      });
+      const native = realpathSync.native;
+      const canonicalRoot = native(brainDir);
+      const alias = join(canonicalRoot, aliasDirectory);
+      const canonical = join(canonicalRoot, storedDirectory);
+      const spy = vi.spyOn(realpathSync, 'native').mockImplementation((path, options) => {
+        if (String(path) === alias) {
+          if (filesystem === 'distinct-spellings')
+            throw Object.assign(new Error('directory alias absent'), { code: 'ENOENT' });
+          return canonical;
+        }
+        return native(path, options);
+      });
+      try {
+        expect(filter.isPathIgnored(`${aliasDirectory}/photo.png`)).toBe(true);
+        expect(filter.isPathIgnored(`${aliasDirectory}/${'résumé'.normalize('NFD')}.png`)).toBe(
+          false,
+        );
+        expect(filter.isPathIgnored('public/photo.png')).toBe(false);
+        const snapshot = filter.createDiscoverySnapshot();
+        expect(snapshot.isPathIgnored(`${aliasDirectory}/${'résumé'.normalize('NFD')}.png`)).toBe(
+          false,
+        );
+        writeFileSync(join(brainDir, storedDirectory, '.gitignore'), '*.png\n');
+        expect(filter.isPathIgnored(`${aliasDirectory}/${'résumé'.normalize('NFD')}.png`)).toBe(
+          true,
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  test.each(['EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'EIO', 'ELOOP', 'ENOSPC', 'EDQUOT', 'EROFS'])(
+    'live canonical directory policy lookup preserves %s instead of trying another spelling',
+    (code) => {
+      const stored = 'privé';
+      const alias = stored.normalize('NFD');
+      mkdirSync(join(brainDir, stored));
+      writeFileSync(join(brainDir, stored, '.gitignore'), '*.png\n');
+      const filter = createContentFilter({
+        projectDir: brainDir,
+        contentDir: brainDir,
+        includeAssets: false,
+        liveIgnoreFiles: true,
+        normalizeIgnorePaths: true,
+      });
+      const native = realpathSync.native;
+      const path = join(native(brainDir), alias);
+      const failure = Object.assign(new Error('directory policy unavailable'), { code });
+      const spy = vi.spyOn(realpathSync, 'native').mockImplementation((name, options) => {
+        if (String(name) === path) throw failure;
+        return native(name, options);
+      });
+      try {
+        let caught: unknown;
+        try {
+          filter.isPathIgnored(`${alias}/photo.png`);
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(IgnorePolicyUnavailableError);
+        expect(caught).toBeInstanceOf(IgnoreFileReadError);
+        if (!(caught instanceof IgnorePolicyUnavailableError))
+          throw new Error('Expected a typed ignore policy refusal');
+        expect(caught.cause).toBe(failure);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  test('physical read admission preserves the native open failure directly through both typed policy contracts', () => {
+    const policyPath = join(realpathSync.native(brainDir), '.gitignore');
+    writeFileSync(policyPath, '*.png\n');
+    const filter = createContentFilter({
+      projectDir: brainDir,
+      contentDir: brainDir,
+      includeAssets: false,
+      liveIgnoreFiles: true,
+    });
+    const failure = Object.assign(new Error('SYNTHETIC_PRIVATE_NATIVE_OPEN_MESSAGE'), {
+      code: 'EACCES',
+      path: policyPath,
+    });
+    const open = fs.openSync;
+    const spy = vi.spyOn(fs, 'openSync').mockImplementation((path, flags, mode) => {
+      if (String(path) === policyPath) throw failure;
+      return open(path, flags, mode);
+    });
+    try {
+      let caught: unknown;
+      try {
+        filter.isPhysicalReadExcluded('photo.png', false);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(IgnoreFileReadError);
+      expect(caught).toBeInstanceOf(IgnorePolicyUnavailableError);
+      if (!(caught instanceof IgnorePolicyUnavailableError))
+        throw new Error('Expected typed policy refusal');
+      expect(caught.cause).toBe(failure);
+      expect(caught).toMatchObject({ code: 'EACCES', path: policyPath });
+      expect(caught.message).toBe('Ignore policy could not be read');
+      expect(caught.message).not.toContain('SYNTHETIC_PRIVATE_NATIVE_OPEN_MESSAGE');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('physical read admission keeps a nonregular policy refusal without replacing its identity class', () => {
+    mkdirSync(join(brainDir, '.gitignore'));
+    const filter = createContentFilter({
+      projectDir: brainDir,
+      contentDir: brainDir,
+      includeAssets: false,
+      liveIgnoreFiles: true,
+    });
+    let caught: unknown;
+    try {
+      filter.isPhysicalReadExcluded('note.md', false);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(NonRegularIgnoreFileError);
+    expect(caught).toBeInstanceOf(IgnorePolicyUnavailableError);
+    expect(caught).toBeInstanceOf(IgnoreFileReadError);
+    if (!(caught instanceof NonRegularIgnoreFileError))
+      throw new Error('Expected nonregular policy refusal');
+    expect(caught.cause).toBeUndefined();
+    expect(caught.message).toBe('An ignore file is not a regular file');
+  });
+
+  test('live policy lookup preserves unexpected errors without classifying them as filesystem refusal', () => {
+    const filter = createContentFilter({
+      projectDir: brainDir,
+      contentDir: brainDir,
+      includeAssets: false,
+      liveIgnoreFiles: true,
+    });
+    const failure = new TypeError('unexpected policy implementation failure');
+    const spy = vi.spyOn(realpathSync, 'native').mockImplementation(() => {
+      throw failure;
+    });
+    try {
+      let caught: unknown;
+      try {
+        filter.isPathIgnored('note.md');
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBe(failure);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('live canonical policy lookup keeps an existing requested directory before trying Unicode alternatives', () => {
+    const requested = 'privé'.normalize('NFD');
+    mkdirSync(join(brainDir, requested));
+    writeFileSync(join(brainDir, requested, '.gitignore'), '*.png\n');
+    const filter = createContentFilter({
+      projectDir: brainDir,
+      contentDir: brainDir,
+      includeAssets: false,
+      liveIgnoreFiles: true,
+      normalizeIgnorePaths: true,
+    });
+    const native = realpathSync.native;
+    const canonicalRoot = native(brainDir);
+    const alternative = join(canonicalRoot, requested.normalize('NFC'));
+    const spy = vi.spyOn(realpathSync, 'native').mockImplementation((name, options) => {
+      if (String(name) === alternative)
+        throw new Error('must not substitute another existing spelling');
+      return native(name, options);
+    });
+    try {
+      expect(filter.isPathIgnored(`${requested}/photo.png`)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test.each(['EACCES', 'EPERM', 'EMFILE', 'ENFILE', 'EIO', 'ELOOP', 'ENOSPC', 'EDQUOT', 'EROFS'])(
+    'Unicode directory recovery preserves a %s parent listing failure as an unavailable policy',
+    (code) => {
+      const stored = 'privé';
+      const requested = stored.normalize('NFD');
+      mkdirSync(join(brainDir, stored));
+      writeFileSync(join(brainDir, stored, '.gitignore'), '*.png\n');
+      const filter = createContentFilter({
+        projectDir: brainDir,
+        contentDir: brainDir,
+        includeAssets: false,
+        liveIgnoreFiles: true,
+        normalizeIgnorePaths: true,
+      });
+      expect(filter.isPathIgnored('public.md')).toBe(false);
+      const native = realpathSync.native;
+      const root = native(brainDir);
+      const requestedPath = join(root, requested);
+      const missing = Object.assign(new Error('exact directory absent'), { code: 'ENOENT' });
+      const failure = Object.assign(new Error('parent policy listing unavailable'), { code });
+      const nativeSpy = vi.spyOn(realpathSync, 'native').mockImplementation((path, options) => {
+        if (String(path) === requestedPath) throw missing;
+        return native(path, options);
+      });
+      const original = fs.readdirSync;
+      const listing = ((...args: Parameters<typeof fs.readdirSync>) => {
+        if (String(args[0]) === root) throw failure;
+        return original(...args);
+      }) as typeof fs.readdirSync;
+      const directorySpy = vi.spyOn(fs, 'readdirSync').mockImplementation(listing);
+      try {
+        let caught: unknown;
+        try {
+          filter.isPathIgnored(`${requested}/photo.png`);
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(IgnorePolicyUnavailableError);
+        if (!(caught instanceof IgnorePolicyUnavailableError))
+          throw new Error('Expected a typed ignore policy refusal');
+        expect(caught.cause).toBe(failure);
+      } finally {
+        directorySpy.mockRestore();
+        nativeSpy.mockRestore();
+      }
+    },
+  );
+
+  test('ambiguous canonical directory alternatives are a typed policy refusal', () => {
+    const stored = 'résumé';
+    const requested = `ré${'sumé'.normalize('NFD')}`;
+    mkdirSync(join(brainDir, stored));
+    const filter = createContentFilter({
+      projectDir: brainDir,
+      contentDir: brainDir,
+      includeAssets: false,
+      liveIgnoreFiles: true,
+      normalizeIgnorePaths: true,
+    });
+    const native = realpathSync.native;
+    const root = native(brainDir);
+    const requestedPath = join(root, requested);
+    const missing = Object.assign(new Error('exact directory absent'), { code: 'ENOENT' });
+    const nativeSpy = vi.spyOn(realpathSync, 'native').mockImplementation((name, options) => {
+      if (String(name) === requestedPath) throw missing;
+      return native(name, options);
+    });
+    const original = fs.readdirSync;
+    const listing = ((...args: Parameters<typeof fs.readdirSync>) =>
+      String(args[0]) === root
+        ? [stored, stored.normalize('NFD')]
+        : original(...args)) as typeof fs.readdirSync;
+    const directorySpy = vi.spyOn(fs, 'readdirSync').mockImplementation(listing);
+    try {
+      expect(() => filter.isPathIgnored(`${requested}/photo.png`)).toThrow(
+        AmbiguousIgnoreDirectoryError,
+      );
+    } finally {
+      directorySpy.mockRestore();
+      nativeSpy.mockRestore();
+    }
+  });
 
   describe('sync-popover open-target admission', () => {
     const openable = (filter: ContentFilter, relPath: string): boolean =>
       !filter.isExcluded(relPath, { bypassFilters: true, showOk: true });
 
     test('admits the config and dotfiles the sidebar shows', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'ignored-note.md\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'ignored-note.md\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(openable(filter, 'opencode.json')).toBe(true);
       expect(openable(filter, '.gitignore')).toBe(true);
-      expect(openable(filter, '.ok/config.yml')).toBe(true);
+      expect(openable(filter, '.openknowledge/config.yml')).toBe(true);
       expect(openable(filter, '.claude/skills/reviewer/SKILL.md')).toBe(false);
       expect(openable(filter, 'ignored-note.md')).toBe(true);
     });
 
     test('refuses the floors — secrets first', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(openable(filter, '.env')).toBe(false);
       expect(openable(filter, '.env.local')).toBe(false);
       expect(openable(filter, 'deploy/prod.pem')).toBe(false);
       expect(openable(filter, '.ssh/id_rsa')).toBe(false);
       expect(openable(filter, '.aws/credentials')).toBe(false);
-      expect(openable(filter, '.ok/local/server.lock')).toBe(false);
+      expect(openable(filter, '.openknowledge/local/server.lock')).toBe(false);
       expect(openable(filter, '.git/config')).toBe(false);
       expect(openable(filter, 'node_modules/pkg/index.js')).toBe(false);
     });
   });
 
   describe('gitignore filtering', () => {
+    test('the portable profile omits Git excludes but retains content ignore patterns', async () => {
+      execFileSync('git', ['init', '-q', brainDir]);
+      writeFileSync(join(brainDir, '.git/info/exclude'), 'git-excluded.md\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'ignored.md\n');
+      const regular = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
+      expect(regular.isExcluded('git-excluded.md')).toBe(true);
+      for (const filter of [
+        createContentFilter({
+          projectDir: brainDir,
+          contentDir: brainDir,
+          includeGitExcludes: false,
+        }),
+        await createContentFilterAsync({
+          projectDir: brainDir,
+          contentDir: brainDir,
+          includeGitExcludes: false,
+        }),
+      ]) {
+        expect(filter.isExcluded('git-excluded.md')).toBe(false);
+        expect(filter.isExcluded('ignored.md')).toBe(true);
+      }
+    });
     test('excludes files matching .gitignore patterns', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\ntmp/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\ntmp/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('dist/output.md')).toBe(true);
       expect(filter.isExcluded('tmp/scratch.md')).toBe(true);
@@ -107,90 +520,83 @@ describe('ContentFilter', () => {
     });
 
     test('excludes .git directory even without .gitignore', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('.git/objects/readme.md')).toBe(true);
     });
 
     test('respects gitignore negation patterns', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'logs/*\n!logs/important.md\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'logs/*\n!logs/important.md\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('logs/debug.md')).toBe(true);
       expect(filter.isExcluded('logs/important.md')).toBe(false);
     });
 
     test('handles wildcard patterns in .gitignore', () => {
-      writeFileSync(join(projectDir, '.gitignore'), '*.log\nbuild-*\n');
+      writeFileSync(join(brainDir, '.gitignore'), '*.log\nbuild-*\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('error.log')).toBe(true);
       expect(filter.isExcluded('docs/guide.md')).toBe(false);
     });
-  });
 
-  describe('.okignore filtering', () => {
-    test('excludes files matching root .okignore patterns', () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
+    test('blank and comment lines in .gitignore are skipped', () => {
+      writeFileSync(join(brainDir, '.gitignore'), '   \n# valid comment\nvalid.md\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('drafts/wip.md')).toBe(true);
-      expect(filter.isExcluded('docs/guide.md')).toBe(false);
-    });
-
-    test('cross-source negation — .okignore !pattern overrides .gitignore exclusion', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'secret.md\n');
-      writeFileSync(join(projectDir, '.okignore'), '!secret.md\n');
-
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('secret.md')).toBe(false);
-    });
-
-    test('nested .okignore at folder depth applies patterns with correct path prefix', () => {
-      mkdirSync(join(projectDir, 'subdir'), { recursive: true });
-      writeFileSync(join(projectDir, 'subdir', '.okignore'), 'private.md\n');
-
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('subdir/private.md')).toBe(true);
-      expect(filter.isExcluded('private.md')).toBe(false);
-    });
-
-    test('mixed nested .gitignore + .okignore are both honored', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n');
-      mkdirSync(join(projectDir, 'docs'), { recursive: true });
-      writeFileSync(join(projectDir, 'docs', '.gitignore'), 'build/\n');
-      writeFileSync(join(projectDir, 'docs', '.okignore'), 'wip/\n');
-      mkdirSync(join(projectDir, 'docs', 'build'), { recursive: true });
-      mkdirSync(join(projectDir, 'docs', 'wip'), { recursive: true });
-
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('docs/build/output.md')).toBe(true);
-      expect(filter.isExcluded('docs/wip/draft.md')).toBe(true);
-      expect(filter.isExcluded('docs/readme.md')).toBe(false);
-    });
-
-    test('malformed lines in .okignore are silently skipped (gitignore parity)', () => {
-      writeFileSync(join(projectDir, '.okignore'), '   \n# valid comment\nvalid.md\n');
-
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('valid.md')).toBe(true);
       expect(filter.isExcluded('other.md')).toBe(false);
     });
   });
 
+  describe('removed ignore files', () => {
+    const REMOVED_IGNORE_FILES = ['.openknowledgeignore', '.okignore'] as const;
+
+    test.each([
+      ['sync', createContentFilter],
+      ['async', createContentFilterAsync],
+      [
+        'live',
+        (opts: { projectDir: string; contentDir: string }) =>
+          createContentFilter({ ...opts, liveIgnoreFiles: true, includeAssets: false }),
+      ],
+    ] as const)(
+      '%s filtering admits paths a leftover .openknowledgeignore or .okignore lists',
+      async (_name, create) => {
+        mkdirSync(join(brainDir, 'secret-notes'), { recursive: true });
+        writeFileSync(join(brainDir, 'secret-notes', 'a.md'), '# A\n');
+        mkdirSync(join(brainDir, 'docs'), { recursive: true });
+        writeFileSync(join(brainDir, 'docs', 'private.md'), '# Private\n');
+        for (const name of REMOVED_IGNORE_FILES) {
+          writeFileSync(join(brainDir, name), 'secret-notes/\n');
+          writeFileSync(join(brainDir, 'docs', name), 'private.md\n');
+        }
+
+        const filter = await create({ projectDir: brainDir, contentDir: brainDir });
+
+        expect(filter.isExcluded('secret-notes/a.md')).toBe(false);
+        expect(filter.isDirExcluded('secret-notes')).toBe(false);
+        expect(filter.isPathIgnored('secret-notes/a.md')).toBe(false);
+        expect(filter.isExcluded('docs/private.md')).toBe(false);
+        expect(filter.isExcluded('secret-notes/a.md', { bypassFilters: true })).toBe(false);
+        expect(filter.isExcluded('docs/private.md', { bypassFilters: true })).toBe(false);
+        expect(filter.getWatcherIgnoreGlobs().some((glob) => glob.includes('secret-notes'))).toBe(
+          false,
+        );
+      },
+    );
+  });
+
   describe('nested ignore depth semantics', () => {
     test('non-anchored nested pattern matches at any depth below its directory', () => {
-      mkdirSync(join(projectDir, 'agents', 'agents-api', '.blob-storage'), { recursive: true });
-      writeFileSync(join(projectDir, 'agents', '.gitignore'), '.blob-storage/\n');
+      mkdirSync(join(brainDir, 'agents', 'agents-api', '.blob-storage'), { recursive: true });
+      writeFileSync(join(brainDir, 'agents', '.gitignore'), '.blob-storage/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('agents/agents-api/.blob-storage/doc.md')).toBe(true);
       expect(filter.isDirExcluded('agents/agents-api/.blob-storage')).toBe(true);
@@ -199,30 +605,30 @@ describe('ContentFilter', () => {
     });
 
     test('async factory: non-anchored nested pattern matches at any depth', async () => {
-      mkdirSync(join(projectDir, 'agents', 'agents-api', '.blob-storage'), { recursive: true });
-      writeFileSync(join(projectDir, 'agents', '.gitignore'), '.blob-storage/\n');
+      mkdirSync(join(brainDir, 'agents', 'agents-api', '.blob-storage'), { recursive: true });
+      writeFileSync(join(brainDir, 'agents', '.gitignore'), '.blob-storage/\n');
 
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('agents/agents-api/.blob-storage/doc.md')).toBe(true);
       expect(filter.isDirExcluded('agents/agents-api/.blob-storage')).toBe(true);
     });
 
     test('anchored nested pattern stays scoped to its own level (no over-match)', () => {
-      mkdirSync(join(projectDir, 'pkg', 'src', 'generated'), { recursive: true });
-      writeFileSync(join(projectDir, 'pkg', '.gitignore'), 'src/generated/\n');
+      mkdirSync(join(brainDir, 'pkg', 'src', 'generated'), { recursive: true });
+      writeFileSync(join(brainDir, 'pkg', '.gitignore'), 'src/generated/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('pkg/src/generated/api.md')).toBe(true);
       expect(filter.isExcluded('pkg/nested/src/generated/api.md')).toBe(false);
     });
 
     test('non-anchored nested negation un-ignores at any depth', () => {
-      mkdirSync(join(projectDir, 'logs', 'sub'), { recursive: true });
-      writeFileSync(join(projectDir, 'logs', '.gitignore'), '*.md\n!keep.md\n');
+      mkdirSync(join(brainDir, 'logs', 'sub'), { recursive: true });
+      writeFileSync(join(brainDir, 'logs', '.gitignore'), '*.md\n!keep.md\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('logs/debug.md')).toBe(true);
       expect(filter.isExcluded('logs/sub/keep.md')).toBe(false);
@@ -230,8 +636,8 @@ describe('ContentFilter', () => {
   });
 
   describe('non-git graceful degradation', () => {
-    test('works with no .gitignore and no .okignore', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test('works with no ignore files', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('readme.md')).toBe(false);
       expect(filter.isExcluded('docs/guide.md')).toBe(false);
@@ -245,22 +651,22 @@ describe('ContentFilter', () => {
     }
 
     test('excludes paths matched by .git/info/exclude (per-clone, untracked)', () => {
-      initGitRepo(projectDir);
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '.scratch/worktrees/\n');
+      initGitRepo(brainDir);
+      writeFileSync(join(brainDir, '.git', 'info', 'exclude'), '.scratch/worktrees/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isDirExcluded('.scratch/worktrees')).toBe(true);
       expect(filter.isExcluded('.scratch/worktrees/feature-x/note.md')).toBe(true);
       expect(filter.isExcluded('.scratch/skills/foo.md')).toBe(false);
     });
 
-    test('unions .git/info/exclude with project .gitignore', () => {
-      initGitRepo(projectDir);
-      writeFileSync(join(projectDir, '.gitignore'), 'drafts/\n');
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '.scratch/worktrees/\n');
+    test('unions .git/info/exclude with brain .gitignore', () => {
+      initGitRepo(brainDir);
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
+      writeFileSync(join(brainDir, '.git', 'info', 'exclude'), '.scratch/worktrees/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('drafts/wip.md')).toBe(true);
       expect(filter.isExcluded('.scratch/worktrees/fx/n.md')).toBe(true);
@@ -268,16 +674,16 @@ describe('ContentFilter', () => {
     });
 
     test('honors core.excludesfile path via git config', async () => {
-      initGitRepo(projectDir);
+      initGitRepo(brainDir);
       const globalIgnore = await mkdtemp(join(tmpdir(), 'cf-global-'));
       try {
         const ignorePath = join(globalIgnore, 'my-global-ignore');
         writeFileSync(ignorePath, '.scratch/\n');
         execFileSync('git', ['config', '--local', 'core.excludesfile', ignorePath], {
-          cwd: projectDir,
+          cwd: brainDir,
         });
 
-        const filter = createContentFilter({ projectDir, contentDir: projectDir });
+        const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
         expect(filter.isExcluded('.scratch/temp.md')).toBe(true);
         expect(filter.isExcluded('docs/guide.md')).toBe(false);
@@ -287,7 +693,7 @@ describe('ContentFilter', () => {
     });
 
     test('falls back to $XDG_CONFIG_HOME/git/ignore when core.excludesfile unset', async () => {
-      initGitRepo(projectDir);
+      initGitRepo(brainDir);
       const xdgRoot = await mkdtemp(join(tmpdir(), 'cf-xdg-'));
       try {
         mkdirSync(join(xdgRoot, 'git'), { recursive: true });
@@ -295,7 +701,7 @@ describe('ContentFilter', () => {
         const prev = process.env.XDG_CONFIG_HOME;
         process.env.XDG_CONFIG_HOME = xdgRoot;
         try {
-          const filter = createContentFilter({ projectDir, contentDir: projectDir });
+          const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
           expect(filter.isExcluded('.xdg-scratch/temp.md')).toBe(true);
         } finally {
           if (prev === undefined) delete process.env.XDG_CONFIG_HOME;
@@ -307,9 +713,9 @@ describe('ContentFilter', () => {
     });
 
     test('graceful no-op on non-git dirs (no git common dir, no failure)', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'drafts/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('drafts/wip.md')).toBe(true);
       expect(filter.isExcluded('docs/guide.md')).toBe(false);
@@ -322,7 +728,7 @@ describe('ContentFilter', () => {
         writeFileSync(join(xdgRoot, 'git', 'ignore'), '.host-wide-rule/\n');
         process.env.XDG_CONFIG_HOME = xdgRoot;
 
-        const filter = createContentFilter({ projectDir, contentDir: projectDir });
+        const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
         expect(filter.isExcluded('.host-wide-rule/note.md')).toBe(false);
       } finally {
@@ -330,14 +736,78 @@ describe('ContentFilter', () => {
       }
     });
 
-    test('rebuildIgnorePatterns picks up new .git/info/exclude entries', async () => {
-      initGitRepo(projectDir);
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '');
+    describe('a folder that a working Git finds no repository in', () => {
+      let root = '';
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      beforeEach(async () => {
+        root = realpathSync(await mkdtemp(join(tmpdir(), 'cf-git-no-repo-')));
+        for (const name of Object.keys(process.env)) {
+          if (name.startsWith('GIT_')) vi.stubEnv(name, undefined);
+        }
+        const globalConfig = join(root, 'global-gitconfig');
+        writeFileSync(globalConfig, '');
+        vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig);
+        vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+        vi.stubEnv('GIT_CEILING_DIRECTORIES', root);
+        mkdirSync(join(xdgDir, 'git'), { recursive: true });
+        writeFileSync(join(xdgDir, 'git', 'ignore'), 'global.md\n');
+      });
+
+      afterEach(async () => {
+        vi.unstubAllEnvs();
+        await rm(root, { recursive: true, force: true });
+      });
+
+      function partialGitDir(): string {
+        const dir = join(root, 'partial');
+        mkdirSync(join(dir, '.git', 'info'), { recursive: true });
+        writeFileSync(join(dir, '.git', 'info', 'exclude'), 'secret.md\n');
+        return dir;
+      }
+
+      function subfolderBelowCeiling(): string {
+        const repo = join(root, 'repo');
+        mkdirSync(repo);
+        execFileSync(gitExecutable(), ['init', '-q'], { cwd: repo });
+        configureTestGitRepository(repo);
+        writeFileSync(join(repo, '.git', 'info', 'exclude'), 'secret.md\n');
+        const dir = join(repo, 'sub');
+        mkdirSync(dir);
+        vi.stubEnv('GIT_CEILING_DIRECTORIES', repo);
+        return dir;
+      }
+
+      test.each([
+        ['a .git folder that holds only info/exclude', partialGitDir],
+        ['a subfolder whose repository GIT_CEILING_DIRECTORIES excludes', subfolderBelowCeiling],
+      ])('%s loads no Git exclude file', async (_case, arrange) => {
+        const dir = arrange();
+        const gitAnswer = spawnSync(gitExecutable(), ['rev-parse', '--git-common-dir'], {
+          cwd: dir,
+          encoding: 'utf-8',
+        });
+        expect(gitAnswer.error).toBeUndefined();
+        expect(gitAnswer.status).not.toBe(0);
+
+        const candidates = ['doc.md', 'global.md', 'secret.md'];
+        const filter = createContentFilter({ projectDir: dir, contentDir: dir });
+        const asyncFilter = await createContentFilterAsync({ projectDir: dir, contentDir: dir });
+        expect({
+          commonDir: await readGitCommonDirAsync(dir),
+          excluded: candidates.filter((path) => filter.isExcluded(path)),
+          excludedAsync: candidates.filter((path) => asyncFilter.isExcluded(path)),
+        }).toEqual({ commonDir: null, excluded: [], excludedAsync: [] });
+      });
+    });
+
+    test('rebuildIgnorePatterns picks up new .git/info/exclude entries', async () => {
+      initGitRepo(brainDir);
+      writeFileSync(join(brainDir, '.git', 'info', 'exclude'), '');
+
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.isExcluded('.scratch/worktrees/fx/n.md')).toBe(false);
 
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '.scratch/worktrees/\n');
+      writeFileSync(join(brainDir, '.git', 'info', 'exclude'), '.scratch/worktrees/\n');
       const result = await filter.rebuildIgnorePatterns();
       expect(result.ok).toBe(true);
       expect(filter.isExcluded('.scratch/worktrees/fx/n.md')).toBe(true);
@@ -346,23 +816,23 @@ describe('ContentFilter', () => {
 
   describe('nested .gitignore support', () => {
     test('loads nested .gitignore files', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n');
-      mkdirSync(join(projectDir, 'subdir'));
-      writeFileSync(join(projectDir, 'subdir', '.gitignore'), 'build/\n');
-      mkdirSync(join(projectDir, 'subdir', 'build'), { recursive: true });
+      writeFileSync(join(brainDir, '.gitignore'), 'node_modules/\n');
+      mkdirSync(join(brainDir, 'subdir'));
+      writeFileSync(join(brainDir, 'subdir', '.gitignore'), 'build/\n');
+      mkdirSync(join(brainDir, 'subdir', 'build'), { recursive: true });
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('subdir/build/output.md')).toBe(true);
       expect(filter.isExcluded('subdir/readme.md')).toBe(false);
     });
 
     test('skips already-excluded dirs during nested scan (avoids node_modules)', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n');
-      mkdirSync(join(projectDir, 'node_modules', 'pkg'), { recursive: true });
-      writeFileSync(join(projectDir, 'node_modules', 'pkg', '.gitignore'), 'test/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'node_modules/\n');
+      mkdirSync(join(brainDir, 'node_modules', 'pkg'), { recursive: true });
+      writeFileSync(join(brainDir, 'node_modules', 'pkg', '.gitignore'), 'test/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('node_modules/pkg/readme.md')).toBe(true);
     });
@@ -370,10 +840,12 @@ describe('ContentFilter', () => {
 
   describe('getWatcherIgnoreGlobs', () => {
     test('retains ordinary user watcher bounds while stripping managed-content blockers', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\ntmp/\n# comment\n!keep\n');
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n!important.md\n');
+      writeFileSync(
+        join(brainDir, '.gitignore'),
+        'dist/\ntmp/\n# comment\n!keep\ndrafts/\n!important.md\n',
+      );
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       const globs = filter.getWatcherIgnoreGlobs();
       expect(globs).toContain('dist/');
@@ -385,9 +857,9 @@ describe('ContentFilter', () => {
     });
 
     test('retains ordinary user watcher bounds in the async factory', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'target/\nsecrets/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'target/\nsecrets/\n');
 
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.getWatcherIgnoreGlobs()).toEqual(
         expect.arrayContaining(['target/', 'secrets/']),
@@ -395,62 +867,70 @@ describe('ContentFilter', () => {
     });
 
     test('injects structural watcher bounds when no ignore files exist', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       const globs = filter.getWatcherIgnoreGlobs();
       for (const structural of [
         '.git',
         '**/.git/**',
         'node_modules',
         '**/node_modules/**',
-        '.ok/local',
-        '**/.ok/local/**',
-        '.ok/worktrees',
-        '**/.ok/worktrees/**',
+        '.openknowledge/local',
+        '**/.openknowledge/local/**',
+        '.openknowledge/worktrees',
+        '**/.openknowledge/worktrees/**',
       ]) {
         expect(globs).toContain(structural);
       }
-      expect(globs.some((glob) => glob === '.ok' || glob === '.ok/**')).toBe(false);
+      expect(globs.some((glob) => glob === '.openknowledge' || glob === '.openknowledge/**')).toBe(
+        false,
+      );
       expect(globs.some((glob) => glob.startsWith('.claude'))).toBe(false);
     });
 
-    test('drops blanket .ok globs so the OS watcher can reach .ok/skills (skills-as-content)', () => {
-      execFileSync('git', ['init', '-q'], { cwd: projectDir });
-      configureTestGitRepository(projectDir);
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '.ok/\n');
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\n.ok\nnode_modules/\n');
+    test('drops blanket .openknowledge globs so the OS watcher can reach .openknowledge/skills (skills-as-content)', () => {
+      execFileSync('git', ['init', '-q'], { cwd: brainDir });
+      configureTestGitRepository(brainDir);
+      writeFileSync(join(brainDir, '.git', 'info', 'exclude'), '.openknowledge/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\n.openknowledge\nnode_modules/\n');
 
       const globs = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
       }).getWatcherIgnoreGlobs();
 
-      expect(globs).not.toContain('.ok');
-      expect(globs).not.toContain('.ok/');
+      expect(globs).not.toContain('.openknowledge');
+      expect(globs).not.toContain('.openknowledge/');
       expect(globs).toContain('dist/');
       expect(globs).toContain('node_modules/');
     });
 
     function assertCarveChildrenExcludeStripped(filter: ContentFilter) {
       const globs = filter.getWatcherIgnoreGlobs();
-      expect(globs).not.toContain('**/.ok/*');
-      expect(globs).not.toContain('!**/.ok/skills/');
+      expect(globs).not.toContain('**/.openknowledge/*');
+      expect(globs).not.toContain('!**/.openknowledge/skills/');
       expect(globs).toContain('dist/');
     }
 
     test('drops the children-exclude the skills-sharing carve writes (sync)', () => {
-      execFileSync('git', ['init', '-q'], { cwd: projectDir });
-      configureTestGitRepository(projectDir);
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '**/.ok/*\n!**/.ok/skills/\n');
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      execFileSync('git', ['init', '-q'], { cwd: brainDir });
+      configureTestGitRepository(brainDir);
+      writeFileSync(
+        join(brainDir, '.git', 'info', 'exclude'),
+        '**/.openknowledge/*\n!**/.openknowledge/skills/\n',
+      );
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       assertCarveChildrenExcludeStripped(filter);
     });
     test('drops the children-exclude the skills-sharing carve writes (async)', async () => {
-      execFileSync('git', ['init', '-q'], { cwd: projectDir });
-      configureTestGitRepository(projectDir);
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '**/.ok/*\n!**/.ok/skills/\n');
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\n');
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      execFileSync('git', ['init', '-q'], { cwd: brainDir });
+      configureTestGitRepository(brainDir);
+      writeFileSync(
+        join(brainDir, '.git', 'info', 'exclude'),
+        '**/.openknowledge/*\n!**/.openknowledge/skills/\n',
+      );
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\n');
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
       assertCarveChildrenExcludeStripped(filter);
     });
 
@@ -466,24 +946,24 @@ describe('ContentFilter', () => {
     }
 
     test('strips an editor-host blocker for an admitted in-place skill (sync)', () => {
-      mkdirSync(join(projectDir, '.claude', 'skills', 'demo'), { recursive: true });
-      writeFileSync(join(projectDir, '.claude', 'skills', 'demo', 'SKILL.md'), '# Demo\n');
-      writeFileSync(join(projectDir, '.gitignore'), '.claude/*\n!.claude/skills/\n');
+      mkdirSync(join(brainDir, '.claude', 'skills', 'demo'), { recursive: true });
+      writeFileSync(join(brainDir, '.claude', 'skills', 'demo', 'SKILL.md'), '# Demo\n');
+      writeFileSync(join(brainDir, '.gitignore'), '.claude/*\n!.claude/skills/\n');
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         inPlaceSkillDirs: new Set(['.claude/skills/demo']),
       });
       assertInPlaceSkillWatcherAdmission(filter);
     });
 
     test('strips an editor-host blocker for an admitted in-place skill (async)', async () => {
-      mkdirSync(join(projectDir, '.claude', 'skills', 'demo'), { recursive: true });
-      writeFileSync(join(projectDir, '.claude', 'skills', 'demo', 'SKILL.md'), '# Demo\n');
-      writeFileSync(join(projectDir, '.gitignore'), '.claude/*\n!.claude/skills/\n');
+      mkdirSync(join(brainDir, '.claude', 'skills', 'demo'), { recursive: true });
+      writeFileSync(join(brainDir, '.claude', 'skills', 'demo', 'SKILL.md'), '# Demo\n');
+      writeFileSync(join(brainDir, '.gitignore'), '.claude/*\n!.claude/skills/\n');
       const filter = await createContentFilterAsync({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         inPlaceSkillDirs: new Set(['.claude/skills/demo']),
       });
       assertInPlaceSkillWatcherAdmission(filter);
@@ -492,72 +972,69 @@ describe('ContentFilter', () => {
     function assertShareableOkLeavesUnblocked(filter: ContentFilter) {
       const globs = filter.getWatcherIgnoreGlobs();
       for (const blocker of [
-        'docs/.ok/templates/',
-        'packages/app/.ok/templates/',
+        'docs/.openknowledge/templates/',
+        'packages/app/.openknowledge/templates/',
         '.*',
-        '.ok/**/*',
-        '**/.ok/**/*',
-        '.ok/templates/',
-        '.ok/local/../templates',
+        '.openknowledge/**/*',
+        '**/.openknowledge/**/*',
+        '.openknowledge/templates/',
+        '.openknowledge/local/../templates',
         'node_modules/../docs',
       ]) {
         expect(globs, blocker).not.toContain(blocker);
       }
-      expect(globs.filter((glob) => glob === '.ok/local')).toHaveLength(1);
-      expect(globs.filter((glob) => glob === '.ok/local/**')).toHaveLength(1);
-      expect(globs).toContain('**/.ok/local/**');
-      expect(globs).toContain('.ok/worktrees/**');
-      expect(globs).toContain('**/.ok/worktrees/**');
+      expect(globs.filter((glob) => glob === '.openknowledge/local')).toHaveLength(1);
+      expect(globs.filter((glob) => glob === '.openknowledge/local/**')).toHaveLength(1);
+      expect(globs).toContain('**/.openknowledge/local/**');
+      expect(globs).toContain('.openknowledge/worktrees/**');
+      expect(globs).toContain('**/.openknowledge/worktrees/**');
       expect(globs).toContain('dist/');
       expect(globs).toContain('node_modules/**');
     }
 
-    test('watcher globs never block the shareable .ok leaves; .ok/local stays pruned (sync)', () => {
+    test('watcher globs never block the shareable .openknowledge leaves; .openknowledge/local stays pruned (sync)', () => {
       writeFileSync(
-        join(projectDir, '.gitignore'),
-        'dist/\nnode_modules/**\ndocs/.ok/templates/\npackages/app/.ok/templates/\n.*\n.ok\n.ok/**\n.ok/**/*\n**/.ok\n**/.ok/**\n**/.ok/**/*\n.ok/*\n**/.ok/*\n.ok/templates/\n.ok/local\n.ok/local/**\n.ok/local/../templates\nnode_modules/../docs\n',
+        join(brainDir, '.gitignore'),
+        'dist/\nnode_modules/**\ndocs/.openknowledge/templates/\npackages/app/.openknowledge/templates/\n.*\n.openknowledge\n.openknowledge/**\n.openknowledge/**/*\n**/.openknowledge\n**/.openknowledge/**\n**/.openknowledge/**/*\n.openknowledge/*\n**/.openknowledge/*\n.openknowledge/templates/\n.openknowledge/local\n.openknowledge/local/**\n.openknowledge/local/../templates\nnode_modules/../docs\n',
       );
-      execFileSync('git', ['init', '-q'], { cwd: projectDir });
-      configureTestGitRepository(projectDir);
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '.ok/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      execFileSync('git', ['init', '-q'], { cwd: brainDir });
+      configureTestGitRepository(brainDir);
+      writeFileSync(join(brainDir, '.git', 'info', 'exclude'), '.openknowledge/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       assertShareableOkLeavesUnblocked(filter);
     });
-    test('watcher globs never block the shareable .ok leaves; .ok/local stays pruned (async)', async () => {
+    test('watcher globs never block the shareable .openknowledge leaves; .openknowledge/local stays pruned (async)', async () => {
       writeFileSync(
-        join(projectDir, '.gitignore'),
-        'dist/\nnode_modules/**\ndocs/.ok/templates/\npackages/app/.ok/templates/\n.*\n.ok\n.ok/**\n.ok/**/*\n**/.ok\n**/.ok/**\n**/.ok/**/*\n.ok/*\n**/.ok/*\n.ok/templates/\n.ok/local\n.ok/local/**\n.ok/local/../templates\nnode_modules/../docs\n',
+        join(brainDir, '.gitignore'),
+        'dist/\nnode_modules/**\ndocs/.openknowledge/templates/\npackages/app/.openknowledge/templates/\n.*\n.openknowledge\n.openknowledge/**\n.openknowledge/**/*\n**/.openknowledge\n**/.openknowledge/**\n**/.openknowledge/**/*\n.openknowledge/*\n**/.openknowledge/*\n.openknowledge/templates/\n.openknowledge/local\n.openknowledge/local/**\n.openknowledge/local/../templates\nnode_modules/../docs\n',
       );
-      execFileSync('git', ['init', '-q'], { cwd: projectDir });
-      configureTestGitRepository(projectDir);
-      writeFileSync(join(projectDir, '.git', 'info', 'exclude'), '.ok/\n');
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      execFileSync('git', ['init', '-q'], { cwd: brainDir });
+      configureTestGitRepository(brainDir);
+      writeFileSync(join(brainDir, '.git', 'info', 'exclude'), '.openknowledge/\n');
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
       assertShareableOkLeavesUnblocked(filter);
     });
   });
 
   describe('dot-dir scope symmetry', () => {
     test('admits user-tracked markdown in non-built-in dot dirs and rejects built-in/internal dirs', () => {
-      mkdirSync(join(projectDir, '.cursor', 'skills', 'open-knowledge'), { recursive: true });
-      writeFileSync(
-        join(projectDir, '.cursor', 'skills', 'open-knowledge', 'SKILL.md'),
-        '# Skill\n',
-      );
-      writeFileSync(join(projectDir, '.cursor', 'skills', 'open-knowledge', 'diagram.png'), 'png');
-      mkdirSync(join(projectDir, '.claude', 'skills'), { recursive: true });
-      writeFileSync(join(projectDir, '.claude', 'skills', 'foo.md'), '# Claude\n');
-      mkdirSync(join(projectDir, '.agents', 'skills'), { recursive: true });
-      writeFileSync(join(projectDir, '.agents', 'skills', 'foo.md'), '# Agents\n');
-      mkdirSync(join(projectDir, '.codex', 'skills'), { recursive: true });
-      writeFileSync(join(projectDir, '.codex', 'skills', 'foo.md'), '# Codex\n');
-      mkdirSync(join(projectDir, '.github'), { recursive: true });
-      writeFileSync(join(projectDir, '.github', 'PULL_REQUEST_TEMPLATE.md'), '# PR\n');
-      mkdirSync(join(projectDir, '.vscode'), { recursive: true });
-      writeFileSync(join(projectDir, '.vscode', 'notes.md'), '# Notes\n');
-      mkdirSync(join(projectDir, 'packages', '.cursor', 'skills'), { recursive: true });
-      writeFileSync(join(projectDir, 'packages', '.cursor', 'skills', 'SKILL.md'), '# Nested\n');
+      mkdirSync(join(brainDir, '.cursor', 'skills', 'open-knowledge'), { recursive: true });
+      writeFileSync(join(brainDir, '.cursor', 'skills', 'open-knowledge', 'SKILL.md'), '# Skill\n');
+      writeFileSync(join(brainDir, '.cursor', 'skills', 'open-knowledge', 'diagram.png'), 'png');
+      mkdirSync(join(brainDir, '.claude', 'skills'), { recursive: true });
+      writeFileSync(join(brainDir, '.claude', 'skills', 'foo.md'), '# Claude\n');
+      mkdirSync(join(brainDir, '.agents', 'skills'), { recursive: true });
+      writeFileSync(join(brainDir, '.agents', 'skills', 'foo.md'), '# Agents\n');
+      mkdirSync(join(brainDir, '.codex', 'skills'), { recursive: true });
+      writeFileSync(join(brainDir, '.codex', 'skills', 'foo.md'), '# Codex\n');
+      mkdirSync(join(brainDir, '.github'), { recursive: true });
+      writeFileSync(join(brainDir, '.github', 'PULL_REQUEST_TEMPLATE.md'), '# PR\n');
+      mkdirSync(join(brainDir, '.vscode'), { recursive: true });
+      writeFileSync(join(brainDir, '.vscode', 'notes.md'), '# Notes\n');
+      mkdirSync(join(brainDir, 'packages', '.cursor', 'skills'), { recursive: true });
+      writeFileSync(join(brainDir, 'packages', '.cursor', 'skills', 'SKILL.md'), '# Nested\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('.cursor/skills/SKILL.md')).toBe(true);
       expect(filter.isExcluded('.claude/skills/foo.md')).toBe(true);
@@ -571,7 +1048,7 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('.vscode/notes.md')).toBe(false);
 
       expect(filter.isExcluded('.git/config')).toBe(true);
-      expect(filter.isExcluded('.ok/config.yml')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/config.yml')).toBe(true);
       expect(filter.isExcluded('node_modules/foo/README.md')).toBe(true);
       expect(filter.isExcluded('.next/build.md')).toBe(true);
       expect(filter.isExcluded('apps/web/.next/foo.md')).toBe(true);
@@ -583,17 +1060,17 @@ describe('ContentFilter', () => {
 
       expect(filter.isDirExcluded('.cursor')).toBe(true);
       expect(filter.isDirExcluded('.git')).toBe(true);
-      expect(filter.isDirExcluded('.ok')).toBe(false);
-      expect(filter.isDirExcluded('.ok/local')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge')).toBe(false);
+      expect(filter.isDirExcluded('.openknowledge/local')).toBe(true);
     });
   });
 
   describe('in-place skill admission (allow-list)', () => {
     test('a gitignored bundle is NOT admitted, even on the allow-list', () => {
-      writeFileSync(join(projectDir, '.gitignore'), '.claude/skills/open-knowledge/\n');
+      writeFileSync(join(brainDir, '.gitignore'), '.claude/skills/open-knowledge/\n');
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         inPlaceSkillDirs: new Set([
           '.claude/skills/open-knowledge',
           '.agents/skills/open-knowledge',
@@ -606,10 +1083,32 @@ describe('ContentFilter', () => {
       expect(filter.isPathIgnored('.agents/skills/open-knowledge/SKILL.md')).toBe(false);
     });
 
+    test('withholds a VCS, dependency or OS-artifact descendant of an in-place skill root', () => {
+      const filter = createContentFilter({
+        projectDir: brainDir,
+        contentDir: brainDir,
+        inPlaceSkillDirs: new Set(['.claude/skills/demo']),
+      });
+
+      for (const path of [
+        '.claude/skills/demo/.git/config',
+        '.claude/skills/demo/node_modules/p/index.js',
+        '.claude/skills/demo/.DS_Store',
+        '.claude/skills/demo/.git/logo.png',
+      ]) {
+        expect(`${path}=${filter.isPathIgnored(path)}`).toBe(`${path}=true`);
+      }
+      for (const path of ['.claude/skills/demo/SKILL.md', '.claude/skills/demo/diagram.png']) {
+        expect(`${path}=${filter.isPathIgnored(path)}`).toBe(`${path}=false`);
+      }
+      expect(filter.isExcluded('.claude/skills/demo/.git/logo.png')).toBe(true);
+      expect(filter.isExcluded('.claude/skills/demo/diagram.png')).toBe(false);
+    });
+
     test('admits ONLY the registry canonical bundle dirs out of the editor host dirs', () => {
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         inPlaceSkillDirs: new Set(['.claude/skills/foo', '.codex/skills/bar']),
       });
 
@@ -633,7 +1132,7 @@ describe('ContentFilter', () => {
     });
 
     test('empty/omitted allow-list = feature off (editor dirs stay fully skipped)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.isExcluded('.claude/skills/foo/SKILL.md')).toBe(true);
       expect(filter.isDirExcluded('.claude')).toBe(true);
     });
@@ -641,9 +1140,9 @@ describe('ContentFilter', () => {
 
   describe('isDirExcluded', () => {
     test('excludes directories matching gitignore directory patterns (trailing slash)', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\ndist/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'node_modules/\ndist/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isDirExcluded('node_modules')).toBe(true);
       expect(filter.isDirExcluded('dist')).toBe(true);
@@ -651,17 +1150,8 @@ describe('ContentFilter', () => {
       expect(filter.isDirExcluded('docs')).toBe(false);
     });
 
-    test('excludes directories matching .okignore patterns', () => {
-      writeFileSync(join(projectDir, '.okignore'), 'archive/\n');
-
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isDirExcluded('archive')).toBe(true);
-      expect(filter.isDirExcluded('docs')).toBe(false);
-    });
-
     test('excludes built-in skip dirs even without an ignore-file entry', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isDirExcluded('node_modules')).toBe(true);
       expect(filter.isDirExcluded('node_modules/some-pkg')).toBe(true);
@@ -673,20 +1163,19 @@ describe('ContentFilter', () => {
       expect(filter.isDirExcluded('.turbo')).toBe(true);
       expect(filter.isDirExcluded('coverage')).toBe(true);
       expect(filter.isDirExcluded('.git')).toBe(true);
-      expect(filter.isDirExcluded('.ok')).toBe(false);
-      expect(filter.isDirExcluded('.ok/local')).toBe(true);
-      expect(filter.isDirExcluded('.ok/local/cache')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge')).toBe(false);
+      expect(filter.isDirExcluded('.openknowledge/local')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/local/cache')).toBe(true);
       expect(filter.isDirExcluded('docs')).toBe(false);
       expect(filter.isDirExcluded('src')).toBe(false);
     });
 
     test('excludes BUILTIN_SKIP_DIRS at any path depth, not just top segment (FR-CF1)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      expect(filter.isDirExcluded('meetings/.ok')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok/templates')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok/local')).toBe(true);
-      expect(filter.isDirExcluded('a/b/c/.ok/d')).toBe(true);
+      expect(filter.isDirExcluded('meetings/.openknowledge')).toBe(true);
+      expect(filter.isDirExcluded('meetings/.openknowledge/local')).toBe(true);
+      expect(filter.isDirExcluded('a/b/c/.openknowledge/d')).toBe(true);
 
       expect(filter.isDirExcluded('packages/foo/node_modules')).toBe(true);
       expect(filter.isDirExcluded('packages/foo/node_modules/bar')).toBe(true);
@@ -699,36 +1188,36 @@ describe('ContentFilter', () => {
     });
 
     test('does not descend into node_modules during populateDirCount even with a symlink inside', () => {
-      const nmDir = join(projectDir, 'node_modules');
+      const nmDir = join(brainDir, 'node_modules');
       mkdirSync(nmDir);
       symlinkSync(join(nmDir, 'nonexistent-target'), join(nmDir, 'broken-link'));
       writeFileSync(join(nmDir, 'README.md'), '# Pkg\n');
-      writeFileSync(join(projectDir, 'docs.md'), '# Docs\n');
+      writeFileSync(join(brainDir, 'docs.md'), '# Docs\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('node_modules/logo.png')).toBe(true);
     });
 
-    test('admits .ok only down the skills path; non-skill .ok files stay excluded', () => {
-      mkdirSync(join(projectDir, '.ok'), { recursive: true });
-      writeFileSync(join(projectDir, '.ok', 'AGENTS.md'), '# Agents\n');
-      writeFileSync(join(projectDir, 'docs.md'), '# Docs\n');
+    test('admits .openknowledge only down the skills path; non-skill .openknowledge files stay excluded', () => {
+      mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+      writeFileSync(join(brainDir, '.openknowledge', 'AGENTS.md'), '# Agents\n');
+      writeFileSync(join(brainDir, 'docs.md'), '# Docs\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      expect(filter.isDirExcluded('.ok')).toBe(false);
-      expect(filter.isDirExcluded('.ok/local')).toBe(true);
-      expect(filter.isExcluded('.ok/logo.png')).toBe(true);
-      expect(filter.isExcluded('.ok/AGENTS.md')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge')).toBe(false);
+      expect(filter.isDirExcluded('.openknowledge/local')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/logo.png')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/AGENTS.md')).toBe(true);
     });
 
-    test('isExcluded rejects supported docs born inside BUILTIN_SKIP_DIRS except the templates carve-out', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test('isExcluded rejects supported docs born inside BUILTIN_SKIP_DIRS', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      expect(filter.isExcluded('.ok/templates/daily.md')).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/templates/standup.md')).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/frontmatter.yml.md')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/templates/daily.md')).toBe(true);
+      expect(filter.isExcluded('meetings/.openknowledge/templates/standup.md')).toBe(true);
+      expect(filter.isExcluded('meetings/.openknowledge/frontmatter.yml.md')).toBe(true);
       expect(filter.isExcluded('node_modules/some-pkg/README.md')).toBe(true);
       expect(filter.isExcluded('apps/web/dist/index.md')).toBe(true);
 
@@ -737,469 +1226,267 @@ describe('ContentFilter', () => {
     });
   });
 
-  describe('templates-as-content admission', () => {
-    function assertTemplateAdmission(filter: ContentFilter) {
-      expect(filter.isExcluded('.ok/templates/daily.md')).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/templates/standup.md')).toBe(false);
-      expect(filter.isExcluded('a/b/.ok/templates/note.md')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok/templates')).toBe(false);
-      expect(filter.isExcluded('.ok/templates/daily.mdx')).toBe(true);
-      expect(filter.isDirExcluded('.ok/templates/sub')).toBe(true);
-      expect(filter.isExcluded('.ok/templates/sub/x.md')).toBe(true);
-      expect(filter.isPathIgnored('.ok/templates/daily.md')).toBe(false);
-    }
-
-    test('sync factory (createContentFilter)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertTemplateAdmission(filter);
-    });
-
-    test('async factory (createContentFilterAsync) mirrors admission', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertTemplateAdmission(filter);
-    });
-  });
-
-  describe('templates-as-content carve-out matrix (FR1)', () => {
-    function assertSecretFloorWins(filter: ContentFilter) {
-      for (const secret of [
-        '.ok/templates/server.key',
-        '.ok/templates/server.pem',
-        'meetings/.ok/templates/id_rsa',
-      ]) {
-        expect(filter.isExcluded(secret), secret).toBe(true);
-        expect(filter.isPathIgnored(secret), secret).toBe(true);
-      }
-      expect(filter.isDirExcluded('.ok/templates/.ssh')).toBe(true);
-      expect(filter.isExcluded('.ok/templates/daily.md')).toBe(false);
-    }
-
-    test('secret floor wins over the carve-out (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertSecretFloorWins(filter);
-    });
-    test('secret floor wins over the carve-out (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertSecretFloorWins(filter);
-    });
-
-    function assertCarveOutIsNarrow(filter: ContentFilter) {
-      expect(filter.isExcluded('.ok/templates/daily.md')).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/templates/standup.md')).toBe(false);
-      expect(filter.isExcluded('.ok/config.yml')).toBe(true);
-      expect(filter.isExcluded('.ok/AGENTS.md')).toBe(true);
-      expect(filter.isExcluded('meetings/.ok/frontmatter.yml.md')).toBe(true);
-      expect(filter.isExcluded('.ok/local/cache/notes.md')).toBe(true);
-      expect(filter.isDirExcluded('.ok/local')).toBe(true);
-      expect(filter.isDirExcluded('.ok/worktrees')).toBe(true);
-      expect(filter.isDirExcluded('meetings/.ok/local')).toBe(true);
-    }
-
-    test('carve-out does not over-admit other .ok children (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertCarveOutIsNarrow(filter);
-    });
-    test('carve-out does not over-admit other .ok children (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertCarveOutIsNarrow(filter);
-    });
-
-    function assertFolderIndexDescendable(filter: ContentFilter) {
-      expect(filter.isDirExcluded('.ok')).toBe(false);
-      expect(filter.isDirExcluded('.ok/templates')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok/templates')).toBe(false);
-      expect(filter.isDirExcluded('a/b/.ok')).toBe(false);
-      expect(filter.isDirExcluded('a/b/.ok/templates')).toBe(false);
-      expect(filter.isDirExcluded('.ok/templates/sub')).toBe(true);
-      expect(filter.isDirExcluded('meetings/.ok/templates/sub')).toBe(true);
-    }
-
-    test('folder-index keeps nested .ok/templates descendable (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertFolderIndexDescendable(filter);
-    });
-    test('folder-index keeps nested .ok/templates descendable (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertFolderIndexDescendable(filter);
-    });
-
-    async function assertBootWalkAdmits(makeFilter: () => ContentFilter | Promise<ContentFilter>) {
-      mkdirSync(join(projectDir, 'meetings', '.ok', 'templates'), { recursive: true });
-      writeFileSync(join(projectDir, 'meetings', '.ok', 'templates', 'standup.md'), '# Standup\n');
+  describe('folder templates are withheld like other .openknowledge state', () => {
+    async function assertTemplatesWithheld(
+      makeFilter: () => ContentFilter | Promise<ContentFilter>,
+    ) {
+      mkdirSync(join(brainDir, 'meetings', '.openknowledge', 'templates'), { recursive: true });
+      writeFileSync(
+        join(brainDir, 'meetings', '.openknowledge', 'templates', 'standup.md'),
+        '# Standup\n',
+      );
       const filter = await makeFilter();
       expect(filter.isDirExcluded('meetings')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok')).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok/templates')).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/templates/standup.md')).toBe(false);
+      expect(filter.isDirExcluded('meetings/.openknowledge')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/templates')).toBe(true);
+      expect(filter.isExcluded('meetings/.openknowledge/templates/standup.md')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/templates/daily.md')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/templates/daily.md')).toBe(true);
+
+      expect(filter.isExcluded('.ok/templates/daily.md')).toBe(true);
+      expect(filter.isExcluded('meetings/.ok/templates/standup.md')).toBe(true);
+      expect(filter.isDirExcluded('meetings/.ok')).toBe(true);
+      expect(filter.isDirExcluded('meetings/.ok/templates')).toBe(true);
+      expect(filter.isPathIgnored('.ok/templates/daily.md')).toBe(true);
     }
 
-    test('pre-existing template on disk is admitted by the walk (sync)', async () => {
-      await assertBootWalkAdmits(() => createContentFilter({ projectDir, contentDir: projectDir }));
-    });
-    test('pre-existing template on disk is admitted by the walk (async)', async () => {
-      await assertBootWalkAdmits(() =>
-        createContentFilterAsync({ projectDir, contentDir: projectDir }),
+    test('sync factory (createContentFilter)', async () => {
+      await assertTemplatesWithheld(() =>
+        createContentFilter({ projectDir: brainDir, contentDir: brainDir }),
       );
     });
 
-    function assertSingleFileScope(filter: ContentFilter) {
-      expect(filter.isExcluded('notes.md')).toBe(false);
-      expect(filter.isExcluded('.ok/templates/daily.md')).toBe(true);
-      expect(filter.isExcluded('meetings/.ok/templates/standup.md')).toBe(true);
-      expect(filter.isPathIgnored('.ok/templates/daily.md')).toBe(false);
+    test('async factory (createContentFilterAsync) mirrors the floor', async () => {
+      await assertTemplatesWithheld(() =>
+        createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir }),
+      );
+    });
+  });
+
+  describe('.openknowledge floor matrix', () => {
+    function assertNonSkillChildrenExcluded(filter: ContentFilter) {
+      expect(filter.isExcluded('.openknowledge/config.yml')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/AGENTS.md')).toBe(true);
+      expect(filter.isExcluded('meetings/.openknowledge/frontmatter.yml.md')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/local/cache/notes.md')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/local')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/worktrees')).toBe(true);
+      expect(filter.isDirExcluded('meetings/.openknowledge/local')).toBe(true);
     }
 
-    test('single-file scope excludes templates (sync)', () => {
-      const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
-        singleDocRelPath: 'notes.md',
-      });
-      assertSingleFileScope(filter);
+    test('non-skill .openknowledge children stay excluded (sync)', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
+      assertNonSkillChildrenExcluded(filter);
     });
-    test('single-file scope excludes templates (async)', async () => {
-      const filter = await createContentFilterAsync({
-        projectDir,
-        contentDir: projectDir,
-        singleDocRelPath: 'notes.md',
-      });
-      assertSingleFileScope(filter);
+    test('non-skill .openknowledge children stay excluded (async)', async () => {
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
+      assertNonSkillChildrenExcluded(filter);
     });
 
     function assertGlobStripSet(filter: ContentFilter) {
       const globs = filter.getWatcherIgnoreGlobs();
-      for (const blanket of ['.ok', '.ok/**', '**/.ok', '**/.ok/**']) {
+      for (const blanket of [
+        '.openknowledge',
+        '.openknowledge/**',
+        '**/.openknowledge',
+        '**/.openknowledge/**',
+      ]) {
         expect(globs, blanket).not.toContain(blanket);
       }
-      expect(globs).toContain('.ok/local');
+      expect(globs).toContain('.openknowledge/local');
       expect(globs).toContain('dist/');
       expect(globs).toContain('node_modules/');
     }
 
-    test('watcher glob strip drops blanket .ok, keeps the rest (sync)', () => {
+    test('watcher glob strip drops blanket .openknowledge, keeps the rest (sync)', () => {
       writeFileSync(
-        join(projectDir, '.gitignore'),
-        'dist/\nnode_modules/\n.ok\n.ok/**\n**/.ok\n**/.ok/**\n.ok/local\n',
+        join(brainDir, '.gitignore'),
+        'dist/\nnode_modules/\n.openknowledge\n.openknowledge/**\n**/.openknowledge\n**/.openknowledge/**\n.openknowledge/local\n',
       );
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       assertGlobStripSet(filter);
     });
-    test('watcher glob strip drops blanket .ok, keeps the rest (async)', async () => {
+    test('watcher glob strip drops blanket .openknowledge, keeps the rest (async)', async () => {
       writeFileSync(
-        join(projectDir, '.gitignore'),
-        'dist/\nnode_modules/\n.ok\n.ok/**\n**/.ok\n**/.ok/**\n.ok/local\n',
+        join(brainDir, '.gitignore'),
+        'dist/\nnode_modules/\n.openknowledge\n.openknowledge/**\n**/.openknowledge\n**/.openknowledge/**\n.openknowledge/local\n',
       );
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
       assertGlobStripSet(filter);
     });
   });
 
-  describe('templates-as-content carve-out stays below the skip-dir floor', () => {
-    function assertSkipDirAncestorExcluded(filter: ContentFilter) {
-      for (const vendored of [
-        'node_modules/pkg/.ok/templates/x.md',
-        'dist/.ok/templates/x.md',
-        'vendor/lib/.ok/templates/note.md',
-      ]) {
-        expect(filter.isExcluded(vendored), vendored).toBe(true);
-        expect(filter.isPathIgnored(vendored), vendored).toBe(true);
-      }
-      expect(filter.isExcluded('docs/.ok/templates/x.md')).toBe(false);
-      expect(filter.isExcluded('a/b/c/.ok/templates/x.md')).toBe(false);
-      expect(filter.isPathIgnored('docs/.ok/templates/x.md')).toBe(false);
-      expect(filter.isDirExcluded('node_modules/pkg/.ok')).toBe(true);
-      expect(filter.isDirExcluded('dist/.ok/templates')).toBe(true);
+  describe('shareable .openknowledge artifacts stay out of ordinary reads', () => {
+    function assertSidebarWithholdsArtifacts(filter: ContentFilter) {
+      expect(filter.isExcluded('.openknowledge/config.yml')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/.gitignore')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/schemas/lint.json')).toBe(true);
+      expect(filter.isExcluded('meetings/.openknowledge/frontmatter.yml')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/frontmatter.yml')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/schemas')).toBe(true);
     }
 
-    test('skip-dir ancestor excluded from admission and serve path (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertSkipDirAncestorExcluded(filter);
+    test('the index and sidebar withhold shareable artifacts (sync)', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
+      assertSidebarWithholdsArtifacts(filter);
     });
-    test('skip-dir ancestor excluded from admission and serve path (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertSkipDirAncestorExcluded(filter);
-    });
-  });
-
-  describe('shareable .ok artifact sync scope (allow-list)', () => {
-    const SYNC = { syncScope: { pathBase: 'project' } } as const;
-
-    function assertSyncScopeAdmission(filter: ContentFilter) {
-      expect(filter.isExcluded('.ok/config.yml', SYNC)).toBe(false);
-      expect(filter.isExcluded('.ok/.gitignore', SYNC)).toBe(false);
-      expect(filter.isExcluded('.ok/schemas/lint.json', SYNC)).toBe(false);
-      expect(filter.isExcluded('.ok/schemas/LINT.JSON', SYNC)).toBe(false);
-      expect(filter.isExcluded('.ok/templates/daily.md', SYNC)).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/templates/standup.md', SYNC)).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/frontmatter.yml', SYNC)).toBe(false);
-      expect(filter.isExcluded('a/b/c/.ok/frontmatter.yml', SYNC)).toBe(false);
-      expect(filter.isExcluded('.ok/frontmatter.yml', SYNC)).toBe(false);
-    }
-
-    test('sync scope admits exactly the shareable artifact shapes (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertSyncScopeAdmission(filter);
-    });
-    test('sync scope admits exactly the shareable artifact shapes (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertSyncScopeAdmission(filter);
-    });
-
-    function assertSubfolderPathCoordinates(filter: ContentFilter) {
-      const contentScope = { syncScope: { pathBase: 'content' } } as const;
-      const projectScope = { syncScope: { pathBase: 'project' } } as const;
-
-      expect(filter.isExcluded('.ok/config.yml', contentScope)).toBe(true);
-      expect(filter.isExcluded('.ok/.gitignore', contentScope)).toBe(true);
-      expect(filter.isExcluded('.ok/schemas/lint.json', contentScope)).toBe(true);
-      expect(filter.isDirExcluded('.ok/schemas', contentScope)).toBe(true);
-
-      expect(filter.isExcluded('.ok/config.yml', projectScope)).toBe(false);
-      expect(filter.isExcluded('.ok/.gitignore', projectScope)).toBe(false);
-      expect(filter.isExcluded('.ok/schemas/lint.json', projectScope)).toBe(false);
-      expect(filter.isDirExcluded('.ok/schemas', projectScope)).toBe(false);
-
-      expect(filter.isExcluded('.ok/templates/daily.md', contentScope)).toBe(false);
-      expect(filter.isExcluded('.ok/frontmatter.yml', contentScope)).toBe(true);
-      expect(filter.isExcluded('note.md', contentScope)).toBe(true);
-    }
-
-    test('subfolder content and project walks use distinct path coordinates (sync)', () => {
-      const contentDir = join(projectDir, 'content');
-      mkdirSync(contentDir);
-      writeFileSync(
-        join(projectDir, '.gitignore'),
-        '/content/note.md\n/content/.ok/frontmatter.yml\n',
-      );
-      const filter = createContentFilter({ projectDir, contentDir });
-      assertSubfolderPathCoordinates(filter);
-    });
-
-    test('subfolder content and project walks use distinct path coordinates (async)', async () => {
-      const contentDir = join(projectDir, 'content');
-      mkdirSync(contentDir);
-      writeFileSync(
-        join(projectDir, '.gitignore'),
-        '/content/note.md\n/content/.ok/frontmatter.yml\n',
-      );
-      const filter = await createContentFilterAsync({ projectDir, contentDir });
-      assertSubfolderPathCoordinates(filter);
-    });
-
-    function assertSyncScopeIsNarrow(filter: ContentFilter) {
-      for (const path of [
-        '.ok/local/server.lock',
-        '.ok/local/cache/embeddings.json',
-        '.ok/worktrees/wt1/notes.md',
-        '.ok/principal.json',
-        '.ok/state.json',
-        '.ok/server.lock',
-        '.ok/ui.lock',
-        '.ok/sync-state.json',
-        '.ok/last-spawn-error.log',
-        '.ok/AGENTS.md',
-        '.ok/schemas/nested/deep.json',
-        '.ok/schemas/readme.md',
-        'docs/.ok/config.yml',
-        'docs/.ok/.gitignore',
-        'docs/.ok/schemas/lint.json',
-      ]) {
-        expect(filter.isExcluded(path, SYNC), path).toBe(true);
-      }
-    }
-
-    test('sync scope never becomes a blanket .ok admission (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertSyncScopeIsNarrow(filter);
-    });
-    test('sync scope never becomes a blanket .ok admission (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertSyncScopeIsNarrow(filter);
-    });
-
-    function assertSecretFloorPrecedesSyncScope(filter: ContentFilter) {
-      for (const secret of ['.ok/schemas/foo.key', '.ok/schemas/service.pem', '.ok/schemas/.env']) {
-        expect(filter.isExcluded(secret, SYNC), secret).toBe(true);
-      }
-      expect(filter.isDirExcluded('.ok/.ssh', SYNC)).toBe(true);
-      expect(filter.isExcluded('.ok/schemas/foo.json', SYNC)).toBe(false);
-    }
-
-    test('secret floor wins over the sync scope (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertSecretFloorPrecedesSyncScope(filter);
-    });
-    test('secret floor wins over the sync scope (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertSecretFloorPrecedesSyncScope(filter);
-    });
-
-    function assertSyncScopeDirAncestors(filter: ContentFilter) {
-      expect(filter.isDirExcluded('.ok', SYNC)).toBe(false);
-      expect(filter.isDirExcluded('.ok/schemas', SYNC)).toBe(false);
-      expect(filter.isDirExcluded('.ok/templates', SYNC)).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok', SYNC)).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok/templates', SYNC)).toBe(false);
-      expect(filter.isDirExcluded('.ok/schemas/sub', SYNC)).toBe(true);
-      expect(filter.isDirExcluded('.ok/local', SYNC)).toBe(true);
-      expect(filter.isDirExcluded('.ok/worktrees', SYNC)).toBe(true);
-      expect(filter.isDirExcluded('node_modules/pkg/.ok', SYNC)).toBe(true);
-      expect(filter.isDirExcluded('docs/.ok/schemas', SYNC)).toBe(true);
-    }
-
-    test('sync scope keeps the schemas dir descendable, bounded (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertSyncScopeDirAncestors(filter);
-    });
-    test('sync scope keeps the schemas dir descendable, bounded (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertSyncScopeDirAncestors(filter);
-    });
-
-    function assertSyncScopeSkipDirBound(filter: ContentFilter) {
-      for (const vendored of [
-        'node_modules/pkg/.ok/frontmatter.yml',
-        'dist/.ok/frontmatter.yml',
-        '.ok/worktrees/wt1/docs/.ok/frontmatter.yml',
-        '.ok/worktrees/wt1/.ok/config.yml',
-        '.OK/local/cache/.ok/frontmatter.yml',
-        '.OK/worktrees/wt1/docs/.ok/frontmatter.yml',
-        'node_modules/pkg/.ok/templates/x.md',
-      ]) {
-        expect(filter.isExcluded(vendored, SYNC), vendored).toBe(true);
-      }
-      expect(filter.isExcluded('a/b/c/.ok/frontmatter.yml', SYNC)).toBe(false);
-    }
-
-    test('skip-dir ancestors stay excluded from sync scope (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertSyncScopeSkipDirBound(filter);
-    });
-    test('skip-dir ancestors stay excluded from sync scope (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertSyncScopeSkipDirBound(filter);
-    });
-
-    function assertGitignoredArtifactsRefused(filter: ContentFilter) {
-      expect(filter.isExcluded('.ok/config.yml', SYNC)).toBe(true);
-      expect(filter.isExcluded('.ok/.gitignore', SYNC)).toBe(true);
-      expect(filter.isExcluded('.ok/schemas/lint.json', SYNC)).toBe(true);
-      expect(filter.isExcluded('.ok/frontmatter.yml', SYNC)).toBe(true);
-    }
-
-    test('gitignored artifacts are NOT admitted, even with the scope (sync)', () => {
-      writeFileSync(join(projectDir, '.gitignore'), '.ok/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertGitignoredArtifactsRefused(filter);
-    });
-    test('gitignored artifacts are NOT admitted, even with the scope (async)', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), '.ok/\n');
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertGitignoredArtifactsRefused(filter);
-    });
-
-    test('a narrower gitignore refuses only its own subtree (sync)', () => {
-      writeFileSync(join(projectDir, '.gitignore'), '.ok/schemas/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      expect(filter.isExcluded('.ok/schemas/lint.json', SYNC)).toBe(true);
-      expect(filter.isExcluded('.ok/config.yml', SYNC)).toBe(false);
-    });
-    test('a narrower gitignore refuses only its own subtree (async)', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), '.ok/schemas/\n');
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      expect(filter.isExcluded('.ok/schemas/lint.json', SYNC)).toBe(true);
-      expect(filter.isExcluded('.ok/config.yml', SYNC)).toBe(false);
-    });
-
-    function assertNoScopeBehaviorUnchanged(filter: ContentFilter) {
-      expect(filter.isExcluded('.ok/config.yml')).toBe(true);
-      expect(filter.isExcluded('.ok/.gitignore')).toBe(true);
-      expect(filter.isExcluded('.ok/schemas/lint.json')).toBe(true);
-      expect(filter.isExcluded('meetings/.ok/frontmatter.yml')).toBe(true);
-      expect(filter.isExcluded('.ok/frontmatter.yml')).toBe(true);
-      expect(filter.isDirExcluded('.ok/schemas')).toBe(true);
-      expect(filter.isExcluded('.ok/templates/daily.md')).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/templates/standup.md')).toBe(false);
-    }
-
-    test('without the scope the index/sidebar view is unchanged (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      assertNoScopeBehaviorUnchanged(filter);
-    });
-    test('without the scope the index/sidebar view is unchanged (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
-      assertNoScopeBehaviorUnchanged(filter);
+    test('the index and sidebar withhold shareable artifacts (async)', async () => {
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
+      assertSidebarWithholdsArtifacts(filter);
     });
 
     function assertServeFloorHolds(filter: ContentFilter) {
-      expect(filter.isPathIgnored('.ok/config.yml')).toBe(true);
-      expect(filter.isPathIgnored('.ok/.gitignore')).toBe(true);
-      expect(filter.isPathIgnored('.ok/schemas/lint.json')).toBe(true);
-      expect(filter.isPathIgnored('meetings/.ok/frontmatter.yml')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/config.yml')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/.gitignore')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/schemas/lint.json')).toBe(true);
+      expect(filter.isPathIgnored('meetings/.openknowledge/frontmatter.yml')).toBe(true);
     }
 
-    test('the asset-serve gate ignores the scope (sync)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test('the asset-serve gate withholds shareable artifacts (sync)', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       assertServeFloorHolds(filter);
     });
-    test('the asset-serve gate ignores the scope (async)', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+    test('the asset-serve gate withholds shareable artifacts (async)', async () => {
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
       assertServeFloorHolds(filter);
     });
 
-    function assertSingleFileScopeHolds(filter: ContentFilter) {
-      expect(filter.isExcluded('notes.md', SYNC)).toBe(false);
-      expect(filter.isExcluded('.ok/config.yml', SYNC)).toBe(true);
-      expect(filter.isExcluded('.ok/schemas/lint.json', SYNC)).toBe(true);
+    function assertSingleFileWithholdsArtifacts(filter: ContentFilter) {
+      expect(filter.isExcluded('notes.md')).toBe(false);
+      expect(filter.isExcluded('.openknowledge/config.yml')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/schemas/lint.json')).toBe(true);
     }
 
-    test('single-file scope excludes shareable artifacts (sync)', () => {
+    test('single-file mode withholds shareable artifacts (sync)', () => {
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'notes.md',
       });
-      assertSingleFileScopeHolds(filter);
+      assertSingleFileWithholdsArtifacts(filter);
     });
-    test('single-file scope excludes shareable artifacts (async)', async () => {
+    test('single-file mode withholds shareable artifacts (async)', async () => {
       const filter = await createContentFilterAsync({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'notes.md',
       });
-      assertSingleFileScopeHolds(filter);
+      assertSingleFileWithholdsArtifacts(filter);
     });
 
-    test('sync scope and bypass remain separate runtime modes', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-      expect(filter.isExcluded('.ok/config.yml', SYNC)).toBe(false);
-      expect(filter.isExcluded('.ok/config.yml', { bypassFilters: true })).toBe(true);
-      expect(filter.isPathIgnored('.ok/config.yml', { bypassFilters: true })).toBe(true);
+    test('bypassFilters still withholds shareable artifacts', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
+      expect(filter.isExcluded('.openknowledge/config.yml', { bypassFilters: true })).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/config.yml', { bypassFilters: true })).toBe(true);
     });
   });
 
+  describe('built-in tool-cache folders', () => {
+    const TOOL_CACHE_DIRS = [
+      '.tox',
+      '.nox',
+      '.mypy_cache',
+      '.pytest_cache',
+      '.ruff_cache',
+      '.hypothesis',
+      '.docusaurus',
+      '.nyc_output',
+      '.pnpm-store',
+      '.gradle',
+    ] as const;
+
+    test.each(
+      TOOL_CACHE_DIRS.flatMap((dir) => [
+        ['sync', dir, createContentFilter] as const,
+        ['async', dir, createContentFilterAsync] as const,
+      ]),
+    )('%s filter keeps %s out of the default view like .turbo', async (_name, dir, create) => {
+      const filter = await create({ projectDir: brainDir, contentDir: brainDir });
+      const showAll = { bypassFilters: true } as const;
+
+      expect(filter.isDirExcluded(dir)).toBe(true);
+      expect(filter.isDirExcluded(`pkg/${dir}`)).toBe(true);
+      expect(filter.isExcluded(`${dir}/notes.md`)).toBe(true);
+      expect(filter.isExcluded(`pkg/${dir}/notes.md`)).toBe(true);
+      expect(pathHasBuiltinSkipSegment(`pkg/${dir}/notes.md`)).toBe(true);
+
+      expect(filter.isDirExcluded(dir, showAll)).toBe(filter.isDirExcluded('.turbo', showAll));
+      expect(filter.isExcluded(`pkg/${dir}/notes.md`, showAll)).toBe(
+        filter.isExcluded('pkg/.turbo/notes.md', showAll),
+      );
+      expect(filter.isDirExcluded('pkg', showAll)).toBe(false);
+      expect(filter.isExcluded('pkg/notes.md')).toBe(false);
+    });
+  });
+
+  describe('built-in Office lock, temp and macOS AppleDouble files', () => {
+    const WITHHELD_FILES = [
+      '~$Budget.xlsx',
+      '~$plan.md',
+      'notes/~$Report.docx',
+      'scratch.tmp',
+      'scratch.TMP',
+      'notes/draft.md.tmp',
+      '._iota.md',
+      'notes/._iota.md',
+      'notes/._iota-copy.md',
+      'notes/._photo.png',
+    ] as const;
+    const ADMITTED_FILES = [
+      'a~$b.md',
+      'notes/x.tmp.md',
+      'notes/~plan.md',
+      'tmp.md',
+      'notes/.hidden.md',
+      'notes/a._b.md',
+      'notes/_iota.md',
+    ] as const;
+
+    test.each([
+      ['sync', createContentFilter],
+      ['async', createContentFilterAsync],
+    ] as const)(
+      '%s filter withholds ~$, .tmp and ._ names in every view',
+      async (_name, create) => {
+        const filter = await create({ projectDir: brainDir, contentDir: brainDir });
+        const showAll = { bypassFilters: true } as const;
+
+        for (const path of WITHHELD_FILES) {
+          expect(`${path}=${filter.isExcluded(path)}`).toBe(`${path}=true`);
+          expect(`${path}=${filter.isExcluded(path, showAll)}`).toBe(`${path}=true`);
+          expect(`${path}=${isPathAlwaysWithheld(path)}`).toBe(`${path}=true`);
+        }
+        for (const path of ADMITTED_FILES) {
+          expect(`${path}=${filter.isExcluded(path)}`).toBe(`${path}=false`);
+          expect(`${path}=${isPathAlwaysWithheld(path)}`).toBe(`${path}=false`);
+        }
+      },
+    );
+  });
+
   describe('always-skip floor survives bypassFilters (Show All Files OOM guard)', () => {
-    const BYPASS = { bypassFilters: true, respectOkignore: true } as const;
+    const BYPASS = { bypassFilters: true } as const;
 
     function assertFloor(filter: ContentFilter) {
       expect(filter.isDirExcluded('.git', BYPASS)).toBe(true);
       expect(filter.isDirExcluded('node_modules', BYPASS)).toBe(true);
       expect(filter.isDirExcluded('node_modules/some-pkg', BYPASS)).toBe(true);
-      expect(filter.isDirExcluded('.ok', BYPASS)).toBe(true);
-      expect(filter.isDirExcluded('.ok/local', BYPASS)).toBe(true);
-      expect(filter.isDirExcluded('.open-knowledge', BYPASS)).toBe(true);
       expect(filter.isDirExcluded('.openknowledge', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/local', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('.ok', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('.OK', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('.open-knowledge', BYPASS)).toBe(true);
       expect(filter.isDirExcluded('packages/foo/node_modules', BYPASS)).toBe(true);
       expect(filter.isDirExcluded('a/b/.git/c', BYPASS)).toBe(true);
-      expect(filter.isDirExcluded('meetings/.ok/templates', BYPASS)).toBe(true);
-      expect(filter.isDirExcluded('a/b/.open-knowledge/c', BYPASS)).toBe(true);
-      expect(filter.isDirExcluded('a/b/.openknowledge', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('meetings/.openknowledge/templates', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('a/b/.openknowledge/c', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('a/b/.ok', BYPASS)).toBe(true);
+      expect(filter.isDirExcluded('a/b/.open-knowledge', BYPASS)).toBe(true);
+      expect(filter.isExcluded('.ok/templates/daily.md', BYPASS)).toBe(true);
 
       expect(filter.isExcluded('.git/objects/x.md', BYPASS)).toBe(true);
       expect(filter.isExcluded('node_modules/pkg/README.md', BYPASS)).toBe(true);
-      expect(filter.isExcluded('.ok/templates/daily.md', BYPASS)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/templates/daily.md', BYPASS)).toBe(true);
       expect(filter.isPathIgnored('.git/config', BYPASS)).toBe(true);
       expect(filter.isPathIgnored('node_modules/pkg/index.js', BYPASS)).toBe(true);
 
@@ -1290,15 +1577,15 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('docs/.Environment.md', BYPASS)).toBe(false);
       expect(filter.isExcluded('docs/KEYMAP.md', BYPASS)).toBe(false);
 
-      expect(filter.isExcluded('.ok/skills/foo/server.key')).toBe(true);
-      expect(filter.isExcluded('.ok/skills/foo/id_rsa')).toBe(true);
-      expect(filter.isExcluded('.ok/skills/foo/.env')).toBe(true);
-      expect(filter.isPathIgnored('.ok/skills/foo/server.key')).toBe(true);
-      expect(filter.isPathIgnored('.ok/skills/foo/id_rsa')).toBe(true);
-      expect(filter.isPathIgnored('.ok/skills/foo/.env')).toBe(true);
-      expect(filter.isDirExcluded('.ok/skills/foo/.ssh')).toBe(true);
-      expect(filter.isExcluded('.ok/skills/foo/SKILL.md')).toBe(false);
-      expect(filter.isExcluded('.ok/skills/foo/diagram.png')).toBe(false);
+      expect(filter.isExcluded('.openknowledge/skills/foo/server.key')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/skills/foo/id_rsa')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/skills/foo/.env')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/skills/foo/server.key')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/skills/foo/id_rsa')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/skills/foo/.env')).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/skills/foo/.ssh')).toBe(true);
+      expect(filter.isExcluded('.openknowledge/skills/foo/SKILL.md')).toBe(false);
+      expect(filter.isExcluded('.openknowledge/skills/foo/diagram.png')).toBe(false);
 
       expect(filter.isDirExcluded('dist', BYPASS)).toBe(false);
       expect(filter.isDirExcluded('build', BYPASS)).toBe(false);
@@ -1311,184 +1598,156 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('docs/intro.md', BYPASS)).toBe(false);
 
       expect(filter.isExcluded('__system__.md', BYPASS)).toBe(true);
-      expect(filter.isExcluded('__config__/project.md', BYPASS)).toBe(true);
     }
 
     test('sync factory (createContentFilter)', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\nbuild/\ncoverage/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\nbuild/\ncoverage/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       assertFloor(filter);
     });
 
     test('async factory (createContentFilterAsync) mirrors the floor', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\nbuild/\ncoverage/\n');
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\nbuild/\ncoverage/\n');
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
       assertFloor(filter);
     });
   });
 
-  describe('showOk lifts the .ok floor for the tree-listing walk only', () => {
+  describe('showOk lifts the .openknowledge floor for the tree-listing walk only', () => {
     const REVEAL = { bypassFilters: true, showOk: true } as const;
 
     function assertShowOkReveal(filter: ContentFilter) {
-      expect(filter.isDirExcluded('.ok', REVEAL)).toBe(false);
-      expect(filter.isDirExcluded('.ok/templates', REVEAL)).toBe(false);
-      expect(filter.isDirExcluded('.ok/skills', REVEAL)).toBe(false);
-      expect(filter.isDirExcluded('.ok/skills/demo', REVEAL)).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok', REVEAL)).toBe(false);
-      expect(filter.isDirExcluded('meetings/.ok/templates', REVEAL)).toBe(false);
+      expect(filter.isDirExcluded('.openknowledge', REVEAL)).toBe(false);
+      expect(filter.isDirExcluded('.openknowledge/templates', REVEAL)).toBe(false);
+      expect(filter.isDirExcluded('.openknowledge/skills', REVEAL)).toBe(false);
+      expect(filter.isDirExcluded('.openknowledge/skills/demo', REVEAL)).toBe(false);
+      expect(filter.isDirExcluded('meetings/.openknowledge', REVEAL)).toBe(false);
+      expect(filter.isDirExcluded('meetings/.openknowledge/templates', REVEAL)).toBe(false);
 
-      expect(filter.isDirExcluded('.ok/worktrees', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.ok/worktrees/checkout', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.ok/local', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.ok/local/cache', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('meetings/.ok/worktrees', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('meetings/.ok/local', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/worktrees', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/worktrees/checkout', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/local', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/local/cache', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('meetings/.openknowledge/worktrees', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('meetings/.openknowledge/local', REVEAL)).toBe(true);
 
-      expect(filter.isDirExcluded('.ok/Worktrees', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.ok/Local', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.OK/worktrees', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.OK/local', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.ok/LOCAL/cache', REVEAL)).toBe(true);
-      expect(filter.isExcluded('.ok/Local/server.lock', REVEAL)).toBe(true);
-      expect(filter.isExcluded('.OK/local/server.lock', REVEAL)).toBe(true);
-      expect(filter.isExcluded('.OK/worktrees/wt/.ok/frontmatter.yml', REVEAL)).toBe(true);
-      expect(filter.isExcluded('meetings/.ok/WORKTREES/checkout/README.md', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/Worktrees', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/Local', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.OPEN-KNOWLEDGE/worktrees', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.OPEN-KNOWLEDGE/local', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/LOCAL/cache', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/Local/server.lock', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.OPEN-KNOWLEDGE/local/server.lock', REVEAL)).toBe(true);
+      expect(
+        filter.isExcluded('.OPEN-KNOWLEDGE/worktrees/wt/.openknowledge/frontmatter.yml', REVEAL),
+      ).toBe(true);
+      expect(
+        filter.isExcluded('meetings/.openknowledge/WORKTREES/checkout/README.md', REVEAL),
+      ).toBe(true);
 
-      expect(filter.isExcluded('.ok/config.yml', REVEAL)).toBe(false);
-      expect(filter.isExcluded('.ok/.gitignore', REVEAL)).toBe(false);
-      expect(filter.isExcluded('.ok/templates/daily.md', REVEAL)).toBe(false);
-      expect(filter.isExcluded('.ok/skills/demo/SKILL.md', REVEAL)).toBe(false);
-      expect(filter.isExcluded('meetings/.ok/frontmatter.yml', REVEAL)).toBe(false);
-      expect(filter.isExcluded('.ok/local/server.lock', REVEAL)).toBe(true);
-      expect(filter.isExcluded('.ok/worktrees/checkout/README.md', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/config.yml', REVEAL)).toBe(false);
+      expect(filter.isExcluded('.openknowledge/.gitignore', REVEAL)).toBe(false);
+      expect(filter.isExcluded('.openknowledge/templates/daily.md', REVEAL)).toBe(false);
+      expect(filter.isExcluded('.openknowledge/skills/demo/SKILL.md', REVEAL)).toBe(false);
+      expect(filter.isExcluded('meetings/.openknowledge/frontmatter.yml', REVEAL)).toBe(false);
+      expect(filter.isExcluded('.openknowledge/local/server.lock', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/worktrees/checkout/README.md', REVEAL)).toBe(true);
 
       expect(filter.isDirExcluded('.git', REVEAL)).toBe(true);
       expect(filter.isDirExcluded('node_modules', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.ok', REVEAL)).toBe(true);
       expect(filter.isDirExcluded('.open-knowledge', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.openknowledge', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.ok/templates', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('meetings/.ok', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.ok/templates/daily.md', REVEAL)).toBe(true);
+      expect(filter.isExcluded('meetings/.ok/frontmatter.yml', REVEAL)).toBe(true);
       expect(filter.isExcluded('.git/objects/x.md', REVEAL)).toBe(true);
       expect(filter.isExcluded('node_modules/pkg/README.md', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.ok/templates/node_modules', REVEAL)).toBe(true);
-      expect(filter.isExcluded('.ok/templates/node_modules/pkg/x.md', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/templates/node_modules', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/templates/node_modules/pkg/x.md', REVEAL)).toBe(
+        true,
+      );
 
-      expect(filter.isExcluded('.ok/.DS_Store', REVEAL)).toBe(true);
-      expect(filter.isExcluded('.ok/templates/server.pem', REVEAL)).toBe(true);
-      expect(filter.isExcluded('.ok/skills/demo/id_rsa', REVEAL)).toBe(true);
-      expect(filter.isDirExcluded('.ok/skills/demo/.ssh', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/.DS_Store', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/templates/server.pem', REVEAL)).toBe(true);
+      expect(filter.isExcluded('.openknowledge/skills/demo/id_rsa', REVEAL)).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/skills/demo/.ssh', REVEAL)).toBe(true);
 
       expect(filter.isExcluded('__system__.md', REVEAL)).toBe(true);
-      expect(filter.isExcluded('__config__/project.md', REVEAL)).toBe(true);
-      expect(filter.isExcluded('__local__/project.md', REVEAL)).toBe(true);
 
-      expect(filter.isPathIgnored('.ok/config.yml', REVEAL)).toBe(true);
-      expect(filter.isPathIgnored('.ok/templates/daily.md', REVEAL)).toBe(false);
+      expect(filter.isPathIgnored('.openknowledge/config.yml', REVEAL)).toBe(true);
 
-      expect(filter.isDirExcluded('.ok/templates', { showOk: true })).toBe(false);
-      expect(filter.isDirExcluded('.ok/local', { showOk: true })).toBe(true);
-      expect(filter.isExcluded('.ok/config.yml', { showOk: true })).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/templates', { showOk: true })).toBe(true);
+      expect(filter.isDirExcluded('.openknowledge/local', { showOk: true })).toBe(true);
+      expect(filter.isExcluded('.openknowledge/config.yml', { showOk: true })).toBe(true);
     }
 
     test('sync factory (createContentFilter)', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       assertShowOkReveal(filter);
     });
 
     test('async factory (createContentFilterAsync) mirrors the reveal', async () => {
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
       assertShowOkReveal(filter);
     });
   });
 
   describe('reserved system doc names', () => {
-    test('excludes __system__.md', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test('excludes Markdown and MDX files named like the system document', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.isExcluded('__system__.md')).toBe(true);
+      expect(filter.isExcluded('__system__.mdx')).toBe(true);
     });
 
     test('does not exclude files with __system__ in non-identity positions', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('notes/__system__-notes.md')).toBe(false);
       expect(filter.isExcluded('docs/about-__system__.md')).toBe(false);
     });
   });
 
-  describe('reserved config doc names', () => {
-    test('excludes __config__/project.md', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('__config__/project.md')).toBe(true);
-      expect(filter.isExcluded('__config__/project.mdx')).toBe(true);
-    });
-
-    test('excludes __user__/config.yml.md', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('__user__/config.yml.md')).toBe(true);
-      expect(filter.isExcluded('__user__/config.yml.mdx')).toBe(true);
-    });
-
-    test('does not exclude unrelated files in __config__/ or __user__/ paths', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('__config__/something-else.md')).toBe(false);
-      expect(filter.isExcluded('__user__/notes.md')).toBe(false);
-      expect(filter.isExcluded('config-workspace.md')).toBe(false);
-    });
-  });
-
   describe('contentDir different from projectDir', () => {
     test('filter works when contentDir is a subdirectory of projectDir', () => {
-      const contentDir = join(projectDir, 'content');
+      const contentDir = join(brainDir, 'content');
       mkdirSync(contentDir);
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir });
 
       expect(filter.isExcluded('readme.md')).toBe(false);
     });
 
     test('root gitignore excludes paths mapped through contentRelPrefix', () => {
-      const contentDir = join(projectDir, 'docs');
+      const contentDir = join(brainDir, 'docs');
       mkdirSync(contentDir);
       mkdirSync(join(contentDir, 'generated'), { recursive: true });
-      writeFileSync(join(projectDir, '.gitignore'), 'docs/generated/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'docs/generated/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir });
 
       expect(filter.isExcluded('generated/output.md')).toBe(true);
       expect(filter.isExcluded('guide.md')).toBe(false);
     });
 
     test('loads .gitignore at contentDir root when contentDir != projectDir', () => {
-      const contentDir = join(projectDir, 'docs');
+      const contentDir = join(brainDir, 'docs');
       mkdirSync(contentDir);
       writeFileSync(join(contentDir, '.gitignore'), 'drafts/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir });
-
-      expect(filter.isExcluded('drafts/wip.md')).toBe(true);
-      expect(filter.isExcluded('guide.md')).toBe(false);
-    });
-
-    test('loads .okignore at contentDir root when contentDir != projectDir', () => {
-      const contentDir = join(projectDir, 'docs');
-      mkdirSync(contentDir);
-      writeFileSync(join(contentDir, '.okignore'), 'drafts/\n');
-
-      const filter = createContentFilter({ projectDir, contentDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir });
 
       expect(filter.isExcluded('drafts/wip.md')).toBe(true);
       expect(filter.isExcluded('guide.md')).toBe(false);
     });
 
     test('isDirExcluded works with split dirs', () => {
-      const contentDir = join(projectDir, 'docs');
+      const contentDir = join(brainDir, 'docs');
       mkdirSync(contentDir);
-      writeFileSync(join(projectDir, '.gitignore'), 'docs/generated/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'docs/generated/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir });
 
       expect(filter.isDirExcluded('generated')).toBe(true);
       expect(filter.isDirExcluded('tutorials')).toBe(false);
@@ -1498,24 +1757,21 @@ describe('ContentFilter', () => {
       ['sync', createContentFilter],
       ['async', createContentFilterAsync],
     ] as const)(
-      '%s factory applies project ignore files to a contentDir whose name starts with two dots',
+      '%s factory applies brain ignore files to a contentDir whose name starts with two dots',
       async (_name, create) => {
-        const contentDir = join(projectDir, '..notes');
+        const contentDir = join(brainDir, '..notes');
         mkdirSync(contentDir);
-        writeFileSync(join(projectDir, '.gitignore'), 'secret.md\n');
-        writeFileSync(join(projectDir, '.okignore'), 'hidden.md\n');
+        writeFileSync(join(brainDir, '.gitignore'), 'secret.md\n');
         writeFileSync(join(contentDir, 'secret.md'), '# Secret');
-        writeFileSync(join(contentDir, 'hidden.md'), '# Hidden');
         writeFileSync(join(contentDir, 'open.md'), '# Open');
         mkdirSync(join(contentDir, 'sub'));
         writeFileSync(join(contentDir, 'sub', '.gitignore'), 'draft.md\n');
         writeFileSync(join(contentDir, 'sub', 'draft.md'), '# Draft');
         writeFileSync(join(contentDir, 'sub', 'kept.md'), '# Kept');
 
-        const filter = await create({ projectDir, contentDir });
+        const filter = await create({ projectDir: brainDir, contentDir });
 
         expect(filter.isExcluded('secret.md')).toBe(true);
-        expect(filter.isExcluded('hidden.md')).toBe(true);
         expect(filter.isExcluded('open.md')).toBe(false);
         expect(filter.isExcluded('sub/draft.md')).toBe(true);
         expect(filter.isExcluded('sub/kept.md')).toBe(false);
@@ -1526,15 +1782,15 @@ describe('ContentFilter', () => {
       ['sync', createContentFilter],
       ['async', createContentFilterAsync],
     ] as const)(
-      '%s factory builds when the project holds a directory named only with dots',
+      '%s factory builds when the brain holds a directory named only with dots',
       async (_name, create) => {
-        mkdirSync(join(projectDir, '...'));
-        writeFileSync(join(projectDir, '...', '.gitignore'), 'draft.md\n');
-        writeFileSync(join(projectDir, '...', 'note.md'), '# Note');
-        writeFileSync(join(projectDir, 'open.md'), '# Open');
+        mkdirSync(join(brainDir, '...'));
+        writeFileSync(join(brainDir, '...', '.gitignore'), 'draft.md\n');
+        writeFileSync(join(brainDir, '...', 'note.md'), '# Note');
+        writeFileSync(join(brainDir, 'open.md'), '# Open');
 
         const building = Promise.resolve().then(() =>
-          create({ projectDir, contentDir: projectDir }),
+          create({ projectDir: brainDir, contentDir: brainDir }),
         );
         await expect(building).resolves.toBeDefined();
         const filter = await building;
@@ -1553,13 +1809,12 @@ describe('ContentFilter', () => {
     ] as const)(
       '%s factory builds when the contentDir is named only with dots',
       async (_name, create) => {
-        const contentDir = join(projectDir, '...');
+        const contentDir = join(brainDir, '...');
         mkdirSync(join(contentDir, 'sub'), { recursive: true });
-        writeFileSync(join(projectDir, '.okignore'), 'hidden.md\n');
         writeFileSync(join(contentDir, 'note.md'), '# Note');
         writeFileSync(join(contentDir, 'sub', 'nested.md'), '# Nested');
 
-        const building = Promise.resolve().then(() => create({ projectDir, contentDir }));
+        const building = Promise.resolve().then(() => create({ projectDir: brainDir, contentDir }));
         await expect(building).resolves.toBeDefined();
         const filter = await building;
 
@@ -1576,7 +1831,10 @@ describe('ContentFilter', () => {
         writeFileSync(join(externalContentDir, 'readme.md'), '# Hello');
         writeFileSync(join(externalContentDir, 'sub', 'nested.md'), '# Nested');
 
-        const filter = createContentFilter({ projectDir, contentDir: externalContentDir });
+        const filter = createContentFilter({
+          projectDir: brainDir,
+          contentDir: externalContentDir,
+        });
 
         expect(filter.isExcluded('readme.md')).toBe(false);
         expect(filter.isExcluded('sub/nested.md')).toBe(false);
@@ -1589,10 +1847,10 @@ describe('ContentFilter', () => {
 
   describe('sibling-asset inclusion rule (D11)', () => {
     test('includes allowlisted asset when sibling .md exists', () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
       expect(filter.isExcluded('docs/photo.jpg')).toBe(false);
@@ -1602,254 +1860,60 @@ describe('ContentFilter', () => {
     });
 
     test('includes SVG asset when sibling .md exists (D12)', () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('docs/diagram.svg')).toBe(false);
     });
 
     test('excludes allowlisted asset when no sibling .md exists', () => {
-      mkdirSync(join(projectDir, 'assets'));
+      mkdirSync(join(brainDir, 'assets'));
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('assets/foo.png')).toBe(true);
     });
 
-    function assertConfiguredAttachmentFolderAdmission(filter: ContentFilter): void {
-      expect(filter.isExcluded('assets/foo.png')).toBe(false);
-      expect(filter.isExcluded('assets/nested/photo.jpg')).toBe(false);
-      expect(filter.isExcluded('notes/assets/foo.png')).toBe(true);
-      expect(filter.isExcluded('assets/script.js')).toBe(true);
-    }
-
-    test('configured fixed attachment folder admits linkable assets without a sibling doc (sync)', () => {
-      mkdirSync(join(projectDir, 'assets'), { recursive: true });
-      const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
-        attachmentFolderPath: 'assets',
-      });
-
-      assertConfiguredAttachmentFolderAdmission(filter);
-    });
-
-    test('configured fixed attachment folder admits linkable assets without a sibling doc (async)', async () => {
-      mkdirSync(join(projectDir, 'assets'), { recursive: true });
-      const filter = await createContentFilterAsync({
-        projectDir,
-        contentDir: projectDir,
-        attachmentFolderPath: 'assets',
-      });
-
-      assertConfiguredAttachmentFolderAdmission(filter);
-    });
-
-    test('doc-relative attachment folder admits the shape beneath note directories in both factories', async () => {
-      mkdirSync(join(projectDir, 'notes'), { recursive: true });
-      mkdirSync(join(projectDir, 'a', 'b'), { recursive: true });
-      writeFileSync(join(projectDir, 'root.md'), '# Root');
-      writeFileSync(join(projectDir, 'notes', 'note.md'), '# Note');
-      writeFileSync(join(projectDir, 'a', 'b', 'note.md'), '# Deep');
+    test('a filter admits the default per-document folders of documents that exist, in both factories', async () => {
+      mkdirSync(join(brainDir, 'notes'), { recursive: true });
+      writeFileSync(join(brainDir, 'root.md'), '# Root');
+      writeFileSync(join(brainDir, 'notes', 'meeting.md'), '# Meeting');
       const filters = [
-        createContentFilter({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: './assets',
-        }),
-        await createContentFilterAsync({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: './assets',
-        }),
+        createContentFilter({ projectDir: brainDir, contentDir: brainDir }),
+        await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir }),
       ];
 
       for (const filter of filters) {
-        expect(filter.isExcluded('assets/root.png')).toBe(false);
-        expect(filter.isExcluded('notes/assets/nested.png')).toBe(false);
-        expect(filter.isExcluded('a/b/assets/deep.webp')).toBe(false);
-        expect(filter.isExcluded('a/b/other/deep.webp')).toBe(true);
-        expect(filter.isExcluded('orphan/assets/unowned.png')).toBe(true);
-      }
-    });
-
-    test('a {{filename}} attachment folder admits per-document folders beneath note directories in both factories', async () => {
-      mkdirSync(join(projectDir, 'notes'), { recursive: true });
-      writeFileSync(join(projectDir, 'root.md'), '# Root');
-      writeFileSync(join(projectDir, 'notes', 'meeting.md'), '# Meeting');
-      const filters = [
-        createContentFilter({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: './{{filename}}.assets',
-        }),
-        await createContentFilterAsync({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: './{{filename}}.assets',
-        }),
-        createContentFilter({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: '/uploads/{{filename}}',
-        }),
-      ];
-
-      for (const filter of filters.slice(0, 2)) {
         expect(filter.isExcluded('root.assets/cover.png')).toBe(false);
         expect(filter.isExcluded('notes/meeting.assets/photo.png')).toBe(false);
         expect(filter.isExcluded('notes/meeting.files/photo.png')).toBe(true);
         expect(filter.isExcluded('orphan/meeting.assets/photo.png')).toBe(true);
       }
-      expect(filters[2].isExcluded('uploads/meeting/photo.png')).toBe(false);
-      expect(filters[2].isExcluded('uploads/photo.png')).toBe(true);
-      expect(filters[2].isExcluded('other/meeting/photo.png')).toBe(true);
     });
 
-    test('a filter built without an attachment folder admits the default per-document folders in both factories', async () => {
-      mkdirSync(join(projectDir, 'notes'), { recursive: true });
-      writeFileSync(join(projectDir, 'notes', 'meeting.md'), '# Meeting');
+    test('gitignore and secret floors override the default attachment admission in both factories', async () => {
+      mkdirSync(join(brainDir, 'notes'), { recursive: true });
+      writeFileSync(join(brainDir, 'notes', 'meeting.md'), '# Meeting');
+      writeFileSync(join(brainDir, '.gitignore'), 'notes/meeting.assets/private/\n');
       const filters = [
-        createContentFilter({ projectDir, contentDir: projectDir }),
-        await createContentFilterAsync({ projectDir, contentDir: projectDir }),
+        createContentFilter({ projectDir: brainDir, contentDir: brainDir }),
+        await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir }),
       ];
 
       for (const filter of filters) {
-        expect(filter.isExcluded('notes/meeting.assets/photo.png')).toBe(false);
+        expect(filter.isExcluded('notes/meeting.assets/public.png')).toBe(false);
+        expect(filter.isExcluded('notes/meeting.assets/private/ignored.png')).toBe(true);
+        expect(filter.isExcluded('notes/meeting.assets/signing.key')).toBe(true);
       }
-    });
-
-    test('a folder name that repeats a variable is matched literally, not as a pattern', async () => {
-      mkdirSync(join(projectDir, 'notes'), { recursive: true });
-      writeFileSync(join(projectDir, 'notes', 'meeting.md'), '# Meeting');
-      const filters = [
-        createContentFilter({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: './{{filename}}{{filename}}.assets',
-        }),
-        await createContentFilterAsync({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: './{{filename}}{{filename}}.assets',
-        }),
-      ];
-
-      for (const filter of filters) {
-        expect(filter.isExcluded('notes/meetingmeeting.assets/photo.png')).toBe(true);
-        expect(filter.isExcluded('notes/{{filename}}{{filename}}.assets/photo.png')).toBe(false);
-      }
-    });
-
-    test('content-root attachment folder admits only root-level assets in both factories', async () => {
-      const filters = [
-        createContentFilter({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: '/',
-        }),
-        await createContentFilterAsync({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: '/',
-        }),
-      ];
-
-      for (const filter of filters) {
-        expect(filter.isExcluded('root.png')).toBe(false);
-        expect(filter.isExcluded('assets/nested.png')).toBe(true);
-      }
-    });
-
-    test('gitignore, secret, and .ok floors override configured attachment admission in both factories', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'assets/private/\n');
-      const filters = [
-        createContentFilter({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: 'assets',
-        }),
-        await createContentFilterAsync({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: 'assets',
-        }),
-      ];
-
-      for (const filter of filters) {
-        expect(filter.isExcluded('assets/public.png')).toBe(false);
-        expect(filter.isExcluded('assets/private/ignored.png')).toBe(true);
-        expect(filter.isExcluded('assets/signing.key')).toBe(true);
-      }
-
-      const okFilter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
-        attachmentFolderPath: '.ok/assets',
-      });
-      expect(okFilter.isDirExcluded('.ok/assets')).toBe(true);
-      expect(okFilter.isExcluded('.ok/assets/private.png')).toBe(true);
-    });
-
-    test('live attachment-folder updates replace the previous admission shape in both factories', async () => {
-      const filters = [
-        createContentFilter({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: 'assets',
-        }),
-        await createContentFilterAsync({
-          projectDir,
-          contentDir: projectDir,
-          attachmentFolderPath: 'assets',
-        }),
-      ];
-
-      for (const filter of filters) {
-        expect(filter.isExcluded('assets/one.png')).toBe(false);
-        expect(filter.isExcluded('media/two.png')).toBe(true);
-        filter.setAttachmentFolderPath('media');
-        expect(filter.isExcluded('assets/one.png')).toBe(true);
-        expect(filter.isExcluded('media/two.png')).toBe(false);
-        expect(() => filter.setAttachmentFolderPath('../escape')).toThrow(
-          'Invalid attachment folder path',
-        );
-        expect(filter.isExcluded('media/two.png')).toBe(false);
-      }
-    });
-
-    test("an explicit './' admits only assets beside a document", () => {
-      mkdirSync(join(projectDir, 'assets'), { recursive: true });
-      writeFileSync(join(projectDir, 'root.md'), '# Root');
-      const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
-        attachmentFolderPath: './',
-      });
-
-      expect(filter.isExcluded('root.png')).toBe(false);
-      expect(filter.isExcluded('assets/not-a-sibling.png')).toBe(true);
-    });
-
-    test('nested fixed attachment folder is content-root-relative', () => {
-      const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
-        attachmentFolderPath: 'media/uploads',
-      });
-
-      expect(filter.isExcluded('media/uploads/photo.png')).toBe(false);
-      expect(filter.isExcluded('media/uploads/nested/photo.png')).toBe(false);
-      expect(filter.isExcluded('notes/media/uploads/photo.png')).toBe(true);
     });
 
     test('excludes non-allowlisted extension even with sibling .md', () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('docs/script.js')).toBe(true);
       expect(filter.isExcluded('docs/arbitrary.xyz')).toBe(true);
@@ -1857,10 +1921,10 @@ describe('ContentFilter', () => {
     });
 
     test('includes widened user-drop extensions when sibling .md exists (2026-04-24b)', () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('docs/clip.m4v')).toBe(false);
       expect(filter.isExcluded('docs/clip.mkv')).toBe(false);
@@ -1873,38 +1937,28 @@ describe('ContentFilter', () => {
     });
 
     test('.base and .canvas files are admitted when a sibling .md exists', () => {
-      mkdirSync(join(projectDir, 'vault'));
-      writeFileSync(join(projectDir, 'vault', 'note.md'), '# Note');
+      mkdirSync(join(brainDir, 'vault'));
+      writeFileSync(join(brainDir, 'vault', 'note.md'), '# Note');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('vault/Characters.base')).toBe(false);
       expect(filter.isExcluded('vault/Board.canvas')).toBe(false);
       expect(filter.isExcluded('standalone/Characters.base')).toBe(true);
     });
 
-    test('.okignore exclusion takes precedence over sibling-asset rule', () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
-      writeFileSync(join(projectDir, '.okignore'), '**/*.png\n');
-
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('docs/screenshot.png')).toBe(true);
-    });
-
     test('gitignore takes precedence over sibling-asset rule', () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
-      writeFileSync(join(projectDir, '.gitignore'), '*.png\n');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
+      writeFileSync(join(brainDir, '.gitignore'), '*.png\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('docs/screenshot.png')).toBe(true);
     });
 
     test('refcount lifecycle: increment then decrement returns to original', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('docs/screenshot.png')).toBe(true);
 
@@ -1916,11 +1970,11 @@ describe('ContentFilter', () => {
     });
 
     test('refcount handles multiple .md files in same directory', () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'a.md'), '# A');
-      writeFileSync(join(projectDir, 'docs', 'b.md'), '# B');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'a.md'), '# A');
+      writeFileSync(join(brainDir, 'docs', 'b.md'), '# B');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('docs/img.png')).toBe(false);
 
@@ -1932,19 +1986,19 @@ describe('ContentFilter', () => {
     });
 
     test('sibling-asset rule works for root-level files', () => {
-      writeFileSync(join(projectDir, 'readme.md'), '# README');
+      writeFileSync(join(brainDir, 'readme.md'), '# README');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('logo.png')).toBe(false);
     });
 
     test('sibling-asset rule with contentDir different from projectDir', () => {
-      const contentDir = join(projectDir, 'content');
+      const contentDir = join(brainDir, 'content');
       mkdirSync(join(contentDir, 'docs'), { recursive: true });
       writeFileSync(join(contentDir, 'docs', 'guide.md'), '# Guide');
 
-      const filter = createContentFilter({ projectDir, contentDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir });
 
       expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
       expect(filter.isExcluded('docs/script.js')).toBe(true);
@@ -1952,36 +2006,149 @@ describe('ContentFilter', () => {
   });
 
   describe('isPathIgnored', () => {
-    test('admits asset in directory without sibling .md (D11 not applied)', () => {
-      mkdirSync(join(projectDir, 'assets'));
+    test.each([
+      ['privé', 'prive\u0301'],
+      ['prive\u0301', 'privé'],
+      ['privé/re\u0301sume\u0301', 'prive\u0301/résumé'],
+    ])('live nested policies resolve stored %s through requested %s', (stored, requested) => {
+      mkdirSync(join(brainDir, stored), { recursive: true });
+      const rules = join(brainDir, stored, '.gitignore');
+      writeFileSync(rules, '*.png\n!keep.png\n');
+      const filter = createContentFilter({
+        projectDir: brainDir,
+        contentDir: brainDir,
+        includeAssets: false,
+        includeGitExcludes: false,
+        liveIgnoreFiles: true,
+        normalizeIgnorePaths: true,
+      });
+      const snapshot = filter.createDiscoverySnapshot();
+      expect(filter.isPathIgnored(`${requested}/photo.png`)).toBe(true);
+      expect(filter.isPathIgnored(`${requested}/keep.png`)).toBe(false);
+      expect(snapshot.isPathIgnored(`${requested}/photo.png`)).toBe(true);
+      writeFileSync(rules, 'other.png\n');
+      expect(filter.isPathIgnored(`${requested}/photo.png`)).toBe(false);
+      expect(snapshot.isPathIgnored(`${requested}/photo.png`)).toBe(true);
+    });
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test.runIf(process.platform === 'linux')(
+      'live and snapshot policies prefer an exact child under an aliased parent',
+      () => {
+        const children = ['résumé', 're\u0301sume\u0301'];
+        for (const [index, child] of children.entries()) {
+          mkdirSync(join(brainDir, 'privé', child), { recursive: true });
+          writeFileSync(join(brainDir, 'privé', child, '.gitignore'), `${index}.png\n`);
+        }
+        expect(readdirSync(join(brainDir, 'privé'))).toEqual(expect.arrayContaining(children));
+        expect(existsSync(join(brainDir, 'prive\u0301'))).toBe(false);
+        const filter = createContentFilter({
+          projectDir: brainDir,
+          contentDir: brainDir,
+          includeAssets: false,
+          includeGitExcludes: false,
+          liveIgnoreFiles: true,
+          normalizeIgnorePaths: true,
+        });
+        for (const view of [filter, filter.createDiscoverySnapshot()]) {
+          for (const parent of ['privé', 'prive\u0301']) {
+            for (const [index, child] of children.entries()) {
+              expect(view.isPathIgnored(`${parent}/${child}/${index}.png`)).toBe(true);
+              expect(view.isPathIgnored(`${parent}/${child}/${1 - index}.png`)).toBe(false);
+            }
+          }
+        }
+      },
+    );
+
+    test.runIf(process.platform === 'linux')(
+      'live policy lookup refuses ambiguous canonical directory aliases',
+      () => {
+        const spellings = ['\u01fa', 'A\u030a\u0301'];
+        for (const spelling of spellings) mkdirSync(join(brainDir, spelling));
+        expect(readdirSync(brainDir)).toEqual(expect.arrayContaining(spellings));
+        expect(existsSync(join(brainDir, '\u00c5\u0301'))).toBe(false);
+        const filter = createContentFilter({
+          projectDir: brainDir,
+          contentDir: brainDir,
+          includeAssets: false,
+          includeGitExcludes: false,
+          liveIgnoreFiles: true,
+          normalizeIgnorePaths: true,
+        });
+        expect(() => filter.isPathIgnored('\u00c5\u0301/photo.png')).toThrow(
+          AmbiguousIgnoreDirectoryError,
+        );
+      },
+    );
+
+    test('live policy walk rejects an already resolved escaping directory symlink', async () => {
+      const outside = await mkdtemp(join(tmpdir(), 'ok-ignore-alias-outside-'));
+      try {
+        mkdirSync(join(outside, 'privé'));
+        writeFileSync(join(outside, 'privé/.gitignore'), '*.png\n');
+        symlinkSync(outside, join(brainDir, 'outside'));
+        const filter = createContentFilter({
+          projectDir: brainDir,
+          contentDir: brainDir,
+          includeAssets: false,
+          includeGitExcludes: false,
+          liveIgnoreFiles: true,
+          normalizeIgnorePaths: true,
+        });
+        expect(filter.isPathIgnored('outside/prive\u0301/photo.png')).toBe(false);
+      } finally {
+        await rm(outside, { recursive: true, force: true });
+      }
+    });
+
+    test.runIf(process.platform === 'linux')(
+      'live and snapshot alias fallback reject a symlink whose target escapes the project',
+      async () => {
+        const outside = await mkdtemp(join(tmpdir(), 'ok-ignore-alias-target-'));
+        try {
+          writeFileSync(join(outside, '.gitignore'), '*.png\n');
+          symlinkSync(outside, join(brainDir, 'privé'));
+          expect(readdirSync(brainDir)).toContain('privé');
+          expect(existsSync(join(brainDir, 'prive\u0301'))).toBe(false);
+          const filter = createContentFilter({
+            projectDir: brainDir,
+            contentDir: brainDir,
+            includeAssets: false,
+            includeGitExcludes: false,
+            liveIgnoreFiles: true,
+            normalizeIgnorePaths: true,
+          });
+          for (const view of [filter, filter.createDiscoverySnapshot()]) {
+            expect(view.isPathIgnored('prive\u0301/photo.png')).toBe(false);
+          }
+        } finally {
+          await rm(outside, { recursive: true, force: true });
+        }
+      },
+    );
+
+    test('admits asset in directory without sibling .md (D11 not applied)', () => {
+      mkdirSync(join(brainDir, 'assets'));
+
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('assets/logo.png')).toBe(true);
       expect(filter.isPathIgnored('assets/logo.png')).toBe(false);
     });
 
     test('rejects the reserved system doc name', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isPathIgnored('__system__.md')).toBe(true);
     });
 
-    test('rejects reserved config doc names', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isPathIgnored('__config__/project.md')).toBe(true);
-      expect(filter.isPathIgnored('__user__/config.yml.md')).toBe(true);
-      expect(filter.isPathIgnored('__local__/project.md')).toBe(true);
-    });
-
     test('rejects paths inside BUILTIN_SKIP_DIRS', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isPathIgnored('node_modules/pkg/img.png')).toBe(true);
       expect(filter.isPathIgnored('dist/output.png')).toBe(true);
       expect(filter.isPathIgnored('.git/objects/pack/foo.png')).toBe(true);
-      expect(filter.isPathIgnored('.ok/templates/img.png')).toBe(true);
+      expect(filter.isPathIgnored('.openknowledge/templates/img.png')).toBe(true);
       expect(filter.isPathIgnored('a/b/node_modules/c/img.png')).toBe(true);
     });
 
@@ -1993,9 +2160,9 @@ describe('ContentFilter', () => {
           return false;
         }
       };
-      const secretBearing = join(projectDir, 'deploy/secrets/.env');
-      const distSegment = join(projectDir, 'packages/server/dist/assets/skills/project/SKILL.md');
-      const noStructuralAnswer = join(projectDir, 'packages/server/assets/skills/project/SKILL.md');
+      const secretBearing = join(brainDir, 'deploy/secrets/.env');
+      const distSegment = join(brainDir, 'packages/server/dist/assets/skills/project/SKILL.md');
+      const noStructuralAnswer = join(brainDir, 'packages/server/assets/skills/project/SKILL.md');
 
       expect(
         filter.isPathIgnored(secretBearing),
@@ -2012,40 +2179,33 @@ describe('ContentFilter', () => {
     }
 
     test('does not admit absolute paths it cannot classify, and keeps the structural answers that precede the matcher', () => {
-      assertAbsolutePathNonAdmission(createContentFilter({ projectDir, contentDir: projectDir }));
+      assertAbsolutePathNonAdmission(
+        createContentFilter({ projectDir: brainDir, contentDir: brainDir }),
+      );
     });
 
     test('async factory (createContentFilterAsync) mirrors absolute-path non-admission', async () => {
       assertAbsolutePathNonAdmission(
-        await createContentFilterAsync({ projectDir, contentDir: projectDir }),
+        await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir }),
       );
     });
 
     test('rejects paths matched by .gitignore patterns', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'tmp/\n*.bak.png\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'tmp/\n*.bak.png\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isPathIgnored('tmp/foo.png')).toBe(true);
       expect(filter.isPathIgnored('docs/photo.bak.png')).toBe(true);
       expect(filter.isPathIgnored('docs/photo.png')).toBe(false);
     });
 
-    test('rejects paths matched by .okignore patterns', () => {
-      writeFileSync(join(projectDir, '.okignore'), 'private/\n');
-
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isPathIgnored('private/diagram.png')).toBe(true);
-      expect(filter.isPathIgnored('public/diagram.png')).toBe(false);
-    });
-
     test('admits everything except BUILTIN_SKIP_DIRS when contentDir is outside projectDir', async () => {
       const contentDir = await mkdtemp(join(tmpdir(), 'content-filter-outside-'));
       try {
-        writeFileSync(join(projectDir, '.gitignore'), 'tmp/\n');
+        writeFileSync(join(brainDir, '.gitignore'), 'tmp/\n');
 
-        const filter = createContentFilter({ projectDir, contentDir });
+        const filter = createContentFilter({ projectDir: brainDir, contentDir });
 
         expect(filter.isPathIgnored('tmp/foo.png')).toBe(false);
         expect(filter.isPathIgnored('node_modules/foo.png')).toBe(true);
@@ -2055,18 +2215,13 @@ describe('ContentFilter', () => {
     });
 
     test('matches isExcluded for path-level rejections (no sibling-asset case)', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'private/\n');
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
+      writeFileSync(join(brainDir, '.gitignore'), 'private/\n');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      const cases = [
-        '__system__.md',
-        '__config__/project.md',
-        'node_modules/pkg/img.png',
-        'private/diagram.png',
-      ];
+      const cases = ['__system__.md', 'node_modules/pkg/img.png', 'private/diagram.png'];
       for (const p of cases) {
         expect(filter.isExcluded(p), p).toBe(true);
         expect(filter.isPathIgnored(p), p).toBe(true);
@@ -2085,8 +2240,8 @@ describe('ContentFilter', () => {
     async (_label, create) => {
       let failing = false;
       const filter = await create({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         rescanInPlaceSkillDirs: () => {
           if (failing) throw new Error('scan fault');
           return new Set<string>();
@@ -2129,8 +2284,8 @@ describe('ContentFilter', () => {
     test('concurrent rebuild calls coalesce into one flight plus one trailing run', async () => {
       let scans = 0;
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         rescanInPlaceSkillDirs: () => {
           scans += 1;
           return new Set<string>();
@@ -2145,11 +2300,11 @@ describe('ContentFilter', () => {
       expect(scans).toBe(afterBurst + 1);
     });
 
-    test('reflects new patterns after .okignore is created on disk', async () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test('reflects new patterns after .gitignore is created on disk', async () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.isExcluded('drafts/foo.md')).toBe(false);
 
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
       const result = await filter.rebuildIgnorePatterns();
 
       expect(result.ok).toBe(true);
@@ -2157,24 +2312,24 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('docs/guide.md')).toBe(false);
     });
 
-    test('removes patterns when .okignore is deleted on disk', async () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test('removes patterns when .gitignore is deleted on disk', async () => {
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.isExcluded('drafts/foo.md')).toBe(true);
 
-      rmSync(join(projectDir, '.okignore'));
+      rmSync(join(brainDir, '.gitignore'));
       await filter.rebuildIgnorePatterns();
 
       expect(filter.isExcluded('drafts/foo.md')).toBe(false);
     });
 
     test('refreshes watcher globs when patterns change', async () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\ndist/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\ndist/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.getWatcherIgnoreGlobs()).toContain('dist/');
       expect(filter.getWatcherIgnoreGlobs()).toContain('drafts/');
 
-      writeFileSync(join(projectDir, '.okignore'), 'archive/\nnode_modules/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'archive/\nnode_modules/\n');
       await filter.rebuildIgnorePatterns();
 
       const globs = filter.getWatcherIgnoreGlobs();
@@ -2184,12 +2339,12 @@ describe('ContentFilter', () => {
     });
 
     test('refreshes sibling-asset dirCount against new exclusions', async () => {
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
 
-      writeFileSync(join(projectDir, '.okignore'), 'docs/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'docs/\n');
       await filter.rebuildIgnorePatterns();
 
       expect(filter.isExcluded('docs/guide.md')).toBe(true);
@@ -2197,10 +2352,9 @@ describe('ContentFilter', () => {
     });
 
     test('returns RebuildResult with success branch and bounded attrs', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n');
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\nscratch/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'node_modules/\ndrafts/\nscratch/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       const result = await filter.rebuildIgnorePatterns();
 
       expect(result.ok).toBe(true);
@@ -2214,9 +2368,9 @@ describe('ContentFilter', () => {
     });
 
     test('async factory reports root ignore pattern count, not retained watcher globs', async () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\nscratch/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\nscratch/\n');
 
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
       const result = await filter.rebuildIgnorePatterns();
 
       expect(result.ok).toBe(true);
@@ -2227,13 +2381,13 @@ describe('ContentFilter', () => {
     });
 
     test('counts nested ignore files correctly', async () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
-      mkdirSync(join(projectDir, 'subdir'));
-      writeFileSync(join(projectDir, 'subdir', '.okignore'), 'private.md\n');
-      mkdirSync(join(projectDir, 'subdir', 'deep'), { recursive: true });
-      writeFileSync(join(projectDir, 'subdir', 'deep', '.gitignore'), 'tmp/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
+      mkdirSync(join(brainDir, 'subdir'));
+      writeFileSync(join(brainDir, 'subdir', '.gitignore'), 'private.md\n');
+      mkdirSync(join(brainDir, 'subdir', 'deep'), { recursive: true });
+      writeFileSync(join(brainDir, 'subdir', 'deep', '.gitignore'), 'tmp/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       const result = await filter.rebuildIgnorePatterns();
 
       expect(result.ok).toBe(true);
@@ -2242,12 +2396,12 @@ describe('ContentFilter', () => {
     });
 
     test('skips nested ignore files under any case of node_modules', async () => {
-      mkdirSync(join(projectDir, 'subdir'));
-      writeFileSync(join(projectDir, 'subdir', '.okignore'), 'private.md\n');
-      mkdirSync(join(projectDir, 'NODE_MODULES', 'p'), { recursive: true });
-      writeFileSync(join(projectDir, 'NODE_MODULES', 'p', '.gitignore'), 'tmp/\n');
+      mkdirSync(join(brainDir, 'subdir'));
+      writeFileSync(join(brainDir, 'subdir', '.gitignore'), 'private.md\n');
+      mkdirSync(join(brainDir, 'NODE_MODULES', 'p'), { recursive: true });
+      writeFileSync(join(brainDir, 'NODE_MODULES', 'p', '.gitignore'), 'tmp/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       const result = await filter.rebuildIgnorePatterns();
 
       expect(result.ok).toBe(true);
@@ -2258,8 +2412,8 @@ describe('ContentFilter', () => {
     test('fires onAfterRebuild on success', async () => {
       let calls = 0;
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         onAfterRebuild: () => {
           calls++;
         },
@@ -2267,7 +2421,7 @@ describe('ContentFilter', () => {
 
       expect(calls).toBe(0);
 
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
       const result = await filter.rebuildIgnorePatterns();
 
       expect(result.ok).toBe(true);
@@ -2275,11 +2429,11 @@ describe('ContentFilter', () => {
     });
 
     test('does not fire onAfterRebuild on error (state rolls back)', async () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
       let calls = 0;
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         onAfterRebuild: () => {
           calls++;
         },
@@ -2304,11 +2458,11 @@ describe('ContentFilter', () => {
     });
 
     test('rolls back state on error (ig + watcherGlobs + dirCount)', async () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\ndist/\n');
-      mkdirSync(join(projectDir, 'docs'));
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\ndist/\n');
+      mkdirSync(join(brainDir, 'docs'));
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       expect(filter.isExcluded('drafts/x.md')).toBe(true);
       expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
       expect(filter.getWatcherIgnoreGlobs()).toContain('dist/');
@@ -2318,7 +2472,7 @@ describe('ContentFilter', () => {
         throw new Error('boom');
       });
 
-      writeFileSync(join(projectDir, '.okignore'), 'archive/\nnode_modules/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'archive/\nnode_modules/\n');
 
       try {
         const result = await filter.rebuildIgnorePatterns();
@@ -2326,12 +2480,6 @@ describe('ContentFilter', () => {
 
         expect(filter.isExcluded('drafts/x.md')).toBe(true);
         expect(filter.isExcluded('archive/x.md')).toBe(false);
-        expect(
-          filter.isExcluded('drafts/x.md', {
-            bypassFilters: true,
-            respectOkignore: true,
-          }),
-        ).toBe(true);
         expect(filter.getWatcherIgnoreGlobs()).toContain('dist/');
         expect(filter.getWatcherIgnoreGlobs()).not.toContain('node_modules/');
         expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
@@ -2342,14 +2490,14 @@ describe('ContentFilter', () => {
 
     test('callback throws are logged but do not roll back the rebuild', async () => {
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         onAfterRebuild: () => {
           throw new Error('callback explosion');
         },
       });
 
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
       const result = await filter.rebuildIgnorePatterns();
 
       expect(result.ok).toBe(true);
@@ -2380,10 +2528,9 @@ describe('ContentFilter', () => {
     });
 
     test('emits one config.ignore.rebuild span per call with bounded attrs', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n');
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\nscratch/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'node_modules/\ndrafts/\nscratch/\n');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
       const result = await filter.rebuildIgnorePatterns();
       expect(result.ok).toBe(true);
 
@@ -2410,7 +2557,7 @@ describe('ContentFilter', () => {
     });
 
     test('failed rebuild still emits the span, with ERROR status', async () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       const sampleProto = Object.getPrototypeOf(ignore());
       const addSpy = vi.spyOn(sampleProto, 'add').mockImplementationOnce(() => {
@@ -2436,20 +2583,19 @@ describe('ContentFilter', () => {
 
   describe('rebuildIgnorePatterns performance gate (NFR Performance)', () => {
     test('rebuild on N=1000-doc workspace completes well under 500ms', async () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n');
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
+      writeFileSync(join(brainDir, '.gitignore'), 'node_modules/\ndrafts/\n');
       for (let d = 0; d < 50; d++) {
-        const dir = join(projectDir, `folder-${d}`);
+        const dir = join(brainDir, `folder-${d}`);
         mkdirSync(dir);
         for (let f = 0; f < 20; f++) {
           writeFileSync(join(dir, `doc-${f}.md`), '# x');
         }
         if (d % 10 === 0) {
-          writeFileSync(join(dir, '.okignore'), 'tmp/\n');
+          writeFileSync(join(dir, '.gitignore'), 'tmp/\n');
         }
       }
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       await filter.rebuildIgnorePatterns();
 
@@ -2467,17 +2613,17 @@ describe('ContentFilter', () => {
   });
 
   describe('FR15 default-shape regression', () => {
-    test('default project (gitignore + no .okignore + no content.* keys) indexes the same .md/.mdx set as before the rename', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n');
-      mkdirSync(join(projectDir, 'docs'), { recursive: true });
-      writeFileSync(join(projectDir, 'docs', 'guide.md'), '# Guide');
-      writeFileSync(join(projectDir, 'docs', 'overview.mdx'), '# Overview');
-      mkdirSync(join(projectDir, 'node_modules', 'pkg'), { recursive: true });
-      writeFileSync(join(projectDir, 'node_modules', 'pkg', 'README.md'), '# Pkg');
-      writeFileSync(join(projectDir, 'README.md'), '# Project');
-      writeFileSync(join(projectDir, 'script.ts'), 'export {}');
+    test('default brain (gitignore + no content.* keys) indexes the same .md/.mdx set as before the rename', () => {
+      writeFileSync(join(brainDir, '.gitignore'), 'node_modules/\n');
+      mkdirSync(join(brainDir, 'docs'), { recursive: true });
+      writeFileSync(join(brainDir, 'docs', 'guide.md'), '# Guide');
+      writeFileSync(join(brainDir, 'docs', 'overview.mdx'), '# Overview');
+      mkdirSync(join(brainDir, 'node_modules', 'pkg'), { recursive: true });
+      writeFileSync(join(brainDir, 'node_modules', 'pkg', 'README.md'), '# Pkg');
+      writeFileSync(join(brainDir, 'README.md'), '# Project');
+      writeFileSync(join(brainDir, 'script.ts'), 'export {}');
 
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('README.md')).toBe(false);
       expect(filter.isExcluded('docs/guide.md')).toBe(false);
@@ -2490,8 +2636,8 @@ describe('ContentFilter', () => {
 
   describe('bypassFilters mode (Show All Files — FR6 / D12)', () => {
     test('admits .gitignored files', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'secrets/\n*.log\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'secrets/\n*.log\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('secrets/api-key.md')).toBe(true);
       expect(filter.isExcluded('debug.log')).toBe(true);
@@ -2500,31 +2646,8 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('debug.log', { bypassFilters: true })).toBe(false);
     });
 
-    test('admits .okignored files', () => {
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('drafts/wip.md')).toBe(true);
-      expect(filter.isExcluded('drafts/wip.md', { bypassFilters: true })).toBe(false);
-    });
-
-    test('respectOkignore keeps .okignore patterns active while admitting .gitignored files', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\n');
-      writeFileSync(join(projectDir, '.okignore'), 'drafts/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
-
-      expect(filter.isExcluded('dist/out.md', { bypassFilters: true })).toBe(false);
-      expect(filter.isExcluded('drafts/wip.md', { bypassFilters: true })).toBe(false);
-
-      const showAllOpts = { bypassFilters: true, respectOkignore: true } as const;
-      expect(filter.isExcluded('dist/out.md', showAllOpts)).toBe(false);
-      expect(filter.isExcluded('drafts/wip.md', showAllOpts)).toBe(true);
-      expect(filter.isDirExcluded('dist', showAllOpts)).toBe(false);
-      expect(filter.isDirExcluded('drafts', showAllOpts)).toBe(true);
-    });
-
     test('admits content-bearing BUILTIN_SKIP_DIRS (dist) in bypass mode', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('apps/web/dist/index.md')).toBe(true);
 
@@ -2532,7 +2655,7 @@ describe('ContentFilter', () => {
     });
 
     test('admits non-md/non-asset extensions (.ts, .py, .sh) only under bypass', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('src/index.ts')).toBe(true);
       expect(filter.isExcluded('scripts/build.sh')).toBe(true);
@@ -2543,20 +2666,16 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('analysis.py', { bypassFilters: true })).toBe(false);
     });
 
-    test('STOP rule preserved — reserved system + config doc names stay hidden in bypass mode', () => {
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+    test('the system document stays hidden in bypass mode', () => {
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isExcluded('__system__.md', { bypassFilters: true })).toBe(true);
-      expect(filter.isExcluded('__config__/project.md', { bypassFilters: true })).toBe(true);
-      expect(filter.isExcluded('__config__/project.mdx', { bypassFilters: true })).toBe(true);
-      expect(filter.isExcluded('__config__/okignore.md', { bypassFilters: true })).toBe(true);
-      expect(filter.isExcluded('__user__/config.yml.md', { bypassFilters: true })).toBe(true);
-      expect(filter.isExcluded('__local__/project.md', { bypassFilters: true })).toBe(true);
+      expect(filter.isExcluded('__system__.mdx', { bypassFilters: true })).toBe(true);
     });
 
     test('isDirExcluded admits gitignored + content-bearing skip-dirs in bypass mode', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'drafts/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'drafts/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isDirExcluded('drafts')).toBe(true);
       expect(filter.isDirExcluded('dist')).toBe(true);
@@ -2566,8 +2685,8 @@ describe('ContentFilter', () => {
     });
 
     test('isPathIgnored preserves STOP rule in bypass mode', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'private/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'private/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isPathIgnored('private/secret.md')).toBe(true);
       expect(filter.isPathIgnored('docs/readme.md')).toBe(false);
@@ -2575,12 +2694,11 @@ describe('ContentFilter', () => {
 
       expect(filter.isPathIgnored('private/secret.md', { bypassFilters: true })).toBe(false);
       expect(filter.isPathIgnored('__system__.md', { bypassFilters: true })).toBe(true);
-      expect(filter.isPathIgnored('__config__/project.md', { bypassFilters: true })).toBe(true);
     });
 
     test('default behavior (no opts) byte-equivalent to opts.bypassFilters === false', () => {
-      writeFileSync(join(projectDir, '.gitignore'), 'dist/\n');
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      writeFileSync(join(brainDir, '.gitignore'), 'dist/\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       const paths = ['dist/out.md', 'docs/guide.md', '__system__.md', 'script.ts'];
       for (const p of paths) {
@@ -2593,11 +2711,11 @@ describe('ContentFilter', () => {
 
   describe('singleDocRelPath (single-file scope, D3)', () => {
     test('isExcluded admits only the target doc; every sibling excluded', () => {
-      writeFileSync(join(projectDir, 'notes.md'), '# notes');
-      writeFileSync(join(projectDir, 'other.md'), '# other');
+      writeFileSync(join(brainDir, 'notes.md'), '# notes');
+      writeFileSync(join(brainDir, 'other.md'), '# other');
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'notes.md',
       });
 
@@ -2608,8 +2726,8 @@ describe('ContentFilter', () => {
 
     test('isDirExcluded prunes every directory for a bare-basename target', () => {
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'notes.md',
       });
       expect(filter.isDirExcluded('sub')).toBe(true);
@@ -2618,8 +2736,8 @@ describe('ContentFilter', () => {
 
     test('isDirExcluded descends only the ancestor chain of a nested target', () => {
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'a/b/doc.md',
       });
       expect(filter.isDirExcluded('a')).toBe(false);
@@ -2632,8 +2750,8 @@ describe('ContentFilter', () => {
 
     test('isPathIgnored is UNAFFECTED — referenced sibling assets still serve (STOP_IF)', () => {
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'notes.md',
       });
       expect(filter.isPathIgnored('sibling.png')).toBe(false);
@@ -2644,8 +2762,8 @@ describe('ContentFilter', () => {
 
     test('scope holds even under bypassFilters (single-file sidebar is hidden, but defense-in-depth)', () => {
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'notes.md',
       });
       expect(filter.isExcluded('other.md', { bypassFilters: true })).toBe(true);
@@ -2659,7 +2777,7 @@ describe('ContentFilter', () => {
         writeFileSync(join(realParent, 'notes.md'), '# notes');
         writeFileSync(join(realParent, 'secret.md'), '# secret');
         const filter = createContentFilter({
-          projectDir,
+          projectDir: brainDir,
           contentDir: realParent,
           singleDocRelPath: 'notes.md',
         });
@@ -2672,11 +2790,11 @@ describe('ContentFilter', () => {
     });
 
     test('async factory mirrors the sync single-file scope', async () => {
-      writeFileSync(join(projectDir, 'notes.md'), '# notes');
-      writeFileSync(join(projectDir, 'other.md'), '# other');
+      writeFileSync(join(brainDir, 'notes.md'), '# notes');
+      writeFileSync(join(brainDir, 'other.md'), '# other');
       const filter = await createContentFilterAsync({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'notes.md',
       });
       expect(filter.isExcluded('notes.md')).toBe(false);
@@ -2686,56 +2804,72 @@ describe('ContentFilter', () => {
     });
   });
 
-  describe('descendant projects', () => {
+  describe('descendant brains', () => {
     function seedTwoLevelFixture(): void {
-      writeFileSync(join(projectDir, 'ancestor.md'), '# ancestor');
-      mkdirSync(join(projectDir, 'notes'), { recursive: true });
-      writeFileSync(join(projectDir, 'notes', 'own.md'), '# own');
+      writeFileSync(join(brainDir, 'ancestor.md'), '# ancestor');
+      mkdirSync(join(brainDir, 'notes'), { recursive: true });
+      writeFileSync(join(brainDir, 'notes', 'own.md'), '# own');
 
-      mkdirSync(join(projectDir, 'nested', '.ok'), { recursive: true });
+      mkdirSync(join(brainDir, 'nested', '.openknowledge'), { recursive: true });
       writeFileSync(
-        join(projectDir, 'nested', '.ok', 'config.yml'),
-        'autoSync:\n  enabled: false\n',
+        join(brainDir, 'nested', '.openknowledge', 'config.yml'),
+        'appearance:\n  sidebar:\n    showHiddenFiles: false\n',
       );
-      writeFileSync(join(projectDir, 'nested', 'inside.md'), '# inside');
-      mkdirSync(join(projectDir, 'nested', 'deep'), { recursive: true });
-      writeFileSync(join(projectDir, 'nested', 'deep', 'deeper.md'), '# deeper');
+      writeFileSync(join(brainDir, 'nested', 'inside.md'), '# inside');
+      mkdirSync(join(brainDir, 'nested', 'deep'), { recursive: true });
+      writeFileSync(join(brainDir, 'nested', 'deep', 'deeper.md'), '# deeper');
 
-      mkdirSync(join(projectDir, 'rules', '.ok', 'templates'), { recursive: true });
-      writeFileSync(join(projectDir, 'rules', '.ok', 'frontmatter.yml'), 'type: note\n');
-      writeFileSync(join(projectDir, 'rules', '.ok', 'templates', 'note.md'), '# template');
-      writeFileSync(join(projectDir, 'rules', 'ruled.md'), '# ruled');
+      mkdirSync(join(brainDir, 'rules', '.openknowledge', 'templates'), { recursive: true });
+      writeFileSync(join(brainDir, 'rules', '.openknowledge', 'frontmatter.yml'), 'type: note\n');
+      writeFileSync(
+        join(brainDir, 'rules', '.openknowledge', 'templates', 'note.md'),
+        '# template',
+      );
+      writeFileSync(join(brainDir, 'rules', 'ruled.md'), '# ruled');
     }
 
-    test('excludes a descendant project root and everything under it', () => {
+    test('excludes a descendant brain root and everything under it', () => {
       seedTwoLevelFixture();
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isDirExcluded('nested')).toBe(true);
       expect(filter.isDirExcluded('nested/deep')).toBe(true);
       expect(filter.isExcluded('nested/inside.md')).toBe(true);
       expect(filter.isExcluded('nested/deep/deeper.md')).toBe(true);
-      expect(filter.isExcluded('nested/.ok/skills/demo/SKILL.md')).toBe(true);
+      expect(filter.isExcluded('nested/.openknowledge/skills/demo/SKILL.md')).toBe(true);
 
       expect(filter.isExcluded('ancestor.md')).toBe(false);
       expect(filter.isExcluded('notes/own.md')).toBe(false);
       expect(filter.isDirExcluded('notes')).toBe(false);
     });
 
-    test('a nested `.ok` carrying only folder metadata is not a project', () => {
+    test('a path the caller knows is a regular file is judged by the folders above it', () => {
       seedTwoLevelFixture();
-      const filter = createContentFilter({ projectDir, contentDir: projectDir });
+      mkdirSync(join(brainDir, 'book.md', '.openknowledge'), { recursive: true });
+      writeFileSync(join(brainDir, 'book.md', '.openknowledge', 'config.yml'), 'x: 1\n');
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
+
+      expect(filter.isExcluded('nested/inside.md', { regularFile: true })).toBe(true);
+      expect(filter.isExcluded('nested/deep/deeper.md', { regularFile: true })).toBe(true);
+      expect(filter.isExcluded('notes/own.md', { regularFile: true })).toBe(false);
+      expect(filter.isExcluded('ancestor.md', { regularFile: true })).toBe(false);
+      expect(filter.isExcluded('book.md')).toBe(true);
+    });
+
+    test('a nested `.openknowledge` carrying only folder metadata is not a project', () => {
+      seedTwoLevelFixture();
+      const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isDirExcluded('rules')).toBe(false);
       expect(filter.isExcluded('rules/ruled.md')).toBe(false);
-      expect(filter.isExcluded('rules/.ok/templates/note.md')).toBe(false);
+      expect(filter.isExcluded('rules/.openknowledge/templates/note.md')).toBe(true);
     });
 
     test('single-file scope is unaffected — the one admitted doc stays admitted', () => {
       seedTwoLevelFixture();
       const filter = createContentFilter({
-        projectDir,
-        contentDir: projectDir,
+        projectDir: brainDir,
+        contentDir: brainDir,
         singleDocRelPath: 'nested/inside.md',
       });
 
@@ -2743,33 +2877,29 @@ describe('ContentFilter', () => {
       expect(filter.isDirExcluded('nested')).toBe(false);
     });
 
-    test('detects the descendant root under either path base', () => {
-      mkdirSync(join(projectDir, 'content', 'docs', '.ok'), { recursive: true });
-      writeFileSync(join(projectDir, 'content', 'docs', '.ok', 'config.yml'), 'x: 1\n');
-      writeFileSync(join(projectDir, 'content', 'docs', 'inside.md'), '# inside');
-      mkdirSync(join(projectDir, 'content', 'guides', '.ok'), { recursive: true });
-      writeFileSync(join(projectDir, 'content', 'guides', '.ok', 'frontmatter.yml'), 'icon: map\n');
-      writeFileSync(join(projectDir, 'content', 'guides', 'ruled.md'), '# ruled');
+    test('detects the descendant root under a subfolder content dir', () => {
+      mkdirSync(join(brainDir, 'content', 'docs', '.openknowledge'), { recursive: true });
+      writeFileSync(join(brainDir, 'content', 'docs', '.openknowledge', 'config.yml'), 'x: 1\n');
+      writeFileSync(join(brainDir, 'content', 'docs', 'inside.md'), '# inside');
+      mkdirSync(join(brainDir, 'content', 'guides', '.openknowledge'), { recursive: true });
+      writeFileSync(
+        join(brainDir, 'content', 'guides', '.openknowledge', 'frontmatter.yml'),
+        'icon: map\n',
+      );
+      writeFileSync(join(brainDir, 'content', 'guides', 'ruled.md'), '# ruled');
 
       const filter = createContentFilter({
-        projectDir,
-        contentDir: join(projectDir, 'content'),
+        projectDir: brainDir,
+        contentDir: join(brainDir, 'content'),
       });
-      const projectScope = { syncScope: { pathBase: 'project' } } as const;
-
       expect(filter.isDirExcluded('docs')).toBe(true);
       expect(filter.isExcluded('docs/inside.md')).toBe(true);
-      expect(filter.isDirExcluded('content/docs', projectScope)).toBe(true);
-      expect(filter.isExcluded('content/docs/inside.md', projectScope)).toBe(true);
-
       expect(filter.isDirExcluded('guides')).toBe(false);
-      expect(filter.isDirExcluded('content/guides', projectScope)).toBe(false);
-      expect(filter.isExcluded('content/guides/.ok/frontmatter.yml', projectScope)).toBe(false);
     });
 
-    test('async factory mirrors the descendant-project floor', async () => {
+    test('async factory mirrors the descendant-brain floor', async () => {
       seedTwoLevelFixture();
-      const filter = await createContentFilterAsync({ projectDir, contentDir: projectDir });
+      const filter = await createContentFilterAsync({ projectDir: brainDir, contentDir: brainDir });
 
       expect(filter.isDirExcluded('nested')).toBe(true);
       expect(filter.isExcluded('nested/inside.md')).toBe(true);
@@ -2778,4 +2908,351 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('rules/ruled.md')).toBe(false);
     });
   });
+});
+
+describe('the standalone absolute floor', () => {
+  let brainDir: string;
+
+  const WITHHELD = [
+    '.env',
+    '.env.production',
+    'nested/.env.local',
+    'credentials',
+    'deploy/.netrc',
+    '.npmrc',
+    '.pgpass',
+    '.git-credentials',
+    'keys/id_rsa',
+    'keys/id_ed25519.pub',
+    'keys/id_ecdsa',
+    'keys/id_dsa',
+    'certs/server.pem',
+    'certs/server.key',
+    'certs/bundle.p12',
+    'certs/bundle.pfx',
+    'certs/store.keystore',
+    'certs/store.jks',
+    'certs/putty.ppk',
+    '.ssh/known_hosts',
+    'home/.aws/config',
+    'home/.gnupg/pubring.kbx',
+    'home/.kube/config',
+    'home/.docker/config.json',
+    '.git/config',
+    'node_modules/pkg/readme.md',
+    '.ok/config.yml',
+    '.openknowledge/state.json',
+    '.open-knowledge/state.json',
+    '.DS_Store',
+    'docs/.DS_Store',
+    'docs/Thumbs.db',
+    'docs/~$Report.docx',
+    'docs/._guide.md',
+    'scratch.tmp',
+    '.openknowledge/skills/demo/.git/config',
+    '.openknowledge/skills/demo/node_modules/p/index.js',
+    '.openknowledge/skills/demo/.DS_Store',
+  ] as const;
+
+  const ADMITTED = [
+    'docs/guide.md',
+    'docs/photo.png',
+    'README.md',
+    '.gitignore',
+    '.env.example',
+    'docs/a~$b.md',
+    '.openknowledge/skills/demo/SKILL.md',
+  ] as const;
+
+  beforeEach(async () => {
+    brainDir = await mkdtemp(join(tmpdir(), 'ok-floor-'));
+  });
+
+  afterEach(async () => {
+    await rm(brainDir, { recursive: true, force: true });
+  });
+
+  test('withholds every class the instance floor withholds', () => {
+    for (const path of WITHHELD) {
+      expect(`${path}=${isPathAlwaysWithheld(path)}`).toBe(`${path}=true`);
+    }
+  });
+
+  test('admits ordinary content and skills', () => {
+    for (const path of ADMITTED) {
+      expect(`${path}=${isPathAlwaysWithheld(path)}`).toBe(`${path}=false`);
+    }
+  });
+
+  test('answers exactly what a real filter answers with the configurable rules bypassed', () => {
+    const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
+
+    for (const path of [...WITHHELD, ...ADMITTED]) {
+      const instance = filter.isPathIgnored(path, { bypassFilters: true });
+      expect(`${path}=${isPathAlwaysWithheld(path)}`).toBe(`${path}=${instance}`);
+    }
+  });
+});
+
+describe('isOpenKnowledgeSidecarPath', () => {
+  test('covers every path inside an .openknowledge directory', () => {
+    const sidecar = [
+      '.openknowledge/config.yml',
+      '.openknowledge/skills/example/SKILL.md',
+      '.openknowledge/skills/example/logo.png',
+      'blogs/.openknowledge/frontmatter.yml',
+      'blogs/.Open-Knowledge/notes.md',
+      'blogs/.openknowledge/templates/drafts/idea.md',
+      'blogs/.openknowledge/templates/cover.png',
+      '.openknowledge/templates/daily.md',
+      'blogs/.openknowledge/templates/blog.md',
+    ];
+    const content = ['blogs/post.md', 'okay/.okay/note.md', '.agents/skills/example/SKILL.md'];
+    expect(sidecar.filter((relPath) => !isOpenKnowledgeSidecarPath(relPath))).toEqual([]);
+    expect(content.filter(isOpenKnowledgeSidecarPath)).toEqual([]);
+  });
+
+  test('treats everything under a retired .ok directory as a sidecar, templates included', () => {
+    const retired = [
+      '.ok/config.yml',
+      '.ok/templates/daily.md',
+      'blogs/.ok/templates/blog.md',
+      'blogs/.OK/notes.md',
+    ];
+    expect(retired.filter((relPath) => !isOpenKnowledgeSidecarPath(relPath))).toEqual([]);
+  });
+});
+
+describe('isPathWithheldFromReads', () => {
+  const SECRETS = [
+    '.env',
+    '.env.local',
+    'deploy/credentials',
+    'home/.netrc',
+    'keys/id_rsa',
+    'keys/id_ed25519.pub',
+    'certs/server.pem',
+    'certs/server.key',
+    'bundle/client.p12',
+    'home/.ssh/known_hosts',
+    'home/.aws/config',
+    'home/.gnupg/pubring.kbx',
+    'home/.kube/config',
+    'home/.docker/config.json',
+  ];
+
+  const READABLE = [
+    'notes/plan.md',
+    '.openknowledge/config.yml',
+    '.openknowledge/local/server.lock',
+    '.openknowledge/skills/discovery/SKILL.md',
+    '.DS_Store',
+    '.claude/skills/demo/SKILL.md',
+  ];
+
+  const VCS_AND_DEPENDENCY_TREES = [
+    '.git/HEAD',
+    '.git/config',
+    'node_modules/pkg/readme.md',
+    '.openknowledge/skills/demo/.git/config',
+    '.openknowledge/skills/demo/node_modules/p/index.js',
+    '.claude/skills/demo/.git/config',
+  ];
+
+  const VCS_AND_DEPENDENCY_TREE_CASE_VARIANTS = [
+    '.GIT/config',
+    '.Git/config',
+    '.gIt/HEAD',
+    'NODE_MODULES/pkg/readme.md',
+    'Node_Modules/pkg/readme.md',
+    '.openknowledge/skills/demo/.GIT/config',
+    '.claude/skills/demo/.Git/config',
+  ];
+
+  const CASE_FOLDING_VARIANTS = [
+    'node_moduleſ/pkg/notes.txt',
+    'NODE_MODULEſ/pkg/notes.txt',
+    '.ſsh/id_rſa',
+    '.ßh/authorized_keys',
+    '.ẞh/config',
+    '.pgpaẞ',
+    '.pgpaß',
+    'certs/app.keyﬅore',
+    'certs/app.keyﬆore',
+    '.openknowledge/skills/demo/node_moduleſ/p/index.js',
+  ];
+
+  test('refuses secret-bearing files and directory segments', () => {
+    for (const path of SECRETS) {
+      expect(`${path}=${isPathWithheldFromReads(path)}`).toBe(`${path}=true`);
+    }
+  });
+
+  test('admits everything the read-only viewer is meant to show, including the reserved .openknowledge tree', () => {
+    for (const path of READABLE) {
+      expect(`${path}=${isPathWithheldFromReads(path)}`).toBe(`${path}=false`);
+    }
+  });
+
+  test('refuses a VCS or dependency tree wherever it sits, including inside a skill', () => {
+    for (const path of VCS_AND_DEPENDENCY_TREES) {
+      expect(`${path}=${isPathWithheldFromReads(path)}`).toBe(`${path}=true`);
+    }
+  });
+
+  test('refuses every case variant a case-insensitive volume resolves to the same directory', () => {
+    for (const path of VCS_AND_DEPENDENCY_TREE_CASE_VARIANTS) {
+      expect(`${path}=${isPathWithheldFromReads(path)}`).toBe(`${path}=true`);
+    }
+  });
+
+  test('refuses the spellings a case-insensitive volume folds rather than merely lowercases', () => {
+    for (const path of CASE_FOLDING_VARIANTS) {
+      expect(`${path}=${isPathWithheldFromReads(path)}`).toBe(`${path}=true`);
+    }
+  });
+
+  test.each([
+    '.git./config',
+    'GIT~1/config',
+    '.git::$INDEX_ALLOCATION/config',
+    'node_modules./pkg/readme.md',
+    'NODE_M~1/pkg/readme.md',
+  ])('refuses %j, a name Windows or git resolves to a VCS or dependency folder', (path) => {
+    expect(isPathWithheldFromReads(path)).toBe(true);
+  });
+
+  test.each(['ENV~1', '.env::$DATA', 'SSH~1/config', '.npmrc::$DATA', 'CREDEN~1', 'ENVPRO~1.LOC'])(
+    'refuses %j, a name Windows resolves to a credentials file or folder',
+    (path) => {
+      expect(isPathWithheldFromReads(path)).toBe(true);
+    },
+  );
+
+  test('a folded spelling reaches the content floor too, not just the read floor', () => {
+    for (const path of ['.pgpaẞ', '.ẞh/config', '.ſsh/id_rſa', 'certs/app.keyﬅore']) {
+      expect(`${path}=${isPathAlwaysWithheld(path)}`).toBe(`${path}=true`);
+    }
+  });
+
+  test('both floors withhold a VCS or dependency directory in any case (PRD-8700)', () => {
+    for (const path of [
+      'NODE_MODULES/pkg/data.json',
+      '.openknowledge/skills/demo/.GIT/logo.svg',
+      'node_modules/pkg/data.json',
+      '.git/logo.svg',
+    ]) {
+      expect(`reads:${path}=${isPathWithheldFromReads(path)}`).toBe(`reads:${path}=true`);
+      expect(`content:${path}=${isPathAlwaysWithheld(path)}`).toBe(`content:${path}=true`);
+    }
+  });
+
+  test('every VCS or dependency directory reaches both floors, in its own spelling and folded', () => {
+    for (const dir of VCS_AND_DEPENDENCY_DIRS) {
+      const own = `${dir}/probe.txt`;
+      const upper = `${dir.toUpperCase()}/probe.txt`;
+      expect(`reads:${own}=${isPathWithheldFromReads(own)}`).toBe(`reads:${own}=true`);
+      expect(`reads:${upper}=${isPathWithheldFromReads(upper)}`).toBe(`reads:${upper}=true`);
+      expect(`content:${own}=${isPathAlwaysWithheld(own)}`).toBe(`content:${own}=true`);
+    }
+  });
+
+  test('is narrower than the content floor, which also withholds the .openknowledge tree and OS artifacts', () => {
+    const withheldFromContentButReadable = [
+      '.openknowledge/config.yml',
+      '.openknowledge/local/server.lock',
+      '.DS_Store',
+    ];
+    for (const path of withheldFromContentButReadable) {
+      expect(`${path}=${isPathAlwaysWithheld(path)}`).toBe(`${path}=true`);
+      expect(`${path}=${isPathWithheldFromReads(path)}`).toBe(`${path}=false`);
+    }
+  });
+});
+
+describe('isNeverSyncedInboundPath', () => {
+  test.each([
+    ['a trailing space on the skills folder', '.claude/skills /x/run.sh'],
+    ['an ignorable character in the skills folder', '.claude/skills\u200c/x/run.sh'],
+    ['an ignorable character in an agent skills folder', '.agents/skills\u200d/x/payload.sh'],
+    ['a short name of a never-synced folder inside a skill', '.claude/skills/x/NODE_M~1/a.js'],
+    ['a short name of an agent folder', 'CLAUDE~1/settings.json'],
+  ])('withholds a cloud path with %s, which a folded spelling must never admit', (_label, path) => {
+    expect(isNeverSyncedInboundPath(path)).toBe(true);
+  });
+
+  test.each(['.claude/skills/x/run.sh', '.agents/skills/x/payload.sh', 'scripts/ok.sh'])(
+    'admits %j, which the never-synced floor carves out or never covers',
+    (path) => {
+      expect(isNeverSyncedInboundPath(path)).toBe(false);
+    },
+  );
+});
+
+describe('isNeverSyncedInboundFolder', () => {
+  test.each(['._stash', 'notes/._stash', '~$drafts', 'notes/scratch.tmp', '.DS_Store'])(
+    'admits a folder named like a built-in skip file, %j, and the page inside it',
+    (folder) => {
+      expect(isNeverSyncedInboundPath(folder)).toBe(true);
+      expect(isNeverSyncedInboundFolder(folder)).toBe(false);
+      expect(isNeverSyncedInboundPath(`${folder}/page.md`)).toBe(false);
+    },
+  );
+
+  test.each(['node_modules', 'notes/node_modules', 'NODE_M~1', '.claude/skills/x/node_modules'])(
+    'withholds the never-synced folder %j',
+    (folder) => {
+      expect(isNeverSyncedInboundFolder(folder)).toBe(true);
+    },
+  );
+});
+
+describe('isLocalOnlyViewPath', () => {
+  test.each([
+    '.git',
+    '.git/HEAD',
+    '.git/objects/ab/cdef',
+    '.claude',
+    '.claude/settings.json',
+    '.claude/Library/notes.md',
+    '.claude/worktrees/feature/README.md',
+    '.agents/commands/review.md',
+    '.cursor/mcp.json',
+    '.openknowledge/config.yml',
+    '.ok',
+    '.frizz/threads/t1/handoff.md',
+    '.env',
+    'apps/web/.env.local',
+    'packages/core/.git',
+  ])('shows %j, a dot path that never syncs, from the disk', (path) => {
+    expect(isLocalOnlyViewPath(path)).toBe(true);
+  });
+
+  test.each([
+    ['dependencies', 'node_modules'],
+    ['dependencies inside a dot folder', '.claude/node_modules/x/index.js'],
+    ['dot build output', '.next'],
+    ['dot build output in a package', 'apps/web/.next/server.js'],
+    ['a dot virtualenv', '.venv/bin/python'],
+    ['a dot cache', '.cache/x'],
+    ['an OS junk file', '.DS_Store'],
+    ['an OS junk file inside a dot folder', '.git/.DS_Store'],
+    ['a path with no dot segment', 'notes/plan.md'],
+    ['a dot folder sync already stores', '.github/workflows/ci.yml'],
+    ['a dot file sync already stores', '.gitignore'],
+    ['a skill sync already stores', '.claude/skills/review/SKILL.md'],
+  ])('leaves out %s (%j)', (_label, path) => {
+    expect(isLocalOnlyViewPath(path)).toBe(false);
+  });
+});
+
+test('an explicit policy error message takes precedence while preserving the native cause', () => {
+  const cause = Object.assign(new Error('SYNTHETIC_PRIVATE_NATIVE_POLICY_MESSAGE'), {
+    code: 'EACCES',
+    path: '/synthetic/private/policy',
+  });
+  const error = new IgnoreFileReadError('Policy read failed', cause);
+  expect(error.message).toBe('Policy read failed');
+  expect(error.cause).toBe(cause);
+  expect(error).toMatchObject({ code: 'EACCES', path: '/synthetic/private/policy' });
 });

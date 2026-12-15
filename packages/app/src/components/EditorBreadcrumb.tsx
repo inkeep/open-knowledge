@@ -1,7 +1,5 @@
-import {
-  parseManagedArtifactName,
-  parseTemplateContentDocName,
-} from '@inkeep/open-knowledge-core/constants/cc1';
+import { parseManagedArtifactName } from '@inkeep/openknowledge-core/constants/cc1';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { MoreHorizontalIcon } from 'lucide-react';
 import { Fragment } from 'react';
 import { UserText } from '@/components/UserText';
@@ -11,13 +9,16 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
+} from '@/components/ui/base-breadcrumb';
 import { tabParts } from '@/editor/editor-tabs';
 import { cn } from '@/lib/utils';
 
 interface EditorBreadcrumbProps {
   docName: string | null;
   includeCurrentPage?: boolean;
+  emphasizeCurrentPage?: boolean;
+  showFolders?: boolean;
+  prioritizeCurrentPage?: boolean;
   className?: string;
 }
 
@@ -32,19 +33,20 @@ type BreadcrumbNode =
 export function EditorBreadcrumb({
   docName,
   includeCurrentPage = false,
+  emphasizeCurrentPage = true,
+  showFolders = true,
+  prioritizeCurrentPage = false,
   className,
 }: EditorBreadcrumbProps) {
   if (!docName) return null;
-  const template = parseTemplateContentDocName(docName);
-  const managed = template ? null : parseManagedArtifactName(docName);
-  const folderSegments = template
-    ? template.folder.split('/').filter(Boolean)
-    : managed
+  const managed = parseManagedArtifactName(docName);
+  const folderSegments =
+    !showFolders || managed
       ? []
       : tabParts(docName, '').prefix.replace(/\/$/, '').split('/').filter(Boolean);
-  const segments = includeCurrentPage
-    ? [...folderSegments, tabParts(docName, '').label]
-    : folderSegments;
+  const segments = (
+    includeCurrentPage ? [...folderSegments, tabParts(docName, '').label] : folderSegments
+  ).map(escapeNameForDisplay);
   if (segments.length === 0) return null;
   const currentPageKey = includeCurrentPage ? segments.join('/') : null;
 
@@ -69,8 +71,9 @@ export function EditorBreadcrumb({
     <Breadcrumb className={cn('flex min-w-0 items-center', className)}>
       <BreadcrumbList
         className={cn(
-          'min-w-0 flex-nowrap gap-1 overflow-hidden text-muted-foreground/70',
-          includeCurrentPage ? 'text-sm' : 'text-xs',
+          'min-w-0 flex-nowrap overflow-hidden text-muted-foreground',
+          prioritizeCurrentPage ? 'gap-0' : 'gap-1',
+          includeCurrentPage && emphasizeCurrentPage ? 'text-sm' : 'text-xs',
         )}
       >
         {nodes.map((node, index) => {
@@ -79,14 +82,23 @@ export function EditorBreadcrumb({
           return (
             <Fragment key={key}>
               {index > 0 && (
-                <BreadcrumbSeparator className="shrink-0 text-muted-foreground/70 [&>svg]:size-3" />
+                <BreadcrumbSeparator
+                  className={cn(
+                    'text-muted-foreground/70 [&>svg]:size-3',
+                    prioritizeCurrentPage
+                      ? 'flex min-w-0 basis-5 justify-center overflow-hidden [&>svg]:shrink-0'
+                      : 'shrink-0',
+                  )}
+                />
               )}
               {node.kind === 'ellipsis' ? (
-                <BreadcrumbItem className="shrink-0">
+                <BreadcrumbItem
+                  className={prioritizeCurrentPage ? 'min-w-0 overflow-hidden' : 'shrink-0'}
+                >
                   <span
                     aria-hidden="true"
                     title={node.hidden.join(' / ')}
-                    className="flex size-4 items-center justify-center text-muted-foreground/70"
+                    className="flex size-4 items-center justify-center text-muted-foreground"
                   >
                     <MoreHorizontalIcon className="size-3.5" />
                   </span>
@@ -95,12 +107,19 @@ export function EditorBreadcrumb({
                   </span>
                 </BreadcrumbItem>
               ) : (
-                <BreadcrumbItem className="min-w-0">
+                <BreadcrumbItem
+                  className={cn(
+                    'min-w-0',
+                    prioritizeCurrentPage && isCurrentPage && 'max-w-full shrink-0',
+                  )}
+                >
                   <BreadcrumbPage
                     current={isCurrentPage}
                     className={cn(
                       'min-w-0 truncate font-normal',
-                      isCurrentPage ? 'font-medium text-foreground' : 'text-muted-foreground/70',
+                      isCurrentPage && emphasizeCurrentPage
+                        ? 'font-medium text-foreground'
+                        : 'text-muted-foreground',
                     )}
                     title={node.value}
                   >

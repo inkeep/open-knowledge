@@ -1,4 +1,4 @@
-import { DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/page';
+import { DocsPage, DocsTitle } from 'fumadocs-ui/page';
 import type { Metadata } from 'next';
 import { ChangelogTimeline } from '@/components/changelog-timeline';
 import { getChangelogSource } from '@/lib/changelog-source';
@@ -37,7 +37,6 @@ export default async function ChangelogPage() {
   return (
     <DocsPage toc={toc} tableOfContent={{ style: 'clerk' }} article={{ className: 'pb-12' }}>
       <DocsTitle>{PAGE_TITLE}</DocsTitle>
-      <DocsDescription>{PAGE_DESCRIPTION}</DocsDescription>
       <ChangelogTimeline releases={releases} />
     </DocsPage>
   );

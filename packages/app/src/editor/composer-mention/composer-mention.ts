@@ -1,16 +1,23 @@
-import type { AttachmentPart } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { t } from '@lingui/core/macro';
 import { type Editor, Extension, mergeAttributes, Node } from '@tiptap/core';
 import Placeholder from '@tiptap/extension-placeholder';
 import { history, redo, undo } from '@tiptap/pm/history';
 import { keymap } from '@tiptap/pm/keymap';
-import { PluginKey } from '@tiptap/pm/state';
+import type { Node as PmNode } from '@tiptap/pm/model';
+import { type EditorState, type Plugin, PluginKey } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { ReactRenderer } from '@tiptap/react';
-import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
+import Suggestion, {
+  exitSuggestion,
+  type SuggestionKeyDownProps,
+  type SuggestionProps,
+} from '@tiptap/suggestion';
 import { X } from 'lucide-react';
 import { fileEntryPathIconToSvgString } from '@/components/file-entry-icon';
+import { getEditorView } from '@/editor/utils/get-editor-view';
+import { docNameToComposerRelativePath } from '@/lib/brain-paths';
 import { normalizeDocNameInput } from '@/lib/doc-paths';
-import { docNameToRelativePath } from '@/lib/workspace-paths';
 import {
   clearSuggestionSelectableCount,
   createSuggestionPopup,
@@ -21,17 +28,17 @@ import {
 import {
   allowOutsideComposition,
   createTriggerMatcher,
-  MENTION_TRIGGER_CHARS,
   SUGGESTION_TRIGGER_PREFIXES,
   SuggestionCompositionEnd,
 } from '../extensions/suggestion-ime';
 import { fetchPages, filterPages, type PageItem } from '../extensions/wiki-link-suggestion';
+import { MENTION_TRIGGER_CHARS } from '../mentions/mention-trigger-chars';
 import { lucideIconToSvgString } from '../registry/lucide-svg';
 import { ComposerMentionMenu } from './ComposerMentionMenu';
 import {
   ComposerCommand,
   ComposerSlashCommand,
-  type SlashCommandItem,
+  type SlashCommandsSetting,
 } from './composer-slash-command';
 
 export interface MentionItem {
@@ -52,8 +59,23 @@ export interface MentionRecency {
 
 export const EMPTY_MENTION_RECENCY: MentionRecency = { currentDocName: null, recentPaths: [] };
 
+export type MentionPageSource =
+  | { readonly kind: 'open-brain' }
+  | {
+      readonly kind: 'list';
+      readonly key: string;
+      readonly list: (signal: AbortSignal) => Promise<PageItem[]>;
+    }
+  | { readonly kind: 'none' };
+
+export const OPEN_BRAIN_PAGES: MentionPageSource = { kind: 'open-brain' };
+
+export const NO_MENTION_PAGES: MentionPageSource = { kind: 'none' };
+
 interface MentionStorage {
   recency: MentionRecency;
+  pages: MentionPageSource | null;
+  forgetPages: () => void;
 }
 
 function mentionStorage(editor: Editor): MentionStorage | undefined {
@@ -67,6 +89,79 @@ function getMentionRecency(editor: Editor): MentionRecency {
 export function setMentionRecency(editor: Editor, recency: MentionRecency): void {
   const storage = mentionStorage(editor);
   if (storage !== undefined) storage.recency = recency;
+}
+
+function getMentionPages(editor: Editor): MentionPageSource {
+  return mentionStorage(editor)?.pages ?? OPEN_BRAIN_PAGES;
+}
+
+function pageSourceKey(pages: MentionPageSource): string {
+  return pages.kind === 'list' ? `list:${pages.key}` : pages.kind;
+}
+
+function holdsMention(doc: PmNode): boolean {
+  let found = false;
+  doc.descendants((node) => {
+    if (node.type.name === EXTENSION_NAME) found = true;
+    return !found;
+  });
+  return found;
+}
+
+function historyRestoresMention(start: EditorState): boolean {
+  for (const step of [undo, redo]) {
+    let state = start;
+    while (
+      step(state, (tr) => {
+        state = state.apply(tr);
+      })
+    ) {
+      if (holdsMention(state.doc)) return true;
+    }
+  }
+  return false;
+}
+
+function unlinkMentions(view: EditorView): void {
+  const { state } = view;
+  const found: { pos: number; node: PmNode }[] = [];
+  state.doc.descendants((node, pos) => {
+    if (node.type.name === EXTENSION_NAME) found.push({ pos, node });
+  });
+  if (found.length === 0) return;
+  const tr = state.tr;
+  for (const { pos, node } of found.reverse()) {
+    const text = String(node.attrs.label || node.attrs.path);
+    tr.replaceWith(pos, pos + node.nodeSize, state.schema.text(text));
+  }
+  view.dispatch(tr);
+}
+
+function forgetHistory(view: EditorView): void {
+  const { state } = view;
+  const withoutHistory = state.plugins.filter((plugin) => !composerHistories.has(plugin));
+  view.updateState(
+    state.reconfigure({ plugins: withoutHistory }).reconfigure({ plugins: state.plugins }),
+  );
+}
+
+export function setMentionPages(editor: Editor, pages: MentionPageSource): void {
+  const storage = mentionStorage(editor);
+  if (storage === undefined) return;
+  const previous = storage.pages;
+  storage.pages = pages;
+  if (previous === null || pageSourceKey(previous) === pageSourceKey(pages)) return;
+  storage.forgetPages();
+  const view = getEditorView(editor);
+  if (view === undefined) return;
+  exitSuggestion(view, composerMentionSuggestionKey);
+  unlinkMentions(view);
+  if (historyRestoresMention(view.state)) forgetHistory(view);
+}
+
+function listMentionPages(editor: Editor, signal: AbortSignal): Promise<PageItem[]> {
+  const pages = getMentionPages(editor);
+  return pages.kind === 'list' ? pages.list(signal) : fetchPages({ includeFolders: true });
 }
 
 function rankByRecency(pages: PageItem[], recency: MentionRecency): PageItem[] {
@@ -100,7 +195,7 @@ export const composerMentionSuggestionKey = new PluginKey('composerMentionSugges
 export function pageItemToPath(item: PageItem): string {
   if (item.kind === 'asset') return item.docName.replace(/^\//, '');
   if (item.kind === 'folder') return item.docName;
-  return docNameToRelativePath(item.docName);
+  return docNameToComposerRelativePath(item.docName, item.docExt);
 }
 
 const ComposerDoc = Node.create({ name: 'doc', topNode: true, content: 'paragraph+' });
@@ -137,10 +232,15 @@ const ComposerHardBreak = Node.create({
   },
 });
 
+// precedent #project-scope-as-one-unit app-wide: each composer's own undo history plugin, known by identity so a change of page source resets only that plugin's state
+const composerHistories = new WeakSet<Plugin>();
+
 const ComposerHistory = Extension.create({
   name: 'composerHistory',
   addProseMirrorPlugins() {
-    return [history(), keymap({ 'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo })];
+    const undoHistory = history();
+    composerHistories.add(undoHistory);
+    return [undoHistory, keymap({ 'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo })];
   },
 });
 
@@ -229,7 +329,11 @@ const ComposerMention = Node.create({
   },
 
   addStorage() {
-    return { recency: EMPTY_MENTION_RECENCY };
+    return {
+      recency: EMPTY_MENTION_RECENCY,
+      pages: null,
+      forgetPages: () => {},
+    };
   },
   addProseMirrorPlugins() {
     return [configureComposerMentionSuggestion(this.editor)];
@@ -238,7 +342,7 @@ const ComposerMention = Node.create({
 
 export function composerMentionExtensions(options?: {
   placeholder?: string;
-  slashCommands?: SlashCommandItem[] | null;
+  slashCommands?: SlashCommandsSetting;
 }) {
   return [
     ComposerDoc,
@@ -269,12 +373,14 @@ export interface MentionCorpusSnapshot {
 }
 
 export function createMentionCorpus(
-  fetch: () => Promise<PageItem[]> = () => fetchPages({ includeFolders: true }),
+  fetch: (signal: AbortSignal) => Promise<PageItem[]> = () => fetchPages({ includeFolders: true }),
 ) {
   let cachedPages: PageItem[] = [];
   let pagesLoaded = false;
-  let pagesPromise: Promise<PageItem[]> | null = null;
+  let pending: { readonly promise: Promise<PageItem[]>; readonly stop: AbortController } | null =
+    null;
   let fetchError = false;
+  let generation = 0;
 
   return {
     snapshot(): MentionCorpusSnapshot {
@@ -286,17 +392,24 @@ export function createMentionCorpus(
       recency: MentionRecency = EMPTY_MENTION_RECENCY,
     ): Promise<MentionItem[]> {
       if (!pagesLoaded) {
-        pagesPromise ||= fetch();
+        const started = generation;
+        if (pending === null) {
+          const stop = new AbortController();
+          pending = { promise: fetch(stop.signal), stop };
+        }
         try {
-          cachedPages = await pagesPromise;
+          const pages = await pending.promise;
+          if (started !== generation) return [];
+          cachedPages = pages;
           pagesLoaded = true;
           fetchError = false;
         } catch (err) {
+          if (started !== generation) return [];
           console.error('[composer-mention] failed to fetch pages', err);
           cachedPages = [];
           fetchError = true;
         } finally {
-          pagesPromise = null;
+          if (started === generation) pending = null;
         }
       }
       const ordered = (
@@ -313,16 +426,21 @@ export function createMentionCorpus(
     },
 
     reset() {
+      generation += 1;
+      pending?.stop.abort();
+      pending = null;
       cachedPages = [];
       pagesLoaded = false;
-      pagesPromise = null;
       fetchError = false;
     },
   };
 }
 
 function configureComposerMentionSuggestion(editor: Editor) {
-  const corpus = createMentionCorpus();
+  const corpus = createMentionCorpus((signal) => listMentionPages(editor, signal));
+  const storage = mentionStorage(editor);
+  if (storage !== undefined) storage.forgetPages = () => corpus.reset();
+  editor.on('destroy', () => corpus.reset());
 
   return Suggestion<MentionItem>({
     editor,
@@ -330,7 +448,7 @@ function configureComposerMentionSuggestion(editor: Editor) {
     char: '@',
     allowedPrefixes: [...SUGGESTION_TRIGGER_PREFIXES],
     findSuggestionMatch: createTriggerMatcher(MENTION_TRIGGER_CHARS),
-    allow: allowOutsideComposition,
+    allow: (props) => getMentionPages(editor).kind !== 'none' && allowOutsideComposition(props),
 
     items: ({ query }) => corpus.getItems(query, getMentionRecency(editor)),
 
@@ -466,7 +584,7 @@ function configureComposerMentionSuggestion(editor: Editor) {
   });
 }
 
-export type ComposerAttachmentPart = Extract<AttachmentPart, { kind: 'file' | 'folder' }>;
+export type ComposerAttachmentPart = Extract<AttachmentPart, { kind: 'project-file' | 'folder' }>;
 
 export function serializeComposerContent(editor: Editor): {
   instruction: string;
@@ -490,7 +608,9 @@ export function serializeComposerContent(editor: Editor): {
             mentions.push(path);
             const label = String(inline.attrs.label ?? '');
             const kind =
-              inline.attrs.mentionKind === 'folder' ? ('folder' as const) : ('file' as const);
+              inline.attrs.mentionKind === 'folder'
+                ? ('folder' as const)
+                : ('project-file' as const);
             attachments.push({ kind, path, name: label !== '' ? label : path });
           }
         }

@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
@@ -8,11 +8,12 @@ import { markUserTyping } from '../../src/editor/observers';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentPatch,
+  agentUndoRequest,
   agentWriteMd,
+  agentWriteMdSession,
   assertBridgeInvariant,
   createTestClient,
   createTestServer,
-  getServerState,
   mdManager,
   pollUntil,
   readTestDoc,
@@ -424,31 +425,6 @@ describe('initial sync and test isolation', () => {
       await client2.cleanup();
     }
   });
-
-  test('test-reset truncates accumulated .okignore patterns by default', async () => {
-    const okignorePath = join(server.contentDir, '.okignore');
-    writeFileSync(okignorePath, '/leftover-from-earlier-test.md\nstale-pattern/\n', 'utf-8');
-
-    await testReset(server.port);
-    await wait(300);
-
-    const after = readFileSync(okignorePath, 'utf-8');
-    expect(after).toBe('');
-  });
-
-  test('test-reset preserves .okignore when reset-okignore=false is passed', async () => {
-    const okignorePath = join(server.contentDir, '.okignore');
-    const seeded = '/keep-me-on-reset.md\n';
-    writeFileSync(okignorePath, seeded, 'utf-8');
-
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/test-reset?reset-okignore=false`, {
-      method: 'POST',
-    });
-    expect(res.ok).toBe(true);
-    await wait(300);
-
-    expect(readFileSync(okignorePath, 'utf-8')).toBe(seeded);
-  });
 });
 
 describe('multi-client sync', () => {
@@ -711,25 +687,27 @@ describe('FR-4: server-side per-agent UM under bridge-convergence fixes', () => 
       await agentWriteMd(server.port, 'baseline paragraph.\n', { docName });
       await pollUntil(() => client.ytext.toString().includes('baseline'), 5000);
 
-      const srv = getServerState(server, docName);
-      if (!srv) throw new Error('Server doc not loaded');
-      const agentSession = await server.instance.sessionManager.getSession(docName, 'claude-1');
-      const serverUm = new Y.UndoManager(srv.ytext, {
-        trackedOrigins: new Set([agentSession.origin]),
-        captureTimeout: 0,
-      });
-
       applyMarkdownToFragment(client, 'baseline paragraph.\n\nuser typed here.\n');
 
-      await agentWriteMd(server.port, 'agent wrote after.\n', { docName, position: 'append' });
+      const agentId = `fr4-${crypto.randomUUID().slice(0, 8)}`;
+      const session = await agentWriteMdSession(server, 'agent wrote after.\n', {
+        docName,
+        position: 'append',
+        agentId,
+      });
       await wait(800);
 
       expect(client.ytext.toString()).toContain('user typed here');
       expect(client.ytext.toString()).toContain('agent wrote after');
 
-      expect(serverUm.undoStack.length).toBeGreaterThan(0);
+      const undo = await agentUndoRequest(server, { docName, sessionId: session });
+      expect(undo.ok).toBe(true);
+      expect(((await undo.json()) as { undone?: boolean }).undone).toBe(true);
+      await pollUntil(() => !client.ytext.toString().includes('agent wrote after'), 5000);
 
-      serverUm.destroy();
+      expect(client.ytext.toString()).toContain('user typed here');
+      expect(client.ytext.toString()).toContain('baseline paragraph');
+      assertBridgeInvariant(client.ytext, client.fragment);
     } finally {
       await client.cleanup();
     }

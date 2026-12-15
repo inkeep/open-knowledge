@@ -1,13 +1,22 @@
-import { ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { constants } from 'node:os';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { format } from 'node:util';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { runChildWithSilenceBound, watchForSilence } from './child-silence-bound.test-helper';
+import { afterEach, describe, expect, type TestContext, test, vi } from 'vitest';
+import {
+  type ChildSilenceBoundOptions,
+  runChildWithSilenceBound,
+  watchForSilence,
+} from './child-silence-bound.test-helper';
 
 const BOUND_MS = 1_000;
 const NO_LIMIT_REACHED = 64 * 1024 * 1024;
 const NEVER_REACHED_MS = 600_000;
+const GONE_WITHIN_MS = 10_000;
+const HELPER = new URL('./child-silence-bound.test-helper.ts', import.meta.url).href;
 
 describe('watchForSilence', () => {
   afterEach(() => {
@@ -66,14 +75,15 @@ describe('watchForSilence', () => {
 function runNode(
   signal: AbortSignal,
   script: string,
-  { silenceBoundMs = NEVER_REACHED_MS, outputLimitBytes = NO_LIMIT_REACHED } = {},
+  options: Partial<Omit<ChildSilenceBoundOptions, 'cwd' | 'env' | 'signal'>> = {},
 ) {
   return runChildWithSilenceBound(process.execPath, ['-e', script], {
     cwd: process.cwd(),
     env: process.env,
     signal,
-    silenceBoundMs,
-    outputLimitBytes,
+    silenceBoundMs: NEVER_REACHED_MS,
+    outputLimitBytes: NO_LIMIT_REACHED,
+    ...options,
   });
 }
 
@@ -129,20 +139,17 @@ describe('runChildWithSilenceBound', () => {
     signal,
   }) => {
     captureTestLog();
-    const requested: Array<NodeJS.Signals | number | undefined> = [];
-    const deliver = ChildProcess.prototype.kill;
-    vi.spyOn(ChildProcess.prototype, 'kill').mockImplementation(function (
-      this: ChildProcess,
-      requestedSignal?: NodeJS.Signals | number,
-    ) {
-      requested.push(requestedSignal);
-      return deliver.call(this, 'SIGKILL');
-    });
+    let ended: { status: number | null; signal: NodeJS.Signals | null } | undefined;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const run = runNode(signal, 'setInterval(() => {}, 1 << 30);', { silenceBoundMs: BOUND_MS });
+    const run = runNode(signal, 'setInterval(() => {}, 1 << 30);', {
+      silenceBoundMs: BOUND_MS,
+      onClose: (status, exitSignal) => {
+        ended = { status, signal: exitSignal };
+      },
+    });
     vi.advanceTimersByTime(BOUND_MS);
     await expect(run).rejects.toThrow(`because it printed nothing for ${BOUND_MS} ms`);
-    expect(requested).toEqual([constants.signals.SIGKILL]);
+    expect(ended).toEqual({ status: null, signal: 'SIGKILL' });
   });
 
   test('a child that prints past the output limit is stopped, and the run rejects with the output it printed', async ({
@@ -201,5 +208,164 @@ describe('runChildWithSilenceBound', () => {
     const run = runNode(caller.signal, 'setInterval(() => {}, 1 << 30);');
     caller.abort(reason);
     await expect(run).rejects.toBe(reason);
+  });
+});
+
+type Role = 'child' | 'grandchild';
+
+async function holdTether(onTestFinished: TestContext['onTestFinished']) {
+  const dir = mkdtempSync(join(tmpdir(), 'silence-bound-'));
+  const path = join(dir, 'tether');
+  const connections = new Set<Socket>();
+  const reports = new Map<Role, PromiseWithResolvers<number>>();
+  const reportOf = (role: Role) => {
+    const known = reports.get(role);
+    if (known !== undefined) return known;
+    const report = Promise.withResolvers<number>();
+    reports.set(role, report);
+    return report;
+  };
+  const server = createServer((connection) => {
+    connections.add(connection);
+    let received = '';
+    connection.setEncoding('utf8').on('data', (chunk: string) => {
+      received += chunk;
+      const line = /^(child|grandchild) (\d+)\n/.exec(received);
+      if (line !== null) reportOf(line[1] as Role).resolve(Number(line[2]));
+    });
+  });
+  await new Promise<void>((listening) => server.listen(path, listening));
+  onTestFinished(async () => {
+    for (const connection of connections) connection.destroy();
+    await new Promise((closed) => server.close(closed));
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return { path, reported: (role: Role) => reportOf(role).promise };
+}
+
+function tetheredTo(path: string, role: Role, onReported = ''): string {
+  return [
+    `const tether = require('node:net').connect(${JSON.stringify(path)}, () => tether.write('${role} ' + process.pid + '\\n', () => { ${onReported} }));`,
+    "tether.on('close', () => process.exit());",
+    "tether.on('error', () => process.exit());",
+  ].join('\n');
+}
+
+function startingAGrandchild(path: string, onGrandchildReported = ''): string {
+  const grandchild = tetheredTo(path, 'grandchild', "process.stdout.write('reported\\n');");
+  return [
+    tetheredTo(path, 'child'),
+    `const grandchild = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: ['ignore', 'pipe', 'ignore'] });`,
+    `grandchild.stdout.once('data', () => { ${onGrandchildReported} });`,
+  ].join('\n');
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+async function expectEnded(pid: number, role: Role): Promise<void> {
+  await expect
+    .poll(() => isRunning(pid), {
+      timeout: GONE_WITHIN_MS,
+      interval: 25,
+      message: `the ${role} this test started, pid ${pid}, still runs after ${GONE_WITHIN_MS} ms`,
+    })
+    .toBe(false);
+}
+
+describe('runChildWithSilenceBound ends what the child started when it stops the child', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  test('a silence stop ends the processes the child started, not the child alone', async ({
+    signal,
+    onTestFinished,
+  }) => {
+    captureTestLog();
+    const tether = await holdTether(onTestFinished);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const run = runNode(signal, startingAGrandchild(tether.path), { silenceBoundMs: BOUND_MS });
+    const grandchild = await tether.reported('grandchild');
+    expect(isRunning(grandchild), 'the grandchild runs before the stop').toBe(true);
+    vi.advanceTimersByTime(BOUND_MS);
+    await expect(run).rejects.toThrow(`because it printed nothing for ${BOUND_MS} ms`);
+    vi.useRealTimers();
+    await expectEnded(grandchild, 'grandchild');
+  });
+
+  test('an output-limit stop ends the processes the child started, not the child alone', async ({
+    signal,
+    onTestFinished,
+  }) => {
+    captureTestLog();
+    const tether = await holdTether(onTestFinished);
+    const limit = 1024;
+    const run = runNode(
+      signal,
+      startingAGrandchild(tether.path, `process.stdout.write('x'.repeat(${limit * 4}));`),
+      { outputLimitBytes: limit },
+    );
+    await expect(run).rejects.toThrow(`because it printed more than ${limit} bytes`);
+    await expectEnded(await tether.reported('grandchild'), 'grandchild');
+  });
+
+  test.for([false, true])(
+    "an abort by the run's owner ends the processes the child started, not the child alone (reportAbortOutput: %s)",
+    async (reportAbortOutput, { signal, onTestFinished }) => {
+      captureTestLog();
+      const tether = await holdTether(onTestFinished);
+      const owner = new AbortController();
+      const run = runNode(
+        AbortSignal.any([signal, owner.signal]),
+        startingAGrandchild(tether.path),
+        {
+          reportAbortOutput,
+        },
+      );
+      const grandchild = await tether.reported('grandchild');
+      expect(isRunning(grandchild), 'the grandchild runs before the abort').toBe(true);
+      owner.abort(new Error('the owner gave up on the run'));
+      await expect(run).rejects.toThrow('the owner gave up on the run');
+      await expectEnded(grandchild, 'grandchild');
+    },
+  );
+
+  test('the death of the process that runs the helper ends the child and the processes it started', async ({
+    onTestFinished,
+  }) => {
+    const tether = await holdTether(onTestFinished);
+    const ownerScript = [
+      `import { runChildWithSilenceBound } from ${JSON.stringify(HELPER)};`,
+      `runChildWithSilenceBound(process.execPath, ['-e', ${JSON.stringify(startingAGrandchild(tether.path))}], { cwd: process.cwd(), env: process.env, signal: new AbortController().signal, silenceBoundMs: null, outputLimitBytes: ${NO_LIMIT_REACHED} });`,
+    ].join('\n');
+    const owner = spawn(process.execPath, ['--input-type=module', '-e', ownerScript], {
+      cwd: process.cwd(),
+      env: process.env,
+      detached: true,
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    onTestFinished(() => {
+      if (owner.exitCode === null && owner.signalCode === null) owner.kill('SIGKILL');
+    });
+    const [child, grandchild] = await Promise.all([
+      tether.reported('child'),
+      tether.reported('grandchild'),
+    ]);
+    expect([isRunning(child), isRunning(grandchild)], 'both run before the owner dies').toEqual([
+      true,
+      true,
+    ]);
+    owner.kill('SIGKILL');
+    await expectEnded(child, 'child');
+    await expectEnded(grandchild, 'grandchild');
   });
 });

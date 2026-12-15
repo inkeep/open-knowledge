@@ -1,6 +1,13 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { runHealthChecks } from './diagnose-health.ts';
-import type { CheckDefinition, CheckResult } from './diagnose-health-checks/index.ts';
+import {
+  type CheckDefinition,
+  type CheckResult,
+  makeConfigYamlCheck,
+} from './diagnose-health-checks/index.ts';
 
 function fixedCheck(name: CheckDefinition['name'], result: Partial<CheckResult>): CheckDefinition {
   return {
@@ -50,7 +57,7 @@ describe('runHealthChecks', () => {
         checks: [
           fixedCheck('git', { status: 'pass', summary: 'git 2.42.0' }),
           fixedCheck('bun', { status: 'fail', summary: 'bun missing' }),
-          fixedCheck('config-yaml', { status: 'warn', summary: 'project not initialized' }),
+          fixedCheck('config-yaml', { status: 'warn', summary: 'brain not initialized' }),
         ],
       },
     );
@@ -65,7 +72,7 @@ describe('runHealthChecks', () => {
       { cwd },
       {
         stdout: stdout.write,
-        checks: [fixedCheck('config-yaml', { status: 'warn', summary: 'project not initialized' })],
+        checks: [fixedCheck('config-yaml', { status: 'warn', summary: 'brain not initialized' })],
       },
     );
     expect(exit).toBe(0);
@@ -194,6 +201,35 @@ describe('runHealthChecks', () => {
     const out = stdout.lines.join('\n');
     expect(out).toContain('sudo apt install git');
     expect(out).not.toContain('do-not-show');
+  });
+
+  test('a remediation two checks share is shown once', async () => {
+    const brain = mkdtempSync(join(tmpdir(), 'diagnose-shared-remediation-'));
+    try {
+      const stdout = makeCapture();
+      await runHealthChecks(
+        { cwd: brain },
+        {
+          stdout: stdout.write,
+          checks: [
+            makeConfigYamlCheck(),
+            {
+              name: 'server-lock',
+              run: async (ctx) => ({
+                ...(await makeConfigYamlCheck().run(ctx)),
+                name: 'server-lock',
+              }),
+            },
+          ],
+        },
+      );
+      const out = stdout.lines.join('\n');
+      expect(out.split('to scaffold the brain.').length - 1).toBe(1);
+      expect(out).toContain('server-lock: .openknowledge/config.yml not found');
+      expect(out).toContain('→ Same steps as config-yaml above.');
+    } finally {
+      rmSync(brain, { recursive: true, force: true });
+    }
   });
 
   test('crashed check (runner surface) reports as fail', async () => {

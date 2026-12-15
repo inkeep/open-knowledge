@@ -1,4 +1,5 @@
-import { measureAnchor } from '@/components/scroll-restore';
+import { type BlockAnchor, measureAnchor, measureBlockAnchor } from '@/components/scroll-restore';
+import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { mark } from '@/lib/perf/mark';
 import type { EditorModeValue } from './use-editor-mode';
 
@@ -6,6 +7,7 @@ export interface DocScrollState {
   offset: number;
   mode: EditorModeValue;
   fraction: number;
+  block?: BlockAnchor;
 }
 
 export function scrollFraction(
@@ -20,6 +22,22 @@ export function scrollFraction(
 
 export const MAX_TRACKED_DOC_SCROLL = 256;
 const docScrollState = new Map<string, DocScrollState>();
+let anchorPreservingTopScrolls = new WeakSet<HTMLElement>();
+
+export function setScrollTopPreservingAnchor(container: HTMLElement, target: number): void {
+  const previousTop = container.scrollTop;
+  container.scrollTop = target;
+  const { scrollTop } = container;
+  if (scrollTop > 0) {
+    anchorPreservingTopScrolls.delete(container);
+  } else if (scrollTop === 0 && previousTop !== 0) {
+    anchorPreservingTopScrolls.add(container);
+  }
+}
+
+export function consumeAnchorPreservingTopScroll(container: HTMLElement): boolean {
+  return anchorPreservingTopScrolls.delete(container);
+}
 
 export function rememberDocScrollState(docName: string, state: DocScrollState): void {
   docScrollState.delete(docName);
@@ -32,6 +50,10 @@ export function rememberDocScrollState(docName: string, state: DocScrollState): 
 
 export function getDocScrollState(docName: string): DocScrollState | undefined {
   return docScrollState.get(docName);
+}
+
+export function forgetDocScrollState(docName: string): void {
+  docScrollState.delete(docName);
 }
 
 export const BODY_ANCHOR_ATTR = 'data-ok-body-anchor';
@@ -55,6 +77,7 @@ export function writeLandingResult(params: {
       params.container.scrollHeight,
       params.container.clientHeight,
     ),
+    block: params.mode === 'wysiwyg' ? measureBlockAnchor(params.container) : undefined,
   });
 }
 
@@ -109,6 +132,7 @@ export function isScrollRestoreSuppressed(docName: string): boolean {
 
 export interface LandingScrollOwner {
   yieldsToNavigation: boolean;
+  yieldsToNewLanding?: true;
   supersede(): void;
 }
 
@@ -121,6 +145,9 @@ export function registerLandingScrollOwner(
   const owners = landingScrollOwners.get(docName) ?? new Set<LandingScrollOwner>();
   owners.add(owner);
   landingScrollOwners.set(docName, owners);
+  for (const previousOwner of owners) {
+    if (previousOwner !== owner && previousOwner.yieldsToNewLanding) previousOwner.supersede();
+  }
   return {
     release() {
       const live = landingScrollOwners.get(docName);
@@ -136,10 +163,13 @@ const NAVIGATION_OWNERSHIP_MS = 600;
 export type NavigationSeam =
   | 'outline'
   | 'deep-link'
+  | 'footnote'
   | 'problems-row'
   | 'raw-mdx'
   | 'find-match'
-  | 'comment-reveal';
+  | 'comment-reveal'
+  | 'passage-card'
+  | 'collaborator-follow';
 
 const NAVIGATION_DECLINED_MARK = 'ok/scroll-nav/declined';
 
@@ -198,12 +228,19 @@ export function runScrollNavigation(
   return true;
 }
 
-export function __resetScrollRestoreCoordination(): void {
+function clearScrollRestoreCoordination(): void {
   for (const timer of navigationHoldTimers) clearTimeout(timer);
   navigationHoldTimers.clear();
   markedDeclines.clear();
   docScrollState.clear();
+  anchorPreservingTopScrolls = new WeakSet<HTMLElement>();
   suppressedDocs.clear();
   landingScrollOwners.clear();
   registryGeneration += 1;
+}
+
+registerBrainScopeReset(clearScrollRestoreCoordination);
+
+export function __resetScrollRestoreCoordination(): void {
+  clearScrollRestoreCoordination();
 }

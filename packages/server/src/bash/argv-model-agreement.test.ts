@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { pathArgs } from './extract-paths.ts';
+import { grepNeedles } from './grep-needles.ts';
 import { deriveScanRoots } from './mtime-scan.ts';
 import { classifyArgs, parseCommand, type Stage } from './parse-command.ts';
 
@@ -67,5 +68,21 @@ describe('one argv model, read by every consumer', () => {
       (a) => a.role === 'attached-value',
     );
     expect(glued.map((a) => a.value)).toEqual([',', '1']);
+  });
+
+  test.each([
+    'grep -rn needle .',
+    'grep -r -m 5 needle .',
+    'grep -r -A 2 needle .',
+    'grep -r --include=*.md needle .',
+    'grep -r --max-count 3 needle .',
+    'grep -r -e needle .',
+  ])('%s — the grep prefilter reads the pattern the classifier reads', (command) => {
+    const stage = stageOf(command);
+    const classified = classifyArgs(stage).find(
+      (a) => a.role === 'pattern' || (a.role === 'flag-value' && a.flag === '-e'),
+    );
+    expect(classified?.value).toBe('needle');
+    expect(grepNeedles('grep', stage.args.slice(1))).toEqual(['needle']);
   });
 });

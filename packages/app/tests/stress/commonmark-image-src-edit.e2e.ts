@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
@@ -26,6 +26,12 @@ async function closeProperties(panel: Locator): Promise<void> {
   await expect(panel).toHaveCount(0);
 }
 
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+});
+
 test('a src edit on a doc-relative image in the Properties panel saves the new URL', async ({
   page,
   api,
@@ -36,13 +42,14 @@ test('a src edit on a doc-relative image in the Properties panel saves the new U
   const imageFile = `img-${suffix}.png`;
   const seed = `# Notes\n\n![](${imageFile})\n\nAfter.\n`;
   await api.createPage(`${docName}.md`);
+  ownedContentPaths.push(join(workerServer.contentDir, 'notes', imageFile));
   writeFileSync(
     join(workerServer.contentDir, 'notes', imageFile),
     readFileSync(join(FIXTURES_DIR, 'real-shot.png')),
   );
   await api.testReset(docName);
   await api.replaceDoc(docName, seed);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(IMAGE).first()).toBeVisible();
   expect(await readSource(page), 'opening the document changed its bytes').toBe(seed);

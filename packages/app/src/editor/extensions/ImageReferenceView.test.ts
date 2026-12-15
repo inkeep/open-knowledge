@@ -1,14 +1,16 @@
 import { getSchema } from '@tiptap/core';
 import { describe, expect, test } from 'vitest';
-import { resolveImageReferenceHref } from './ImageReferenceView';
+import { resolveImageReference, resolveImageReferenceHref } from './ImageReferenceView';
 import { sharedExtensions } from './shared';
 
 const schema = getSchema(sharedExtensions);
 
-function makeDoc(...definitions: Array<{ label: string; href: string }>) {
+function makeDoc(...definitions: Array<{ label: string; href: string; title?: string }>) {
   return schema.node('doc', undefined, [
     schema.node('paragraph'),
-    ...definitions.map(({ label, href }) => schema.node('linkRefDef', { label, href })),
+    ...definitions.map(({ label, href, title }) =>
+      schema.node('linkRefDef', { label, href, title: title ?? null }),
+    ),
   ]);
 }
 
@@ -33,5 +35,26 @@ describe('resolveImageReferenceHref', () => {
 
   test('returns undefined when no definition resolves the image reference', () => {
     expect(resolveImageReferenceHref(makeDoc(), 'missing')).toBeUndefined();
+  });
+});
+
+describe('resolveImageReference', () => {
+  test("returns the address and title of the definition the image resolves to, for the viewer's caption", () => {
+    const doc = makeDoc(
+      { label: 'shot', href: '/assets/shot.png', title: 'The settings page' },
+      { label: 'SHOT', href: '/assets/other.png', title: 'A later definition' },
+    );
+    expect(resolveImageReference(doc, 'Shot')).toEqual({
+      href: '/assets/shot.png',
+      title: 'The settings page',
+    });
+  });
+
+  test('has an empty title when the definition has none, and no address when nothing resolves', () => {
+    expect(resolveImageReference(makeDoc({ label: 'shot', href: '/a.png' }), 'shot')).toEqual({
+      href: '/a.png',
+      title: '',
+    });
+    expect(resolveImageReference(makeDoc(), 'missing')).toEqual({ href: undefined, title: '' });
   });
 });

@@ -39,9 +39,9 @@ test.describe('dock seams', () => {
     await api.seedDocs([{ name, markdown: `# ${name}\n\nA document beside the Agents panel.\n` }]);
     await stubAgentCatalog(page);
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${name}`);
+    await page.goto(`/#/${name}.md`);
     await waitForActiveProviderSynced(page);
-    await expect(headerPaneButton(page, 'editor')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
+    await expect(headerPaneButton(page, 'agents')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
     await setHeaderPane(page, 'agents', true);
 
     const seam = dockSeam(page, 'agents');

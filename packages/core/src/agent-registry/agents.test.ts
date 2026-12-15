@@ -30,7 +30,7 @@ const EXPECTED_SURFACES: Record<AgentId, string[]> = {
   copilot: ['mcp/user', 'mcp/project', 'skill/project', 'skill/user', 'mcp/session'],
   opencode: ['mcp/user', 'mcp/project', 'skill/project', 'skill/user', 'mcp/session'],
   openclaw: ['mcp/user', 'skill/user'],
-  pi: ['mcp/project', 'skill/project', 'skill/user'],
+  pi: ['mcp/project', 'mcp/user', 'skill/project', 'skill/user'],
   antigravity: ['mcp/user', 'skill/user'],
   'lm-studio': ['mcp/user'],
   hermes: ['mcp/user'],
@@ -88,10 +88,9 @@ describe('modes', () => {
     }
   });
 
-  it('treats Claude Code and Cowork as modes of two agents, not agents of their own', () => {
+  it('treats Claude Code as a mode of the Claude agent, not an agent of its own', () => {
     const ids: string[] = agents().map((agent) => agent.id);
     expect(ids).not.toContain('claude-code');
-    expect(ids).not.toContain('claude-cowork');
     expect(AGENT_REGISTRY.claude.modes.external).toBeDefined();
     expect(AGENT_REGISTRY['claude-desktop'].modes.external).toBeDefined();
     expect(AGENT_REGISTRY['claude-desktop'].modes.terminal).toBeUndefined();
@@ -114,7 +113,7 @@ describe('satisfiers', () => {
   it('has exactly the surfaces the mode-applicability rollup records', () => {
     for (const agent of agents()) {
       expect(agent.satisfiers.map(surfaceKey).sort()).toEqual(
-        [...EXPECTED_SURFACES[agent.id]].sort(),
+        [...EXPECTED_SURFACES[agent.id], ...(agent.modes.terminal ? ['cli/user'] : [])].sort(),
       );
     }
   });
@@ -350,8 +349,24 @@ describe('Pi', () => {
     );
     for (const mode of Object.values(record.modes)) {
       const mcp = mode.requirements.find((requirement) => requirement.piece === 'mcp');
-      expect(mcp?.satisfiedByAny).toEqual(['pi/mcp/project/managed-file']);
+      expect(mcp?.satisfiedByAny[0]).toBe('pi/mcp/project/managed-file');
     }
+  });
+
+  it('takes its native global MCP as an option outside in-app chats', () => {
+    const record = AGENT_REGISTRY.pi;
+    const mcpOptions = (mode: 'external' | 'terminal' | 'acp') =>
+      record.modes[mode]?.requirements.find((requirement) => requirement.piece === 'mcp')
+        ?.satisfiedByAny;
+    expect(mcpOptions('external')).toEqual([
+      'pi/mcp/project/managed-file',
+      'pi/mcp/user/config-entry',
+    ]);
+    expect(mcpOptions('terminal')).toEqual(mcpOptions('external'));
+    expect(mcpOptions('acp')).toEqual(['pi/mcp/project/managed-file']);
+    expect(getSatisfierRecord('pi/mcp/user/config-entry')).toMatchObject({
+      pathId: 'editor-user-config:pi',
+    });
   });
 });
 
@@ -384,5 +399,31 @@ describe('cross-references', () => {
         ).toBe(true);
       }
     }
+  });
+});
+
+describe('registered CLI routes', () => {
+  it('declares one user route only for agents that already have a terminal mode', () => {
+    for (const agent of agents()) {
+      const routes = agent.satisfiers.filter((satisfier) => satisfier.piece === 'cli');
+      expect(routes).toHaveLength(agent.modes.terminal ? 1 : 0);
+      if (!agent.modes.terminal) continue;
+      expect(routes[0]).toMatchObject({
+        id: `${agent.id}/cli/user/cli-route`,
+        kind: 'cli-route',
+        scope: 'user',
+        pathId: `agent-cli-command:${agent.id}`,
+        preferred: false,
+        prerequisites: [],
+        probe: { mode: 'probeable', strictness: ['command_functional'] },
+      });
+      expect(getSatisfierRecord(`${agent.id}/cli/user/cli-route`)).toBe(routes[0]);
+    }
+  });
+  it('leaves every existing mode requirement unchanged until activation is reviewed', () => {
+    for (const agent of agents())
+      for (const mode of Object.values(agent.modes)) {
+        expect(mode.requirements.map((requirement) => requirement.piece)).toEqual(['mcp', 'skill']);
+      }
   });
 });

@@ -1,22 +1,178 @@
-import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
+import { ListTotalCountSchema } from '../../public-api/list-count.ts';
+import { responseEnum } from '../../public-api/response-enum.ts';
+import { closedResponseUnion } from '../../public-api/response-union.ts';
+import { NextCursorSchema } from '../../public-api/schemas.ts';
+import { timestampSchema } from '../../public-api/timestamps.ts';
 
 const DOC_NOTICE_SIDES = ['ours', 'theirs'] as const;
-const DOC_NOTICE_MOVE_REASONS = [
-  'check-failed',
-  'too-large',
-  'conflict-markers',
-  'no-base',
-  'no-merge-engine',
-  'outside-settings-applied',
-  'outside-settings-invalid',
+const DOC_NOTICE_BACKUP_REASONS = [
+  'check_failed',
+  'too_large',
+  'conflict_markers',
+  'no_base',
+  'no_merge_engine',
+  'outside_settings_applied',
+  'outside_settings_invalid',
 ] as const;
-const DOC_NOTICE_HOLD_CAUSES = [
-  'no-history-or-backup',
-  'keeps-changing',
-  'not-utf8',
+export const DOC_NOTICE_HOLD_CAUSES = [
+  'no_history_or_backup',
+  'keeps_changing',
+  'not_utf8',
   'unreadable',
 ] as const;
+
+type DocNoticeBackupReason = (typeof DOC_NOTICE_BACKUP_REASONS)[number];
+export type DocNoticeHoldCause = (typeof DOC_NOTICE_HOLD_CAUSES)[number];
+
+type DocNoticeKind = 'both_kept' | 'moved_to_backup' | 'save_held';
+
+const STORED_DOC_NOTICE_KINDS = {
+  both_kept: 'both-kept',
+  moved_to_backup: 'moved-to-backup',
+  save_held: 'save-held',
+} as const satisfies Record<DocNoticeKind, string>;
+
+const STORED_DOC_NOTICE_BACKUP_REASONS = {
+  check_failed: 'check-failed',
+  too_large: 'too-large',
+  conflict_markers: 'conflict-markers',
+  no_base: 'no-base',
+  no_merge_engine: 'no-merge-engine',
+  outside_settings_applied: 'outside-settings-applied',
+  outside_settings_invalid: 'outside-settings-invalid',
+} as const satisfies Record<DocNoticeBackupReason, string>;
+
+const STORED_DOC_NOTICE_HOLD_CAUSES = {
+  no_history_or_backup: 'no-history-or-backup',
+  keeps_changing: 'keeps-changing',
+  not_utf8: 'not-utf8',
+  unreadable: 'unreadable',
+} as const satisfies Record<DocNoticeHoldCause, string>;
+
+export type StoredDocNoticeSpelling =
+  | { readonly kind: (typeof STORED_DOC_NOTICE_KINDS)['both_kept'] }
+  | {
+      readonly kind: (typeof STORED_DOC_NOTICE_KINDS)['moved_to_backup'];
+      readonly reason: (typeof STORED_DOC_NOTICE_BACKUP_REASONS)[DocNoticeBackupReason];
+    }
+  | {
+      readonly kind: (typeof STORED_DOC_NOTICE_KINDS)['save_held'];
+      readonly cause: (typeof STORED_DOC_NOTICE_HOLD_CAUSES)[DocNoticeHoldCause];
+    };
+
+type DocNoticeSpelled =
+  | { readonly kind: 'both_kept' }
+  | { readonly kind: 'moved_to_backup'; readonly reason: DocNoticeBackupReason }
+  | { readonly kind: 'save_held'; readonly cause: DocNoticeHoldCause };
+
+export function storedDocNoticeSpelling(notice: DocNoticeSpelled): StoredDocNoticeSpelling {
+  switch (notice.kind) {
+    case 'both_kept':
+      return { kind: STORED_DOC_NOTICE_KINDS.both_kept };
+    case 'moved_to_backup':
+      return {
+        kind: STORED_DOC_NOTICE_KINDS.moved_to_backup,
+        reason: STORED_DOC_NOTICE_BACKUP_REASONS[notice.reason],
+      };
+    case 'save_held':
+      return {
+        kind: STORED_DOC_NOTICE_KINDS.save_held,
+        cause: STORED_DOC_NOTICE_HOLD_CAUSES[notice.cause],
+      };
+  }
+}
+
+export function storedDocNoticeKind<K extends DocNoticeKind>(
+  kind: K,
+): (typeof STORED_DOC_NOTICE_KINDS)[K] {
+  return STORED_DOC_NOTICE_KINDS[kind];
+}
+
+export function storedDocNoticeHoldCause<C extends DocNoticeHoldCause>(
+  cause: C,
+): (typeof STORED_DOC_NOTICE_HOLD_CAUSES)[C] {
+  return STORED_DOC_NOTICE_HOLD_CAUSES[cause];
+}
+
+const EARLIER_DOC_NOTICE_KINDS: Readonly<Record<string, DocNoticeKind>> = {
+  'both-kept': 'both_kept',
+  'moved-to-backup': 'moved_to_backup',
+  'save-held': 'save_held',
+};
+
+const EARLIER_DOC_NOTICE_BACKUP_REASONS: Readonly<Record<string, DocNoticeBackupReason>> = {
+  'check-failed': 'check_failed',
+  'too-large': 'too_large',
+  'conflict-markers': 'conflict_markers',
+  'no-base': 'no_base',
+  'no-merge-engine': 'no_merge_engine',
+  'outside-settings-applied': 'outside_settings_applied',
+  'outside-settings-invalid': 'outside_settings_invalid',
+};
+
+const EARLIER_DOC_NOTICE_HOLD_CAUSES: Readonly<Record<string, DocNoticeHoldCause>> = {
+  'no-history-or-backup': 'no_history_or_backup',
+  'keeps-changing': 'keeps_changing',
+  'not-utf8': 'not_utf8',
+};
+
+interface DocNoticeSpellingTables {
+  readonly kinds: Readonly<Record<string, string>>;
+  readonly reasons: Readonly<Record<string, string>>;
+  readonly causes: Readonly<Record<string, string>>;
+}
+
+function inverted(table: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
+  return Object.fromEntries(Object.entries(table).map(([from, to]) => [to, from]));
+}
+
+const FROM_EARLIER_ANSWER: DocNoticeSpellingTables = {
+  kinds: EARLIER_DOC_NOTICE_KINDS,
+  reasons: EARLIER_DOC_NOTICE_BACKUP_REASONS,
+  causes: EARLIER_DOC_NOTICE_HOLD_CAUSES,
+};
+
+const FROM_STORAGE: DocNoticeSpellingTables = {
+  kinds: inverted(STORED_DOC_NOTICE_KINDS),
+  reasons: inverted(STORED_DOC_NOTICE_BACKUP_REASONS),
+  causes: inverted(STORED_DOC_NOTICE_HOLD_CAUSES),
+};
+
+function inSpelling(value: unknown, table: Readonly<Record<string, string>>): unknown {
+  return typeof value === 'string' && Object.hasOwn(table, value) ? table[value] : value;
+}
+
+function withSpelledField(
+  notice: object,
+  key: 'reason' | 'cause',
+  table: Readonly<Record<string, string>>,
+): Record<string, unknown> {
+  if (!Object.hasOwn(notice, key)) return {};
+  const value: unknown = Reflect.get(notice, key);
+  const spelled = inSpelling(value, table);
+  return spelled === value ? {} : { [key]: spelled };
+}
+
+function inPublishedSpelling(notice: unknown, tables: DocNoticeSpellingTables): unknown {
+  if (typeof notice !== 'object' || notice === null || Array.isArray(notice)) return notice;
+  const kind: unknown = Reflect.get(notice, 'kind');
+  const published = inSpelling(kind, tables.kinds);
+  const respelled = {
+    ...(published === kind ? {} : { kind: published }),
+    ...(published === 'moved_to_backup' ? withSpelledField(notice, 'reason', tables.reasons) : {}),
+    ...(published === 'save_held' ? withSpelledField(notice, 'cause', tables.causes) : {}),
+  };
+  return Object.keys(respelled).length === 0 ? notice : { ...notice, ...respelled };
+}
+
+export function docNoticeInCurrentSpelling(notice: unknown): unknown {
+  return inPublishedSpelling(notice, FROM_EARLIER_ANSWER);
+}
+
+export function docNoticeFromStoredSpelling(stored: unknown): unknown {
+  return inPublishedSpelling(stored, FROM_STORAGE);
+}
 
 const DocNoticeKeptBlocksSchema = z.object({
   duplicated: z.number().int().nonnegative(),
@@ -24,66 +180,128 @@ const DocNoticeKeptBlocksSchema = z.object({
   restoredDeletedOutside: z.number().int().nonnegative(),
 });
 
-const docNoticeCommon = {
+const docNoticeIdentity = {
   id: z.string().min(1),
   docName: z.string().min(1),
   file: z.string().min(1),
-  firstAt: z.string().min(1),
-  lastAt: z.string().min(1),
-  events: z.number().int().positive(),
-  entries: z.array(z.string().min(1)),
 };
 
-export const DocNoticeWireSchema = z.discriminatedUnion('kind', [
-  z
-    .object({
-      ...docNoticeCommon,
-      kind: z.literal('both-kept'),
-      kept: DocNoticeKeptBlocksSchema,
-    })
-    .loose(),
-  z
-    .object({
-      ...docNoticeCommon,
-      kind: z.literal('moved-to-history'),
-      side: z.enum(DOC_NOTICE_SIDES),
-      reason: z.enum(DOC_NOTICE_MOVE_REASONS),
-    })
-    .loose(),
-  z
-    .object({
-      ...docNoticeCommon,
-      kind: z.literal('moved-to-backup'),
-      side: z.enum(DOC_NOTICE_SIDES),
-      reason: z.enum(DOC_NOTICE_MOVE_REASONS),
-      backup: z.string().min(1),
-    })
-    .loose(),
-  z
-    .object({
-      ...docNoticeCommon,
-      kind: z.literal('save-held'),
-      cause: z.enum(DOC_NOTICE_HOLD_CAUSES),
-    })
-    .loose(),
-]) satisfies StandardSchemaV1;
+const docNoticeEvents = {
+  lastAt: timestampSchema('When the latest event of the notice happened.'),
+  events: z.number().int().positive(),
+};
+
+const recordDocNoticeCommon = {
+  ...docNoticeIdentity,
+  firstAt: timestampSchema('When the first event of the notice happened.'),
+  ...docNoticeEvents,
+};
+
+const listedDocNoticeCommon = {
+  ...docNoticeIdentity,
+  createdAt: timestampSchema(
+    'When the notice was created, which is when its first event happened. Later events of the same notice keep it.',
+  ),
+  ...docNoticeEvents,
+};
+
+function docNoticeSchema<
+  Common extends typeof recordDocNoticeCommon | typeof listedDocNoticeCommon,
+  Side extends z.ZodType<string>,
+  Reason extends z.ZodType<string>,
+  Cause extends z.ZodType<string>,
+>(docNoticeCommon: Common, side: Side, reason: Reason, cause: Cause) {
+  return z.discriminatedUnion('kind', [
+    z
+      .object({
+        ...docNoticeCommon,
+        kind: z.literal('both_kept'),
+        kept: DocNoticeKeptBlocksSchema,
+      })
+      .loose(),
+    z
+      .object({
+        ...docNoticeCommon,
+        kind: z.literal('moved_to_backup'),
+        side,
+        reason,
+        backup: z.string().min(1),
+      })
+      .loose(),
+    z
+      .object({
+        ...docNoticeCommon,
+        kind: z.literal('save_held'),
+        cause,
+      })
+      .loose(),
+  ]);
+}
+
+export const DocNoticeRecordSchema = docNoticeSchema(
+  recordDocNoticeCommon,
+  z.enum(DOC_NOTICE_SIDES),
+  z.enum(DOC_NOTICE_BACKUP_REASONS),
+  z.enum(DOC_NOTICE_HOLD_CAUSES),
+);
+export type DocNoticeRecord = z.infer<typeof DocNoticeRecordSchema>;
+
+export const DocNoticeWireSchema = docNoticeSchema(
+  listedDocNoticeCommon,
+  z.enum(DOC_NOTICE_SIDES),
+  z.enum(DOC_NOTICE_BACKUP_REASONS),
+  z.enum(DOC_NOTICE_HOLD_CAUSES),
+);
 export type DocNoticeWire = z.infer<typeof DocNoticeWireSchema>;
+
+export function docNoticeFromRecord({ firstAt, ...notice }: DocNoticeRecord): DocNoticeWire {
+  return { ...notice, createdAt: firstAt };
+}
+
+const [listedBothKept, listedMovedToBackup, listedSaveHeld] = docNoticeSchema(
+  listedDocNoticeCommon,
+  responseEnum(DOC_NOTICE_SIDES),
+  responseEnum(DOC_NOTICE_BACKUP_REASONS),
+  responseEnum(DOC_NOTICE_HOLD_CAUSES),
+).options;
+
+const DocNoticeListedSchema = closedResponseUnion(
+  z.discriminatedUnion('kind', [
+    listedBothKept.meta({
+      id: 'LocalBothKeptDocNotice',
+      description: 'A notice that conflicting versions of the document were both kept in it.',
+    }),
+    listedMovedToBackup.meta({
+      id: 'LocalMovedToBackupDocNotice',
+      description: 'A notice that one version of the document was moved to a backup file.',
+    }),
+    listedSaveHeld.meta({
+      id: 'LocalSaveHeldDocNotice',
+      description: "A notice that the document's save to its file is held.",
+    }),
+  ]),
+);
+export type DocNoticeListed = z.infer<typeof DocNoticeListedSchema>;
 
 export const DocNoticesSuccessSchema = z
   .object({
-    notices: z.array(DocNoticeWireSchema),
+    items: z.array(DocNoticeListedSchema).meta({
+      description: 'Notices on this page. Later events do not change the order.',
+    }),
+    nextCursor: NextCursorSchema,
+    totalCount: ListTotalCountSchema,
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const DismissDocNoticeRequestSchema = z
   .object({
     docName: z.string().min(1),
     id: z.string().min(1),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const DismissDocNoticeSuccessSchema = z
   .object({
     dismissed: z.boolean(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();

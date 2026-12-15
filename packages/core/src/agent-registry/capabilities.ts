@@ -16,14 +16,14 @@ const MCP_PREAPPROVAL: CapabilityRecord = {
   id: 'mcp-preapproval',
   piece: 'mcp',
   scope: 'project',
-  requiredStrictness: 'pre-approval-exact',
+  requiredStrictness: 'pre_approval_exact',
   revokedByForeignEntry: false,
 };
 
 const TOOL_AUTOAPPROVE: CapabilityRecord = {
   id: 'tool-autoapprove',
   piece: 'mcp',
-  requiredStrictness: 'pre-approval-exact',
+  requiredStrictness: 'pre_approval_exact',
   revokedByForeignEntry: true,
 };
 

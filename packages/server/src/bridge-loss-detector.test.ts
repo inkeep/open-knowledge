@@ -1,14 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import {
-  normalizeBridge,
-  pendingContentLines,
-  stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+import { normalizeBridge, pendingContentLines, stripFrontmatter } from '@inkeep/openknowledge-core';
 import { updateYFragment } from '@tiptap/y-tiptap';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
   composeAndWriteRawBody,
@@ -16,7 +12,8 @@ import {
   replaceRawBody,
 } from './bridge-intake.ts';
 import {
-  createBridgeDeriveLossReporter,
+  type BridgeDeriveLossReporter,
+  createDeriveLossReporter,
   DERIVE_LOSS_SITE_AGENT_UNDO,
   DERIVE_LOSS_SITE_AGENT_WRITE_INTAKE,
   DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE,
@@ -25,18 +22,24 @@ import {
   detectDeriveLoss,
   detectPairedIntakeLoss,
 } from './bridge-loss-detector.ts';
-import { DocumentDurabilityState } from './document-durability-state.ts';
-import { applyExternalChange } from './external-change.ts';
+import { applyCommittedPublication } from './committed-publication.ts';
+import { createDocExtensions } from './doc-extensions.ts';
+import { createFileIntakeDeriveLossObserver } from './file-intake-derive-loss.ts';
 import { LossCaptureRing, lossCaptureCurrentPath, parseLossCaptureLines } from './loss-capture.ts';
 import { mdManager, schema } from './md-manager.ts';
+import { getMetrics } from './metrics.ts';
+import {
+  createWiredPreDrainRig,
+  WIRED_PENDING_LINE,
+  WIRED_STALE_LINE,
+} from './pre-drain-wired.test-helper.ts';
 import { setupServerObservers } from './server-observers.ts';
-import { initShadowRepo, type ShadowHandle, shadowGit } from './shadow-repo.ts';
-import { getDocumentHistory } from './timeline-query.ts';
+import { stageFileContent } from './staged-file-content.ts';
 
 type RingEvent = ReturnType<typeof parseLossCaptureLines>[number];
 
 async function pollForEvent(
-  projectDir: string,
+  brainDir: string,
   ring: LossCaptureRing,
   predicate: (e: RingEvent) => boolean,
   timeoutMs = 5000,
@@ -45,9 +48,7 @@ async function pollForEvent(
   while (Date.now() - start < timeoutMs) {
     await ring.drain();
     try {
-      const events = parseLossCaptureLines(
-        readFileSync(lossCaptureCurrentPath(projectDir), 'utf-8'),
-      );
+      const events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(brainDir), 'utf-8'));
       const found = events.find(predicate);
       if (found) return found;
     } catch {}
@@ -70,6 +71,19 @@ function seedDivergedDoc(syncedMd: string, pendingBody: string): Y.Doc {
   return doc;
 }
 
+interface LossReporterRig {
+  readonly projectRoot: string;
+  readonly ring: LossCaptureRing;
+  readonly reporter: BridgeDeriveLossReporter;
+}
+
+async function setupLossReporter(tmpDir: string): Promise<LossReporterRig> {
+  const brainRoot = resolve(tmpDir, 'project');
+  await mkdir(brainRoot, { recursive: true });
+  const ring = new LossCaptureRing({ projectDir: brainRoot, maxBytes: 1_000_000 });
+  return { projectRoot: brainRoot, ring, reporter: createDeriveLossReporter(ring) };
+}
+
 describe('detectDeriveLoss (the twin verdict)', () => {
   it('flags a never-propagated fragment line that both twins lack', () => {
     const obs: DeriveLossObservation = {
@@ -77,7 +91,6 @@ describe('detectDeriveLoss (the twin verdict)', () => {
       baselineBody: 'Shared body',
       ytextDerivedBody: 'Shared body',
       rebuiltBody: 'Shared body',
-      restorePayload: 'Shared body\n\nPending keystroke',
     };
     expect(detectDeriveLoss(obs)).toEqual(['Pending keystroke']);
   });
@@ -88,7 +101,6 @@ describe('detectDeriveLoss (the twin verdict)', () => {
       baselineBody: 'Line A\n\nLine B',
       ytextDerivedBody: 'Line A',
       rebuiltBody: 'Line A',
-      restorePayload: 'Line A\n\nLine B',
     };
     expect(detectDeriveLoss(obs)).toEqual([]);
   });
@@ -99,7 +111,6 @@ describe('detectDeriveLoss (the twin verdict)', () => {
       baselineBody: 'Shared body',
       ytextDerivedBody: 'Shared body\n\nKept line',
       rebuiltBody: 'Shared body\n\nKept line',
-      restorePayload: 'Shared body\n\nKept line',
     };
     expect(detectDeriveLoss(obs)).toEqual([]);
   });
@@ -110,7 +121,6 @@ describe('detectDeriveLoss (the twin verdict)', () => {
       baselineBody: 'Shared body',
       ytextDerivedBody: 'Shared body',
       rebuiltBody: 'Shared body\n\nPending keystroke',
-      restorePayload: 'Shared body\n\nPending keystroke',
     };
     expect(detectDeriveLoss(obs)).toEqual(['Pending keystroke']);
   });
@@ -135,7 +145,6 @@ describe('deriveFragmentFromYtext observation', () => {
     expect(captured).toBeDefined();
     const dropped = detectDeriveLoss(captured as DeriveLossObservation);
     expect(dropped).toContain('Pending keystroke');
-    expect((captured as DeriveLossObservation).restorePayload).toContain('Pending keystroke');
     doc.destroy();
   });
 
@@ -160,7 +169,7 @@ describe('deriveFragmentFromYtext observation', () => {
   });
 });
 
-describe('createBridgeDeriveLossReporter (real shadow + ring)', () => {
+describe('createDeriveLossReporter (loss ring)', () => {
   let tmpDir: string;
 
   beforeEach(async () => {
@@ -171,21 +180,8 @@ describe('createBridgeDeriveLossReporter (real shadow + ring)', () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  async function setupShadow(): Promise<{ projectRoot: string; shadow: ShadowHandle }> {
-    const projectRoot = resolve(tmpDir, 'project');
-    const shadow = await initShadowRepo(projectRoot);
-    return { projectRoot, shadow };
-  }
-
-  it('writes a bridge-derive-loss checkpoint + detector-trip event whose sha resolves', async () => {
-    const { projectRoot, shadow } = await setupShadow();
-    const ring = new LossCaptureRing({ projectDir: projectRoot, maxBytes: 1_000_000 });
-    const reporter = createBridgeDeriveLossReporter({
-      shadow: () => shadow,
-      ring,
-      getBranch: () => 'main',
-      contentRoot: '',
-    });
+  it('records a detector-trip event when the derive drops content', async () => {
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
 
     const doc = seedDivergedDoc('# Title\n\nOriginal', '# Title\n\nOriginal\n\nPending keystroke');
     const baselineFullMd = doc.getText('source').toString();
@@ -197,31 +193,16 @@ describe('createBridgeDeriveLossReporter (real shadow + ring)', () => {
     });
     doc.destroy();
 
-    const trip = await pollForEvent(
-      projectRoot,
-      ring,
-      (e) => e.event === 'detector-trip' && Boolean(e.checkpointSha),
-    );
+    const trip = await pollForEvent(brainRoot, ring, (e) => e.event === 'detector-trip');
     expect(trip).toBeDefined();
     expect(trip?.direction).toBe('b');
     expect(trip?.docName).toBe('intro');
     expect(typeof trip?.lostLen).toBe('number');
     expect(trip?.digest).toBeTruthy();
-
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    const row = hist.entries.find((e) => e.sha === trip?.checkpointSha);
-    expect(row?.checkpoint?.kind).toBe('bridge-derive-loss');
   });
 
-  it('writes nothing when the derive preserved all content', async () => {
-    const { projectRoot, shadow } = await setupShadow();
-    const ring = new LossCaptureRing({ projectDir: projectRoot, maxBytes: 1_000_000 });
-    const reporter = createBridgeDeriveLossReporter({
-      shadow: () => shadow,
-      ring,
-      getBranch: () => 'main',
-      contentRoot: '',
-    });
+  it('records nothing when the derive preserved all content', async () => {
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
 
     const md = '# Title\n\nOnly line';
     const doc = new Y.Doc();
@@ -241,11 +222,9 @@ describe('createBridgeDeriveLossReporter (real shadow + ring)', () => {
 
     let events: ReturnType<typeof parseLossCaptureLines> = [];
     try {
-      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(projectRoot), 'utf-8'));
+      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(brainRoot), 'utf-8'));
     } catch {}
     expect(events.filter((e) => e.event === 'detector-trip')).toEqual([]);
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    expect(hist.entries.some((e) => e.checkpoint?.kind === 'bridge-derive-loss')).toBe(false);
   });
 });
 
@@ -296,10 +275,10 @@ describe('Observer-A apply post-condition (real drain)', () => {
     };
   }
 
-  it('checkpoints + emits a detector-trip when an apply arm drops content', async () => {
-    const projectRoot = resolve(tmpDir, 'project');
-    const shadow = await initShadowRepo(projectRoot);
-    const ring = new LossCaptureRing({ projectDir: projectRoot, maxBytes: 1_000_000 });
+  it('emits a detector-trip when an apply arm drops content', async () => {
+    const brainRoot = resolve(tmpDir, 'project');
+    await mkdir(brainRoot, { recursive: true });
+    const ring = new LossCaptureRing({ projectDir: brainRoot, maxBytes: 1_000_000 });
 
     const doc = new Y.Doc();
     const ytext = doc.getText('source');
@@ -314,37 +293,33 @@ describe('Observer-A apply post-condition (real drain)', () => {
       mdManager,
       schema,
       docName: 'intro',
-      shadow: () => shadow,
-      getBranch: () => 'main',
-      contentRoot: '',
       lossDetectorEnabled: true,
       lossRing: ring,
       __testApplyLossInjector: makeInjector('Line two'),
     });
+    const before = getMetrics().observerAApplyLoss;
 
     buildFragment(doc, '# Title\n\nLine one\n\nLine two\n\nLine three');
 
     const trip = await pollForEvent(
-      projectRoot,
+      brainRoot,
       ring,
-      (e) => e.event === 'detector-trip' && e.direction === 'a' && Boolean(e.checkpointSha),
+      (e) => e.event === 'detector-trip' && e.direction === 'a',
     );
+    expect(getMetrics().observerAApplyLoss).toBe(before + 1);
     expect(trip.docName).toBe('intro');
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    expect(
-      hist.entries.some(
-        (e) => e.sha === trip.checkpointSha && e.checkpoint?.kind === 'observer-a-apply-loss',
-      ),
-    ).toBe(true);
+    expect(trip.site).toBe('observer-a-apply');
+    expect(trip.lostLen).toBe('Line two'.length);
+    expect(JSON.stringify(trip)).not.toContain('Line two');
 
     cleanup();
     doc.destroy();
   });
 
   it('does not trip when the loss-detector kill-switch is off', async () => {
-    const projectRoot = resolve(tmpDir, 'project');
-    const shadow = await initShadowRepo(projectRoot);
-    const ring = new LossCaptureRing({ projectDir: projectRoot, maxBytes: 1_000_000 });
+    const brainRoot = resolve(tmpDir, 'project');
+    await mkdir(brainRoot, { recursive: true });
+    const ring = new LossCaptureRing({ projectDir: brainRoot, maxBytes: 1_000_000 });
 
     const doc = new Y.Doc();
     const ytext = doc.getText('source');
@@ -359,9 +334,6 @@ describe('Observer-A apply post-condition (real drain)', () => {
       mdManager,
       schema,
       docName: 'intro',
-      shadow: () => shadow,
-      getBranch: () => 'main',
-      contentRoot: '',
       lossDetectorEnabled: false,
       lossRing: ring,
       __testApplyLossInjector: makeInjector('Line two'),
@@ -373,7 +345,7 @@ describe('Observer-A apply post-condition (real drain)', () => {
     await ring.drain();
     let events: RingEvent[] = [];
     try {
-      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(projectRoot), 'utf-8'));
+      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(brainRoot), 'utf-8'));
     } catch {}
     expect(events.filter((e) => e.event === 'detector-trip')).toEqual([]);
 
@@ -382,7 +354,7 @@ describe('Observer-A apply post-condition (real drain)', () => {
   });
 });
 
-describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, real shadow + ring)', () => {
+describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, loss ring)', () => {
   let tmpDir: string;
 
   beforeEach(async () => {
@@ -393,36 +365,18 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, re
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  async function setupReporter(): Promise<{
-    projectRoot: string;
-    shadow: ShadowHandle;
-    ring: LossCaptureRing;
-    reporter: ReturnType<typeof createBridgeDeriveLossReporter>;
-  }> {
-    const projectRoot = resolve(tmpDir, 'project');
-    const shadow = await initShadowRepo(projectRoot);
-    const ring = new LossCaptureRing({ projectDir: projectRoot, maxBytes: 1_000_000 });
-    const reporter = createBridgeDeriveLossReporter({
-      shadow: () => shadow,
-      ring,
-      getBranch: () => 'main',
-      contentRoot: '',
-    });
-    return { projectRoot, shadow, ring, reporter };
-  }
-
-  async function assertNoTrip(projectRoot: string, ring: LossCaptureRing): Promise<void> {
+  async function assertNoTrip(brainRoot: string, ring: LossCaptureRing): Promise<void> {
     await new Promise((r) => setTimeout(r, 0));
     await ring.drain();
     let events: RingEvent[] = [];
     try {
-      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(projectRoot), 'utf-8'));
+      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(brainRoot), 'utf-8'));
     } catch {}
     expect(events.filter((e) => e.event === 'detector-trip')).toEqual([]);
   }
 
-  it('file-watcher intake: a disk write that drops un-propagated fragment content trips + checkpoints', async () => {
-    const { projectRoot, shadow, ring, reporter } = await setupReporter();
+  it('file-watcher intake: a disk write that drops un-propagated fragment content trips', async () => {
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc('# Title\n\nOriginal', '# Title\n\nOriginal\n\nPending keystroke');
     const baselineFullMd = doc.getText('source').toString();
     doc.transact(() => {
@@ -442,12 +396,9 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, re
     doc.destroy();
 
     const trip = await pollForEvent(
-      projectRoot,
+      brainRoot,
       ring,
-      (e) =>
-        e.event === 'detector-trip' &&
-        e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE &&
-        Boolean(e.checkpointSha),
+      (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE,
     );
     expect(trip.direction).toBe('b');
     expect(trip.docName).toBe('intro');
@@ -455,14 +406,10 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, re
     expect(typeof trip.lostLen).toBe('number');
     expect(trip.digest).toBeTruthy();
     expect(JSON.stringify(trip)).not.toContain('Pending keystroke');
-
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    const row = hist.entries.find((e) => e.sha === trip.checkpointSha);
-    expect(row?.checkpoint?.kind).toBe('bridge-derive-loss');
   });
 
   it('file-watcher intake: a clean doc (fragment == Y.Text) does not trip', async () => {
-    const { projectRoot, ring, reporter } = await setupReporter();
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const md = '# Title\n\nOnly line';
     const doc = new Y.Doc();
     doc.getText('source').insert(0, md);
@@ -483,11 +430,11 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, re
       );
     });
     doc.destroy();
-    await assertNoTrip(projectRoot, ring);
+    await assertNoTrip(brainRoot, ring);
   });
 
   it('agent-write intake (replaceRawBody): an overwrite that drops un-propagated content trips with the agent-write site', async () => {
-    const { projectRoot, shadow, ring, reporter } = await setupReporter();
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc('# Title\n\nOriginal', '# Title\n\nOriginal\n\nPending keystroke');
     const baselineFullMd = doc.getText('source').toString();
     doc.transact(() => {
@@ -499,25 +446,16 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, re
     doc.destroy();
 
     const trip = await pollForEvent(
-      projectRoot,
+      brainRoot,
       ring,
-      (e) =>
-        e.event === 'detector-trip' &&
-        e.site === DERIVE_LOSS_SITE_AGENT_WRITE_INTAKE &&
-        Boolean(e.checkpointSha),
+      (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_AGENT_WRITE_INTAKE,
     );
     expect(trip.direction).toBe('b');
     expect(trip.writerId).toBe('agent-1');
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    expect(
-      hist.entries.some(
-        (e) => e.sha === trip.checkpointSha && e.checkpoint?.kind === 'bridge-derive-loss',
-      ),
-    ).toBe(true);
   });
 
   it('agent-write intake: an overwrite that keeps the pending content does not trip', async () => {
-    const { projectRoot, ring, reporter } = await setupReporter();
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc('# Title\n\nOriginal', '# Title\n\nOriginal\n\nPending keystroke');
     const baselineFullMd = doc.getText('source').toString();
     doc.transact(() => {
@@ -533,52 +471,41 @@ describe('paired-intake derive-loss (composeAndWriteRawBody / replaceRawBody, re
       );
     });
     doc.destroy();
-    await assertNoTrip(projectRoot, ring);
+    await assertNoTrip(brainRoot, ring);
   });
 
-  it('applyExternalChange builds + forwards the reporter and the file-watcher detector fires', async () => {
-    const { projectRoot, shadow, ring, reporter } = await setupReporter();
+  it('the folder file intake observer forwards the reporter and the file-watcher detector fires', async () => {
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc('# Title\n\nOriginal', '# Title\n\nOriginal\n\nPending keystroke');
-    const hocuspocus = {
-      documents: { get: (n: string) => (n === 'intro' ? doc : undefined) },
-    } as unknown as Parameters<typeof applyExternalChange>[1];
-    applyExternalChange(
-      new DocumentDurabilityState(),
-      hocuspocus,
-      'intro',
+    const committed = stageFileContent(
+      Y.encodeStateAsUpdate(doc),
       '# Title\n\nOriginal edited on disk',
-      undefined,
-      undefined,
-      reporter,
     );
+    const observer = createFileIntakeDeriveLossObserver(reporter, 'intro', doc, undefined);
+    expect(observer).toBeDefined();
+    observer?.observe(() =>
+      applyCommittedPublication(doc, 'intro', committed, createDocExtensions(), undefined),
+    );
+    observer?.settle();
 
     const trip = await pollForEvent(
-      projectRoot,
+      brainRoot,
       ring,
-      (e) =>
-        e.event === 'detector-trip' &&
-        e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE &&
-        Boolean(e.checkpointSha),
+      (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE,
     );
     expect(trip.direction).toBe('b');
     expect(trip.docName).toBe('intro');
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    expect(
-      hist.entries.some(
-        (e) => e.sha === trip.checkpointSha && e.checkpoint?.kind === 'bridge-derive-loss',
-      ),
-    ).toBe(true);
     doc.destroy();
   });
 
   it('a suppress-classified paired write (no detect option) never trips, even on a dirty fragment', async () => {
-    const { projectRoot, ring } = await setupReporter();
+    const { projectRoot: brainRoot, ring } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc('# Title\n\nOriginal', '# Title\n\nOriginal\n\nPending keystroke');
     doc.transact(() => {
       replaceRawBody(doc, '# Title\n\nRolled back to an older version');
     });
     doc.destroy();
-    await assertNoTrip(projectRoot, ring);
+    await assertNoTrip(brainRoot, ring);
   });
 });
 
@@ -588,7 +515,6 @@ describe('detectPairedIntakeLoss (the line-predicate floor)', () => {
     baselineBody: 'Deploy the server now.',
     ytextDerivedBody: 'Restart the staging cluster later.',
     rebuiltBody: 'Restart the staging cluster later.',
-    restorePayload: 'Deploy the staging server now.',
   };
 
   it('flags an intra-line stomp the substring twin filters away', () => {
@@ -602,7 +528,6 @@ describe('detectPairedIntakeLoss (the line-predicate floor)', () => {
       baselineBody: 'Shared body',
       ytextDerivedBody: 'Shared body',
       rebuiltBody: 'Shared body',
-      restorePayload: 'Shared body\n\nPending keystroke',
     };
     expect(detectDeriveLoss(obs)).toEqual(['Pending keystroke']);
     expect(detectPairedIntakeLoss(obs)).toContain('Pending keystroke');
@@ -614,13 +539,12 @@ describe('detectPairedIntakeLoss (the line-predicate floor)', () => {
       baselineBody: 'Line A\n\nLine B',
       ytextDerivedBody: 'Line A',
       rebuiltBody: 'Line A',
-      restorePayload: 'Line A\n\nLine B',
     };
     expect(detectPairedIntakeLoss(obs)).toEqual([]);
   });
 });
 
-describe('paired-intake floor through the real pipeline (real shadow + ring)', () => {
+describe('paired-intake floor through the real pipeline (loss ring)', () => {
   let tmpDir: string;
 
   beforeEach(async () => {
@@ -636,26 +560,8 @@ describe('paired-intake floor through the real pipeline (real shadow + ring)', (
   const PENDING_LINE = 'Deploy the staging server now.';
   const REPLACEMENT = '## Guide\n\nRestart the staging cluster later.';
 
-  async function setup(): Promise<{
-    projectRoot: string;
-    shadow: ShadowHandle;
-    ring: LossCaptureRing;
-    reporter: ReturnType<typeof createBridgeDeriveLossReporter>;
-  }> {
-    const projectRoot = resolve(tmpDir, 'project');
-    const shadow = await initShadowRepo(projectRoot);
-    const ring = new LossCaptureRing({ projectDir: projectRoot, maxBytes: 1_000_000 });
-    const reporter = createBridgeDeriveLossReporter({
-      shadow: () => shadow,
-      ring,
-      getBranch: () => 'main',
-      contentRoot: '',
-    });
-    return { projectRoot, shadow, ring, reporter };
-  }
-
-  it('agent-write (replaceRawBody): the line predicate trips + checkpoints an intra-line stomp the twin misses', async () => {
-    const { projectRoot, shadow, ring, reporter } = await setup();
+  it('agent-write (replaceRawBody): the line predicate trips on an intra-line stomp the twin misses', async () => {
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc(PRE_OP_BODY, PENDING_BODY);
     const baselineFullMd = doc.getText('source').toString();
     let captured: DeriveLossObservation | undefined;
@@ -676,55 +582,16 @@ describe('paired-intake floor through the real pipeline (real shadow + ring)', (
     expect(detectPairedIntakeLoss(obs)).toContain(PENDING_LINE);
 
     const trip = await pollForEvent(
-      projectRoot,
+      brainRoot,
       ring,
-      (e) =>
-        e.event === 'detector-trip' &&
-        e.site === DERIVE_LOSS_SITE_AGENT_WRITE_INTAKE &&
-        Boolean(e.checkpointSha),
+      (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_AGENT_WRITE_INTAKE,
     );
     expect(trip.direction).toBe('b');
     expect(JSON.stringify(trip)).not.toContain(PENDING_LINE);
-
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    expect(
-      hist.entries.some(
-        (e) => e.sha === trip.checkpointSha && e.checkpoint?.kind === 'bridge-derive-loss',
-      ),
-    ).toBe(true);
   });
 
-  it('the checkpoint payload is the pre-derive FRAGMENT serialization (byte-level), not Y.Text', async () => {
-    const { projectRoot, shadow, ring, reporter } = await setup();
-    const doc = seedDivergedDoc(PRE_OP_BODY, PENDING_BODY);
-    const baselineFullMd = doc.getText('source').toString();
-    let captured: DeriveLossObservation | undefined;
-    doc.transact(() => {
-      replaceRawBody(doc, REPLACEMENT, undefined, undefined, {
-        report: (obs) => {
-          captured = obs;
-          reporter('intro', obs, 'agent-1', DERIVE_LOSS_SITE_AGENT_WRITE_INTAKE);
-        },
-        baselineFullMd,
-      });
-    });
-    doc.destroy();
-    const obs = captured as DeriveLossObservation;
-
-    const trip = await pollForEvent(
-      projectRoot,
-      ring,
-      (e) => e.event === 'detector-trip' && Boolean(e.checkpointSha),
-    );
-    const blob = (await shadowGit(shadow).raw('show', `${trip.checkpointSha}:intro`)).toString();
-
-    expect(blob).toBe(obs.restorePayload);
-    expect(blob).toContain(PENDING_LINE);
-    expect(blob).not.toContain('Restart the staging cluster');
-  });
-
-  it('file-watcher (composeAndWriteRawBody): the line predicate trips + checkpoints an intra-line stomp', async () => {
-    const { projectRoot, shadow, ring, reporter } = await setup();
+  it('file-watcher (composeAndWriteRawBody): the line predicate trips on an intra-line stomp', async () => {
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc(PRE_OP_BODY, PENDING_BODY);
     const baselineFullMd = doc.getText('source').toString();
     let captured: DeriveLossObservation | undefined;
@@ -742,24 +609,15 @@ describe('paired-intake floor through the real pipeline (real shadow + ring)', (
     expect(detectDeriveLoss(obs)).toEqual([]);
     expect(detectPairedIntakeLoss(obs)).toContain(PENDING_LINE);
 
-    const trip = await pollForEvent(
-      projectRoot,
+    const _trip = await pollForEvent(
+      brainRoot,
       ring,
-      (e) =>
-        e.event === 'detector-trip' &&
-        e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE &&
-        Boolean(e.checkpointSha),
+      (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_FILE_WATCHER_INTAKE,
     );
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    expect(
-      hist.entries.some(
-        (e) => e.sha === trip.checkpointSha && e.checkpoint?.kind === 'bridge-derive-loss',
-      ),
-    ).toBe(true);
   });
 
   it('agent-undo (deriveFragmentFromYtext): the line predicate participates in the floor for every derive caller', async () => {
-    const { projectRoot, shadow, ring, reporter } = await setup();
+    const { projectRoot: brainRoot, ring, reporter } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc(
       '## Guide\n\nOriginal.',
       '## Guide\n\nOriginal.\n\nPending line here.',
@@ -782,24 +640,15 @@ describe('paired-intake floor through the real pipeline (real shadow + ring)', (
     );
     expect(detectPairedIntakeLoss(obs)).toContain('Pending line here.');
 
-    const trip = await pollForEvent(
-      projectRoot,
+    const _trip = await pollForEvent(
+      brainRoot,
       ring,
-      (e) =>
-        e.event === 'detector-trip' &&
-        e.site === DERIVE_LOSS_SITE_AGENT_UNDO &&
-        Boolean(e.checkpointSha),
+      (e) => e.event === 'detector-trip' && e.site === DERIVE_LOSS_SITE_AGENT_UNDO,
     );
-    const hist = await getDocumentHistory(shadow, { docName: 'intro' }, '');
-    expect(
-      hist.entries.some(
-        (e) => e.sha === trip.checkpointSha && e.checkpoint?.kind === 'bridge-derive-loss',
-      ),
-    ).toBe(true);
   });
 
   it('a suppress-classified paired write (no detect) never trips, even on an intra-line dirty fragment', async () => {
-    const { projectRoot, ring } = await setup();
+    const { projectRoot: brainRoot, ring } = await setupLossReporter(tmpDir);
     const doc = seedDivergedDoc(PRE_OP_BODY, PENDING_BODY);
     doc.transact(() => {
       replaceRawBody(doc, REPLACEMENT);
@@ -809,8 +658,48 @@ describe('paired-intake floor through the real pipeline (real shadow + ring)', (
     await ring.drain();
     let events: RingEvent[] = [];
     try {
-      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(projectRoot), 'utf-8'));
+      events = parseLossCaptureLines(readFileSync(lossCaptureCurrentPath(brainRoot), 'utf-8'));
     } catch {}
     expect(events.filter((e) => e.event === 'detector-trip')).toEqual([]);
+  });
+});
+
+describe('the agent-undo checkpoint of a write that changed the page head', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('takes the page head from before the undo, where the pending fragment came from', async () => {
+    const observations: DeriveLossObservation[] = [];
+    const rig = await createWiredPreDrainRig({
+      docName: 'undo-head.md',
+      setupOverrides: { preDrainEnabled: false },
+      reporter: (_docName, obs) => observations.push(obs),
+    });
+    try {
+      const frontmatter = '---\ntitle: Guide\n---\n';
+      rig.agentWrite(`${frontmatter}\n${rig.ytextString()}`, 'replace');
+      rig.rig.externalYtextEdit('poke', (yt) => yt.insert(yt.length, '\nTrailing note.\n'));
+      rig.rig.echoFragmentEdit(
+        rig.ytextString().slice(frontmatter.length + 1),
+        WIRED_STALE_LINE,
+        WIRED_PENDING_LINE,
+        { advanceFreshness: false },
+      );
+      const pendingBody = rig.serializeFragment();
+      observations.length = 0;
+
+      expect(rig.agentUndo('last')).toBe(true);
+
+      expect(rig.ytextString().startsWith('---')).toBe(false);
+      expect(observations).toHaveLength(1);
+      expect(observations[0]?.pendingBody).toBe(pendingBody);
+    } finally {
+      await rig.cleanup();
+    }
   });
 });

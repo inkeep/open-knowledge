@@ -13,6 +13,7 @@ export interface NativeTomlBinding {
   upsertMcpServer(tomlText: string, serverName: string, entryJson: string): NativeMcpEditResult;
   removeMcpServer(tomlText: string, serverName: string): NativeMcpEditResult;
   removeMcpServerKey(tomlText: string, serverName: string, key: string): NativeMcpEditResult;
+  renameMcpServer(tomlText: string, from: string, to: string): NativeMcpEditResult;
 }
 
 export interface TomlUpsertResult {
@@ -29,6 +30,7 @@ interface NativeTomlConfigEngine extends TomlConfigEngineBase {
   upsertEntry(raw: string, serverName: string, entry: Record<string, unknown>): TomlUpsertResult;
   removeEntry(raw: string, serverName: string): TomlUpsertResult;
   removeEntryKey(raw: string, serverName: string, key: string): TomlUpsertResult;
+  renameEntry(raw: string, from: string, to: string): TomlUpsertResult;
 }
 
 interface FallbackTomlConfigEngine extends TomlConfigEngineBase {
@@ -75,6 +77,10 @@ function makeNativeEngine(binding: NativeTomlBinding): NativeTomlConfigEngine {
     },
     removeEntryKey(raw, serverName, key) {
       const result = binding.removeMcpServerKey(raw, serverName, key);
+      return { text: result.text, existed: result.existed };
+    },
+    renameEntry(raw, from, to) {
+      const result = binding.renameMcpServer(raw, from, to);
       return { text: result.text, existed: result.existed };
     },
   };

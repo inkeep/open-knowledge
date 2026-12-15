@@ -1,6 +1,6 @@
 const SUBSCRIBE_ENDPOINT = 'https://openknowledge.ai/api/subscribe';
 
-export type SubscribeSource = 'resources_menu' | 'post_update_card';
+export type SubscribeSource = 'resources_menu' | 'post_update_card' | 'onboarding';
 
 export type SubscribeResult =
   | { ok: true }

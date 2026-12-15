@@ -1,0 +1,52 @@
+diff --git a/packages/just-bash/src/commands/grep/grep.hidden-recursion.test.ts b/packages/just-bash/src/commands/grep/grep.hidden-recursion.test.ts
+new file mode 100644
+index 00000000..9db40096
+--- /dev/null
++++ b/packages/just-bash/src/commands/grep/grep.hidden-recursion.test.ts
+@@ -0,0 +1,26 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../../Bash.js";
++
++describe("grep -r and dot folders", () => {
++  it("searches files inside dot folders and dot files, as GNU grep does", async () => {
++    const env = new Bash({
++      cwd: "/d",
++      files: {
++        "/d/.agents/skills/a.md": "needle\n",
++        "/d/.hidden.md": "needle\n",
++        "/d/plain.md": "needle\n",
++      },
++    });
++    const result = await env.exec("grep -rl needle . | sort");
++    expect(result.stdout).toBe(".agents/skills/a.md\n.hidden.md\nplain.md\n");
++  });
++
++  it("still honors --exclude-dir for a dot folder", async () => {
++    const env = new Bash({
++      cwd: "/d",
++      files: { "/d/.agents/a.md": "needle\n", "/d/plain.md": "needle\n" },
++    });
++    const result = await env.exec("grep -rl --exclude-dir=.agents needle .");
++    expect(result.stdout).toBe("plain.md\n");
++  });
++});
+diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
+index 35cb52f5..22ea54f1 100644
+--- a/packages/just-bash/src/commands/grep/grep.ts
++++ b/packages/just-bash/src/commands/grep/grep.ts
+@@ -1072,7 +1072,6 @@ async function* expandRecursiveWithTypes(
+       const entries = await ctx.fs.readdirWithFileTypes(fullPath);
+       for (const entry of entries) {
+         useTraversalOperation(budget);
+-        if (entry.name.startsWith(".")) continue; // Skip hidden files
+ 
+         const entryPath = path === "." ? entry.name : `${path}/${entry.name}`;
+         yield* expandRecursiveWithTypes(
+@@ -1091,7 +1090,6 @@ async function* expandRecursiveWithTypes(
+       const entries = await ctx.fs.readdir(fullPath);
+       for (const entry of entries) {
+         useTraversalOperation(budget);
+-        if (entry.startsWith(".")) continue; // Skip hidden files
+ 
+         const entryPath = path === "." ? entry : `${path}/${entry}`;
+         yield* expandRecursiveWithTypes(

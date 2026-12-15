@@ -2,10 +2,10 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
+import { createMultiClientContext } from './renderer-harness.test-helper';
 import {
   agentWriteMd,
   clientIdsInDoc,
-  createMultiClientContext,
   createRestartableServer,
   pollDiskContentStable,
   pollUntil,

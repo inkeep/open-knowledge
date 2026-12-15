@@ -10,7 +10,6 @@ import { homeEnv, userDataDirFor } from './_helpers/platform-gate';
 import { expect, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
-const DARWIN = process.platform === 'darwin';
 const SMOKE_ENABLED = process.env.OK_DESKTOP_E2E_SMOKE === '1';
 const appRequire = createRequire(new URL('../../../app/package.json', import.meta.url));
 
@@ -75,7 +74,6 @@ async function recordTerminalFonts(page: Page): Promise<FontAssignment[]> {
 
 test.describe('Terminal WebGL glyphs — live Electron', () => {
   test.skip(!SMOKE_ENABLED, 'Set OK_DESKTOP_E2E_SMOKE=1 to run Electron smoke tests.');
-  test.skip(!DARWIN, 'This guard has passed only on the macOS smoke cells so far.');
   test.skip(!TARGET.exists, TARGET.missingReason);
 
   test('regular and bold terminal glyphs keep the configured font in the Electron renderer', async ({

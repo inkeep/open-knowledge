@@ -1,30 +1,35 @@
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
-import type { PropDef } from '@inkeep/open-knowledge-core/registry/types';
+import type { PropDef } from '@inkeep/openknowledge-core/registry/types';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
-import { ChevronDown, Upload } from 'lucide-react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { ChevronDown, Clock, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Input } from '@/components/ui/input';
+import { WAITING_TO_UPLOAD_MESSAGE } from '@/components/file-status-copy';
+import { Badge } from '@/components/ui/base-badge';
+import { Button } from '@/components/ui/base-button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/base-collapsible';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/base-select';
+import { Switch } from '@/components/ui/base-switch';
+import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
+import { BoardSrcPicker } from '@/editor/components/BoardSrcPicker.tsx';
 import { ColorPickerInput } from '@/editor/components/ColorPickerInput.tsx';
 import { DocumentAutocomplete } from '@/editor/components/DocumentAutocomplete.tsx';
 import { IconPickerInput } from '@/editor/components/IconPickerInput.tsx';
 import { MirrorSourceAutocomplete } from '@/editor/components/MirrorSourceAutocomplete.tsx';
 import { SrcAutocomplete } from '@/editor/components/SrcAutocomplete.tsx';
-import { UploadFailedError, UploadRejectedError } from '@/editor/image-upload/upload-failure.ts';
-import { uploadFile } from '@/editor/image-upload/upload-file.ts';
+import { WikiEmbedTargetPicker } from '@/editor/components/WikiEmbedTargetPicker.tsx';
+import { uploadsWhileSettingUpMessage } from '@/editor/image-upload/upload-admission.ts';
+import { type UploadOwner, useUploadAction } from '@/editor/image-upload/use-upload-action.ts';
 import type { JsxComponentDescriptor } from '@/editor/registry/types.ts';
 import { authoredText } from '@/editor/utils/authored-text.ts';
 import { getAutoFocusedPropName, humanizePropName } from '@/editor/utils/editor-strings.ts';
@@ -34,15 +39,24 @@ import {
 } from '@/editor/utils/validate-css-length.ts';
 import {
   mediaKindForAccept,
-  mediaUrlPlaceholder,
   mediaUrlValidationMessage,
   validateMediaUrl,
 } from '@/editor/utils/validate-media-url.ts';
-import { useSingleFileMode } from '@/lib/single-file-mode';
-import { CodeMirrorPropInput } from './CodeMirrorPropInput.tsx';
+import { useFileOpsCapabilities, useFileOpsWaitForSetup } from '@/lib/file-ops-capability-store.ts';
+import { refuseOverStorageLimit } from '@/lib/storage-limit-capability.ts';
+import { toast } from '@/lib/toast';
+import { LazyCodeMirrorPropInput } from './lazy-code-mirror-surfaces.tsx';
 
 function advancedOpenStateKey(descriptorName: string): string {
   return `ok.propPanel.advanced.${descriptorName}`;
+}
+
+const UNSET_ENUM_CHOICE = 'ok-unset';
+
+export function emptyStringRemovesProp(propDef: PropDef | undefined): boolean {
+  if (propDef === undefined) return true;
+  const hasDefault = 'defaultValue' in propDef && propDef.defaultValue !== undefined;
+  return !propDef.required && !hasDefault;
 }
 
 export function readAdvancedOpenState(descriptorName: string): boolean {
@@ -74,33 +88,34 @@ export function countAdvancedSet(
   return count;
 }
 
-async function runUpload(
-  file: File,
-  accept: readonly string[],
-  onUploaded: (url: string) => void,
-  singleFile: boolean,
-): Promise<void> {
-  try {
-    const { url } = await uploadFile(file, accept, { singleFile });
-    onUploaded(url);
-  } catch (err) {
-    if (err instanceof UploadFailedError || err instanceof UploadRejectedError) {
-      toast.error(err.message);
-      return;
-    }
-    const message = err instanceof Error ? err.message : String(err);
-    toast.error(t`Upload failed: ${message}`);
+export function settleFocusedProp(): void {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused.closest('[data-prop-panel]') !== null) {
+    focused.blur();
   }
+}
+
+export interface PropUploadTarget extends UploadOwner {
+  readonly release: () => void;
 }
 
 interface PropPanelProps {
   descriptor: JsxComponentDescriptor;
   values: Record<string, unknown>;
   onChange: (propName: string, value: unknown) => void;
+  pickUploadTarget?: (propName: string) => PropUploadTarget;
   onDismiss?: () => void;
+  focusProp?: string;
 }
 
-export function PropPanel({ descriptor, values, onChange, onDismiss }: PropPanelProps) {
+export function PropPanel({
+  descriptor,
+  values,
+  onChange,
+  pickUploadTarget,
+  onDismiss,
+  focusProp,
+}: PropPanelProps) {
   const editableProps = descriptor.props.filter(
     (p) => !('hidden' in p && p.hidden) && p.hideWhen?.(values) !== true && p.type !== 'reactnode',
   );
@@ -108,7 +123,7 @@ export function PropPanel({ descriptor, values, onChange, onDismiss }: PropPanel
   const commonProps = editableProps.filter((p) => !('advanced' in p && p.advanced));
   const advancedProps = editableProps.filter((p) => 'advanced' in p && p.advanced);
   const advancedSetCount = countAdvancedSet(advancedProps, values);
-  const autoFocusedPropName = getAutoFocusedPropName(descriptor.props);
+  const autoFocusedPropName = focusProp ?? getAutoFocusedPropName(descriptor.props);
 
   const [advancedOpen, setAdvancedOpen] = useState(() => readAdvancedOpenState(descriptor.name));
 
@@ -123,6 +138,7 @@ export function PropPanel({ descriptor, values, onChange, onDismiss }: PropPanel
           value={values[propDef.name]}
           values={values}
           onChange={(v) => onChange(propDef.name, v)}
+          pickUploadTarget={pickUploadTarget}
           onDismiss={onDismiss}
           isAutoFocused={propDef.name === autoFocusedPropName}
         />
@@ -142,7 +158,7 @@ export function PropPanel({ descriptor, values, onChange, onDismiss }: PropPanel
               className="group flex w-full items-center justify-between rounded px-1 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground uppercase font-mono"
             >
               <span className="flex items-center gap-1.5">
-                <ChevronDown className="size-3 transition-transform group-data-[state=closed]:-rotate-90" />
+                <ChevronDown className="size-3 -rotate-90 transition-transform group-data-panel-open:rotate-0" />
                 <Trans>Advanced</Trans>
               </span>
               {advancedSetCount > 0 && (
@@ -159,6 +175,7 @@ export function PropPanel({ descriptor, values, onChange, onDismiss }: PropPanel
                   value={values[propDef.name]}
                   values={values}
                   onChange={(v) => onChange(propDef.name, v)}
+                  pickUploadTarget={pickUploadTarget}
                   onDismiss={onDismiss}
                   isAutoFocused={propDef.name === autoFocusedPropName}
                 />
@@ -180,6 +197,7 @@ function PropControl({
   value,
   values,
   onChange,
+  pickUploadTarget,
   onDismiss,
   isAutoFocused,
 }: {
@@ -187,9 +205,12 @@ function PropControl({
   value: unknown;
   values: Record<string, unknown>;
   onChange: (value: unknown) => void;
+  pickUploadTarget?: (propName: string) => PropUploadTarget;
   onDismiss?: () => void;
   isAutoFocused: boolean;
 }) {
+  const fileOps = useFileOpsCapabilities();
+  const fileOpsWaitForSetup = useFileOpsWaitForSetup();
   const handleDismissKeyDown = onDismiss
     ? (e: React.KeyboardEvent) => {
         if (e.key === 'Enter') {
@@ -204,8 +225,11 @@ function PropControl({
     case 'string': {
       const stringId = `prop-${propDef.name}`;
       const accept = propDef.accept;
-      const showUpload = accept !== undefined && accept.length > 0;
-      const treatEmptyAsUndefined = !propDef.required && propDef.defaultValue === undefined;
+      const mediaKind = accept === undefined ? undefined : mediaKindForAccept(accept);
+      const uploadOffered = accept !== undefined && accept.length > 0;
+      const uploadRefused = uploadOffered && !fileOps.upload;
+      const showUpload = uploadOffered && !uploadRefused;
+      const treatEmptyAsUndefined = emptyStringRemovesProp(propDef);
       const stringValue = authoredText(value);
 
       if (propDef.language) {
@@ -215,7 +239,7 @@ function PropControl({
             <label id={labelId} htmlFor={stringId} className="text-xs text-muted-foreground">
               {humanizePropName(propDef.name)}
             </label>
-            <CodeMirrorPropInput
+            <LazyCodeMirrorPropInput
               id={stringId}
               ariaLabelledBy={labelId}
               value={stringValue}
@@ -300,6 +324,25 @@ function PropControl({
         );
       }
 
+      if (propDef.boardPicker) {
+        return (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={stringId} className="text-xs text-muted-foreground">
+              {humanizePropName(propDef.name)}
+            </label>
+            <BoardSrcPicker
+              id={stringId}
+              value={stringValue}
+              onChange={emitString}
+              onSubmit={onDismiss}
+              autoFocus={isAutoFocused}
+              dataPropAutofocus={isAutoFocused ? '' : undefined}
+              className="h-7 text-sm"
+            />
+          </div>
+        );
+      }
+
       if (propDef.mirrorSourcePicker !== undefined) {
         return (
           <div className="flex flex-col gap-1">
@@ -320,6 +363,24 @@ function PropControl({
         );
       }
 
+      if (propDef.wikiEmbedPicker !== undefined) {
+        return (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={stringId} className="text-xs text-muted-foreground">
+              {humanizePropName(propDef.name)}
+            </label>
+            <WikiEmbedTargetPicker
+              id={stringId}
+              fileKind={propDef.wikiEmbedPicker}
+              value={stringValue}
+              onChange={emitString}
+              onSubmit={onDismiss}
+              className="h-7 text-sm"
+            />
+          </div>
+        );
+      }
+
       if (propDef.cssLengthInput) {
         const cssValidation = validateCssLength(stringValue);
         const cssError = cssValidation.valid ? null : cssLengthValidationMessage(cssValidation);
@@ -328,42 +389,41 @@ function PropControl({
             <label htmlFor={stringId} className="text-xs text-muted-foreground">
               {humanizePropName(propDef.name)}
             </label>
-            <Input
-              id={stringId}
-              type="text"
-              value={stringValue}
-              placeholder="100px, 50%, 26rem, auto"
-              onChange={(e) => {
-                const raw = e.target.value;
-                if (raw === '' && treatEmptyAsUndefined) {
-                  onChange(undefined);
-                  return;
-                }
-                onChange(raw);
-              }}
-              onKeyDown={handleDismissKeyDown}
-              autoFocus={isAutoFocused}
-              data-prop-autofocus={isAutoFocused ? '' : undefined}
-              aria-invalid={cssError !== null ? true : undefined}
-              aria-describedby={cssError !== null ? `${stringId}-error` : undefined}
-              className="h-7 text-sm"
-              data-prop-css-length-input=""
-            />
-            {cssError !== null && (
+            <div>
+              <Input
+                id={stringId}
+                type="text"
+                value={stringValue}
+                placeholder="100px, 50%, 26rem, auto"
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '' && treatEmptyAsUndefined) {
+                    onChange(undefined);
+                    return;
+                  }
+                  onChange(raw);
+                }}
+                onKeyDown={handleDismissKeyDown}
+                autoFocus={isAutoFocused}
+                data-prop-autofocus={isAutoFocused ? '' : undefined}
+                aria-invalid={cssError !== null ? true : undefined}
+                aria-describedby={cssError !== null ? `${stringId}-error` : undefined}
+                className="h-7 text-sm"
+                data-prop-css-length-input=""
+              />
               <p
                 id={`${stringId}-error`}
                 data-prop-css-length-error=""
-                className="text-xs text-destructive"
+                className="mt-1 text-xs text-destructive empty:mt-0"
                 aria-live="polite"
               >
                 {cssError}
               </p>
-            )}
+            </div>
           </div>
         );
       }
 
-      const mediaKind = accept !== undefined ? mediaKindForAccept(accept) : undefined;
       const mediaValidation =
         mediaKind !== undefined ? validateMediaUrl(stringValue, mediaKind) : null;
       const mediaErrorMessage =
@@ -373,7 +433,13 @@ function PropControl({
         stringValue.trim().length > 0
           ? mediaUrlValidationMessage(mediaValidation, mediaKind)
           : null;
-      const mediaPlaceholder = mediaKind !== undefined ? mediaUrlPlaceholder(mediaKind) : undefined;
+      const describedBy =
+        [
+          uploadRefused ? `${stringId}-cloud-upload` : undefined,
+          mediaErrorMessage !== null ? `${stringId}-error` : undefined,
+        ]
+          .filter((id) => id !== undefined)
+          .join(' ') || undefined;
 
       return (
         <div className="flex flex-col gap-1">
@@ -394,11 +460,10 @@ function PropControl({
                 }}
                 onSubmit={onDismiss}
                 accept={accept}
-                placeholder={mediaPlaceholder}
                 autoFocus={isAutoFocused}
                 dataPropAutofocus={isAutoFocused ? '' : undefined}
                 ariaInvalid={mediaErrorMessage !== null ? true : undefined}
-                ariaDescribedBy={mediaErrorMessage !== null ? `${stringId}-error` : undefined}
+                ariaDescribedBy={describedBy}
                 className="h-7 text-sm"
               />
             ) : (
@@ -406,7 +471,6 @@ function PropControl({
                 id={stringId}
                 type="text"
                 value={stringValue}
-                placeholder={mediaPlaceholder}
                 onChange={(e) => {
                   const raw = e.target.value;
                   if (raw === '' && treatEmptyAsUndefined) {
@@ -419,12 +483,30 @@ function PropControl({
                 autoFocus={isAutoFocused}
                 data-prop-autofocus={isAutoFocused ? '' : undefined}
                 aria-invalid={mediaErrorMessage !== null ? true : undefined}
-                aria-describedby={mediaErrorMessage !== null ? `${stringId}-error` : undefined}
+                aria-describedby={describedBy}
                 className="h-7 text-sm"
               />
             )}
-            {showUpload && <PropUploadButton accept={accept} onUploaded={(url) => onChange(url)} />}
+            {showUpload && (
+              <PropUploadButton
+                accept={accept}
+                value={stringValue}
+                onUploaded={(url) => onChange(url)}
+                pickTarget={pickUploadTarget && (() => pickUploadTarget(propDef.name))}
+              />
+            )}
           </div>
+          {uploadRefused && (
+            <p
+              id={`${stringId}-cloud-upload`}
+              data-prop-cloud-upload-restriction=""
+              className="text-xs text-muted-foreground"
+            >
+              {fileOpsWaitForSetup
+                ? uploadsWhileSettingUpMessage()
+                : t`Files can't be uploaded on this server. Paste a URL instead.`}
+            </p>
+          )}
           {mediaErrorMessage !== null && (
             <p
               id={`${stringId}-error`}
@@ -449,7 +531,7 @@ function PropControl({
           </label>
           <Switch
             id={boolId}
-            checked={Boolean(value)}
+            checked={Boolean(value ?? propDef.defaultValue)}
             onCheckedChange={(checked) => onChange(checked)}
           />
         </div>
@@ -458,20 +540,37 @@ function PropControl({
 
     case 'enum': {
       const enumId = `prop-${propDef.name}`;
-      const enumValue = (value as string) ?? propDef.enumValues[0] ?? '';
+      const unsetChoice = propDef.unsetChoice === true;
+      const unsetChoiceLabel = propDef.unsetChoiceLabel === 'default' ? t`Default` : t`None`;
+      const enumValue = unsetChoice
+        ? typeof value === 'string' && value !== ''
+          ? value
+          : UNSET_ENUM_CHOICE
+        : ((value as string) ?? propDef.defaultValue ?? propDef.enumValues[0] ?? '');
+      const enumChoices = [
+        ...(unsetChoice ? [{ value: UNSET_ENUM_CHOICE, label: unsetChoiceLabel }] : []),
+        ...propDef.enumValues.map((v) => ({ value: v, label: v })),
+      ];
       return (
         <div className="flex flex-col gap-1">
           <label htmlFor={enumId} className="text-xs text-muted-foreground">
             {humanizePropName(propDef.name)}
           </label>
-          <Select value={enumValue} onValueChange={onChange}>
+          <Select
+            value={enumValue}
+            items={enumChoices}
+            onValueChange={(next) => {
+              if (next === null || next === enumValue) return;
+              onChange(next === UNSET_ENUM_CHOICE ? undefined : next);
+            }}
+          >
             <SelectTrigger id={enumId} size="sm">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="z-70">
-              {propDef.enumValues.map((v) => (
-                <SelectItem key={v} value={v}>
-                  {v}
+            <SelectContent align="start" positionerClassName="z-70">
+              {enumChoices.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -516,14 +615,30 @@ function PropControl({
 
 function PropUploadButton({
   accept,
+  value,
   onUploaded,
+  pickTarget,
 }: {
   accept: readonly string[];
+  value: string;
   onUploaded: (url: string) => void;
+  pickTarget?: () => PropUploadTarget;
 }) {
-  const singleFile = useSingleFileMode();
-  const [uploading, setUploading] = useState(false);
+  const { i18n } = useLingui();
+  const action = useUploadAction({
+    entry: 'property',
+    value,
+    accept,
+    onUploaded,
+    onFailed: (message) => toast.show({ title: message, tone: 'error' }),
+  });
   const inputRef = useRef<HTMLInputElement>(null);
+  const { Icon, label } =
+    action.state.kind === 'waiting'
+      ? { Icon: Clock, label: i18n._(WAITING_TO_UPLOAD_MESSAGE) }
+      : action.state.kind === 'uploading'
+        ? { Icon: Spinner, label: <Trans>Uploading</Trans> }
+        : { Icon: Upload, label: <Trans>Upload from computer</Trans> };
   return (
     <>
       <input
@@ -535,11 +650,9 @@ function PropUploadButton({
         onChange={async (e) => {
           const file = e.target.files?.[0];
           if (!file) return;
-          setUploading(true);
-          try {
-            await runUpload(file, accept, onUploaded, singleFile);
-          } catch {}
-          setUploading(false);
+          const pick = pickTarget?.();
+          await action.upload(file, pick);
+          pick?.release();
           if (inputRef.current) inputRef.current.value = '';
         }}
       />
@@ -547,23 +660,19 @@ function PropUploadButton({
         type="button"
         variant="outline"
         size="sm"
-        disabled={uploading}
+        aria-disabled={action.busy || undefined}
         data-prop-upload-trigger=""
-        className="h-7 w-full justify-center gap-1.5 px-2 text-xs"
-        onClick={() => inputRef.current?.click()}
+        className="h-7 w-full justify-center gap-1.5 px-2 text-xs aria-disabled:opacity-50"
+        onClick={() => {
+          if (!action.busy && !refuseOverStorageLimit(['upload'])) inputRef.current?.click();
+        }}
       >
-        {uploading ? (
-          <>
-            <Spinner className="size-3.5" aria-hidden="true" />
-            <Trans>Uploading</Trans>
-          </>
-        ) : (
-          <>
-            <Upload className="size-3.5" aria-hidden="true" />
-            <Trans>Upload from computer</Trans>
-          </>
-        )}
+        <Icon className="size-3.5" aria-hidden="true" />
+        <span>{label}</span>
       </Button>
+      <span role="status" aria-live="polite" className="sr-only" data-prop-upload-status="">
+        {action.busy && <span>{label}</span>}
+      </span>
     </>
   );
 }

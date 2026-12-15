@@ -1,21 +1,13 @@
-// oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
-
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, ChevronsUpDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { showFailureToast } from '@/components/failure-toast';
+import { DialogFailureMessage } from '@/components/notice-message';
 import { usePageList } from '@/components/PageListContext';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
   DialogBody,
@@ -24,26 +16,23 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/base-dialog';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { getBrainScopeGeneration } from '@/lib/brain-scope';
 import {
-  type FolderConfigHandle,
-  type TemplateMenuEntry,
-  useFolderConfig,
-} from '@/hooks/use-folder-config';
-import { createPageRequest, openCreatedPage } from '@/lib/create-page-request';
+  createdFileName,
+  createPageErrorMessage,
+  openCreatedPage,
+  showCreatePageError,
+} from '@/lib/create-page';
+import { createPageRequest } from '@/lib/create-page-request';
 import {
   isEditableShortcutTarget,
   matchesKeyboardShortcut,
   type ShortcutEventLike,
   type ShortcutPlatform,
 } from '@/lib/keyboard-shortcuts';
-import { cn } from '@/lib/utils';
-import { type DocExtension, detectExtension } from './extension-picker-utils';
-import { sortTemplatesForPicker } from './template-picker-utils';
-
-const BLANK_TEMPLATE_VALUE = '__blank__';
+import type { DocExtension } from './extension-picker-utils';
 
 interface NewItemDialogProps {
   open: boolean;
@@ -51,11 +40,8 @@ interface NewItemDialogProps {
   kind: 'file' | 'folder';
   initialDir: string;
   suggestedName?: string;
-  initialTemplate?: string;
-  defaultToTemplate?: boolean;
   description?: ReactNode;
   onCreated?: (docName: string) => void;
-  folderConfig?: FolderConfigHandle;
 }
 
 type PathValidationError = 'empty' | 'dotdot' | 'leading-slash' | 'backslash' | 'null-byte';
@@ -97,9 +83,7 @@ export function composeNewItemPath(args: {
   fileExtension?: DocExtension;
   folderName?: string;
 }): string {
-  const trimmed = args.fileName.trim();
-  const sniffed = detectExtension(trimmed);
-  const file = sniffed ? trimmed : `${trimmed}${args.fileExtension ?? '.md'}`;
+  const file = createdFileName(args.fileName, args.fileExtension);
   if (args.kind === 'folder') {
     const folder = (args.folderName ?? '').trim();
     const base = args.initialDir ? `${args.initialDir}/${folder}` : folder;
@@ -129,29 +113,19 @@ export function NewItemDialog({
   kind,
   initialDir,
   suggestedName,
-  initialTemplate,
-  defaultToTemplate,
   description,
   onCreated,
-  folderConfig: folderConfigOverride,
 }: NewItemDialogProps) {
   const { t } = useLingui();
   const { addPage } = usePageList();
-  const selfFetch = useFolderConfig(folderConfigOverride ? null : initialDir);
-  const folderConfig = folderConfigOverride ?? selfFetch;
   const [fileName, setFileName] = useState('');
   const [folderName, setFolderName] = useState('');
-  const [selectedTemplate, setSelectedTemplate] = useState<string>(BLANK_TEMPLATE_VALUE);
-  const [templateUserPicked, setTemplateUserPicked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorField, setErrorField] = useState<'folder' | 'file' | 'form' | null>(null);
   const errorId = useId();
   const folderInputId = useId();
   const fileInputId = useId();
-  const templatePickerLabelId = useId();
-  const templatePickerTriggerId = useId();
-  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -161,39 +135,9 @@ export function NewItemDialog({
       setErrorField(null);
       setBusy(false);
       setFolderName('');
-      setSelectedTemplate(
-        kind === 'file' && initialTemplate ? initialTemplate : BLANK_TEMPLATE_VALUE,
-      );
-      setTemplateUserPicked(false);
-      setTemplatePickerOpen(false);
       setFileName(kind === 'file' ? (suggestedName ?? 'untitled') : 'index');
     }
-  }, [open, kind, suggestedName, initialTemplate]);
-
-  const templates: TemplateMenuEntry[] =
-    folderConfig.state.status === 'ready'
-      ? sortTemplatesForPicker(folderConfig.state.data.folder.templates_available ?? [])
-      : [];
-  useEffect(() => {
-    if (!open) return;
-    if (selectedTemplate === BLANK_TEMPLATE_VALUE) return;
-    if (folderConfig.state.status !== 'ready') return;
-    const available = folderConfig.state.data.folder.templates_available ?? [];
-    if (!available.some((t) => t.name === selectedTemplate)) {
-      setSelectedTemplate(BLANK_TEMPLATE_VALUE);
-    }
-  }, [open, selectedTemplate, folderConfig.state]);
-  useEffect(() => {
-    if (!open || !defaultToTemplate || initialTemplate) return;
-    if (templateUserPicked) return;
-    if (folderConfig.state.status !== 'ready') return;
-    const sorted = sortTemplatesForPicker(folderConfig.state.data.folder.templates_available ?? []);
-    if (sorted.length > 0) setSelectedTemplate(sorted[0].name);
-  }, [open, defaultToTemplate, initialTemplate, templateUserPicked, folderConfig.state]);
-  const templatesLoading =
-    folderConfig.state.status === 'loading' || folderConfig.state.status === 'idle';
-  const templatesError = folderConfig.state.status === 'error' ? folderConfig.state.message : null;
-  const showTemplatePicker = kind === 'file' && (templates.length > 0 || !!templatesError);
+  }, [open, kind, suggestedName]);
 
   function handleFileNameChange(next: string) {
     setFileName(next);
@@ -222,11 +166,7 @@ export function NewItemDialog({
     return null;
   }
 
-  const isSubmitDisabled =
-    busy ||
-    !fileName.trim() ||
-    (kind === 'folder' && !folderName.trim()) ||
-    (kind === 'file' && templatesLoading);
+  const isSubmitDisabled = busy || !fileName.trim() || (kind === 'folder' && !folderName.trim());
 
   async function handleCreate() {
     const clientError = getClientError();
@@ -240,17 +180,32 @@ export function NewItemDialog({
     setError(null);
     setErrorField(null);
     const path = composePath();
-    const templateParam =
-      kind === 'file' && selectedTemplate !== BLANK_TEMPLATE_VALUE ? selectedTemplate : undefined;
-    const result = await createPageRequest({ path, template: templateParam, kind });
+    const createStartedInScopeGeneration = getBrainScopeGeneration();
+    const result = await createPageRequest({ path });
     setBusy(false);
+    if (
+      !result.ok &&
+      (result.error.kind === 'unconfirmed' ||
+        (result.error.kind === 'http' && result.error.outOfStorage === true))
+    ) {
+      onOpenChange(false);
+      showCreatePageError(result.error);
+      return;
+    }
     if (!result.ok) {
-      setError(result.error);
+      const message = createPageErrorMessage(result.error);
+      setError(message);
       setErrorField('form');
+      showFailureToast(message);
       return;
     }
     onOpenChange(false);
-    openCreatedPage(result.docName, addPage);
+    openCreatedPage(
+      result.docName,
+      storedDocumentPath(path),
+      addPage,
+      createStartedInScopeGeneration,
+    );
     onCreated?.(result.docName);
   }
 
@@ -272,34 +227,7 @@ export function NewItemDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="space-y-6 pb-1">
-          {showTemplatePicker && (
-            <div className="flex flex-col gap-2">
-              <span id={templatePickerLabelId} className="text-sm font-medium">
-                <Trans>Start from</Trans>
-              </span>
-              {templatesError ? (
-                <p role="alert" className="text-1sm text-destructive">
-                  <Trans>
-                    Could not load templates: {templatesError}. You can still create a blank note.
-                  </Trans>
-                </p>
-              ) : null}
-              <TemplatePickerCombobox
-                triggerId={templatePickerTriggerId}
-                labelledById={templatePickerLabelId}
-                open={templatePickerOpen}
-                onOpenChange={setTemplatePickerOpen}
-                value={selectedTemplate}
-                onValueChange={(next) => {
-                  setSelectedTemplate(next);
-                  setTemplateUserPicked(true);
-                }}
-                templates={templates}
-                loading={templatesLoading}
-              />
-            </div>
-          )}
+        <DialogBody className="space-y-6 pb-2">
           {kind === 'folder' && (
             <div className="flex flex-col gap-2">
               <label className="text-sm font-medium" htmlFor={folderInputId}>
@@ -360,9 +288,11 @@ export function NewItemDialog({
               }}
             />
             {error && (
-              <p id={errorId} role="alert" className="text-1sm text-destructive">
-                {error}
-              </p>
+              <DialogFailureMessage copyable={errorField === 'form'}>
+                <p id={errorId} role="alert" className="text-1sm text-destructive">
+                  {error}
+                </p>
+              </DialogFailureMessage>
             )}
           </div>
         </DialogBody>
@@ -378,175 +308,4 @@ export function NewItemDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-interface TemplatePickerComboboxProps {
-  triggerId: string;
-  labelledById: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  value: string;
-  onValueChange: (value: string) => void;
-  templates: readonly TemplateMenuEntry[];
-  loading: boolean;
-}
-
-function TemplatePickerCombobox({
-  triggerId,
-  labelledById,
-  open,
-  onOpenChange,
-  value,
-  onValueChange,
-  templates,
-  loading,
-}: TemplatePickerComboboxProps) {
-  const { t } = useLingui();
-  const listboxId = useId();
-  const selected = templates.find((tpl) => tpl.name === value);
-  const isBlank = value === BLANK_TEMPLATE_VALUE;
-
-  return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <Button
-          id={triggerId}
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          aria-haspopup="listbox"
-          aria-controls={open ? listboxId : undefined}
-          aria-labelledby={`${labelledById} ${triggerId}`}
-          disabled={loading}
-          className="w-full justify-between font-normal"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate">
-              {loading ? (
-                <Trans>Loading templates</Trans>
-              ) : isBlank ? (
-                <Trans>Blank note</Trans>
-              ) : (
-                (selected?.title ?? selected?.name ?? value)
-              )}
-            </span>
-            {!loading && !isBlank && selected ? <ScopeBadge entry={selected} /> : null}
-          </span>
-          <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" aria-hidden="true" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        className="w-[var(--radix-popover-trigger-width)] p-0"
-        align="start"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>('[cmdk-input]')?.focus();
-        }}
-        /*
-         * UPSTREAM(radix-ui/primitives#1159): the Dialog's react-remove-scroll
-         * preventDefaults native scroll on portaled descendants, and this
-         * popover renders to document.body. stopPropagation keeps the event
-         * away from those document listeners so the list scrolls.
-         */
-        onWheel={(e) => {
-          e.stopPropagation();
-        }}
-        onTouchMove={(e) => {
-          e.stopPropagation();
-        }}
-      >
-        <Command>
-          <CommandInput placeholder={t`Search templates`} />
-          <CommandList id={listboxId} className="subtle-scrollbar">
-            <CommandEmpty>
-              <Trans>No templates found.</Trans>
-            </CommandEmpty>
-            {templates.map((tpl) => {
-              const title = tpl.title ?? tpl.name;
-              const subName = tpl.title && tpl.title !== tpl.name ? tpl.name : undefined;
-              const itemKey = `${tpl.scope}:${tpl.source_folder}:${tpl.name}`;
-              return (
-                <CommandItem
-                  key={itemKey}
-                  value={itemKey}
-                  keywords={[
-                    title,
-                    tpl.name,
-                    tpl.description ?? '',
-                    tpl.scope,
-                    tpl.source_folder ?? '',
-                  ]}
-                  onSelect={() => {
-                    onValueChange(tpl.name);
-                    onOpenChange(false);
-                  }}
-                  className="items-start gap-3"
-                >
-                  <Check
-                    className={cn(
-                      'mt-1 size-4 shrink-0',
-                      value === tpl.name ? 'opacity-100' : 'opacity-0',
-                    )}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium">{title}</span>
-                      {subName ? (
-                        <code className="font-mono text-2xs text-muted-foreground shrink-0">
-                          {subName}
-                        </code>
-                      ) : null}
-                      <ScopeBadge entry={tpl} className="ml-auto" />
-                    </div>
-                    {tpl.description ? (
-                      <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                        {tpl.description}
-                      </p>
-                    ) : null}
-                  </div>
-                </CommandItem>
-              );
-            })}
-            <CommandItem
-              value="Blank note empty"
-              onSelect={() => {
-                onValueChange(BLANK_TEMPLATE_VALUE);
-                onOpenChange(false);
-              }}
-              className="items-start gap-3"
-            >
-              <Check
-                className={cn(
-                  'mt-1 size-4 shrink-0',
-                  value === BLANK_TEMPLATE_VALUE ? 'opacity-100' : 'opacity-0',
-                )}
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <span className="text-sm font-medium">
-                  <Trans>Blank note</Trans>
-                </span>
-                <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                  <Trans>Empty starting content</Trans>
-                </p>
-              </div>
-            </CommandItem>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function ScopeBadge({ entry, className }: { entry: TemplateMenuEntry; className?: string }) {
-  if (entry.scope === 'inherited') {
-    return (
-      <Badge variant="gray" className={cn('shrink-0 text-2xs', className)}>
-        {entry.source_folder || <Trans>root</Trans>}
-      </Badge>
-    );
-  }
-  return null;
 }

@@ -20,7 +20,7 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
     const renameRes = await page.evaluate(async (url) => {
       const r = await fetch(`${url}/api/rename-path`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           kind: 'file',
           fromPath: 'auth',
@@ -47,7 +47,9 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
     });
 
     const indexBytes = await page.evaluate(async (url) => {
-      const r = await fetch(`${url}/api/document?docName=index-page`);
+      const r = await fetch(`${url}/v1/brains/local/documents/content?path=index-page.md`, {
+        headers: { 'openknowledge-connection-type': 'browser' },
+      });
       return { status: r.status, body: r.ok ? await r.text() : null };
     }, baseURL);
 
@@ -81,7 +83,7 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
     const renameRes = await page.evaluate(async (url) => {
       const r = await fetch(`${url}/api/rename-path`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           kind: 'folder',
           fromPath: 'old-folder',
@@ -112,7 +114,7 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
     );
   });
 
-  test('QA-003 / QA-041: principal-driven rename → /api/history endpoint reachable + reports rename', async ({
+  test('QA-003 / QA-041: principal-driven rename → listDocumentVersions reachable + reports rename', async ({
     page,
     api,
     baseURL,
@@ -128,7 +130,7 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
     const renameRes = await page.evaluate(async (url) => {
       const r = await fetch(`${url}/api/rename-path`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           kind: 'file',
           fromPath: 'auth-doc',
@@ -145,12 +147,18 @@ test.describe('rename-consolidation — browser-fidelity outcomes', () => {
     });
 
     const historyRes = await page.evaluate(async (url) => {
-      const r = await fetch(`${url}/api/history?docName=sso-doc`);
+      const lookup = await fetch(`${url}/v1/brains/local/documents/lookup?path=sso-doc.md`, {
+        headers: { 'openknowledge-connection-type': 'browser' },
+      });
+      const { id } = (await lookup.json()) as { id: string };
+      const r = await fetch(`${url}/v1/brains/local/documents/${encodeURIComponent(id)}/versions`, {
+        headers: { 'openknowledge-connection-type': 'browser' },
+      });
       return { status: r.status, body: r.ok ? await r.json() : null };
     }, baseURL);
     expect([200, 400]).toContain(historyRes.status);
     if (historyRes.status === 200) {
-      expect(Array.isArray(historyRes.body?.entries)).toBe(true);
+      expect(Array.isArray(historyRes.body?.items)).toBe(true);
     }
   });
 });

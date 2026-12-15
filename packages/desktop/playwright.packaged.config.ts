@@ -21,14 +21,10 @@ import { ONE_LAUNCH_AND_ITS_READINESS_VERDICT_MS } from './tests/smoke/_helpers/
  * here would fail on a perfectly good DMG.
  */
 
-/* WARN: desktopLaunchOptions sets OK_IDLE_SHUTDOWN to
-   PACKAGED_SMOKE_SERVER_IDLE_SHUTDOWN_MS on every packaged launch, so a spec
-   added here must never leave its server without a /collab client that long. */
 /**
  * The FR5a subset: launch, project creation, and first-launch MCP wiring. This
  * is the smallest set that proves a DMG boots, reaches the renderer, and can
- * complete the first-run flow. Widening or narrowing it is a deliberate act —
- * `tests/unit/playwright-packaged-config.test.ts` pins the list.
+ * complete the first-run flow. Widening or narrowing it is a deliberate act.
  *
  * `cold-single-file-launch.e2e.ts` is here because it is packaged-ONLY in a
  * stronger sense than the rest: it starts the app through Launch Services
@@ -37,7 +33,6 @@ import { ONE_LAUNCH_AND_ITS_READINESS_VERDICT_MS } from './tests/smoke/_helpers/
  */
 export const PACKAGED_SMOKE_SUBSET = [
   'cold-single-file-launch.e2e.ts',
-  'consent-dialog.e2e.ts',
   'create-new-project.e2e.ts',
   'mcp-wiring.e2e.ts',
 ] as const;
@@ -53,7 +48,7 @@ export default defineConfig({
   testDir: './tests/smoke',
   // Without this, the tier would default to the unpackaged run's
   // `test-results/` and clear it at run start, taking that run's per-test
-  // artifacts with it — Playwright 1.63.0, re-verify on any upgrade, not just
+  // artifacts with it — Playwright 1.65.0, re-verify on any upgrade, not just
   // a major, since the range admits minors and this is undocumented behavior
   // of a public API.
   //
@@ -65,7 +60,7 @@ export default defineConfig({
   // separate tree makes it structural instead of conditional.
   //
   // Only the artifact trees separate. A reporter's `outputFile` is its own
-  // path — same 1.63.0 measurement, same re-verify-on-any-upgrade — so
+  // path — same 1.65.0 reading, same re-verify-on-any-upgrade — so
   // `PACKAGED_JSON_REPORT_PATH` still lands in `test-results/` beside its
   // sibling, and nothing clears it now: fine on a fresh CI workspace, worth
   // knowing on a reused one. Both trees upload on failure.

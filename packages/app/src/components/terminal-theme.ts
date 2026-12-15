@@ -1,4 +1,4 @@
-import type { AnsiSlotName } from '@inkeep/open-knowledge-core/theme/base16';
+import type { AnsiSlotName } from '@inkeep/openknowledge-core/theme/base16';
 import type { ITheme } from '@xterm/xterm';
 import { readTokenColors, type TokenColorReader } from '@/lib/theme-token-colors';
 

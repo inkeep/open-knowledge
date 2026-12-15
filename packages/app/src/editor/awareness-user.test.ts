@@ -3,31 +3,39 @@ import {
   HUMAN_COLORS,
   type Identity,
   type Principal,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import { buildAwarenessUser } from './awareness-user';
+import { buildAwarenessUser, buildEditorAwarenessState } from './awareness-user';
 
 const identity: Identity = {
   name: 'Curious Squirrel',
-  color: '#f9e1db',
+  color: '#FFD2C7',
   coeditor: 'cursor',
   tabId: 'tab-uuid-abc',
 };
 
 const gitConfigPrincipal: Principal = {
   id: 'principal-git-1',
-  display_name: 'ada-kt-lovelace',
-  display_email: 'miles@example.com',
-  source: 'git-config',
-  created_at: '2026-04-27T00:00:00.000Z',
+  displayName: 'ada-kt-lovelace',
+  displayEmail: 'miles@example.com',
+  source: 'git_config',
+  createdAt: '2026-04-27T00:00:00.000Z',
 };
 
 const synthesizedPrincipal: Principal = {
   id: 'principal-synth-1',
-  display_name: 'Local User',
-  display_email: 'principal-synth-1@local.openknowledge',
+  displayName: 'Local User',
+  displayEmail: 'principal-synth-1@local.openknowledge',
   source: 'synthesized',
-  created_at: '2026-04-27T00:00:00.000Z',
+  createdAt: '2026-04-27T00:00:00.000Z',
+};
+
+const authenticatedPrincipal: Principal = {
+  id: 'principal-cloud-1',
+  displayName: 'Ada Lovelace',
+  displayEmail: 'ada@example.com',
+  source: 'authenticated',
+  createdAt: '2026-09-21T00:00:00.000Z',
 };
 
 describe('buildAwarenessUser — state (a): principal not yet resolved', () => {
@@ -35,7 +43,7 @@ describe('buildAwarenessUser — state (a): principal not yet resolved', () => {
     const user = buildAwarenessUser({ principal: null, identity });
     expect(user.type).toBe('human');
     expect(user.name).toBe('Curious Squirrel');
-    expect(user.color).toBe('#f9e1db');
+    expect(user.color).toBe('#FFD2C7');
     expect(user.coeditor).toBe('cursor');
     expect(user.tabId).toBe('tab-uuid-abc');
     expect('principalId' in user).toBe(false);
@@ -48,10 +56,31 @@ describe('buildAwarenessUser — state (a): principal not yet resolved', () => {
     });
     expect(user.coeditor).toBe('standalone');
   });
+
+  test('keeps a stored palette color written in lower case', () => {
+    const user = buildAwarenessUser({
+      principal: null,
+      identity: { ...identity, color: '#ffd2c7' },
+    });
+    expect(user.color).toBe('#FFD2C7');
+  });
+
+  test.each([
+    ['a comment-annotation blue', '#2563EB'],
+    ['a retired bold presence color', '#F97316'],
+    ['a retired pale presence color', '#f9e1db'],
+  ])('remaps a stored fallback color outside the palette (%s) onto the palette', (_, stored) => {
+    const user = buildAwarenessUser({
+      principal: null,
+      identity: { ...identity, color: stored },
+    });
+    expect(HUMAN_COLORS).toContain(user.color);
+    expect(user.color).toBe(colorFromSeed(stored, HUMAN_COLORS));
+  });
 });
 
 describe('buildAwarenessUser — state (b): principal.source === "git-config"', () => {
-  test('publishes polished display_name, deterministic color, principalId', () => {
+  test('publishes polished displayName, deterministic color, principalId', () => {
     const user = buildAwarenessUser({ principal: gitConfigPrincipal, identity });
     expect(user.type).toBe('human');
     expect(user.name).toBe('Ada Kt Lovelace');
@@ -63,7 +92,7 @@ describe('buildAwarenessUser — state (b): principal.source === "git-config"', 
 
   test('passes already-spaced names through formatPresenceLabel unchanged', () => {
     const user = buildAwarenessUser({
-      principal: { ...gitConfigPrincipal, display_name: 'Ada Lovelace-King' },
+      principal: { ...gitConfigPrincipal, displayName: 'Ada Lovelace-King' },
       identity,
     });
     expect(user.name).toBe('Ada Lovelace-King');
@@ -96,6 +125,20 @@ describe('buildAwarenessUser — state (c): principal.source === "synthesized"',
   });
 });
 
+describe('buildAwarenessUser — authenticated cloud principal', () => {
+  test('publishes the server display name, deterministic color, and principalId', () => {
+    const user = buildAwarenessUser({ principal: authenticatedPrincipal, identity });
+    expect(user).toMatchObject({
+      type: 'human',
+      name: 'Ada Lovelace',
+      color: colorFromSeed(authenticatedPrincipal.id, HUMAN_COLORS),
+      coeditor: 'cursor',
+      tabId: 'tab-uuid-abc',
+      principalId: 'principal-cloud-1',
+    });
+  });
+});
+
 describe('buildAwarenessUser — load-bearing invariants across all states', () => {
   test('every payload has type: "human" — usePresence filters on this', () => {
     expect(buildAwarenessUser({ principal: null, identity }).type).toBe('human');
@@ -116,7 +159,7 @@ describe('buildAwarenessUser — load-bearing invariants across all states', () 
     ).toBe('cursor');
   });
 
-  test('only the git-config branch publishes principalId — synthesized and unresolved both omit it', () => {
+  test('authenticated principals publish principalId while synthesized and unresolved identities omit it', () => {
     expect('principalId' in buildAwarenessUser({ principal: null, identity })).toBe(false);
     expect('principalId' in buildAwarenessUser({ principal: gitConfigPrincipal, identity })).toBe(
       true,
@@ -124,5 +167,23 @@ describe('buildAwarenessUser — load-bearing invariants across all states', () 
     expect('principalId' in buildAwarenessUser({ principal: synthesizedPrincipal, identity })).toBe(
       false,
     );
+    expect(
+      'principalId' in buildAwarenessUser({ principal: authenticatedPrincipal, identity }),
+    ).toBe(true);
+  });
+});
+
+describe('buildEditorAwarenessState', () => {
+  const user = buildAwarenessUser({ principal: authenticatedPrincipal, identity });
+
+  test('publishes WYSIWYG collaborators to document awareness', () => {
+    expect(buildEditorAwarenessState(user, false, 123)).toEqual({
+      user,
+      lastActiveAt: 123,
+    });
+  });
+
+  test('does not publish source-mode editor presence', () => {
+    expect(buildEditorAwarenessState(user, true, 123)).toBeNull();
   });
 });

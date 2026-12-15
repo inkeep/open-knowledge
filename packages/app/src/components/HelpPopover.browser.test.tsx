@@ -1,27 +1,42 @@
-import { FALLBACK_LOCALE } from '@inkeep/open-knowledge-core/i18n/resolve-locale';
+import {
+  CLOUD_REPORT_MENU_ATTRIBUTE,
+  CLOUD_REPORT_OPEN_EVENT,
+} from '@inkeep/openknowledge-core/cloud-request-headers';
+import { FALLBACK_LOCALE } from '@inkeep/openknowledge-core/i18n/resolve-locale';
 import type { Messages } from '@lingui/core';
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { getControlPlane } from '@/lib/brain-capabilities';
 import { captureBugReport } from '@/lib/bug-report-capture';
+import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import { i18n } from '@/lib/i18n';
 import spanishCatalog from '@/locales/es/messages.json';
+import {
+  announceCloudReporter,
+  enterCloudWebPage,
+  forgetCloudReporter,
+} from '@/test-utils/cloud-reporter.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { HelpPopover } from './HelpPopover';
 
-vi.mock('@inkeep/open-knowledge-core/utils/github-stars', () => ({
+vi.mock('@inkeep/openknowledge-core/utils/github-stars', () => ({
   getGitHubStars: async () => 1234,
 }));
 
 const CLOUD_VERSION = '0.84.1-cloud.1596';
 
-function installDesktopBridge(appVersion: string) {
+function installDesktopBridge(
+  appVersion: string,
+  host?: Pick<OkDesktopBridge, 'windowKind' | 'menu'>,
+) {
   (window as unknown as { okDesktop?: unknown }).okDesktop = {
     appVersion,
+    ...host,
     update: { checkNow: async () => {} },
     state: {
-      query: async () => ({ channel: 'latest' as const, schemaIncompatibility: null }),
+      query: async () => ({ schemaIncompatibility: null }),
     },
   };
 }
@@ -55,6 +70,72 @@ function clipping(element: HTMLElement, container: HTMLElement) {
 afterEach(() => {
   (window as unknown as { okDesktop?: unknown }).okDesktop = undefined;
   act(() => i18n.activate(FALLBACK_LOCALE));
+});
+
+test('the Help version in a lone-file window requests About in a main window', async () => {
+  const dispatch = vi.fn(async () => undefined);
+  installDesktopBridge(CLOUD_VERSION, { windowKind: 'lone-file', menu: { dispatch } });
+  const version = await openHelpPopover();
+  await userEvent.click(version);
+  expect(dispatch).toHaveBeenCalledWith({
+    kind: 'command',
+    command: 'open-settings',
+    section: 'about',
+  });
+});
+
+describe('HelpPopover Download app link', () => {
+  test.each([
+    ['latest', '0.84.1'],
+    ['beta', '0.85.0-beta.3'],
+    ['cloud', CLOUD_VERSION],
+  ] as const)('the %s desktop app offers no Download app link', async (channel, appVersion) => {
+    (window as unknown as { okDesktop?: unknown }).okDesktop = {
+      appVersion,
+      update: { checkNow: async () => {} },
+      state: { query: async () => ({ channel, schemaIncompatibility: null }) },
+    };
+    await openHelpPopover();
+
+    const resources = screen.getByRole('navigation', { name: 'Resources' });
+    expect(within(resources).getByRole('link', { name: 'Docs' })).not.toBeNull();
+    expect(within(resources).queryByRole('link', { name: 'Download app' })).toBeNull();
+  });
+
+  test('a browser on a local server offers Download app', async () => {
+    await openWebHelpPopover();
+
+    const resources = screen.getByRole('navigation', { name: 'Resources' });
+    expect(within(resources).getByRole('link', { name: 'Download app' }).getAttribute('href')).toBe(
+      'https://openknowledge.ai/download',
+    );
+  });
+
+  test('a browser on a Cloud brain offers Download app', async () => {
+    onTestFinished(enterCloudWebPage());
+    expect(getControlPlane().kind).toBe('cloud');
+    await openWebHelpPopover();
+
+    const resources = screen.getByRole('navigation', { name: 'Resources' });
+    expect(within(resources).getByRole('link', { name: 'Download app' }).getAttribute('href')).toBe(
+      'https://openknowledge.ai/download',
+    );
+  });
+
+  test('a browser on a phone does not offer Download app, since the app has no mobile version', async () => {
+    const userAgent = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      );
+    onTestFinished(() => userAgent.mockRestore());
+    onTestFinished(enterCloudWebPage());
+    await openWebHelpPopover();
+
+    const resources = screen.getByRole('navigation', { name: 'Resources' });
+    expect(within(resources).getByRole('link', { name: 'Docs' })).not.toBeNull();
+    expect(within(resources).queryByRole('link', { name: 'Download app' })).toBeNull();
+  });
 });
 
 describe('HelpPopover version footer layout', () => {
@@ -140,5 +221,130 @@ describe('HelpPopover in a launcher-borne bug-report shot', () => {
     await vi.waitFor(() =>
       expect(document.documentElement.hasAttribute('data-bug-report-capturing')).toBe(false),
     );
+  });
+});
+
+async function openWebHelpPopover(): Promise<void> {
+  renderWithI18n(
+    <TooltipProvider>
+      <HelpPopover />
+    </TooltipProvider>,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+}
+
+function popoverStillOpen(): boolean {
+  const content = screen
+    .queryByRole('navigation', { name: 'Resources' })
+    ?.closest<HTMLElement>('[data-slot="popover-content"]');
+  if (content === null || content === undefined) return false;
+  return (
+    content.dataset.state !== 'closed' ||
+    content.getAnimations({ subtree: true }).some((animation) => animation.playState === 'running')
+  );
+}
+
+function recordCloudReportRequests() {
+  const requests: Array<{ popoverOpen: boolean }> = [];
+  const record = () => {
+    requests.push({
+      popoverOpen: popoverStillOpen(),
+    });
+  };
+  window.addEventListener(CLOUD_REPORT_OPEN_EVENT, record);
+  return {
+    requests,
+    stop: () => window.removeEventListener(CLOUD_REPORT_OPEN_EVENT, record),
+  };
+}
+
+describe('HelpPopover on a Cloud web page', () => {
+  beforeEach(() => {
+    onTestFinished(enterCloudWebPage());
+  });
+
+  afterEach(() => {
+    forgetCloudReporter();
+  });
+
+  test('offers Report a bug only once the web reporter is ready', async () => {
+    await openWebHelpPopover();
+    const nav = screen.getByRole('navigation', { name: 'Resources' });
+    expect(within(nav).queryByRole('button', { name: 'Report a bug' })).toBeNull();
+    act(() => announceCloudReporter());
+    expect(within(nav).getByRole('button', { name: 'Report a bug' })).not.toBeNull();
+  });
+
+  test('tells the page its menu offers Report a bug for as long as it does', async () => {
+    const offered = () => document.documentElement.hasAttribute(CLOUD_REPORT_MENU_ATTRIBUTE);
+    const { unmount } = renderWithI18n(
+      <TooltipProvider>
+        <HelpPopover />
+      </TooltipProvider>,
+    );
+    expect(offered()).toBe(false);
+    act(() => announceCloudReporter());
+    expect(offered()).toBe(true);
+    unmount();
+    expect(offered()).toBe(false);
+  });
+
+  test('Report a bug closes the popover, then opens the web reporter once', async () => {
+    const recorded = recordCloudReportRequests();
+    try {
+      announceCloudReporter();
+      await openWebHelpPopover();
+
+      const nav = screen.getByRole('navigation', { name: 'Resources' });
+      await userEvent.click(within(nav).getByRole('button', { name: 'Report a bug' }));
+
+      await waitFor(() => expect(recorded.requests).toEqual([{ popoverOpen: false }]));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      recorded.stop();
+    }
+  });
+});
+
+describe('HelpPopover third-party notices', () => {
+  test('on the web, Third-party notices closes the popover and opens a dialog that credits the brain icon under CC BY 3.0 and links every notice', async () => {
+    await openWebHelpPopover();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Third-party notices' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Third-party notices' });
+    await waitFor(() => expect(popoverStillOpen()).toBe(false));
+    expect(dialog.textContent).toContain(
+      'The brain icon is based on “Brain” by Edy Susanto from Noun Project, licensed under CC BY 3.0.',
+    );
+    expect(within(dialog).getByRole('link', { name: '“Brain”' }).getAttribute('href')).toBe(
+      'https://thenounproject.com/icon/brain-8234764/',
+    );
+    expect(within(dialog).getByRole('link', { name: 'CC BY 3.0' }).getAttribute('href')).toBe(
+      'https://creativecommons.org/licenses/by/3.0/',
+    );
+    expect(
+      within(dialog).getByRole('link', { name: 'All third-party notices' }).getAttribute('href'),
+    ).toBe('https://github.com/inkeep/openknowledge/blob/main/THIRD_PARTY_NOTICES.md');
+  });
+
+  test('closing the Third-party notices dialog returns focus to the help menu button', async () => {
+    await openWebHelpPopover();
+    await userEvent.click(screen.getByRole('button', { name: 'Third-party notices' }));
+    await screen.findByRole('dialog', { name: 'Third-party notices' });
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Resources' })),
+    );
+  });
+
+  test('in the desktop app the footer has no Third-party notices row', async () => {
+    installDesktopBridge(CLOUD_VERSION);
+    await openHelpPopover();
+
+    expect(screen.queryByRole('button', { name: 'Third-party notices' })).toBeNull();
   });
 });

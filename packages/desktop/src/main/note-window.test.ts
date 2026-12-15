@@ -1,89 +1,29 @@
+import type { OkNoteWindowMainAction } from '@inkeep/openknowledge-core/desktop-bridge';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import {
+  type BrainIdentity,
+  BrainIdentitySchema,
+  brainKey,
+} from '@inkeep/openknowledge-core/names';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { AssetOpenResult } from './asset-allowlist.ts';
-import { attachAssetSafetyNet } from './asset-safety-net.ts';
+import type { AppWindowId } from './app-windows/registry.ts';
 import {
-  closeNoteWindowsForProject,
-  createNoteWindow,
-  dispatchNoteWindowMainActionToProject,
-  type NoteBrowserWindow,
-  type NoteWindowProject,
+  type BrainPresence,
+  type BrainShownChange,
+  installNoteWindows,
+  type NoteWindowOpenRequest,
   noteWindowNativeChromeOptions,
-  openNoteWindow,
+  noteWindowTitle,
+  parseNoteWindowEntryPoint,
   parseNoteWindowMainAction,
-  resolveNoteWindowProject,
-  resolveWindowProjectScope,
+  resolveWindowBrainScope,
 } from './note-window.ts';
-import {
-  __resetNoteWindowRegistryForTests,
-  findNoteWindowForDoc,
-  getNoteWindowContext,
-  listNoteWindowsForProject,
-} from './note-window-registry.ts';
-import type { ShowGateRegistry } from './show-gate.ts';
+import type { PersistedWindowBounds } from './state-store.ts';
 
 const recordNoteWindowOpened = vi.hoisted(() => vi.fn());
 vi.mock('./note-window-telemetry.ts', () => ({ recordNoteWindowOpened }));
 
-const PROJECT: NoteWindowProject = {
-  projectPath: '/Users/me/project',
-  projectName: 'project',
-  collabUrl: 'ws://localhost:5200/collab',
-  apiOrigin: 'http://localhost:5200',
-};
-
-function makeFakeWindow(id: number) {
-  const closedHandlers: Array<() => void> = [];
-  const window = {
-    id,
-    on: (event: string, cb: () => void) => {
-      if (event === 'closed') closedHandlers.push(cb);
-    },
-    once: () => {},
-    loadFile: vi.fn(async () => {}),
-    loadURL: vi.fn(async () => {}),
-    webContents: { send: () => {}, once: () => {} },
-  } as unknown as NoteBrowserWindow;
-  return {
-    window,
-    fireClosed: () => {
-      for (const cb of closedHandlers) cb();
-    },
-  };
-}
-
-function makeDeps(opts: {
-  id: number;
-  docName: string;
-  project?: NoteWindowProject;
-  rendererDevUrl?: string | null;
-}) {
-  const fake = makeFakeWindow(opts.id);
-  const createWindow = vi.fn((_o: { additionalArguments: string[]; title: string }) => fake.window);
-  const disposeShowGate = vi.fn(() => {});
-  const register = vi.fn((_window: unknown, _opts?: { kind?: string }) => disposeShowGate);
-  const showGate = { register, fireThemeApplied: () => {} } as unknown as ShowGateRegistry;
-  const placeWindow = vi.fn((_w: NoteBrowserWindow) => {});
-  return {
-    fake,
-    createWindow,
-    disposeShowGate,
-    register,
-    placeWindow,
-    deps: {
-      createWindow,
-      rendererEntryPath: '/app/index.html',
-      rendererDevUrl: opts.rendererDevUrl ?? null,
-      appVersion: '1.2.3',
-      showGate,
-      project: opts.project ?? PROJECT,
-      docName: opts.docName,
-      placeWindow,
-    },
-  };
-}
-
 afterEach(() => {
-  __resetNoteWindowRegistryForTests();
   recordNoteWindowOpened.mockClear();
 });
 
@@ -105,6 +45,7 @@ describe('parseNoteWindowMainAction', () => {
         prompt: 'Review this',
         docName: 'notes/alpha',
         titleHint: null,
+        newChatSettings: null,
       }),
     ).toEqual({
       kind: 'agent-thread',
@@ -113,6 +54,7 @@ describe('parseNoteWindowMainAction', () => {
       prompt: 'Review this',
       docName: 'notes/alpha',
       titleHint: null,
+      newChatSettings: null,
     });
     expect(
       parseNoteWindowMainAction({
@@ -124,11 +66,47 @@ describe('parseNoteWindowMainAction', () => {
     ).toEqual({ kind: 'terminal-launch', prompt: 'Review this', cli: 'codex', stage: false });
     expect(
       parseNoteWindowMainAction({
+        kind: 'terminal-launch',
+        prompt: 'Review this via MCP',
+        scratchPrompt: 'Review this with the command',
+        cli: 'codex',
+        stage: false,
+      }),
+    ).toEqual({
+      kind: 'terminal-launch',
+      prompt: 'Review this via MCP',
+      scratchPrompt: 'Review this with the command',
+      cli: 'codex',
+      stage: false,
+    });
+    expect(
+      parseNoteWindowMainAction({
         kind: 'reveal-comments',
         docName: 'notes/alpha',
         scope: 'doc',
       }),
     ).toEqual({ kind: 'reveal-comments', docName: 'notes/alpha', scope: 'doc' });
+  });
+
+  test('an agent launch keeps the new chat settings the note window chose and refuses malformed ones', () => {
+    const launch = {
+      kind: 'agent-thread',
+      agentSource: 'registry',
+      agentId: 'claude-acp',
+      prompt: 'Review this',
+      docName: 'notes/alpha',
+      titleHint: null,
+    } as const;
+    const newChatSettings = { configOptions: { model: 'opus', fast: true }, mode: 'plan' };
+
+    expect(parseNoteWindowMainAction({ ...launch, newChatSettings })).toEqual({
+      ...launch,
+      newChatSettings,
+    });
+    expect(
+      parseNoteWindowMainAction({ ...launch, newChatSettings: { configOptions: { model: 3 } } }),
+    ).toBeNull();
+    expect(parseNoteWindowMainAction({ ...launch, newChatSettings: 'opus' })).toBeNull();
   });
 
   test('rejects inherited registry keys, unknown CLIs, and malformed comment scope', () => {
@@ -145,6 +123,15 @@ describe('parseNoteWindowMainAction', () => {
         kind: 'terminal-launch',
         prompt: 'Review',
         cli: 'shell',
+        stage: false,
+      }),
+    ).toBeNull();
+    expect(
+      parseNoteWindowMainAction({
+        kind: 'terminal-launch',
+        prompt: 'Review',
+        scratchPrompt: 42,
+        cli: 'codex',
         stage: false,
       }),
     ).toBeNull();
@@ -192,73 +179,18 @@ describe('parseNoteWindowMainAction', () => {
   });
 });
 
-describe('dispatchNoteWindowMainActionToProject', () => {
-  const context = {
-    projectRoot: PROJECT.projectPath,
-    collabUrl: PROJECT.collabUrl,
-    apiOrigin: PROJECT.apiOrigin,
-    currentDocName: 'notes/alpha',
-  };
-
-  test('focuses the owning project before delivering the validated action', () => {
-    const order: string[] = [];
-    const target = { id: 'main-window' };
-    const action = { kind: 'active-input', text: 'Review', newTab: true, submit: true };
-
-    const result = dispatchNoteWindowMainActionToProject({
-      originWindowId: 7,
-      action,
-      getContext: (windowId) => (windowId === 7 ? context : undefined),
-      focusProjectWindow: (projectRoot) => {
-        order.push(`focus:${projectRoot}`);
-        return target;
-      },
-      send: (actualTarget, actualAction) => {
-        order.push(`send:${actualTarget.id}:${actualAction.kind}`);
-      },
-    });
-
-    expect(result).toEqual({ ok: true });
-    expect(order).toEqual([`focus:${PROJECT.projectPath}`, 'send:main-window:active-input']);
+describe('parseNoteWindowEntryPoint', () => {
+  test('keeps each entry point a renderer can name', () => {
+    expect(parseNoteWindowEntryPoint('tab-menu')).toBe('tab-menu');
+    expect(parseNoteWindowEntryPoint('palette')).toBe('palette');
+    expect(parseNoteWindowEntryPoint('window-menu')).toBe('window-menu');
   });
 
-  test.each([
-    {
-      name: 'the sender is not a registered note window',
-      originWindowId: null,
-      action: { kind: 'active-input', text: 'Review', newTab: true, submit: true },
-      context: undefined,
-      target: { id: 'main-window' },
-      reason: 'not-note-window',
-    },
-    {
-      name: 'the action is malformed',
-      originWindowId: 7,
-      action: { kind: 'terminal-launch', prompt: 'Review', cli: 'toString', stage: false },
-      context,
-      target: { id: 'main-window' },
-      reason: 'invalid-action',
-    },
-    {
-      name: 'the owning project window is gone',
-      originWindowId: 7,
-      action: { kind: 'active-input', text: 'Review', newTab: true, submit: true },
-      context,
-      target: null,
-      reason: 'project-not-open',
-    },
-  ] as const)('fails closed when $name', ({ originWindowId, action, context, target, reason }) => {
-    const send = vi.fn();
-    const result = dispatchNoteWindowMainActionToProject({
-      originWindowId,
-      action,
-      getContext: () => context,
-      focusProjectWindow: () => target,
-      send,
-    });
-
-    expect(result).toEqual({ ok: false, reason });
-    expect(send).not.toHaveBeenCalled();
+  test('counts anything else as a tab menu open, never as its own value', () => {
+    expect(parseNoteWindowEntryPoint('context-menu')).toBe('tab-menu');
+    expect(parseNoteWindowEntryPoint(undefined)).toBe('tab-menu');
+    expect(parseNoteWindowEntryPoint(42)).toBe('tab-menu');
+    expect(parseNoteWindowEntryPoint('toString')).toBe('tab-menu');
   });
 });
 
@@ -278,490 +210,415 @@ describe('noteWindowNativeChromeOptions', () => {
   );
 });
 
-describe('createNoteWindow', () => {
-  test('opens a --ok-mode=note window with attach argv and the initial document', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    createNoteWindow(h.deps);
-
-    const args = h.createWindow.mock.calls[0]?.[0]?.additionalArguments ?? [];
-    expect(args).toContain('--ok-mode=note');
-    expect(args).toContain('--ok-collab-url=ws://localhost:5200/collab');
-    expect(args).toContain('--ok-api-origin=http://localhost:5200');
-    expect(args).toContain('--ok-project-path=/Users/me/project');
-    expect(args).toContain('--ok-initial-doc=notes/alpha');
+describe('noteWindowTitle', () => {
+  test('titles the window with the file path of its page', () => {
+    expect(noteWindowTitle(storedDocumentPath('notes/alpha.md'))).toBe('notes/alpha.md');
   });
 
-  test('titles the window with the document name', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    createNoteWindow(h.deps);
-    expect(h.createWindow.mock.calls[0]?.[0]?.title).toBe('notes/alpha');
-  });
-
-  test('registers with the show gate as kind note', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    createNoteWindow(h.deps);
-    expect(h.register).toHaveBeenCalledWith(h.fake.window, { kind: 'note' });
-  });
-
-  test('registers the window context before the renderer load starts', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    createNoteWindow(h.deps);
-
-    expect(getNoteWindowContext(1)).toEqual({
-      projectRoot: '/Users/me/project',
-      collabUrl: 'ws://localhost:5200/collab',
-      apiOrigin: 'http://localhost:5200',
-      currentDocName: 'notes/alpha',
-    });
-  });
-
-  test('applies placement', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    createNoteWindow(h.deps);
-    expect(h.placeWindow).toHaveBeenCalledWith(h.fake.window);
-  });
-
-  test('closing the window disposes the show gate and drops the registry entry', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    createNoteWindow(h.deps);
-
-    h.fake.fireClosed();
-
-    expect(h.disposeShowGate).toHaveBeenCalledTimes(1);
-    expect(getNoteWindowContext(1)).toBeUndefined();
-  });
-
-  test('closing notifies main-side per-window state so nothing keeps a stale entry', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    const onClosed = vi.fn();
-    createNoteWindow({ ...h.deps, onClosed });
-
-    h.fake.fireClosed();
-
-    expect(onClosed).toHaveBeenCalledWith(1);
-  });
-
-  test('loads the dev URL when one is configured, else the built entry', () => {
-    const dev = makeDeps({
-      id: 1,
-      docName: 'notes/alpha',
-      rendererDevUrl: 'http://localhost:5173',
-    });
-    createNoteWindow(dev.deps);
-    expect(dev.fake.window.loadURL).toHaveBeenCalledWith('http://localhost:5173');
-    expect(dev.fake.window.loadFile).not.toHaveBeenCalled();
-
-    __resetNoteWindowRegistryForTests();
-
-    const prod = makeDeps({ id: 2, docName: 'notes/alpha' });
-    createNoteWindow(prod.deps);
-    expect(prod.fake.window.loadFile).toHaveBeenCalledWith('/app/index.html');
-  });
-
-  test('preserves the stack trace when renderer loading fails', async () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    const err = new Error('renderer failed');
-    err.stack = 'STACK: renderer failed';
-    vi.mocked(h.fake.window.loadFile).mockRejectedValue(err);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    try {
-      createNoteWindow(h.deps);
-      await vi.waitFor(() => expect(warn).toHaveBeenCalled());
-      const parsed = JSON.parse(warn.mock.calls[0]?.[0] as string);
-      expect(parsed.message).toBe('STACK: renderer failed');
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  test('attaches the external-link safety net before the renderer loads, so a stray external window.open is denied and delegated to the OS browser', () => {
-    let windowOpenHandler: ((details: { url: string }) => { action: 'allow' | 'deny' }) | null =
-      null;
-    let handlerRegisteredBeforeLoad = false;
-    const openExternal = vi.fn(async () => {});
-    const openAsset = vi.fn(async (): Promise<AssetOpenResult> => ({ ok: true }));
-    const loadFile = vi.fn(async () => {
-      handlerRegisteredBeforeLoad = windowOpenHandler !== null;
-    });
-    const window = {
-      id: 1,
-      on: () => {},
-      once: () => {},
-      loadFile,
-      loadURL: vi.fn(async () => {}),
-      webContents: {
-        send: () => {},
-        once: () => {},
-        setWindowOpenHandler: (
-          handler: (details: { url: string }) => { action: 'allow' | 'deny' },
-        ) => {
-          windowOpenHandler = handler;
-        },
-        on: () => {},
-        getURL: () => PROJECT.apiOrigin,
-      },
-    } as unknown as NoteBrowserWindow;
-    const showGate = {
-      register: vi.fn(() => vi.fn(() => {})),
-      fireThemeApplied: () => {},
-    } as unknown as ShowGateRegistry;
-
-    createNoteWindow({
-      createWindow: () => window,
-      rendererEntryPath: '/app/index.html',
-      rendererDevUrl: null,
-      appVersion: '1.2.3',
-      showGate,
-      project: PROJECT,
-      docName: 'notes/alpha',
-      attachSafetyNet: (win) =>
-        attachAssetSafetyNet(win.webContents, {
-          editorOrigin: PROJECT.apiOrigin,
-          openExternal,
-          openAsset,
-        }),
-    });
-
-    expect(windowOpenHandler).not.toBeNull();
-    expect(handlerRegisteredBeforeLoad).toBe(true);
-    if (windowOpenHandler === null) throw new Error('safety net not attached');
-    expect(windowOpenHandler({ url: 'https://evil.example.com/' })).toEqual({ action: 'deny' });
-    expect(openExternal).toHaveBeenCalledWith('https://evil.example.com/');
-  });
-});
-
-describe('openNoteWindow — dedup and focus-existing', () => {
-  test('creates a window when the document has none, and emits one adoption span', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    const focusWindowById = vi.fn(() => true);
-
-    const result = openNoteWindow({ ...h.deps, entryPoint: 'tab-menu', focusWindowById });
-
-    expect(result).toEqual({ outcome: 'created', windowId: 1 });
-    expect(focusWindowById).not.toHaveBeenCalled();
-    expect(recordNoteWindowOpened).toHaveBeenCalledWith({ entryPoint: 'tab-menu' });
-  });
-
-  test('re-invoking on an already-popped document focuses instead of creating', () => {
-    const first = makeDeps({ id: 1, docName: 'notes/alpha' });
-    const focusWindowById = vi.fn(() => true);
-    openNoteWindow({ ...first.deps, entryPoint: 'tab-menu', focusWindowById });
-
-    const second = makeDeps({ id: 2, docName: 'notes/alpha' });
-    const result = openNoteWindow({ ...second.deps, entryPoint: 'palette', focusWindowById });
-
-    expect(result).toEqual({ outcome: 'focused', windowId: 1 });
-    expect(second.createWindow).not.toHaveBeenCalled();
-    expect(focusWindowById).toHaveBeenCalledWith(1);
-  });
-
-  test('an open with no entry point is not counted either', () => {
-    const h = makeDeps({ id: 1, docName: 'notes/alpha' });
-    const result = openNoteWindow({ ...h.deps, focusWindowById: () => true });
-
-    expect(result.outcome).toBe('created');
-    expect(recordNoteWindowOpened).not.toHaveBeenCalled();
-  });
-
-  test('a dedup hit is not counted as an open', () => {
-    const first = makeDeps({ id: 1, docName: 'notes/alpha' });
-    const focusWindowById = vi.fn(() => true);
-    openNoteWindow({ ...first.deps, entryPoint: 'tab-menu', focusWindowById });
-    recordNoteWindowOpened.mockClear();
-
-    const second = makeDeps({ id: 2, docName: 'notes/alpha' });
-    openNoteWindow({ ...second.deps, entryPoint: 'palette', focusWindowById });
-
-    expect(recordNoteWindowOpened).not.toHaveBeenCalled();
-  });
-
-  test('two same-tick opens for one document yield exactly one window', () => {
-    const focusWindowById = vi.fn(() => true);
-    const first = makeDeps({ id: 1, docName: 'notes/alpha' });
-    const second = makeDeps({ id: 2, docName: 'notes/alpha' });
-
-    const a = openNoteWindow({ ...first.deps, entryPoint: 'tab-menu', focusWindowById });
-    const b = openNoteWindow({ ...second.deps, entryPoint: 'tab-menu', focusWindowById });
-
-    expect(a.outcome).toBe('created');
-    expect(b.outcome).toBe('focused');
-    expect(listNoteWindowsForProject(PROJECT.projectPath)).toEqual([1]);
-  });
-
-  test('N documents from one project plus one from another yield three windows', () => {
-    const focusWindowById = vi.fn(() => true);
-    const other: NoteWindowProject = {
-      ...PROJECT,
-      projectPath: '/Users/me/other',
-      projectName: 'other',
-    };
-
-    openNoteWindow({
-      ...makeDeps({ id: 1, docName: 'notes/alpha' }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById,
-    });
-    openNoteWindow({
-      ...makeDeps({ id: 2, docName: 'notes/beta' }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById,
-    });
-    openNoteWindow({
-      ...makeDeps({ id: 3, docName: 'notes/gamma', project: other }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById,
-    });
-
-    expect(listNoteWindowsForProject(PROJECT.projectPath)).toEqual([1, 2]);
-    expect(listNoteWindowsForProject('/Users/me/other')).toEqual([3]);
-    expect(recordNoteWindowOpened).toHaveBeenCalledTimes(3);
-  });
-
-  test('a stale entry whose window cannot be focused is replaced, not shadowed', () => {
-    const first = makeDeps({ id: 1, docName: 'notes/alpha' });
-    openNoteWindow({ ...first.deps, entryPoint: 'tab-menu', focusWindowById: () => true });
-
-    const second = makeDeps({ id: 2, docName: 'notes/alpha' });
-    const result = openNoteWindow({
-      ...second.deps,
-      entryPoint: 'tab-menu',
-      focusWindowById: () => false,
-    });
-
-    expect(result).toEqual({ outcome: 'created', windowId: 2 });
-    expect(findNoteWindowForDoc(PROJECT.projectPath, 'notes/alpha')).toBe(2);
-  });
-});
-
-describe('resolveNoteWindowProject', () => {
-  const helpers = {
-    collabUrlFromApiOrigin: (apiOrigin: string) => `${apiOrigin.replace('http', 'ws')}/collab`,
-    projectNameFromPath: (projectPath: string) => projectPath.split('/').pop() ?? '',
-  };
-
-  test('an editor window contributes its windowsByPath project', () => {
-    expect(
-      resolveNoteWindowProject({
-        editor: {
-          projectPath: '/Users/me/project',
-          projectName: 'project',
-          apiOrigin: 'http://localhost:5200',
-        },
-        note: undefined,
-        ...helpers,
-      }),
-    ).toEqual({
-      projectPath: '/Users/me/project',
-      projectName: 'project',
-      collabUrl: 'ws://localhost:5200/collab',
-      apiOrigin: 'http://localhost:5200',
-    });
-  });
-
-  test('popping out from inside a note window inherits that window project', () => {
-    expect(
-      resolveNoteWindowProject({
-        editor: null,
-        note: {
-          projectRoot: '/Users/me/project',
-          collabUrl: 'ws://localhost:5200/collab',
-          apiOrigin: 'http://localhost:5200',
-          currentDocName: 'notes/alpha',
-        },
-        ...helpers,
-      }),
-    ).toEqual({
-      projectPath: '/Users/me/project',
-      projectName: 'project',
-      collabUrl: 'ws://localhost:5200/collab',
-      apiOrigin: 'http://localhost:5200',
-    });
-  });
-
-  test('an editor context wins over a note context', () => {
-    const resolved = resolveNoteWindowProject({
-      editor: {
-        projectPath: '/Users/me/editor-project',
-        projectName: 'editor-project',
-        apiOrigin: 'http://localhost:5200',
-      },
-      note: {
-        projectRoot: '/Users/me/other',
-        collabUrl: 'ws://localhost:5300/collab',
-        apiOrigin: 'http://localhost:5300',
-        currentDocName: 'notes/alpha',
-      },
-      ...helpers,
-    });
-    expect(resolved?.projectPath).toBe('/Users/me/editor-project');
-  });
-
-  test('no project context resolves to null, never a project-less window', () => {
-    expect(resolveNoteWindowProject({ editor: null, note: undefined, ...helpers })).toBeNull();
+  test('a file path with a bidi override is escaped in the window title', () => {
+    const rlo = String.fromCodePoint(0x202e);
+    const shown = `${String.fromCharCode(92)}u202e`;
+    expect(noteWindowTitle(storedDocumentPath(`notes/inv${rlo}fdp.md`))).toBe(
+      `notes/inv${shown}fdp.md`,
+    );
   });
 });
 
 describe('resolveWindowProjectScope', () => {
-  const note = {
-    projectRoot: '/Users/me/project',
-    collabUrl: 'ws://localhost:5200/collab',
-    apiOrigin: 'http://localhost:5200',
-    currentDocName: 'notes/alpha',
-  };
-
   test('an editor window keeps its windowsByPath scope', () => {
     expect(
-      resolveWindowProjectScope({
+      resolveWindowBrainScope({
         editor: { projectPath: '/Users/me/editor', apiOrigin: 'http://localhost:5300' },
-        note: undefined,
       }),
     ).toEqual({ projectPath: '/Users/me/editor', apiOrigin: 'http://localhost:5300' });
   });
 
-  test('a note window resolves through the registry instead of refusing', () => {
-    expect(resolveWindowProjectScope({ editor: undefined, note })).toEqual({
-      projectPath: '/Users/me/project',
-      apiOrigin: 'http://localhost:5200',
-    });
-  });
-
   test('a window in neither map still resolves to nothing', () => {
-    expect(resolveWindowProjectScope({ editor: null, note: undefined })).toEqual({
+    expect(resolveWindowBrainScope({ editor: null })).toEqual({
       projectPath: undefined,
       apiOrigin: undefined,
     });
   });
 
   test('resolves per field, so a path-only editor context is unchanged', () => {
-    expect(
-      resolveWindowProjectScope({ editor: { projectPath: '/Users/me/editor' }, note: undefined }),
-    ).toEqual({ projectPath: '/Users/me/editor', apiOrigin: undefined });
-  });
-
-  test('an editor context wins field-by-field over a note context', () => {
-    expect(
-      resolveWindowProjectScope({
-        editor: { projectPath: '/Users/me/editor', apiOrigin: 'http://localhost:5300' },
-        note,
-      }),
-    ).toEqual({ projectPath: '/Users/me/editor', apiOrigin: 'http://localhost:5300' });
+    expect(resolveWindowBrainScope({ editor: { projectPath: '/Users/me/editor' } })).toEqual({
+      projectPath: '/Users/me/editor',
+      apiOrigin: undefined,
+    });
   });
 });
 
-describe('closeNoteWindowsForProject — owner-close cascade', () => {
-  test('preserves recreated note windows when the closing owner has a live replacement', () => {
-    openNoteWindow({
-      ...makeDeps({ id: 1, docName: 'notes/alpha' }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById: () => true,
-    });
+const BRAIN_A = BrainIdentitySchema.parse({
+  host: 'device',
+  brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0abcd',
+});
+const BRAIN_B = BrainIdentitySchema.parse({
+  host: 'cloud',
+  server: 'https://cloud.example.test',
+  brainId: 'brn_01jcx3r7m8e9fq2v5w6yz0abce',
+});
 
-    const closingProjectWindow = makeFakeWindow(90).window;
-    const activeProjectWindow = makeFakeWindow(91).window;
-    const closeWindowById = vi.fn(() => {});
-    const closeRequest = {
-      projectRoot: PROJECT.projectPath,
-      reason: 'project-close' as const,
-      closingProjectWindow,
-      activeProjectWindow,
-      closeWindowById,
-    };
+function boundsAt(x: number): PersistedWindowBounds {
+  return { x, y: 40, width: 640, height: 480, isMaximized: false, isFullScreen: false };
+}
 
-    const closed = closeNoteWindowsForProject(closeRequest);
+interface FakeNoteWindow {
+  readonly id: AppWindowId;
+  readonly request: NoteWindowOpenRequest;
+  destroyed: boolean;
+  bounds: PersistedWindowBounds;
+  readonly closedListeners: Array<() => void>;
+  isDestroyed(): boolean;
+  close(): void;
+  on(event: 'closed', listener: () => void): void;
+}
 
-    expect(closed).toEqual([]);
-    expect(closeWindowById).not.toHaveBeenCalled();
-    expect(listNoteWindowsForProject(PROJECT.projectPath)).toEqual([1]);
+function presenceRig() {
+  const shown = new Map<string, readonly AppWindowId[]>();
+  const listeners = new Set<(change: BrainShownChange) => void>();
+  const presence: BrainPresence = {
+    showing: (brain) => shown.get(brainKey(brain)) ?? [],
+    onBrainShown(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const showBy = (brain: BrainIdentity, windows: readonly number[]) => {
+    const wasShown = presence.showing(brain).length > 0;
+    shown.set(brainKey(brain), windows as readonly AppWindowId[]);
+    const isShown = windows.length > 0;
+    if (wasShown !== isShown) for (const listener of listeners) listener({ brain, shown: isShown });
+  };
+  return { presence, showBy };
+}
+
+function noteWindowsRig() {
+  const { presence, showBy } = presenceRig();
+  const made: FakeNoteWindow[] = [];
+  const focusedWindows: AppWindowId[] = [];
+  const delivered: Array<{ target: AppWindowId; action: OkNoteWindowMainAction }> = [];
+  let nextId = 100;
+  const notes = installNoteWindows<FakeNoteWindow>({
+    presence,
+    openWindow(request) {
+      const id = nextId as AppWindowId;
+      nextId += 1;
+      const window: FakeNoteWindow = {
+        id,
+        request,
+        destroyed: false,
+        bounds: request.placement.kind === 'where-it-was' ? request.placement.bounds : boundsAt(0),
+        closedListeners: [],
+        isDestroyed: () => window.destroyed,
+        close() {
+          if (window.destroyed) return;
+          window.destroyed = true;
+          for (const listener of window.closedListeners) listener();
+        },
+        on(_event, listener) {
+          window.closedListeners.push(listener);
+        },
+      };
+      made.push(window);
+      return { id, window };
+    },
+    focusWindow(window) {
+      focusedWindows.push(window.id);
+    },
+    boundsOf: (window) => window.bounds,
+    deliverMainAction(target, action) {
+      delivered.push({ target, action });
+    },
+  });
+  const open = () =>
+    made
+      .filter((window) => !window.destroyed)
+      .map((window) => ({ brain: brainKey(window.request.brain), path: window.request.path }));
+  return { notes, showBy, made, open, focusedWindows, delivered };
+}
+
+describe('installNoteWindows — opening', () => {
+  afterEach(() => {
+    recordNoteWindowOpened.mockClear();
   });
 
-  test('closes pop-outs when the replacement project window is already destroyed', () => {
-    openNoteWindow({
-      ...makeDeps({ id: 1, docName: 'notes/alpha' }).deps,
+  test('opens a window for the brain and document, and focuses it when asked again', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+
+    const first = h.notes.open({
+      brain: BRAIN_A,
+      path: storedDocumentPath('notes/alpha.md'),
       entryPoint: 'tab-menu',
-      focusWindowById: () => true,
+    });
+    const again = h.notes.open({
+      brain: BRAIN_A,
+      path: storedDocumentPath('notes/alpha.md'),
+      entryPoint: 'palette',
     });
 
-    const closingProjectWindow = makeFakeWindow(90).window;
-    const activeProjectWindow = makeFakeWindow(91).window;
-    activeProjectWindow.isDestroyed = () => true;
-    const closeWindowById = vi.fn(() => {});
-
-    const closed = closeNoteWindowsForProject({
-      projectRoot: PROJECT.projectPath,
-      reason: 'project-close',
-      closingProjectWindow,
-      activeProjectWindow,
-      closeWindowById,
-    });
-
-    expect(closed).toEqual([1]);
-    expect(closeWindowById).toHaveBeenCalledWith(1);
+    expect(first.outcome).toBe('created');
+    expect(again).toEqual({ outcome: 'focused', window: first.window });
+    expect(h.made.map((window) => window.request)).toEqual([
+      {
+        brain: BRAIN_A,
+        path: storedDocumentPath('notes/alpha.md'),
+        placement: { kind: 'brain-default' },
+      },
+    ]);
+    expect(h.focusedWindows).toEqual([first.window]);
+    expect(recordNoteWindowOpened.mock.calls).toEqual([[{ entryPoint: 'tab-menu' }]]);
   });
 
-  test('closes every note window of the project and leaves no registry entry', () => {
-    const focusWindowById = vi.fn(() => true);
-    openNoteWindow({
-      ...makeDeps({ id: 1, docName: 'notes/alpha' }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById,
-    });
-    openNoteWindow({
-      ...makeDeps({ id: 2, docName: 'notes/beta' }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById,
-    });
+  test('a second document of a brain opens beside the first, and the same document of another brain opens apart', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    h.showBy(BRAIN_B, [2]);
 
-    const closeWindowById = vi.fn(() => {});
-    const closed = closeNoteWindowsForProject({
-      projectRoot: PROJECT.projectPath,
-      reason: 'project-close',
-      closeWindowById,
-    });
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/beta.md') });
+    h.notes.open({ brain: BRAIN_B, path: storedDocumentPath('notes/alpha.md') });
 
-    expect(closed).toEqual([1, 2]);
-    expect(closeWindowById).toHaveBeenCalledTimes(2);
-    expect(listNoteWindowsForProject(PROJECT.projectPath)).toEqual([]);
-    expect(getNoteWindowContext(1)).toBeUndefined();
-    expect(getNoteWindowContext(2)).toBeUndefined();
+    expect(h.made.map((window) => window.request.placement.kind)).toEqual([
+      'brain-default',
+      'beside-sibling',
+      'brain-default',
+    ]);
+    expect(h.open()).toEqual([
+      { brain: brainKey(BRAIN_A), path: storedDocumentPath('notes/alpha.md') },
+      { brain: brainKey(BRAIN_A), path: storedDocumentPath('notes/beta.md') },
+      { brain: brainKey(BRAIN_B), path: storedDocumentPath('notes/alpha.md') },
+    ]);
+    expect(recordNoteWindowOpened).not.toHaveBeenCalled();
   });
 
-  test('leaves another project note windows alone', () => {
-    const focusWindowById = vi.fn(() => true);
-    const other: NoteWindowProject = {
-      ...PROJECT,
-      projectPath: '/Users/me/other',
-      projectName: 'other',
-    };
-    openNoteWindow({
-      ...makeDeps({ id: 1, docName: 'notes/alpha' }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById,
-    });
-    openNoteWindow({
-      ...makeDeps({ id: 2, docName: 'notes/gamma', project: other }).deps,
-      entryPoint: 'tab-menu',
-      focusWindowById,
-    });
+  test('finding a window follows the document its page moved to', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    const opened = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
 
-    closeNoteWindowsForProject({
-      projectRoot: PROJECT.projectPath,
-      reason: 'project-close',
-      closeWindowById: () => {},
+    expect(h.notes.showDoc(opened.window, storedDocumentPath('notes/beta.md'))).toBe(true);
+
+    expect(h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/beta.md') })).toEqual({
+      outcome: 'focused',
+      window: opened.window,
     });
-
-    expect(listNoteWindowsForProject('/Users/me/other')).toEqual([2]);
-  });
-
-  test('a project with no note windows closes nothing', () => {
-    const closeWindowById = vi.fn(() => {});
     expect(
-      closeNoteWindowsForProject({
-        projectRoot: PROJECT.projectPath,
-        reason: 'quit',
-        closeWindowById,
-      }),
-    ).toEqual([]);
-    expect(closeWindowById).not.toHaveBeenCalled();
+      h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') }).outcome,
+    ).toBe('created');
+    expect(h.notes.showDoc(404 as AppWindowId, storedDocumentPath('notes/beta.md'))).toBe(false);
+  });
+
+  test('two windows on one document resolve to the one focused last', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    const first = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    const second = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/beta.md') });
+    h.notes.showDoc(second.window, storedDocumentPath('notes/alpha.md'));
+
+    expect(
+      h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') }).window,
+    ).toBe(second.window);
+    h.notes.focused(first.window);
+    expect(
+      h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') }).window,
+    ).toBe(first.window);
+  });
+
+  test('a window closed by the person is forgotten, so asking again opens a new one', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    const first = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    h.made[0]?.close();
+
+    const reopened = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+
+    expect(reopened.outcome).toBe('created');
+    expect(reopened.window).not.toBe(first.window);
+    expect(h.notes.brainOf(first.window)).toBeUndefined();
+    expect(h.notes.brainOf(reopened.window)).toEqual(BRAIN_A);
+  });
+
+  test('a window found destroyed is replaced, not focused', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    const stale = h.made[0];
+    if (stale === undefined) throw new Error('no window was made');
+    stale.destroyed = true;
+
+    const result = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+
+    expect(result.outcome).toBe('created');
+    expect(h.focusedWindows).toEqual([]);
+  });
+});
+
+describe('installNoteWindows — by presence of their brain', () => {
+  test('when no window shows a brain any more its note windows close, and others stay', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    h.showBy(BRAIN_B, [2]);
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/beta.md') });
+    h.notes.open({ brain: BRAIN_B, path: storedDocumentPath('notes/gamma.md') });
+
+    h.showBy(BRAIN_A, []);
+
+    expect(h.open()).toEqual([
+      { brain: brainKey(BRAIN_B), path: storedDocumentPath('notes/gamma.md') },
+    ]);
+  });
+
+  test('when a window shows the brain again they come back with their documents where they were', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    const alpha = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/beta.md') });
+    h.notes.showDoc(alpha.window, storedDocumentPath('notes/moved-here.md'));
+    const [first, second] = h.made;
+    if (first === undefined || second === undefined) throw new Error('two windows were not made');
+    first.bounds = boundsAt(100);
+    second.bounds = boundsAt(200);
+
+    h.showBy(BRAIN_A, []);
+    h.showBy(BRAIN_A, [3]);
+
+    expect(h.made.slice(2).map((window) => window.request)).toEqual([
+      {
+        brain: BRAIN_A,
+        path: storedDocumentPath('notes/moved-here.md'),
+        placement: { kind: 'where-it-was', bounds: boundsAt(100) },
+      },
+      {
+        brain: BRAIN_A,
+        path: storedDocumentPath('notes/beta.md'),
+        placement: { kind: 'where-it-was', bounds: boundsAt(200) },
+      },
+    ]);
+    expect(h.open()).toEqual([
+      { brain: brainKey(BRAIN_A), path: storedDocumentPath('notes/moved-here.md') },
+      { brain: brainKey(BRAIN_A), path: storedDocumentPath('notes/beta.md') },
+    ]);
+  });
+
+  test('a note window the person closed does not come back', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    h.made[0]?.close();
+
+    h.showBy(BRAIN_A, []);
+    h.showBy(BRAIN_A, [2]);
+
+    expect(h.open()).toEqual([]);
+  });
+
+  test('they come back once: a later return of the brain opens nothing more', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+
+    h.showBy(BRAIN_A, []);
+    h.showBy(BRAIN_A, [2]);
+    h.made.at(-1)?.close();
+    h.showBy(BRAIN_A, []);
+    h.showBy(BRAIN_A, [3]);
+
+    expect(h.made).toHaveLength(2);
+    expect(h.open()).toEqual([]);
+  });
+});
+
+describe('installNoteWindows — relaunch', () => {
+  test('restored entries of a brain already shown open at once where they were', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+
+    h.notes.restore([
+      { brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md'), bounds: boundsAt(300) },
+    ]);
+
+    expect(h.made.map((window) => window.request)).toEqual([
+      {
+        brain: BRAIN_A,
+        path: storedDocumentPath('notes/alpha.md'),
+        placement: { kind: 'where-it-was', bounds: boundsAt(300) },
+      },
+    ]);
+  });
+
+  test('restored entries of a brain not shown yet open when a window first shows it', () => {
+    const h = noteWindowsRig();
+
+    h.notes.restore([
+      { brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md'), bounds: boundsAt(300) },
+      { brain: BRAIN_B, path: storedDocumentPath('notes/gamma.md') },
+    ]);
+    expect(h.made).toEqual([]);
+
+    h.showBy(BRAIN_B, [1]);
+
+    expect(h.open()).toEqual([
+      { brain: brainKey(BRAIN_B), path: storedDocumentPath('notes/gamma.md') },
+    ]);
+    expect(h.made[0]?.request.placement).toEqual({ kind: 'brain-default' });
+  });
+
+  test('what is restorable at quit is each open note window with its document and bounds', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    h.showBy(BRAIN_B, [2]);
+    const alpha = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+    h.notes.open({ brain: BRAIN_B, path: storedDocumentPath('notes/gamma.md') });
+    h.notes.showDoc(alpha.window, storedDocumentPath('notes/moved-here.md'));
+    const [first] = h.made;
+    if (first === undefined) throw new Error('no window was made');
+    first.bounds = boundsAt(120);
+    h.showBy(BRAIN_B, []);
+
+    expect(h.notes.restorable()).toEqual([
+      { brain: BRAIN_A, path: storedDocumentPath('notes/moved-here.md'), bounds: boundsAt(120) },
+    ]);
+  });
+});
+
+describe('installNoteWindows — actions forwarded to the brain', () => {
+  const action = { kind: 'active-input', text: 'Review', newTab: true, submit: true } as const;
+
+  test('delivers the action to the window showing the note window brain that was focused last', () => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [7, 3]);
+    const note = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+
+    expect(h.notes.forwardMainAction(note.window, action)).toEqual({ ok: true });
+    expect(h.delivered).toEqual([{ target: 7, action }]);
+  });
+
+  test.each([
+    {
+      name: 'the sender is not a note window',
+      sender: 'stranger',
+      sent: action,
+      reason: 'not-note-window',
+    },
+    {
+      name: 'the action is malformed',
+      sender: 'note',
+      sent: { kind: 'terminal-launch', prompt: 'Review', cli: 'toString', stage: false },
+      reason: 'invalid-action',
+    },
+  ] as const)('refuses when $name', ({ sender, sent, reason }) => {
+    const h = noteWindowsRig();
+    h.showBy(BRAIN_A, [1]);
+    const note = h.notes.open({ brain: BRAIN_A, path: storedDocumentPath('notes/alpha.md') });
+
+    const forwarded = h.notes.forwardMainAction(
+      sender === 'note' ? note.window : (55 as AppWindowId),
+      sent,
+    );
+
+    expect(forwarded).toEqual({ ok: false, reason });
+    expect(h.delivered).toEqual([]);
   });
 });

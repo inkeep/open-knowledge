@@ -1,7 +1,17 @@
+import { type beforeSyncPayload, IncomingMessage, MessageType } from '@hocuspocus/server';
+import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { messageYjsSyncStep1, messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { HocuspocusAuthRejection, LINEAGE_EPOCH_KEY } from './auth-token-schema.ts';
-import { type DocLineageGuardDeps, runDocLineageGuard } from './doc-lineage-guard.ts';
+import {
+  createDocLineageFrameGuard,
+  type DocLineage,
+  type DocLineageGuardDeps,
+  foreignLineageItem,
+  lineageOfLoadedDoc,
+  runDocLineageGuard,
+} from './doc-lineage-guard.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
 
 const docs: Y.Doc[] = [];
@@ -47,15 +57,13 @@ describe('runDocLineageGuard', () => {
     expect(() => runDocLineageGuard('notes/a', '', depsFor(undefined))).not.toThrow();
   });
 
-  test('short-circuits system and config docs before any doc lookup', () => {
+  test('short-circuits the system document before any document lookup', () => {
     const deps: DocLineageGuardDeps = {
       getLoadedDoc: () => {
         throw new Error('must not be consulted for synthetic docs');
       },
     };
     expect(() => runDocLineageGuard('__system__', 'epoch-1', deps)).not.toThrow();
-    expect(() => runDocLineageGuard('__config__/project', 'epoch-1', deps)).not.toThrow();
-    expect(() => runDocLineageGuard('__user__/config.yml', 'epoch-1', deps)).not.toThrow();
   });
 
   test('rejects a claim against an unloaded doc (stale by construction)', () => {
@@ -93,6 +101,50 @@ describe('runDocLineageGuard', () => {
     expect(() =>
       runDocLineageGuard('notes/a', 'epoch-1', depsFor(liveDoc('epoch-1'))),
     ).not.toThrow();
+  });
+
+  test('admits a claim against an unloaded doc when the durable epoch matches', () => {
+    const deps: DocLineageGuardDeps = {
+      getLoadedDoc: () => undefined,
+      getDurableEpoch: () => 'epoch-durable',
+    };
+    expect(() => runDocLineageGuard('notes/a', 'epoch-durable', deps)).not.toThrow();
+    expect(getMetrics().authDocLineageMismatchCount).toBe(0);
+  });
+
+  test('rejects a claim against an unloaded doc when the durable epoch differs', () => {
+    const deps: DocLineageGuardDeps = {
+      getLoadedDoc: () => undefined,
+      getDurableEpoch: () => 'epoch-durable',
+    };
+    const err = expectRejection(() => runDocLineageGuard('notes/a', 'epoch-stale', deps));
+    expect(err.kind).toBe('doc-lineage-mismatch');
+    expect(getMetrics().authDocLineageMismatchCount).toBe(1);
+  });
+
+  test('rejects a claim against an unloaded doc the oracle does not know', () => {
+    const deps: DocLineageGuardDeps = {
+      getLoadedDoc: () => undefined,
+      getDurableEpoch: () => undefined,
+    };
+    const err = expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', deps));
+    expect(err.kind).toBe('doc-lineage-mismatch');
+  });
+
+  test('rejects an unloaded claim against an empty-string durable epoch', () => {
+    const deps: DocLineageGuardDeps = {
+      getLoadedDoc: () => undefined,
+      getDurableEpoch: () => '',
+    };
+    expectRejection(() => runDocLineageGuard('notes/a', 'epoch-1', deps));
+  });
+
+  test('consults the live epoch, not the oracle, once a doc is loaded', () => {
+    const deps: DocLineageGuardDeps = {
+      getLoadedDoc: () => liveDoc('epoch-live'),
+      getDurableEpoch: () => 'epoch-claim',
+    };
+    expectRejection(() => runDocLineageGuard('notes/a', 'epoch-claim', deps));
   });
 
   test('admits (fail-open) when the dependency throws unexpectedly', () => {
@@ -141,4 +193,312 @@ describe('runDocLineageGuard', () => {
 
 test('LINEAGE_EPOCH_KEY wire value is stable', () => {
   expect(LINEAGE_EPOCH_KEY).toBe('epoch');
+});
+
+function lineageDoc(lineage: DocLineage, carrierClient: number, text = ''): Y.Doc {
+  const carrier = new Y.Doc();
+  carrier.clientID = carrierClient;
+  carrier.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, lineage.epoch);
+  if (lineage.docId !== undefined)
+    carrier.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, lineage.docId);
+  const doc = new Y.Doc();
+  docs.push(doc);
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(carrier));
+  carrier.destroy();
+  if (text.length > 0) doc.getText('source').insert(0, text);
+  return doc;
+}
+
+function syncStep2From(client: Y.Doc, server: Y.Doc): Uint8Array {
+  return Y.encodeStateAsUpdate(client, Y.encodeStateVector(server));
+}
+
+const current: DocLineage = { epoch: 'epoch-current', docId: 'doc-current' };
+const replaced: DocLineage = { epoch: 'epoch-replaced', docId: 'doc-replaced' };
+
+describe('foreignLineageItem', () => {
+  test("a stale tab's state for a replaced document is foreign to the document now at that path", () => {
+    const server = lineageDoc(current, 11, '# Current\n');
+    const staleTab = lineageDoc(replaced, 22, '# Replaced tracker\n');
+    expect(foreignLineageItem(server, syncStep2From(staleTab, server), current)).toBeDefined();
+    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(staleTab), current)).toBeDefined();
+  });
+
+  test('a tab of the same document is never foreign, whether it sends edits or echoes its whole cache', () => {
+    const server = lineageDoc(current, 11, '# Current\n');
+    const tab = new Y.Doc();
+    docs.push(tab);
+    Y.applyUpdate(tab, Y.encodeStateAsUpdate(server));
+    tab.getText('source').insert(0, 'Typed offline. ');
+    expect(foreignLineageItem(server, syncStep2From(tab, server), current)).toBeUndefined();
+    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(tab), current)).toBeUndefined();
+  });
+
+  test('a lineage entry the document already holds is not refused again', () => {
+    const server = lineageDoc(current, 11, '# Current\n');
+    const staleTab = lineageDoc(replaced, 22, '# Replaced tracker\n');
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(staleTab));
+    const tab = new Y.Doc();
+    docs.push(tab);
+    Y.applyUpdate(tab, Y.encodeStateAsUpdate(server));
+    tab.getText('source').insert(0, 'Edit on an already merged document. ');
+    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(tab), current)).toBeUndefined();
+  });
+
+  test('the same epoch under another document id is foreign', () => {
+    const server = lineageDoc(current, 11);
+    const other = lineageDoc({ epoch: current.epoch, docId: 'doc-other' }, 33);
+    expect(foreignLineageItem(server, syncStep2From(other, server), current)).toBeDefined();
+    expect(
+      foreignLineageItem(server, syncStep2From(other, server), {
+        epoch: current.epoch,
+        docId: undefined,
+      }),
+    ).toBeUndefined();
+  });
+
+  test('a replaced lineage whose epoch was later overwritten is still foreign', () => {
+    const server = lineageDoc(current, 11);
+    const staleTab = lineageDoc(replaced, 22);
+    staleTab.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, current.epoch);
+    staleTab.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, current.docId);
+    expect(foreignLineageItem(server, syncStep2From(staleTab, server), current)).toBeDefined();
+  });
+
+  test('frames with no lineage entries and undecodable frames are left to the rest of the pipeline', () => {
+    const server = lineageDoc(current, 11);
+    const typist = new Y.Doc();
+    docs.push(typist);
+    typist.getText('source').insert(0, 'notes about the lifecycle of a launch');
+    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(typist), current)).toBeUndefined();
+    const garbage = new TextEncoder().encode('\u00ff\u00fflifecycle\u00ff');
+    expect(foreignLineageItem(server, garbage, current)).toBeUndefined();
+  });
+});
+
+describe('createDocLineageFrameGuard', () => {
+  function frame(
+    documentName: string,
+    document: Y.Doc,
+    type: number,
+    payload: Uint8Array,
+  ): { payload: beforeSyncPayload; sent: Uint8Array[] } {
+    const sent: Uint8Array[] = [];
+    const connection = {
+      messageAddress: documentName,
+      send: (message: Uint8Array) => sent.push(message),
+    };
+    return {
+      payload: {
+        documentName,
+        document,
+        type,
+        payload,
+        connection,
+      } as unknown as beforeSyncPayload,
+      sent,
+    };
+  }
+
+  function permissionDeniedReason(message: Uint8Array): { address: string; reason: string } {
+    const incoming = new IncomingMessage(message);
+    const address = incoming.readVarString();
+    expect(incoming.readVarUint()).toBe(MessageType.Auth);
+    expect(incoming.readVarUint()).toBe(1);
+    return { address, reason: incoming.readVarString() };
+  }
+
+  test("refuses a stale tab's foreign state and tells it to reload", async () => {
+    const server = lineageDoc(current, 11, '# Current\n');
+    const staleTab = lineageDoc(replaced, 22, '# Replaced tracker\n');
+    const guard = createDocLineageFrameGuard({ lineageOf: () => current });
+    for (const type of [messageYjsSyncStep2, messageYjsUpdate]) {
+      const { payload, sent } = frame(
+        'projects/launch-tracker',
+        server,
+        type,
+        syncStep2From(staleTab, server),
+      );
+      let caught: unknown;
+      try {
+        await guard.beforeSync?.(payload);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(HocuspocusAuthRejection);
+      expect((caught as HocuspocusAuthRejection).reason).toBe('doc-lineage-mismatch');
+      expect(sent).toHaveLength(1);
+      expect(permissionDeniedReason(sent[0] as Uint8Array)).toEqual({
+        address: 'projects/launch-tracker',
+        reason: 'doc-lineage-mismatch',
+      });
+    }
+    expect(getMetrics().docLineageForeignFrameCount).toBe(2);
+    expect(server.getText('source').toString()).toBe('# Current\n');
+  });
+
+  test('admits same-document frames, sync step 1, synthetic docs and unregistered names', async () => {
+    const server = lineageDoc(current, 11, '# Current\n');
+    const staleTab = lineageDoc(replaced, 22, '# Replaced tracker\n');
+    const foreign = syncStep2From(staleTab, server);
+    const tab = new Y.Doc();
+    docs.push(tab);
+    Y.applyUpdate(tab, Y.encodeStateAsUpdate(server));
+    tab.getText('source').insert(0, 'Typed. ');
+    const consulted: string[] = [];
+    const guard = createDocLineageFrameGuard({
+      lineageOf: (name) => {
+        consulted.push(name);
+        return name === 'unregistered' ? undefined : current;
+      },
+    });
+    const admitted = [
+      frame('notes/a', server, messageYjsUpdate, syncStep2From(tab, server)),
+      frame('notes/a', server, messageYjsSyncStep1, foreign),
+      frame('__system__', server, messageYjsSyncStep2, foreign),
+      frame('unregistered', server, messageYjsSyncStep2, foreign),
+    ];
+    for (const { payload, sent } of admitted) {
+      await expect(guard.beforeSync?.(payload)).resolves.toBeUndefined();
+      expect(sent).toHaveLength(0);
+    }
+    expect(consulted).toEqual(['notes/a', 'unregistered']);
+    expect(getMetrics().docLineageForeignFrameCount).toBe(0);
+  });
+
+  async function refusal(
+    guard: ReturnType<typeof createDocLineageFrameGuard>,
+    attempt: { payload: beforeSyncPayload; sent: Uint8Array[] },
+  ): Promise<unknown> {
+    try {
+      await guard.beforeSync?.(attempt.payload);
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  }
+
+  test('a client that already sent foreign state is refused at its next sync step 1, before either side sends a document', async () => {
+    const server = lineageDoc(current, 11, '# Current\n');
+    const staleDaemon = lineageDoc(replaced, 22, '# Replaced tracker\n');
+    const guard = createDocLineageFrameGuard({ lineageOf: () => current });
+
+    const firstHello = frame(
+      'projects/launch-tracker',
+      server,
+      messageYjsSyncStep1,
+      Y.encodeStateVector(staleDaemon),
+    );
+    expect(await refusal(guard, firstHello)).toBeUndefined();
+    const upload = frame(
+      'projects/launch-tracker',
+      server,
+      messageYjsSyncStep2,
+      syncStep2From(staleDaemon, server),
+    );
+    expect(await refusal(guard, upload)).toBeInstanceOf(HocuspocusAuthRejection);
+    Y.applyUpdate(staleDaemon, Y.encodeStateAsUpdate(server));
+
+    const reconnect = frame(
+      'projects/launch-tracker',
+      server,
+      messageYjsSyncStep1,
+      Y.encodeStateVector(staleDaemon),
+    );
+    const refused = await refusal(guard, reconnect);
+    expect(refused).toBeInstanceOf(HocuspocusAuthRejection);
+    expect((refused as HocuspocusAuthRejection).reason).toBe('doc-lineage-mismatch');
+    expect(reconnect.sent).toHaveLength(1);
+    expect(permissionDeniedReason(reconnect.sent[0] as Uint8Array)).toEqual({
+      address: 'projects/launch-tracker',
+      reason: 'doc-lineage-mismatch',
+    });
+    expect(getMetrics().docLineageForeignFrameCount).toBe(2);
+
+    const elsewhere = frame(
+      'projects/log',
+      lineageDoc(current, 33, '# Log\n'),
+      messageYjsSyncStep1,
+      Y.encodeStateVector(staleDaemon),
+    );
+    expect(await refusal(guard, elsewhere)).toBeUndefined();
+    expect(server.getText('source').toString()).toBe('# Current\n');
+  });
+
+  test('after refusing a stale client, sync step 1 from clients of the current document is still admitted', async () => {
+    const server = lineageDoc(current, 11, '# Current\n');
+    const staleDaemon = lineageDoc(replaced, 22, '# Replaced tracker\n');
+    const guard = createDocLineageFrameGuard({ lineageOf: () => current });
+    await refusal(
+      guard,
+      frame('notes/a', server, messageYjsSyncStep2, syncStep2From(staleDaemon, server)),
+    );
+
+    const offlineTab = new Y.Doc();
+    docs.push(offlineTab);
+    Y.applyUpdate(offlineTab, Y.encodeStateAsUpdate(server));
+    offlineTab.getText('source').insert(0, 'Typed offline. ');
+    const freshTab = new Y.Doc();
+    docs.push(freshTab);
+    const hellos = [
+      frame('notes/a', server, messageYjsSyncStep1, Y.encodeStateVector(offlineTab)),
+      frame('notes/a', server, messageYjsSyncStep1, Y.encodeStateVector(freshTab)),
+      frame('notes/a', server, messageYjsSyncStep1, new Uint8Array([0xff, 0xff, 0xff])),
+    ];
+    for (const hello of hellos) {
+      expect(await refusal(guard, hello)).toBeUndefined();
+      expect(hello.sent).toHaveLength(0);
+    }
+    expect(getMetrics().docLineageForeignFrameCount).toBe(1);
+  });
+
+  test("a server with no durable lineage refuses a tab holding an earlier load's state and admits tabs of the loaded document", async () => {
+    const firstLoad = lineageDoc({ epoch: 'load-1', docId: undefined }, 11, '# Tracker\n');
+    const staleTab = new Y.Doc();
+    docs.push(staleTab);
+    Y.applyUpdate(staleTab, Y.encodeStateAsUpdate(firstLoad));
+    const secondLoad = lineageDoc({ epoch: 'load-2', docId: undefined }, 44, '# Tracker\n');
+    const tab = new Y.Doc();
+    docs.push(tab);
+    Y.applyUpdate(tab, Y.encodeStateAsUpdate(secondLoad));
+    tab.getText('source').insert(0, 'Typed. ');
+    const guard = createDocLineageFrameGuard({
+      lineageOf: (_name, document) => lineageOfLoadedDoc(document),
+    });
+
+    const refused = frame(
+      'notes/a',
+      secondLoad,
+      messageYjsSyncStep2,
+      syncStep2From(staleTab, secondLoad),
+    );
+    await expect(guard.beforeSync?.(refused.payload)).rejects.toBeInstanceOf(
+      HocuspocusAuthRejection,
+    );
+    expect(refused.sent).toHaveLength(1);
+
+    const admitted = frame('notes/a', secondLoad, messageYjsUpdate, syncStep2From(tab, secondLoad));
+    await expect(guard.beforeSync?.(admitted.payload)).resolves.toBeUndefined();
+    const unminted = frame(
+      'notes/a',
+      liveDoc(),
+      messageYjsSyncStep2,
+      Y.encodeStateAsUpdate(staleTab),
+    );
+    await expect(guard.beforeSync?.(unminted.payload)).resolves.toBeUndefined();
+    expect(getMetrics().docLineageForeignFrameCount).toBe(1);
+    expect(secondLoad.getText('source').toString()).toBe('# Tracker\n');
+  });
+});
+
+describe('lineageOfLoadedDoc', () => {
+  test('reads the epoch the loaded document carries, with no document id', () => {
+    expect(lineageOfLoadedDoc(liveDoc('epoch-1'))).toEqual({ epoch: 'epoch-1', docId: undefined });
+  });
+
+  test('a document with no usable epoch has no lineage', () => {
+    expect(lineageOfLoadedDoc(liveDoc())).toBeUndefined();
+    expect(lineageOfLoadedDoc(liveDoc(''))).toBeUndefined();
+    expect(lineageOfLoadedDoc(liveDoc(7))).toBeUndefined();
+  });
 });

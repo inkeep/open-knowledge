@@ -1,10 +1,10 @@
 import { mkdirSync, openSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import pino from 'pino';
 
 export function desktopLogDirectory(): string {
-  return join(okUserHomeDir(), 'logs');
+  return join(openKnowledgeUserHomeDir(), 'logs');
 }
 const MAX_AGE_DAYS = 7;
 const MAX_DIR_SIZE_BYTES = 45 * 1024 * 1024;
@@ -23,7 +23,7 @@ const REDACT_PATHS = [
 ];
 
 function resolveLogLevel(): string {
-  const envLevel = process.env.OK_LOG_LEVEL ?? process.env.LOG_LEVEL;
+  const envLevel = process.env.OPENKNOWLEDGE_LOG_LEVEL ?? process.env.LOG_LEVEL;
   if (envLevel) {
     const allowed = ['fatal', 'error', 'warn', 'info', 'debug'];
     const normalized = envLevel.toLowerCase();
@@ -89,7 +89,7 @@ let rootDest: { flushSync: () => void } | undefined;
 function getRootLogger(): pino.Logger {
   if (rootLogger) return rootLogger;
 
-  mkdirSync(desktopLogDirectory(), { recursive: true });
+  mkdirSync(desktopLogDirectory(), { recursive: true, mode: 0o700 });
   setTimeout(() => pruneLogsDir(desktopLogDirectory()), 5000);
 
   const filePath = join(desktopLogDirectory(), logFileName);

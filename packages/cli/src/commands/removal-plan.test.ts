@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -11,22 +12,42 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
-import { SHARED_OK_ENTRIES } from '@inkeep/open-knowledge-core';
-import { currentDesktopProduct } from '@inkeep/open-knowledge-core/constants/product';
-import { MCP_SERVER_NAME } from '@inkeep/open-knowledge-server';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { EmbeddingsSecretStoreError } from '../auth/embeddings-key-store.ts';
+import { basename, dirname, join, relative } from 'node:path';
+import {
+  currentDesktopProduct,
+  DESKTOP_PRODUCTS,
+  openKnowledgeSkillTextFor,
+  SHARED_HOME_ENTRIES,
+} from '@inkeep/openknowledge-core';
+import {
+  createCloudCredentialStore,
+  type KeyringEntryLike,
+} from '@inkeep/openknowledge-core/cloud-auth';
+import {
+  BUNDLE_SKILL_NAME,
+  MCP_SERVER_NAME,
+  stopProcessCommand,
+} from '@inkeep/openknowledge-server';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
+import {
+  clearHostSignInCredentials,
+  clearTokenFromAllBackends,
+} from '../auth/github-credential-cleanup.ts';
+import { cloudSkillDir } from '../integrations/cloud-skill-roots.ts';
 import { DESKTOP_UPDATER_CACHE_DIR_NAME } from '../integrations/desktop-state.ts';
-import { readPathInstallMarker } from '../integrations/path-shim.ts';
+import { discoverySkillBaseHash } from '../integrations/discovery-skill-index.ts';
+import { type PathInstallMarker, readPathInstallMarker } from '../integrations/path-shim.ts';
 import {
   createTomlConfigEngine,
   setTomlConfigEngineForTesting,
 } from '../native/toml-config-engine.ts';
+import { createCliCloudAuth, withCliAuthLock } from './cli-auth.ts';
 import { buildManagedServerEntry } from './editors.ts';
 import { ensurePiBridge, probePiBridgeState } from './pi-acp-bridge.ts';
 import { listPiTrustGrants, preparePiTrustGrant } from './pi-trust-grants.ts';
 import { withPiTrustLockSync } from './pi-trust-lock.ts';
+import { cliCloudKeyringService, retiredCliCloudKeyringServices } from './pointer.ts';
 import {
   applicationDataOps,
   buildUninstallPlan,
@@ -43,12 +64,20 @@ import {
   removalOutcomeToJson,
   removalPlanToJson,
 } from './removal-render.ts';
+import type { BackgroundHostStop } from './stop-background-host-for-removal.ts';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return { ...fs, rmSync: vi.fn(fs.rmSync) };
+});
 
 let OWN_ENTRY: ReturnType<typeof buildManagedServerEntry>;
 
 beforeEach(() => {
   vi.stubEnv('XDG_CONFIG_HOME', undefined);
-  vi.stubEnv('OK_CHANNEL', 'stable');
+  vi.stubEnv('PI_CODING_AGENT_DIR', undefined);
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+  vi.stubEnv('OK_BUNDLED_SKILLS_DIR', join(import.meta.dirname, '../../../server/assets/skills'));
   OWN_ENTRY = buildManagedServerEntry({ mode: 'published' });
 });
 
@@ -56,78 +85,45 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test('reports the native service for manual cleanup without leaking a credential failure', async () => {
-  const outcome = await runRemoval(
-    {
-      scope: 'uninstall',
-      ops: [{ kind: 'embeddings-key', group: 'credentials', label: 'Remove keys' }],
-    },
-    {
-      clearEmbeddingsKey: async () => {
-        throw new Error('sk-private-native-error');
-      },
-    },
-  );
-  expect(outcome.failed).toHaveLength(1);
-  expect(outcome.failed[0].detail).toContain(
-    `${currentDesktopProduct().keyringService}-embeddings`,
-  );
-  expect(outcome.failed[0].detail).toContain('credential manager');
-  expect(outcome.failed[0].detail).not.toContain('sk-private-native-error');
-});
-
-test('uninstall reports file permissions rather than prescribing native credential deletion', async () => {
-  const outcome = await runRemoval(
-    {
-      scope: 'uninstall',
-      ops: [{ kind: 'embeddings-key', group: 'credentials', label: 'Remove keys' }],
-    },
-    {
-      clearEmbeddingsKey: async () => {
-        throw new EmbeddingsSecretStoreError('file_access');
-      },
-    },
-  );
-  expect(outcome.failed).toHaveLength(1);
-  expect(outcome.failed[0].detail).toContain('Check their contents and permissions');
-  expect(outcome.failed[0].detail).not.toContain('remove entries');
-});
-
-test('uninstall reports unverifiable native cleanup without advising a reinstall', async () => {
-  const outcome = await runRemoval(
-    {
-      scope: 'uninstall',
-      ops: [{ kind: 'embeddings-key', group: 'credentials', label: 'Remove keys' }],
-    },
-    {
-      clearEmbeddingsKey: async () => {
-        throw new EmbeddingsSecretStoreError('native_access', 'load');
-      },
-    },
-  );
-  expect(outcome.failed[0].detail).toContain('automatic native-key removal was not verified');
-  expect(outcome.failed[0].detail).not.toContain('Reinstall');
-});
-
 function write(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
 }
 
+const SHARED_KEPT =
+  '~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases, shared by every channel';
+
 function stubDeps(over: Partial<RunRemovalDeps> = {}): RunRemovalDeps {
   return {
     clearToken: async () => ({ touched: ['keychain', 'file'] }),
-    clearEmbeddingsKey: async () => ({ touched: ['file'] }),
+    clearHostSignIn: async () => ({ removed: 0 }),
     stopServer: () => ({ stopped: 0, failed: [] }),
     ...over,
   };
 }
 
+const SHIPPED_DISCOVERY_SKILL = readFileSync(
+  join(import.meta.dirname, '../../../server/assets/skills/discovery/SKILL.md'),
+  'utf8',
+);
+
+function skillWrittenBy(product: keyof typeof DESKTOP_PRODUCTS): string {
+  return openKnowledgeSkillTextFor(SHIPPED_DISCOVERY_SKILL, DESKTOP_PRODUCTS[product]);
+}
+
+const OK_WRITTEN_SKILL = skillWrittenBy('stable');
+
+const OK_RENDERED_SKILL = OK_WRITTEN_SKILL.replace(
+  'metadata:\n',
+  `metadata:\n  openknowledge-base-hash: ${discoverySkillBaseHash(OK_WRITTEN_SKILL)}\n`,
+);
+
 function seedHome(home: string): void {
-  write(join(home, '.ok', 'auth.yml'), 'github.com: {}\n');
-  write(join(home, '.ok', 'secrets.yml'), 'key: x\n');
-  write(join(home, '.ok', 'logs', 'server.jsonl'), '{}\n');
-  write(join(home, '.ok', 'skills', 'my-note-skill', 'SKILL.md'), '# mine\n');
+  write(join(home, '.openknowledge', 'auth.yml'), 'github.com: {}\n');
+  write(join(home, '.openknowledge', 'secrets.yml'), 'key: x\n');
+  write(join(home, '.openknowledge', 'logs', 'server.jsonl'), '{}\n');
+  write(join(home, '.openknowledge', 'skills', 'my-note-skill', 'SKILL.md'), '# mine\n');
+  write(join(home, '.openknowledge', 'projects', 'notes', 'project.sqlite'), 'notes\n');
   write(
     join(home, 'Library', 'Application Support', 'OpenKnowledge', 'state.json'),
     JSON.stringify({ recentProjects: [] }),
@@ -138,8 +134,15 @@ function seedHome(home: string): void {
     JSON.stringify({ theirData: true }),
   );
   write(join(home, 'Library', 'Caches', DESKTOP_UPDATER_CACHE_DIR_NAME, 'pending.zip'), 'x');
-  write(join(home, '.agents', 'skills', 'open-knowledge-discovery', 'SKILL.md'), '# d\n');
-  write(join(home, '.claude', 'skills', 'open-knowledge-discovery', 'SKILL.md'), '# d\n');
+  write(join(home, '.agents', 'skills', 'openknowledge', 'SKILL.md'), OK_WRITTEN_SKILL);
+  write(join(home, '.claude', 'skills', 'open-knowledge', 'SKILL.md'), OK_RENDERED_SKILL);
+  write(join(home, '.config', 'opencode', 'skills', 'openknowledge', 'SKILL.md'), OK_WRITTEN_SKILL);
+  write(join(home, '.cursor', 'skills', 'openknowledge', 'SKILL.md'), '# a skill of their own\n');
+  write(join(home, '.cursor', 'skills', 'open-knowledge', 'SKILL.md'), '# our v0 team skill\n');
+  write(
+    join(home, '.pi', 'agent', 'mcp.json'),
+    `${JSON.stringify({ mcpServers: { other: { command: 'x' }, [MCP_SERVER_NAME]: OWN_ENTRY } }, null, 2)}\n`,
+  );
   write(join(home, '.agents', 'skills', 'open-knowledge-write-skill', 'SKILL.md'), '# w\n');
   write(join(home, '.agents', 'skills', 'someone-elses-skill', 'SKILL.md'), '# theirs\n');
   write(
@@ -148,16 +151,16 @@ function seedHome(home: string): void {
   );
   write(
     join(home, '.zshrc'),
-    `export EDITOR=vim\n\n# >>> open-knowledge cli >>>\n[ -f "$HOME/.ok/env.sh" ] && . "$HOME/.ok/env.sh"\n# <<< open-knowledge cli <<<\n\nalias ll='ls -la'\n`,
+    `export EDITOR=vim\n\n# >>> open-knowledge cli >>>\n[ -f "$HOME/.openknowledge/env.sh" ] && . "$HOME/.openknowledge/env.sh"\n# <<< open-knowledge cli <<<\n\nalias ll='ls -la'\n`,
   );
   write(
     join(home, '.config', 'fish', 'conf.d', 'open-knowledge.fish'),
-    `# >>> open-knowledge cli >>>\nset -gx PATH "$HOME/.ok/bin" $PATH\n# <<< open-knowledge cli <<<\n`,
+    `# >>> open-knowledge cli >>>\nset -gx PATH "$HOME/.openknowledge/bin" $PATH\n# <<< open-knowledge cli <<<\n`,
   );
 }
 
-function markerFor(home: string): UninstallPlanInput['marker'] {
-  const extraTarget = join(home, '.ok', 'bin', 'ok');
+function markerFor(home: string): PathInstallMarker {
+  const extraTarget = join(home, '.openknowledge', 'bin', 'ok');
   const extraLink = join(home, '.local', 'bin', 'ok');
   mkdirSync(dirname(extraTarget), { recursive: true });
   writeFileSync(extraTarget, 'wrapper');
@@ -169,8 +172,8 @@ function markerFor(home: string): UninstallPlanInput['marker'] {
     installedAt: 'x',
     bundleVersion: '1.0.0',
     bundleWrapperPath: '/w',
-    binDir: join(home, '.ok', 'bin'),
-    envShimPath: join(home, '.ok', 'env.sh'),
+    binDir: join(home, '.openknowledge', 'bin'),
+    envShimPath: join(home, '.openknowledge', 'env.sh'),
     rcFiles: [join(home, '.zshrc'), join(home, '.config', 'fish', 'conf.d', 'open-knowledge.fish')],
     rcOptOuts: [],
     pathDiscovery: null,
@@ -184,29 +187,29 @@ function baseInput(home: string, over: Partial<UninstallPlanInput> = {}): Uninst
     platform: 'darwin',
     host: 'github.com',
     lockDirs: [],
-    marker: markerFor(home),
-    recentDeinitProjectRoots: [],
+    markers: [markerFor(home)],
+    recentDeinitBrainRoots: [],
     purgeContent: false,
     ...over,
   };
 }
 
 describe('buildUninstallPlan ordering', () => {
-  test('stops servers first and removes ~/.ok last, with recent-project deinits before it', () => {
+  test('stops servers first and removes ~/.openknowledge last, with recent-brain deinits before it', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
     try {
       const plan = buildUninstallPlan(
         baseInput(home, {
-          lockDirs: ['/some/project/.ok/local'],
-          recentDeinitProjectRoots: ['/recent/proj'],
+          lockDirs: ['/some/project/.openknowledge/local'],
+          recentDeinitBrainRoots: ['/recent/proj'],
         }),
       );
       const kinds = plan.ops.map((o) => o.kind);
       expect(kinds[0]).toBe('stop-server');
       const last = plan.ops[plan.ops.length - 1];
       expect(last.kind).toBe('remove-path');
-      expect((last as { path: string }).path).toBe(join(home, '.ok'));
-      const recentIdx = plan.ops.findIndex((o) => o.group === 'Project: proj');
+      expect((last as { path: string }).path).toBe(join(home, '.openknowledge'));
+      const recentIdx = plan.ops.findIndex((o) => o.group === 'Brain: proj');
       expect(recentIdx).toBeGreaterThan(-1);
       expect(recentIdx).toBeLessThan(plan.ops.length - 1);
     } finally {
@@ -260,8 +263,8 @@ describe('buildUninstallPlan ordering', () => {
       env: { XDG_CONFIG_HOME: '/home/x/.config', XDG_CACHE_HOME: '/home/x/.cache' },
       host: 'github.com',
       lockDirs: [],
-      marker: null,
-      recentDeinitProjectRoots: [],
+      markers: [],
+      recentDeinitBrainRoots: [],
       purgeContent: false,
     });
 
@@ -289,8 +292,8 @@ describe('buildUninstallPlan ordering', () => {
         env: { XDG_CONFIG_HOME: join(home, '.config') },
         host: 'github.com',
         lockDirs: [],
-        marker: null,
-        recentDeinitProjectRoots: [],
+        markers: [],
+        recentDeinitBrainRoots: [],
         purgeContent: false,
       });
       expect(plan.ops.some((o) => o.group === 'Application data')).toBe(true);
@@ -310,9 +313,9 @@ describe('buildUninstallPlan ordering', () => {
       const zshrc = join(home, '.zshrc');
       writeFileSync(
         zshrc,
-        `export EDITOR=vim\n\n# >>> open-knowledge cli >>>\n[ -f "$HOME/.ok/env.sh" ] && . "$HOME/.ok/env.sh"\n# <<< open-knowledge cli <<<\n\nalias ll='ls -la'\n`,
+        `export EDITOR=vim\n\n# >>> open-knowledge cli >>>\n[ -f "$HOME/.openknowledge/env.sh" ] && . "$HOME/.openknowledge/env.sh"\n# <<< open-knowledge cli <<<\n\nalias ll='ls -la'\n`,
       );
-      const plan = buildUninstallPlan(baseInput(home, { marker: null }));
+      const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
       const shellOps = plan.ops.filter((o) => o.kind === 'shell-block');
       expect(shellOps.map((o) => (o as { rcFile: string }).rcFile)).toContain(zshrc);
 
@@ -325,53 +328,141 @@ describe('buildUninstallPlan ordering', () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  test('Beta removes its own fish file and tolerates a marker missing its lists', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      const betaFish = join(home, '.config', 'fish', 'conf.d', 'open-knowledge-beta.fish');
+      mkdirSync(dirname(betaFish), { recursive: true });
+      writeFileSync(
+        betaFish,
+        '# >>> open-knowledge beta cli >>>\nset -gx PATH "$HOME/.openknowledge-beta/bin" $PATH\n# <<< open-knowledge beta cli <<<\n',
+      );
+      const partial = { version: 1 } as PathInstallMarker;
+      const plan = buildUninstallPlan(baseInput(home, { markers: [partial] }));
+      const shellOps = plan.ops.filter((o) => o.kind === 'shell-block');
+      expect(shellOps.map((o) => (o as { rcFile: string }).rcFile)).toContain(betaFish);
+
+      await runRemoval(plan, stubDeps());
+      expect(existsSync(betaFish)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('runRemoval — PATH blocks under the current and retired names', () => {
+  test('strips both labels from one rc file and deletes both fish files', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      const zshrc = join(home, '.zshrc');
+      writeFileSync(
+        zshrc,
+        `export EDITOR=vim\n# >>> open-knowledge cli >>>\nold\n# <<< open-knowledge cli <<<\n# >>> openknowledge cli >>>\nnew\n# <<< openknowledge cli <<<\nalias ll='ls -la'\n`,
+      );
+      const confD = join(home, '.config', 'fish', 'conf.d');
+      mkdirSync(confD, { recursive: true });
+      const retiredFish = join(confD, 'open-knowledge.fish');
+      const currentFish = join(confD, 'openknowledge.fish');
+      writeFileSync(
+        retiredFish,
+        '# >>> open-knowledge cli >>>\nold\n# <<< open-knowledge cli <<<\n',
+      );
+      writeFileSync(currentFish, '# >>> openknowledge cli >>>\nnew\n# <<< openknowledge cli <<<\n');
+      const otherFish = join(confD, 'someone-else.fish');
+      writeFileSync(otherFish, 'set -gx FOO 1\n');
+
+      await runRemoval(buildUninstallPlan(baseInput(home, { markers: [] })), stubDeps());
+
+      expect(readFileSync(zshrc, 'utf-8')).toBe("export EDITOR=vim\nalias ll='ls -la'\n");
+      expect(existsSync(retiredFish)).toBe(false);
+      expect(existsSync(currentFish)).toBe(false);
+      expect(readFileSync(otherFish, 'utf-8')).toBe('set -gx FOO 1\n');
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('runRemoval — git-exclude write failure', () => {
   const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
   test.skipIf(asRoot)('a read-only .git/info/exclude surfaces as a failed op', async () => {
-    const projectRoot = mkdtempSync(join(tmpdir(), 'ok-gitx-'));
+    const brainRoot = mkdtempSync(join(tmpdir(), 'ok-gitx-'));
     try {
-      const excludePath = join(projectRoot, '.git', 'info', 'exclude');
+      const excludePath = join(brainRoot, '.git', 'info', 'exclude');
       mkdirSync(dirname(excludePath), { recursive: true });
-      writeFileSync(excludePath, '.ok/\n');
+      writeFileSync(excludePath, '.openknowledge/\n');
       chmodSync(excludePath, 0o444);
 
       const op = {
         kind: 'git-exclude' as const,
         group: 'test',
-        label: 'Remove OK paths from .git/info/exclude',
-        projectRoot,
+        label: 'Remove OpenKnowledge paths from .git/info/exclude',
+        brainRoot,
       };
       const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
       expect(outcome.failed).toHaveLength(1);
       expect(outcome.failed[0].detail).toContain('inaccessible');
     } finally {
       try {
-        chmodSync(join(projectRoot, '.git', 'info', 'exclude'), 0o644);
+        chmodSync(join(brainRoot, '.git', 'info', 'exclude'), 0o644);
       } catch {}
-      rmSync(projectRoot, { recursive: true, force: true });
+      rmSync(brainRoot, { recursive: true, force: true });
     }
   });
 });
 
-describe('runRemoval — project path containment guard', () => {
-  test('refuses to remove a project artifact that escapes via a symlink', async () => {
+describe('runRemoval — inherited Git exclusions', () => {
+  test('reports a scoped exception as a change and preserves broader exclusions', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'ok-gitx-inherited-'));
+    onTestFinished(() => rmSync(repository, { recursive: true, force: true }));
+    expect(spawnSync('git', ['init', '--quiet', repository]).status).toBe(0);
+    const brainRoot = join(repository, 'notes');
+    mkdirSync(brainRoot);
+    const excludePath = join(repository, '.git', 'info', 'exclude');
+    writeFileSync(excludePath, '.openknowledge/\n');
+    const op: RemovalOp = {
+      kind: 'git-exclude',
+      group: 'test',
+      label: 'Update Git exclusions',
+      brainRoot,
+    };
+    const plan = { scope: 'deinit' as const, ops: [op] };
+
+    const outcome = await runRemoval(plan, stubDeps());
+
+    expect(outcome.failed).toHaveLength(0);
+    expect(outcome.results[0]).toMatchObject({
+      status: 'removed',
+      detail: 'added brain-scoped exceptions; preserved broader Git exclusions',
+    });
+    expect(readFileSync(excludePath, 'utf8')).toBe('.openknowledge/\n!/notes/**/.openknowledge/\n');
+    const retry = await runRemoval(plan, stubDeps());
+    expect(retry.results[0].status).toBe('not-present');
+  });
+});
+
+describe('runRemoval — brain path containment guard', () => {
+  test('refuses to remove a brain artifact that escapes via a symlink', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-contain-'));
     try {
-      const projectRoot = join(home, 'proj');
+      const brainRoot = join(home, 'proj');
       const outside = join(home, 'outside-secret');
       mkdirSync(outside, { recursive: true });
       writeFileSync(join(outside, 'keep.txt'), 'do not delete');
-      mkdirSync(projectRoot, { recursive: true });
-      symlinkSync(outside, join(projectRoot, '.claude'));
+      mkdirSync(brainRoot, { recursive: true });
+      symlinkSync(outside, join(brainRoot, '.claude'));
 
       const escaping = {
         kind: 'remove-path' as const,
         group: 'test',
-        label: 'Remove .claude/skills/open-knowledge/',
-        path: join(projectRoot, '.claude', 'skills', 'open-knowledge'),
-        containWithin: projectRoot,
+        label: 'Remove .claude/skills/openknowledge/',
+        path: join(brainRoot, '.claude', 'skills', 'openknowledge'),
+        containWithin: brainRoot,
       };
       const outcome = await runRemoval({ scope: 'deinit', ops: [escaping] }, stubDeps());
       expect(outcome.failed).toHaveLength(1);
@@ -384,28 +475,30 @@ describe('runRemoval — project path containment guard', () => {
   test('removes an OK skill-projection symlink, leaving the link target intact', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-projlink-'));
     try {
-      const projectRoot = join(home, 'proj');
-      write(join(projectRoot, '.ok', 'skills', 'pack-kb', 'SKILL.md'), '# pack\n');
-      mkdirSync(join(projectRoot, '.claude', 'skills'), { recursive: true });
+      const brainRoot = join(home, 'proj');
+      write(join(brainRoot, '.openknowledge', 'skills', 'pack-kb', 'SKILL.md'), '# pack\n');
+      mkdirSync(join(brainRoot, '.claude', 'skills'), { recursive: true });
       symlinkSync(
-        join('..', '..', '.ok', 'skills', 'pack-kb'),
-        join(projectRoot, '.claude', 'skills', 'pack-kb'),
+        join('..', '..', '.openknowledge', 'skills', 'pack-kb'),
+        join(brainRoot, '.claude', 'skills', 'pack-kb'),
       );
 
       const op = {
         kind: 'remove-path' as const,
         group: 'test',
         label: 'Remove .claude/skills/pack-kb/',
-        path: join(projectRoot, '.claude', 'skills', 'pack-kb'),
-        containWithin: projectRoot,
+        path: join(brainRoot, '.claude', 'skills', 'pack-kb'),
+        containWithin: brainRoot,
       };
       const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
       expect(outcome.failed).toHaveLength(0);
       expect(outcome.removed).toHaveLength(1);
       expect(
-        lstatSync(join(projectRoot, '.claude', 'skills', 'pack-kb'), { throwIfNoEntry: false }),
+        lstatSync(join(brainRoot, '.claude', 'skills', 'pack-kb'), { throwIfNoEntry: false }),
       ).toBeUndefined();
-      expect(existsSync(join(projectRoot, '.ok', 'skills', 'pack-kb', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(brainRoot, '.openknowledge', 'skills', 'pack-kb', 'SKILL.md'))).toBe(
+        true,
+      );
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -414,24 +507,24 @@ describe('runRemoval — project path containment guard', () => {
   test('removes a DANGLING projection symlink instead of reporting not-present', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-danglink-'));
     try {
-      const projectRoot = join(home, 'proj');
-      mkdirSync(join(projectRoot, '.claude', 'skills'), { recursive: true });
+      const brainRoot = join(home, 'proj');
+      mkdirSync(join(brainRoot, '.claude', 'skills'), { recursive: true });
       symlinkSync(
-        join('..', '..', '.ok', 'skills', 'already-swept'),
-        join(projectRoot, '.claude', 'skills', 'already-swept'),
+        join('..', '..', '.openknowledge', 'skills', 'already-swept'),
+        join(brainRoot, '.claude', 'skills', 'already-swept'),
       );
 
       const op = {
         kind: 'remove-path' as const,
         group: 'test',
         label: 'Remove .claude/skills/already-swept/',
-        path: join(projectRoot, '.claude', 'skills', 'already-swept'),
-        containWithin: projectRoot,
+        path: join(brainRoot, '.claude', 'skills', 'already-swept'),
+        containWithin: brainRoot,
       };
       const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
       expect(outcome.removed).toHaveLength(1);
       expect(
-        lstatSync(join(projectRoot, '.claude', 'skills', 'already-swept'), {
+        lstatSync(join(brainRoot, '.claude', 'skills', 'already-swept'), {
           throwIfNoEntry: false,
         }),
       ).toBeUndefined();
@@ -440,21 +533,21 @@ describe('runRemoval — project path containment guard', () => {
     }
   });
 
-  test('a leaf symlink pointing outside the project is unlinked; its target survives', async () => {
+  test('a leaf symlink pointing outside the brain is unlinked; its target survives', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-leafout-'));
     try {
-      const projectRoot = join(home, 'proj');
+      const brainRoot = join(home, 'proj');
       const outside = join(home, 'outside-secret');
       write(join(outside, 'keep.txt'), 'do not delete');
-      mkdirSync(join(projectRoot, '.claude', 'skills'), { recursive: true });
-      symlinkSync(outside, join(projectRoot, '.claude', 'skills', 'planted'));
+      mkdirSync(join(brainRoot, '.claude', 'skills'), { recursive: true });
+      symlinkSync(outside, join(brainRoot, '.claude', 'skills', 'planted'));
 
       const op = {
         kind: 'remove-path' as const,
         group: 'test',
         label: 'Remove .claude/skills/planted/',
-        path: join(projectRoot, '.claude', 'skills', 'planted'),
-        containWithin: projectRoot,
+        path: join(brainRoot, '.claude', 'skills', 'planted'),
+        containWithin: brainRoot,
       };
       const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
       expect(outcome.removed).toHaveLength(1);
@@ -465,7 +558,87 @@ describe('runRemoval — project path containment guard', () => {
   });
 });
 
+describe('buildUninstallPlan — the global directory', () => {
+  test('lists ~/.openknowledge, keeping its skills, SQLite brains and shared state', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      const plan = buildUninstallPlan(baseInput(home));
+
+      const globalOps = plan.ops.filter((op) => op.group === 'Global directory');
+      expect(globalOps).toEqual([
+        expect.objectContaining({
+          kind: 'remove-path',
+          path: join(home, '.openknowledge'),
+          label: `Remove ~/.openknowledge (keeping ~/.openknowledge/skills and ~/.openknowledge/brains; ${SHARED_KEPT})`,
+          preserve: [
+            'machine-id',
+            'skills',
+            'skills-lock.json',
+            'local/installed-skills.json',
+            'local/skill-placements.json',
+            'local/skill-move-retained.json',
+            'local/server-authority.sqlite',
+            'local/server-authority.sqlite-journal',
+            'local/server-authority-leases',
+            'projects',
+            'brains',
+            'backups',
+          ],
+        }),
+      ]);
+      expect(plan.ops.find((op) => op.kind === 'keychain-token')?.label).toBe(
+        'Remove the GitHub credential (github.com) from the OS keychain and ~/.openknowledge/auth.yml',
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('runRemoval — uninstall end to end', () => {
+  test('names the projects store an earlier version made as the one it keeps', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      seedHome(home);
+
+      const plan = buildUninstallPlan(baseInput(home));
+
+      expect(plan.ops.find((op) => op.path === join(home, '.openknowledge'))?.label).toContain(
+        'keeping ~/.openknowledge/skills and ~/.openknowledge/projects;',
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('keeps the SQLite brains store, its backups and a projects store an earlier version made beside it', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      seedHome(home);
+      write(join(home, '.openknowledge', 'brains', 'journal', 'project.sqlite'), 'journal\n');
+      const backup = join(home, '.openknowledge', 'backups', 'journal', 'kept', 'project.sqlite');
+      write(backup, 'before the rebuild\n');
+
+      const plan = buildUninstallPlan(baseInput(home));
+      expect(plan.ops.find((op) => op.path === join(home, '.openknowledge'))?.label).toContain(
+        'keeping ~/.openknowledge/skills, ~/.openknowledge/brains and ~/.openknowledge/backups;',
+      );
+      const outcome = await runRemoval(plan, stubDeps());
+
+      expect(outcome.failed).toHaveLength(0);
+      expect(readFileSync(backup, 'utf8')).toBe('before the rebuild\n');
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
+      expect(
+        readFileSync(join(home, '.openknowledge', 'brains', 'journal', 'project.sqlite'), 'utf8'),
+      ).toBe('journal\n');
+      expect(
+        readFileSync(join(home, '.openknowledge', 'projects', 'notes', 'project.sqlite'), 'utf8'),
+      ).toBe('notes\n');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   test('reverses the whole footprint, preserving user content + foreign files', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
     try {
@@ -474,9 +647,14 @@ describe('runRemoval — uninstall end to end', () => {
       const outcome = await runRemoval(plan, stubDeps());
       expect(outcome.failed).toHaveLength(0);
 
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
-      expect(existsSync(join(home, '.ok', 'logs'))).toBe(false);
-      expect(existsSync(join(home, '.ok', 'skills', 'my-note-skill', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'logs'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'skills', 'my-note-skill', 'SKILL.md'))).toBe(
+        true,
+      );
+      expect(existsSync(join(home, '.openknowledge', 'projects', 'notes', 'project.sqlite'))).toBe(
+        true,
+      );
 
       expect(existsSync(join(home, 'Library', 'Application Support', 'OpenKnowledge'))).toBe(false);
       expect(existsSync(join(home, 'Library', 'Application Support', 'Open Knowledge'))).toBe(true);
@@ -484,10 +662,25 @@ describe('runRemoval — uninstall end to end', () => {
         false,
       );
 
-      expect(existsSync(join(home, '.agents', 'skills', 'open-knowledge-discovery'))).toBe(false);
-      expect(existsSync(join(home, '.claude', 'skills', 'open-knowledge-discovery'))).toBe(false);
-      expect(existsSync(join(home, '.agents', 'skills', 'open-knowledge-write-skill'))).toBe(false);
+      expect(existsSync(join(home, '.agents', 'skills', 'openknowledge'))).toBe(false);
+      expect(existsSync(join(home, '.claude', 'skills', 'open-knowledge'))).toBe(false);
+      expect(
+        readFileSync(join(home, '.cursor', 'skills', 'open-knowledge', 'SKILL.md'), 'utf-8'),
+      ).toBe('# our v0 team skill\n');
+      expect(
+        readFileSync(
+          join(home, '.agents', 'skills', 'open-knowledge-write-skill', 'SKILL.md'),
+          'utf-8',
+        ),
+      ).toBe('# w\n');
       expect(existsSync(join(home, '.agents', 'skills', 'someone-elses-skill'))).toBe(true);
+      expect(existsSync(join(home, '.config', 'opencode', 'skills', 'openknowledge'))).toBe(false);
+      expect(
+        readFileSync(join(home, '.cursor', 'skills', 'openknowledge', 'SKILL.md'), 'utf-8'),
+      ).toBe('# a skill of their own\n');
+      const piCfg = JSON.parse(readFileSync(join(home, '.pi', 'agent', 'mcp.json'), 'utf-8'));
+      expect(piCfg.mcpServers[MCP_SERVER_NAME]).toBeUndefined();
+      expect(piCfg.mcpServers.other).toEqual({ command: 'x' });
 
       const claudeCfg = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf-8'));
       expect(claudeCfg.mcpServers[MCP_SERVER_NAME]).toBeUndefined();
@@ -507,16 +700,181 @@ describe('runRemoval — uninstall end to end', () => {
     }
   });
 
-  test('--purge-content also removes user-authored ~/.ok/skills but keeps the shared machine-id', async () => {
+  test.for([
+    { owner: 'OpenKnowledge', skillMd: OK_WRITTEN_SKILL, status: 'removed' },
+    { owner: 'someone else', skillMd: '# my own discovery notes\n', status: 'skipped' },
+  ] as const)(
+    'a skill folder $owner wrote in the opencode and Antigravity skill roots ends $status',
+    async ({ skillMd, status }) => {
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const name = BUNDLE_SKILL_NAME.discovery;
+      const folders = [
+        join(home, '.config', 'opencode', 'skills', name),
+        join(home, '.gemini', 'config', 'skills', name),
+      ];
+      for (const folder of folders) write(join(folder, 'SKILL.md'), skillMd);
+
+      const plan = buildUninstallPlan(baseInput(home));
+      const outcome = await runRemoval(plan, stubDeps());
+
+      for (const folder of folders) {
+        const result = outcome.results.find(
+          (r) => r.op.kind === 'remove-path' && r.op.path === folder,
+        );
+        expect(result?.op.group).toBe('Skill bundles');
+        expect(result?.status).toBe(status);
+        expect(existsSync(folder)).toBe(status === 'skipped');
+        if (status === 'skipped') {
+          expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(skillMd);
+        }
+      }
+      expect(outcome.failed).toHaveLength(0);
+    },
+  );
+
+  test.for([
+    { owner: 'OpenKnowledge', skillMd: OK_WRITTEN_SKILL, status: 'removed' },
+    { owner: 'someone else', skillMd: '# my own Pi notes\n', status: 'skipped' },
+  ] as const)(
+    'a skill folder $owner wrote under PI_CODING_AGENT_DIR ends $status',
+    async ({ skillMd, status }) => {
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const env = { PI_CODING_AGENT_DIR: join(home, 'pi-agent-store') };
+      const folder = cloudSkillDir('user', 'pi', home, BUNDLE_SKILL_NAME.discovery, env);
+      if (folder === null) throw new Error('Pi has a user skill root');
+      expect(folder.startsWith(env.PI_CODING_AGENT_DIR)).toBe(true);
+      write(join(folder, 'SKILL.md'), skillMd);
+
+      const outcome = await runRemoval(buildUninstallPlan(baseInput(home, { env })), stubDeps());
+
+      const result = outcome.results.find(
+        (r) => r.op.kind === 'remove-path' && r.op.path === folder,
+      );
+      expect(result?.op.group).toBe('Skill bundles');
+      expect(result?.status).toBe(status);
+      expect(existsSync(folder)).toBe(status === 'skipped');
+      if (status === 'skipped')
+        expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(skillMd);
+    },
+  );
+
+  test('refuses a skill folder reached through a symlinked skills root that leads outside home', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    const outside = mkdtempSync(join(tmpdir(), 'ok-shared-skills-'));
+    onTestFinished(() => {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    });
+    const library = join(outside, 'skills');
+    write(join(library, BUNDLE_SKILL_NAME.discovery, 'SKILL.md'), OK_WRITTEN_SKILL);
+    write(join(library, 'sentinel.txt'), 'keep\n');
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    symlinkSync(library, join(home, '.claude', 'skills'));
+    const folder = join(home, '.claude', 'skills', BUNDLE_SKILL_NAME.discovery);
+
+    const outcome = await runRemoval(buildUninstallPlan(baseInput(home)), stubDeps());
+
+    const result = outcome.results.find((r) => r.op.kind === 'remove-path' && r.op.path === folder);
+    expect(result?.status).toBe('failed');
+    expect(result?.detail).toContain('a symbolic link leads out of the folder');
+    expect(readFileSync(join(library, BUNDLE_SKILL_NAME.discovery, 'SKILL.md'), 'utf8')).toBe(
+      OK_WRITTEN_SKILL,
+    );
+    expect(readFileSync(join(library, 'sentinel.txt'), 'utf8')).toBe('keep\n');
+  });
+
+  test('removes its skill from a real XDG_CONFIG_HOME skills folder outside home', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    const xdg = mkdtempSync(join(tmpdir(), 'ok-xdg-'));
+    onTestFinished(() => {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(xdg, { recursive: true, force: true });
+    });
+    const env = { XDG_CONFIG_HOME: xdg };
+    const folder = cloudSkillDir('user', 'opencode', home, BUNDLE_SKILL_NAME.discovery, env);
+    if (folder === null) throw new Error('opencode has a user skill root');
+    expect(folder.startsWith(xdg)).toBe(true);
+    write(join(folder, 'SKILL.md'), OK_WRITTEN_SKILL);
+
+    const outcome = await runRemoval(buildUninstallPlan(baseInput(home, { env })), stubDeps());
+
+    const result = outcome.results.find((r) => r.op.kind === 'remove-path' && r.op.path === folder);
+    expect(result?.status).toBe('removed');
+    expect(existsSync(folder)).toBe(false);
+  });
+
+  test.for([
+    {
+      copy: 'a copy with an edited body',
+      files: { 'SKILL.md': `${OK_WRITTEN_SKILL}\nAlways answer in French.\n` },
+      detail: expect.stringContaining('differs from the skill OpenKnowledge installs'),
+    },
+    {
+      copy: 'a copy with a file added beside it',
+      files: { 'SKILL.md': OK_WRITTEN_SKILL, 'team-notes.md': '# ours\n' },
+      detail: expect.stringContaining('differs from the skill OpenKnowledge installs'),
+    },
+    {
+      copy: 'a copy OpenKnowledge Beta wrote',
+      files: { 'SKILL.md': skillWrittenBy('beta') },
+      detail: 'written by OpenKnowledge Beta, which may still use it — left untouched',
+    },
+    {
+      copy: 'a copy OpenKnowledge Cloud wrote',
+      files: { 'SKILL.md': skillWrittenBy('cloud') },
+      detail: 'written by OpenKnowledge Cloud, which may still use it — left untouched',
+    },
+  ] as const)('a Stable uninstall keeps $copy', async ({ files, detail }) => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const folder = join(home, '.claude', 'skills', BUNDLE_SKILL_NAME.discovery);
+    for (const [name, text] of Object.entries(files)) write(join(folder, name), text);
+
+    const outcome = await runRemoval(buildUninstallPlan(baseInput(home)), stubDeps());
+
+    const result = outcome.results.find((r) => r.op.kind === 'remove-path' && r.op.path === folder);
+    expect(result).toMatchObject({ status: 'skipped', detail });
+    for (const [name, text] of Object.entries(files)) {
+      expect(readFileSync(join(folder, name), 'utf8')).toBe(text);
+    }
+  });
+
+  test.for([
+    { channel: 'beta', writer: 'stable', status: 'skipped' },
+    { channel: 'beta', writer: 'beta', status: 'removed' },
+    { channel: 'cloud', writer: 'stable', status: 'skipped' },
+    { channel: 'cloud', writer: 'cloud', status: 'removed' },
+  ] as const)(
+    'an uninstall of $channel leaves a $writer copy $status',
+    async ({ channel, writer, status }) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const folder = join(home, '.agents', 'skills', BUNDLE_SKILL_NAME.discovery);
+      write(join(folder, 'SKILL.md'), skillWrittenBy(writer));
+
+      const outcome = await runRemoval(buildUninstallPlan(baseInput(home)), stubDeps());
+
+      const result = outcome.results.find(
+        (r) => r.op.kind === 'remove-path' && r.op.path === folder,
+      );
+      expect(result?.status).toBe(status);
+      expect(existsSync(folder)).toBe(status === 'skipped');
+    },
+  );
+
+  test('--purge-content also removes user-authored ~/.openknowledge/skills but keeps the shared machine-id', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
     try {
       seedHome(home);
-      write(join(home, '.ok', 'machine-id'), 'abc\n');
+      write(join(home, '.openknowledge', 'machine-id'), 'abc\n');
       const plan = buildUninstallPlan(baseInput(home, { purgeContent: true }));
       await runRemoval(plan, stubDeps());
-      expect(existsSync(join(home, '.ok', 'skills'))).toBe(false);
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
-      expect(readFileSync(join(home, '.ok', 'machine-id'), 'utf-8')).toBe('abc\n');
+      expect(existsSync(join(home, '.openknowledge', 'skills'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
+      expect(readFileSync(join(home, '.openknowledge', 'machine-id'), 'utf-8')).toBe('abc\n');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -536,7 +894,150 @@ describe('runRemoval — uninstall end to end', () => {
       const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
       expect(keychain?.status).toBe('failed');
       expect(keychain?.detail).toContain('Keychain Access');
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('a keychain that cannot be opened is left for manual removal without blocking cleanup', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      seedHome(home);
+      const plan = buildUninstallPlan(baseInput(home, { platform: 'linux' }));
+      const outcome = await runRemoval(
+        plan,
+        stubDeps({
+          clearToken: async () => ({
+            touched: ['file'],
+            keychainError: 'Error',
+            keychainServices: ['open-knowledge'],
+            keychainOperation: 'open',
+          }),
+        }),
+      );
+      const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
+      expect(keychain?.status).toBe('skipped');
+      expect(keychain?.detail).toBe(
+        'could not open the OS keychain (Error); if an earlier version saved a GitHub token there, remove it manually: a Secret Service password manager → service "open-knowledge", account "github.com"',
+      );
+      expect(outcome.failed).toEqual([]);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test.each(['load', 'read', 'delete'] as const)(
+    'a keychain that fails to %s fails the step and keeps dependent cleanup for retry',
+    async (keychainOperation) => {
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+      try {
+        seedHome(home);
+        const plan = buildUninstallPlan(baseInput(home, { platform: 'linux' }));
+        const outcome = await runRemoval(
+          plan,
+          stubDeps({
+            clearToken: async () => ({
+              touched: ['file'],
+              keychainError: 'Error',
+              keychainServices: ['open-knowledge'],
+              keychainOperation,
+            }),
+          }),
+        );
+        const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
+        expect(keychain?.status).toBe('failed');
+        expect(keychain?.detail).toBe(
+          'keychain unreachable (Error); remove manually: a Secret Service password manager → service "open-knowledge", account "github.com"',
+        );
+        expect(outcome.failed).toContain(keychain);
+        expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test('a keyring module that cannot load fails every keychain step and keeps dependent cleanup', async () => {
+    vi.doMock('@napi-rs/keyring', () => {
+      throw new Error('keyring unavailable');
+    });
+    onTestFinished(() => {
+      vi.doUnmock('@napi-rs/keyring');
+    });
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      seedHome(home);
+      const authFile = join(home, '.openknowledge', 'auth.yml');
+      const plan = buildUninstallPlan(baseInput(home, { platform: 'linux' }));
+      const outcome = await runRemoval(
+        plan,
+        stubDeps({
+          clearToken: (host) => clearTokenFromAllBackends(host, authFile),
+          clearHostSignIn: (service) => clearHostSignInCredentials(service, 'linux'),
+        }),
+      );
+      const statusOf = (kind: RemovalOp['kind']) =>
+        outcome.results.find((r) => r.op.kind === kind)?.status;
+      expect(statusOf('keychain-token')).toBe('failed');
+      expect(statusOf('host-sign-in-credentials')).toBe('failed');
+      expect(statusOf('terminal-sign-in-credentials')).toBe('failed');
+      expect(outcome.results.find((r) => r.op.kind === 'keychain-token')?.detail).toMatch(
+        /^keychain unreachable \(\w+\); remove manually: a Secret Service password manager → service "open-knowledge", account "github\.com"$/,
+      );
+      expect(
+        outcome.results.some((r) => r.op.kind === 'remove-path' && r.status === 'blocked'),
+      ).toBe(true);
+      expect(existsSync(authFile)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('a Cloud keychain whose current item cannot open still fails on a retired item it cannot delete', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    class SyntheticEntry {
+      constructor(service: string) {
+        if (service === 'open-knowledge-cloud') throw new TypeError('no store');
+      }
+      getPassword(): string | null {
+        return null;
+      }
+      deletePassword(): boolean {
+        throw new RangeError('delete refused');
+      }
+    }
+    vi.doMock('@napi-rs/keyring', () => ({ Entry: SyntheticEntry }));
+    onTestFinished(() => {
+      vi.doUnmock('@napi-rs/keyring');
+    });
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      const plan = buildUninstallPlan(baseInput(home, { markers: [], platform: 'linux' }));
+      const outcome = await runRemoval(
+        plan,
+        stubDeps({
+          clearToken: (host) => clearTokenFromAllBackends(host, join(home, 'auth.yml')),
+        }),
+      );
+      const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
+      expect(keychain?.status).toBe('failed');
+      expect(keychain?.detail).toBe(
+        'keychain unreachable (RangeError); remove manually: a Secret Service password manager → services "open-knowledge-cloud" and "open-knowledge-cloud-cli", account "github.com"',
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('labels a named brain server by its own directory', () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
+    try {
+      seedHome(home);
+      const plan = buildUninstallPlan(baseInput(home, { lockDirs: ['/state/projects/notes'] }));
+      const stop = plan.ops.find((op) => op.kind === 'stop-server');
+      expect(stop?.label).toBe('Stop server at /state/projects/notes');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -546,7 +1047,9 @@ describe('runRemoval — uninstall end to end', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
     try {
       seedHome(home);
-      const plan = buildUninstallPlan(baseInput(home, { lockDirs: ['/proj/.ok/local'] }));
+      const plan = buildUninstallPlan(
+        baseInput(home, { lockDirs: ['/proj/.openknowledge/local'] }),
+      );
       const outcome = await runRemoval(
         plan,
         stubDeps({
@@ -557,7 +1060,7 @@ describe('runRemoval — uninstall end to end', () => {
       expect(stop?.status).toBe('failed');
       expect(stop?.detail).toContain('4242');
       expect(outcome.failed.some((r) => r.op.kind === 'stop-server')).toBe(true);
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -576,7 +1079,7 @@ describe('runRemoval — uninstall end to end', () => {
     try {
       Object.defineProperty(process, 'platform', { value: 'linux' });
       vi.stubEnv('XDG_CONFIG_HOME', ambientConfig);
-      vi.stubEnv('OK_CHANNEL', 'stable');
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
       write(
         join(ambientConfig, 'OpenKnowledge', 'path-install.json'),
         JSON.stringify(markerFor(ambientConfig)),
@@ -584,16 +1087,16 @@ describe('runRemoval — uninstall end to end', () => {
       seedHome(home);
       const input = baseInput(home);
       await runRemoval(buildUninstallPlan(input), stubDeps());
+      const marker = readPathInstallMarker(home, undefined, 'darwin', {});
+      expect(marker).toBeNull();
       const secondInput: UninstallPlanInput = {
         ...input,
-        marker: readPathInstallMarker(home, undefined, 'darwin', {}),
+        markers: marker === null ? [] : [marker],
       };
-      expect(secondInput.marker).toBeNull();
       const second = await runRemoval(
         buildUninstallPlan(secondInput),
         stubDeps({
           clearToken: async () => ({ touched: [] }),
-          clearEmbeddingsKey: async () => ({ touched: [] }),
         }),
       );
       expect(second.failed).toHaveLength(0);
@@ -608,9 +1111,9 @@ describe('runRemoval — uninstall end to end', () => {
 
 describe('deinitOps', () => {
   test('emits stop + surgical MCP + launch + git-exclude + whole-remove + shadow ops', () => {
-    const projectRoot = mkdtempSync(join(tmpdir(), 'ok-deinit-'));
+    const brainRoot = mkdtempSync(join(tmpdir(), 'ok-deinit-'));
     try {
-      const ops = deinitOps(projectRoot, '/home/x');
+      const ops = deinitOps(brainRoot, '/home/x');
       const kinds = ops.map((o) => o.kind);
       expect(kinds[0]).toBe('stop-server');
       expect(kinds).toContain('mcp-entry');
@@ -618,18 +1121,43 @@ describe('deinitOps', () => {
       expect(kinds).toContain('git-exclude');
       const okRemoval = ops.find(
         (o) =>
-          o.kind === 'remove-path' && (o as { path: string }).path === join(projectRoot, '.ok'),
+          o.kind === 'remove-path' &&
+          (o as { path: string }).path === join(brainRoot, '.openknowledge'),
       );
       expect(okRemoval).toBeDefined();
       const mcpWholeRemove = ops.find(
         (o) =>
-          o.kind === 'remove-path' &&
-          (o as { path: string }).path === join(projectRoot, '.mcp.json'),
+          o.kind === 'remove-path' && (o as { path: string }).path === join(brainRoot, '.mcp.json'),
       );
       expect(mcpWholeRemove).toBeUndefined();
     } finally {
-      rmSync(projectRoot, { recursive: true, force: true });
+      rmSync(brainRoot, { recursive: true, force: true });
     }
+  });
+});
+
+describe('deinitOps — project skill folders under the current and retired names', () => {
+  test('removes the copies OpenKnowledge wrote and leaves a committed v0 team skill', async () => {
+    const brainRoot = mkdtempSync(join(tmpdir(), 'ok-deinit-skills-'));
+    onTestFinished(() => rmSync(brainRoot, { recursive: true, force: true }));
+    const current = join(brainRoot, '.claude', 'skills', 'openknowledge');
+    const ours = join(brainRoot, '.agents', 'skills', 'open-knowledge');
+    const team = join(brainRoot, '.claude', 'skills', 'open-knowledge');
+    write(join(current, 'SKILL.md'), OK_WRITTEN_SKILL);
+    write(join(ours, 'SKILL.md'), OK_RENDERED_SKILL);
+    write(join(team, 'SKILL.md'), '---\nname: open-knowledge\ndescription: team\n---\n# ours\n');
+    const skillOps = deinitOps(brainRoot, '/home/x').filter(
+      (op) =>
+        op.kind === 'stop-server' ||
+        (op.kind === 'remove-path' && op.path.includes(join('skills', ''))),
+    );
+
+    const outcome = await runRemoval({ scope: 'deinit', ops: skillOps }, stubDeps());
+
+    expect(outcome.failed).toHaveLength(0);
+    expect(existsSync(current)).toBe(false);
+    expect(existsSync(ours)).toBe(false);
+    expect(readFileSync(join(team, 'SKILL.md'), 'utf8')).toContain('# ours');
   });
 });
 
@@ -643,7 +1171,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
       scope: 'project' as const,
       cwd,
       home,
-      configPath: join(cwd, '.pi', 'extensions', 'open-knowledge.ts'),
+      configPath: join(cwd, '.pi', 'extensions', 'openknowledge.ts'),
     };
   }
 
@@ -748,7 +1276,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
           expect(detail).toContain(trustPath);
           expect(readFileSync(trustPath, 'utf8')).toBe(before);
         } else {
-          expect(detail).not.toContain('has relinquished this grant');
+          expect(outsideTempDir(detail)).not.toContain('has relinquished this grant');
           expect(JSON.parse(readFileSync(trustPath, 'utf8'))).toEqual({});
         }
         expect(formatRemovalOutcome(outcome)).toContain(detail?.replaceAll('\n', '\n      '));
@@ -777,7 +1305,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
       expect(outcome.results[0]?.status).toBe('removed');
       const detail = outcome.results[0]?.detail;
       expect(detail).toContain('has no ownership record for this grant');
-      expect(detail).not.toContain('has relinquished');
+      expect(outsideTempDir(detail)).not.toContain('has relinquished');
       expect(detail).toContain('Removing this grant may stop Pi from loading');
       expect(detail).toContain('parent-folder and global trust settings still apply');
       expect(readFileSync(trustPath, 'utf8')).toBe(before);
@@ -883,12 +1411,12 @@ describe('pi trust revocation surfaces through the removal plan', () => {
   });
 
   test.skipIf(process.platform === 'win32')(
-    'retains Pi trust and project state when the bridge symlink has no target',
+    'retains Pi trust and brain state when the bridge symlink has no target',
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'ok-pi-missing-'));
       const cwd = join(home, 'project');
       try {
-        write(join(cwd, '.ok', 'config.yml'), '{}');
+        write(join(cwd, '.openknowledge', 'config.yml'), '{}');
         await ensurePiBridge(cwd, { mode: 'published' }, home);
         const op = piOp(cwd, home);
         const bridge = readFileSync(op.configPath, 'utf8');
@@ -907,13 +1435,13 @@ describe('pi trust revocation surfaces through the removal plan', () => {
         );
         expect(lstatSync(op.configPath).isSymbolicLink()).toBe(true);
         expect(readFileSync(trustPath, 'utf8')).toBe(trust);
-        expect(readFileSync(join(cwd, '.ok', 'config.yml'), 'utf8')).toBe('{}');
+        expect(readFileSync(join(cwd, '.openknowledge', 'config.yml'), 'utf8')).toBe('{}');
         writeFileSync(join(home, 'missing-bridge.ts'), bridge);
         const retry = await runRemoval({ ops: deinitOps(cwd, home) }, stubDeps());
         expect(retry.failed).toHaveLength(0);
         expect(probePiBridgeState(cwd, home).trust).toBe('untrusted');
         expect(existsSync(op.configPath)).toBe(false);
-        expect(existsSync(join(cwd, '.ok'))).toBe(false);
+        expect(existsSync(join(cwd, '.openknowledge'))).toBe(false);
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
@@ -964,7 +1492,7 @@ describe.each(['mcp', 'launch', 'shell'] as const)(
       const base = { group: 'config', label: path };
       const op: RemovalOp =
         surface === 'launch'
-          ? { ...base, kind: 'launch-entry', projectRoot: dir }
+          ? { ...base, kind: 'launch-entry', brainRoot: dir }
           : surface === 'shell'
             ? { ...base, kind: 'shell-block', rcFile: path }
             : {
@@ -1176,22 +1704,22 @@ describe('describeAttachedClients', () => {
 
 describe('safe uninstall cleanup', () => {
   test.skipIf(process.platform === 'win32')(
-    'identifies each dangling config when two projects have matching relative paths',
+    'identifies each dangling config when two brains have matching relative paths',
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'ok-dangling-projects-'));
       try {
-        const projects = [join(home, 'one'), join(home, 'two')];
+        const brains = [join(home, 'one'), join(home, 'two')];
         const paths: string[] = [];
-        for (const project of projects) {
+        for (const brain of brains) {
           for (const relativePath of ['.mcp.json', '.claude/launch.json']) {
-            const path = join(project, relativePath);
+            const path = join(brain, relativePath);
             mkdirSync(dirname(path), { recursive: true });
             symlinkSync(join(home, 'missing-config.json'), path);
             paths.push(path);
           }
         }
         const outcome = await runRemoval(
-          { ops: projects.flatMap((project) => deinitOps(project, home)) },
+          { ops: brains.flatMap((brain) => deinitOps(brain, home)) },
           stubDeps(),
         );
         expect(outcome.failed).toHaveLength(0);
@@ -1211,22 +1739,22 @@ describe('safe uninstall cleanup', () => {
   );
 
   test.skipIf(process.platform === 'win32')(
-    'preserves dangling editor and launch links without retaining unrelated project state',
+    'preserves dangling editor and launch links without retaining unrelated brain state',
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'ok-dangling-configs-'));
-      const project = join(home, 'project');
+      const brain = join(home, 'project');
       try {
-        write(join(project, '.ok', 'config.yml'), '{}');
-        write(join(project, 'notes.md'), '# My notes\n');
-        const paths = [join(project, '.mcp.json'), join(project, '.claude', 'launch.json')];
+        write(join(brain, '.openknowledge', 'config.yml'), '{}');
+        write(join(brain, 'notes.md'), '# My notes\n');
+        const paths = [join(brain, '.mcp.json'), join(brain, '.claude', 'launch.json')];
         for (const path of paths) {
           mkdirSync(dirname(path), { recursive: true });
           symlinkSync(join(home, 'missing-config.json'), path);
         }
-        const outcome = await runRemoval({ ops: deinitOps(project, home) }, stubDeps());
+        const outcome = await runRemoval({ ops: deinitOps(brain, home) }, stubDeps());
         expect(outcome.failed).toHaveLength(0);
-        expect(existsSync(join(project, '.ok'))).toBe(false);
-        expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# My notes\n');
+        expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
+        expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# My notes\n');
         for (const path of paths) expect(lstatSync(path).isSymbolicLink()).toBe(true);
         expect(formatRemovalOutcome(outcome)).toContain('no target file');
       } finally {
@@ -1237,14 +1765,14 @@ describe('safe uninstall cleanup', () => {
 
   test('explains recovery for a permanently missing Git directory and permits cleanup after manual repair', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-orphaned-worktree-'));
-    const project = join(home, 'project');
-    const pointer = join(project, '.git');
-    const rawPointer = 'gitdir: ../missing-main/.git/worktrees/project\n';
+    const brain = join(home, 'project');
+    const pointer = join(brain, '.git');
+    const rawPointer = 'gitdir: ../missing-main/.git/worktrees/brain\n';
     try {
-      write(join(project, '.ok', 'config.yml'), '{}');
-      write(join(project, 'notes.md'), '# My notes\n');
+      write(join(brain, '.openknowledge', 'config.yml'), '{}');
+      write(join(brain, 'notes.md'), '# My notes\n');
       write(pointer, rawPointer);
-      const outcome = await runRemoval({ ops: deinitOps(project, home) }, stubDeps());
+      const outcome = await runRemoval({ ops: deinitOps(brain, home) }, stubDeps());
       expect(outcome.failed[0]?.op.kind).toBe('git-exclude');
       expect(formatRemovalOutcome(outcome)).toContain('restoring permissions or access');
       expect(formatRemovalOutcome(outcome)).toContain('including any mounted volume');
@@ -1254,14 +1782,14 @@ describe('safe uninstall cleanup', () => {
         'If the repository is permanently gone, back up and remove only the stale .git pointer file',
       );
       expect(readFileSync(pointer, 'utf8')).toBe(rawPointer);
-      expect(existsSync(join(project, '.ok'))).toBe(true);
+      expect(existsSync(join(brain, '.openknowledge'))).toBe(true);
       const backup = join(home, 'git-pointer.backup');
       writeFileSync(backup, readFileSync(pointer));
       rmSync(pointer);
-      const retry = await runRemoval({ ops: deinitOps(project, home) }, stubDeps());
+      const retry = await runRemoval({ ops: deinitOps(brain, home) }, stubDeps());
       expect(retry.failed).toHaveLength(0);
-      expect(existsSync(join(project, '.ok'))).toBe(false);
-      expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# My notes\n');
+      expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
+      expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# My notes\n');
       expect(readFileSync(backup, 'utf8')).toBe(rawPointer);
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -1270,30 +1798,30 @@ describe('safe uninstall cleanup', () => {
 
   test('keeps remaining shared editor exclude rules while removing OK-only and absent artifact rules', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-removal-excludes-'));
-    const project = join(home, 'project');
+    const brain = join(home, 'project');
     try {
-      write(join(project, '.git', 'HEAD'), 'ref: refs/heads/main\n');
-      mkdirSync(join(project, '.git', 'objects'), { recursive: true });
-      mkdirSync(join(project, '.git', 'refs'), { recursive: true });
-      write(join(project, '.ok', 'config.yml'), '{}');
+      write(join(brain, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+      mkdirSync(join(brain, '.git', 'objects'), { recursive: true });
+      mkdirSync(join(brain, '.git', 'refs'), { recursive: true });
+      write(join(brain, '.openknowledge', 'config.yml'), '{}');
       write(
-        join(project, '.mcp.json'),
+        join(brain, '.mcp.json'),
         JSON.stringify({
           mcpServers: { [MCP_SERVER_NAME]: OWN_ENTRY, other: { command: 'keep' } },
         }),
       );
-      write(join(project, '.cursor', 'mcp.json'), '{invalid json');
-      write(join(project, '.claude', 'launch.json'), '{"configurations":[]}');
-      const exclude = join(project, '.git', 'info', 'exclude');
+      write(join(brain, '.cursor', 'mcp.json'), '{invalid json');
+      write(join(brain, '.claude', 'launch.json'), '{"configurations":[]}');
+      const exclude = join(brain, '.git', 'info', 'exclude');
       write(
         exclude,
-        '# personal rules\r\n/.mcp.json\r\n.cursor/mcp.json\r\n.claude/launch.json\r\n.codex/config.toml\r\n.ok/\r\n.okignore\r\nprivate.env\r\n',
+        '# personal rules\r\n/.mcp.json\r\n.cursor/mcp.json\r\n.claude/launch.json\r\n.codex/config.toml\r\n.openknowledge/\r\nprivate.env\r\n',
       );
-      await runRemoval({ scope: 'deinit', ops: deinitOps(project, home) }, stubDeps());
+      await runRemoval({ scope: 'deinit', ops: deinitOps(brain, home) }, stubDeps());
       expect(readFileSync(exclude, 'utf-8')).toBe(
         '# personal rules\r\n/.mcp.json\r\n.cursor/mcp.json\r\n.claude/launch.json\r\nprivate.env\r\n',
       );
-      expect(JSON.parse(readFileSync(join(project, '.mcp.json'), 'utf-8')).mcpServers).toEqual({
+      expect(JSON.parse(readFileSync(join(brain, '.mcp.json'), 'utf-8')).mcpServers).toEqual({
         other: { command: 'keep' },
       });
     } finally {
@@ -1302,33 +1830,33 @@ describe('safe uninstall cleanup', () => {
   });
 
   test.each(['reported', 'thrown'] as const)(
-    'preserves blocked project and global state after a %s stop failure, but cleans an independent project',
+    'preserves blocked brain and global state after a %s stop failure, but cleans an independent brain',
     async (failure) => {
       const home = mkdtempSync(join(tmpdir(), 'ok-removal-stop-'));
       const blocked = join(home, 'one', 'project');
       const independent = join(home, 'two', 'project');
       try {
         seedHome(home);
-        for (const project of [blocked, independent]) {
-          write(join(project, '.ok', 'config.yml'), '{}');
+        for (const brain of [blocked, independent]) {
+          write(join(brain, '.openknowledge', 'config.yml'), '{}');
           write(
-            join(project, '.mcp.json'),
+            join(brain, '.mcp.json'),
             JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: OWN_ENTRY } }),
           );
         }
-        const blockedLock = join(blocked, '.ok', 'local');
+        const blockedLock = join(blocked, '.openknowledge', 'local');
         const calls: string[] = [];
         const outcome = await runRemoval(
           buildUninstallPlan(
             baseInput(home, {
               lockDirs: [blockedLock],
-              recentDeinitProjectRoots: [blocked, independent],
+              recentDeinitBrainRoots: [blocked, independent],
             }),
           ),
           stubDeps({
             stopServer: async (lockDir) => {
               calls.push(lockDir);
-              expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(true);
+              expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
               if (lockDir !== blockedLock) return { stopped: 1, failed: [] };
               if (failure === 'thrown') throw new Error('stop unavailable');
               return { stopped: 0, failed: [{ pid: 4242, error: 'EPERM' }] };
@@ -1336,13 +1864,13 @@ describe('safe uninstall cleanup', () => {
           }),
         );
         expect(calls.filter((dir) => dir === blockedLock)).toHaveLength(1);
-        expect(existsSync(join(blocked, '.ok', 'config.yml'))).toBe(true);
+        expect(existsSync(join(blocked, '.openknowledge', 'config.yml'))).toBe(true);
         expect(readFileSync(join(blocked, '.mcp.json'), 'utf-8')).toContain(MCP_SERVER_NAME);
-        expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(true);
+        expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
         expect(
           existsSync(join(home, 'Library', 'Application Support', 'OpenKnowledge', 'state.json')),
         ).toBe(true);
-        expect(existsSync(join(independent, '.ok'))).toBe(false);
+        expect(existsSync(join(independent, '.openknowledge'))).toBe(false);
         expect(outcome.failed.length).toBeGreaterThan(0);
       } finally {
         rmSync(home, { recursive: true, force: true });
@@ -1364,7 +1892,7 @@ describe('shell configuration symlinks', () => {
         const outcome = await runRemoval(buildUninstallPlan(baseInput(home)), stubDeps());
         expect(outcome.failed).toHaveLength(0);
         expect(lstatSync(rcFile).isSymbolicLink()).toBe(true);
-        expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
+        expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
         expect(formatRemovalOutcome(outcome)).toContain(
           'left the dangling shell symlink untouched',
         );
@@ -1407,19 +1935,19 @@ describe('shell configuration symlinks', () => {
 
 describe('uninstall owns only its own channel', () => {
   const STABLE_BLOCK =
-    '# >>> open-knowledge cli >>>\n[ -f "$HOME/.ok/env.sh" ] && . "$HOME/.ok/env.sh"\n# <<< open-knowledge cli <<<\n';
+    '# >>> open-knowledge cli >>>\n[ -f "$HOME/.openknowledge/env.sh" ] && . "$HOME/.openknowledge/env.sh"\n# <<< open-knowledge cli <<<\n';
   const BETA_BLOCK =
-    '# >>> open-knowledge beta cli >>>\n[ -f "$HOME/.ok-beta/env.sh" ] && . "$HOME/.ok-beta/env.sh"\n# <<< open-knowledge beta cli <<<\n';
+    '# >>> open-knowledge beta cli >>>\n[ -f "$HOME/.openknowledge-beta/env.sh" ] && . "$HOME/.openknowledge-beta/env.sh"\n# <<< open-knowledge beta cli <<<\n';
 
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   function seedBothChannels(home: string): string {
-    write(join(home, '.ok', 'auth.yml'), 'github.com: {}\n');
-    write(join(home, '.ok-beta', 'auth.yml'), 'github.com: {}\n');
-    write(join(home, '.ok', 'machine-id'), 'shared-id\n');
-    write(join(home, '.ok', 'skills', 'mine', 'SKILL.md'), '# mine\n');
+    write(join(home, '.openknowledge', 'auth.yml'), 'github.com: {}\n');
+    write(join(home, '.openknowledge-beta', 'auth.yml'), 'github.com: {}\n');
+    write(join(home, '.openknowledge', 'machine-id'), 'shared-id\n');
+    write(join(home, '.openknowledge', 'skills', 'mine', 'SKILL.md'), '# mine\n');
     const zshrc = join(home, '.zshrc');
     writeFileSync(zshrc, `export EDITOR=vim\n\n${STABLE_BLOCK}\n${BETA_BLOCK}`);
     return zshrc;
@@ -1429,17 +1957,17 @@ describe('uninstall owns only its own channel', () => {
     return ops.flatMap((op) => ('path' in op ? [op.path] : 'rcFile' in op ? [op.rcFile] : []));
   }
 
-  test('Stable removes ~/.ok and its own rc block, never ~/.ok-beta or Beta app data', async () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
+  test('Stable removes ~/.openknowledge and its own rc block, never ~/.openknowledge-beta or Beta app data', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
     try {
       const zshrc = seedBothChannels(home);
-      const plan = buildUninstallPlan(baseInput(home, { marker: null }));
+      const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
       const globalOp = plan.ops.find((o) => o.group === 'Global directory');
       expect(globalOp).toMatchObject({
-        path: join(home, '.ok'),
+        path: join(home, '.openknowledge'),
         label:
-          'Remove ~/.ok (keeping ~/.ok/machine-id, ~/.ok/skills, ~/.ok/skills-lock.json, ~/.ok/local/installed-skills.json, ~/.ok/local/skill-placements.json, ~/.ok/local/skill-move-retained.json, ~/.ok/local/server-authority.sqlite, ~/.ok/local/server-authority.sqlite-journal, ~/.ok/local/server-authority-leases, shared by every channel)',
+          'Remove ~/.openknowledge (keeping ~/.openknowledge/skills and ~/.openknowledge/brains; ~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases, shared by every channel)',
       });
       const paths = planPaths(plan.ops);
       expect(paths).toContain(join(home, 'Library', 'Application Support', 'OpenKnowledge'));
@@ -1447,10 +1975,10 @@ describe('uninstall owns only its own channel', () => {
       expect(paths.filter((p) => relative(home, p).toLowerCase().includes('beta'))).toEqual([]);
 
       expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
-      expect(readFileSync(join(home, '.ok', 'machine-id'), 'utf-8')).toBe('shared-id\n');
-      expect(existsSync(join(home, '.ok', 'skills', 'mine', 'SKILL.md'))).toBe(true);
-      expect(existsSync(join(home, '.ok-beta', 'auth.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
+      expect(readFileSync(join(home, '.openknowledge', 'machine-id'), 'utf-8')).toBe('shared-id\n');
+      expect(existsSync(join(home, '.openknowledge', 'skills', 'mine', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge-beta', 'auth.yml'))).toBe(true);
       const after = readFileSync(zshrc, 'utf-8');
       expect(after).not.toContain('# >>> open-knowledge cli >>>');
       expect(after).toContain(BETA_BLOCK);
@@ -1459,18 +1987,45 @@ describe('uninstall owns only its own channel', () => {
     }
   });
 
-  test('Beta removes ~/.ok-beta and its own rc block, never ~/.ok or Stable app data', async () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+  test.each(['beta', 'cloud'])(
+    '%s keeps channel brain backups until purge is requested',
+    async (channel) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-backup-'));
+      try {
+        const channelDir = join(home, `.openknowledge-${channel}`);
+        const backup = join(channelDir, 'backups', 'journal', 'kept', 'project.sqlite');
+        const auth = join(channelDir, 'auth.yml');
+        write(backup, 'before the rebuild\n');
+        write(auth, 'github.com: {}\n');
+        const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
+        expect(plan.ops.find((op) => op.group === 'Global directory')?.label).toContain(
+          `~/.openknowledge-${channel}/backups`,
+        );
+        expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
+        expect(existsSync(auth)).toBe(false);
+        expect(readFileSync(backup, 'utf8')).toBe('before the rebuild\n');
+        const purge = buildUninstallPlan(baseInput(home, { markers: [], purgeContent: true }));
+        expect((await runRemoval(purge, stubDeps())).failed).toHaveLength(0);
+        expect(existsSync(backup)).toBe(false);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test('Beta clears its home and removes its own rc block, never ~/.openknowledge or Stable app data', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
     try {
       const zshrc = seedBothChannels(home);
-      const plan = buildUninstallPlan(baseInput(home, { marker: null }));
+      const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
       const globalOp = plan.ops.find((o) => o.group === 'Global directory');
       expect(globalOp).toMatchObject({
-        path: join(home, '.ok-beta'),
-        label: 'Remove ~/.ok-beta (keeping ~/.ok/skills, shared by every channel)',
+        path: join(home, '.openknowledge-beta'),
+        label:
+          'Clear ~/.openknowledge-beta except ~/.openknowledge-beta/backups (keeping ~/.openknowledge/skills and ~/.openknowledge/brains, shared by every channel)',
       });
-      expect(globalOp).not.toHaveProperty('preserve');
       const paths = planPaths(plan.ops);
       expect(paths).toContain(join(home, 'Library', 'Application Support', 'OpenKnowledge Beta'));
       expect(paths).toContain(
@@ -1479,8 +2034,8 @@ describe('uninstall owns only its own channel', () => {
       expect(
         paths.filter(
           (p) =>
-            p === join(home, '.ok') ||
-            p.startsWith(`${join(home, '.ok')}/`) ||
+            p === join(home, '.openknowledge') ||
+            p.startsWith(`${join(home, '.openknowledge')}/`) ||
             p.endsWith('/OpenKnowledge') ||
             p.endsWith('/Open Knowledge') ||
             p.endsWith(DESKTOP_UPDATER_CACHE_DIR_NAME),
@@ -1488,10 +2043,10 @@ describe('uninstall owns only its own channel', () => {
       ).toEqual([]);
 
       expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
-      expect(existsSync(join(home, '.ok-beta', 'auth.yml'))).toBe(false);
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(true);
-      expect(readFileSync(join(home, '.ok', 'machine-id'), 'utf-8')).toBe('shared-id\n');
-      expect(existsSync(join(home, '.ok', 'skills', 'mine', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge-beta', 'auth.yml'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
+      expect(readFileSync(join(home, '.openknowledge', 'machine-id'), 'utf-8')).toBe('shared-id\n');
+      expect(existsSync(join(home, '.openknowledge', 'skills', 'mine', 'SKILL.md'))).toBe(true);
       const after = readFileSync(zshrc, 'utf-8');
       expect(after).toContain(STABLE_BLOCK);
       expect(after).not.toContain('open-knowledge beta cli');
@@ -1500,25 +2055,62 @@ describe('uninstall owns only its own channel', () => {
     }
   });
 
-  test('Beta --purge-content removes the shared ~/.ok/skills store, never ~/.ok/machine-id', async () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+  test('Beta --purge-content removes the shared skills and brains stores, never the shared machine-id', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
     try {
       seedBothChannels(home);
-      const plan = buildUninstallPlan(baseInput(home, { marker: null, purgeContent: true }));
+      const plan = buildUninstallPlan(baseInput(home, { markers: [], purgeContent: true }));
       expect(plan.ops.filter((o) => o.group === 'Global directory')).toMatchObject([
-        { path: join(home, '.ok-beta'), label: 'Remove ~/.ok-beta' },
         {
-          path: join(home, '.ok', 'skills'),
-          label: 'Remove ~/.ok/skills (user-authored skills, shared by every channel)',
+          path: join(home, '.openknowledge-beta'),
+          label: 'Remove ~/.openknowledge-beta (including SQLite brains and their backups)',
+        },
+        {
+          path: join(home, '.openknowledge', 'skills'),
+          label: 'Remove ~/.openknowledge/skills (user-authored skills, shared by every channel)',
+        },
+        {
+          path: join(home, '.openknowledge', 'projects'),
+          label: 'Remove ~/.openknowledge/projects (SQLite brains, shared by every channel)',
         },
       ]);
 
       expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
-      expect(existsSync(join(home, '.ok-beta'))).toBe(false);
-      expect(existsSync(join(home, '.ok', 'skills'))).toBe(false);
-      expect(readFileSync(join(home, '.ok', 'machine-id'), 'utf-8')).toBe('shared-id\n');
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge-beta'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'skills'))).toBe(false);
+      expect(readFileSync(join(home, '.openknowledge', 'machine-id'), 'utf-8')).toBe('shared-id\n');
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  function globalPaths(plan: { ops: readonly RemovalOp[] }, home: string): string[] {
+    return plan.ops
+      .filter((op) => op.group === 'Global directory')
+      .flatMap((op) => ('path' in op ? [relative(home, op.path)] : []));
+  }
+
+  test('Beta --purge-content also removes the shared brains store and its backups', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
+    try {
+      seedBothChannels(home);
+      write(join(home, '.openknowledge', 'brains', 'journal', 'project.sqlite'), 'journal\n');
+      write(join(home, '.openknowledge', 'backups', 'journal', 'manifest.json'), '{}\n');
+      const plan = buildUninstallPlan(baseInput(home, { markers: [], purgeContent: true }));
+      expect(globalPaths(plan, home)).toEqual([
+        '.openknowledge-beta',
+        '.openknowledge/skills',
+        '.openknowledge/projects',
+        '.openknowledge/brains',
+        '.openknowledge/backups',
+      ]);
+
+      expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
+      expect(existsSync(join(home, '.openknowledge', 'brains'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'backups'))).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -1537,53 +2129,85 @@ describe('uninstall owns only its own channel', () => {
   test.each([false, true])(
     'Stable keeps machine-id and the global skill bookkeeping every channel reads (purgeContent=%s)',
     async (purgeContent) => {
-      vi.stubEnv('OK_CHANNEL', 'stable');
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
       const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
       try {
         seedBothChannels(home);
-        for (const rel of SHARED_BOOKKEEPING) write(join(home, '.ok', ...rel), '{}\n');
-        write(join(home, '.ok', 'local', 'logs', 'server.log'), 'log\n');
-        write(join(home, '.ok', 'local', 'conflicts.json'), '{}\n');
-        const plan = buildUninstallPlan(baseInput(home, { marker: null, purgeContent }));
+        for (const rel of SHARED_BOOKKEEPING) write(join(home, '.openknowledge', ...rel), '{}\n');
+        write(join(home, '.openknowledge', 'local', 'logs', 'server.log'), 'log\n');
+        write(join(home, '.openknowledge', 'local', 'conflicts.json'), '{}\n');
+        const plan = buildUninstallPlan(baseInput(home, { markers: [], purgeContent }));
         const globalOp = plan.ops.find((o) => o.group === 'Global directory');
-        for (const entry of SHARED_OK_ENTRIES) {
-          if (purgeContent && entry === 'skills') continue;
-          expect(globalOp?.label).toContain(`~/.ok/${entry},`);
+        for (const entry of SHARED_HOME_ENTRIES) {
+          if (entry === 'skills') continue;
+          expect(globalOp?.label).toContain(`~/.openknowledge/${entry},`);
         }
-        expect(globalOp?.label?.startsWith('Remove ~/.ok (including user-authored skills;')).toBe(
-          purgeContent,
+        expect(globalOp?.label?.includes('keeping ~/.openknowledge/skills and')).toBe(
+          !purgeContent,
         );
+        expect(
+          globalOp?.label?.startsWith('Remove ~/.openknowledge (including user-authored skills'),
+        ).toBe(purgeContent);
 
         expect((await runRemoval(plan, stubDeps())).failed).toHaveLength(0);
         for (const rel of SHARED_BOOKKEEPING) {
-          expect(readFileSync(join(home, '.ok', ...rel), 'utf-8')).toBe('{}\n');
+          expect(readFileSync(join(home, '.openknowledge', ...rel), 'utf-8')).toBe('{}\n');
         }
-        expect(readFileSync(join(home, '.ok', 'machine-id'), 'utf-8')).toBe('shared-id\n');
-        expect(existsSync(join(home, '.ok', 'local', 'logs'))).toBe(false);
-        expect(existsSync(join(home, '.ok', 'local', 'conflicts.json'))).toBe(false);
-        expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
-        expect(existsSync(join(home, '.ok', 'skills', 'mine', 'SKILL.md'))).toBe(!purgeContent);
+        expect(readFileSync(join(home, '.openknowledge', 'machine-id'), 'utf-8')).toBe(
+          'shared-id\n',
+        );
+        expect(existsSync(join(home, '.openknowledge', 'local', 'logs'))).toBe(false);
+        expect(existsSync(join(home, '.openknowledge', 'local', 'conflicts.json'))).toBe(false);
+        expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
+        expect(existsSync(join(home, '.openknowledge', 'skills', 'mine', 'SKILL.md'))).toBe(
+          !purgeContent,
+        );
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
     },
   );
 
-  test('Beta --purge-content leaves ~/.ok/skills untouched after an earlier failure', async () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+  test('Beta --purge-content leaves ~/.openknowledge/skills untouched after an earlier failure', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
     try {
       seedBothChannels(home);
-      const plan = buildUninstallPlan(baseInput(home, { marker: null, purgeContent: true }));
+      const plan = buildUninstallPlan(baseInput(home, { markers: [], purgeContent: true }));
       const outcome = await runRemoval(
         plan,
         stubDeps({ clearToken: async () => ({ touched: [], keychainError: 'locked' }) }),
       );
       const skillsResult = outcome.results.find(
-        (r) => r.op.kind === 'remove-path' && r.op.path === join(home, '.ok', 'skills'),
+        (r) => r.op.kind === 'remove-path' && r.op.path === join(home, '.openknowledge', 'skills'),
       );
       expect(skillsResult?.status).toBe('blocked');
-      expect(existsSync(join(home, '.ok', 'skills', 'mine', 'SKILL.md'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'skills', 'mine', 'SKILL.md'))).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('a keychain failure on a retired service names that service', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
+    try {
+      const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
+      const outcome = await runRemoval(
+        plan,
+        stubDeps({
+          clearToken: async () => ({
+            touched: ['keychain'],
+            keychainError: 'locked',
+            keychainServices: ['open-knowledge-cloud-cli'],
+          }),
+        }),
+      );
+      const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
+      expect(keychain?.status).toBe('failed');
+      expect(keychain?.detail).toBe(
+        'keychain unreachable (locked); remove manually: Keychain Access → service "open-knowledge-cloud-cli", account "github.com"',
+      );
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -1592,21 +2216,513 @@ describe('uninstall owns only its own channel', () => {
   test.each([
     ['stable', 'open-knowledge'],
     ['beta', 'open-knowledge-beta'],
-  ])('a keychain failure on %s names that channel keychain service', async (channel, service) => {
-    vi.stubEnv('OK_CHANNEL', channel);
+    ['cloud', 'open-knowledge-cloud'],
+  ])(
+    'a keychain failure on %s names that channel keychain service and the account',
+    async (channel, service) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
+      try {
+        const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
+        const outcome = await runRemoval(
+          plan,
+          stubDeps({ clearToken: async () => ({ touched: [], keychainError: 'locked' }) }),
+        );
+        const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
+        expect(keychain?.detail).toBe(
+          `keychain unreachable (locked); remove manually: Keychain Access → service "${service}", account "github.com"`,
+        );
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test.each([
+    ['darwin', 'Keychain Access → service "open-knowledge", account "github.com"'],
+    ['win32', 'Credential Manager → entry "github.com.open-knowledge"'],
+    ['linux', 'a Secret Service password manager → service "open-knowledge", account "github.com"'],
+  ] as const)('a keychain failure on %s points to %s', async (platform, entry) => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
     try {
-      const plan = buildUninstallPlan(baseInput(home, { marker: null }));
+      const plan = buildUninstallPlan(baseInput(home, { markers: [], platform }));
       const outcome = await runRemoval(
         plan,
-        stubDeps({ clearToken: async () => ({ touched: [], keychainError: 'locked' }) }),
+        stubDeps({
+          clearToken: async () => ({
+            touched: [],
+            keychainError: 'locked',
+            keychainServices: ['open-knowledge'],
+            keychainOperation: 'delete',
+          }),
+        }),
+      );
+      const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
+      expect(keychain?.status).toBe('failed');
+      expect(keychain?.detail).toBe(`keychain unreachable (locked); remove manually: ${entry}`);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('a Cloud keychain failure on Windows names each Credential Manager entry', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
+    try {
+      const plan = buildUninstallPlan(baseInput(home, { markers: [], platform: 'win32' }));
+      const outcome = await runRemoval(
+        plan,
+        stubDeps({
+          clearToken: async () => ({
+            touched: [],
+            keychainError: 'locked',
+            keychainServices: ['open-knowledge-cloud', 'open-knowledge-cloud-cli'],
+            keychainOperation: 'delete',
+          }),
+        }),
       );
       const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
       expect(keychain?.detail).toBe(
-        `keychain unreachable (locked); remove manually: Keychain Access → service "${service}"`,
+        'keychain unreachable (locked); remove manually: Credential Manager → entries "github.com.open-knowledge-cloud" and "github.com.open-knowledge-cloud-cli"',
       );
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  test('a Cloud keychain failure names every service still to clear', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-channel-'));
+    try {
+      const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
+      const outcome = await runRemoval(
+        plan,
+        stubDeps({
+          clearToken: async () => ({
+            touched: [],
+            keychainError: 'locked',
+            keychainServices: ['open-knowledge-cloud', 'open-knowledge-cloud-cli'],
+            keychainOperation: 'delete',
+          }),
+        }),
+      );
+      const keychain = outcome.results.find((r) => r.op.kind === 'keychain-token');
+      expect(keychain?.detail).toBe(
+        'keychain unreachable (locked); remove manually: Keychain Access → services "open-knowledge-cloud" and "open-knowledge-cloud-cli", account "github.com"',
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  function fakeKeychain() {
+    const services = new Map<string, Map<string, string>>();
+    const accounts = (service: string) => {
+      const listed = services.get(service) ?? new Map<string, string>();
+      services.set(service, listed);
+      return listed;
+    };
+    return {
+      store: (service: string) =>
+        createCloudCredentialStore({
+          logger: { info: () => {}, warn: () => {}, debug: () => {} },
+          serviceName: service,
+          createEntry: (name, account): KeyringEntryLike => ({
+            getPassword: () => accounts(name).get(account) ?? null,
+            setPassword: (password) => {
+              accounts(name).set(account, password);
+            },
+            deletePassword: () => accounts(name).delete(account),
+          }),
+          listAccounts: async (name) => [...accounts(name).keys()],
+        }),
+      clearService: async (service: string) => {
+        const removed = accounts(service).size;
+        services.delete(service);
+        return { removed };
+      },
+    };
+  }
+
+  const issuer = 'https://cloud.example/auth';
+  const resource = 'https://cloud.example/v1/mcp';
+  const signIn = (refreshToken: string) => ({
+    clientId: 'cli-client',
+    refreshToken,
+    accessToken: null,
+    session: null,
+    accountId: 'usr_terminal001',
+    accountEmail: null,
+  });
+
+  test.each(['stable', 'beta', 'cloud'])(
+    '%s uninstall leaves no terminal sign-in to recover in its home and keeps the one in another home',
+    async (channel) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const uninstalled = mkdtempSync(join(tmpdir(), 'ok-uninst-terminal-signin-'));
+      const other = mkdtempSync(join(tmpdir(), 'ok-uninst-terminal-signin-'));
+      onTestFinished(() => {
+        rmSync(uninstalled, { recursive: true, force: true });
+        rmSync(other, { recursive: true, force: true });
+      });
+      const keychain = fakeKeychain();
+      const recovered = (home: string) =>
+        createCliCloudAuth(home, { store: keychain.store(cliCloudKeyringService(home)) }).pointer();
+      for (const home of [uninstalled, other]) {
+        await keychain
+          .store(cliCloudKeyringService(home))
+          .write(issuer, resource, signIn(`refresh-${basename(home)}`));
+        expect(await recovered(home)).toMatchObject({
+          resource,
+          keyringService: cliCloudKeyringService(home),
+        });
+      }
+
+      const outcome = await runRemoval(
+        buildUninstallPlan(baseInput(uninstalled, { markers: [], env: {} })),
+        stubDeps({ clearHostSignIn: keychain.clearService }),
+      );
+
+      expect(outcome.failed).toEqual([]);
+      expect(await recovered(uninstalled)).toBeUndefined();
+      expect(
+        await keychain.store(cliCloudKeyringService(other)).read(issuer, resource),
+      ).toMatchObject({ refreshToken: `refresh-${basename(other)}` });
+    },
+  );
+
+  test('uninstall stops the background process before it clears the sign-in that process saves', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-host-signin-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const keychain = fakeKeychain();
+    const hostSignIn = keychain.store(currentDesktopProduct().hostSignInKeyringService);
+    let savedWhileStopping: unknown[] = [];
+
+    const outcome = await runRemoval(
+      buildUninstallPlan(baseInput(home, { markers: [], env: {} })),
+      stubDeps({
+        clearHostSignIn: keychain.clearService,
+        stopBackgroundHost: async () => {
+          await hostSignIn.write(issuer, resource, signIn('refresh-saved-while-stopping'));
+          savedWhileStopping = await hostSignIn.list();
+          return { kind: 'stopped' };
+        },
+      }),
+    );
+
+    expect(outcome.failed).toEqual([]);
+    expect(savedWhileStopping).toHaveLength(1);
+    expect(await hostSignIn.list()).toEqual([]);
+  });
+
+  test('uninstall waits for a terminal sign-in operation in progress before it clears the terminal sign-in', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-terminal-lock-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const keychain = fakeKeychain();
+    const terminal = keychain.store(cliCloudKeyringService(home));
+    await terminal.write(issuer, resource, signIn('refresh-before'));
+    const cleared: string[] = [];
+    const refresh = Promise.withResolvers<void>();
+    const refreshing = withCliAuthLock(home, async () => {
+      await refresh.promise;
+      await terminal.write(issuer, resource, signIn('refresh-rotated'));
+    });
+
+    const removal = runRemoval(
+      buildUninstallPlan(baseInput(home, { markers: [], env: {} })),
+      stubDeps({
+        clearHostSignIn: async (service) => {
+          cleared.push(service);
+          return keychain.clearService(service);
+        },
+        stopBackgroundHost: async () => ({ kind: 'not-running' }),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(cleared).toContain(currentDesktopProduct().hostSignInKeyringService),
+    );
+    refresh.resolve();
+    await refreshing;
+    const outcome = await removal;
+
+    expect(outcome.failed).toEqual([]);
+    expect(cleared).toContain(cliCloudKeyringService(home));
+    expect(await terminal.list()).toEqual([]);
+  });
+
+  test('uninstall leaves no terminal sign-in when a terminal command starts while the state folder is absent and renews the sign-in after it is cleared', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-terminal-nodir-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const keychain = fakeKeychain();
+    const terminalService = cliCloudKeyringService(home);
+    const terminal = keychain.store(terminalService);
+    await terminal.write(issuer, resource, signIn('refresh-before'));
+    expect(existsSync(join(home, '.openknowledge', 'cloud-cli'))).toBe(false);
+    let readByCommand: unknown;
+    let command: Promise<void> | undefined;
+
+    const outcome = await runRemoval(
+      buildUninstallPlan(baseInput(home, { markers: [], env: {} })),
+      stubDeps({
+        clearHostSignIn: async (service) => {
+          if (service !== terminalService || command) return keychain.clearService(service);
+          const read = Promise.withResolvers<void>();
+          const refreshed = Promise.withResolvers<void>();
+          command = withCliAuthLock(home, async () => {
+            const stored = await terminal.read(issuer, resource);
+            readByCommand = stored;
+            read.resolve();
+            await refreshed.promise;
+            if (stored)
+              await terminal.write(issuer, resource, {
+                ...stored,
+                refreshToken: 'refresh-renewed',
+              });
+          });
+          await read.promise;
+          const cleared = await keychain.clearService(service);
+          refreshed.resolve();
+          return cleared;
+        },
+        stopBackgroundHost: async () => ({ kind: 'not-running' }),
+      }),
+    );
+    await command;
+
+    expect(readByCommand).toMatchObject({ refreshToken: 'refresh-before' });
+    expect(
+      outcome.results.find((result) => result.op.kind === 'terminal-sign-in-credentials')?.status,
+    ).toBe('removed');
+    expect(await terminal.list()).toEqual([]);
+  });
+
+  test('an uninstall that keeps the state folder leaves no terminal account to recover once its sign-in is cleared', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-terminal-pointer-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const keychain = fakeKeychain();
+    const terminal = keychain.store(cliCloudKeyringService(home));
+    const recovered = () => createCliCloudAuth(home, { store: terminal }).pointer();
+    await terminal.write(issuer, resource, signIn('refresh-terminal'));
+    expect(await recovered()).toMatchObject({ resource });
+
+    const outcome = await runRemoval(
+      buildUninstallPlan(baseInput(home, { markers: [], env: {} })),
+      stubDeps({
+        clearHostSignIn: async (service) =>
+          service === currentDesktopProduct().hostSignInKeyringService
+            ? { removed: 0, keychainError: 'locked' }
+            : keychain.clearService(service),
+        stopBackgroundHost: async () => ({ kind: 'not-running' }),
+      }),
+    );
+
+    expect(outcome.failed.map((result) => result.op.kind)).toContain('remove-path');
+    expect(
+      outcome.results.find((result) => result.op.kind === 'terminal-sign-in-credentials')?.status,
+    ).toBe('removed');
+    expect(existsSync(join(home, '.openknowledge'))).toBe(true);
+    expect(await recovered()).toBeUndefined();
+  });
+
+  async function seedSignIns(home: string, keychain: ReturnType<typeof fakeKeychain>) {
+    const hostSignIn = keychain.store(currentDesktopProduct().hostSignInKeyringService);
+    const terminalSignIn = keychain.store(cliCloudKeyringService(home));
+    await hostSignIn.write(issuer, resource, signIn('refresh-host'));
+    await terminalSignIn.write(issuer, resource, signIn('refresh-terminal'));
+    return {
+      hostSignIns: () => hostSignIn.list(),
+      terminalSignIns: () => terminalSignIn.list(),
+    };
+  }
+
+  test('a background process that refuses to stop keeps the terminal and desktop sign-ins recoverable for the next uninstall', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-refused-signin-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const keychain = fakeKeychain();
+    const seeded = await seedSignIns(home, keychain);
+    expect(await seeded.terminalSignIns()).toHaveLength(1);
+    expect(await seeded.hostSignIns()).toHaveLength(1);
+    const plan = buildUninstallPlan(baseInput(home, { markers: [], env: {} }));
+
+    const outcome = await runRemoval(
+      plan,
+      stubDeps({
+        clearHostSignIn: keychain.clearService,
+        stopBackgroundHost: async () => ({
+          kind: 'refused',
+          pid: 4242,
+          cause: 'Some unsaved edits remain.',
+        }),
+      }),
+    );
+
+    expect(await seeded.terminalSignIns()).toHaveLength(1);
+    expect(await seeded.hostSignIns()).toHaveLength(1);
+    const kept = outcome.results.filter(
+      (result) =>
+        result.op.kind === 'host-sign-in-credentials' ||
+        result.op.kind === 'terminal-sign-in-credentials',
+    );
+    expect(kept.map((result) => result.op.kind)).toEqual([
+      'host-sign-in-credentials',
+      'terminal-sign-in-credentials',
+      ...[
+        ...currentDesktopProduct().retiredSignInKeyringServices,
+        ...retiredCliCloudKeyringServices(home),
+      ].map(() => 'host-sign-in-credentials'),
+    ]);
+    for (const result of kept) {
+      expect(result.status).toBe('blocked');
+      expect(result.detail).toMatch(/kept because the background process refused to stop/);
+    }
+    expect(removalOutcomeToJson('uninstall', outcome)).toMatchObject({
+      blocked: expect.arrayContaining(
+        kept.map((result) =>
+          expect.objectContaining({ kind: result.op.kind, detail: result.detail }),
+        ),
+      ),
+    });
+    expect(formatRemovalOutcome(outcome)).toMatch(/refused to stop\..*saved sign-ins were kept/);
+
+    const retry = await runRemoval(
+      plan,
+      stubDeps({
+        clearHostSignIn: keychain.clearService,
+        stopBackgroundHost: async () => ({ kind: 'not-running' }),
+      }),
+    );
+    expect(retry.failed).toEqual([]);
+    expect(await seeded.terminalSignIns()).toEqual([]);
+    expect(await seeded.hostSignIns()).toEqual([]);
+  });
+
+  test.each<BackgroundHostStop>([
+    {
+      kind: 'not-asked',
+      pid: 4242,
+      cause: 'Its discovery record names a different control socket.',
+    },
+    { kind: 'older', pid: 4242 },
+    { kind: 'unanswered', pid: 4242, cause: 'Control socket closed.' },
+    { kind: 'still-stopping', pid: 4242, waitedMs: 34_000 },
+  ])(
+    'a background process uninstall could not see exit ($kind) does not keep the sign-ins',
+    async (stop) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-unconfirmed-signin-'));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const keychain = fakeKeychain();
+      const seeded = await seedSignIns(home, keychain);
+      expect(await seeded.terminalSignIns()).toHaveLength(1);
+
+      const outcome = await runRemoval(
+        buildUninstallPlan(baseInput(home, { markers: [], env: {} })),
+        stubDeps({ clearHostSignIn: keychain.clearService, stopBackgroundHost: async () => stop }),
+      );
+
+      expect(outcome.failed).toEqual([]);
+      expect(await seeded.terminalSignIns()).toEqual([]);
+      expect(await seeded.hostSignIns()).toEqual([]);
+    },
+  );
+
+  test('a background process that refuses to stop keeps the global directory, and one uninstall did not see exit does not', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-background-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const stateRoot = join(home, '.openknowledge');
+    const plan = buildUninstallPlan(baseInput(home, { markers: [], env: {} }));
+    const run = (stop: BackgroundHostStop) => {
+      write(join(stateRoot, 'run', 'gateway.lock'), '{}');
+      return runRemoval(plan, stubDeps({ stopBackgroundHost: async () => stop }));
+    };
+    const background = (outcome: Awaited<ReturnType<typeof runRemoval>>) =>
+      outcome.results.find((result) => result.op.kind === 'stop-background-host');
+
+    const refused = await run({ kind: 'refused', pid: 4242, cause: 'Some unsaved edits remain.' });
+    expect(background(refused)).toMatchObject({
+      status: 'failed',
+      detail: expect.stringContaining('pid 4242'),
+    });
+    expect(existsSync(join(stateRoot, 'run', 'gateway.lock'))).toBe(true);
+
+    const mayStillRun: BackgroundHostStop[] = [
+      {
+        kind: 'not-asked',
+        pid: 4242,
+        cause: 'Its discovery record names a different control socket.',
+      },
+      { kind: 'older', pid: 4242 },
+      { kind: 'unanswered', pid: 4242, cause: 'Control socket closed.' },
+    ];
+    for (const stop of mayStillRun) {
+      const outcome = await run(stop);
+      expect(background(outcome)).toMatchObject({
+        status: 'skipped',
+        detail: expect.stringContaining(stopProcessCommand(4242)),
+      });
+      expect(outcome.failed).toEqual([]);
+      expect(existsSync(join(stateRoot, 'run'))).toBe(false);
+    }
+
+    const stillStopping = await run({ kind: 'still-stopping', pid: 4242, waitedMs: 34_000 });
+    expect(background(stillStopping)).toMatchObject({
+      status: 'skipped',
+      detail: expect.stringContaining('pid 4242'),
+    });
+    expect(stillStopping.failed).toEqual([]);
+    expect(existsSync(join(stateRoot, 'run'))).toBe(false);
+  });
+
+  test.each([
+    ['stable', 'openknowledge-host', ['open-knowledge-host']],
+    ['beta', 'openknowledge-beta-host', ['open-knowledge-beta-host']],
+    [
+      'cloud',
+      'openknowledge-cloud-host',
+      ['open-knowledge-cloud-app', 'open-knowledge-cloud-host'],
+    ],
+  ])(
+    'uninstall clears %s host sign-in credentials under %s and the hyphenated services earlier versions used, without touching other editions',
+    async (channel, service, retired) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const home = mkdtempSync(join(tmpdir(), 'ok-uninst-host-signin-'));
+      const cleared: string[] = [];
+      try {
+        const plan = buildUninstallPlan(baseInput(home, { markers: [] }));
+        const op = plan.ops.find((entry) => entry.kind === 'host-sign-in-credentials');
+        expect(op).toMatchObject({
+          kind: 'host-sign-in-credentials',
+          group: 'Credentials',
+          service,
+        });
+        expect(op?.label).not.toContain('Cloud Cloud');
+        const outcome = await runRemoval(
+          plan,
+          stubDeps({
+            clearHostSignIn: async (target) => {
+              cleared.push(target);
+              return { removed: 1 };
+            },
+          }),
+        );
+        expect(cleared).toEqual([
+          service,
+          cliCloudKeyringService(home),
+          ...retired,
+          ...retiredCliCloudKeyringServices(home),
+        ]);
+        expect(outcome.results.find((r) => r.op.kind === 'host-sign-in-credentials')?.status).toBe(
+          'removed',
+        );
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
 });

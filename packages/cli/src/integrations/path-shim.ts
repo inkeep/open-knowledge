@@ -9,12 +9,24 @@ import {
   pathShimFishConfFileName,
   pathShimMarkerPath,
   resolveDesktopProductName,
-} from '@inkeep/open-knowledge-core';
+  retiredPathShimBlockLabels,
+  retiredPathShimFishConfFileNames,
+} from '@inkeep/openknowledge-core/brain-discovery';
 
-export const PATH_SHIM_BEGIN = '# >>> open-knowledge cli >>>';
-export const PATH_SHIM_END = '# <<< open-knowledge cli <<<';
-export const PATH_SHIM_BLOCK_RE =
-  /^# >>> open-knowledge cli >>>\n[\s\S]*?^# <<< open-knowledge cli <<<\n?/m;
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function blockRe(labels: readonly string[], flags: string): RegExp {
+  return new RegExp(
+    `^# >>> (${labels.map(escapeRegExp).join('|')}) >>>\\n[\\s\\S]*?^# <<< \\1 <<<\\n?`,
+    flags,
+  );
+}
+
+export const PATH_SHIM_BEGIN = `# >>> ${pathShimBlockLabel('stable')} >>>`;
+export const PATH_SHIM_END = `# <<< ${pathShimBlockLabel('stable')} <<<`;
+export const PATH_SHIM_BLOCK_RE = blockRe([pathShimBlockLabel('stable')], 'm');
 
 export interface PathDiscovery {
   capturedAt: string;
@@ -37,6 +49,8 @@ export interface PathInstallMarker {
   envShimPath: string;
   rcFiles: string[];
   rcOptOuts: string[];
+  rcPending?: string[];
+  rcFailuresReported?: string[];
   pathDiscovery: PathDiscovery | null;
   extraSymlinks: Array<{
     path: string;
@@ -55,15 +69,14 @@ export function pathInstallMarkerPath(
   return pathShimMarkerPath(resolveDesktopProductName(), home, platform, env.XDG_CONFIG_HOME);
 }
 
-export function pathShimFishConfName(): string {
-  return pathShimFishConfFileName(resolveDesktopProductName());
+export function pathShimFishConfNames(): readonly string[] {
+  const name = resolveDesktopProductName();
+  return [pathShimFishConfFileName(name), ...retiredPathShimFishConfFileNames(name)];
 }
 
 function channelPathShimBlockRe(): RegExp {
   const name = resolveDesktopProductName();
-  if (name === 'stable') return PATH_SHIM_BLOCK_RE;
-  const label = pathShimBlockLabel(name);
-  return new RegExp(`^# >>> ${label} >>>\\n[\\s\\S]*?^# <<< ${label} <<<\\n?`, 'm');
+  return blockRe([pathShimBlockLabel(name), ...retiredPathShimBlockLabels(name)], 'gm');
 }
 
 export interface PathShimFsOps {
@@ -95,6 +108,11 @@ export function readPathInstallMarker(
       ? legacy
       : null;
   if (path === null) return null;
+  return readPathInstallMarkerAt(path, fs);
+}
+
+function readPathInstallMarkerAt(path: string, fs: PathShimFsOps): PathInstallMarker | null {
+  if (!fs.existsSync(path)) return null;
   try {
     const parsed = JSON.parse(fs.readFileSync(path, 'utf8')) as PathInstallMarker;
     return parsed?.version === 1 ? parsed : null;

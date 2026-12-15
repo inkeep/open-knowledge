@@ -19,14 +19,11 @@ import { gitCleanEnv } from '../../scripts/git-clean-env.mjs';
 import {
   loadScopeConfig,
   SCOPE_CONFIG_FILENAME,
-  ScopeConfigError,
   ScopeConfigMissingError,
   unitsRequiringFiles,
 } from './config.mjs';
 import {
-  diagnoseScope,
   discoverInScopeFiles,
-  discoverInScopeFilesWithSkips,
   gitEnvironment,
   globToRegExp,
   isExcluded,
@@ -107,7 +104,7 @@ describe('scope membership', () => {
     'types.d.mts',
     'lint-plugins/no-comments/__fixtures__/must-fire.fixture.ts',
     'packages/app/node_modules/x/src/a.ts',
-    'tech-probes/r1-preflight-gate/probe.mjs',
+    'worldmodels/acp-cloud-agent-servers/meta/spikes/fx/probe.mjs',
     'packages/native-config/index.js',
     'packages/desktop/out/main/index.js',
     'packages/desktop/dist-desktop/linux-unpacked/resources/app/index.js',
@@ -177,7 +174,7 @@ describe('the non-vacuity floor excuses a unit this tree does not carry', () => 
 });
 
 describe('discovery over the real tree', () => {
-  const discovered = discoverInScopeFiles(REPO_ROOT, { readdirSync, statSync, lstatSync });
+  const discovered = discoverInScopeFiles(REPO_ROOT, { readdirSync, lstatSync });
 
   test('discovery finds a substantial corpus', () => {
     expect(discovered.length).toBeGreaterThan(1000);
@@ -269,68 +266,7 @@ describe('gitignored output is outside discovery', () => {
   });
 
   test('retains tracked and untracked source while excluding ignored desktop output', () => {
-    expect(discoverInScopeFiles(root, { readdirSync, statSync, lstatSync })).toStrictEqual(
-      expected,
-    );
-  });
-
-  test('ignored skips disappear while a visible unreadable entry remains a refusal', () => {
-    const unreadable = {
-      readdirSync,
-      statSync,
-      lstatSync: (path) => {
-        if (
-          String(path).endsWith('/packages/desktop/out/generated.ts') ||
-          String(path).endsWith('/packages/desktop/src/tracked.ts')
-        ) {
-          const error = new Error(`EACCES: simulated failure, lstat '${path}'`);
-          error.code = 'EACCES';
-          throw error;
-        }
-        return lstatSync(path);
-      },
-    };
-    const result = discoverInScopeFilesWithSkips(root, unreadable);
-    expect(result.skips).toStrictEqual([
-      { path: 'packages/desktop/src/tracked.ts', reason: 'EACCES' },
-    ]);
-    expect(result.files).toStrictEqual([
-      'packages/desktop/out/tracked.ts',
-      'packages/desktop/src/authoring.ts',
-    ]);
-    expect(() => discoverInScopeFiles(root, unreadable)).toThrow(
-      /packages\/desktop\/src\/tracked\.ts \(EACCES\)/,
-    );
-  });
-
-  test('retains an unreadable ignored directory when it contains tracked source', () => {
-    const root = createScratchRoot({
-      config: configWith({}),
-      files: {
-        '.gitignore': 'packages/app/src/blocked/\n',
-        'packages/app/src/blocked/tracked.ts': 'export const tracked = true;\n',
-      },
-    });
-    for (const args of [
-      ['init', '-q'],
-      ['add', '-f', 'packages/app/src/blocked/tracked.ts'],
-    ]) {
-      expect(
-        spawnSync('git', args, { cwd: root, env: { ...gitCleanEnv(), LC_ALL: 'C' } }).status,
-      ).toBe(0);
-    }
-    expect(() =>
-      discoverInScopeFiles(root, {
-        lstatSync,
-        statSync,
-        readdirSync: (path) => {
-          if (path === join(root, 'packages/app/src/blocked')) {
-            throw Object.assign(new Error('unreadable directory'), { code: 'EACCES' });
-          }
-          return readdirSync(path);
-        },
-      }),
-    ).toThrow(/packages\/app\/src\/blocked \(EACCES\)/);
+    expect(discoverInScopeFiles(root, { readdirSync, lstatSync })).toStrictEqual(expected);
   });
 
   test('keeps tracked source without repeating its index lookup for each ignore query', ({
@@ -366,7 +302,7 @@ describe('gitignored output is outside discovery', () => {
       calls.mockRestore();
       syncBuiltinESMExports();
     });
-    const files = discoverInScopeFiles(root, { readdirSync, statSync, lstatSync });
+    const files = discoverInScopeFiles(root, { readdirSync, lstatSync });
     expect(files).toEqual(['packages/app/src/authoring.ts', 'packages/app/src/tracked.ts']);
     const queried = calls.mock.calls
       .filter(
@@ -414,7 +350,7 @@ describe('gitignored output is outside discovery', () => {
       calls.mockRestore();
       syncBuiltinESMExports();
     });
-    const files = discoverInScopeFiles(root, { readdirSync, statSync, lstatSync });
+    const files = discoverInScopeFiles(root, { readdirSync, lstatSync });
     expect(changed).toBe(true);
     expect(files).toEqual(['packages/app/src/before.ts']);
   });
@@ -435,9 +371,7 @@ describe('gitignored output is outside discovery', () => {
         options,
       ).status,
     ).toBe(0);
-    expect(() => discoverInScopeFiles(root, { readdirSync, statSync, lstatSync })).toThrow(
-      /is in submodule/,
-    );
+    expect(() => discoverInScopeFiles(root, { readdirSync, lstatSync })).toThrow(/is in submodule/);
   });
 
   test('inherited git redirection cannot retarget the ignore lookup', () => {
@@ -447,9 +381,7 @@ describe('gitignored output is outside discovery', () => {
     const previous = Reflect.get(process.env, gitDirKey);
     Reflect.set(process.env, gitDirKey, join(decoy, '.git'));
     try {
-      expect(discoverInScopeFiles(root, { readdirSync, statSync, lstatSync })).toStrictEqual(
-        expected,
-      );
+      expect(discoverInScopeFiles(root, { readdirSync, lstatSync })).toStrictEqual(expected);
     } finally {
       if (previous === undefined) Reflect.deleteProperty(process.env, gitDirKey);
       else Reflect.set(process.env, gitDirKey, previous);
@@ -463,104 +395,8 @@ describe('gitignored output is outside discovery', () => {
     mkdirSync(emptyPath);
     Reflect.set(process.env, pathKey, emptyPath);
     try {
-      expect(() => discoverInScopeFiles(root, { readdirSync, statSync, lstatSync })).toThrow(
+      expect(() => discoverInScopeFiles(root, { readdirSync, lstatSync })).toThrow(
         /git check-ignore failed in .*: no exit status \(spawnSync git ENOENT\)$/,
-      );
-    } finally {
-      if (previous === undefined) Reflect.deleteProperty(process.env, pathKey);
-      else Reflect.set(process.env, pathKey, previous);
-    }
-  });
-
-  test('a Git that exits nonzero with nothing to say names the exit alone', () => {
-    const pathKey = 'PATH';
-    const previous = Reflect.get(process.env, pathKey);
-    const shimPath = join(root, 'silent-exit-path');
-    mkdirSync(shimPath);
-    writeFileSync(join(shimPath, 'git'), '#!/bin/sh\ncat > /dev/null\nexit 3\n', { mode: 0o755 });
-    Reflect.set(process.env, pathKey, `${shimPath}:${previous}`);
-    try {
-      expect(() => discoverInScopeFiles(root, { readdirSync, statSync, lstatSync })).toThrow(
-        /git check-ignore failed in .*: exit 3$/,
-      );
-    } finally {
-      if (previous === undefined) Reflect.deleteProperty(process.env, pathKey);
-      else Reflect.set(process.env, pathKey, previous);
-    }
-  });
-
-  test('a signal-killed Git names the termination instead of echoing a bare token', () => {
-    const pathKey = 'PATH';
-    const previous = Reflect.get(process.env, pathKey);
-    const shimPath = join(root, 'signal-path');
-    mkdirSync(shimPath);
-    writeFileSync(
-      join(shimPath, 'git'),
-      '#!/bin/sh\nwhile IFS= read -r _; do :; done\nkill -KILL $$\n',
-      { mode: 0o755 },
-    );
-    Reflect.set(process.env, pathKey, shimPath);
-    try {
-      expect(() => discoverInScopeFiles(root, { readdirSync, statSync, lstatSync })).toThrow(
-        /git check-ignore failed in .*: killed by SIGKILL$/,
-      );
-    } finally {
-      if (previous === undefined) Reflect.deleteProperty(process.env, pathKey);
-      else Reflect.set(process.env, pathKey, previous);
-    }
-  });
-
-  const walkerBeyondAnyPipeBuffer = () => {
-    const padded = new Set();
-    for (let bytes = 0; bytes < 1 << 20; ) {
-      const name = `pad-${padded.size}.ts`;
-      padded.add(name);
-      bytes += `packages/desktop/src/${name}`.length + 1;
-    }
-    return {
-      readdirSync: (path) =>
-        String(path).endsWith('/packages/desktop/src')
-          ? [...readdirSync(path), ...padded]
-          : readdirSync(path),
-      statSync,
-      lstatSync: (path) =>
-        padded.has(basename(String(path)))
-          ? { isSymbolicLink: () => false, isDirectory: () => false }
-          : lstatSync(path),
-    };
-  };
-
-  test('a signal-killed Git still names the termination when the candidate write breaks', () => {
-    const pathKey = 'PATH';
-    const previous = Reflect.get(process.env, pathKey);
-    const shimPath = join(root, 'broken-write-path');
-    mkdirSync(shimPath);
-    writeFileSync(join(shimPath, 'git'), '#!/bin/sh\nkill -KILL $$\n', { mode: 0o755 });
-    Reflect.set(process.env, pathKey, shimPath);
-    try {
-      expect(() => discoverInScopeFiles(root, walkerBeyondAnyPipeBuffer())).toThrow(
-        /git check-ignore failed.*killed by SIGKILL \(spawnSync git EPIPE\)/,
-      );
-    } finally {
-      if (previous === undefined) Reflect.deleteProperty(process.env, pathKey);
-      else Reflect.set(process.env, pathKey, previous);
-    }
-  });
-
-  test('a Git that both complains and dies mid-write carries each account once', () => {
-    const pathKey = 'PATH';
-    const previous = Reflect.get(process.env, pathKey);
-    const shimPath = join(root, 'loud-broken-write-path');
-    mkdirSync(shimPath);
-    writeFileSync(
-      join(shimPath, 'git'),
-      '#!/bin/sh\necho "fatal: bad config line 3" >&2\necho "  run git config to repair it" >&2\nexit 3\n',
-      { mode: 0o755 },
-    );
-    Reflect.set(process.env, pathKey, shimPath);
-    try {
-      expect(() => discoverInScopeFiles(root, walkerBeyondAnyPipeBuffer())).toThrow(
-        /git check-ignore failed in .*: exit 3 \(spawnSync git EPIPE; fatal: bad config line 3\n {2}run git config to repair it\)$/,
       );
     } finally {
       if (previous === undefined) Reflect.deleteProperty(process.env, pathKey);
@@ -609,7 +445,7 @@ describe('discovery from a nested Git worktree root', () => {
   beforeAll(() => {
     root = createScratchRoot({
       prefix: 'no-comments-nested-git-',
-      nest: 'public/open-knowledge',
+      nest: 'public/openknowledge',
       config: configWith({
         units: [{ id: 'desktop', family: 'typescript', roots: ['packages/desktop'] }],
       }),
@@ -619,11 +455,11 @@ describe('discovery from a nested Git worktree root', () => {
       },
     });
     const outer = dirname(dirname(root));
-    writeFileSync(join(outer, '.gitignore'), 'public/open-knowledge/packages/desktop/out/\n');
+    writeFileSync(join(outer, '.gitignore'), 'public/openknowledge/packages/desktop/out/\n');
     execFileSync('git', ['init', '-q'], { cwd: outer });
   });
 
-  const discover = () => discoverInScopeFiles(root, { readdirSync, statSync, lstatSync });
+  const discover = () => discoverInScopeFiles(root, { readdirSync, lstatSync });
 
   test('inherits ignore rules from the enclosing repository', () => {
     expect(discover()).toStrictEqual(['packages/desktop/src/authoring.ts']);
@@ -701,7 +537,6 @@ describe('a directory-name-shaped exclude prunes that directory during the walk'
         read.push(basename(dir));
         return readdirSync(dir);
       },
-      statSync,
       lstatSync,
     });
     return { files, read };
@@ -729,7 +564,6 @@ describe('a directory-name-shaped exclude prunes that directory during the walk'
         }
         return entries;
       },
-      statSync,
       lstatSync,
     });
     expect(read.filter((name) => CONFIG.pruneDirectories.includes(name))).toEqual([]);
@@ -772,7 +606,7 @@ describe('a unit can name files no extension would reach', () => {
 
   test('an extensionless member is discovered and attributed to the unit that names it', () => {
     const root = rootWithHooks();
-    expect(discoverInScopeFiles(root, { readdirSync, statSync, lstatSync })).toStrictEqual([
+    expect(discoverInScopeFiles(root, { readdirSync, lstatSync })).toStrictEqual([
       '.husky/pre-commit',
       'scripts/build.sh',
     ]);
@@ -783,124 +617,11 @@ describe('a unit can name files no extension would reach', () => {
 
   test('a named file the tree lacks is recorded as declared-absent, never as an error', () => {
     const root = rootWithHooks();
-    const { declaredAbsent } = discoverInScopeFilesWithSkips(root, {
-      readdirSync,
-      statSync,
-      lstatSync,
-    });
+    expect(discoverInScopeFiles(root, { readdirSync, lstatSync })).toContain('.husky/pre-commit');
+    const { declaredAbsent } = scopeForRoot(root).config;
     expect(declaredAbsent).toStrictEqual([
       { unit: 'shell', kind: 'file', path: '.husky/never-written' },
     ]);
-  });
-});
-
-describe('a hash family may not declare a dialect no reference measures', () => {
-  afterAll(removeScratchRoots);
-
-  const rootDeclaring = (extensions) =>
-    createScratchRoot({
-      prefix: 'no-comments-unmeasured-dialect-',
-      config: configWith({
-        families: { probe: { extensions, extractor: 'hash-family' } },
-        units: [{ id: 'probe', family: 'probe', roots: ['scripts'] }],
-      }),
-    });
-
-  test('a .py family is refused at load, naming the dialect and what it lacks', () => {
-    let thrown;
-    try {
-      scopeForRoot(rootDeclaring(['.py']));
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(ScopeConfigError);
-    expect(thrown.key).toBe('families.probe.extensions');
-    expect(thrown.message).toContain('python');
-    expect(thrown.message).toContain('comment-position reference');
-  });
-
-  test('the refusal is the missing reference, not the hash family: a .sh family loads', () => {
-    expect(scopeForRoot(rootDeclaring(['.sh'])).isInScope('scripts/build.sh')).toBe(true);
-  });
-
-  test('it names a move the adopter can make, not only one a contributor to this file can', () => {
-    let thrown;
-    try {
-      scopeForRoot(rootDeclaring(['.sh', '.py']));
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(ScopeConfigError);
-    expect(thrown.message).toContain('Drop .py from this family');
-    expect(thrown.message).not.toContain('.sh from this family');
-    expect(thrown.message).toContain('lint-plugins/no-comments/extract-hash.mjs');
-    expect(thrown.message).toContain('DIALECTS');
-  });
-});
-
-describe('a ./ prefix is a spelling, never a membership decision', () => {
-  afterAll(removeScratchRoots);
-
-  const TREE = {
-    'packages/pkg/src/a.ts': 'export const a = 1;\n',
-    'packages/pkg/src/vendored/deep/b.ts': 'export const b = 2;\n',
-    'tools/present.ts': 'export const present = true;\n',
-  };
-
-  const rootDeclaring = ({ roots = ['packages/**/src'], files, exclude = [] }) =>
-    createScratchRoot({
-      prefix: 'no-comments-spelling-',
-      config: {
-        version: 1,
-        families: { ts: { extensions: ['.ts'], extractor: 'c-family' } },
-        units: [{ id: 'src', family: 'ts', roots, ...(files === undefined ? {} : { files }) }],
-        exclude,
-      },
-      files: TREE,
-    });
-
-  const discover = (root) =>
-    discoverInScopeFilesWithSkips(root, { readdirSync, statSync, lstatSync });
-
-  const cells = [
-    ['canonical spelling of a file the tree has', 'tools/present.ts', true],
-    ['./ spelling of a file the tree has', './tools/present.ts', true],
-    ['canonical spelling of a file the tree lacks', 'tools/missing.ts', false],
-    ['./ spelling of a file the tree lacks', './tools/missing.ts', false],
-  ];
-
-  test.each(cells)('%s', (_label, entry, exists) => {
-    const root = rootDeclaring({ files: [entry] });
-    const { files, declaredAbsent } = discover(root);
-    const canonical = entry.replace(/^\.\//, '');
-    expect(scopeForRoot(root).unitFor(canonical)).toBe('src');
-    expect(files.includes(canonical)).toBe(exists);
-    expect(declaredAbsent).toStrictEqual(
-      exists ? [] : [{ unit: 'src', kind: 'file', path: canonical }],
-    );
-  });
-
-  test('a ./-prefixed exclude excludes exactly what its canonical spelling excludes', () => {
-    const canonical = discover(rootDeclaring({ exclude: ['**/vendored/**'] }));
-    const dotted = discover(rootDeclaring({ exclude: ['./**/vendored/**'] }));
-    expect(canonical.files).toStrictEqual(['packages/pkg/src/a.ts']);
-    expect(dotted.files).toStrictEqual(canonical.files);
-  });
-
-  test('a trailing-slash root discovers exactly what the bare root discovers', () => {
-    const bare = discover(rootDeclaring({ roots: ['packages'] }));
-    const slashed = discover(rootDeclaring({ roots: ['packages/'] }));
-    expect(bare.files.length).toBeGreaterThan(0);
-    expect(slashed.files).toStrictEqual(bare.files);
-    expect(slashed.declaredAbsent).toStrictEqual(bare.declaredAbsent);
-  });
-
-  test('a root that leaves the tree is refused by name rather than walked', () => {
-    const root = rootDeclaring({ roots: ['../outside'] });
-    const diagnosis = diagnoseScope(root);
-    expect(diagnosis.status).toBe('invalid');
-    expect(diagnosis.key).toBe('units[0].roots[0]');
-    expect(diagnosis.message).toContain('scope-config: UNREADABLE');
   });
 });
 

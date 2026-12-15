@@ -2,10 +2,15 @@ import {
   ALWAYS_ON_TOKEN_BUDGET,
   ON_TRIGGER_TOKEN_BUDGET,
   type SkillCostTiers,
-} from '@inkeep/open-knowledge-core/skills-catalog/skill-cost';
+} from '@inkeep/openknowledge-core/skills-catalog/skill-cost';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangle } from 'lucide-react';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/base-tooltip';
 
 export function formatSkillTokens(tokens: number): string {
   if (tokens < 1000) return `${tokens}`;
@@ -30,7 +35,7 @@ function TokenFigure({ tokens, budget }: { tokens: number; budget?: number }) {
   return (
     <TooltipProvider>
       <Tooltip>
-        <TooltipTrigger asChild>{figure}</TooltipTrigger>
+        <TooltipTrigger render={figure} />
         <TooltipContent side="right" className="max-w-xs">
           {t`Over the ${budgetLabel} token guidance. Everything here loads into the agent's context when the skill is used — keep it lean, or move detail into references/ files that load only on demand.`}
         </TooltipContent>

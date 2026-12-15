@@ -1,7 +1,10 @@
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import {
+  createAnchorResolver,
+  MarkdownManager,
+  sharedExtensions,
+} from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { describe, expect, test } from 'vitest';
-import { createAnchorResolver } from './anchor-search';
 
 const mdManager = new MarkdownManager({ extensions: sharedExtensions });
 

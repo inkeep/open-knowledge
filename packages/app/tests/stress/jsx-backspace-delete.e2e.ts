@@ -9,7 +9,7 @@ interface ApiSeed {
 async function setupDoc(page: Page, api: ApiSeed, markdown: string): Promise<string> {
   const docName = `backspace-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(() => Boolean(window.__activeEditor), null, { timeout: 5_000 });
   return docName;
@@ -137,13 +137,13 @@ test('AC15: gear-click → Esc-close restores NodeSelection (FR16 round-trip)', 
   const gear = wrapper.locator('button[aria-label*="properties"]').first();
   await gear.waitFor({ state: 'visible', timeout: 5_000 });
   await gear.click({ force: true });
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]');
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]');
 
   await driftSelectionIntoFirstJsxBody(page, 'Accordion');
   expect(await selectionType(page)).toBe('TextSelection');
 
   await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]', {
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]', {
     state: 'detached',
     timeout: 5_000,
   });
@@ -161,13 +161,13 @@ test('AC16: programmatic close restores NodeSelection on the wrapper', async ({ 
   const gear = wrapper.locator('button[aria-label*="properties"]').first();
   await gear.waitFor({ state: 'visible', timeout: 5_000 });
   await gear.click({ force: true });
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]');
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]');
 
   await driftSelectionIntoFirstJsxBody(page, 'Accordion');
   expect(await selectionType(page)).toBe('TextSelection');
 
   await gear.click({ force: true });
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]', {
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]', {
     state: 'detached',
     timeout: 5_000,
   });
@@ -192,14 +192,14 @@ test('AC16: selection-still-inside guard does NOT restore when click-outside mov
   const gear = wrapper.locator('button[aria-label*="properties"]').first();
   await gear.waitFor({ state: 'visible', timeout: 5_000 });
   await gear.click({ force: true });
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]');
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]');
 
   await page.evaluate(() => {
     const editor = window.__activeEditor;
     editor?.chain().setTextSelection(1).run();
   });
   await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]', {
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]', {
     state: 'detached',
     timeout: 5_000,
   });
@@ -299,7 +299,7 @@ for (const { key, cursorTo, expected } of PORTAL_KEY_CASES) {
     const gear = wrapper.locator('button[aria-label*="properties"]').first();
     await gear.waitFor({ state: 'visible', timeout: 5_000 });
     await gear.click({ force: true });
-    await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]');
+    await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]');
 
     const titleInput = page.locator('[data-slot="popover-content"] input[type="text"]').first();
     await titleInput.waitFor({ state: 'visible', timeout: 5_000 });
@@ -348,12 +348,25 @@ test('AC19: cursor inside a JSX wrapper body + Backspace deletes one character (
   expect(beforeText).toBe('hello world');
   expect(await selectionType(page)).toBe('TextSelection');
 
-  await page.evaluate(() => {
-    const pm = document.querySelector(
-      '.ProseMirror:not(.composer-prosemirror)',
-    ) as HTMLElement | null;
-    pm?.focus();
-  });
+  const paragraph = page.locator('.jsx-component-wrapper[data-component-type="callout"] p').first();
+  await paragraph.click();
+  await page.keyboard.press('End');
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const editor = window.__activeEditor;
+        const selection = window.getSelection();
+        const anchor = selection?.anchorNode;
+        return {
+          model: editor?.state.selection.from ?? -1,
+          native:
+            anchor?.nodeType === Node.TEXT_NODE
+              ? `${anchor.textContent}:${selection?.anchorOffset ?? -1}`
+              : null,
+        };
+      }),
+    )
+    .toEqual({ model: 13, native: 'hello world:11' });
 
   await page.keyboard.press('Backspace');
 

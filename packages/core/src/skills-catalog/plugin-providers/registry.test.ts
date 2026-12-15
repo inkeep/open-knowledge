@@ -62,6 +62,7 @@ describe('plugin provider registry', () => {
       plugin: 'toolkit',
       version: '3.0.0',
       marketplace: 'market',
+      repositoryUrl: null,
     });
   });
 

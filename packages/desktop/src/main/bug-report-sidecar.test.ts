@@ -12,8 +12,8 @@ import {
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { ReportSidecar } from '@inkeep/open-knowledge-core';
-import * as coreServer from '@inkeep/open-knowledge-core/server';
+import type { ReportSidecar } from '@inkeep/openknowledge-core';
+import * as coreServer from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   createBugReportSidecarStore,
@@ -476,7 +476,7 @@ describe('send hooks — state transitions and in-flight lock', () => {
     expect(await store.sendHooks.onSendStart(id)).toEqual({ proceed: false });
   });
 
-  test('a synthesized sidecar claims no project, so the row can never be titled by one', async () => {
+  test('a synthesized sidecar claims no brain, so the row can never be titled by one', async () => {
     const dir = makeTmpDir();
     const id = rid(1);
     seedZip(dir, id);

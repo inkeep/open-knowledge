@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import type { SkillScope } from '../../schemas/api/tags-search.ts';
 import type { SkillProvenance } from '../schema.ts';
-import { isDetectedSkillInProject } from '../scope.ts';
+import { catalogRawScopeToOkScope, isDetectedSkillInProject } from '../scope.ts';
 import {
   detectInert,
   type RawSkill,
@@ -29,10 +30,12 @@ interface PluginEntry {
 function activeEntries(
   entries: PluginEntry[],
   resolveDirInstall: (entry: PluginEntry) => string | null,
+  scope?: SkillScope,
 ): PluginEntry[] {
   const bySite = new Map<string, PluginEntry>();
   for (const e of entries) {
     if (e.orphaned_at || !e.installPath) continue;
+    if (scope !== undefined && catalogRawScopeToOkScope(e.scope) !== scope) continue;
     let resolved = e;
     if (!existsSync(e.installPath)) {
       const dir = resolveDirInstall(e);
@@ -233,6 +236,7 @@ export function enumerateClaudePlugins(
   pluginsDir: string,
   harness: string,
   projectDir?: string,
+  scope?: SkillScope,
 ): SkillBundle[] {
   const manifestPath = join(pluginsDir, 'installed_plugins.json');
   if (!existsSync(manifestPath)) return [];
@@ -277,7 +281,7 @@ export function enumerateClaudePlugins(
       const root = resolveDirectoryMarketplaceRoot(directoryMarketplace, plugin);
       return root !== null && existsSync(root) ? root : null;
     };
-    for (const entry of activeEntries(selectedEntries, resolveDirInstall)) {
+    for (const entry of activeEntries(selectedEntries, resolveDirInstall, scope)) {
       const installPath = entry.installPath as string;
       const inert = detectInert(installPath);
       const meta = readPluginJson(installPath);

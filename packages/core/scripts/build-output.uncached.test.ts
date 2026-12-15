@@ -16,6 +16,7 @@ import { delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { initTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import { isTestOnlySourceFile } from '../../../test-support/test-only-source-file.mjs';
 import { withoutTurboAgentDetection } from '../../../test-support/turbo-agent-env.test-helper.mjs';
 import { MANIFEST_NAME } from './build-output.mjs';
@@ -146,6 +147,7 @@ function createWorkspace(): string {
     dependencies: { [CORE]: 'workspace:*' },
   });
   writeFileSync(join(root, 'packages', 'reader', 'read.mjs'), FIXTURE_READER);
+  initTestGitRepository(root);
   return root;
 }
 

@@ -1,11 +1,11 @@
-import { agentIdForTerminalCli, type HostSnapshot } from '@inkeep/open-knowledge-core';
-import { observeReadiness, type ReadinessObservationLogger } from '@inkeep/open-knowledge-server';
+import { agentIdForTerminalCli, type HostSnapshot } from '@inkeep/openknowledge-core';
+import { observeReadiness, type ReadinessObservationLogger } from '@inkeep/openknowledge-server';
 
 export interface TerminalGateObservationOptions {
   readonly launchCli: string;
   readonly projectRoot: string;
   readonly log: ReadinessObservationLogger;
-  readonly snapshot: (projectRoot: string) => Promise<HostSnapshot>;
+  readonly snapshot: (brainRoot: string) => Promise<HostSnapshot>;
 }
 
 export async function observeTerminalLaunch(

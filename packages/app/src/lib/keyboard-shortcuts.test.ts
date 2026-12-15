@@ -24,15 +24,13 @@ describe('keyboard shortcut registry', () => {
     expect(formatShortcut('command-palette', 'windowsLinux')).toBe('Ctrl K');
     expect(formatShortcut('new-item', 'mac')).toBe('⌘ N');
     expect(formatShortcut('new-item', 'windowsLinux')).toBe('Ctrl N');
-    expect(formatShortcut('new-folder', 'mac')).toBe('⇧⌘ N');
-    expect(formatShortcut('new-folder', 'windowsLinux')).toBe('Ctrl Shift N');
+    expect(formatShortcut('new-window', 'mac')).toBe('⇧⌘ N');
+    expect(formatShortcut('new-window', 'windowsLinux')).toBe('Ctrl Shift N');
     expect(formatShortcut('file-tree-copy', 'mac')).toBe('⌘ C');
     expect(formatShortcut('file-tree-paste', 'windowsLinux')).toBe('Ctrl V');
     expect(formatShortcut('file-tree-delete', 'mac')).toBe('⌘ Backspace');
     expect(formatShortcut('file-tree-delete', 'windowsLinux')).toBe('Delete');
     expect(formatShortcut('ask-ai-selection', 'mac')).toBe('⌘ L');
-    expect(formatShortcut('send-comment-queue', 'mac')).toBe('⇧⌘ Enter');
-    expect(formatShortcut('send-comment-queue', 'windowsLinux')).toBe('Ctrl Shift Enter');
     expect(formatShortcut('tab-new', 'mac')).toBe('⌘ T');
     expect(formatShortcut('tab-next', 'mac')).toBe('⌃ Tab');
     expect(formatShortcut('tab-previous', 'mac')).toBe('⌃⇧ Tab');
@@ -168,6 +166,13 @@ describe('keyboard shortcut registry', () => {
     ).toBe(true);
     expect(
       matchesKeyboardShortcut(
+        { metaKey: true, ctrlKey: false, altKey: true, key: 'Dead', code: 'KeyN' },
+        'new-item',
+        'mac',
+      ),
+    ).toBe(true);
+    expect(
+      matchesKeyboardShortcut(
         { metaKey: false, ctrlKey: true, altKey: true, key: 'n', code: 'KeyN' },
         'new-item',
         'windowsLinux',
@@ -182,18 +187,18 @@ describe('keyboard shortcut registry', () => {
     ).toBe(false);
   });
 
-  test('new folder shortcut is desktop-only and not handled by renderer matching', () => {
+  test('the New window shortcut belongs to the app menu, so the page does not handle it', () => {
     expect(
       matchesKeyboardShortcut(
         { metaKey: true, ctrlKey: false, altKey: false, shiftKey: true, key: 'N', code: 'KeyN' },
-        'new-folder',
+        'new-window',
         'mac',
       ),
     ).toBe(false);
     expect(
       matchesKeyboardShortcut(
         { metaKey: false, ctrlKey: true, altKey: false, shiftKey: true, key: 'N', code: 'KeyN' },
-        'new-folder',
+        'new-window',
         'windowsLinux',
       ),
     ).toBe(false);
@@ -293,6 +298,23 @@ describe('keyboard shortcut registry', () => {
     expect(formatShortcut('toggle-terminal-panel', 'mac')).toBe('⌘ J');
     const terminalShortcut = KEYBOARD_SHORTCUTS.find((s) => s.id === 'toggle-terminal-panel');
     expect(terminalShortcut?.bindings.map((binding) => binding.mac)).toEqual(['⌘ J', '⌃ `']);
+  });
+
+  test('a keydown that carries no key, as browser autofill sends, matches no shortcut', () => {
+    const modifierStates = [
+      { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false },
+      { metaKey: true, ctrlKey: false, altKey: false, shiftKey: false },
+      { metaKey: false, ctrlKey: true, altKey: false, shiftKey: false },
+      { metaKey: true, ctrlKey: true, altKey: true, shiftKey: true },
+    ];
+    for (const platform of ['mac', 'windowsLinux'] as const) {
+      for (const modifiers of modifierStates) {
+        for (const { id } of KEYBOARD_SHORTCUTS) {
+          expect(matchesKeyboardShortcut(modifiers, id, platform)).toBe(false);
+          expect(matchesRendererShortcut(modifiers, id, false, platform)).toBe(false);
+        }
+      }
+    }
   });
 
   test('matchesRendererShortcut drops menu-delivered chords only when a native menu exists', () => {
@@ -663,6 +685,38 @@ describe('keyboard shortcut registry', () => {
     ).toBe(true);
   });
 
+  test('file-tree redo answers Shift+Cmd+Z on macOS and Ctrl+Shift+Z or Ctrl+Y elsewhere', () => {
+    const chord = (init: Partial<Parameters<typeof matchesKeyboardShortcut>[0]>) => ({
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      key: 'z',
+      ...init,
+    });
+    expect(formatShortcut('file-tree-redo', 'mac')).toBe('⇧⌘ Z');
+    expect(formatShortcut('file-tree-redo', 'windowsLinux')).toBe('Ctrl Shift Z / Ctrl Y');
+    const macRedo = chord({ metaKey: true, shiftKey: true, key: 'Z' });
+    expect(matchesKeyboardShortcut(macRedo, 'file-tree-redo', 'mac')).toBe(true);
+    expect(matchesKeyboardShortcut(macRedo, 'file-tree-undo', 'mac')).toBe(false);
+    expect(
+      matchesKeyboardShortcut(chord({ metaKey: true, key: 'y' }), 'file-tree-redo', 'mac'),
+    ).toBe(false);
+    for (const winRedo of [
+      chord({ ctrlKey: true, shiftKey: true, key: 'Z' }),
+      chord({ ctrlKey: true, key: 'y' }),
+    ]) {
+      expect(matchesKeyboardShortcut(winRedo, 'file-tree-redo', 'windowsLinux')).toBe(true);
+      expect(matchesKeyboardShortcut(winRedo, 'file-tree-undo', 'windowsLinux')).toBe(false);
+    }
+    expect(
+      matchesKeyboardShortcut(chord({ ctrlKey: true }), 'file-tree-redo', 'windowsLinux'),
+    ).toBe(false);
+    expect(
+      matchesKeyboardShortcut(chord({ ctrlKey: true }), 'file-tree-undo', 'windowsLinux'),
+    ).toBe(true);
+  });
+
   test('matches find-next and find-previous with strict shift handling', () => {
     expect(
       matchesKeyboardShortcut(
@@ -719,30 +773,6 @@ describe('keyboard shortcut registry', () => {
         'mac',
       ),
     ).toBe(true);
-  });
-
-  test('the queue send answers Shift+Cmd+Enter only', () => {
-    const cmdEnter = { metaKey: true, ctrlKey: false, altKey: false, key: 'Enter' };
-    const shiftCmdEnter = { ...cmdEnter, shiftKey: true };
-
-    expect(matchesKeyboardShortcut(shiftCmdEnter, 'send-comment-queue', 'mac')).toBe(true);
-    expect(
-      matchesKeyboardShortcut({ ...cmdEnter, shiftKey: false }, 'send-comment-queue', 'mac'),
-    ).toBe(false);
-    expect(
-      matchesKeyboardShortcut(
-        { metaKey: false, ctrlKey: true, altKey: false, shiftKey: true, key: 'Enter' },
-        'send-comment-queue',
-        'windowsLinux',
-      ),
-    ).toBe(true);
-    expect(
-      matchesKeyboardShortcut(
-        { metaKey: false, ctrlKey: false, altKey: false, shiftKey: true, key: 'Enter' },
-        'send-comment-queue',
-        'mac',
-      ),
-    ).toBe(false);
   });
 
   test('matches both agents-panel rows on Cmd/Ctrl+L', () => {

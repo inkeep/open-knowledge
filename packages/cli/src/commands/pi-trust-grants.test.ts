@@ -71,7 +71,9 @@ describe('Pi trust grant receipts', () => {
   test('persists a pending receipt before it can prove ownership, then commits it', () => {
     const pending = preparePiTrustGrant(home, cwd, configured, canonical, { present: false });
     const hash = (path: string) => createHash('sha256').update(path).digest('hex');
-    expect(pending.path).toBe(join(home, '.ok', 'pi-trust', hash(cwd), `${hash(canonical)}.json`));
+    expect(pending.path).toBe(
+      join(home, '.openknowledge', 'pi-trust', hash(cwd), `${hash(canonical)}.json`),
+    );
     expect(JSON.parse(readFileSync(pending.path, 'utf8'))).toEqual({
       version: 1,
       cwd,
@@ -257,7 +259,7 @@ describe('Pi trust grant receipts', () => {
   });
 
   test('reports a regular file in place of the receipt directory', () => {
-    const path = join(home, '.ok', 'pi-trust');
+    const path = join(home, '.openknowledge', 'pi-trust');
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, 'unrelated file');
 
@@ -300,16 +302,16 @@ describe('Pi trust grant receipts', () => {
     },
   );
 
-  test('forgets only the receipt and empty receipt directories, leaving .ok and other state', () => {
+  test('forgets only the receipt and empty receipt directories, leaving .openknowledge and other state', () => {
     const receipt = preparePiTrustGrant(home, cwd, configured, canonical, { present: false });
-    const keep = join(home, '.ok', 'keep.json');
+    const keep = join(home, '.openknowledge', 'keep.json');
     writeFileSync(keep, 'user state');
 
     forgetPiTrustGrant(home, receipt);
 
     expect(existsSync(receipt.path)).toBe(false);
     expect(existsSync(dirname(receipt.path))).toBe(false);
-    expect(existsSync(join(home, '.ok', 'pi-trust'))).toBe(false);
+    expect(existsSync(join(home, '.openknowledge', 'pi-trust'))).toBe(false);
     expect(readFileSync(keep, 'utf8')).toBe('user state');
     expect(listPiTrustGrants(home, cwd)).toEqual([]);
   });
@@ -318,6 +320,6 @@ describe('Pi trust grant receipts', () => {
     expect(() =>
       preparePiTrustGrant(home, cwd, configured, canonical, { present: true, value: undefined }),
     ).toThrow('receipt');
-    expect(existsSync(join(home, '.ok'))).toBe(false);
+    expect(existsSync(join(home, '.openknowledge'))).toBe(false);
   });
 });

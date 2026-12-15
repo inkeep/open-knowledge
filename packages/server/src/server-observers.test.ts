@@ -1,6 +1,6 @@
 /**
  * Unit tests for the server-authoritative observer bridge over a synthetic Y.Doc. Dispatch is
- * settlement-based on `afterAllTransactions` (precedent #13(b)), so tests assert post-transact
+ * settlement-based on `afterAllTransactions` (precedent #bridge-invariants-enforced(settlement-based-propagation)), so tests assert post-transact
  * state directly with no scheduler flushing.
  */
 
@@ -12,18 +12,19 @@ import {
   readFmMap,
   sharedExtensions,
   stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { AGENT_WRITE_ORIGIN } from './agent-sessions.ts';
-import { MANAGED_RENAME_ORIGIN, ROLLBACK_ORIGIN } from './api-extension.ts';
+import { ROLLBACK_ORIGIN } from './brain-history.ts';
 import { composeAndWriteRawBody } from './bridge-intake.ts';
 import { __resetBridgeWatchdogForTests } from './bridge-watchdog.ts';
 import { FILE_WATCHER_ORIGIN } from './external-change.ts';
 import { getLogger } from './logger.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
+import { createOffsetlessLeadManager } from './offsetless-lead.test-helper.ts';
 import {
   OBSERVER_SYNC_ORIGIN,
   type ObserverDispatchKind,
@@ -595,10 +596,6 @@ describe('Origin-guard truth table (§7d)', () => {
     runPairedWriteShortCircuitTest(ROLLBACK_ORIGIN, 'T9-rollback marker');
   });
 
-  test('T10 — MANAGED_RENAME paired-write: paired drain dispatches none', () => {
-    runPairedWriteShortCircuitTest(MANAGED_RENAME_ORIGIN, 'T10-managed-rename marker');
-  });
-
   test('remote-arrived (no origin, local=false equivalent) triggers Observer A sync', () => {
     const { doc, xmlFragment, ytext, recorder } = createTestDoc();
     const cleanup = setupServerObservers(setupOpts({ doc, xmlFragment, ytext, recorder }));
@@ -1022,7 +1019,7 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
     return prependFrontmatter(frontmatter, mdManager.serialize(mdManager.parseWithFallback(body)));
   }
 
-  function seedThenAttach(raw: string, docName: string) {
+  function seedThenAttach(raw: string, docName: string, manager = mdManager) {
     const doc = new Y.Doc();
     const xmlFragment = doc.getXmlFragment('default');
     const ytext = doc.getText('source');
@@ -1030,7 +1027,9 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
       composeAndWriteRawBody(doc, raw, 'file-watcher');
     }, FILE_WATCHER_ORIGIN);
     const recorder = createDispatchRecorder();
-    const cleanup = setupServerObservers(setupOpts({ doc, xmlFragment, ytext, recorder, docName }));
+    const cleanup = setupServerObservers(
+      setupOpts({ doc, xmlFragment, ytext, recorder, docName, mdManager: manager }),
+    );
     return { doc, xmlFragment, ytext, recorder, cleanup };
   }
 
@@ -1600,14 +1599,18 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
     test('the incremental-diff fallback keeps a CRLF document CRLF', () => {
       __resetBridgeWatchdogForTests();
       resetMetrics();
-      const raw = '<!-- note -->\r\n\r\nOriginal.\r\n';
-      const { doc, xmlFragment, ytext, cleanup } = seedThenAttach(raw, 'routing-crlf-fallback');
+      const raw = 'Note.\r\n\r\nOriginal.\r\n';
+      const { doc, xmlFragment, ytext, cleanup } = seedThenAttach(
+        raw,
+        'routing-crlf-fallback',
+        createOffsetlessLeadManager(),
+      );
       expect(ytext.toString()).toBe(raw);
 
       populateFragment(doc, xmlFragment, `${serializeFragmentBody(xmlFragment)}\nAdded.\n`);
 
       expect(getMetrics().mapDrivenSpliceApplied).toBe(0);
-      expect(ytext.toString()).toBe('<!-- note -->\r\n\r\nOriginal.\r\n\r\nAdded.\r\n');
+      expect(ytext.toString()).toBe('Note.\r\n\r\nOriginal.\r\n\r\nAdded.\r\n');
       cleanup();
     });
 
@@ -1618,6 +1621,7 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
         fragment: 'First.\n\nSecond.\n\nThird.\n',
         expectedBody: 'First.\r\n\r\nSecond.\r\n\r\nThird.\r\n',
         splicesApplied: 1,
+        manager: mdManager,
       },
       {
         label: 'one unterminated line, splice route',
@@ -1625,22 +1629,25 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
         fragment: 'First.\n\nSecond.\n\nThird.\n',
         expectedBody: 'First.\r\n\r\nSecond.\r\n\r\nThird.\r\n',
         splicesApplied: 1,
+        manager: mdManager,
       },
       {
         label: 'one unterminated line, incremental-diff fallback',
-        raw: '---\r\ntitle: t\r\n---\r\n<!-- note -->',
-        fragment: '<!-- note -->\n\nSecond.\n\nThird.\n',
-        expectedBody: '<!-- note -->\r\n\r\nSecond.\r\n\r\nThird.\r\n',
+        raw: '---\r\ntitle: t\r\n---\r\nFirst.',
+        fragment: 'First.\n\nSecond.\n\nThird.\n',
+        expectedBody: 'First.\r\n\r\nSecond.\r\n\r\nThird.\r\n',
         splicesApplied: 0,
+        manager: createOffsetlessLeadManager(),
       },
     ])(
       'a CRLF document whose body has no line ending yet stays CRLF when it gains lines ($label)',
-      ({ raw, fragment, expectedBody, splicesApplied }) => {
+      ({ raw, fragment, expectedBody, splicesApplied, manager }) => {
         __resetBridgeWatchdogForTests();
         resetMetrics();
         const { doc, xmlFragment, ytext, cleanup } = seedThenAttach(
           raw,
           'routing-crlf-no-body-eol',
+          manager,
         );
         expect(ytext.toString()).toBe(raw);
 
@@ -1661,15 +1668,19 @@ describe('Observer A routing — Path B fires iff Y.Text holds unabsorbed change
         __resetBridgeWatchdogForTests();
         resetMetrics();
         const body = (lines: string[]): string => lines.join(bodyEol);
-        const raw = frontmatter + body(['', '<!-- note -->', '', 'Original.', '']);
-        const { doc, xmlFragment, ytext, cleanup } = seedThenAttach(raw, 'routing-fm-eol-fallback');
+        const raw = frontmatter + body(['', 'Note.', '', 'Original.', '']);
+        const { doc, xmlFragment, ytext, cleanup } = seedThenAttach(
+          raw,
+          'routing-fm-eol-fallback',
+          createOffsetlessLeadManager(),
+        );
         expect(ytext.toString()).toBe(raw);
 
         populateFragment(doc, xmlFragment, `${serializeFragmentBody(xmlFragment)}\nAdded.\n`);
 
         expect(getMetrics().mapDrivenSpliceApplied).toBe(0);
         expect(ytext.toString()).toBe(
-          frontmatter + body(['', '<!-- note -->', '', 'Original.', '', 'Added.', '']),
+          frontmatter + body(['', 'Note.', '', 'Original.', '', 'Added.', '']),
         );
         cleanup();
       },

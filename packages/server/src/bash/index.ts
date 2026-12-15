@@ -1,29 +1,32 @@
 import { isAbsolute, resolve } from 'node:path';
 /*
- * UPSTREAM(just-bash@2.14.5): releases before 2.14.3 hardcode the POSIX separator
- * in the containment gate, rejecting backslash-separated Windows paths below
- * the root. Keep package.json at or above that containment floor.
+ * UPSTREAM(just-bash@3.6.0+a09afd506f17): before 2.14.3 the sandbox-containment gate
+ * hardcoded the POSIX separator, so every backslash-separated path below the
+ * root failed containment on Windows. The vendored build in patches/just-bash
+ * must stay at or above that floor.
  */
 import { Bash, OverlayFs } from 'just-bash';
+import { type BashReadScope, ReadScopedOverlayFs } from './read-scoped-overlay-fs.ts';
 
 const MAX_STDOUT_BYTES = 16 * 1024 * 1024;
 
-const PROJECT_MOUNT = '/home/user/project';
+const BRAIN_MOUNT = '/home/user/project';
 
 export type ErofsCheck = { blocked: false } | { blocked: true; target: string | null };
 
 export function erofsTarget(source: unknown): ErofsCheck {
   const message = source instanceof Error ? source.message : String(source);
   if (!message.includes('EROFS: read-only file system')) return { blocked: false };
+  const targets: string[] = [];
   for (const match of message.matchAll(/'([^']+)'/g)) {
     const raw = match[1];
     if (raw === '<path>') continue;
-    const rel = raw.startsWith(`${PROJECT_MOUNT}/`) ? raw.slice(PROJECT_MOUNT.length + 1) : raw;
+    const rel = raw.startsWith(`${BRAIN_MOUNT}/`) ? raw.slice(BRAIN_MOUNT.length + 1) : raw;
     const clean = rel.startsWith('./') ? rel.slice(2) : rel;
-    if (clean !== '' && clean !== '.' && clean !== PROJECT_MOUNT)
-      return { blocked: true, target: clean };
+    if (clean !== '' && clean !== '.' && clean !== BRAIN_MOUNT) targets.push(clean);
   }
-  return { blocked: true, target: null };
+  const target = targets.find((path) => !path.startsWith('.')) ?? targets[0] ?? null;
+  return { blocked: true, target };
 }
 
 export { shellEscape } from './shell-escape.ts';
@@ -47,18 +50,22 @@ export class StdoutOverflowError extends Error {
   }
 }
 
-export function createBashInstance(cwd: string): Bash {
+export function createBashInstance(cwd: string, readScope?: BashReadScope): Bash {
   if (!isAbsolute(cwd)) {
     throw new Error(`createBashInstance: cwd must be absolute (got: ${cwd})`);
   }
+  const options = {
+    root: resolve(cwd),
+    mountPoint: BRAIN_MOUNT,
+    allowSymlinks: false,
+    readOnly: true,
+  };
   return new Bash({
-    cwd: PROJECT_MOUNT,
-    fs: new OverlayFs({
-      root: resolve(cwd),
-      mountPoint: PROJECT_MOUNT,
-      allowSymlinks: false,
-      readOnly: true,
-    }),
+    cwd: BRAIN_MOUNT,
+    fs:
+      readScope === undefined
+        ? new OverlayFs(options)
+        : new ReadScopedOverlayFs(options, readScope),
   });
 }
 

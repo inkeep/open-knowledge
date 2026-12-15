@@ -1,39 +1,19 @@
-import { TERMINAL_CLIS } from '@inkeep/open-knowledge-core';
-import type { OkNoteWindowMainAction } from '@inkeep/open-knowledge-core/desktop-bridge';
-import type { NoteWindowContext, NoteWindowEntryPoint } from './note-window-registry.ts';
+import { TERMINAL_CLIS } from '@inkeep/openknowledge-core';
+import { resolvedNewChatSettingsSchema } from '@inkeep/openknowledge-core/acp/new-chat-settings';
 import {
-  findNoteWindowForDoc,
-  listNoteWindowsForProject,
-  registerNoteWindow,
-  touchNoteWindow,
-  unregisterNoteWindow,
-} from './note-window-registry.ts';
+  NOTE_WINDOW_ENTRY_POINTS,
+  type OkNoteWindowMainAction,
+  type OkNoteWindowMainActionResult,
+} from '@inkeep/openknowledge-core/desktop-bridge';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { type BrainIdentity, type BrainKey, brainKey } from '@inkeep/openknowledge-core/names';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
+import type { AppWindowId } from './app-windows/registry.ts';
+import type { NoteWindowEntryPoint } from './note-window-registry.ts';
+import { createNoteWindowTable } from './note-window-registry.ts';
 import { recordNoteWindowOpened } from './note-window-telemetry.ts';
 import type { VibrancyMaterial } from './reduced-transparency-handler.ts';
-import type { ShowGateRegistry } from './show-gate.ts';
-import type { BrowserWindowLike } from './window-manager.ts';
-
-export type NoteBrowserWindow = BrowserWindowLike & { readonly id: number };
-
-export interface NoteWindowProject {
-  readonly projectPath: string;
-  readonly projectName: string;
-  readonly collabUrl: string;
-  readonly apiOrigin: string;
-}
-
-export interface CreateNoteWindowDeps {
-  createWindow(opts: { additionalArguments: string[]; title: string }): NoteBrowserWindow;
-  rendererEntryPath: string;
-  rendererDevUrl?: string | null;
-  appVersion: string;
-  showGate: ShowGateRegistry;
-  project: NoteWindowProject;
-  docName: string;
-  placeWindow?(window: NoteBrowserWindow): void;
-  attachSafetyNet?(window: NoteBrowserWindow): void;
-  onClosed?(windowId: number): void;
-}
+import type { PersistedWindowBounds } from './state-store.ts';
 
 export interface NoteWindowNativeChromeOptions {
   readonly vibrancy?: VibrancyMaterial;
@@ -70,6 +50,10 @@ function isNoteWindowMainActionKind(value: unknown): value is NoteWindowMainActi
   return typeof value === 'string' && Object.hasOwn(NOTE_WINDOW_MAIN_ACTION_KINDS, value);
 }
 
+export function parseNoteWindowEntryPoint(value: unknown): NoteWindowEntryPoint {
+  return NOTE_WINDOW_ENTRY_POINTS.find((entryPoint) => entryPoint === value) ?? 'tab-menu';
+}
+
 export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainAction | null {
   if (!isRecord(value) || !isNoteWindowMainActionKind(value.kind)) return null;
 
@@ -91,12 +75,17 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
   }
 
   if (value.kind === 'agent-thread') {
+    const newChatSettings =
+      value.newChatSettings === null
+        ? null
+        : resolvedNewChatSettingsSchema.safeParse(value.newChatSettings).data;
     if (
       (value.agentSource !== 'registry' && value.agentSource !== 'custom') ||
       typeof value.agentId !== 'string' ||
       !isNullableString(value.prompt) ||
       !isNullableString(value.docName) ||
-      !isNullableString(value.titleHint)
+      !isNullableString(value.titleHint) ||
+      newChatSettings === undefined
     )
       return null;
     return {
@@ -106,6 +95,7 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
       prompt: value.prompt,
       docName: value.docName,
       titleHint: value.titleHint,
+      newChatSettings,
     };
   }
 
@@ -114,7 +104,8 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
       typeof value.prompt !== 'string' ||
       typeof value.cli !== 'string' ||
       !Object.hasOwn(TERMINAL_CLIS, value.cli) ||
-      typeof value.stage !== 'boolean'
+      typeof value.stage !== 'boolean' ||
+      (value.scratchPrompt !== undefined && typeof value.scratchPrompt !== 'string')
     )
       return null;
     const cli = value.cli as keyof typeof TERMINAL_CLIS;
@@ -123,6 +114,7 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
       prompt: value.prompt,
       cli,
       stage: value.stage,
+      ...(typeof value.scratchPrompt === 'string' ? { scratchPrompt: value.scratchPrompt } : {}),
     };
   }
 
@@ -140,173 +132,185 @@ export function parseNoteWindowMainAction(value: unknown): OkNoteWindowMainActio
   return exhaustiveKind;
 }
 
-export interface DispatchNoteWindowMainActionDeps<TTarget> {
-  readonly originWindowId: number | null;
-  readonly action: unknown;
-  readonly getContext: (windowId: number) => NoteWindowContext | undefined;
-  readonly focusProjectWindow: (projectRoot: string) => TTarget | null;
-  readonly send: (target: TTarget, action: OkNoteWindowMainAction) => void;
+export function noteWindowTitle(path: DocumentPath): string {
+  return escapeNameForDisplay(path);
 }
 
-export function dispatchNoteWindowMainActionToProject<TTarget>(
-  deps: DispatchNoteWindowMainActionDeps<TTarget>,
-):
-  | { readonly ok: true }
-  | {
-      readonly ok: false;
-      readonly reason: 'invalid-action' | 'not-note-window' | 'project-not-open';
-    } {
-  if (deps.originWindowId === null) return { ok: false, reason: 'not-note-window' };
-  const context = deps.getContext(deps.originWindowId);
-  if (!context) return { ok: false, reason: 'not-note-window' };
-  const action = parseNoteWindowMainAction(deps.action);
-  if (!action) return { ok: false, reason: 'invalid-action' };
-  const target = deps.focusProjectWindow(context.projectRoot);
-  if (!target) return { ok: false, reason: 'project-not-open' };
-  deps.send(target, action);
-  return { ok: true };
-}
-
-export function noteWindowTitle(docName: string): string {
-  return docName;
-}
-
-export function createNoteWindow(deps: CreateNoteWindowDeps): NoteBrowserWindow {
-  const { project, docName } = deps;
-  const window = deps.createWindow({
-    additionalArguments: [
-      '--ok-mode=note',
-      `--ok-app-version=${deps.appVersion}`,
-      `--ok-collab-url=${project.collabUrl}`,
-      `--ok-api-origin=${project.apiOrigin}`,
-      `--ok-project-path=${project.projectPath}`,
-      `--ok-project-name=${project.projectName}`,
-      `--ok-initial-doc=${docName}`,
-    ],
-    title: noteWindowTitle(docName),
-  });
-
-  deps.attachSafetyNet?.(window);
-
-  registerNoteWindow(window.id, {
-    projectRoot: project.projectPath,
-    collabUrl: project.collabUrl,
-    apiOrigin: project.apiOrigin,
-    currentDocName: docName,
-  });
-
-  const disposeShowGate = deps.showGate.register(window, { kind: 'note' });
-  window.on('closed', () => {
-    disposeShowGate();
-    unregisterNoteWindow(window.id);
-    deps.onClosed?.(window.id);
-  });
-
-  deps.placeWindow?.(window);
-
-  const loadPromise = deps.rendererDevUrl
-    ? window.loadURL(deps.rendererDevUrl)
-    : window.loadFile(deps.rendererEntryPath);
-  loadPromise.catch((err: unknown) => {
-    console.warn(
-      JSON.stringify({
-        event: 'note-window-load-failed',
-        windowId: window.id,
-        target: deps.rendererDevUrl ?? deps.rendererEntryPath,
-        message: err instanceof Error ? (err.stack ?? err.message) : String(err),
-      }),
-    );
-  });
-
-  return window;
-}
-
-interface EditorProjectContext {
-  readonly projectPath: string;
-  readonly projectName: string;
-  readonly apiOrigin: string;
-}
-
-export function resolveNoteWindowProject(args: {
-  readonly editor: EditorProjectContext | null;
-  readonly note: NoteWindowContext | undefined;
-  readonly collabUrlFromApiOrigin: (apiOrigin: string) => string;
-  readonly projectNameFromPath: (projectPath: string) => string;
-}): NoteWindowProject | null {
-  if (args.editor) {
-    return {
-      projectPath: args.editor.projectPath,
-      projectName: args.editor.projectName,
-      collabUrl: args.collabUrlFromApiOrigin(args.editor.apiOrigin),
-      apiOrigin: args.editor.apiOrigin,
-    };
-  }
-  if (args.note) {
-    return {
-      projectPath: args.note.projectRoot,
-      projectName: args.projectNameFromPath(args.note.projectRoot),
-      collabUrl: args.note.collabUrl,
-      apiOrigin: args.note.apiOrigin,
-    };
-  }
-  return null;
-}
-
-export function resolveWindowProjectScope(args: {
+export function resolveWindowBrainScope(args: {
   readonly editor:
     | { readonly projectPath?: string; readonly apiOrigin?: string }
     | null
     | undefined;
-  readonly note: NoteWindowContext | undefined;
 }): { projectPath: string | undefined; apiOrigin: string | undefined } {
-  return {
-    projectPath: args.editor?.projectPath ?? args.note?.projectRoot,
-    apiOrigin: args.editor?.apiOrigin ?? args.note?.apiOrigin,
-  };
+  return { projectPath: args.editor?.projectPath, apiOrigin: args.editor?.apiOrigin };
 }
 
-export interface OpenNoteWindowResult {
+export interface BrainShownChange {
+  readonly brain: BrainIdentity;
+  readonly shown: boolean;
+}
+
+export interface BrainPresence {
+  showing(brain: BrainIdentity): readonly AppWindowId[];
+  onBrainShown(listener: (change: BrainShownChange) => void): () => void;
+}
+
+export interface NoteWindowHandle {
+  isDestroyed(): boolean;
+  close(): void;
+  on(event: 'closed', listener: () => void): unknown;
+}
+
+export type NoteWindowPlacement =
+  | { readonly kind: 'where-it-was'; readonly bounds: PersistedWindowBounds }
+  | { readonly kind: 'brain-default' }
+  | { readonly kind: 'beside-sibling' };
+
+export interface NoteWindowOpenRequest {
+  readonly brain: BrainIdentity;
+  readonly path: DocumentPath;
+  readonly placement: NoteWindowPlacement;
+}
+
+export interface NoteWindowsDeps<W extends NoteWindowHandle> {
+  readonly presence: BrainPresence;
+  openWindow(request: NoteWindowOpenRequest): { readonly id: AppWindowId; readonly window: W };
+  focusWindow(window: W): void;
+  boundsOf(window: W): PersistedWindowBounds;
+  deliverMainAction(target: AppWindowId, action: OkNoteWindowMainAction): void;
+}
+
+export interface NoteWindowRestoreEntry {
+  readonly brain: BrainIdentity;
+  readonly path: DocumentPath;
+  readonly bounds?: PersistedWindowBounds;
+}
+
+export interface NoteWindowOpened {
   readonly outcome: 'created' | 'focused';
-  readonly windowId: number;
+  readonly window: AppWindowId;
 }
 
-export function openNoteWindow(
-  deps: CreateNoteWindowDeps & {
+export interface NoteWindows {
+  open(request: {
+    readonly brain: BrainIdentity;
+    readonly path: DocumentPath;
     readonly entryPoint?: NoteWindowEntryPoint;
-    focusWindowById(windowId: number): boolean;
-  },
-): OpenNoteWindowResult {
-  const existingId = findNoteWindowForDoc(deps.project.projectPath, deps.docName);
-  if (existingId !== undefined && deps.focusWindowById(existingId)) {
-    touchNoteWindow(existingId);
-    return { outcome: 'focused', windowId: existingId };
-  }
-  if (existingId !== undefined) unregisterNoteWindow(existingId);
-
-  const window = createNoteWindow(deps);
-  if (deps.entryPoint !== undefined) recordNoteWindowOpened({ entryPoint: deps.entryPoint });
-  return { outcome: 'created', windowId: window.id };
+  }): NoteWindowOpened;
+  brainOf(window: AppWindowId): BrainIdentity | undefined;
+  showDoc(window: AppWindowId, path: DocumentPath): boolean;
+  focused(window: AppWindowId): void;
+  restore(entries: readonly NoteWindowRestoreEntry[]): void;
+  restorable(): readonly Required<NoteWindowRestoreEntry>[];
+  forwardMainAction(from: AppWindowId, action: unknown): OkNoteWindowMainActionResult;
 }
 
-export function closeNoteWindowsForProject(args: {
-  readonly projectRoot: string;
-  readonly reason: 'project-close' | 'quit';
-  readonly closingProjectWindow?: BrowserWindowLike;
-  readonly activeProjectWindow?: BrowserWindowLike;
-  closeWindowById(windowId: number): void;
-}): number[] {
-  if (
-    args.activeProjectWindow !== undefined &&
-    args.activeProjectWindow !== args.closingProjectWindow &&
-    args.activeProjectWindow.isDestroyed?.() !== true
-  ) {
-    return [];
-  }
+interface PutAwayWindow {
+  readonly path: DocumentPath;
+  readonly bounds: PersistedWindowBounds | null;
+}
 
-  const windowIds = listNoteWindowsForProject(args.projectRoot);
-  for (const windowId of windowIds) {
-    args.closeWindowById(windowId);
-    unregisterNoteWindow(windowId);
-  }
-  return windowIds;
+export function installNoteWindows<W extends NoteWindowHandle>(
+  deps: NoteWindowsDeps<W>,
+): NoteWindows {
+  const table = createNoteWindowTable<W>();
+  const putAway = new Map<
+    BrainKey,
+    { readonly brain: BrainIdentity; readonly windows: readonly PutAwayWindow[] }
+  >();
+
+  const placementFor = (brain: BrainIdentity, bounds: PersistedWindowBounds | null) =>
+    bounds !== null
+      ? ({ kind: 'where-it-was', bounds } as const)
+      : table.ofBrain(brain).length > 0
+        ? ({ kind: 'beside-sibling' } as const)
+        : ({ kind: 'brain-default' } as const);
+
+  const create = (
+    brain: BrainIdentity,
+    path: DocumentPath,
+    bounds: PersistedWindowBounds | null,
+  ): AppWindowId => {
+    const made = deps.openWindow({ brain, path, placement: placementFor(brain, bounds) });
+    table.add({ id: made.id, window: made.window, brain, path });
+    made.window.on('closed', () => table.remove(made.id));
+    return made.id;
+  };
+
+  const holdForLater = (brain: BrainIdentity, windows: readonly PutAwayWindow[]): void => {
+    if (windows.length === 0) return;
+    const key = brainKey(brain);
+    putAway.set(key, { brain, windows: [...(putAway.get(key)?.windows ?? []), ...windows] });
+  };
+
+  const putAwayBrain = (brain: BrainIdentity): void => {
+    const open = table.ofBrain(brain).filter((entry) => !entry.window.isDestroyed());
+    holdForLater(
+      brain,
+      open.map((entry) => ({ path: entry.path, bounds: deps.boundsOf(entry.window) })),
+    );
+    for (const entry of open) {
+      table.remove(entry.id);
+      entry.window.close();
+    }
+  };
+
+  const bringBack = (brain: BrainIdentity): void => {
+    const key = brainKey(brain);
+    const held = putAway.get(key);
+    if (held === undefined) return;
+    putAway.delete(key);
+    for (const window of held.windows) create(held.brain, window.path, window.bounds);
+  };
+
+  deps.presence.onBrainShown(({ brain, shown }) => {
+    if (shown) bringBack(brain);
+    else putAwayBrain(brain);
+  });
+
+  return {
+    open({ brain, path, entryPoint }) {
+      const existing = table.findForDoc(brain, path);
+      if (existing !== undefined && !existing.window.isDestroyed()) {
+        deps.focusWindow(existing.window);
+        table.touch(existing.id);
+        return { outcome: 'focused', window: existing.id };
+      }
+      if (existing !== undefined) table.remove(existing.id);
+      const window = create(brain, path, null);
+      if (entryPoint !== undefined) recordNoteWindowOpened({ entryPoint });
+      return { outcome: 'created', window };
+    },
+    brainOf: (window) => table.get(window)?.brain,
+    showDoc: (window, path) => table.showDoc(window, path),
+    focused(window) {
+      table.touch(window);
+    },
+    restore(entries) {
+      for (const entry of entries) {
+        const bounds = entry.bounds ?? null;
+        if (deps.presence.showing(entry.brain).length > 0) create(entry.brain, entry.path, bounds);
+        else holdForLater(entry.brain, [{ path: entry.path, bounds }]);
+      }
+    },
+    restorable: () =>
+      table
+        .all()
+        .filter((entry) => !entry.window.isDestroyed())
+        .map((entry) => ({
+          brain: entry.brain,
+          path: entry.path,
+          bounds: deps.boundsOf(entry.window),
+        })),
+    forwardMainAction(from, action) {
+      const entry = table.get(from);
+      if (entry === undefined) return { ok: false, reason: 'not-note-window' };
+      const parsed = parseNoteWindowMainAction(action);
+      if (parsed === null) return { ok: false, reason: 'invalid-action' };
+      const [target] = deps.presence.showing(entry.brain);
+      if (target === undefined) return { ok: false, reason: 'project-not-open' };
+      deps.deliverMainAction(target, parsed);
+      return { ok: true };
+    },
+  };
 }

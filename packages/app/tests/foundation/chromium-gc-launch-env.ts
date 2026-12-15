@@ -9,13 +9,15 @@ export const BROWSER_TIER_COMMAND =
 
 const BYTES_PER_GB = 1024 ** 3;
 
+type ChromiumGcLaunchRefusal = { readonly ok: false; readonly problems: readonly string[] };
+
 export type ChromiumGcLaunchEnv =
   | { readonly ok: true; readonly thresholdBytes: number }
-  | { readonly ok: false; readonly problems: readonly string[] };
+  | ChromiumGcLaunchRefusal;
 
 export function readChromiumGcLaunchEnv(
   env: Readonly<Record<string, string | undefined>>,
-  availableTempBytes: number,
+  availableTempBytes?: number,
 ): ChromiumGcLaunchEnv {
   const problems: string[] = [];
   const rawThreshold = env[CHROMIUM_GC_THRESHOLD_ENV];
@@ -25,10 +27,13 @@ export function readChromiumGcLaunchEnv(
     problems.push(`${CHROMIUM_GC_THRESHOLD_ENV} is not set`);
   } else if (!Number.isFinite(thresholdGb) || thresholdGb <= 0) {
     problems.push(`${CHROMIUM_GC_THRESHOLD_ENV}=${rawThreshold} is not a positive number of GB`);
-  } else if (thresholdBytes <= availableTempBytes) {
-    problems.push(
-      `${CHROMIUM_GC_THRESHOLD_ENV}=${rawThreshold} does not exceed the ${(availableTempBytes / BYTES_PER_GB).toFixed(1)} GB free in the temp directory, so Vitest would skip the collection after each file`,
-    );
+  } else {
+    const freeBytes = availableTempBytes ?? readAvailableTempBytes();
+    if (thresholdBytes <= freeBytes) {
+      problems.push(
+        `${CHROMIUM_GC_THRESHOLD_ENV}=${rawThreshold} does not exceed the ${(freeBytes / BYTES_PER_GB).toFixed(1)} GB free in the temp directory, so Vitest would skip the collection after each file`,
+      );
+    }
   }
   const force = env[CHROMIUM_GC_FORCE_ENV];
   if (force === undefined) {
@@ -47,16 +52,16 @@ export function describeChromiumGcLaunchRefusal(problems: readonly string[]): st
   ].join('\n');
 }
 
-function availableTempBytes(): number {
+function readAvailableTempBytes(): number {
   const stats = statfsSync(process.env.TMPDIR || '/tmp');
   return stats.bavail * stats.bsize;
 }
 
-export function chromiumGcLaunchEnvGuard(): Plugin {
+export function chromiumGcLaunchEnvGuard(refusal?: ChromiumGcLaunchRefusal): Plugin {
   return {
     name: 'ok:chromium-gc-launch-env',
     config() {
-      const launch = readChromiumGcLaunchEnv(process.env, availableTempBytes());
+      const launch = refusal ?? readChromiumGcLaunchEnv(process.env);
       if (!launch.ok) throw new Error(describeChromiumGcLaunchRefusal(launch.problems));
     },
   };

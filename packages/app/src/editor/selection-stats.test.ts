@@ -2,7 +2,7 @@ import type { EditorView } from '@codemirror/view';
 import type { Editor } from '@tiptap/core';
 import { describe, expect, test } from 'vitest';
 import {
-  editingSurfaceFor,
+  fixedEditingSurfaceFor,
   getSelectionStats,
   publishSelectionStats,
   selectionStatsFromSource,
@@ -141,19 +141,15 @@ describe('selectionStatsFromSource', () => {
   });
 });
 
-describe('editingSurfaceFor derives the editing surface from the document', () => {
+describe('fixedEditingSurfaceFor fixes the editing surface only for documents with one editor', () => {
   test.each([
-    ['notes/example', 'wysiwyg', 'wysiwyg'],
-    ['notes/example', 'source', 'source'],
-    ['notes/example.md', 'wysiwyg', 'wysiwyg'],
-    ['notes/example.ts', 'wysiwyg', 'source'],
-    ['notes/example.ts', 'source', 'source'],
-    ['notes/data.json', 'wysiwyg', 'source'],
-    ['diagram.mmd', 'wysiwyg', 'wysiwyg'],
-    ['diagram.mmd', 'source', 'source'],
-    [null, 'wysiwyg', 'wysiwyg'],
-    [null, 'source', 'source'],
-  ] as const)('%s under the %s toggle edits on the %s surface', (docName, mode, expected) => {
-    expect(editingSurfaceFor(docName, mode)).toBe(expected);
+    ['notes/example', null],
+    ['notes/example.md', null],
+    ['notes/example.ts', 'source'],
+    ['notes/data.json', 'source'],
+    ['diagram.mmd', null],
+    [null, null],
+  ] as const)('%s edits on a fixed %s surface', (docName, expected) => {
+    expect(fixedEditingSurfaceFor(docName)).toBe(expected);
   });
 });

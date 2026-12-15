@@ -1,4 +1,5 @@
-import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/open-knowledge-core';
+import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import {
   hasSidebarDragType,
@@ -29,9 +30,15 @@ describe('sidebar drag payload', () => {
 
   test('round-trips doc, folder, and asset payloads', () => {
     const payloads: SidebarDragPayload[] = [
-      { v: 1, kind: 'doc', docName: 'notes/Intro', size: null },
-      { v: 1, kind: 'folder', folderPath: 'notes' },
-      { v: 1, kind: 'asset', assetPath: 'media/cat.png', mediaKind: 'image' },
+      {
+        v: 2,
+        kind: 'doc',
+        docName: 'guides/setup',
+        path: storedDocumentPath('guides/setup.md'),
+        size: null,
+      },
+      { v: 2, kind: 'folder', folderPath: 'notes' },
+      { v: 2, kind: 'asset', assetPath: 'media/cat.png', mediaKind: 'image' },
     ];
 
     for (const payload of payloads) {
@@ -40,6 +47,35 @@ describe('sidebar drag payload', () => {
           dataTransfer({ [OK_SIDEBAR_DRAG_MIME]: serializeSidebarDragPayload(payload) }),
         ),
       ).toEqual(payload);
+    }
+  });
+
+  test('carries the dragged page file path on the wire', () => {
+    expect(
+      JSON.parse(
+        serializeSidebarDragPayload({
+          v: 2,
+          kind: 'doc',
+          docName: 'guides/setup',
+          path: storedDocumentPath('guides/setup.md'),
+          size: 12,
+        }),
+      ),
+    ).toEqual({ v: 2, kind: 'doc', docName: 'guides/setup', path: 'guides/setup.md', size: 12 });
+  });
+
+  test('refuses a version 1 payload and a page payload without a file path', () => {
+    for (const payload of [
+      { v: 1, kind: 'doc', docName: 'guides/setup', size: null },
+      { v: 1, kind: 'doc', docName: 'guides/setup', path: 'guides/setup.md', size: null },
+      { v: 1, kind: 'folder', folderPath: 'notes' },
+      { v: 1, kind: 'asset', assetPath: 'media/cat.png', mediaKind: 'image' },
+      { v: 2, kind: 'doc', docName: 'guides/setup', size: null },
+      { v: 2, kind: 'doc', docName: 'guides/setup', path: '', size: null },
+    ]) {
+      expect(
+        parseSidebarDragPayload(dataTransfer({ [OK_SIDEBAR_DRAG_MIME]: JSON.stringify(payload) })),
+      ).toBeNull();
     }
   });
 
@@ -52,9 +88,10 @@ describe('sidebar drag payload', () => {
       parseSidebarDragPayload(
         dataTransfer({
           [OK_SIDEBAR_DRAG_MIME]: JSON.stringify({
-            v: 1,
+            v: 2,
             kind: 'doc',
             docName: '',
+            path: '.md',
             size: 100,
           }),
         }),
@@ -64,7 +101,7 @@ describe('sidebar drag payload', () => {
       parseSidebarDragPayload(
         dataTransfer({
           [OK_SIDEBAR_DRAG_MIME]: JSON.stringify({
-            v: 1,
+            v: 2,
             kind: 'unknown',
           }),
         }),
@@ -74,7 +111,7 @@ describe('sidebar drag payload', () => {
       parseSidebarDragPayload(
         dataTransfer({
           [OK_SIDEBAR_DRAG_MIME]: JSON.stringify({
-            v: 1,
+            v: 2,
             kind: 'asset',
             assetPath: 'media/cat.png',
             mediaKind: 'executable',
@@ -86,7 +123,7 @@ describe('sidebar drag payload', () => {
       parseSidebarDragPayload(
         dataTransfer({
           [OK_SIDEBAR_DRAG_MIME]: JSON.stringify({
-            v: 1,
+            v: 2,
             kind: 'asset',
             assetPath: 'media/cat.png',
             mediaKind: 'toString',
@@ -100,45 +137,53 @@ describe('sidebar drag payload', () => {
 describe('navigationForSidebarDragPayload', () => {
   test('doc payload opens a document target with document hash', () => {
     expect(
-      navigationForSidebarDragPayload({ v: 1, kind: 'doc', docName: 'notes/Intro', size: 100 }),
+      navigationForSidebarDragPayload({
+        v: 2,
+        kind: 'doc',
+        docName: 'notes/Intro',
+        path: storedDocumentPath('notes/Intro.mdx'),
+        size: 100,
+      }),
     ).toEqual({
       target: { kind: 'doc', target: 'notes/Intro', docName: 'notes/Intro' },
-      hash: '#/notes/Intro',
+      hash: '#/notes/Intro.mdx',
     });
   });
 
   test('large doc payload routes through the large-file target', () => {
     const result = navigationForSidebarDragPayload({
-      v: 1,
+      v: 2,
       kind: 'doc',
       docName: 'huge',
+      path: storedDocumentPath('huge.md'),
       size: DOCUMENT_OPEN_BYTE_LIMIT + 1,
     });
-    expect(result.hash).toBe('#/huge');
+    expect(result.hash).toBe('#/huge.md');
     expect(result.target.kind).toBe('large-file');
   });
 
   test('doc payload at the byte limit still opens a document tab', () => {
     const result = navigationForSidebarDragPayload({
-      v: 1,
+      v: 2,
       kind: 'doc',
       docName: 'limit',
+      path: storedDocumentPath('limit.md'),
       size: DOCUMENT_OPEN_BYTE_LIMIT,
     });
     expect(result).toEqual({
       target: { kind: 'doc', target: 'limit', docName: 'limit' },
-      hash: '#/limit',
+      hash: '#/limit.md',
     });
   });
 
   test('folder and asset payloads preserve their tab target kinds', () => {
-    expect(navigationForSidebarDragPayload({ v: 1, kind: 'folder', folderPath: 'docs' })).toEqual({
+    expect(navigationForSidebarDragPayload({ v: 2, kind: 'folder', folderPath: 'docs' })).toEqual({
       target: { kind: 'folder', target: 'docs', folderPath: 'docs' },
       hash: '#/docs/',
     });
     expect(
       navigationForSidebarDragPayload({
-        v: 1,
+        v: 2,
         kind: 'asset',
         assetPath: 'images/cat.png',
         mediaKind: 'image',

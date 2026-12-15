@@ -1,53 +1,46 @@
 {
-  "name": "open-knowledge",
+  "name": "openknowledge",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "pnpm@12.18.0",
   "engines": {
     "node": ">=24.2.0"
   },
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "24.22.3",
+      "version": "24.24.0",
       "onFail": "download"
     }
   },
   "scripts": {
-    "postinstall": "node scripts/create-turbo-cache-key.mjs && node packages/app/scripts/compile-i18n-catalogs.ts --best-effort",
-    "knip": "turbo run build --filter=@inkeep/open-knowledge-server --filter=@inkeep/open-knowledge-core --output-logs=errors-only && node packages/app/scripts/compile-i18n-catalogs.ts && knip",
+    "postinstall": "node scripts/create-turbo-cache-key.mjs",
+    "knip": "turbo run build --filter=@inkeep/openknowledge-native-config --output-logs=errors-only && node packages/app/scripts/compile-i18n-catalogs.ts && node packages/app/scripts/generate-route-tree.ts && export NODE_OPTIONS=\"${NODE_OPTIONS:-} --conditions=@inkeep/source\" && knip",
     "notices": "node scripts/generate-third-party-notices.mjs",
     "schema:dump": "node --import tsx packages/core/scripts/dump-schema.ts",
     "build": "turbo run build",
     "build:desktop": "turbo run build:desktop",
     "build:desktop:dir": "turbo run build:desktop:dir",
-    "check:desktop": "turbo run lint typecheck test --filter=@inkeep/open-knowledge-desktop && pnpm run test:uncached",
-    "check:types": "pnpm run typecheck",
     "check:doc-links": "pnpm --dir docs run validate-link",
     "check:server-test-inputs": "node scripts/check-server-test-inputs.mjs",
-    "check:drift": "pnpm run check:drift:guards && vitest run --config vitest.scripts.config.ts",
-    "check:drift:guards": "bash scripts/check-husky-prepare-guard.sh && bash scripts/check-knip-clean.sh && bash scripts/check-notices-clean.sh && bash scripts/check-schema-snapshot-clean.sh && bash scripts/check-i18n-drift.sh && node scripts/check-i18n-compiled-catalogs-untracked.mjs && node scripts/check-i18n-new-string-translations.mjs && node scripts/check-i18n-picker-completeness.mjs && bash scripts/check-no-major-changeset.sh && node scripts/check-override-floors.mjs && node scripts/check-typescript-resolution.mjs",
+    "check:drift": "pnpm run check:drift:guards && pnpm run build:root-tier-packages && vitest run --config vitest.scripts.config.ts",
+    "check:drift:guards": "bash scripts/check-notices-clean.sh && bash scripts/check-schema-snapshot-clean.sh && bash scripts/check-cloud-tool-contract.sh && bash scripts/check-i18n-drift.sh && node scripts/check-i18n-picker-completeness.mjs && bash scripts/check-no-major-changeset.sh && node scripts/check-override-floors.mjs && node scripts/check-typescript-resolution.mjs && node scripts/check-browser-optimizer-includes.mjs",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test test:uncached",
     "test:uncached": "vitest run --config vitest.uncached.config.ts",
     "known-reds": "node scripts/known-reds.mjs",
-    "test:vitest-selftest": "vitest run",
-    "smoke:share-v2": "node --import tsx --conditions=development packages/server/share-v2-smoke.ts",
     "lint": "pnpm run lint:biome && pnpm run lint:oxlint",
-    "lint:biome": "biome check packages docs *.json *.jsonc *.ts --error-on-warnings",
+    "lint:biome": "biome check packages docs scripts .github/scripts *.json *.jsonc *.ts --error-on-warnings",
     "lint:oxlint": "oxlint --max-warnings 0 .",
     "format": "pnpm run lint:biome --write --unsafe",
+    "build:root-tier-packages": "turbo run build --filter=@inkeep/openknowledge-server --filter=@inkeep/openknowledge-core",
     "check": "pnpm run lint && pnpm exec turbo run build typecheck test test:uncached",
-    "check:full:parallel": "pnpm run check:drift:guards && pnpm run check:server-test-inputs && pnpm run lint && pnpm run check:doc-links && vitest run --config vitest.scripts.config.ts && turbo run build typecheck check:dts test test:uncached test:dom test:integration:shard1 test:integration:shard2 test:integration:shard3 test:integration:shard4 test:integration:shard5 test:integration:shard6 test:integration:shard7 test:integration:shard8 test:integration:shard9 test:integration:shard10 test:integration:shard11 test:integration:shard12 test:conversion test:perf:regression:unit test:health:unit test:health test:e2e test:perf test:a11y --concurrency=100% --output-logs=errors-only",
-    "tier1": "pnpm run check",
-    "tier2": "pnpm run tier1 && turbo run test:perf:regression:unit test:health:unit test:health test:e2e",
-    "tier3": "STRESS_FIDELITY=1 pnpm run tier2",
+    "check:full:parallel": "pnpm run check && pnpm run check:drift:guards && pnpm run check:server-test-inputs && pnpm run knip && pnpm run check:doc-links && vitest run --config vitest.scripts.config.ts && turbo run check:dts test:dom test:integration:shard1 test:integration:shard2 test:integration:shard3 test:integration:shard4 test:integration:shard5 test:integration:shard6 test:integration:shard7 test:integration:shard8 test:integration:shard9 test:integration:shard10 test:integration:shard11 test:integration:shard12 test:conversion test:health:unit test:health test:e2e test:perf test:a11y --concurrency=100% --output-logs=errors-only",
     "measure:fuzz": "cd packages/app && pnpm run measure:fuzz",
     "measure:stress": "cd packages/app && pnpm run measure:stress",
-    "measure:sweep": "cd packages/app && pnpm run measure:sweep",
-    "measure:generated-index-sweep": "pnpm --dir packages/server run measure:generated-index-sweep",
     "measure:observer-a-drain": "pnpm --dir packages/server run measure:observer-a-drain",
+    "report:long-strings": "node scripts/report-long-strings.mjs",
 
     "prepare": "bash scripts/husky-prepare.sh",
     "changeset": "changeset",
@@ -68,7 +61,8 @@
     "{package.json,turbo.json,tsconfig.json,biome.jsonc}": [
       "biome check --write --no-errors-on-unmatched --files-ignore-unknown=true --error-on-warnings"
     ],
-    "{scripts,.github/scripts}/**/*.mjs": [
+    "{scripts,.github/scripts}/**/*.{mjs,json}": [
+      "biome check --write --no-errors-on-unmatched --files-ignore-unknown=true --error-on-warnings",
       "oxlint --max-warnings 0 --no-error-on-unmatched-pattern"
     ],
     "./*.ts": [
@@ -76,29 +70,31 @@
     ]
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.11",
+    "@biomejs/biome": "2.6.6",
     "@changesets/cli": "^2.29.7",
+    "@shadcn/lint": "0.2.3",
+    "@tanstack/eslint-plugin-router": "1.162.0",
     "@types/node": "^24.7.0",
     "@typescript/native": "npm:typescript@~7.0.2",
     "eslint-plugin-unicorn": "^79.0.0",
     "husky": "^9.1.7",
-    "knip": "^6.26.0",
+    "knip": "^6.44.2",
     "lint-staged": "17.5.1",
     "oxlint": "1.80.0",
     "oxlint-plugin-eslint": "^1.80.0",
     "oxlint-tsgolint": "^7.0.2001",
     "smol-toml": "^1.6.1",
     "tm-grammars": "1.31.0",
+    "tm-grammars-1.32.22": "npm:tm-grammars@1.32.22",
     "ts-morph": "^28.0.0",
-    "tsrs": "0.20.0-ts7.1.0-beta",
+    "tsrs": "0.20.1-ts7.1.0-beta",
     "tsx": "^4.20.0",
-    "turbo": "^2.11.5",
+    "turbo": "^2.11.13",
     "typescript": "~6.0.3",
-    "undici": "~7.29.0",
-    "vitest": "^5.0.3",
-    "yaml": "^2.8.3"
-  },
-  "puppeteer": {
-    "skipDownload": true
+    "undici": "~7.30.2",
+    "vite": "8.3.8",
+    "vitest": "^5.1.0",
+    "yaml": "^2.8.3",
+    "zod": "^4.6.7"
   }
 }

@@ -5,6 +5,8 @@ import type { Page } from '@playwright/test';
 import { expectCaptureHomeMatchesProcess } from './_helpers/capture-home.test-helper';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { launchDesktopInHome } from './_helpers/launch-in-home';
+import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import { expect, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
@@ -39,6 +41,7 @@ test.describe('uninstall renderer IPC bridge smoke', () => {
   test.skip(!TARGET.exists, TARGET.missingReason);
 
   test('carries main’s screen down and the user’s intent back up', async ({ captureStderrFor }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const home = mkdtempSync(join(tmpdir(), 'ok-uninstall-ipc-'));
 
     const app = await launchDesktopInHome(
@@ -54,7 +57,7 @@ test.describe('uninstall renderer IPC bridge smoke', () => {
     await expectCaptureHomeMatchesProcess(app);
 
     await app.firstWindow({ timeout: 20_000 });
-    const editorWindow = await findWindowByPath(app, '/index.html');
+    const mainWindow = await waitForWindowByMode(app, 'main');
     const uninstallWindow = await findWindowByPath(app, '/uninstall.html');
 
     const exposed = await uninstallWindow.evaluate(() => {
@@ -64,7 +67,7 @@ test.describe('uninstall renderer IPC bridge smoke', () => {
     expect(exposed).toEqual(['ready', 'send']);
 
     expect(await uninstallWindow.evaluate(() => 'okDesktop' in window)).toBe(false);
-    expect(await editorWindow.evaluate(() => 'okDesktop' in window)).toBe(true);
+    expect(await mainWindow.evaluate(() => 'okDesktop' in window)).toBe(true);
 
     const screen = await uninstallWindow.evaluate(() =>
       (window as unknown as { okUninstall: { ready(): Promise<unknown> } }).okUninstall.ready(),

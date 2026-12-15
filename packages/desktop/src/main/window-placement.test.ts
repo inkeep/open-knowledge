@@ -127,10 +127,10 @@ describe('resolveRestoredPlacement', () => {
 });
 
 describe('sortWindowsByFocusSequence', () => {
-  const proj = (projectPath: string): RestoredWindow => ({ kind: 'project', projectPath });
+  const proj = (brainPath: string): RestoredWindow => ({ kind: 'project', projectPath: brainPath });
   const file = (filePath: string): RestoredWindow => ({ kind: 'file', filePath });
 
-  test('orders least → most recently focused, across projects and loose files', () => {
+  test('orders least → most recently focused, across brains and loose files', () => {
     const seq = new Map([
       ['/a', 3],
       ['/notes/todo.md', 9],

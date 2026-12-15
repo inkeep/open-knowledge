@@ -11,24 +11,24 @@ export function validateSpawnPath(path: string, platform: NodeJS.Platform): bool
   return platform !== 'win32' || !/["%]/.test(path);
 }
 
-export function isPathWithinProject(
+export function isPathWithinBrain(
   userPath: string,
-  projectPath: string,
+  brainPath: string,
   platform: NodeJS.Platform,
 ): boolean {
   if (!isContainablePath(userPath, platform)) return false;
-  if (!isContainablePath(projectPath, platform)) return false;
+  if (!isContainablePath(brainPath, platform)) return false;
   const p = platform === 'win32' ? pathWin32 : pathPosix;
   try {
     const canonicalUser = p.resolve(userPath);
-    const canonicalProject = p.resolve(projectPath);
+    const canonicalBrain = p.resolve(brainPath);
     if (platform === 'win32') {
       const userRoot = p.parse(canonicalUser).root.toLowerCase();
-      const projectRoot = p.parse(canonicalProject).root.toLowerCase();
-      if (!userRoot || !projectRoot || userRoot !== projectRoot) return false;
+      const brainRoot = p.parse(canonicalBrain).root.toLowerCase();
+      if (!userRoot || !brainRoot || userRoot !== brainRoot) return false;
     }
-    if (canonicalUser === canonicalProject) return true;
-    const rel = p.relative(canonicalProject, canonicalUser);
+    if (canonicalUser === canonicalBrain) return true;
+    const rel = p.relative(canonicalBrain, canonicalUser);
     if (rel === '' || rel === '.') return true;
     if (rel === '..' || rel.startsWith(`..${p.sep}`)) return false;
     if (platform === 'win32' && (/^[a-zA-Z]:[\\/]/.test(rel) || rel.startsWith('\\\\'))) {

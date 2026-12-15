@@ -4,17 +4,19 @@ import {
   closeSync,
   cpSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  readSync,
   watch,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { SYSTEM_DOC_NAME } from '@inkeep/open-knowledge-core';
+import { SYSTEM_DOC_NAME } from '@inkeep/openknowledge-core';
 import * as Y from 'yjs';
 import {
   TEST_SERVER_CANDIDATE_PORTS,
@@ -114,6 +116,36 @@ export function tailServerLog(log: ServerLog, lines = 40): string {
   }
 }
 
+export function readServerLogSlice(path: string, start: number, maxBytes: number) {
+  try {
+    const fd = openSync(path, 'r');
+    try {
+      const end = fstatSync(fd).size;
+      if (end < start) return { state: 'unavailable' as const, reason: 'Server log shrank' };
+      const readFrom = Math.max(start, end - maxBytes);
+      const length = end - readFrom;
+      const bytes = Buffer.alloc(length);
+      const bytesRead = readSync(fd, bytes, 0, length, readFrom);
+      return {
+        state: 'read' as const,
+        start,
+        readFrom,
+        end,
+        bytesRead,
+        truncated: readFrom > start || bytesRead < length,
+        text: bytes.subarray(0, bytesRead).toString('utf8'),
+      };
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    return {
+      state: 'unavailable' as const,
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 export function requireBoundMs(bound: number, callSite: string): number {
   if (typeof bound === 'number' && Number.isFinite(bound) && bound > 0) return bound;
   throw new TypeError(
@@ -132,6 +164,7 @@ export async function checkCollabSync(
     url: `ws://${loopbackHost === '::1' ? '[::1]' : '127.0.0.1'}:${port}/collab`,
     name: SYSTEM_DOC_NAME,
     document: doc,
+    token: JSON.stringify({ clientConnectionType: 'browser' }),
   });
   try {
     await new Promise<void>((resolve, reject) => {
@@ -498,7 +531,14 @@ export async function killGracefully(
   if (proc.exitCode === null && proc.signalCode === null) {
     const exited = new Promise<void>((resolve) => proc.once('exit', () => resolve()));
     if (!signalTree(proc, 'SIGTERM')) return;
-    await Promise.race([exited, wait(timeoutMs)]);
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      exited,
+      new Promise<void>((resolve) => {
+        graceTimer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+    clearTimeout(graceTimer);
     if (proc.exitCode === null && proc.signalCode === null) {
       signalTree(proc, 'SIGKILL');
       await exited;

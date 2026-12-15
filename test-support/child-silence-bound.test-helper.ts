@@ -1,5 +1,13 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import type { EventEmitter } from 'node:events';
+import type { Readable, Writable } from 'node:stream';
+// @ts-expect-error untyped ESM script module
+import { relayToHeldGroup } from '../scripts/run-in-own-process-group.mjs';
+
+const RUN_IN_OWN_GROUP_WHILE_OWNER_LIVES = [
+  '( trap "" INT TERM HUP QUIT TSTP; read -r _ <&3 || kill -s KILL 0 ) >/dev/null 2>&1 &',
+  'exec "$@" 3<&-',
+].join('\n');
 
 export type ChildRun = {
   status: number | null;
@@ -60,21 +68,27 @@ export function runChildWithSilenceBound(
     const outputSoFar = () => `${stdout.join('')}\n${stderr.join('')}`;
     const describeStop = (reason: string) =>
       `the harness stopped \`${[file, ...args].join(' ')}\` after ${Math.round(performance.now() - startedAt)} ms because it ${reason}; a stop by the harness is not the child's own verdict. Its stdout until the stop:\n${stdout.join('')}\nIts stderr until the stop:\n${stderr.join('')}`;
-    const stop = new AbortController();
+    const child = spawn(
+      '/bin/sh',
+      ['-c', RUN_IN_OWN_GROUP_WHILE_OWNER_LIVES, 'sh', file, ...args],
+      {
+        cwd,
+        env,
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+      },
+    );
+    const childStdout = child.stdout as Readable;
+    const childStderr = child.stderr as Readable;
+    const lifeline = child.stdio[3] as Writable;
+    lifeline.on('error', () => {});
     let stopReason: string | undefined;
     const stopChild = (reason: string) => {
-      if (stop.signal.aborted) return;
+      if (stopReason !== undefined) return;
       stopReason = reason;
       console.error(describeStop(reason));
-      stop.abort();
+      relayToHeldGroup(child, 'SIGKILL');
     };
-    const child = spawn(file, args, {
-      cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      signal: AbortSignal.any([signal, stop.signal]),
-      killSignal: 'SIGKILL',
-    });
     onSpawn?.(child);
     let outputBytes = 0;
     const collect = (chunks: string[], onChunk?: (chunk: string) => void) => (chunk: string) => {
@@ -83,34 +97,37 @@ export function runChildWithSilenceBound(
       if (outputBytes > outputLimitBytes) stopChild(`printed more than ${outputLimitBytes} bytes`);
       onChunk?.(chunk);
     };
-    child.stdout.setEncoding('utf8').on('data', collect(stdout, onStdout));
-    child.stderr.setEncoding('utf8').on('data', collect(stderr));
+    childStdout.setEncoding('utf8').on('data', collect(stdout, onStdout));
+    childStderr.setEncoding('utf8').on('data', collect(stderr));
     const release =
       silenceBoundMs === null
         ? () => {}
-        : watchForSilence([child.stdout, child.stderr], silenceBoundMs, () =>
+        : watchForSilence([childStdout, childStderr], silenceBoundMs, () =>
             stopChild(`printed nothing for ${silenceBoundMs} ms`),
           );
-    const reportAbort = () => {
+    const abortedByOwner = () => {
+      if (!reportAbortOutput) {
+        relayToHeldGroup(child, 'SIGKILL');
+        return;
+      }
       stopChild(
         signal.reason instanceof Error
           ? `was aborted by its owner: ${signal.reason.message}`
           : 'was aborted by its owner',
       );
     };
-    if (reportAbortOutput) {
-      signal.addEventListener('abort', reportAbort, { once: true });
-      if (signal.aborted) reportAbort();
-    }
+    signal.addEventListener('abort', abortedByOwner, { once: true });
+    if (signal.aborted) abortedByOwner();
     child.on('error', (error) => {
       if (child.pid !== undefined) return;
       release();
-      if (reportAbortOutput) signal.removeEventListener('abort', reportAbort);
+      signal.removeEventListener('abort', abortedByOwner);
       rejectRun(error);
     });
+    child.once('exit', () => lifeline.end('\n'));
     child.on('close', (status, exitSignal) => {
       release();
-      if (reportAbortOutput) signal.removeEventListener('abort', reportAbort);
+      signal.removeEventListener('abort', abortedByOwner);
       onClose?.(status, exitSignal);
       if (stopReason !== undefined) {
         rejectRun(

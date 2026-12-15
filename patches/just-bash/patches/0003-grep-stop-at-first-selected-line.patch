@@ -1,0 +1,93 @@
+diff --git a/packages/just-bash/src/commands/grep/grep.stop-at-first-match.test.ts b/packages/just-bash/src/commands/grep/grep.stop-at-first-match.test.ts
+new file mode 100644
+index 00000000..6fb1f4d7
+--- /dev/null
++++ b/packages/just-bash/src/commands/grep/grep.stop-at-first-match.test.ts
+@@ -0,0 +1,55 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../../Bash.js";
++
++const manyMatches = "hit\n".repeat(500);
++
++const env = (): Bash =>
++  new Bash({
++    files: { "/many.txt": manyMatches, "/none.txt": "miss\n".repeat(500) },
++    executionLimits: { maxLoopIterations: 10, maxArrayElements: 1000 },
++  });
++
++describe("grep -l, -L and -q stop reading a file at its first selected line", () => {
++  it("-l names a file whose matches would exceed the search work limit", async () => {
++    const result = await env().exec("grep -l hit /many.txt");
++    expect(result).toMatchObject({
++      stdout: "/many.txt\n",
++      stderr: "",
++      exitCode: 0,
++    });
++  });
++
++  it("-L leaves out such a file", async () => {
++    const result = await env().exec("grep -L hit /many.txt /none.txt");
++    expect(result).toMatchObject({
++      stdout: "/none.txt\n",
++      stderr: "",
++      exitCode: 0,
++    });
++  });
++
++  it("-q succeeds on such a file", async () => {
++    const result = await env().exec("grep -q hit /many.txt");
++    expect(result).toMatchObject({ stdout: "", stderr: "", exitCode: 0 });
++  });
++
++  it("-q succeeds on such input from stdin", async () => {
++    const result = await env().exec("cat /many.txt | grep -q hit");
++    expect(result).toMatchObject({ stdout: "", stderr: "", exitCode: 0 });
++  });
++
++  it("-l with -v stops at the first line that does not match", async () => {
++    const result = await env().exec("grep -lv miss /many.txt");
++    expect(result).toMatchObject({
++      stdout: "/many.txt\n",
++      stderr: "",
++      exitCode: 0,
++    });
++  });
++
++  it("counting every match still reads the whole file and hits the limit", async () => {
++    const result = await env().exec("grep -c hit /many.txt");
++    expect(result.exitCode).not.toBe(0);
++    expect(result.stdout).toBe("");
++  });
++});
+diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
+index ff85e3fe..4b253091 100644
+--- a/packages/just-bash/src/commands/grep/grep.ts
++++ b/packages/just-bash/src/commands/grep/grep.ts
+@@ -437,6 +437,9 @@ export const grepCommand: RuntimeCommand = {
+     // diagnostics, exit 1. With -v every line is selected instead, and -L still
+     // has to visit the files, so both keep the normal path with a regex that
+     // can never match.
++    const selectedLineLimit =
++      filesWithMatches || filesWithoutMatch || quietMode ? 1 : maxCount;
++
+     if (patterns.length === 0 && !invertMatch && !filesWithoutMatch) {
+       return { stdout: "", stderr: "", exitCode: 1 };
+     }
+@@ -521,7 +524,7 @@ export const grepCommand: RuntimeCommand = {
+         onlyMatching,
+         beforeContext,
+         afterContext,
+-        maxCount,
++        maxCount: selectedLineLimit,
+         matchBeyondMaxCount: false,
+         kResetGroup,
+         preFilter,
+@@ -724,7 +727,7 @@ export const grepCommand: RuntimeCommand = {
+               onlyMatching,
+               beforeContext,
+               afterContext,
+-              maxCount,
++              maxCount: selectedLineLimit,
+               matchBeyondMaxCount: false,
+               kResetGroup,
+               preFilter,

@@ -1,5 +1,6 @@
 import { accessSync, constants, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { RESERVED_SKILL_NAME_PREFIXES } from '@inkeep/openknowledge-core';
 import { configFileDeclineDetail, configFileDeclineReason } from '../utils/config-file-error.ts';
 import { escapeDisplayPath } from '../utils/escape-display-path.ts';
 
@@ -44,7 +45,9 @@ function readablePathExists(path: string): boolean {
 }
 
 function isOwnedSkillName(name: string): boolean {
-  return name === 'open-knowledge' || name.startsWith('open-knowledge-');
+  return RESERVED_SKILL_NAME_PREFIXES.some(
+    (prefix) => name === prefix || name.startsWith(`${prefix}-`),
+  );
 }
 
 export function inspectPiTrustResources(

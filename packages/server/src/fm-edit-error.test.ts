@@ -1,4 +1,4 @@
-import type { FmEditError } from '@inkeep/open-knowledge-core';
+import type { FmEditError } from '@inkeep/openknowledge-core';
 import { describe, expect, it } from 'vitest';
 import { describeFmEditError } from './fm-edit-error.ts';
 
@@ -27,6 +27,16 @@ const CASES: ReadonlyArray<{ label: string; error: FmEditError; expected: string
     label: 'reorder_mismatch renders expected before got, in order',
     error: { kind: 'reorder_mismatch', expected: ['name', 'description'], got: ['description'] },
     expected: 'reorder_mismatch (expected: name, description; got: description)',
+  },
+  {
+    label: 'reorder_changes_values says that the order changes a value',
+    error: { kind: 'reorder_changes_values' },
+    expected: 'reorder_changes_values (the order would change the value of a property)',
+  },
+  {
+    label: 'change_not_verified points to source mode',
+    error: { kind: 'change_not_verified' },
+    expected: 'change_not_verified (the change could not be checked; make it in source mode)',
   },
   {
     label: 'region_too_large carries the measured bytes and the limit',

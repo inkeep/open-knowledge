@@ -1,0 +1,22 @@
+{
+  "name": "ok-slidev-plugin",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@slidev/cli": "53.0.0",
+    "@slidev/theme-default": "0.25.0",
+    "esbuild": "0.28.1",
+    "floating-vue": "5.2.2"
+  },
+  "overrides": {
+    "dompurify": "~3.5.1",
+    "image-size": "2.0.3",
+    "mermaid": "11.16.1",
+    "katex": "0.18.10",
+    "vite": "8.3.8"
+  },
+  "openKnowledge": {
+    "downloadMB": 113,
+    "installedMB": 524
+  }
+}

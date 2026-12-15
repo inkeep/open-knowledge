@@ -1,9 +1,10 @@
 import { markerFor } from '../lib/doc-markers.ts';
 import { installLongtaskObserver } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
 const DEFAULT_THRESHOLDS = [Number.MAX_SAFE_INTEGER, 1_500_000, 500_000, 200_000, 100_000, 0];
-const DEFAULT_DOCS = ['README', 'AGENTS', 'perf-fixtures/medium-doc'];
+const DEFAULT_DOCS = ['README.md', 'AGENTS.md', 'perf-fixtures/medium-doc.md'];
 
 const THRESHOLDS = (
   process.env.OK_PERF_M3_THRESHOLDS
@@ -65,10 +66,11 @@ async function waitForVisibleProseMirrorByMarker(
 async function runCell(
   page: import('@playwright/test').Page,
   target: string,
-  doc: string,
+  docPath: string,
   threshold: number,
   notes: string[],
 ): Promise<SweepCell> {
+  const doc = pageNameOf(docPath);
   await page.addInitScript((t: number) => {
     (
       globalThis as unknown as {
@@ -81,7 +83,7 @@ async function runCell(
   await page.waitForTimeout(SETTLE_BETWEEN_CELLS_MS);
 
   const startWall = Date.now();
-  await page.goto(`${target}/#/${encodeURIComponent(doc)}`, {
+  await page.goto(`${target}/${pageHash(docPath)}`, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   });
@@ -106,7 +108,9 @@ async function runCell(
   let firstToggleMs = -1;
   let firstToggleSkipped: string | null = null;
 
-  const sourceToggle = page.locator('[aria-label="Markdown source"]').first();
+  const sourceToggle = page
+    .locator('button[aria-label="Markdown editor"][aria-pressed="false"]')
+    .first();
   let clicked = false;
   try {
     await sourceToggle.waitFor({ state: 'visible', timeout: 5_000 });
@@ -190,11 +194,12 @@ export default defineScenario({
     const totalCells = THRESHOLDS.length * DOCS.length;
 
     for (const threshold of THRESHOLDS) {
-      for (const doc of DOCS) {
+      for (const docPath of DOCS) {
+        const doc = pageNameOf(docPath);
         cellIndex += 1;
         ctx.note(`Cell ${cellIndex}/${totalCells}: doc=${doc} threshold=${threshold}`);
         try {
-          const cell = await runCell(page, target, doc, threshold, notes);
+          const cell = await runCell(page, target, docPath, threshold, notes);
           sweeps.push(cell);
           ctx.note(
             `  → coldLoadMs=${cell.coldLoadMs} firstToggleMs=${cell.firstToggleMs}` +

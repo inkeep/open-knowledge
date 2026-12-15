@@ -1,6 +1,23 @@
 import { render } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
-import { Button } from '@/components/ui/button';
+import { userEvent } from 'vitest/browser';
+import { Button } from '@/components/ui/base-button';
+
+let entryPress: PointerEvent | undefined;
+function recordPress(event: PointerEvent) {
+  entryPress = event;
+}
+
+window.parent.addEventListener('pointerdown', recordPress, true);
+try {
+  await userEvent.pointer(['[MouseLeft>]', '[/MouseLeft]']);
+} finally {
+  window.parent.removeEventListener('pointerdown', recordPress, true);
+}
+
+test('the physical pointer is outside the outer viewport when the file is imported', () => {
+  expect(entryPress).toMatchObject({ isTrusted: true, clientX: -1, clientY: -1 });
+});
 
 describe('the browser tier exposes the engine, with two Node-shaped names', () => {
   test('global names the same object as globalThis', () => {

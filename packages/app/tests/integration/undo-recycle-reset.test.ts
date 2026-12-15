@@ -1,6 +1,4 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
+import { LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
 import type { Editor } from '@tiptap/core';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -10,18 +8,20 @@ import {
   mountCollabEditor,
   readUndoManager,
 } from '../../src/editor/editor-rig.test-helper';
-import { ProviderPool, TAB_REPLAY_ORIGIN } from '../../src/editor/provider-pool';
+import { ProviderPool, TAB_REPLAY_ORIGIN } from '../../src/editor/provider-pool.test-helper';
 import { installDomGlobals } from '../../src/editor/walk-currency-test-harness';
 import {
+  agentWriteMd,
   awaitDocQuiescence,
-  createRestartableServer,
+  createInspectableServer,
+  createPageRequest,
   pollUntil,
   readTestDoc,
   seedPoolServerInstanceId,
 } from './test-harness';
 
 const BASE_MD = '# Recycle Probe\n\nbase paragraph anchor\n';
-const DOC = 'test-doc';
+const DOC = `undo-recycle-${crypto.randomUUID()}`;
 
 let restoreDom: (() => void) | null = null;
 beforeAll(() => {
@@ -75,7 +75,7 @@ function captureStructuredWarns(): {
 }
 
 interface Rig {
-  srv: { handle: Awaited<ReturnType<typeof createRestartableServer>> };
+  srv: { handle: Awaited<ReturnType<typeof createInspectableServer>> };
   pool: ProviderPool;
   editor: Editor;
   um: Y.UndoManager;
@@ -87,11 +87,12 @@ interface Rig {
 
 async function bootRig(): Promise<Rig> {
   const { events, names } = captureStructuredWarns();
-  const handle = await createRestartableServer();
+  const handle = await createInspectableServer();
   const srv = { handle };
   cleanups.push(() => srv.handle.shutdown());
-  writeFileSync(join(srv.handle.contentDir, `${DOC}.md`), BASE_MD, 'utf-8');
-  await wait(250);
+  const response = await createPageRequest(handle.port, { path: `${DOC}.md` });
+  expect(response.ok).toBe(true);
+  await agentWriteMd(handle.port, BASE_MD, { docName: DOC, position: 'replace' });
 
   const pool = new ProviderPool(3, `ws://127.0.0.1:${srv.handle.port}/collab`, {
     recycleDebounceMs: 60_000,
@@ -178,6 +179,8 @@ async function restartAndAwaitRecycledSync(
   const before = rig.pool.getActive();
   if (before?.kind !== 'active') throw new Error('no active entry pre-restart');
   const providerBefore = before.provider;
+  const epochBefore = providerBefore.document.getMap('lifecycle').get(LINEAGE_EPOCH_KEY);
+  expect(typeof epochBefore).toBe('string');
 
   rig.srv.handle.killNetwork();
   await pollUntil(() => rig.pool.getActive()?.syncState === 'disconnected', 5_000, 25);
@@ -189,7 +192,7 @@ async function restartAndAwaitRecycledSync(
     'recycle staging drifted to the ACKED/disk-carried case: the baseline already covers the doc, so neither the replay buffer nor the durable outbox carries anything and this suite is no longer testing the unacked window',
   ).toBeGreaterThan(0);
 
-  rig.srv.handle = await rig.srv.handle.killAndRestartOnSamePort({ downtimeMs: 400 });
+  rig.srv.handle = await rig.srv.handle.gracefulRestartOnSamePort();
 
   await pollUntil(
     () => {
@@ -204,6 +207,7 @@ async function restartAndAwaitRecycledSync(
   if (fresh.provider.document === providerBefore.document) {
     throw new Error('expected a FRESH Y.Doc after recycle');
   }
+  expect(fresh.provider.document.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).toBe(epochBefore);
   return fresh;
 }
 

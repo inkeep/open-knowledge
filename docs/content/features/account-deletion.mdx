@@ -1,0 +1,81 @@
+---
+title: Account deletion
+icon: LuUserX
+description: What deleting your OpenKnowledge Cloud account changes, how to delete it, and how to come back.
+---
+
+Deleting your OpenKnowledge Cloud account signs you out everywhere and takes you out of every workspace you don't delete with it, all at once. What you wrote in team workspaces you don't delete stays there with your name, except in brains deleted with your account. For each team workspace and brain you are the only Owner of, you pick a new Owner or delete it with your account. Your Personal workspace closes the same day and is deleted 30 days later. You can come back at any time by signing in with the same email.
+
+If you only want to leave one workspace, leave it from **Settings → You → Workspaces** instead. See [Cloud brains](./cloud-brains.mdx).
+
+## What deleting your account changes
+
+As soon as you delete your account:
+
+- You're signed out everywhere, including the OpenKnowledge desktop app, the CLI and any agents you connected. A brain you sync to a folder stops syncing, and the files already in the folder stay on your computer.
+- You leave every team workspace you belong to, except one you chose to delete with your account. Their members see you as **Deactivated**, and any member of such a workspace who has your user ID, such as from a mention, can still read your name, email, profile picture, last role there and when you left. Invitations you sent that nobody accepted yet are withdrawn.
+- Team workspaces and brains you are the only Owner of pass to the new Owners you picked. A brain you left at **Delete with my account** is deleted: everyone loses access to it, and its published pages come down. Brains that have another Owner stay with that Owner.
+- A team workspace you chose to delete with your account is deleted for everyone at once, with its brains, the same as deleting it from its settings: its members lose access, nobody can create brains in it, invitations to it are cancelled, its company email domains stop working and its published pages come down.
+- Your Personal workspace closes: nobody can open it or its brains, and its published pages go offline. If you have more than one Personal workspace, each one closes.
+- A subscription on your Personal workspace, or on a team workspace deleted with your account, ends that day and doesn't renew. Any refund follows §7 of the [Self-Serve Terms](https://openknowledge.ai/legal/self-serve-terms).
+- You get an email saying the account was deleted and how to come back.
+
+Some things don't change:
+
+- Pages, comments, page history and mentions you wrote in team workspaces stay, with your name, including on pages those workspaces publish. This doesn't cover a team workspace you delete with your account, where every brain is deleted whoever wrote in it, or the team brains deleted with your account.
+- Company email domains you approved for a workspace you don't delete, and invitations you sent that were accepted, keep working.
+- Your account keeps its name, email, profile picture and settings, so you can come back. To ask for your personal data to be erased, email privacy@inkeep.com, as the [Privacy Policy](https://openknowledge.ai/legal/privacy-policy) describes.
+
+30 days after you delete the account, your Personal workspace and its brains are deleted, unless you came back first.
+
+## Delete your account
+
+Deleting your account works in OpenKnowledge Cloud in a browser. The desktop app and the CLI can't do it, and neither can an agent using your sign-in.
+
+1. Open **Settings → You → Profile**.
+2. Under **Danger zone**, click **Delete**.
+3. **Delete account?** lists what only you own. Under **Workspaces only you own**, pick a new Owner for each workspace from its members, or **Delete with my account**. Each picker lists the workspace's Admins, then its Members, and you can search it by name or email; a workspace with no other members can only be deleted. When a workspace can't be deleted yet, the dialog says why under its name and offers only a new Owner; if it has no other members, deal with the reason first (see [When a workspace can't be deleted with your account](#when-a-workspace-cant-be-deleted-with-your-account)). Under **Brains only you own**, each brain is deleted with your account unless you pick a new Owner from its workspace's members: its picker lists the people of the brain first, then the rest of its workspace. Each brain name links to its sharing settings. Below, the dialog lists the workspaces you'll leave, your Personal workspace and the date it will be deleted, and any subscription that ends.
+4. Click **Email me a code**. It is available once every workspace has a choice and none of the limits in [When your account can't be deleted yet](#when-your-account-cant-be-deleted-yet) holds. A code is sent to the email you sign in with.
+5. Enter the code and click **Delete account**.
+
+A code works for 10 minutes and a few tries. **Resend code** sends a new one, and codes from earlier emails stop working. If you close the dialog before entering the code, opening it again goes straight back to the code while it still works. If what deleting changes is different by the time you enter the code, such as when someone made you the Owner of another brain or a new Owner you picked left the workspace, the dialog shows the new list and asks you to pick again where a pick no longer applies. Review it and click **Continue** to use the same code.
+
+Nothing you picked takes effect until you click **Delete account**: the new Owners take over together with the deletion, and **Cancel** changes nothing.
+
+Once your account is deleted, the browser opens the sign-in page with **Your account was deleted.**
+
+## When your account can't be deleted yet
+
+The dialog says when something has to happen first, and it sends no code until it's done:
+
+| Reason | What to do |
+|---|---|
+| Your Personal workspace has more than 32 brains | Delete some of them first: in each brain's settings, open **General** and choose **Delete brain** under **Danger zone**, or email cancel@inkeep.com from the email address you sign in with. |
+| More than 32 brains of one team workspace would be deleted with your account | Pick a new Owner for some of them under **Brains only you own**, or email cancel@inkeep.com from the email address you sign in with. |
+| The team workspaces you chose to delete have more than 32 brains together | Pick a new Owner for some of those workspaces, or email cancel@inkeep.com from the email address you sign in with. |
+| A brain you created is still being set up | Try again once it's ready. |
+| The subscription of your Personal workspace can't be checked or cancelled | Try again later, or contact support@inkeep.com. |
+
+### When a workspace can't be deleted with your account
+
+For a team workspace you are the only Owner of, **Delete with my account** is unavailable while one of these holds. You can still pick a new Owner for it.
+
+| Reason shown under the workspace | What to do |
+|---|---|
+| It has more than 32 brains | Contact support@inkeep.com. |
+| An earlier access change to a brain in it needs a fix | Contact support@inkeep.com. |
+| Access changes in it are still being applied | Try again in a few minutes. |
+| A brain in it is still being set up | Try again once it's ready. |
+| Its subscription couldn't be checked | Try again later, or contact support@inkeep.com. |
+| Its subscription can't be cancelled here | Contact support@inkeep.com. |
+
+## Come back
+
+Sign in with the same email, using any sign-in you used before. OpenKnowledge Cloud shows **This account was deleted on** the date, with **Reactivate account** and **Sign out**. Signing in alone changes nothing.
+
+**Reactivate account** makes your account active again:
+
+- Before your Personal workspace's deletion date, it reopens, with its brains. Home says **Restoring brains** until they are back, which usually takes a few seconds. Home also shows support@inkeep.com to contact if they aren't back soon. Its pages stay offline until you publish them again.
+- After that date, you start from workspace setup, like someone new.
+- Team workspaces you left don't take you back by themselves. A notice lists the ones you were a member of that still exist; to come back to one, its members invite you again.
+- A cancelled subscription doesn't come back, so subscribe again if you need it. Team workspaces and team brains deleted with your account don't come back either.

@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { applyAgentConnectionIntents } from '@inkeep/open-knowledge-app/test-support/agent-connections';
-import { type ApplyIntent, SatisfierIdSchema } from '@inkeep/open-knowledge-core';
-import { ConfigSchema, MCP_SERVER_NAME, readBundleDecision } from '@inkeep/open-knowledge-server';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { applyAgentConnectionIntents } from '@inkeep/openknowledge-app/test-support/agent-connections';
+import { type ApplyIntent, SatisfierIdSchema } from '@inkeep/openknowledge-core';
+import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
+import { MCP_SERVER_NAME, readBundleDecision } from '@inkeep/openknowledge-server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type BootedStartServer, bootStartServer } from '../commands/start.ts';
 
 const AMBIENT_PATH_KEYS = [
@@ -23,7 +24,7 @@ type AmbientPathKey = (typeof AMBIENT_PATH_KEYS)[number];
 const CLAUDE_PROJECT_MCP = SatisfierIdSchema.parse('claude/mcp/project/config-entry');
 const COPILOT_PROJECT_MCP = SatisfierIdSchema.parse('copilot/mcp/project/config-entry');
 const CLAUDE_USER_SKILL = SatisfierIdSchema.parse('claude/skill/user/skill-bundle-copy');
-const APPLY_PATH = '/api/agent-integrations/apply';
+const APPLY_PATH = '/v1/local/agents/apply-integrations';
 
 function isWithin(root: string, candidate: string): boolean {
   const delta = relative(root, candidate);
@@ -31,14 +32,14 @@ function isWithin(root: string, candidate: string): boolean {
 }
 
 describe('web apply through the CLI registry host', () => {
-  let projectDir: string;
+  let brainDir: string;
   let temporaryHome: string;
   let booted: BootedStartServer | null;
   let previousFetch: typeof globalThis.fetch;
   let previousEnv: ReadonlyArray<readonly [AmbientPathKey, string | undefined]>;
 
   beforeEach(async () => {
-    projectDir = await mkdtemp(join(tmpdir(), 'ok-registry-http-project-'));
+    brainDir = await mkdtemp(join(tmpdir(), 'ok-registry-http-project-'));
     temporaryHome = await mkdtemp(join(tmpdir(), 'ok-registry-http-home-'));
     booted = null;
     previousFetch = globalThis.fetch;
@@ -56,8 +57,8 @@ describe('web apply through the CLI registry host', () => {
     } as const satisfies Record<AmbientPathKey, string>;
     for (const key of AMBIENT_PATH_KEYS) process.env[key] = homePaths[key];
 
-    await mkdir(join(projectDir, '.ok'), { recursive: true });
-    await writeFile(join(projectDir, '.ok', 'config.yml'), '');
+    await mkdir(join(brainDir, '.openknowledge'), { recursive: true });
+    await writeFile(join(brainDir, '.openknowledge', 'config.yml'), '');
     await mkdir(join(temporaryHome, '.claude'), { recursive: true });
   });
 
@@ -65,13 +66,14 @@ describe('web apply through the CLI registry host', () => {
     try {
       if (booted !== null) await booted.destroy();
     } finally {
+      vi.unstubAllGlobals();
       globalThis.fetch = previousFetch;
       for (const [key, value] of previousEnv) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
       await Promise.all([
-        rm(projectDir, { recursive: true, force: true }),
+        rm(brainDir, { recursive: true, force: true }),
         rm(temporaryHome, { recursive: true, force: true }),
       ]);
     }
@@ -79,8 +81,8 @@ describe('web apply through the CLI registry host', () => {
 
   async function bootWithAppFetch(): Promise<void> {
     booted = await bootStartServer({
-      config: ConfigSchema.parse({}),
-      cwd: projectDir,
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: brainDir,
       host: '127.0.0.1',
       port: 0,
       skipAutoInit: true,
@@ -88,15 +90,19 @@ describe('web apply through the CLI registry host', () => {
     });
     await booted.ready;
     const loopbackOrigin = `http://127.0.0.1:${booted.port}`;
+    vi.stubGlobal('window', { location: { protocol: 'http:', origin: loopbackOrigin } });
     const delegatedFetch = globalThis.fetch;
     globalThis.fetch = (input, init) => {
-      if (input !== APPLY_PATH) throw new TypeError(`Unexpected fetch target: ${String(input)}`);
-      return delegatedFetch(`${loopbackOrigin}${input}`, init);
+      const target = input instanceof Request ? input.url : String(input);
+      if (target !== `${loopbackOrigin}${APPLY_PATH}`) {
+        throw new TypeError(`Unexpected fetch target: ${target}`);
+      }
+      return delegatedFetch(input, init);
     };
   }
 
   test('the app helper writes and observes the real project MCP integration', async () => {
-    const configPath = join(projectDir, '.mcp.json');
+    const configPath = join(brainDir, '.mcp.json');
     const unrelatedEntry = { command: 'unrelated-command', args: ['--keep'] };
     await writeFile(
       configPath,
@@ -147,7 +153,7 @@ describe('web apply through the CLI registry host', () => {
       unrelated: { keep: true },
       mcpServers: { unrelated: unrelatedEntry },
     });
-    expect(isWithin(projectDir, configPath)).toBe(true);
+    expect(isWithin(brainDir, configPath)).toBe(true);
     expect(AMBIENT_PATH_KEYS.every((key) => isWithin(temporaryHome, process.env[key] ?? ''))).toBe(
       true,
     );
@@ -155,14 +161,8 @@ describe('web apply through the CLI registry host', () => {
 
   test('the app helper installs the real user skill and records its decision', async () => {
     await bootWithAppFetch();
-    const skillPath = join(
-      temporaryHome,
-      '.claude',
-      'skills',
-      'open-knowledge-discovery',
-      'SKILL.md',
-    );
-    const decisionPath = join(temporaryHome, '.ok', 'skill-state.yml');
+    const skillPath = join(temporaryHome, '.claude', 'skills', 'openknowledge', 'SKILL.md');
+    const decisionPath = join(temporaryHome, '.openknowledge', 'skill-state.yml');
 
     const result = await applyAgentConnectionIntents([
       { satisfierId: CLAUDE_USER_SKILL, desired: 'present' },
@@ -175,7 +175,7 @@ describe('web apply through the CLI registry host', () => {
     expect(result.snapshot?.probes.satisfiers[CLAUDE_USER_SKILL]?.state).toBe('satisfied');
     expect((await readFile(skillPath, 'utf8')).length).toBeGreaterThan(0);
     expect((await readFile(decisionPath, 'utf8')).length).toBeGreaterThan(0);
-    expect(await readBundleDecision(temporaryHome, 'open-knowledge-discovery')).toBe(true);
+    expect(await readBundleDecision(temporaryHome, 'openknowledge')).toBe(true);
     expect(isWithin(temporaryHome, skillPath)).toBe(true);
     expect(isWithin(temporaryHome, decisionPath)).toBe(true);
   });

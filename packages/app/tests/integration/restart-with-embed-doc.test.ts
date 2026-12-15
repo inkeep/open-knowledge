@@ -4,12 +4,13 @@ import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import { refreshServerInfoAndAwaitMismatch } from './renderer-harness.test-helper';
 import {
+  cliFetch,
   createRestartableServer,
   createTestClient,
   pollUntil,
-  refreshServerInfoAndAwaitMismatch,
   schema,
   seedPoolServerInstanceId,
 } from './test-harness';
@@ -32,6 +33,11 @@ function writeRel(root: string, rel: string, body: string | Uint8Array): void {
   writeFileSync(full, body);
 }
 
+const PNG_BYTES = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 const cleanups: Array<() => Promise<void> | void> = [];
 
 afterEach(async () => {
@@ -43,7 +49,7 @@ afterEach(async () => {
 describe('restart-with-embed-doc: server restart preserves single PM image with resolved src', () => {
   test('![[photo.png]] doc survives restart-recycle with exactly one image and /assets/ src', async () => {
     const contentDir = mkdtempSync(join(tmpdir(), 'ok-embed-restart-'));
-    writeRel(contentDir, 'photo.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+    writeRel(contentDir, 'photo.png', PNG_BYTES);
     writeRel(contentDir, 'test-doc.md', '# Heading\n\n![[photo.png]]\n');
 
     let server = await createRestartableServer({ contentDir });
@@ -108,7 +114,7 @@ describe('restart-with-embed-doc: server restart preserves single PM image with 
           freshProvider: pool.getActive()?.provider !== previousProvider,
           epoch: server.serverInstanceId,
           pm:
-            active === undefined
+            active === null
               ? null
               : yXmlFragmentToProseMirrorRootNode(
                   active.provider.document.getXmlFragment('default'),
@@ -149,5 +155,9 @@ describe('restart-with-embed-doc: server restart preserves single PM image with 
     expect(postEmbeds.length).toBe(1);
     const postPropsRecord = postEmbeds[0]?.attrs?.props as Record<string, unknown> | undefined;
     expect(postPropsRecord?.src).toBe('/photo.png');
+
+    const served = await cliFetch(`http://127.0.0.1:${server.port}/photo.png`);
+    expect(served.status).toBe(200);
+    expect(Buffer.from(await served.arrayBuffer()).equals(PNG_BYTES)).toBe(true);
   }, 30_000);
 });

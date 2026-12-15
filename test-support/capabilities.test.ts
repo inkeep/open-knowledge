@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { findExecutable, probePid1Reaps, probeRunningAsRoot } from './capabilities.test-helper.ts';
+import {
+  findExecutable,
+  probeLinkCreation,
+  probePid1Reaps,
+  probeRunningAsRoot,
+} from './capabilities.test-helper.ts';
 
 describe('environment capability probes', () => {
   test.each([
@@ -82,5 +87,30 @@ describe('environment capability probes', () => {
 
   test('an unreadable proc comm does not reject macOS or Windows', () => {
     expect(probePid1Reaps(undefined)).toBe(true);
+  });
+
+  test('a link that is made means links can be made', () => {
+    expect(probeLinkCreation(() => undefined)).toBe(true);
+  });
+
+  test('a link refused with EPERM means links cannot be made', () => {
+    expect(
+      probeLinkCreation(() => {
+        throw Object.assign(new Error("EPERM: operation not permitted, symlink 'target.md'"), {
+          code: 'EPERM',
+        });
+      }),
+    ).toBe(false);
+  });
+
+  test('any other failure to make a link is thrown, not read as a missing capability', () => {
+    const failure = Object.assign(new Error("ENOSPC: no space left on device, symlink 'a'"), {
+      code: 'ENOSPC',
+    });
+    expect(() =>
+      probeLinkCreation(() => {
+        throw failure;
+      }),
+    ).toThrow(failure);
   });
 });

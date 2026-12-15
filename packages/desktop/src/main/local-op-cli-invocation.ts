@@ -1,15 +1,13 @@
 import { win32 } from 'node:path';
-import {
-  type HostCliInvocation,
-  isDevChannel,
-  OkCliCommand,
-} from '@inkeep/open-knowledge-core/constants/product';
+import { type HostCliInvocation, isDevChannel } from '@inkeep/openknowledge-core/constants/product';
+import { DESKTOP_VARIANT } from '../shared/desktop-variant.ts';
 import { wrapperPathInBundle } from './bundle-paths.ts';
 
 export type { HostCliInvocation };
 
 export interface ResolveLocalOpCliInvocationInput {
   readonly platform: NodeJS.Platform;
+  readonly cliCommandName?: string;
   readonly isPackaged: boolean;
   readonly execPath: string;
   readonly resourcesPath: string;
@@ -26,7 +24,17 @@ export function resolveLocalOpCliInvocation(
   input: ResolveLocalOpCliInvocationInput,
 ): HostCliInvocation | undefined {
   if (!input.isPackaged) {
-    if (!isDevChannel(input.parentEnv)) return { cliArgs: ['open-knowledge'] };
+    if (input.parentEnv.OK_LOCAL_DEV_PROFILE !== undefined) {
+      if (!input.workspaceCliBuilt) {
+        throw new Error(
+          'The workspace CLI is not built. Run pnpm build in the checkout, then restart this dev build.',
+        );
+      }
+      return { cliArgs: ['node', input.workspaceCliEntry] };
+    }
+    if (!isDevChannel(input.parentEnv)) {
+      return { cliArgs: [input.cliCommandName ?? DESKTOP_VARIANT.cliCommandName] };
+    }
     return input.workspaceCliBuilt ? { cliArgs: ['node', input.workspaceCliEntry] } : undefined;
   }
   if (input.platform === 'win32') {
@@ -50,11 +58,4 @@ export function resolveLocalOpCliArgsForUtilityFork(invocation: HostCliInvocatio
     );
   }
   return [...invocation.cliArgs];
-}
-
-export function mainProcessOkCli(
-  invocation: HostCliInvocation | undefined,
-  env: Readonly<Record<string, string | undefined>>,
-): OkCliCommand {
-  return OkCliCommand.resolve({ host: invocation, env });
 }

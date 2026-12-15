@@ -42,7 +42,7 @@ test('PRD-6914: reporter doc — valid table renders without error chrome; passi
   const docName = `prd-6914-${Date.now()}`;
   await api.seedDocs([{ name: docName, markdown: REPRO_DOC }]);
 
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   const before = await awaitSourceQuiescence(page);
   expect(before).toContain('| Flounder | 4 |');
@@ -75,7 +75,7 @@ test('PRD-6914: clicking + escaping real fallback chrome does not mutate source 
   const docName = `prd-6914-interact-${Date.now()}`;
   await api.seedDocs([{ name: docName, markdown: interactDoc }]);
 
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   const before = await awaitSourceQuiescence(page);
   expect(before).toContain('<Foo>text</Bar>');

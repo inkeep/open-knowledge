@@ -15,13 +15,12 @@ import {
   closeAppBounded,
   closeAppsThenAwaitServerRelease,
   type ServerLockRecord,
-  SMOKE_SERVER_RELEASE_WINDOW_MS,
 } from './electron-cleanup';
-import { PACKAGED_SMOKE_SERVER_IDLE_SHUTDOWN_MS } from './launch-desktop';
 
 const APP_PID = 4_194_327;
 const GRACEFUL_MS = 50;
 const REAP_MS = 250;
+const HOLDER_LINGER_MS = 4 * REAP_MS;
 const SURVIVOR_WINDOW_MS = 400;
 const STAND_IN_RELEASE_LIVENESS_BOUND_MS = 20_000;
 const LOCK_READY_BOUND_MS = 20_000;
@@ -143,7 +142,7 @@ async function startStandInServer(): Promise<{
   lockPath: string;
   logPath: string;
 }> {
-  const lockPath = join(root, '.ok', 'local', 'server.lock');
+  const lockPath = join(root, '.openknowledge', 'local', 'server.lock');
   const logPath = join(root, 'stand-in.log');
   const standIn = spawn(process.execPath, ['-e', STAND_IN_SERVER, lockPath, logPath], {
     stdio: ['pipe', 'ignore', 'ignore'],
@@ -271,7 +270,11 @@ describe('closeAppsThenAwaitServerRelease — closes the apps, waits for the ser
         signalsThatReachedTheStandIn: signalsThatReached(standIn, logPath),
       }).toEqual({
         reaperWatchedTheLiveServerAfterTheAppDied: true,
-        returned: { unclosed: [], survivors: [], closedAfterServerRelease: [APP_PID] },
+        returned: {
+          unclosed: [],
+          survivors: [],
+          closedAfterServerRelease: [{ pid: APP_PID, waitedMs: expect.any(Number) }],
+        },
         sequence: ['app exited', 'server exited', 'app closed', 'call returned'],
         groupKills: [{ target: -APP_PID, signal: 'SIGKILL', whileHeld: true }],
         refused: [],
@@ -471,8 +474,76 @@ describe('closeAppsThenAwaitServerRelease — closes the apps, waits for the ser
       }).toEqual({
         reaperWatchedTheLiveServerAfterTheAppDied: true,
         reaperLookedAgainAfterTheServerExited: true,
-        returned: { unclosed: [], survivors: [], closedAfterServerRelease: [APP_PID] },
+        returned: {
+          unclosed: [],
+          survivors: [],
+          closedAfterServerRelease: [{ pid: APP_PID, waitedMs: expect.any(Number) }],
+        },
         sequence: ['app exited', 'server exited', 'app closed', 'call returned'],
+        groupKills: [{ target: -APP_PID, signal: 'SIGKILL', whileHeld: true }],
+        refused: [],
+        signalsThatReachedTheStandIn: [],
+      });
+    },
+    ROW_LIVENESS_BOUND_MS,
+  );
+
+  test(
+    'an app whose stdio a process other than its server still holds after that server exits is closed once the holder lets go inside the app-close window, and is not reported',
+    async () => {
+      expect(typeof closeAppsThenAwaitServerRelease).toBe('function');
+      const { standIn, pid, logPath } = await startStandInServer();
+      const app = appDouble('held-by-its-server');
+      const sequence: string[] = [];
+      const probesWhenTheAppExited = observeApp(app, sequence);
+      standIn.once('exit', () => {
+        sequence.push('server exited');
+        setTimeout(() => {
+          sequence.push('holder let go');
+          releaseStdio(app);
+        }, HOLDER_LINGER_MS);
+      });
+      const { sent, kill } = groupKillRecorder(app);
+      expect(process.kill).toBe(boundary.send);
+
+      const { settled, hasReturned } = track(
+        () =>
+          closeAppsThenAwaitServerRelease([app as unknown as ChildProcess], [root], {
+            gracefulMs: GRACEFUL_MS,
+            postKillReapMs: REAP_MS,
+            serverReleaseWindowMs: STAND_IN_RELEASE_LIVENESS_BOUND_MS,
+            kill,
+            platform: 'linux',
+          }),
+        sequence,
+      );
+      let reaperWatchedTheLiveServerAfterTheAppDied = false;
+      try {
+        reaperWatchedTheLiveServerAfterTheAppDied = await watchFor(
+          () => probedSince(probesWhenTheAppExited(), pid),
+          hasReturned,
+        );
+      } finally {
+        standIn.stdin?.end();
+      }
+      const outcome = await settled;
+      if (standIn.exitCode === null && standIn.signalCode === null) await once(standIn, 'exit');
+
+      expect({
+        reaperWatchedTheLiveServerAfterTheAppDied,
+        returned: whatTheCallReturned(outcome),
+        sequence,
+        groupKills: sent,
+        refused: boundary.refused,
+        signalsThatReachedTheStandIn: signalsThatReached(standIn, logPath),
+      }).toEqual({
+        reaperWatchedTheLiveServerAfterTheAppDied: true,
+        returned: {
+          unclosed: [],
+          survivors: [],
+          closedAfterServerRelease: [{ pid: APP_PID, waitedMs: expect.any(Number) }],
+        },
+        sequence: ['app exited', 'server exited', 'holder let go', 'app closed', 'call returned'],
         groupKills: [{ target: -APP_PID, signal: 'SIGKILL', whileHeld: true }],
         refused: [],
         signalsThatReachedTheStandIn: [],
@@ -537,7 +608,11 @@ describe('closeAppsThenAwaitServerRelease — closes the apps, waits for the ser
       }).toEqual({
         reaperWatchedTheLiveServerAfterTheAppDied: true,
         reaperProbedTheServerAgainAfterTheTear: true,
-        returned: { unclosed: [], survivors: [], closedAfterServerRelease: [APP_PID] },
+        returned: {
+          unclosed: [],
+          survivors: [],
+          closedAfterServerRelease: [{ pid: APP_PID, waitedMs: expect.any(Number) }],
+        },
         sequence: ['app exited', 'server exited', 'app closed', 'call returned'],
         groupKills: [{ target: -APP_PID, signal: 'SIGKILL', whileHeld: true }],
         refused: [],
@@ -547,17 +622,52 @@ describe('closeAppsThenAwaitServerRelease — closes the apps, waits for the ser
     ROW_LIVENESS_BOUND_MS,
   );
 
-  test('the window the teardown gives servers to release outlasts the lifetime a packaged launch gives each server', () => {
-    expect({
-      windowIsExported: typeof SMOKE_SERVER_RELEASE_WINDOW_MS === 'number',
-      lifetimeIsExported: typeof PACKAGED_SMOKE_SERVER_IDLE_SHUTDOWN_MS === 'number',
-      windowOutlastsTheLifetime:
-        SMOKE_SERVER_RELEASE_WINDOW_MS > PACKAGED_SMOKE_SERVER_IDLE_SHUTDOWN_MS,
-    }).toEqual({
-      windowIsExported: true,
-      lifetimeIsExported: true,
-      windowOutlastsTheLifetime: true,
-    });
+  test('an app held open by a detached host is closed once the host release step runs, and is reported as closed after release', async () => {
+    const app = appDouble('held-by-its-server');
+    const { kill } = groupKillRecorder(app);
+    const released: string[] = [];
+
+    const outcome = await closeAppsThenAwaitServerRelease(
+      [app as unknown as ChildProcess],
+      [root],
+      {
+        gracefulMs: GRACEFUL_MS,
+        postKillReapMs: REAP_MS,
+        kill,
+        platform: 'linux',
+        releaseDetachedHosts: async () => {
+          released.push(app.closeEmitted ? 'after close' : 'while held');
+          releaseStdio(app);
+        },
+      },
+    );
+
+    expect(released).toEqual(['while held']);
+    expect(outcome.unclosed).toEqual([]);
+    expect(outcome.closedAfterServerRelease.map(({ pid }) => pid)).toEqual([APP_PID]);
+  });
+
+  test('the host release step does not run when every app closed on the first pass', async () => {
+    const app = appDouble('its-own');
+    const { kill } = groupKillRecorder(app);
+    let releases = 0;
+
+    const outcome = await closeAppsThenAwaitServerRelease(
+      [app as unknown as ChildProcess],
+      [root],
+      {
+        gracefulMs: GRACEFUL_MS,
+        postKillReapMs: REAP_MS,
+        kill,
+        platform: 'linux',
+        releaseDetachedHosts: async () => {
+          releases += 1;
+        },
+      },
+    );
+
+    expect(releases).toBe(0);
+    expect(outcome.unclosed).toEqual([]);
   });
 });
 
@@ -568,11 +678,26 @@ function mentionsPid(text: string, pid: number): boolean {
 describe('cleanupIncompleteReport — the app-cleanup-incomplete attachment body', () => {
   const survivingServers = [
     {
-      lockPath: join(tmpdir(), 'ok-smoke-report', 'consent', '.ok', 'local', 'server.lock'),
+      lockPath: join(
+        tmpdir(),
+        'ok-smoke-report',
+        'consent',
+        '.openknowledge',
+        'local',
+        'server.lock',
+      ),
       pid: 4_194_319,
     },
     {
-      lockPath: join(tmpdir(), 'ok-smoke-report', 'create-new', 'a', '.ok', 'local', 'server.lock'),
+      lockPath: join(
+        tmpdir(),
+        'ok-smoke-report',
+        'create-new',
+        'a',
+        '.openknowledge',
+        'local',
+        'server.lock',
+      ),
       pid: 41_943,
     },
   ] satisfies ServerLockRecord[];
@@ -631,7 +756,7 @@ describe('cleanupIncompleteReport — the app-cleanup-incomplete attachment body
   );
 
   test('a server lock that never yields a readable pid within the release window is named in the warning and the body by its exact path alone, and nothing is probed or signalled', async () => {
-    const local = join(root, '.ok', 'local');
+    const local = join(root, '.openknowledge', 'local');
     mkdirSync(local, { recursive: true });
     const lockPath = join(local, 'server.lock');
     writeFileSync(lockPath, '');

@@ -1,4 +1,4 @@
-import type { OkBugReportScreenshot } from '@inkeep/open-knowledge-core/logger-types';
+import type { OkBugReportScreenshot } from '@inkeep/openknowledge-core/logger-types';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { collectBlocks, readGlobalsCssRaw } from '@/globals-css.test-helper';
 import { installPointerPositionTracker } from '@/lib/pointer-position';

@@ -230,7 +230,7 @@ describe('the annotation file path', () => {
     join(root, 'packages', 'desktop', 'tests', 'smoke', 'launch.e2e.ts');
 
   test('is the repo path with forward slashes on Windows', () => {
-    const okRoot = 'C:\\work\\repo\\public\\open-knowledge';
+    const okRoot = 'C:\\work\\repo\\public\\openknowledge';
     expect(
       sourcePath(spec(okRoot, path.win32.join), {
         okRoot,
@@ -238,15 +238,15 @@ describe('the annotation file path', () => {
         override: undefined,
         pathApi: path.win32,
       }),
-    ).toBe('public/open-knowledge/packages/desktop/tests/smoke/launch.e2e.ts');
+    ).toBe('public/openknowledge/packages/desktop/tests/smoke/launch.e2e.ts');
   });
 
   test('is the repo path from the mirror export when the step names the source root, and the export path when it does not', () => {
     const okRoot = '/work/repo/.mirror-output/desktop-export';
     const roots = { okRoot, workspace: '/work/repo', pathApi: path.posix };
     expect(
-      sourcePath(spec(okRoot, path.posix.join), { ...roots, override: 'public/open-knowledge' }),
-    ).toBe('public/open-knowledge/packages/desktop/tests/smoke/launch.e2e.ts');
+      sourcePath(spec(okRoot, path.posix.join), { ...roots, override: 'public/openknowledge' }),
+    ).toBe('public/openknowledge/packages/desktop/tests/smoke/launch.e2e.ts');
     expect(sourcePath(spec(okRoot, path.posix.join), { ...roots, override: undefined })).toBe(
       '.mirror-output/desktop-export/packages/desktop/tests/smoke/launch.e2e.ts',
     );

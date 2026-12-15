@@ -1,10 +1,20 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import type { NodeViewProps } from '@tiptap/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 
-vi.doMock('@/lib/use-collab-url', () => ({
-  useCollabUrl: () => ({ collabUrl: null }),
+vi.doMock('@/lib/collaboration-session-context', () => ({
+  useCollaborationSession: () => null,
 }));
+
+vi.doMock('@/components/PageListContext', async (importOriginal) => {
+  const { pageListDouble } = await import('@/components/page-list-double.test-helper');
+  const listed = pageListDouble({ pages: new Set(['pricing', '42']) });
+  return {
+    ...(await importOriginal<typeof import('@/components/PageListContext')>()),
+    useOptionalPageList: () => listed,
+  };
+});
 
 afterEach(() => {
   cleanup();
@@ -64,7 +74,7 @@ describe('a Mirror block in the editor', () => {
 
     expect(
       screen.getByRole('link', { name: 'Open source doc: pricing' }).getAttribute('href'),
-    ).toBe('#/pricing#source:plans');
+    ).toBe('#/pricing.md#source:plans');
     expect(container.textContent).toContain('pricing#plans');
     const wrapper = container.querySelector('[data-jsx-component]');
     expect(wrapper).not.toBeNull();
@@ -76,14 +86,14 @@ describe('a Mirror block in the editor', () => {
 
     expect(
       screen.getByRole('link', { name: 'Open source doc: pricing' }).getAttribute('href'),
-    ).toBe('#/pricing#source:7');
+    ).toBe('#/pricing.md#source:7');
   });
 
   test('written with a numeric src, links to the document with that src as text', async () => {
     await mountMirror({ src: 42, name: 'plans' });
 
     expect(screen.getByRole('link', { name: 'Open source doc: 42' }).getAttribute('href')).toBe(
-      '#/42#source:plans',
+      '#/42.md#source:plans',
     );
   });
 
@@ -95,3 +105,5 @@ describe('a Mirror block in the editor', () => {
     );
   });
 });
+
+expectPageListDoublesToConform('useOptionalPageList');

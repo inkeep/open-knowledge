@@ -2,75 +2,80 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { ConfigSchema } from '@inkeep/open-knowledge-server';
+import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type BootedStartServer, bootStartServer, runStartCommand, startCommand } from './start.ts';
 
-const bootServerCalls = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+const hostCalls = vi.hoisted(
+  () => [] as Array<{ readonly agentThreads?: { readonly terminalAuthAvailable?: boolean } }>,
+);
 
-vi.mock('@inkeep/open-knowledge-server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@inkeep/open-knowledge-server')>();
+vi.mock('@inkeep/openknowledge-node-sqlite-host/local-folder', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@inkeep/openknowledge-node-sqlite-host/local-folder')>();
   return {
     ...actual,
-    bootServer: (opts: Parameters<typeof actual.bootServer>[0]) => {
-      bootServerCalls.push(opts as unknown as Record<string, unknown>);
-      return actual.bootServer(opts);
+    startLocalFolderHost: (opts: Parameters<typeof actual.startLocalFolderHost>[0]) => {
+      hostCalls.push(opts);
+      return actual.startLocalFolderHost(opts);
     },
   };
 });
 
-describe('--terminal-auth reaches bootServer', () => {
+describe('--terminal-auth reaches the folder host', () => {
   let tmpDir: string;
-  let booted: BootedStartServer | null = null;
-  let originalHome: string | undefined;
+  let homeDir: string;
+  let booting: Promise<BootedStartServer> | undefined;
+  const originalHome = process.env.HOME;
 
   beforeEach(async () => {
     tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-start-terminal-auth-'));
-    const okDir = resolve(tmpDir, '.ok');
+    homeDir = await mkdtemp(resolve(tmpdir(), 'ok-start-terminal-auth-home-'));
+    const okDir = resolve(tmpDir, '.openknowledge');
     mkdirSync(okDir, { recursive: true });
     writeFileSync(resolve(okDir, 'config.yml'), '', 'utf-8');
     writeFileSync(resolve(okDir, '.gitignore'), '', 'utf-8');
-    originalHome = process.env.HOME;
-    process.env.HOME = tmpDir;
-    bootServerCalls.length = 0;
+    process.env.HOME = homeDir;
+    hostCalls.length = 0;
+    await import('@inkeep/openknowledge-node-sqlite-host/local-folder');
   });
 
   afterEach(async () => {
-    if (booted) {
+    const pending = booting;
+    const dir = tmpDir;
+    const fakeHome = homeDir;
+    const home = originalHome;
+    booting = undefined;
+    if (pending) {
       try {
-        await booted.destroy();
+        await (await pending).destroy();
       } catch {}
-      booted = null;
     }
-    if (originalHome === undefined) delete process.env.HOME;
-    else process.env.HOME = originalHome;
-    await rm(tmpDir, { recursive: true, force: true });
+    if (process.env.HOME === fakeHome) {
+      if (home === undefined) delete process.env.HOME;
+      else process.env.HOME = home;
+    }
+    await rm(dir, { recursive: true, force: true });
+    await rm(fakeHome, { recursive: true, force: true });
   });
 
-  test('bootStartServer passes terminalAuthAvailable on, and only when it is true', async () => {
-    booted = await bootStartServer({
-      config: ConfigSchema.parse({}),
+  test.each([
+    { mode: 'enabled', options: { terminalAuthAvailable: true }, expected: true },
+    { mode: 'omitted', options: {}, expected: false },
+  ])('bootStartServer forwards terminal auth when $mode', async ({ options, expected }) => {
+    booting = bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: '127.0.0.1',
       skipAutoInit: true,
-      terminalAuthAvailable: true,
+      ...options,
     });
-    expect(bootServerCalls).toHaveLength(1);
-    expect(bootServerCalls[0]?.terminalAuthAvailable).toBe(true);
-    await booted.destroy();
-    booted = null;
-
-    booted = await bootStartServer({
-      config: ConfigSchema.parse({}),
-      cwd: tmpDir,
-      host: '127.0.0.1',
-      skipAutoInit: true,
-    });
-    expect(bootServerCalls).toHaveLength(2);
-    expect(bootServerCalls[1]).not.toHaveProperty('terminalAuthAvailable');
+    await booting;
+    expect(hostCalls).toHaveLength(1);
+    expect(hostCalls[0]?.agentThreads?.terminalAuthAvailable).toBe(expected);
   });
 
-  test('the start command forwards --terminal-auth to bootServer, and nothing without it', async () => {
+  test('the start command forwards --terminal-auth to the folder host, and off without it', async () => {
     const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(tmpDir);
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const exits: number[] = [];
@@ -83,18 +88,18 @@ describe('--terminal-auth reaches bootServer', () => {
       await vi.waitFor(() => expect(exits).toHaveLength(expected), { timeout: 20_000 });
     };
     try {
-      await runStartCommand(ConfigSchema.parse({}), {
+      await runStartCommand({
         terminalAuth: true,
         only: 'server',
         openBrowser: false,
       });
-      expect(bootServerCalls).toHaveLength(1);
-      expect(bootServerCalls[0]?.terminalAuthAvailable).toBe(true);
+      expect(hostCalls).toHaveLength(1);
+      expect(hostCalls[0]?.agentThreads?.terminalAuthAvailable).toBe(true);
       await stopServer(1);
 
-      await runStartCommand(ConfigSchema.parse({}), { only: 'server', openBrowser: false });
-      expect(bootServerCalls).toHaveLength(2);
-      expect(bootServerCalls[1]).not.toHaveProperty('terminalAuthAvailable');
+      await runStartCommand({ only: 'server', openBrowser: false });
+      expect(hostCalls).toHaveLength(2);
+      expect(hostCalls[1]?.agentThreads?.terminalAuthAvailable).toBe(false);
       await stopServer(2);
     } finally {
       cwdSpy.mockRestore();
@@ -102,17 +107,17 @@ describe('--terminal-auth reaches bootServer', () => {
       exitSpy.mockRestore();
     }
   }, 60_000);
+});
 
-  test('the start command parses the hidden flag into its options', async () => {
-    const cmd = startCommand(() => ConfigSchema.parse({}));
-    cmd.exitOverride();
-    cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} });
-    let captured: Record<string, unknown> = {};
-    cmd.action((opts: Record<string, unknown>) => {
-      captured = opts;
-    });
-    await cmd.parseAsync(['--terminal-auth', '--no-open-browser'], { from: 'user' });
-    expect(captured.terminalAuth).toBe(true);
-    expect(cmd.helpInformation()).not.toContain('--terminal-auth');
+test('the start command parses the hidden flag into its options', async () => {
+  const cmd = startCommand();
+  cmd.exitOverride();
+  cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} });
+  let captured: Record<string, unknown> = {};
+  cmd.action((opts: Record<string, unknown>) => {
+    captured = opts;
   });
+  await cmd.parseAsync(['--terminal-auth', '--no-open-browser'], { from: 'user' });
+  expect(captured.terminalAuth).toBe(true);
+  expect(cmd.helpInformation()).not.toContain('--terminal-auth');
 });

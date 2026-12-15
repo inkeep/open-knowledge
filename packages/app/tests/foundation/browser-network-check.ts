@@ -1,4 +1,4 @@
-import { afterAll, afterEach } from 'vitest';
+import { afterAll, beforeEach } from 'vitest';
 import { commands } from 'vitest/browser';
 
 await commands.installNetworkGuard();
@@ -12,5 +12,7 @@ async function failOnBlockedRequests(when: string): Promise<void> {
   }
 }
 
-afterEach(() => failOnBlockedRequests('this test'));
+beforeEach(({ onTestFinished }) => {
+  onTestFinished(() => failOnBlockedRequests('this test'));
+});
 afterAll(() => failOnBlockedRequests('this file, after its last test,'));

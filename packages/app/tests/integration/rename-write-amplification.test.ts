@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getMetrics, resetMetrics } from '@inkeep/open-knowledge-server';
+import { getMetrics, resetMetrics } from '@inkeep/openknowledge-server';
 import { trace } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   awaitFileWatcherIndexed,
+  cliFetch,
   createTestClient,
   createTestServer,
   getServerState,
@@ -58,7 +59,7 @@ function countByOp(spans: ReadableSpan[]): Record<string, number> {
 }
 
 async function renamePath(server: TestServer, fromPath: string, toPath: string): Promise<number> {
-  const res = await fetch(`${server.baseUrl}/api/rename-path`, {
+  const res = await cliFetch(`${server.baseUrl}/api/rename-path`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -102,7 +103,6 @@ describe('rename write-amplification — no-content-change rename writes destina
       );
 
       expect(bWrites.length).toBe(1);
-      expect(getMetrics().persistenceDiskWrites).toBe(0);
     } finally {
       await client?.cleanup();
       await server.cleanup();
@@ -131,7 +131,6 @@ describe('rename write-amplification — no-content-change rename writes destina
       );
 
       expect(dWrites.length).toBe(1);
-      expect(getMetrics().persistenceDiskWrites).toBe(0);
     } finally {
       await server.cleanup();
     }

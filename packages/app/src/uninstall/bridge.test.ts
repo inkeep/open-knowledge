@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { OkUninstallBridge, UninstallDispatchResult } from '@inkeep/open-knowledge-core';
+import type { OkUninstallBridge, UninstallDispatchResult } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { requestUninstallScreen, sendUninstallIntent } from './bridge';
 

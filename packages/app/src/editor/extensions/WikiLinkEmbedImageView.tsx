@@ -6,5 +6,5 @@ export interface WikiLinkEmbedImageViewProps {
 }
 
 export function WikiLinkEmbedImageView({ src, alt }: WikiLinkEmbedImageViewProps) {
-  return <BareImg src={src} alt={alt} />;
+  return <BareImg src={src} alt={alt} wiki />;
 }

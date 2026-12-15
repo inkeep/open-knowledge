@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type * as Y from 'yjs';
-import { createBridgeDeriveLossReporter } from './bridge-loss-detector.ts';
+import { createDeriveLossReporter } from './bridge-loss-detector.ts';
 import { type BridgeRaceRig, createBridgeRaceRig } from './bridge-race-rig.test-helper.ts';
 import type { LossCaptureEventInput } from './loss-capture.ts';
 import {
@@ -11,7 +11,7 @@ import {
 import type { SetupServerObserversOpts } from './server-observers.ts';
 
 const GEN1 =
-  '## Guide\n\nIntro paragraph.\n\n<Steps>\n\n<Step>\n\nStep one bod\n\n</Step>\n\n</Steps>\n';
+  '## Guide\n\nIntro paragraph.\n\n<Tabs>\n\n<Tab>\n\nStep one bod\n\n</Tab>\n\n</Tabs>\n';
 const PENDING_LINE = 'Step one body.';
 const STALE_LINE = 'Step one bod';
 
@@ -89,15 +89,10 @@ async function wiredRigWithFloor(
   overrides: Partial<SetupServerObserversOpts>,
 ): Promise<{ rig: WiredPreDrainRig; recorded: LossCaptureEventInput[] }> {
   const recorded: LossCaptureEventInput[] = [];
-  const reporter = createBridgeDeriveLossReporter({
-    shadow: () => undefined,
-    ring: {
-      record: async (input) => {
-        recorded.push(input);
-      },
+  const reporter = createDeriveLossReporter({
+    record: async (input) => {
+      recorded.push(input);
     },
-    getBranch: () => 'main',
-    contentRoot: '',
   });
   const rig = await createWiredPreDrainRig({ docName, reporter, setupOverrides: overrides });
   return { rig, recorded };

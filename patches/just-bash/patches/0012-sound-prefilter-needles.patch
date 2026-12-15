@@ -1,0 +1,1304 @@
+diff --git a/packages/just-bash/src/commands/search-engine/matcher.ts b/packages/just-bash/src/commands/search-engine/matcher.ts
+index 37596ee0..c37617d3 100644
+--- a/packages/just-bash/src/commands/search-engine/matcher.ts
++++ b/packages/just-bash/src/commands/search-engine/matcher.ts
+@@ -19,11 +19,11 @@ import type { PreFilter } from "./regex.js";
+  * Substring fast-path check: returns true if at least one needle is present
+  * in the line, meaning the regex *might* match. False means provably no match.
+  *
+- * For case-insensitive filters, the line is lowercased once per call. Both the
+- * needles and the line are compared in lowercase.
++ * For case-insensitive filters, the line is folded once per call and compared
++ * with the lowercase ASCII needles.
+  */
+ export function preFilterMatches(preFilter: PreFilter, line: string): boolean {
+-  const haystack = preFilter.ignoreCase ? line.toLowerCase() : line;
++  const haystack = preFilter.ignoreCase ? foldOntoAsciiLowercase(line) : line;
+   const needles = preFilter.needles;
+   for (let i = 0; i < needles.length; i++) {
+     if (haystack.indexOf(needles[i]) !== -1) return true;
+@@ -31,6 +31,18 @@ export function preFilterMatches(preFilter: PreFilter, line: string): boolean {
+   return false;
+ }
+ 
++/**
++ * Lowercase `text` so that every character a case-insensitive search regex
++ * treats as equal to an ASCII letter becomes that letter. RE2's case folding
++ * maps exactly two characters outside ASCII onto ASCII letters: the Kelvin
++ * sign, which lowercases to k, and the long s, which lowercases to itself and
++ * is replaced here.
++ */
++function foldOntoAsciiLowercase(text: string): string {
++  const lower = text.toLowerCase();
++  return lower.includes("\u017f") ? lower.replaceAll("\u017f", "s") : lower;
++}
++
+ function matcherVerdict(
+   lineMatches: LineMatches | null,
+   index: number,
+diff --git a/packages/just-bash/src/commands/search-engine/prefilter.differential.test.ts b/packages/just-bash/src/commands/search-engine/prefilter.differential.test.ts
+new file mode 100644
+index 00000000..26b72e8d
+--- /dev/null
++++ b/packages/just-bash/src/commands/search-engine/prefilter.differential.test.ts
+@@ -0,0 +1,853 @@
++import fc from "fast-check";
++import { describe, expect, it } from "vitest";
++import { Bash } from "../../Bash.js";
++import {
++  type LineTest,
++  re2LineTest,
++  recordingLineMatcherFactory,
++  scanLines,
++} from "../../test-utils/line-matchers.js";
++import { compileLineMatcher, type LineMatcher } from "./line-matcher.js";
++import {
++  preFilterMatches,
++  type SearchOptions,
++  searchContent,
++} from "./matcher.js";
++import {
++  buildRegex,
++  buildRegexUnion,
++  type RegexMode,
++  type RegexOptions,
++  type RegexResult,
++} from "./regex.js";
++
++/**
++ * Generated differential tests for the literal prefilter.
++ *
++ * A prefilter skips every line, and every file, that holds none of the
++ * needles extracted from the pattern. That is sound only when every match of
++ * the pattern contains one of the needles; a wrong needle silently drops
++ * matching lines. These tests check the extraction against the regex itself
++ * on generated patterns and lines, compare searchContent with and without the
++ * prefilter, and compare whole grep and rg commands with prefiltering against
++ * the same commands with it defeated.
++ *
++ * A command's prefiltering is defeated by one more pattern, `\x01\x01*`,
++ * which no generated text contains, so it never matches and changes no
++ * output, and from which no needle can be extracted: the `*` disqualifies it,
++ * and one alternative without a needle disqualifies the whole union.
++ */
++
++const SEEDS = [11, 23, 47, 101];
++const DEFEAT = "\u0001\u0001*";
++
++const WORDS = [
++  "ab",
++  "foo",
++  "Foo",
++  "BAR",
++  "class",
++  "kit",
++  "a.b",
++  "x y",
++  "é",
++  "σ",
++];
++const LETTERS = ["a", "b", "s", "k", "S", "K", "x", "_", "1", " "];
++const FOLDING_TEXT = ["ſ", "K", "ς", "Σ", "É", "İ", "ı", "\u0007"];
++const PUNCTUATION = [
++  "(",
++  ")",
++  "|",
++  "\\",
++  ".",
++  "*",
++  "+",
++  "?",
++  "$",
++  "^",
++  "[",
++  "]",
++  "{",
++  "}",
++  "-",
++  "<",
++  ">",
++  "@",
++  "/",
++  "\t",
++];
++const ESCAPED_PUNCTUATION = [
++  "\\.",
++  "\\(",
++  "\\)",
++  "\\|",
++  "\\+",
++  "\\*",
++  "\\?",
++  "\\$",
++  "\\^",
++  "\\\\",
++  "\\[",
++  "\\]",
++  "\\{",
++  "\\}",
++  "\\-",
++  "\\/",
++  "\\ ",
++  "\\@",
++  "\\<",
++];
++const CLASSES = [
++  ".",
++  "[abc]",
++  "[^a]",
++  "[a-c]",
++  "[sk]",
++  "\\d",
++  "\\w",
++  "\\s",
++  "\\S",
++  "\\W",
++];
++const ZERO_WIDTH = ["^", "$", "\\b", "\\B"];
++const ODD_ESCAPES = ["\\a", "\\t", "\\x41", "\\0", "\\A", "\\z", "\\pL"];
++const PERL_ONLY = ["\\x{41}", "\\Q.|\\E", "\\Qa(\\E"];
++const QUANTIFIERS = ["?", "*", "+", "{0,2}", "{1,2}", "{2}", "??", "*?"];
++
++type RegexFlavor = "perl" | "extended";
++
++function regexPattern(
++  flavor: RegexFlavor,
++  depth: number,
++): fc.Arbitrary<string> {
++  const atom = fc.oneof(
++    { weight: 6, arbitrary: fc.constantFrom(...WORDS, ...LETTERS) },
++    { weight: 3, arbitrary: fc.constantFrom(...ESCAPED_PUNCTUATION) },
++    { weight: 2, arbitrary: fc.constantFrom(...CLASSES) },
++    { weight: 2, arbitrary: fc.constantFrom(...ZERO_WIDTH) },
++    {
++      weight: 1,
++      arbitrary: fc.constantFrom(
++        ...ODD_ESCAPES,
++        ...(flavor === "perl" ? PERL_ONLY : []),
++      ),
++    },
++  );
++  if (depth <= 0) return atom;
++  const inner = regexPattern(flavor, depth - 1);
++  const shapes: { weight: number; arbitrary: fc.Arbitrary<string> }[] = [
++    { weight: 5, arbitrary: atom },
++    {
++      weight: 3,
++      arbitrary: fc.tuple(inner, inner).map(([a, b]) => `${a}${b}`),
++    },
++    {
++      weight: 3,
++      arbitrary: fc.tuple(inner, inner).map(([a, b]) => `${a}|${b}`),
++    },
++    { weight: 3, arbitrary: inner.map((p) => `(?:${p})`) },
++    { weight: 1, arbitrary: inner.map((p) => `(${p})`) },
++    {
++      weight: 2,
++      arbitrary: fc
++        .tuple(
++          fc.oneof(
++            atom,
++            inner.map((p) => `(?:${p})`),
++          ),
++          fc.constantFrom(...QUANTIFIERS),
++        )
++        .map(([p, q]) => `${p}${q}`),
++    },
++  ];
++  if (flavor === "perl") {
++    shapes.push({ weight: 1, arbitrary: inner.map((p) => `(?i:${p})`) });
++  }
++  return fc.oneof(...shapes);
++}
++
++function basicPattern(depth: number): fc.Arbitrary<string> {
++  const atom = fc.oneof(
++    { weight: 6, arbitrary: fc.constantFrom(...WORDS, ...LETTERS) },
++    {
++      weight: 2,
++      arbitrary: fc.constantFrom("+", "?", "|", "(", ")", "{", "}"),
++    },
++    {
++      weight: 3,
++      arbitrary: fc.constantFrom(
++        "\\.",
++        "\\*",
++        "\\[",
++        "\\]",
++        "\\\\",
++        "\\$",
++        "\\^",
++      ),
++    },
++    { weight: 2, arbitrary: fc.constantFrom(".", "[ab]", "[^a]", "\\w") },
++    { weight: 2, arbitrary: fc.constantFrom("\\<", "\\>", "\\b", "^", "$") },
++  );
++  if (depth <= 0) return atom;
++  const inner = basicPattern(depth - 1);
++  return fc.oneof(
++    { weight: 5, arbitrary: atom },
++    {
++      weight: 3,
++      arbitrary: fc.tuple(inner, inner).map(([a, b]) => `${a}${b}`),
++    },
++    {
++      weight: 3,
++      arbitrary: fc.tuple(inner, inner).map(([a, b]) => `${a}\\|${b}`),
++    },
++    { weight: 2, arbitrary: inner.map((p) => `\\(${p}\\)`) },
++    {
++      weight: 2,
++      arbitrary: fc
++        .tuple(atom, fc.constantFrom("*", "\\{1,2\\}", "\\+", "\\?"))
++        .map(([p, q]) => `${p}${q}`),
++    },
++  );
++}
++
++const fixedPattern = fc.oneof(
++  fc.constantFrom(...WORDS),
++  fc.stringOf(fc.constantFrom(...LETTERS, ...PUNCTUATION, ...FOLDING_TEXT), {
++    minLength: 1,
++    maxLength: 5,
++  }),
++);
++
++function patternFor(mode: RegexMode): fc.Arbitrary<string> {
++  switch (mode) {
++    case "perl":
++      return regexPattern("perl", 3);
++    case "extended":
++      return regexPattern("extended", 3);
++    case "basic":
++      return basicPattern(2);
++    case "fixed":
++      return fixedPattern;
++  }
++}
++
++const MODES: readonly RegexMode[] = ["perl", "extended", "basic", "fixed"];
++
++function caseVariants(fragment: string): string[] {
++  return [
++    fragment,
++    fragment.toUpperCase(),
++    fragment.toLowerCase(),
++    fragment.replaceAll("s", "ſ").replaceAll("S", "ſ"),
++    fragment.replaceAll("k", "K").replaceAll("K", "K"),
++  ];
++}
++
++function linesFor(patterns: readonly string[]): fc.Arbitrary<string[]> {
++  const fragments = [
++    ...new Set(
++      patterns
++        .flatMap((p) => p.split(/\\.|[()[\]{}|*+?^$.]/))
++        .filter((f) => f.length > 0)
++        .flatMap(caseVariants),
++    ),
++  ];
++  const token = fc.oneof(
++    {
++      weight: 4,
++      arbitrary: fc.constantFrom(
++        ...WORDS,
++        ...(fragments.length > 0 ? fragments : ["ab"]),
++      ),
++    },
++    { weight: 2, arbitrary: fc.constantFrom(...LETTERS, ...PUNCTUATION) },
++    { weight: 1, arbitrary: fc.constantFrom(...FOLDING_TEXT) },
++  );
++  const line = fc
++    .array(token, { maxLength: 6 })
++    .map((tokens) => tokens.join(""));
++  return fc.array(line, { minLength: 1, maxLength: 8 });
++}
++
++const regexOptions = fc.record({
++  ignoreCase: fc.boolean(),
++  wholeWord: fc.boolean(),
++  lineRegexp: fc.boolean(),
++});
++
++interface Compiled {
++  build: () => RegexResult;
++  patterns: string[];
++}
++
++const compiledPattern: fc.Arbitrary<Compiled> = fc
++  .tuple(
++    fc.constantFrom(...MODES),
++    regexOptions,
++    fc.integer({ min: 1, max: 3 }),
++  )
++  .chain(([mode, options, count]) =>
++    fc
++      .array(patternFor(mode), { minLength: count, maxLength: count })
++      .map((patterns) => {
++        const full: RegexOptions = { mode, ...options };
++        return {
++          patterns,
++          build: () =>
++            patterns.length === 1
++              ? buildRegex(patterns[0], full)
++              : buildRegexUnion(patterns, full),
++        };
++      }),
++  );
++
++function compiles(compiled: Compiled): RegexResult | undefined {
++  try {
++    return compiled.build();
++  } catch {
++    return undefined;
++  }
++}
++
++describe("literal prefilter extraction", () => {
++  it.each(
++    SEEDS,
++  )("every line a pattern or union matches holds one of its needles (seed %i)", (seed) => {
++    let prefiltered = 0;
++    let matchedLines = 0;
++    fc.assert(
++      fc.property(
++        compiledPattern.chain((compiled) =>
++          fc.tuple(fc.constant(compiled), linesFor(compiled.patterns)),
++        ),
++        ([compiled, lines]) => {
++          const result = compiles(compiled);
++          if (result?.preFilter === undefined) return;
++          prefiltered++;
++          const { regex, preFilter } = result;
++          for (const line of lines) {
++            regex.lastIndex = 0;
++            if (!regex.test(line)) continue;
++            matchedLines++;
++            expect(
++              preFilterMatches(preFilter, line),
++              `${JSON.stringify(compiled.patterns)} matches ${JSON.stringify(line)} but it holds none of ${JSON.stringify(preFilter.needles)}`,
++            ).toBe(true);
++          }
++        },
++      ),
++      { seed, numRuns: 3000 },
++    );
++    expect(prefiltered).toBeGreaterThan(300);
++    expect(matchedLines).toBeGreaterThan(300);
++  });
++
++  it("folds onto its ASCII letter every character a case-insensitive regex matches to one", () => {
++    const anyLetter = buildRegex("[a-z]", {
++      mode: "extended",
++      ignoreCase: true,
++    }).regex;
++    const letterRegexes = [..."abcdefghijklmnopqrstuvwxyz"].map((letter) => ({
++      letter,
++      regex: buildRegex(letter, { mode: "fixed", ignoreCase: true }).regex,
++    }));
++    const folding: string[] = [];
++    for (let codePoint = 0x80; codePoint <= 0x10ffff; codePoint++) {
++      if (codePoint >= 0xd800 && codePoint <= 0xdfff) continue;
++      const text = String.fromCodePoint(codePoint);
++      anyLetter.lastIndex = 0;
++      if (!anyLetter.test(text)) continue;
++      for (const { letter, regex } of letterRegexes) {
++        regex.lastIndex = 0;
++        if (!regex.test(text)) continue;
++        folding.push(`${text}=${letter}`);
++        expect(
++          preFilterMatches(
++            { needles: [letter], ignoreCase: true },
++            `<${text}>`,
++          ),
++          `U+${codePoint.toString(16)} matches ${letter} when ignoring case`,
++        ).toBe(true);
++      }
++    }
++    expect(folding).toEqual(["ſ=s", "K=k"]);
++  });
++});
++
++type LineMatcherKind = "none" | "every line" | "first line only";
++
++function firstLineOnly(
++  test: LineTest,
++  content: string,
++  lineCount: number,
++  stopAfterMatches: number,
++) {
++  const scanned = scanLines(test, content, lineCount, stopAfterMatches);
++  return {
++    matches: scanned.matches,
++    scannedLines: Math.min(scanned.scannedLines, 1),
++  };
++}
++
++function lineMatcherFor(
++  kind: LineMatcherKind,
++  result: RegexResult,
++): LineMatcher | undefined {
++  if (kind === "none") return undefined;
++  const factory = recordingLineMatcherFactory(
++    re2LineTest,
++    kind === "every line" ? scanLines : firstLineOnly,
++  );
++  return compileLineMatcher(factory, result.regex);
++}
++
++const searchOptions = fc.record(
++  {
++    invertMatch: fc.boolean(),
++    showLineNumbers: fc.boolean(),
++    countOnly: fc.boolean(),
++    countMatches: fc.boolean(),
++    filename: fc.constantFrom("", "f"),
++    onlyMatching: fc.boolean(),
++    beforeContext: fc.integer({ min: 0, max: 2 }),
++    afterContext: fc.integer({ min: 0, max: 2 }),
++    maxCount: fc.integer({ min: 0, max: 2 }),
++    matchBeyondMaxCount: fc.boolean(),
++    showColumn: fc.boolean(),
++    vimgrep: fc.boolean(),
++    showByteOffset: fc.boolean(),
++    replace: fc.constantFrom(null, "X", "<$0>"),
++    passthru: fc.boolean(),
++  },
++  { requiredKeys: [] },
++);
++
++describe("searchContent prints the same with the literal prefilter as without it", () => {
++  it.each(SEEDS)("in every search mode (seed %i)", (seed) => {
++    let prefiltered = 0;
++    fc.assert(
++      fc.property(
++        compiledPattern.chain((compiled) =>
++          fc.tuple(
++            fc.constant(compiled),
++            linesFor(compiled.patterns),
++            fc.boolean(),
++            searchOptions,
++            fc.constantFrom<LineMatcherKind>(
++              "none",
++              "every line",
++              "first line only",
++            ),
++          ),
++        ),
++        ([compiled, lines, trailingNewline, options, kind]) => {
++          const subject = compiles(compiled);
++          if (subject?.preFilter === undefined) return;
++          prefiltered++;
++          const reference = compiled.build();
++          const content = lines.join("\n") + (trailingNewline ? "\n" : "");
++          const shared: SearchOptions = {
++            ...options,
++            kResetGroup: subject.kResetGroup,
++          };
++          expect(
++            searchContent(content, subject.regex, {
++              ...shared,
++              preFilter: subject.preFilter,
++              lineMatcher: lineMatcherFor(kind, subject),
++            }),
++            `${JSON.stringify(compiled.patterns)} ${JSON.stringify(options)} ${kind}`,
++          ).toEqual(
++            searchContent(content, reference.regex, {
++              ...shared,
++              lineMatcher: lineMatcherFor(kind, reference),
++            }),
++          );
++        },
++      ),
++      { seed, numRuns: 1500 },
++    );
++    expect(prefiltered).toBeGreaterThan(300);
++  });
++});
++
++function quote(text: string): string {
++  return `'${text.replaceAll("'", "'\\''")}'`;
++}
++
++function escapeBasic(text: string): string {
++  return text.replace(/[\\.*[\]^$]/g, "\\$&");
++}
++
++function escapePerl(text: string): string {
++  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
++}
++
++interface CommandResult {
++  stdout: string;
++  stderr: string;
++  exitCode: number;
++}
++
++async function run(
++  files: Record<string, string>,
++  command: string,
++): Promise<CommandResult> {
++  const { stdout, stderr, exitCode } = await new Bash({ files }).exec(command);
++  return { stdout, stderr, exitCode };
++}
++
++interface Search {
++  modeFlag: string;
++  patterns: string[];
++}
++
++function searchCommand(
++  command: string,
++  flags: string,
++  search: Search,
++  paths: string,
++): string {
++  const patterns = search.patterns.map((p) => `-e ${quote(p)}`).join(" ");
++  return `${command} ${search.modeFlag} ${flags} ${patterns} ${paths}`;
++}
++
++async function expectSameOutput(
++  files: Record<string, string>,
++  subject: string,
++  reference: string,
++): Promise<void> {
++  const [withPrefilter, withoutPrefilter] = await Promise.all([
++    run(files, subject),
++    run(files, reference),
++  ]);
++  if (withPrefilter.exitCode === 2 && withoutPrefilter.exitCode === 2) return;
++  expect(withPrefilter, `${subject}\n  vs ${reference}`).toEqual(
++    withoutPrefilter,
++  );
++}
++
++/**
++ * A pattern no generated text contains, from which a needle is extracted, so
++ * that a subject with several patterns keeps its prefilter while the
++ * reference, which carries DEFEAT in its place, takes the same union path.
++ */
++const NEVER = "\u0002\u0002";
++
++type GrepMode = "" | "-E" | "-P" | "-F";
++
++const GREP_MODE_REGEX: Record<GrepMode, RegexMode> = {
++  "": "basic",
++  "-E": "extended",
++  "-P": "perl",
++  "-F": "fixed",
++};
++
++/**
++ * The grep search to run, and the same search with its prefilter defeated. A
++ * single pattern stays a single pattern, with DEFEAT as one more alternative:
++ * a basic pattern inside `\(...\)`, which keeps its `^`, `$` and `*` rules,
++ * and a fixed string escaped as a basic pattern. Several patterns take NEVER
++ * on one side and DEFEAT on the other.
++ */
++function grepSearches(
++  mode: GrepMode,
++  patterns: readonly string[],
++): [Search, Search] {
++  if (patterns.length > 1) {
++    return [
++      { modeFlag: mode, patterns: [...patterns, NEVER] },
++      mode === "-F"
++        ? { modeFlag: "", patterns: [...patterns.map(escapeBasic), DEFEAT] }
++        : { modeFlag: mode, patterns: [...patterns, DEFEAT] },
++    ];
++  }
++  const [pattern] = patterns;
++  const subject = { modeFlag: mode, patterns: [pattern] };
++  switch (mode) {
++    case "":
++      return [
++        subject,
++        { modeFlag: "", patterns: [`\\(${pattern}\\)\\|${DEFEAT}`] },
++      ];
++    case "-F":
++      return [
++        subject,
++        {
++          modeFlag: "",
++          patterns: [`\\(${escapeBasic(pattern)}\\)\\|${DEFEAT}`],
++        },
++      ];
++    default:
++      return [subject, { modeFlag: mode, patterns: [`${pattern}|${DEFEAT}`] }];
++  }
++}
++
++function rgSearches(
++  fixed: boolean,
++  patterns: readonly string[],
++): [Search, Search] {
++  const modeFlag = fixed ? "-F" : "";
++  const asRegex = fixed ? patterns.map(escapePerl) : [...patterns];
++  if (patterns.length > 1) {
++    return [
++      { modeFlag, patterns: [...patterns, NEVER] },
++      { modeFlag: "", patterns: [...asRegex, DEFEAT] },
++    ];
++  }
++  return [
++    { modeFlag, patterns: [...patterns] },
++    { modeFlag: "", patterns: [`${asRegex[0]}|${DEFEAT}`] },
++  ];
++}
++
++function hasPrefilter(
++  patterns: readonly string[],
++  options: RegexOptions,
++): boolean {
++  const compiled: Compiled = {
++    patterns: [...patterns],
++    build: () =>
++      patterns.length === 1
++        ? buildRegex(patterns[0], options)
++        : buildRegexUnion(patterns, options),
++  };
++  return compiles(compiled)?.preFilter !== undefined;
++}
++
++const GREP_FLAGS = [
++  "-i",
++  "-v",
++  "-c",
++  "-l",
++  "-L",
++  "-o",
++  "-n",
++  "-h",
++  "-w",
++  "-x",
++  "-A 1",
++  "-B 1",
++  "-C 1",
++  "-m 1",
++  "-q",
++];
++const RG_FLAGS = [
++  "-i",
++  "-S",
++  "-v",
++  "-c",
++  "--count-matches",
++  "--include-zero",
++  "-l",
++  "--files-without-match",
++  "--json",
++  "--heading",
++  "--no-heading",
++  "-o",
++  "-n",
++  "-N",
++  "-w",
++  "-x",
++  "-A 1",
++  "-B 1",
++  "-C 1",
++  "--passthru",
++  "-m 1",
++  "-q",
++  "--column",
++  "-b",
++  "--vimgrep",
++  "-r X",
++];
++
++function filesFrom(
++  contents: readonly (readonly string[])[],
++): Record<string, string> {
++  return Object.fromEntries(
++    contents.map((lines, index) => [
++      `/d/f${index}.txt`,
++      `${lines.join("\n")}\n`,
++    ]),
++  );
++}
++
++const noBackslashK = (p: string) => !p.includes("\\K");
++
++function searchCase(flags: readonly string[], patterns: fc.Arbitrary<string>) {
++  return fc
++    .tuple(
++      fc.array(patterns, { minLength: 1, maxLength: 2 }),
++      fc.subarray([...flags], { maxLength: 3 }),
++    )
++    .chain(([chosen, chosenFlags]) =>
++      fc.tuple(
++        fc.constant(chosen),
++        fc.constant(chosenFlags),
++        fc.array(linesFor(chosen), { minLength: 1, maxLength: 3 }),
++      ),
++    );
++}
++
++describe("grep and rg print the same with the literal prefilter as without it", () => {
++  it.each(
++    SEEDS,
++  )("grep in basic, -E, -P and -F modes (seed %i)", async (seed) => {
++    let prefiltered = 0;
++    await fc.assert(
++      fc.asyncProperty(
++        fc
++          .constantFrom<GrepMode>("", "-E", "-P", "-F")
++          .chain((mode) =>
++            fc.tuple(
++              fc.constant(mode),
++              searchCase(
++                GREP_FLAGS,
++                patternFor(GREP_MODE_REGEX[mode]).filter(noBackslashK),
++              ),
++            ),
++          ),
++        async ([mode, [patterns, flags, contents]]) => {
++          const [subject, reference] = grepSearches(mode, patterns);
++          if (hasPrefilter(subject.patterns, { mode: GREP_MODE_REGEX[mode] }))
++            prefiltered++;
++          const options = `-r ${flags.join(" ")}`;
++          await expectSameOutput(
++            filesFrom(contents),
++            searchCommand("grep", options, subject, "/d"),
++            searchCommand("grep", options, reference, "/d"),
++          );
++        },
++      ),
++      { seed, numRuns: 300 },
++    );
++    expect(prefiltered).toBeGreaterThan(60);
++  });
++
++  it.each(SEEDS)("rg with regex and -F patterns (seed %i)", async (seed) => {
++    let prefiltered = 0;
++    await fc.assert(
++      fc.asyncProperty(
++        fc
++          .boolean()
++          .chain((fixed) =>
++            fc.tuple(
++              fc.constant(fixed),
++              searchCase(
++                RG_FLAGS,
++                fixed
++                  ? fixedPattern
++                  : regexPattern("perl", 3).filter(noBackslashK),
++              ),
++            ),
++          ),
++        async ([fixed, [patterns, flags, contents]]) => {
++          const [subject, reference] = rgSearches(fixed, patterns);
++          const mode: RegexMode =
++            fixed && patterns.length === 1 ? "fixed" : "perl";
++          const compiledSubject =
++            fixed && patterns.length > 1
++              ? [...patterns.map(escapePerl), NEVER]
++              : subject.patterns;
++          if (hasPrefilter(compiledSubject, { mode })) prefiltered++;
++          const options = flags.join(" ");
++          await expectSameOutput(
++            filesFrom(contents),
++            searchCommand("rg", options, subject, "/d"),
++            searchCommand("rg", options, reference, "/d"),
++          );
++        },
++      ),
++      { seed, numRuns: 300 },
++    );
++    expect(prefiltered).toBeGreaterThan(60);
++  });
++});
++
++describe("a file with none of the literals prints what a searched file with no match prints", () => {
++  const files = {
++    "/d/hit.txt": "one foo here\nnothing\nFOO again\nbar\n",
++    "/d/miss.txt": "alpha\nbeta\ngamma\n",
++  };
++
++  const RG_COMMANDS = [
++    "-c",
++    "-c --include-zero",
++    "--count-matches",
++    "--count-matches --include-zero",
++    "-l",
++    "--files-without-match",
++    "--json",
++    "--heading -n",
++    "-o",
++    "-C 1",
++    "--passthru",
++    "-v",
++    "-q",
++    "-i",
++    "-i -c --include-zero",
++  ];
++  const GREP_COMMANDS: [GrepMode, string][] = [
++    ["-E", "-c"],
++    ["-E", "-l"],
++    ["-E", "-L"],
++    ["-E", "-o"],
++    ["-E", "-C 1"],
++    ["-E", "-v"],
++    ["-E", "-n"],
++    ["-E", "-q"],
++    ["-P", "-i -c"],
++    ["", "-i -L"],
++    ["", "-c"],
++  ];
++  const PATTERN_SETS = [
++    ["foo"],
++    ["foo", "bar"],
++    ["fo\\.o|foo"],
++    ["(?:foo|(?:ba\\.r|bar))"],
++    ["FOO|(?:Bar)"],
++  ];
++  const BASIC_PATTERN_SETS = [["foo"], ["foo", "bar"], ["fo\\.o\\|foo"]];
++  const PATHS = ["/d", "/d/miss.txt", "/d/miss.txt /d/hit.txt"];
++
++  it.each(RG_COMMANDS)("rg %s", async (flags) => {
++    for (const patterns of PATTERN_SETS) {
++      const [subject, reference] = rgSearches(false, patterns);
++      expect(
++        hasPrefilter(subject.patterns, {
++          mode: "perl",
++          ignoreCase: flags.includes("-i"),
++        }),
++        `${JSON.stringify(patterns)} has a prefilter`,
++      ).toBe(true);
++      for (const paths of PATHS) {
++        await expectSameOutput(
++          files,
++          searchCommand("rg", flags, subject, paths),
++          searchCommand("rg", flags, reference, paths),
++        );
++      }
++    }
++  });
++
++  it.each(GREP_COMMANDS)("grep %s %s", async (mode, flags) => {
++    for (const patterns of mode === "" ? BASIC_PATTERN_SETS : PATTERN_SETS) {
++      const [subject, reference] = grepSearches(mode, patterns);
++      expect(
++        hasPrefilter(subject.patterns, {
++          mode: GREP_MODE_REGEX[mode],
++          ignoreCase: flags.includes("-i"),
++        }),
++        `${JSON.stringify(patterns)} has a prefilter`,
++      ).toBe(true);
++      for (const paths of PATHS) {
++        await expectSameOutput(
++          files,
++          searchCommand("grep", `-r ${flags}`, subject, paths),
++          searchCommand("grep", `-r ${flags}`, reference, paths),
++        );
++      }
++    }
++  });
++});
+diff --git a/packages/just-bash/src/commands/search-engine/regex.test.ts b/packages/just-bash/src/commands/search-engine/regex.test.ts
+index 0fdc565e..f3758567 100644
+--- a/packages/just-bash/src/commands/search-engine/regex.test.ts
++++ b/packages/just-bash/src/commands/search-engine/regex.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from "vitest";
+-import { buildRegex } from "./regex.js";
++import { buildRegex, buildRegexUnion } from "./regex.js";
+ 
+ /**
+  * Direct tests for the preFilter extractor inside buildRegex.
+@@ -101,6 +101,80 @@ describe("buildRegex preFilter — happy path", () => {
+     );
+   });
+ 
++  it("reads a whole non-capturing group (?:foo) as the alternation inside it", () => {
++    expect(buildRegex("(?:foo)", { mode: "extended" }).preFilter).toEqual({
++      needles: ["foo"],
++      ignoreCase: false,
++    });
++    expect(
++      buildRegex("(?:foo|bar)|baz", { mode: "extended" }).preFilter,
++    ).toEqual({ needles: ["foo", "bar", "baz"], ignoreCase: false });
++    expect(
++      buildRegex("(?:(?:a\\.b)|(?:^cd$))", { mode: "perl" }).preFilter,
++    ).toEqual({ needles: ["a.b", "cd"], ignoreCase: false });
++  });
++
++  it("gives each joined -e pattern its own needle", () => {
++    expect(
++      buildRegexUnion(["webhook", "API key"], { mode: "extended" }).preFilter,
++    ).toEqual({ needles: ["webhook", "API key"], ignoreCase: false });
++    expect(
++      buildRegexUnion(["Foo", "BAR"], { mode: "basic", ignoreCase: true })
++        .preFilter,
++    ).toEqual({ needles: ["foo", "bar"], ignoreCase: true });
++    expect(
++      buildRegexUnion(["foo", "ba+r"], { mode: "extended" }).preFilter,
++    ).toBeUndefined();
++  });
++
++  it("reads the -x wrapper, alone and around -w", () => {
++    expect(
++      buildRegex("foo|bar", { mode: "extended", lineRegexp: true }).preFilter,
++    ).toEqual({ needles: ["foo", "bar"], ignoreCase: false });
++    expect(
++      buildRegex("foo|bar", {
++        mode: "extended",
++        wholeWord: true,
++        lineRegexp: true,
++      }).preFilter,
++    ).toEqual({ needles: ["foo", "bar"], ignoreCase: false });
++    expect(
++      buildRegexUnion(["a.b", "c"], { mode: "fixed", lineRegexp: true })
++        .preFilter,
++    ).toEqual({ needles: ["a.b", "c"], ignoreCase: false });
++  });
++
++  it("reads \\b, \\B, ^ and $ as zero-width anywhere in a literal", () => {
++    expect(buildRegex("\\bfoo", { mode: "extended" }).preFilter).toEqual({
++      needles: ["foo"],
++      ignoreCase: false,
++    });
++    expect(buildRegex("foo\\b|\\Bbar\\b", { mode: "perl" }).preFilter).toEqual({
++      needles: ["foo", "bar"],
++      ignoreCase: false,
++    });
++    expect(buildRegex("foo^bar", { mode: "extended" }).preFilter).toEqual({
++      needles: ["foobar"],
++      ignoreCase: false,
++    });
++    expect(
++      buildRegexUnion(["\\bfoo\\b", "^bar"], { mode: "basic" }).preFilter,
++    ).toEqual({ needles: ["foo", "bar"], ignoreCase: false });
++  });
++
++  it("reads an escaped character that is not a letter or digit as itself", () => {
++    expect(
++      buildRegex("a\\-b\\/c\\ d\\@e\\<", { mode: "perl" }).preFilter,
++    ).toEqual({ needles: ["a-b/c d@e<"], ignoreCase: false });
++  });
++
++  it("keeps a needle that is not ASCII when case matters", () => {
++    expect(buildRegex("café", { mode: "extended" }).preFilter).toEqual({
++      needles: ["café"],
++      ignoreCase: false,
++    });
++  });
++
+   it("preserves literal $ when escaped (foo\\$ → 'foo$')", () => {
+     expect(buildRegex("foo\\$", { mode: "extended" }).preFilter).toEqual({
+       needles: ["foo$"],
+@@ -149,21 +223,46 @@ describe("buildRegex preFilter — safety (must NOT extract)", () => {
+     expect(buildRegex("\\s", { mode: "extended" }).preFilter).toBeUndefined();
+   });
+ 
+-  it("rejects bare \\b word boundary", () => {
+-    // Distinct from the -w wrapper case: \b is the *content*, not a frame
+-    expect(
+-      buildRegex("\\bfoo", { mode: "extended" }).preFilter,
+-    ).toBeUndefined();
++  it("rejects an escaped letter or digit that is not a simple escape", () => {
++    // RE2 reads \a as the bell character, \0 as NUL and \A, \z as anchors
++    for (const pattern of ["x\\a", "x\\0", "\\Ax", "x\\z", "x\\pL"]) {
++      expect(
++        buildRegex(pattern, { mode: "perl" }).preFilter,
++        pattern,
++      ).toBeUndefined();
++    }
++  });
++
++  it("rejects a needle that is not ASCII when ignoring case", () => {
++    // RE2 folds σ, ς and Σ together, but "ς".toLowerCase() is "ς"
++    for (const pattern of ["café", "σ", "foo|é"]) {
++      expect(
++        buildRegex(pattern, { mode: "extended", ignoreCase: true }).preFilter,
++        pattern,
++      ).toBeUndefined();
++    }
+   });
+ 
+   it("rejects capturing group (foo)", () => {
+     expect(buildRegex("(foo)", { mode: "extended" }).preFilter).toBeUndefined();
+   });
+ 
+-  it("rejects non-capturing group (?:foo) without \\b\\b frame", () => {
+-    expect(
+-      buildRegex("(?:foo)", { mode: "extended" }).preFilter,
+-    ).toBeUndefined();
++  it("rejects a non-capturing group followed by a quantifier or more pattern", () => {
++    for (const pattern of [
++      "(?:foo)?",
++      "(?:foo)*",
++      "(?:foo){0,2}",
++      "(?:foo)bar",
++      "(?:foo)|(?:ba+r)",
++      "(?:foo|(?:bar)?)",
++      "(?:)",
++      "(?:[)]foo)x",
++    ]) {
++      expect(
++        buildRegex(pattern, { mode: "extended" }).preFilter,
++        pattern,
++      ).toBeUndefined();
++    }
+   });
+ 
+   it("rejects alternation when one branch contains meta", () => {
+@@ -206,10 +305,13 @@ describe("buildRegex preFilter — safety (must NOT extract)", () => {
+     expect(buildRegex("^a|$", { mode: "extended" }).preFilter).toBeUndefined();
+   });
+ 
+-  it("rejects mid-alternative ^ (literal ^ in middle is meta)", () => {
+-    expect(
+-      buildRegex("foo^bar", { mode: "extended" }).preFilter,
+-    ).toBeUndefined();
++  it("rejects an alternative of zero-width assertions alone", () => {
++    for (const pattern of ["\\b", "^\\b$", "foo|\\B"]) {
++      expect(
++        buildRegex(pattern, { mode: "perl" }).preFilter,
++        pattern,
++      ).toBeUndefined();
++    }
+   });
+ });
+ 
+@@ -233,10 +335,14 @@ describe("buildRegex preFilter — structural correctness", () => {
+     ).toEqual({ needles: ["alpha", "beta", "gamma"], ignoreCase: false });
+   });
+ 
+-  it("does not over-strip when pattern just starts with \\b", () => {
+-    // "\bfoo" (no closing \b) should NOT be treated as a -w wrap
++  it("does not read an escaped backslash before b as \\b", () => {
++    // "foo\\b" is foo, a literal backslash and b
++    expect(buildRegex("foo\\\\b", { mode: "perl" }).preFilter).toEqual({
++      needles: ["foo\\b"],
++      ignoreCase: false,
++    });
+     expect(
+-      buildRegex("\\bfoo", { mode: "extended" }).preFilter,
++      buildRegex("(?:foo)\\\\b", { mode: "perl" }).preFilter,
+     ).toBeUndefined();
+   });
+ 
+diff --git a/packages/just-bash/src/commands/search-engine/regex.ts b/packages/just-bash/src/commands/search-engine/regex.ts
+index 60aa20a9..3b2a1262 100644
+--- a/packages/just-bash/src/commands/search-engine/regex.ts
++++ b/packages/just-bash/src/commands/search-engine/regex.ts
+@@ -284,14 +284,25 @@ function compileSource(
+  * extraction is possible (e.g., the pattern uses quantifiers or character
+  * classes that can match zero or arbitrary text).
+  *
+- * Recognised shapes (covers the bulk of grep usage):
+- *   - bare literal:        "interface"   -> ["interface"]
+- *   - escaped literal:     "Promise\\(" -> ["Promise("]
+- *   - whole-word wrapper:  "\\b(?:type)\\b" or "\\btype\\b" -> ["type"]
+- *   - alternation:         "interface|type" -> ["interface", "type"]
+- *   - whole-word + alt:    "\\b(?:foo|bar)\\b" -> ["foo", "bar"]
++ * The rule, applied to the compiled source after the -w and -x wrappers:
++ *   - The source is split on its top-level `|`. A match of the source is a
++ *     match of one alternative, so each alternative must yield a needle, and
++ *     the needles together are the filter.
++ *   - Zero-width assertions (`^`, `$`, `\b`, `\B`) at either end of an
++ *     alternative are set aside: they consume no text.
++ *   - What remains may be one whole non-capturing group `(?:...)` with no
++ *     quantifier after it. It matches exactly what one of its inner
++ *     alternatives matches, so the rule applies again inside it. This reads
++ *     the `\b(?:...)\b` of -w, the `^(?:...)$` of -x, and the `(?:p)|(?:q)`
++ *     that several -e patterns are joined into.
++ *   - Otherwise the alternative must be a run of literal characters, simple
++ *     escapes and zero-width assertions. Its match is exactly those
++ *     characters, so they are its needle.
++ *
++ * Case-insensitive needles must be ASCII: preFilterMatches folds a line onto
++ * lowercase ASCII, which covers every character the regex treats as equal to
++ * an ASCII letter, but not the wider case classes of other scripts.
+  *
+- * Anchors (^, $) and any quantifier or character class disable extraction.
+  * False positives are fine (we just run the regex anyway); false negatives
+  * would be bugs (skipping a line that the regex would match).
+  */
+@@ -299,37 +310,101 @@ function extractPreFilter(
+   jsPattern: string,
+   ignoreCase: boolean,
+ ): PreFilter | null {
+-  let core = jsPattern;
+-
+-  // Strip -w wrappers produced by buildRegex above.
+-  if (core.startsWith("\\b(?:") && core.endsWith(")\\b")) {
+-    core = core.slice("\\b(?:".length, core.length - ")\\b".length);
+-  } else if (
+-    core.startsWith("\\b") &&
+-    core.endsWith("\\b") &&
+-    core.length >= 4
+-  ) {
+-    core = core.slice(2, core.length - 2);
+-  }
++  const needles = needlesOfAlternation(jsPattern);
++  if (needles === null || needles.length === 0) return null;
++  if (ignoreCase && needles.some((n) => !ASCII.test(n))) return null;
++
++  return {
++    needles: ignoreCase ? needles.map((n) => n.toLowerCase()) : needles,
++    ignoreCase,
++  };
++}
+ 
+-  if (core.length === 0) return null;
++const ASCII = /^[\x00-\x7f]*$/;
+ 
+-  const alternatives = splitTopLevelAlternation(core);
+-  if (alternatives === null) return null;
++const ZERO_WIDTH_TOKENS = new Set(["^", "$", "\\b", "\\B"]);
+ 
++/**
++ * One needle per alternative of `pattern`, or null when some alternative has
++ * no literal that every match of it contains.
++ */
++function needlesOfAlternation(pattern: string): string[] | null {
++  const alternatives = splitTopLevelAlternation(pattern);
++  if (alternatives === null) return null;
+   const needles: string[] = [];
+   for (const alt of alternatives) {
++    const group = wholeNonCapturingGroup(withoutEdgeAssertions(alt));
++    if (group !== null) {
++      const inner = needlesOfAlternation(group);
++      if (inner === null) return null;
++      needles.push(...inner);
++      continue;
++    }
+     const literal = literalFromAlternative(alt);
+     if (literal === null || literal.length === 0) return null;
+     needles.push(literal);
+   }
++  return needles;
++}
+ 
+-  if (needles.length === 0) return null;
++/**
++ * Split `pattern` into single characters and backslash escapes, so that an
++ * escaped `\\` is never read as the start of the escape after it.
++ */
++function regexTokens(pattern: string): string[] {
++  const tokens: string[] = [];
++  for (let i = 0; i < pattern.length; i++) {
++    if (pattern[i] === "\\" && i + 1 < pattern.length) {
++      tokens.push(pattern.slice(i, i + 2));
++      i++;
++    } else {
++      tokens.push(pattern[i]);
++    }
++  }
++  return tokens;
++}
+ 
+-  return {
+-    needles: ignoreCase ? needles.map((n) => n.toLowerCase()) : needles,
+-    ignoreCase,
+-  };
++/**
++ * `alt` without the zero-width assertions at its start and end.
++ */
++function withoutEdgeAssertions(alt: string): string {
++  const tokens = regexTokens(alt);
++  let start = 0;
++  let end = tokens.length;
++  while (start < end && ZERO_WIDTH_TOKENS.has(tokens[start])) start++;
++  while (end > start && ZERO_WIDTH_TOKENS.has(tokens[end - 1])) end--;
++  return tokens.slice(start, end).join("");
++}
++
++/**
++ * The inside of `alt` when all of `alt` is one non-capturing group `(?:...)`
++ * with nothing after its closing paren, such as a quantifier; null otherwise.
++ */
++function wholeNonCapturingGroup(alt: string): string | null {
++  if (!alt.startsWith("(?:") || !alt.endsWith(")")) return null;
++  let depth = 0;
++  let inClass = false;
++  for (let i = 0; i < alt.length; i++) {
++    const c = alt[i];
++    if (c === "\\") {
++      i++;
++      continue;
++    }
++    if (inClass) {
++      if (c === "]") inClass = false;
++      continue;
++    }
++    if (c === "[") {
++      inClass = true;
++      continue;
++    }
++    if (c === "(") depth++;
++    else if (c === ")") {
++      depth--;
++      if (depth === 0 && i !== alt.length - 1) return null;
++    }
++  }
++  return depth === 0 ? alt.slice(3, -1) : null;
+ }
+ 
+ /**
+@@ -369,49 +444,30 @@ function splitTopLevelAlternation(pattern: string): string[] | null {
+ /**
+  * Return the literal string represented by a regex alternative, or null if
+  * the alternative contains any regex metacharacter that could match
+- * something other than itself (quantifier, anchor, character class, group, dot).
++ * something other than itself (quantifier, character class, group, dot).
++ * Zero-width assertions (`^`, `$`, `\b`, `\B`) match no text and are
++ * skipped. An escaped character that is not a letter or digit stands for
++ * itself, and `\n`, `\t`, `\r`, `\f` and `\v` for their control characters;
++ * any other escaped letter or digit is a class, an assertion, a reference or
++ * a code, and has no literal.
+  */
+ function literalFromAlternative(alt: string): string | null {
+-  // Strip a leading unescaped ^ anchor.
+-  let inner = alt;
+-  if (inner.startsWith("^")) {
+-    inner = inner.slice(1);
+-  }
+-  // Strip a trailing unescaped $ anchor. Walk back the run of trailing
+-  // backslashes: $ is an anchor iff that run has even length.
+-  if (inner.endsWith("$")) {
+-    let bs = 0;
+-    for (let i = inner.length - 2; i >= 0 && inner[i] === "\\"; i--) bs++;
+-    if (bs % 2 === 0) {
+-      inner = inner.slice(0, -1);
+-    }
+-  }
+-  // Anchor-only alternative — no useful needle.
+-  if (inner.length === 0) return null;
+-
+   let out = "";
+-  for (let i = 0; i < inner.length; i++) {
+-    const c = inner[i];
+-    if (c === "\\") {
+-      const next = inner[i + 1];
+-      if (next === undefined) return null;
+-      // Reject escapes that aren't simple literal substitutions.
+-      // \n, \t, \r are literal whitespace — fine. \d, \w, \s, \b, \B etc.
+-      // match character classes or zero-width assertions — reject.
+-      if (/[dDwWsSbBAZzGQE0-9ckpPNXRxuU]/.test(next)) return null;
+-      // Translate common escape sequences to their literal char.
++  for (const token of regexTokens(alt)) {
++    if (ZERO_WIDTH_TOKENS.has(token)) continue;
++    if (token.length === 2) {
++      const next = token[1];
+       if (next === "n") out += "\n";
+       else if (next === "t") out += "\t";
+       else if (next === "r") out += "\r";
+       else if (next === "f") out += "\f";
+       else if (next === "v") out += "\v";
+-      else out += next; // \. \* \+ \? \^ \$ \( \) \[ \] \{ \} \| \\ \/ etc.
+-      i++;
++      else if (/[A-Za-z0-9]/.test(next)) return null;
++      else out += next;
+       continue;
+     }
+-    // Any unescaped regex metacharacter disqualifies the alternative.
+-    if (/[.*+?^${}()|[\]]/.test(c)) return null;
+-    out += c;
++    if (/[.*+?{}()|[\]\\]/.test(token)) return null;
++    out += token;
+   }
+   return out;
+ }

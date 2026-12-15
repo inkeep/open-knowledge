@@ -1,5 +1,6 @@
-import { posixOkManagedBinDir } from './ok-dir.ts';
+import { CLI_NAME } from './cli-name.ts';
 import { DESKTOP_PRODUCTS, type DesktopProductName } from './product.ts';
+import { posixOpenKnowledgeManagedBinDir } from './user-home.ts';
 
 function posixHome(home: string): string {
   return home.replace(/\/+/g, '/').replace(/\/+$/, '');
@@ -10,7 +11,7 @@ export function pathShimHomeDirName(channel: DesktopProductName): string {
 }
 
 export function pathShimBinDir(channel: DesktopProductName, home: string): string {
-  return posixOkManagedBinDir(home, pathShimHomeDirName(channel));
+  return posixOpenKnowledgeManagedBinDir(home, pathShimHomeDirName(channel));
 }
 
 export function pathShimMarkerPath(
@@ -31,10 +32,28 @@ export function pathShimMarkerPath(
   return `${posixHome(home)}/${pathShimHomeDirName(channel)}/path-install.json`;
 }
 
+const RETIRED_PATH_SHIM_PREFIXES = ['open-knowledge'] as const;
+
+function blockLabel(prefix: string, channel: DesktopProductName): string {
+  return channel === 'stable' ? `${prefix} cli` : `${prefix} ${channel} cli`;
+}
+
+function fishConfFileName(prefix: string, channel: DesktopProductName): string {
+  return channel === 'stable' ? `${prefix}.fish` : `${prefix}-${channel}.fish`;
+}
+
 export function pathShimBlockLabel(channel: DesktopProductName): string {
-  return channel === 'stable' ? 'open-knowledge cli' : `open-knowledge ${channel} cli`;
+  return blockLabel(CLI_NAME, channel);
+}
+
+export function retiredPathShimBlockLabels(channel: DesktopProductName): readonly string[] {
+  return RETIRED_PATH_SHIM_PREFIXES.map((prefix) => blockLabel(prefix, channel));
 }
 
 export function pathShimFishConfFileName(channel: DesktopProductName): string {
-  return channel === 'stable' ? 'open-knowledge.fish' : `open-knowledge-${channel}.fish`;
+  return fishConfFileName(CLI_NAME, channel);
+}
+
+export function retiredPathShimFishConfFileNames(channel: DesktopProductName): readonly string[] {
+  return RETIRED_PATH_SHIM_PREFIXES.map((prefix) => fishConfFileName(prefix, channel));
 }

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import {
   createPngBuffer,
@@ -6,15 +8,19 @@ import {
   expect,
   test,
   uniqueAssetName,
+  uploadStored,
+  waitForActiveEditor,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
 
 async function dropFileIntoEditor(
   page: Page,
+  docName: string,
   buffer: number[],
   filename: string,
   mime: string,
 ): Promise<void> {
+  await waitForActiveEditor(page, docName);
   await page.evaluate(
     ({ bytes, name, type }) => {
       const active = (window as unknown as { __activeEditor?: { view?: { dom?: HTMLElement } } })
@@ -71,46 +77,77 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
     tinyPng = Array.from(createPngBuffer(`asset-embed-${runId}`));
     await api.createPage(`${docName}.md`);
     await api.replaceDoc(docName, '# Test\n');
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await page.click('.ProseMirror:not(.composer-prosemirror)');
   });
 
-  test('P1.1: drop a PDF → server stores + Y.Text contains ![[draft.pdf]]', async ({ page }) => {
+  test('P1.1: drop a PDF → server stores + Y.Text contains ![[<page>.assets/draft.pdf]]', async ({
+    page,
+  }) => {
     const pdfName = uniqueAssetName('draft.pdf', runId);
     const pdfBytes = Array.from(Buffer.from(`${FAKE_PDF_HEADER}%${runId}\n`, 'utf-8'));
-    await dropFileIntoEditor(page, pdfBytes, pdfName, 'application/pdf');
+    const stored = uploadStored(page);
+    await dropFileIntoEditor(page, docName, pdfBytes, pdfName, 'application/pdf');
 
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
-      .toContain(`![[${pdfName}]]`);
+      .toContain(`![[${docName}.assets/${pdfName}]]`);
+    await stored;
   });
 
-  test('P1.2: drop a CSV (FILE_ATTACHMENT_EXTENSIONS) → emits as ![[data.csv]] wikilink', async ({
+  test('P1.2: drop a CSV (FILE_ATTACHMENT_EXTENSIONS) → emits as ![[<page>.assets/data.csv]] wikilink', async ({
     page,
   }) => {
     const csvName = uniqueAssetName('data.csv', runId);
     const csvBytes = Array.from(Buffer.from(`a,b,c\n1,2,3\n${runId},4,5\n`, 'utf-8'));
-    await dropFileIntoEditor(page, csvBytes, csvName, 'text/csv');
+    const stored = uploadStored(page);
+    await dropFileIntoEditor(page, docName, csvBytes, csvName, 'text/csv');
 
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
-      .toContain(`![[${csvName}]]`);
+      .toContain(`![[${docName}.assets/${csvName}]]`);
+    await stored;
+  });
+
+  test('a Markdown file dropped twice under one name links each drop to the page name the server stored', async ({
+    page,
+  }) => {
+    const mdName = uniqueAssetName('notes.md', runId);
+    const firstPage = `${docName}.assets/${mdName.replace(/\.md$/, '')}`;
+    const secondPage = `${firstPage}-1`;
+    const bytesOf = (text: string) => Array.from(Buffer.from(text, 'utf-8'));
+
+    await dropFileIntoEditor(page, docName, bytesOf(`# First ${runId}\n`), mdName, 'text/markdown');
+    await expect.poll(async () => await getSourceText(page)).toContain(`[[${firstPage}]]`);
+
+    await dropFileIntoEditor(
+      page,
+      docName,
+      bytesOf(`# Second ${runId}\n`),
+      mdName,
+      'text/markdown',
+    );
+    await expect.poll(async () => await getSourceText(page)).toContain(`[[${secondPage}]]`);
+    expect((await getSourceText(page)).split(`[[${firstPage}]]`)).toHaveLength(2);
   });
 
   test('P3.1: same PNG dropped twice → second drop dedups, single file on disk', async ({
     page,
+    workerServer,
   }) => {
     const pngName = uniqueAssetName('shot.png', runId);
     const collisionName = pngName.replace(/\.png$/, '-1.png');
 
-    await dropFileIntoEditor(page, tinyPng, pngName, 'image/png');
+    const firstStored = uploadStored(page);
+    await dropFileIntoEditor(page, docName, tinyPng, pngName, 'image/png');
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
       .toMatch(new RegExp(`<img\\s+src="/?${assetSrc(pngName)}"`));
+    await firstStored;
 
-    await dropFileIntoEditor(page, tinyPng, pngName, 'image/png');
+    await dropFileIntoEditor(page, docName, tinyPng, pngName, 'image/png');
 
     await expect
       .poll(
@@ -124,12 +161,25 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
       .toBeGreaterThanOrEqual(2);
     const text = await getSourceText(page);
     expect(text).not.toContain(collisionName);
+    expect(existsSync(join(workerServer.contentDir, `${docName}.assets`, collisionName))).toBe(
+      false,
+    );
   });
 
-  test('P1.1-paste: paste a PNG via ClipboardEvent → Y.Text contains <img src=".../shot.png">', async ({
+  test('P1.1-paste: a PNG pasted on a brain on this computer uploads through the /v1 upload family and embeds', async ({
     page,
+    workerServer,
   }) => {
     const pngName = uniqueAssetName('shot.png', runId);
+    const sent: { method: string; path: string; body: unknown }[] = [];
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+      if (!/\/v1\/brains\/[^/]+\/uploads/.test(pathname)) return;
+      const body = request.method() === 'POST' ? request.postDataJSON() : null;
+      sent.push({ method: request.method(), path: pathname, body });
+    });
+    await waitForActiveEditor(page, docName);
+    const stored = uploadStored(page);
     await page.evaluate(
       ({ bytes, name, type }) => {
         const active = (window as unknown as { __activeEditor?: { view?: { dom?: HTMLElement } } })
@@ -153,6 +203,20 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
       .toMatch(new RegExp(`<img\\s+src="/?${assetSrc(pngName)}"`));
+    await expect
+      .poll(() => sent.map(({ method, path }) => `${method} ${path.replace(/[^/]+$/, '')}`))
+      .toEqual([
+        expect.stringMatching(/^POST \/v1\/brains\/[^/]+\/$/),
+        expect.stringMatching(/^PUT \/v1\/brains\/[^/]+\/uploads\/[^/]+\/parts\/$/),
+        expect.stringMatching(/^POST \/v1\/brains\/[^/]+\/uploads\/[^/]+\/$/),
+      ]);
+    expect(sent[0]?.body).toMatchObject({
+      target: { kind: 'new', name: pngName, naming: 'paste', parentDocumentPath: `${docName}.md` },
+    });
+    await stored;
+    expect([...readFileSync(join(workerServer.contentDir, `${docName}.assets`, pngName))]).toEqual(
+      tinyPng,
+    );
   });
 
   test('SVG drop emits as <img> JSX (image extension; NFR-3 sniff-fallback path)', async ({
@@ -162,9 +226,11 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
     const svgBytes = Array.from(
       Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><rect id="${runId}"/></svg>`, 'utf-8'),
     );
-    await dropFileIntoEditor(page, svgBytes, svgName, 'image/svg+xml');
+    const stored = uploadStored(page);
+    await dropFileIntoEditor(page, docName, svgBytes, svgName, 'image/svg+xml');
     await expect
       .poll(async () => await getSourceText(page), { timeout: 5_000 })
       .toMatch(new RegExp(`<img\\s+src="/?${assetSrc(svgName)}"`));
+    await stored;
   });
 });

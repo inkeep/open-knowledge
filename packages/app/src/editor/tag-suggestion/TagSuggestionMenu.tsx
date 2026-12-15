@@ -1,6 +1,8 @@
 import { plural, t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useId, useRef } from 'react';
+import { LIST_ITEM_HIGHLIGHT_CLASSES } from '@/components/ui/list-item-states';
+import { cn } from '@/lib/utils';
 import type { TagSuggestionItem } from '../extensions/tag-suggestion';
 
 interface TagSuggestionMenuProps {
@@ -123,9 +125,11 @@ export function TagSuggestionMenu({
             aria-selected={isSelected}
             data-selected={isSelected}
             data-testid={isCreate ? 'tag-suggestion-create' : `tag-suggestion-tag-${item.value}`}
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left ${
-              isSelected ? 'bg-accent text-accent-foreground' : ''
-            }`}
+            className={cn(
+              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left',
+              isSelected && 'bg-accent text-accent-foreground',
+              LIST_ITEM_HIGHLIGHT_CLASSES,
+            )}
             onMouseDown={(e) => {
               e.preventDefault();
               onSelect(item);

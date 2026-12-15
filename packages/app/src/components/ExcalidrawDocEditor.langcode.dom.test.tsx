@@ -33,7 +33,13 @@ async function renderBoard(locale: string) {
   const doc = new Y.Doc();
   render(
     <I18nProvider i18n={i18n}>
-      <ExcalidrawDocEditor provider={{ document: doc } as never} />
+      <ExcalidrawDocEditor
+        provider={
+          { document: doc, awareness: null, configuration: { name: 'board.excalidraw' } } as never
+        }
+        canClaimFocus
+        announce={() => {}}
+      />
     </I18nProvider>,
   );
   return i18n;

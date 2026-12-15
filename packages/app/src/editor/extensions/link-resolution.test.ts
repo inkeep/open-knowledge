@@ -1,4 +1,4 @@
-import { createTargetNamespace, toWikiLinkSlug } from '@inkeep/open-knowledge-core';
+import { createTargetNamespace, toWikiLinkSlug } from '@inkeep/openknowledge-core';
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
   resetLinkValidationPolicyForTest,
@@ -197,6 +197,21 @@ describe('computeLinkResolutionState', () => {
     expect(computeLinkResolutionState('./data/example.csv', 'README', cache)).toBe('unresolved');
   });
 
+  test('an href with a file extension that names a document resolves to that document', () => {
+    const cache = makeCache({
+      pages: ['docs/script.py', 'code/data.json', 'code/Café.ts'],
+      assetPaths: ['media/photo.png'],
+      filePaths: [],
+    });
+    expect(computeLinkResolutionState('docs/script.py', 'R2Code', cache)).toBe('resolved');
+    expect(computeLinkResolutionState('code/data.json', 'R2Code', cache)).toBe('resolved');
+    expect(computeLinkResolutionState('../docs/script.py', 'code/Rel', cache)).toBe('resolved');
+    expect(computeLinkResolutionState('/docs/script.py', 'code/Rel', cache)).toBe('resolved');
+    expect(computeLinkResolutionState('code/Caf%C3%A9.ts', 'R2Code', cache)).toBe('resolved');
+    expect(computeLinkResolutionState('code/missing.py', 'R2Code', cache)).toBe('unresolved');
+    expect(computeLinkResolutionState('media/photo.png', 'R2Code', cache)).toBe('asset');
+  });
+
   test('doc href with cache, target is folder → folder', () => {
     const cache = makeCache({ pages: [], folderPaths: ['subfolder'] });
     expect(computeLinkResolutionState('./subfolder', 'README', cache)).toBe('folder');
@@ -278,6 +293,67 @@ describe('computeLinkResolutionAttrs', () => {
     const mark = makeMarkInfo({ href: 'docs/foo.pdf', sourceForm: 'wikiembed' });
     expect(computeLinkResolutionAttrs(mark, cache, 'README')).toEqual({
       'data-resolution-state': 'asset',
+    });
+  });
+
+  test('an inline wiki embed the server left unresolved resolves its folder target from the brain root by the wiki rule', () => {
+    const cache = makeCache({
+      pages: ['R2Wiki', 'sub/deep/Rel'],
+      assetPaths: ['media/photo.png', 'Assets/Mixed/pic.png'],
+      filePaths: [],
+    });
+    const embed = (target: string) =>
+      makeMarkInfo({ href: target, target, sourceForm: 'wikiembed' });
+    expect(computeLinkResolutionAttrs(embed('assets/mixed/pic.png'), cache, 'R2Wiki')).toEqual({
+      'data-resolution-state': 'asset',
+    });
+    expect(computeLinkResolutionAttrs(embed('media/photo.png'), cache, 'sub/deep/Rel')).toEqual({
+      'data-resolution-state': 'asset',
+    });
+    expect(computeLinkResolutionAttrs(embed('media/nothere.png'), cache, 'R2Wiki')).toEqual({
+      'data-resolution-state': 'unresolved',
+    });
+  });
+
+  test('an inline wiki embed of a bare file name the server left unresolved resolves to that file', () => {
+    const cache = makeCache({
+      pages: ['R2Wiki'],
+      assetPaths: ['media/photo.png', 'a/b/twin.png', 'zz/twin.png'],
+      filePaths: [],
+    });
+    const embed = (target: string) =>
+      makeMarkInfo({ href: target, target, sourceForm: 'wikiembed' });
+    expect(computeLinkResolutionAttrs(embed('photo.png'), cache, 'R2Wiki')).toEqual({
+      'data-resolution-state': 'asset',
+    });
+    expect(computeLinkResolutionAttrs(embed('twin.png'), cache, 'a/Near')).toEqual({
+      'data-resolution-state': 'asset',
+    });
+    expect(computeLinkResolutionAttrs(embed('nothere.png'), cache, 'R2Wiki')).toEqual({
+      'data-resolution-state': 'unresolved',
+    });
+  });
+
+  test('an inline wiki embed of a file name a text document holds resolves to that document, and one only a page name carries does not', () => {
+    const cache: PageListCacheSnapshot = {
+      ...makeCache({
+        pages: ['R2Wiki', 'data/report.csv', 'scripts/run.py'],
+        assetPaths: [],
+        filePaths: [],
+      }),
+      pageExtensions: new Map([
+        ['R2Wiki', '.md'],
+        ['data/report.csv', ''],
+        ['scripts/run.py', '.md'],
+      ]),
+    };
+    const embed = (target: string) =>
+      makeMarkInfo({ href: target, target, sourceForm: 'wikiembed' });
+    expect(computeLinkResolutionAttrs(embed('report.csv'), cache, 'R2Wiki')).toEqual({
+      'data-resolution-state': 'resolved',
+    });
+    expect(computeLinkResolutionAttrs(embed('run.py'), cache, 'R2Wiki')).toEqual({
+      'data-resolution-state': 'unresolved',
     });
   });
 

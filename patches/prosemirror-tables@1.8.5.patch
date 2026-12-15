@@ -1,0 +1,26 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 6c65eb7d57e207a8cd1f2a2ae3bb99507c405cef..c37016cd117227e1ccadca3e78372a6f84c5eba1 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -2237,7 +2237,7 @@ function handleMouseDown$1(view, startEvent) {
+ 		let $anchor$1;
+ 		if (anchor != null) $anchor$1 = view.state.doc.resolve(anchor);
+ 		else if (domInCell(view, event.target) != startDOMCell) {
+-			$anchor$1 = cellUnderMouse(view, startEvent);
++			$anchor$1 = startDOMCell && view.dom.contains(startDOMCell) ? cellAround(view.state.doc.resolve(view.posAtDOM(startDOMCell, 0))) : null;
+ 			if (!$anchor$1) return stop();
+ 		}
+ 		if ($anchor$1) setCellSelection($anchor$1, event);
+diff --git a/dist/index.js b/dist/index.js
+index 5b4ac25594ba5722409332b1e5c812f108c9bf11..024448e9ee9a2c40d36efc7a72541f95011fc733 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2237,7 +2237,7 @@ function handleMouseDown$1(view, startEvent) {
+ 		let $anchor$1;
+ 		if (anchor != null) $anchor$1 = view.state.doc.resolve(anchor);
+ 		else if (domInCell(view, event.target) != startDOMCell) {
+-			$anchor$1 = cellUnderMouse(view, startEvent);
++			$anchor$1 = startDOMCell && view.dom.contains(startDOMCell) ? cellAround(view.state.doc.resolve(view.posAtDOM(startDOMCell, 0))) : null;
+ 			if (!$anchor$1) return stop();
+ 		}
+ 		if ($anchor$1) setCellSelection($anchor$1, event);

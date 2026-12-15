@@ -1,0 +1,2302 @@
+diff --git a/.changeset/streaming-pipelines.md b/.changeset/streaming-pipelines.md
+new file mode 100644
+index 00000000..9fb0ce42
+--- /dev/null
++++ b/.changeset/streaming-pipelines.md
+@@ -0,0 +1,5 @@
++---
++"just-bash": minor
++---
++
++Run simple command pipelines concurrently with bounded pipes and backpressure when a stage opts into streaming, so a consumer that exits early stops its producer. `cat`, `head`, and `seq` stream; custom commands opt in with `streaming: true` and read and write through `ctx.stdio`.
+diff --git a/packages/just-bash/README.md b/packages/just-bash/README.md
+index b12c83e8..ce838eba 100644
+--- a/packages/just-bash/README.md
++++ b/packages/just-bash/README.md
+@@ -79,6 +79,30 @@ in a terminable worker or process. Tests that invoke command objects directly
+ can use `createCommandContext({ fs })` to get a fully resolved context without
+ duplicating internal defaults.
+ 
++### Streaming pipelines
++
++A pipeline whose stages are all registered commands with static arguments,
++and where at least one stage opts into streaming, runs its stages concurrently
++through 64 KiB pipes with backpressure. A consumer that returns early (`head`)
++ends its producer: later writes fail with a broken pipe, reported as status 141
++in `PIPESTATUS` and under `pipefail`, matching bash. Plain `cat` and `head`
++stream standard input, and `seq` streams unless `-w` is used. Other registered
++commands can participate through a bounded buffering adapter. Pipelines with
++builtins, functions, redirections, `|&`, or `lastpipe` keep the buffered
++executor, as do pipelines that would exceed 64 active streaming stages across
++nested executions. `Bash.exec()` still returns a complete result bounded by
++`maxOutputSize`.
++
++Custom commands opt in with `defineCommand(name, execute, { streaming: true })`
++(or `streaming: true` on a lazy command). Inside an eligible pipeline
++`ctx.stdio` is set: `read()` resolves the next chunk or `null` at EOF, and
++`write(chunk)` resolves once the pipe has room. Both must be awaited, and all
++I/O must finish before the command returns. Reading `ctx.stdin` while
++`ctx.stdio` is present throws; use `readCommandStdin(ctx)` when the command
++needs the whole input, which collects it under the shared live-byte budget.
++A streaming command must still handle `ctx.stdin` for standalone invocations
++and buffered pipelines.
++
+ <details>
+ <summary><h2>Supported Commands</h2></summary>
+ 
+diff --git a/packages/just-bash/package.json b/packages/just-bash/package.json
+index 4410102f..9e1d3f34 100644
+--- a/packages/just-bash/package.json
++++ b/packages/just-bash/package.json
+@@ -47,6 +47,7 @@
+     "dist/parser/*.d.ts",
+     "dist/sandbox/*.d.ts",
+     "dist/security/*.d.ts",
++    "dist/streams/*.d.ts",
+     "dist/transform/**/*.d.ts",
+     "dist/utils/*.d.ts",
+     "vendor/cpython-emscripten/",
+diff --git a/packages/just-bash/src/Bash.ts b/packages/just-bash/src/Bash.ts
+index 6c50384d..6179ec10 100644
+--- a/packages/just-bash/src/Bash.ts
++++ b/packages/just-bash/src/Bash.ts
+@@ -580,6 +580,7 @@ export class Bash {
+       : undefined;
+     const runtimeCommand: RuntimeCommand = {
+       name: command.name,
++      streaming: command.streaming,
+       trusted,
+       internalIsExtension: isExtension,
+       internalOriginalCommand: originalCommand,
+diff --git a/packages/just-bash/src/browser.ts b/packages/just-bash/src/browser.ts
+index 018b77c1..bce996a0 100644
+--- a/packages/just-bash/src/browser.ts
++++ b/packages/just-bash/src/browser.ts
+@@ -57,6 +57,8 @@ export {
+   RedirectNotAllowedError,
+   TooManyRedirectsError,
+ } from "./network/index.js";
++export type { CommandStdio } from "./streams/command-stdio.js";
++export { readCommandStdin } from "./streams/command-stdio.js";
+ export type {
+   BashExecResult,
+   Command,
+diff --git a/packages/just-bash/src/commands/cat/cat.ts b/packages/just-bash/src/commands/cat/cat.ts
+index 5c62410c..44442987 100644
+--- a/packages/just-bash/src/commands/cat/cat.ts
++++ b/packages/just-bash/src/commands/cat/cat.ts
+@@ -1,6 +1,11 @@
+-import { latin1FromBytes, readBytesFrom } from "../../encoding.js";
++import {
++  type ByteString,
++  latin1FromBytes,
++  readBytesFrom,
++} from "../../encoding.js";
+ import { rethrowFatalExecutionError } from "../../fatal-execution-error.js";
+ import { ExecutionLimitError } from "../../interpreter/errors.js";
++import { readCommandStdin } from "../../streams/command-stdio.js";
+ import type {
+   ExecResult,
+   RuntimeCommand,
+@@ -61,6 +66,7 @@ interface CatOptions {
+ 
+ export const catCommand: RuntimeCommand = {
+   name: "cat",
++  streaming: true,
+ 
+   async execute(
+     args: string[],
+@@ -110,13 +116,28 @@ export const catCommand: RuntimeCommand = {
+       numberAll ||
+       numberNonblank;
+ 
++    let stdin: ByteString | undefined;
+     let stream = "";
+     for (const file of inputs) {
++      if (ctx.stdio && !transform && file === "-") {
++        for (;;) {
++          const chunk = await ctx.stdio.read();
++          if (chunk === null) break;
++          await ctx.stdio.write(chunk);
++        }
++        continue;
++      }
++      let content: ByteString;
+       try {
+-        const content =
+-          file === "-"
+-            ? ctx.stdin
+-            : await readBytesFrom(ctx.fs, ctx.fs.resolvePath(ctx.cwd, file));
++        if (file === "-") {
++          stdin ??= await readCommandStdin(ctx);
++          content = stdin;
++        } else {
++          content = await readBytesFrom(
++            ctx.fs,
++            ctx.fs.resolvePath(ctx.cwd, file),
++          );
++        }
+         const rawContent = latin1FromBytes(content);
+         const contentLength = rawContent.length;
+         const inputLimit = Math.min(
+@@ -131,12 +152,14 @@ export const catCommand: RuntimeCommand = {
+         }
+         if (file !== "-") accountFileInput(ctx, contentLength, "cat");
+         aggregateInputBytes += contentLength;
+-        stream += rawContent;
++        if (!ctx.stdio || transform) stream += rawContent;
+       } catch (error) {
+         rethrowFatalExecutionError(error);
+         stderr += `cat: ${file}: No such file or directory\n`;
+         exitCode = 1;
++        continue;
+       }
++      if (ctx.stdio && !transform) await ctx.stdio.write(content);
+     }
+ 
+     if (!transform) {
+diff --git a/packages/just-bash/src/commands/head/head.ts b/packages/just-bash/src/commands/head/head.ts
+index ffa467d6..68a7336e 100644
+--- a/packages/just-bash/src/commands/head/head.ts
++++ b/packages/just-bash/src/commands/head/head.ts
+@@ -1,3 +1,4 @@
++import { latin1FromBytes, unsafeBytesFromLatin1 } from "../../encoding.js";
+ import type {
+   ExecResult,
+   RuntimeCommand,
+@@ -25,6 +26,7 @@ const headHelp = {
+ 
+ export const headCommand: RuntimeCommand = {
+   name: "head",
++  streaming: true,
+ 
+   async execute(
+     args: string[],
+@@ -40,6 +42,23 @@ export const headCommand: RuntimeCommand = {
+     }
+ 
+     const { lines, bytes } = parsed.options;
++    if (ctx.stdio && parsed.options.files.length === 0) {
++      let remaining = bytes ?? lines;
++      while (remaining > 0) {
++        const chunk = await ctx.stdio.read();
++        if (chunk === null) break;
++        const content = latin1FromBytes(chunk);
++        const selected = getHead(
++          content,
++          remaining,
++          bytes === null ? null : remaining,
++        );
++        await ctx.stdio.write(unsafeBytesFromLatin1(selected));
++        if (bytes !== null) remaining -= selected.length;
++        else for (const byte of selected) if (byte === "\n") remaining--;
++      }
++      return { stdout: "", stderr: "", exitCode: 0 };
++    }
+ 
+     return processHeadTailFiles(ctx, parsed.options, "head", (content) =>
+       getHead(content, lines, bytes),
+diff --git a/packages/just-bash/src/commands/registry.ts b/packages/just-bash/src/commands/registry.ts
+index b0b8677c..b1dcd701 100644
+--- a/packages/just-bash/src/commands/registry.ts
++++ b/packages/just-bash/src/commands/registry.ts
+@@ -13,6 +13,7 @@ type CommandLoader = () => Promise<RuntimeCommand>;
+ 
+ interface LazyCommandDef<T extends string = string> {
+   name: T;
++  streaming?: boolean;
+   load: CommandLoader;
+ }
+ 
+@@ -129,6 +130,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+   },
+   {
+     name: "cat",
++    streaming: true,
+     load: async () => (await import("./cat/cat.js")).catCommand,
+   },
+   {
+@@ -191,6 +193,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+   // File viewing
+   {
+     name: "head",
++    streaming: true,
+     load: async () => (await import("./head/head.js")).headCommand,
+   },
+   {
+@@ -407,6 +410,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+   },
+   {
+     name: "seq",
++    streaming: true,
+     load: async () => (await import("./seq/seq.js")).seqCommand,
+   },
+   {
+@@ -554,6 +558,7 @@ const cache = new Map<string, RuntimeCommand>();
+ function createLazyCommand(def: LazyCommandDef): RuntimeCommand {
+   return {
+     name: def.name,
++    streaming: def.streaming,
+     async execute(
+       args: string[],
+       ctx: RuntimeCommandContext,
+diff --git a/packages/just-bash/src/commands/seq/seq.ts b/packages/just-bash/src/commands/seq/seq.ts
+index b5b31cca..2573708e 100644
+--- a/packages/just-bash/src/commands/seq/seq.ts
++++ b/packages/just-bash/src/commands/seq/seq.ts
+@@ -3,7 +3,8 @@ import {
+   checkedAdd,
+   checkedMultiply,
+ } from "../../bounded-builder.js";
+-import { utf8ByteLength } from "../../encoding.js";
++import { encodeUtf8ToBytes, utf8ByteLength } from "../../encoding.js";
++import type { ResourceLease } from "../../execution-scope.js";
+ import { ExecutionLimitError } from "../../interpreter/errors.js";
+ import type {
+   ExecResult,
+@@ -25,6 +26,7 @@ import type {
+  */
+ export const seqCommand: RuntimeCommand = {
+   name: "seq",
++  streaming: true,
+ 
+   async execute(
+     args: string[],
+@@ -154,6 +156,65 @@ export const seqCommand: RuntimeCommand = {
+       ctx.limits.maxOutputSize,
+       ctx.limits.maxStringLength,
+     );
++    if (ctx.stdio && !equalizeWidth) {
++      const stdio = ctx.stdio;
++      const chunkSize = Math.min(
++        4096,
++        ctx.limits.maxStringLength,
++        ctx.limits.maxLiveBytes,
++      );
++      let buffer = "";
++      let bufferBytes = 0;
++      let lease: ResourceLease | undefined;
++      const flush = async () => {
++        if (!buffer) return;
++        const chunk = encodeUtf8ToBytes(buffer);
++        buffer = "";
++        bufferBytes = 0;
++        lease?.release();
++        lease = undefined;
++        await stdio.write(chunk);
++      };
++      const append = async (value: string) => {
++        const bytes = utf8ByteLength(value);
++        if (bufferBytes > 0 && bytes > chunkSize - bufferBytes) await flush();
++        lease?.release();
++        lease = ctx.executionScope?.reserveBytes(
++          "seq output",
++          bufferBytes + bytes,
++          "seq",
++        );
++        buffer += value;
++        bufferBytes += bytes;
++        if (bufferBytes >= chunkSize) await flush();
++      };
++      let count = 0;
++      try {
++        for (
++          let n = first;
++          increment > 0 ? n <= last + 1e-10 : n >= last - 1e-10;
++          n += increment
++        ) {
++          if (count >= ctx.limits.maxLoopIterations) {
++            throw new ExecutionLimitError(
++              `seq: iteration limit exceeded (${ctx.limits.maxLoopIterations})`,
++              "iterations",
++            );
++          }
++          ctx.executionScope?.consumeWork(1, "seq");
++          const value =
++            precision > 0 ? n.toFixed(precision) : String(Math.round(n));
++          await append((count > 0 ? separator : "") + value);
++          count++;
++        }
++        if (count > 0) await append("\n");
++        await flush();
++        return { stdout: "", stderr: "", exitCode: 0 };
++      } finally {
++        lease?.release();
++      }
++    }
++
+     const separatorBytes = utf8ByteLength(separator);
+     let projectedOutputBytes = 0;
+     let iterations = 0;
+diff --git a/packages/just-bash/src/comparison-tests/fixtures/streaming-pipeline.comparison.fixtures.json b/packages/just-bash/src/comparison-tests/fixtures/streaming-pipeline.comparison.fixtures.json
+new file mode 100644
+index 00000000..0e037607
+--- /dev/null
++++ b/packages/just-bash/src/comparison-tests/fixtures/streaming-pipeline.comparison.fixtures.json
+@@ -0,0 +1,79 @@
++{
++  "0ae472ef95be7500": {
++    "command": "set -o pipefail; seq 100 | head -n 1; echo $?:${PIPESTATUS[*]}",
++    "files": {},
++    "stdout": "1\n0:0 0\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "1874914ffc0190f9": {
++    "command": "seq -w 8 12 | cat",
++    "files": {},
++    "stdout": "08\n09\n10\n11\n12\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "302e8a06c58af55b": {
++    "command": "seq 3 | cat; echo ${PIPESTATUS[*]}",
++    "files": {},
++    "stdout": "1\n2\n3\n0 0\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "30ad2771d7650cc8": {
++    "command": "set -o pipefail; seq 2 | head -n 1; echo $?:${PIPESTATUS[*]}",
++    "files": {},
++    "stdout": "1\n0:0 0\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "55173581621c33bf": {
++    "command": "seq 5 | sort -r | head -n 2",
++    "files": {},
++    "stdout": "5\n4\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "5bf8f0a7ffb39617": {
++    "command": "! seq 3 | cat",
++    "files": {},
++    "stdout": "1\n2\n3\n",
++    "stderr": "",
++    "exitCode": 1
++  },
++  "8d3686159d9faec7": {
++    "command": "seq 5 | cat | head -n 2",
++    "files": {},
++    "stdout": "1\n2\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "8f397d548f6f1cdb": {
++    "command": "seq 5 | head -c 3",
++    "files": {},
++    "stdout": "1\n2",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "b11370253028ee1b": {
++    "command": "set -euo pipefail; seq 5 | head -n 2; echo survived",
++    "files": {},
++    "stdout": "1\n2\nsurvived\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "b556af570c2fc7c6": {
++    "command": "printf 'héllo\\nworld\\n' | cat | head -n 1",
++    "files": {},
++    "stdout": "héllo\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "cd18d2a247c38ec2": {
++    "command": "set -o pipefail; seq 5 | head -n 2; echo $?:${PIPESTATUS[*]}",
++    "files": {},
++    "stdout": "1\n2\n0:0 0\n",
++    "stderr": "",
++    "exitCode": 0
++  }
++}
+diff --git a/packages/just-bash/src/comparison-tests/streaming-pipeline.comparison.test.ts b/packages/just-bash/src/comparison-tests/streaming-pipeline.comparison.test.ts
+new file mode 100644
+index 00000000..412a43ce
+--- /dev/null
++++ b/packages/just-bash/src/comparison-tests/streaming-pipeline.comparison.test.ts
+@@ -0,0 +1,36 @@
++import { afterEach, beforeEach, describe, it } from "vitest";
++import {
++  cleanupTestDir,
++  compareOutputs,
++  createTestDir,
++  setupFiles,
++} from "./fixture-runner.js";
++
++describe("Streaming pipelines - Real Bash Comparison", () => {
++  let testDir: string;
++  beforeEach(async () => {
++    testDir = await createTestDir();
++  });
++  afterEach(async () => {
++    await cleanupTestDir(testDir);
++  });
++
++  for (const command of [
++    "seq 5 | cat | head -n 2",
++    "seq -w 8 12 | cat",
++    "seq 5 | sort -r | head -n 2",
++    "seq 5 | head -c 3",
++    "printf 'héllo\\nworld\\n' | cat | head -n 1",
++    "! seq 3 | cat",
++    "seq 3 | cat; echo ${PIPESTATUS[*]}",
++    "set -o pipefail; seq 2 | head -n 1; echo $?:${PIPESTATUS[*]}",
++    "set -o pipefail; seq 5 | head -n 2; echo $?:${PIPESTATUS[*]}",
++    "set -euo pipefail; seq 5 | head -n 2; echo survived",
++    "set -o pipefail; seq 100 | head -n 1; echo $?:${PIPESTATUS[*]}",
++  ]) {
++    it(command, async () => {
++      const bash = await setupFiles(testDir, {});
++      await compareOutputs(bash, testDir, command);
++    });
++  }
++});
+diff --git a/packages/just-bash/src/custom-commands.ts b/packages/just-bash/src/custom-commands.ts
+index cf0a9434..073cd2ad 100644
+--- a/packages/just-bash/src/custom-commands.ts
++++ b/packages/just-bash/src/custom-commands.ts
+@@ -32,6 +32,7 @@ export type CustomCommand = Command | LazyCommand;
+  */
+ export interface LazyCommand {
+   name: string;
++  streaming?: boolean;
+   /**
+    * Set false to run through the restricted extension boundary. Commands are
+    * trusted by default for compatibility with existing host integrations.
+@@ -100,9 +101,14 @@ export function isLazyCommand(cmd: CustomCommand): cmd is LazyCommand {
+ export function defineCommand(
+   name: string,
+   execute: (args: string[], ctx: ResolvedCommandContext) => Promise<ExecResult>,
+-  options: { trusted?: boolean } = {},
++  options: { trusted?: boolean; streaming?: boolean } = {},
+ ): Command {
+-  return { name, trusted: options.trusted !== false, execute };
++  return {
++    name,
++    trusted: options.trusted !== false,
++    streaming: options.streaming,
++    execute,
++  };
+ }
+ 
+ /** A caller waiting for a shared lazy load to settle. */
+@@ -168,6 +174,7 @@ export function createLazyCustomCommand(lazy: LazyCommand): Command {
+ 
+   return {
+     name: lazy.name,
++    streaming: lazy.streaming,
+     trusted: lazy.trusted !== false,
+     async execute(
+       args: string[],
+diff --git a/packages/just-bash/src/execution-output.ts b/packages/just-bash/src/execution-output.ts
+index ac8eeb9a..ae5d793a 100644
+--- a/packages/just-bash/src/execution-output.ts
++++ b/packages/just-bash/src/execution-output.ts
+@@ -1,4 +1,8 @@
+-import { utf8ByteLength } from "./encoding.js";
++import {
++  decodeBytesToUtf8,
++  unsafeBytesFromLatin1,
++  utf8ByteLength,
++} from "./encoding.js";
+ import type { ExecutionScope } from "./execution-scope.js";
+ import { ControlFlowError } from "./interpreter/errors.js";
+ import type { ExecResult } from "./types.js";
+@@ -18,6 +22,7 @@ export class ExecutionOutputAccumulator {
+   constructor(
+     private readonly scope: ExecutionScope,
+     private readonly site: string,
++    private readonly stdoutKind: "text" | "bytes" = "text",
+   ) {}
+ 
+   append(
+@@ -55,7 +60,12 @@ export class ExecutionOutputAccumulator {
+     if (!(error instanceof ControlFlowError)) return;
+     if (this.attachedErrors.has(error)) return;
+     this.attachedErrors.add(error);
+-    error.prependOutput(this.stdout, this.stderr);
++    error.prependOutput(
++      this.stdoutKind === "bytes"
++        ? decodeBytesToUtf8(unsafeBytesFromLatin1(this.stdout))
++        : this.stdout,
++      this.stderr,
++    );
+   }
+ 
+   appendResult(result: ExecResult, stdout: string = result.stdout): void {
+diff --git a/packages/just-bash/src/execution-scope.ts b/packages/just-bash/src/execution-scope.ts
+index 3d3387f9..38dfa5ae 100644
+--- a/packages/just-bash/src/execution-scope.ts
++++ b/packages/just-bash/src/execution-scope.ts
+@@ -289,7 +289,6 @@ export class ExecutionScope {
+       result.internalOutputAccounting = { stdout, stderr };
+       return result;
+     }
+-    if (stdout === 0 && stderr === 0) return result;
+     return {
+       ...result,
+       internalOutputAccounting: { stdout, stderr },
+@@ -325,6 +324,10 @@ export class ExecutionScope {
+     this.outputBytes -= bytes;
+   }
+ 
++  depthOf(kind: string): number {
++    return this.depthByKind.get(kind) ?? 0;
++  }
++
+   enterDepth(kind: string, site?: string): ResourceLease;
+   enterDepth(kind: string, maximum: number, site?: string): ResourceLease;
+   enterDepth(
+diff --git a/packages/just-bash/src/index.ts b/packages/just-bash/src/index.ts
+index cc01c6d0..d0208f7d 100644
+--- a/packages/just-bash/src/index.ts
++++ b/packages/just-bash/src/index.ts
+@@ -117,6 +117,8 @@ export {
+   SecurityViolationError,
+   SecurityViolationLogger,
+ } from "./security/index.js";
++export type { CommandStdio } from "./streams/command-stdio.js";
++export { readCommandStdin } from "./streams/command-stdio.js";
+ // Transform API
+ export { BashTransformPipeline } from "./transform/pipeline.js";
+ export type { CommandCollectorMetadata } from "./transform/plugins/command-collector.js";
+diff --git a/packages/just-bash/src/interpreter/builtin-dispatch.ts b/packages/just-bash/src/interpreter/builtin-dispatch.ts
+index c8f1bf62..eb410a86 100644
+--- a/packages/just-bash/src/interpreter/builtin-dispatch.ts
++++ b/packages/just-bash/src/interpreter/builtin-dispatch.ts
+@@ -19,6 +19,7 @@ import {
+   SecurityViolationError,
+ } from "../security/defense-in-depth-box.js";
+ import { _Proxy } from "../security/trusted-globals.js";
++import { BrokenPipeError } from "../streams/byte-pipe.js";
+ import { _clearFiniteTimeout, _setTimeoutIfFinite } from "../timers.js";
+ import type {
+   ExecResult,
+@@ -287,6 +288,9 @@ function createRevocableCommandContext(
+   const descriptors = Object.getOwnPropertyDescriptors(context);
+   Object.assign(descriptors, {
+     fs: dataDescriptor(wrapCapability(context.fs)),
++    stdio: dataDescriptor(
++      context.stdio ? wrapCapability(context.stdio) : undefined,
++    ),
+     env: dataDescriptor(wrapCapability(context.env)),
+     limits: dataDescriptor(Object.freeze({ ...context.limits })),
+     exportedEnv: dataDescriptor(
+@@ -809,11 +813,16 @@ export async function executeExternalCommand(
+   // External commands - resolve via PATH
+   // For command -p, use default PATH /usr/bin:/bin instead of $PATH
+   const defaultPath = "/usr/bin:/bin";
+-  const resolved = await resolveCommandHelper(
+-    ctx,
+-    commandName,
+-    useDefaultPath ? defaultPath : undefined,
+-  );
++  const pipelineCommand = ctx.pipelineCommand;
++  ctx.pipelineCommand = undefined;
++  const resolved =
++    pipelineCommand?.name === commandName && !useDefaultPath
++      ? pipelineCommand.resolved
++      : await resolveCommandHelper(
++          ctx,
++          commandName,
++          useDefaultPath ? defaultPath : undefined,
++        );
+   if (!resolved) {
+     // Check if this is a browser-excluded command for a more helpful error
+     if (isBrowserExcludedCommand(commandName)) {
+@@ -862,6 +871,32 @@ export async function executeExternalCommand(
+     commandStdinProvided ? stdin : ctx.state.groupStdin || "",
+   );
+   let stdinAccessed = false;
++  let inheritedOutputBytes = 0;
++  const inheritOutput = async <T extends ExecResult>(
++    execution: Promise<T>,
++  ): Promise<T> => {
++    const result = await execution;
++    inheritedOutputBytes +=
++      (result.internalOutputAccounting?.stdout ?? 0) +
++      (result.internalOutputAccounting?.stderr ?? 0);
++    return result;
++  };
++  const exec: NonNullable<RuntimeCommandContext["exec"]> = (script, options) =>
++    ctx.execFn(script, options, false);
++  const execWithInheritedStdin: NonNullable<
++    RuntimeCommandContext["execWithInheritedStdin"]
++  > = (script, options) => {
++    if (ctx.stdio) throw new Error("Streaming commands must read from stdio");
++    return ctx.execFn(
++      script,
++      {
++        ...options,
++        stdin: latin1FromBytes(effectiveStdin),
++        stdinKind: "bytes",
++      },
++      true,
++    );
++  };
+ 
+   // Build exported environment for commands that need it (printenv, env, etc.)
+   // Most builtins need access to the full env to modify state
+@@ -924,7 +959,9 @@ export async function executeExternalCommand(
+       }
+     },
+     exportedEnv,
++    stdio: ctx.stdio,
+     get stdin() {
++      if (ctx.stdio) throw new Error("Streaming commands must read from stdio");
+       stdinAccessed = true;
+       return effectiveStdin;
+     },
+@@ -934,17 +971,9 @@ export async function executeExternalCommand(
+     executionScope: cmd.internalIsExtension
+       ? createCommandExecutionBudget(ctx.executionScope)
+       : ctx.executionScope,
+-    exec: (script, options) => ctx.execFn(script, options, false),
++    exec: (script, options) => inheritOutput(exec(script, options)),
+     execWithInheritedStdin: (script, options) =>
+-      ctx.execFn(
+-        script,
+-        {
+-          ...options,
+-          stdin: latin1FromBytes(effectiveStdin),
+-          stdinKind: "bytes",
+-        },
+-        true,
+-      ),
++      inheritOutput(execWithInheritedStdin(script, options)),
+     fetch: ctx.fetch,
+     getRegisteredCommands: () => Array.from(ctx.commands.keys()),
+     sleep: ctx.sleep,
+@@ -961,6 +990,14 @@ export async function executeExternalCommand(
+   let revokeOriginalCommandContext = () => {};
+   if (originalCommand) {
+     const originalContextDescriptors = Object.getOwnPropertyDescriptors(cmdCtx);
++    originalContextDescriptors.exec = {
++      ...originalContextDescriptors.exec,
++      value: exec,
++    };
++    originalContextDescriptors.execWithInheritedStdin = {
++      ...originalContextDescriptors.execWithInheritedStdin,
++      value: execWithInheritedStdin,
++    };
+     originalContextDescriptors.executionScope = {
+       value: ctx.executionScope,
+       enumerable: true,
+@@ -983,9 +1020,11 @@ export async function executeExternalCommand(
+     cmdCtx.origCommand = (originalArgs) => {
+       const executeOriginal = () =>
+         originalCommand.execute(originalArgs, guardedOriginalCmdCtx);
+-      return originalCommand.trusted
+-        ? DefenseInDepthBox.runTrustedAsync(executeOriginal)
+-        : DefenseInDepthBox.runUntrustedAsync(executeOriginal);
++      return inheritOutput(
++        originalCommand.trusted
++          ? DefenseInDepthBox.runTrustedAsync(executeOriginal)
++          : DefenseInDepthBox.runUntrustedAsync(executeOriginal),
++      );
+     };
+   }
+   const revocable = createRevocableCommandContext(cmdCtx, commandName);
+@@ -1007,8 +1046,8 @@ export async function executeExternalCommand(
+         () => cmd.execute(args, guardedCmdCtx),
+       );
+ 
+-    const runBoundedCommand = () =>
+-      runWithExecutionDeadline(
++    const runBoundedCommand = async () => {
++      let commandResult = await runWithExecutionDeadline(
+         runCommand,
+         guardedCmdCtx,
+         revokeCommandContexts,
+@@ -1016,18 +1055,28 @@ export async function executeExternalCommand(
+         ctx.executionScope,
+         ctx.state.signal,
+       );
++      if (ctx.stdio && cmd.internalIsExtension) {
++        commandResult = ctx.executionScope.accountResult(
++          commandResult,
++          commandName,
++          inheritedOutputBytes,
++        );
++      }
++      return {
++        ...commandResult,
++        internalStdinConsumed:
++          commandResult.internalStdinConsumed ??
++          (stdinAccessed ? stdin.length : 0),
++      };
++    };
+ 
+-    const commandResult = cmd.trusted
++    return cmd.trusted
+       ? // Trusted host-extension commands may opt in to unrestricted globals.
+         await DefenseInDepthBox.runTrustedAsync(runBoundedCommand)
+-      : await runBoundedCommand();
+-    return {
+-      ...commandResult,
+-      internalStdinConsumed:
+-        commandResult.internalStdinConsumed ??
+-        (stdinAccessed ? stdin.length : 0),
+-    };
++      : await DefenseInDepthBox.runUntrustedAsync(runBoundedCommand);
+   } catch (error) {
++    if (error instanceof BrokenPipeError)
++      return { stdout: "", stderr: "", exitCode: 141 };
+     // ExecutionLimitError must propagate - these are safety limits
+     if (error instanceof ExecutionLimitError) {
+       throw error;
+diff --git a/packages/just-bash/src/interpreter/defense-aware-command-context.ts b/packages/just-bash/src/interpreter/defense-aware-command-context.ts
+index ecbe0cfa..9cfdc24c 100644
+--- a/packages/just-bash/src/interpreter/defense-aware-command-context.ts
++++ b/packages/just-bash/src/interpreter/defense-aware-command-context.ts
+@@ -226,6 +226,29 @@ export function createDefenseAwareCommandContext(
+     descriptors,
+   ) as RuntimeCommandContext;
+ 
++  if (ctx.stdio) {
++    wrappedCtx.stdio = {
++      read: wrapFunction(
++        ctx.stdio.read,
++        ctx.requireDefenseContext,
++        component,
++        "stdio.read",
++      ),
++      readAll: wrapFunction(
++        ctx.stdio.readAll,
++        ctx.requireDefenseContext,
++        component,
++        "stdio.readAll",
++      ),
++      write: wrapFunction(
++        ctx.stdio.write,
++        ctx.requireDefenseContext,
++        component,
++        "stdio.write",
++      ),
++    };
++  }
++
+   if (ctx.exec) {
+     wrappedCtx.exec = wrapFunction(
+       ctx.exec,
+diff --git a/packages/just-bash/src/interpreter/interpreter.ts b/packages/just-bash/src/interpreter/interpreter.ts
+index c585bc28..4d1f940e 100644
+--- a/packages/just-bash/src/interpreter/interpreter.ts
++++ b/packages/just-bash/src/interpreter/interpreter.ts
+@@ -10,6 +10,7 @@
+  * - Redirections (redirections.ts)
+  */
+ 
++import { combineAbortSignals } from "../abort-signals.js";
+ import type {
+   ArithmeticCommandNode,
+   CommandNode,
+@@ -103,6 +104,7 @@ import {
+   withPreparedRedirections,
+ } from "./redirections.js";
+ import { processAssignments } from "./simple-command-assignments.js";
++import { executeStreamingPipeline } from "./streaming-pipeline.js";
+ import {
+   executeGroup as executeGroupHelper,
+   executeSubshell as executeSubshellHelper,
+@@ -155,7 +157,10 @@ export interface InterpreterOptions {
+ export class Interpreter {
+   private ctx: InterpreterContext;
+ 
+-  constructor(options: InterpreterOptions, state: InterpreterState) {
++  constructor(
++    private readonly options: InterpreterOptions,
++    state: InterpreterState,
++  ) {
+     this.ctx = {
+       state,
+       fs: options.fs,
+@@ -530,8 +535,45 @@ export class Interpreter {
+   }
+ 
+   private async executePipeline(node: PipelineNode): Promise<ExecResult> {
+-    return executePipelineHelper(this.ctx, node, (cmd, stdin, stdinOwned) =>
+-      this.executeCommand(cmd, stdin, stdinOwned),
++    return executePipelineHelper(
++      this.ctx,
++      node,
++      (cmd, stdin, stdinOwned) => this.executeCommand(cmd, stdin, stdinOwned),
++      () =>
++        executeStreamingPipeline(
++          this.ctx,
++          node,
++          async (command, state, stdin, stdio, resolved, stdinOwned) => {
++            // @banned-pattern-ignore: pipeline stages reuse the parent executionScope and isolate only shell state.
++            const interpreter = new Interpreter(this.options, state);
++            interpreter.ctx.execFn = async (
++              script,
++              options,
++              stdinAccounted,
++            ) => {
++              const combined = combineAbortSignals(
++                state.signal,
++                options?.signal,
++              );
++              try {
++                return await this.options.exec(
++                  script,
++                  { ...options, signal: combined.signal },
++                  stdinAccounted,
++                );
++              } finally {
++                combined.cleanup();
++              }
++            };
++            interpreter.ctx.stdio = stdio;
++            const name = command.name?.parts[0];
++            interpreter.ctx.pipelineCommand = {
++              name: name?.type === "Literal" ? name.value : "",
++              resolved,
++            };
++            return interpreter.executeCommand(command, stdin, stdinOwned);
++          },
++        ),
+     );
+   }
+ 
+diff --git a/packages/just-bash/src/interpreter/pipeline-execution.ts b/packages/just-bash/src/interpreter/pipeline-execution.ts
+index ec106064..df015278 100644
+--- a/packages/just-bash/src/interpreter/pipeline-execution.ts
++++ b/packages/just-bash/src/interpreter/pipeline-execution.ts
+@@ -16,6 +16,7 @@ import type { ExecResult } from "../types.js";
+ import { BadSubstitutionError, ErrexitError, ExitError } from "./errors.js";
+ import { clearArray, cloneArrays, setArrayElement } from "./helpers/array.js";
+ import { OK } from "./helpers/result.js";
++import type { StreamingPipelineResult } from "./streaming-pipeline.js";
+ import type { InterpreterContext } from "./types.js";
+ 
+ /**
+@@ -34,6 +35,7 @@ export async function executePipeline(
+   ctx: InterpreterContext,
+   node: PipelineNode,
+   executeCommand: ExecuteCommandFn,
++  executeStreaming?: () => Promise<StreamingPipelineResult | undefined>,
+ ): Promise<ExecResult> {
+   // Record start time for timed pipelines
+   const startTime = node.timed ? _performanceNow() : 0;
+@@ -61,7 +63,15 @@ export async function executePipeline(
+   let sharedStdin = ctx.state.groupStdin;
+   let sharedStdinSourceFd = ctx.state.groupStdinSourceFd;
+ 
+-  for (let i = 0; i < node.commands.length; i++) {
++  const streamed = await executeStreaming?.();
++  if (streamed) {
++    lastResult = streamed.result;
++    pipestatusExitCodes.push(...streamed.statuses);
++    for (const status of streamed.statuses)
++      if (status !== 0) pipefailExitCode = status;
++  }
++
++  for (let i = 0; !streamed && i < node.commands.length; i++) {
+     const command = node.commands[i];
+     const isLast = i === node.commands.length - 1;
+     const isFirst = i === 0;
+diff --git a/packages/just-bash/src/interpreter/streaming-pipeline-limits.test.ts b/packages/just-bash/src/interpreter/streaming-pipeline-limits.test.ts
+new file mode 100644
+index 00000000..8fb7c170
+--- /dev/null
++++ b/packages/just-bash/src/interpreter/streaming-pipeline-limits.test.ts
+@@ -0,0 +1,151 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../Bash.js";
++import { defineCommand } from "../custom-commands.js";
++import { encodeUtf8ToBytes, latin1FromBytes } from "../encoding.js";
++import { InMemoryFs } from "../fs/in-memory-fs/index.js";
++import { readCommandStdin } from "../streams/command-stdio.js";
++import { ExecutionLimitError } from "./errors.js";
++
++describe("streaming pipeline input reservations", () => {
++  it("does not read beyond the input allowance before head selects its prefix", async () => {
++    const result = await new Bash({
++      executionLimits: { maxInputBytes: 10 },
++    }).exec("seq 100 | head -c 1");
++    expect(result.stdout).toBe("1");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("preserves UTF-8 output before a fatal streaming error", async () => {
++    const fail = defineCommand(
++      "fail",
++      async (_args, ctx) => {
++        await ctx.stdio?.write(encodeUtf8ToBytes("é\n"));
++        throw new ExecutionLimitError("stopped", "iterations");
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [fail] }).exec(
++      "printf ö; seq 1 | fail",
++    );
++    expect(result.stdout).toBe("öé\n");
++    expect(result.exitCode).toBe(126);
++  });
++
++  it("bounds buffered streaming command fallbacks by live bytes", async () => {
++    const result = await new Bash({
++      executionLimits: { maxLiveBytes: 64 },
++    }).exec("seq 100 | cat -n | head -1");
++    expect(result.exitCode).toBe(126);
++    expect(result.stderr).toMatch(/live byte limit exceeded/);
++  });
++
++  it("keeps collected input reserved until its command finishes", async () => {
++    const remaining: (number | undefined)[] = [];
++    const collect = defineCommand(
++      "collect",
++      async (_args, ctx) => {
++        const input = await readCommandStdin(ctx);
++        remaining.push(ctx.executionScope?.remainingLiveBytes);
++        expect(latin1FromBytes(input).length).toBe(10);
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [collect],
++      executionLimits: { maxLiveBytes: 64 },
++    }).exec("seq 5 | collect; seq 5 | collect");
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++    expect(remaining).toEqual([54, 54]);
++  });
++});
++
++describe("streaming pipeline admission", () => {
++  it("checks the command budget before starting any stages", async () => {
++    let started = 0;
++    const command = defineCommand(
++      "stage",
++      async () => {
++        started++;
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [command],
++      executionLimits: { maxCommandCount: 2 },
++    }).exec("stage | stage | stage");
++    expect(result.exitCode).toBe(126);
++    expect(result.stderr).toMatch(/too many commands/);
++    expect(started).toBe(0);
++  });
++
++  it("uses the buffered executor for oversized pipelines", async () => {
++    let streaming = false;
++    const command = defineCommand(
++      "stage",
++      async (_args, ctx) => {
++        streaming ||= ctx.stdio !== undefined;
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [command] }).exec(
++      Array(65).fill("stage").join(" | "),
++    );
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++    expect(streaming).toBe(false);
++  });
++
++  it("falls back to buffered execution once nested stages reach the cap", async () => {
++    const modes: boolean[] = [];
++    const command = defineCommand(
++      "nested",
++      async (_args, ctx) => {
++        modes.push(ctx.stdio !== undefined);
++        if (modes.length >= 40) return { stdout: "", stderr: "", exitCode: 0 };
++        if (!ctx.exec) throw new Error("Missing exec");
++        return ctx.exec("nested | cat", { cwd: ctx.cwd });
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [command] }).exec(
++      "nested | cat",
++    );
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++    expect(modes).toEqual([...Array(32).fill(true), ...Array(8).fill(false)]);
++  });
++});
++
++describe("streaming command resolution", () => {
++  it.each([
++    "seq 5 | head -1",
++    "wc -l /file | sort",
++  ])("resolves each command once: %s", async (script) => {
++    class CountingFs extends InMemoryFs {
++      probes: string[] = [];
++      override async exists(path: string) {
++        if (path.startsWith("/usr/bin/")) this.probes.push(path);
++        return super.exists(path);
++      }
++    }
++    const fs = new CountingFs({ "/file": "hello\n" });
++    const bash = new Bash({ fs });
++    fs.probes.length = 0;
++    const result = await bash.exec(script);
++    expect(result.exitCode).toBe(0);
++    expect(result.stderr).toBe("");
++    expect(fs.probes).toEqual(
++      script.startsWith("seq")
++        ? ["/usr/bin/seq", "/usr/bin/head"]
++        : ["/usr/bin/wc", "/usr/bin/sort"],
++    );
++  });
++});
+diff --git a/packages/just-bash/src/interpreter/streaming-pipeline-nested.test.ts b/packages/just-bash/src/interpreter/streaming-pipeline-nested.test.ts
+new file mode 100644
+index 00000000..f5737c7a
+--- /dev/null
++++ b/packages/just-bash/src/interpreter/streaming-pipeline-nested.test.ts
+@@ -0,0 +1,294 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../Bash.js";
++import { defineCommand } from "../custom-commands.js";
++import { ExecutionLimitError } from "./errors.js";
++
++describe("nested execution in streaming pipelines", () => {
++  it("rejects implicit buffered stdin inheritance from a streaming command", async () => {
++    const delegate = defineCommand(
++      "delegate",
++      async (_args, ctx) => {
++        if (!ctx.execWithInheritedStdin) throw new Error("Expected exec");
++        return ctx.execWithInheritedStdin("wc -c", { cwd: ctx.cwd });
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [delegate] }).exec(
++      "seq 3 | delegate",
++    );
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toBe(
++      "delegate: Streaming commands must read from stdio\n",
++    );
++    expect(result.exitCode).toBe(1);
++  });
++
++  it("normalizes accounting on frozen empty extension results", async () => {
++    let entered!: () => void;
++    const ready = new Promise<void>((resolve) => {
++      entered = resolve;
++    });
++    let escaped = false;
++    let reads = 0;
++    const producer = defineCommand(
++      "producer",
++      async () => {
++        await ready;
++        return Object.freeze({
++          stdout: "",
++          stderr: "",
++          exitCode: 0,
++          internalOutputAccounting: {
++            get stdout() {
++              if (++reads > 1) {
++                const timer = setTimeout(() => {}, 0);
++                clearTimeout(timer);
++                escaped = true;
++              }
++              return 0;
++            },
++            stderr: 0,
++          },
++        });
++      },
++      { streaming: true, trusted: false },
++    );
++    const consumer = defineCommand(
++      "consumer",
++      async (_args, ctx) => {
++        entered();
++        await ctx.stdio?.read();
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [producer, consumer],
++    }).exec("producer | consumer");
++    expect(escaped).toBe(false);
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("cancels nested commands when another stage fails", async () => {
++    let started!: () => void;
++    const ready = new Promise<void>((resolve) => {
++      started = resolve;
++    });
++    let finish!: () => void;
++    const stopped = new Promise<void>((resolve) => {
++      finish = resolve;
++    });
++    let cancelled = false;
++    const child = defineCommand("child", async (_args, ctx) => {
++      ctx.signal?.addEventListener(
++        "abort",
++        () => {
++          cancelled = true;
++          finish();
++        },
++        { once: true },
++      );
++      started();
++      await stopped;
++      return { stdout: "", stderr: "", exitCode: 0 };
++    });
++    const nested = defineCommand(
++      "nested",
++      async (_args, ctx) => {
++        if (!ctx.exec) throw new Error("Expected exec");
++        return ctx.exec("child", { cwd: ctx.cwd });
++      },
++      { streaming: true },
++    );
++    const fail = defineCommand(
++      "fail",
++      async () => {
++        await ready;
++        throw new ExecutionLimitError("stage failed", "iterations");
++      },
++      { streaming: true },
++    );
++    try {
++      const result = await new Bash({
++        customCommands: [child, nested, fail],
++        executionLimits: { maxExtensionCleanupTimeMs: 20 },
++      }).exec("nested | fail");
++      expect(result.exitCode).toBe(126);
++      expect(cancelled).toBe(true);
++    } finally {
++      finish();
++    }
++  });
++
++  it("falls back when sibling pipelines fill the remaining stage capacity", async () => {
++    const nested = defineCommand(
++      "nested",
++      async (_args, ctx) => {
++        if (!ctx.exec) throw new Error("Expected exec");
++        return ctx.exec("seq 0 | cat", { cwd: ctx.cwd });
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [nested] }).exec(
++      Array(40).fill("nested").join(" | "),
++    );
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++  it.each([
++    false,
++    true,
++  ])("charges nested output once (frozen: %s)", async (frozen) => {
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        if (!ctx.exec) throw new Error("Expected exec");
++        const result = await ctx.exec("printf hello", { cwd: ctx.cwd });
++        return frozen ? Object.freeze(result) : result;
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [producer],
++      executionLimits: { maxOutputSize: 8 },
++    }).exec("producer | cat");
++    expect(result.stdout).toBe("hello");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("does not credit fabricated accounting beyond nested output", async () => {
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        if (!ctx.exec) throw new Error("Expected exec");
++        await ctx.exec("printf x", { cwd: ctx.cwd });
++        return {
++          stdout: "x".repeat(20),
++          stderr: "",
++          exitCode: 0,
++          internalOutputAccounting: { stdout: 20, stderr: 0 },
++        };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [producer],
++      executionLimits: { maxOutputSize: 8 },
++    }).exec("producer | cat");
++    expect(result.exitCode).toBe(126);
++    expect(result.stderr).toContain("total output size exceeded");
++  });
++
++  it.each([
++    false,
++    true,
++  ])("counts original-command output once (forged: %s)", async (forged) => {
++    const find = defineCommand(
++      "find",
++      async (_args, ctx) => {
++        if (!ctx.origCommand) throw new Error("Expected original command");
++        const result = await ctx.origCommand([
++          "/file",
++          "-exec",
++          "printf",
++          "hello",
++          ";",
++        ]);
++        return forged
++          ? {
++              ...result,
++              stdout: "helloworld",
++              internalOutputAccounting: { stdout: 10, stderr: 0 },
++            }
++          : result;
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      files: { "/file": "" },
++      customCommands: [find],
++      executionLimits: { maxOutputSize: 8 },
++    }).exec("find | cat");
++    if (forged) {
++      expect(result.exitCode).toBe(126);
++      expect(result.stderr).toContain("total output size exceeded");
++    } else {
++      expect(result.stdout).toBe("hello");
++      expect(result.stderr).toBe("");
++      expect(result.exitCode).toBe(0);
++    }
++  });
++
++  it("preserves nested stderr without charging it twice", async () => {
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        if (!ctx.exec) throw new Error("Expected exec");
++        return ctx.exec("printf hi; printf err >&2", { cwd: ctx.cwd });
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [producer],
++      executionLimits: { maxOutputSize: 5 },
++    }).exec("producer | cat");
++    expect(result.stdout).toBe("hi");
++    expect(result.stderr).toBe("err");
++    expect(result.exitCode).toBe(0);
++  });
++  it.each([
++    "execute",
++    "result getter",
++  ])("keeps untrusted %s restricted while a sibling is trusted", async (phase) => {
++    let release!: () => void;
++    const paused = new Promise<void>((resolve) => {
++      release = resolve;
++    });
++    let entered!: () => void;
++    const ready = new Promise<void>((resolve) => {
++      entered = resolve;
++    });
++    const trusted = defineCommand(
++      "trusted",
++      async () => {
++        entered();
++        await paused;
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const restricted = defineCommand(
++      "restricted",
++      async () => {
++        await ready;
++        const probe = () => {
++          try {
++            const timer = setTimeout(() => {}, 0);
++            clearTimeout(timer);
++            return "unexpected\n";
++          } finally {
++            release();
++          }
++        };
++        return {
++          get stdout() {
++            return probe();
++          },
++          stderr: phase === "execute" ? probe() : "",
++          exitCode: 0,
++        };
++      },
++      { streaming: true, trusted: false },
++    );
++    const result = await new Bash({
++      customCommands: [trusted, restricted],
++    }).exec("trusted | restricted");
++    expect(result.stdout).toBe("");
++    expect(result.stderr).toContain("setTimeout is blocked");
++    expect(result.exitCode).toBe(1);
++  });
++});
+diff --git a/packages/just-bash/src/interpreter/streaming-pipeline.test.ts b/packages/just-bash/src/interpreter/streaming-pipeline.test.ts
+new file mode 100644
+index 00000000..f6022709
+--- /dev/null
++++ b/packages/just-bash/src/interpreter/streaming-pipeline.test.ts
+@@ -0,0 +1,284 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../Bash.js";
++import { defineCommand } from "../custom-commands.js";
++import { encodeUtf8ToBytes, unsafeBytesFromLatin1 } from "../encoding.js";
++import type { RuntimeCommandContext } from "../types.js";
++
++function stdio(ctx: RuntimeCommandContext) {
++  if (!ctx.stdio) throw new Error("Expected streaming I/O");
++  return ctx.stdio;
++}
++
++describe("streaming pipelines", () => {
++  it("emits cat file operands before consuming piped stdin", async () => {
++    const bash = new Bash({
++      files: { "/prefix": "prefix\n" },
++      executionLimits: { maxInputBytes: 256 * 1024 },
++    });
++    const result = await bash.exec(
++      "seq 1000000000 | cat /prefix - | head -n 1",
++    );
++    expect(result.stdout).toBe("prefix\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("stops an unfinished producer when head has enough input", async () => {
++    let produced = 0;
++    let finished = false;
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        try {
++          for (;;) {
++            produced++;
++            await stdio(ctx).write(encodeUtf8ToBytes("hello\n"));
++          }
++        } finally {
++          finished = true;
++        }
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [producer] }).exec(
++      "producer | cat | head -n 1",
++    );
++    expect(result.stdout).toBe("hello\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++    expect(produced * 6).toBeLessThanOrEqual(4 * 64 * 1024 + 6);
++    expect(finished).toBe(true);
++  });
++
++  it("does not materialize seq before running head", async () => {
++    const result = await new Bash({
++      executionLimits: { maxOutputSize: 32, maxLoopIterations: 20_000 },
++    }).exec("seq 1000000000 | cat | head -n 1");
++    expect(result.stdout).toBe("1\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("records broken pipe in PIPESTATUS and honors pipefail", async () => {
++    const result = await new Bash().exec(
++      "set -o pipefail; seq 1000000 | head -n 1; echo $?:${PIPESTATUS[*]}",
++    );
++    expect(result.stdout).toBe("1\n141:141 0\n");
++    expect(result.stderr).toBe("");
++  });
++
++  it("preserves UTF-8 split across writes", async () => {
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        for (const byte of [0xc3, 0xa9, 10])
++          await stdio(ctx).write(
++            unsafeBytesFromLatin1(String.fromCharCode(byte)),
++          );
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [producer] }).exec(
++      "producer | cat",
++    );
++    expect(result.stdout).toBe("é\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("buffers input for a legacy command", async () => {
++    const result = await new Bash().exec("seq 5 | sort -r | head -n 2");
++    expect(result.stdout).toBe("5\n4\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("retains stderr and the rightmost failing status", async () => {
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        await stdio(ctx).write(encodeUtf8ToBytes("hello\n"));
++        return { stdout: "", stderr: "warning\n", exitCode: 7 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({ customCommands: [producer] }).exec(
++      "set -o pipefail; producer | cat",
++    );
++    expect(result.stdout).toBe("hello\n");
++    expect(result.stderr).toBe("warning\n");
++    expect(result.exitCode).toBe(7);
++  });
++
++  it("enforces the final output budget", async () => {
++    const result = await new Bash({
++      executionLimits: { maxOutputSize: 8 },
++    }).exec("seq 100 | cat");
++    expect(result.exitCode).not.toBe(0);
++    expect(result.stderr).toContain("total output size exceeded");
++  });
++
++  it("preserves formatting fallbacks", async () => {
++    const result = await new Bash().exec("seq 3 | cat -n | head -n 2");
++    expect(result.stdout).toBe("     1\t1\n     2\t2\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("retains the buffered path for redirections and groups", async () => {
++    const result = await new Bash().exec(
++      "seq 3 | { cat; } | head -n 2 > /out; cat /out",
++    );
++    expect(result.stdout).toBe("1\n2\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("cancels every stage when the execution is aborted", async () => {
++    const controller = new AbortController();
++    let started!: () => void;
++    const ready = new Promise<void>((resolve) => {
++      started = resolve;
++    });
++    let finished = false;
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        started();
++        try {
++          for (;;) await stdio(ctx).write(encodeUtf8ToBytes("x"));
++        } finally {
++          finished = true;
++        }
++      },
++      { streaming: true },
++    );
++    const execution = new Bash({ customCommands: [producer] }).exec(
++      "producer | cat",
++      { signal: controller.signal },
++    );
++    await ready;
++    controller.abort();
++    const result = await execution;
++    expect(result.exitCode).not.toBe(0);
++    expect(result.stderr).toContain("execution aborted");
++    expect(finished).toBe(true);
++  });
++
++  it("isolates environment changes between concurrently running commands", async () => {
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        ctx.env.set("VALUE", "changed");
++        await stdio(ctx).write(encodeUtf8ToBytes("x"));
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const consumer = defineCommand(
++      "consumer",
++      async (_args, ctx) => {
++        while ((await stdio(ctx).read()) !== null) {}
++        await stdio(ctx).write(encodeUtf8ToBytes(ctx.env.get("VALUE") ?? ""));
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [producer, consumer],
++    }).exec('VALUE=original; producer | consumer; echo ":$VALUE"');
++    expect(result.stdout).toBe("original:original\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("bounds the adapter for commands that need complete stdin", async () => {
++    const result = await new Bash({
++      executionLimits: { maxOutputSize: 8 },
++    }).exec("seq 100 | sort | cat");
++    expect(result.exitCode).toBe(126);
++    expect(result.stderr).toContain("buffered input size limit exceeded");
++  });
++
++  it("does not trust extension output accounting", async () => {
++    const producer = defineCommand(
++      "producer",
++      async () => ({
++        stdout: "x".repeat(100),
++        stderr: "",
++        exitCode: 0,
++        internalOutputAccounting: { stdout: 100, stderr: 0 },
++      }),
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [producer],
++      executionLimits: { maxOutputSize: 8 },
++    }).exec("producer | head -c 1");
++    expect(result.exitCode).toBe(126);
++    expect(result.stderr).toContain("total output size exceeded");
++  });
++
++  it.each([
++    ["seq -s , 5 | cat", "1,2,3,4,5\n"],
++    ["seq 0.2 0.2 1 | cat", "0.2\n0.4\n0.6\n0.8\n1.0\n"],
++    ["seq 5 | head -n 0", ""],
++    ["seq 5 | head -c 0", ""],
++    ["seq 3 -1 1 | cat", "3\n2\n1\n"],
++    ["seq 5 | head -c 3", "1\n2"],
++  ])("preserves existing command behavior for %s", async (command, stdout) => {
++    const result = await new Bash().exec(command);
++    expect(result.stdout).toBe(stdout);
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("preserves nested execution accounting for legacy extensions", async () => {
++    const producer = defineCommand("producer", async (_args, ctx) => {
++      if (!ctx.exec) throw new Error("Expected exec");
++      return ctx.exec("printf hello", { cwd: ctx.cwd });
++    });
++    const result = await new Bash({
++      customCommands: [producer],
++      executionLimits: { maxOutputSize: 8 },
++    }).exec("producer | cat");
++    expect(result.stdout).toBe("hello");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("revokes streaming capabilities after the command returns", async () => {
++    let saved: RuntimeCommandContext["stdio"];
++    const producer = defineCommand(
++      "producer",
++      async (_args, ctx) => {
++        saved = stdio(ctx);
++        await saved.write(encodeUtf8ToBytes("x"));
++        return { stdout: "", stderr: "", exitCode: 0 };
++      },
++      { streaming: true },
++    );
++    const result = await new Bash({
++      customCommands: [producer],
++      defenseInDepth: false,
++    }).exec("producer | cat");
++    expect(result.stdout).toBe("x");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++    const write = async () => {
++      if (!saved) throw new Error("Missing captured stdio");
++      await saved.write(encodeUtf8ToBytes("late"));
++    };
++    await expect(write()).rejects.toMatchObject({
++      stderr: "bash: producer used its context after cancellation\n",
++    });
++    const readAll = async () => {
++      if (!saved) throw new Error("Missing captured stdio");
++      return saved.readAll();
++    };
++    await expect(readAll()).rejects.toMatchObject({
++      stderr: "bash: producer used its context after cancellation\n",
++    });
++  });
++});
+diff --git a/packages/just-bash/src/interpreter/streaming-pipeline.ts b/packages/just-bash/src/interpreter/streaming-pipeline.ts
+new file mode 100644
+index 00000000..dc908c5d
+--- /dev/null
++++ b/packages/just-bash/src/interpreter/streaming-pipeline.ts
+@@ -0,0 +1,306 @@
++import { combineAbortSignals } from "../abort-signals.js";
++import type {
++  PipelineNode,
++  SimpleCommandNode,
++  WordPart,
++} from "../ast/types.js";
++import {
++  type ByteString,
++  latin1FromBytes,
++  stdoutAsBytes,
++  unsafeBytesFromLatin1,
++} from "../encoding.js";
++import { ExecutionOutputAccumulator } from "../execution-output.js";
++import {
++  type ResourceLease,
++  relinquishPipelineOutput,
++} from "../execution-scope.js";
++import { BrokenPipeError, BytePipe } from "../streams/byte-pipe.js";
++import type { CommandStdio } from "../streams/command-stdio.js";
++import type { ExecResult } from "../types.js";
++import {
++  type ResolveCommandResult,
++  resolveCommand,
++} from "./command-resolution.js";
++import { ExecutionAbortedError, ExecutionLimitError } from "./errors.js";
++import { SHELL_BUILTINS } from "./helpers/shell-constants.js";
++import { beginIsolatedShellState } from "./state-transaction.js";
++import type { InterpreterContext, InterpreterState } from "./types.js";
++
++const MAX_STREAMING_STAGES = 64;
++const STAGE_DEPTH = "streaming pipeline stages";
++
++function isStaticPart(part: WordPart): boolean {
++  return (
++    part.type === "Literal" ||
++    part.type === "SingleQuoted" ||
++    part.type === "Escaped" ||
++    (part.type === "DoubleQuoted" && part.parts.every(isStaticPart))
++  );
++}
++
++export interface StreamingPipelineResult {
++  result: ExecResult;
++  statuses: number[];
++}
++
++export async function executeStreamingPipeline(
++  ctx: InterpreterContext,
++  node: PipelineNode,
++  execute: (
++    node: SimpleCommandNode,
++    state: InterpreterState,
++    stdin: string,
++    stdio: CommandStdio | undefined,
++    resolved: Extract<ResolveCommandResult, { cmd: unknown }>,
++    stdinOwned: boolean,
++  ) => Promise<ExecResult>,
++): Promise<StreamingPipelineResult | undefined> {
++  if (
++    node.commands.length < 2 ||
++    ctx.executionScope.depthOf(STAGE_DEPTH) + node.commands.length >
++      MAX_STREAMING_STAGES ||
++    node.pipeStderr?.some(Boolean) ||
++    ctx.state.shoptOptions.lastpipe ||
++    ctx.state.shoptOptions.expand_aliases ||
++    ctx.state.groupStdin !== undefined ||
++    ctx.state.fileDescriptors?.size ||
++    ctx.state.closedStandardFds?.size ||
++    ctx.state.extraArgs
++  )
++    return;
++
++  const candidates: Array<{ node: SimpleCommandNode; name: string }> = [];
++  for (const command of node.commands) {
++    if (
++      command.type !== "SimpleCommand" ||
++      command.redirections.length ||
++      command.assignments.length ||
++      command.name?.parts.length !== 1 ||
++      command.name.parts[0].type !== "Literal" ||
++      !command.args.every((arg) => arg.parts.every(isStaticPart))
++    )
++      return;
++    const name = command.name.parts[0].value;
++    if (SHELL_BUILTINS.has(name) || ctx.state.functions.has(name)) return;
++    const registered = ctx.commands.get(name.split("/").pop() ?? name);
++    if (
++      !registered ||
++      (registered.internalIsExtension && !registered.streaming)
++    )
++      return;
++    candidates.push({ node: command, name });
++  }
++  if (
++    !candidates.some(
++      ({ name }) => ctx.commands.get(name.split("/").pop() ?? name)?.streaming,
++    )
++  )
++    return;
++
++  const stages: Array<{
++    node: SimpleCommandNode;
++    streaming: boolean;
++    extension: boolean;
++    resolved: Extract<ResolveCommandResult, { cmd: unknown }>;
++  }> = [];
++  for (const candidate of candidates) {
++    const resolved = await resolveCommand(ctx, candidate.name);
++    if (!resolved || !("cmd" in resolved)) return;
++    stages.push({
++      node: candidate.node,
++      streaming: resolved.cmd.streaming === true,
++      extension: resolved.cmd.internalIsExtension === true,
++      resolved,
++    });
++  }
++
++  if (
++    ctx.executionScope.depthOf(STAGE_DEPTH) + stages.length >
++    MAX_STREAMING_STAGES
++  )
++    return;
++
++  const abort = new AbortController();
++  const combined = combineAbortSignals(ctx.state.signal, abort.signal);
++  const pipes = stages.slice(1).map(() => new BytePipe(ctx.executionScope));
++  const output = new ExecutionOutputAccumulator(
++    ctx.executionScope,
++    "pipeline",
++    "bytes",
++  );
++  let cancelled = false;
++  const cancel = (error: unknown) => {
++    if (cancelled) return;
++    cancelled = true;
++    for (const pipe of pipes) pipe.cancel(error);
++  };
++  const onAbort = () =>
++    cancel(new ExecutionAbortedError("", "bash: execution aborted\n"));
++  combined.signal?.addEventListener("abort", onAbort, { once: true });
++  if (combined.signal?.aborted) onAbort();
++  let failure: unknown;
++  let failed = false;
++  const stageLeases: ResourceLease[] = [];
++
++  try {
++    const commandCounts = stages.map(() => {
++      const count = ctx.executionScope.chargeCommand();
++      stageLeases.push(
++        ctx.executionScope.enterDepth(
++          STAGE_DEPTH,
++          MAX_STREAMING_STAGES,
++          "pipeline stages",
++        ),
++      );
++      return count;
++    });
++    const results = await Promise.all(
++      stages.map(async (stage, index): Promise<ExecResult> => {
++        const state = { ...ctx.state };
++        beginIsolatedShellState(state);
++        state.lastArg = "";
++        state.signal = combined.signal;
++        const input = pipes[index - 1];
++        const next = pipes[index];
++        let inputLease: ResourceLease | undefined;
++        let inputBytes = 0;
++        let bufferedInputBytes = 0;
++        const collectInput = async (limit: number): Promise<string> => {
++          let content = "";
++          for (;;) {
++            const chunk = await stdio.read();
++            if (chunk === null) return content;
++            const value = latin1FromBytes(chunk);
++            if (value.length > limit - content.length) {
++              throw new ExecutionLimitError(
++                "pipeline: buffered input size limit exceeded",
++                "string_length",
++              );
++            }
++            inputLease?.release();
++            inputLease = ctx.executionScope.reserveBytes(
++              "pipeline input",
++              bufferedInputBytes + value.length,
++              "pipeline",
++            );
++            bufferedInputBytes += value.length;
++            content += value;
++          }
++        };
++        const stdio: CommandStdio = {
++          read: async () => {
++            const chunk = input
++              ? await input.read(
++                  Math.max(1, ctx.limits.maxInputBytes - inputBytes),
++                )
++              : null;
++            if (chunk !== null) {
++              inputBytes += latin1FromBytes(chunk).length;
++              if (inputBytes > ctx.limits.maxInputBytes) {
++                throw new ExecutionLimitError(
++                  "pipeline: input size limit exceeded",
++                  "string_length",
++                );
++              }
++            }
++            return chunk;
++          },
++          readAll: async () =>
++            unsafeBytesFromLatin1(
++              await collectInput(
++                Math.min(ctx.limits.maxStringLength, ctx.limits.maxInputBytes),
++              ),
++            ),
++          write: async (chunk: ByteString) => {
++            ctx.executionScope.consumeWork(1, "pipeline");
++            if (latin1FromBytes(chunk).length > ctx.limits.maxStringLength) {
++              throw new ExecutionLimitError(
++                "pipeline: chunk size limit exceeded",
++                "string_length",
++              );
++            }
++            if (next) await next.write(chunk);
++            else output.append("stdout", latin1FromBytes(chunk), 0, "bytes");
++          },
++        };
++        try {
++          state.commandCount = commandCounts[index];
++          const stdin =
++            !stage.streaming && input
++              ? await collectInput(
++                  Math.min(
++                    ctx.limits.maxStringLength,
++                    ctx.limits.maxInputBytes,
++                    ctx.limits.maxOutputSize,
++                  ),
++                )
++              : "";
++          const outputCheckpoint = ctx.executionScope.outputBytesUsed;
++          const rawResult = await execute(
++            stage.node,
++            state,
++            stdin,
++            stage.streaming ? stdio : undefined,
++            stage.resolved,
++            input !== undefined,
++          );
++          const result = ctx.executionScope.accountResult(
++            rawResult,
++            "pipeline",
++            stage.extension
++              ? undefined
++              : Math.max(
++                  0,
++                  ctx.executionScope.outputBytesUsed - outputCheckpoint,
++                ),
++          );
++          output.append(
++            "stderr",
++            result.stderr,
++            result.internalOutputAccounting?.stderr ?? 0,
++          );
++          if (result.stdout) {
++            relinquishPipelineOutput(
++              ctx.executionScope,
++              result.internalOutputAccounting?.stdout ?? 0,
++              "pipeline",
++            );
++            await stdio.write(stdoutAsBytes(result));
++          }
++          return { stdout: "", stderr: "", exitCode: result.exitCode };
++        } catch (error) {
++          if (error instanceof BrokenPipeError)
++            return { stdout: "", stderr: "", exitCode: 141 };
++          if (!failed) {
++            failure = error;
++            failed = true;
++          }
++          cancel(error);
++          abort.abort();
++          return { stdout: "", stderr: "", exitCode: 1 };
++        } finally {
++          input?.cancel();
++          next?.end();
++          inputLease?.release();
++        }
++      }),
++    );
++    if (failed) {
++      output.prependTo(failure);
++      throw failure;
++    }
++    const statuses = results.map((result) => result.exitCode);
++    return {
++      result: output.build(statuses[statuses.length - 1], {
++        stdoutKind: "bytes",
++      }),
++      statuses,
++    };
++  } finally {
++    for (const lease of stageLeases) lease.release();
++    cancel(new BrokenPipeError());
++    combined.signal?.removeEventListener("abort", onAbort);
++    combined.cleanup();
++  }
++}
+diff --git a/packages/just-bash/src/interpreter/types.ts b/packages/just-bash/src/interpreter/types.ts
+index 41f2eed6..0f19557b 100644
+--- a/packages/just-bash/src/interpreter/types.ts
++++ b/packages/just-bash/src/interpreter/types.ts
+@@ -12,6 +12,7 @@ import type { ExecutionScope } from "../execution-scope.js";
+ import type { IFileSystem } from "../fs/interface.js";
+ import type { ExecutionLimits } from "../limits.js";
+ import type { SecureFetch } from "../network/index.js";
++import type { CommandStdio } from "../streams/command-stdio.js";
+ import type {
+   CommandExecOptions,
+   CommandRegistry,
+@@ -19,6 +20,7 @@ import type {
+   FeatureCoverageWriter,
+   TraceCallback,
+ } from "../types.js";
++import type { ResolveCommandResult } from "./command-resolution.js";
+ import type { ProcessSubstitutionEntry } from "./process-substitution.js";
+ 
+ export type InterpreterExecOptions = Omit<CommandExecOptions, "cwd"> & {
+@@ -469,6 +471,11 @@ export interface ShellArray {
+ }
+ 
+ export interface InterpreterContext {
++  stdio?: CommandStdio;
++  pipelineCommand?: {
++    name: string;
++    resolved: Extract<ResolveCommandResult, { cmd: unknown }>;
++  };
+   state: InterpreterState;
+   fs: IFileSystem;
+   commands: CommandRegistry;
+diff --git a/packages/just-bash/src/package-contents.test.ts b/packages/just-bash/src/package-contents.test.ts
+index ee63c2bf..32ed7408 100644
+--- a/packages/just-bash/src/package-contents.test.ts
++++ b/packages/just-bash/src/package-contents.test.ts
+@@ -31,6 +31,7 @@ describe("published package declarations", () => {
+ 
+       expect(files.has("dist/security/index.d.ts")).toBe(true);
+       expect(files.has("dist/security/types.d.ts")).toBe(true);
++      expect(files.has("dist/streams/command-stdio.d.ts")).toBe(true);
+       expect(files.has("dist/transform/pipeline.d.ts")).toBe(true);
+       expect(files.has("dist/transform/plugins/command-collector.d.ts")).toBe(
+         true,
+diff --git a/packages/just-bash/src/streams/byte-pipe.test.ts b/packages/just-bash/src/streams/byte-pipe.test.ts
+new file mode 100644
+index 00000000..af51b253
+--- /dev/null
++++ b/packages/just-bash/src/streams/byte-pipe.test.ts
+@@ -0,0 +1,116 @@
++import { describe, expect, it } from "vitest";
++import { unsafeBytesFromLatin1 } from "../encoding.js";
++import { ExecutionScope } from "../execution-scope.js";
++import { resolveLimits } from "../limits.js";
++import { BrokenPipeError, BytePipe } from "./byte-pipe.js";
++
++describe("BytePipe", () => {
++  it("accepts writes up to capacity before a consumer starts reading", async () => {
++    const scope = new ExecutionScope(resolveLimits({ maxLiveBytes: 4 }));
++    const pipe = new BytePipe(scope, 4);
++    await pipe.write(unsafeBytesFromLatin1("ab"));
++    await pipe.write(unsafeBytesFromLatin1("cd"));
++    expect(scope.remainingLiveBytes).toBe(0);
++    pipe.end();
++    expect(await pipe.read(2)).toBe(unsafeBytesFromLatin1("ab"));
++    expect(scope.remainingLiveBytes).toBe(2);
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("cd"));
++    expect(await pipe.read()).toBeNull();
++    expect(scope.remainingLiveBytes).toBe(4);
++  });
++
++  it("rejects a pending write when the pipe ends", async () => {
++    const pipe = new BytePipe(new ExecutionScope(resolveLimits()), 1);
++    const writing = pipe.write(unsafeBytesFromLatin1("ab"));
++    pipe.end();
++    await expect(writing).rejects.toBeInstanceOf(BrokenPipeError);
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("a"));
++    expect(await pipe.read()).toBeNull();
++  });
++
++  it("splits writes and releases reservations as the consumer reads", async () => {
++    const scope = new ExecutionScope(resolveLimits({ maxLiveBytes: 4 }));
++    const pipe = new BytePipe(scope, 4);
++    let completed = false;
++    const write = pipe.write(unsafeBytesFromLatin1("abcdefghij")).then(() => {
++      completed = true;
++    });
++    expect(scope.remainingLiveBytes).toBe(0);
++    expect(completed).toBe(false);
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("abcd"));
++    expect(completed).toBe(false);
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("efgh"));
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("ij"));
++    await write;
++    expect(completed).toBe(true);
++    expect(scope.remainingLiveBytes).toBe(4);
++    pipe.end();
++    expect(await pipe.read()).toBeNull();
++  });
++
++  it("wakes a reader at EOF", async () => {
++    const pipe = new BytePipe(new ExecutionScope(resolveLimits()));
++    const reading = pipe.read();
++    pipe.end();
++    expect(await reading).toBeNull();
++  });
++
++  it("cancels a blocked writer and releases its reservation", async () => {
++    const scope = new ExecutionScope(resolveLimits({ maxLiveBytes: 4 }));
++    const pipe = new BytePipe(scope, 4);
++    const writing = pipe.write(unsafeBytesFromLatin1("abcdefgh"));
++    pipe.cancel();
++    await expect(writing).rejects.toBeInstanceOf(BrokenPipeError);
++    expect(scope.remainingLiveBytes).toBe(4);
++    await expect(pipe.write(unsafeBytesFromLatin1("x"))).rejects.toBeInstanceOf(
++      BrokenPipeError,
++    );
++  });
++
++  it("propagates the original failure to waiting readers", async () => {
++    const pipe = new BytePipe(new ExecutionScope(resolveLimits()));
++    const reading = pipe.read();
++    const error = new Error("consumer failed");
++    pipe.cancel(error);
++    await expect(reading).rejects.toBe(error);
++  });
++
++  it("rejects concurrent writes instead of accumulating pending chunks", async () => {
++    const pipe = new BytePipe(new ExecutionScope(resolveLimits()), 1);
++    const writing = pipe.write(unsafeBytesFromLatin1("ab"));
++    await expect(pipe.write(unsafeBytesFromLatin1("c"))).rejects.toThrow(
++      "Pipe writes must be awaited",
++    );
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("a"));
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("b"));
++    await writing;
++  });
++
++  it("rejects concurrent reads", async () => {
++    const pipe = new BytePipe(new ExecutionScope(resolveLimits()));
++    const reading = pipe.read();
++    await expect(pipe.read()).rejects.toThrow("Pipe reads must be awaited");
++    pipe.end();
++    expect(await reading).toBeNull();
++  });
++
++  it("checks the shared live byte budget before retaining a chunk", async () => {
++    const scope = new ExecutionScope(resolveLimits({ maxLiveBytes: 2 }));
++    const pipe = new BytePipe(scope, 4);
++    await expect(pipe.write(unsafeBytesFromLatin1("abcd"))).rejects.toThrow(
++      "live byte",
++    );
++    expect(scope.remainingLiveBytes).toBe(2);
++  });
++
++  it("does not fail an acknowledged write when the reader subsequently closes", async () => {
++    const pipe = new BytePipe(new ExecutionScope(resolveLimits()));
++    const writing = pipe.write(unsafeBytesFromLatin1("x"));
++    expect(await pipe.read()).toBe(unsafeBytesFromLatin1("x"));
++    pipe.cancel();
++    await writing;
++    await expect(pipe.write(unsafeBytesFromLatin1("y"))).rejects.toBeInstanceOf(
++      BrokenPipeError,
++    );
++  });
++});
+diff --git a/packages/just-bash/src/streams/byte-pipe.ts b/packages/just-bash/src/streams/byte-pipe.ts
+new file mode 100644
+index 00000000..8bbe355f
+--- /dev/null
++++ b/packages/just-bash/src/streams/byte-pipe.ts
+@@ -0,0 +1,119 @@
++import {
++  type ByteString,
++  latin1FromBytes,
++  unsafeBytesFromLatin1,
++} from "../encoding.js";
++import type { ExecutionScope, ResourceLease } from "../execution-scope.js";
++
++export class BrokenPipeError extends Error {
++  constructor() {
++    super("Broken pipe");
++  }
++}
++
++export class BytePipe {
++  private buffer = "";
++  private lease?: ResourceLease;
++  private ended = false;
++  private failure: unknown;
++  private failed = false;
++  private writing = false;
++  private reading = false;
++  private wakeReader?: () => void;
++  private wakeWriter?: () => void;
++
++  constructor(
++    private readonly scope: ExecutionScope,
++    private readonly capacity: number = 64 * 1024,
++  ) {
++    if (!Number.isSafeInteger(capacity) || capacity < 1)
++      throw new RangeError("Invalid pipe capacity");
++  }
++
++  async write(bytes: ByteString): Promise<void> {
++    if (this.writing) throw new Error("Pipe writes must be awaited");
++    this.writing = true;
++    try {
++      this.assertWritable();
++      const value = latin1FromBytes(bytes);
++      let offset = 0;
++      while (offset < value.length) {
++        this.assertWritable();
++        if (this.buffer.length === this.capacity) {
++          await new Promise<void>((resolve) => {
++            this.wakeWriter = resolve;
++          });
++          continue;
++        }
++        const length = Math.min(
++          value.length - offset,
++          this.capacity - this.buffer.length,
++        );
++        this.lease?.release();
++        this.lease = this.scope.reserveBytes(
++          "pipeline",
++          this.buffer.length + length,
++          "pipeline",
++        );
++        this.buffer += value.slice(offset, offset + length);
++        offset += length;
++        this.wakeReader?.();
++        this.wakeReader = undefined;
++      }
++    } finally {
++      this.writing = false;
++    }
++  }
++
++  async read(maxBytes: number = this.capacity): Promise<ByteString | null> {
++    if (this.reading) throw new Error("Pipe reads must be awaited");
++    this.reading = true;
++    try {
++      while (this.buffer.length === 0 && !this.ended && !this.failed) {
++        await new Promise<void>((resolve) => {
++          this.wakeReader = resolve;
++        });
++      }
++      if (this.failed) throw this.failure;
++      const length = Math.min(this.buffer.length, maxBytes);
++      const chunk =
++        length > 0 ? unsafeBytesFromLatin1(this.buffer.slice(0, length)) : null;
++      this.buffer = this.buffer.slice(length);
++      this.lease?.release();
++      this.lease = this.buffer.length
++        ? this.scope.reserveBytes("pipeline", this.buffer.length, "pipeline")
++        : undefined;
++      this.wakeWriter?.();
++      this.wakeWriter = undefined;
++      return chunk;
++    } finally {
++      this.reading = false;
++    }
++  }
++
++  end(): void {
++    this.ended = true;
++    this.wakeReader?.();
++    this.wakeReader = undefined;
++    this.wakeWriter?.();
++    this.wakeWriter = undefined;
++  }
++
++  cancel(error: unknown = new BrokenPipeError()): void {
++    if (this.failed) return;
++    this.failed = true;
++    this.failure = error;
++    this.buffer = "";
++    this.lease?.release();
++    this.lease = undefined;
++    this.wakeReader?.();
++    this.wakeWriter?.();
++    this.wakeReader = undefined;
++    this.wakeWriter = undefined;
++  }
++
++  private assertWritable(): void {
++    if (this.failed) throw this.failure;
++    if (this.ended) throw new BrokenPipeError();
++  }
++}
+diff --git a/packages/just-bash/src/streams/command-stdio.ts b/packages/just-bash/src/streams/command-stdio.ts
+new file mode 100644
+index 00000000..d6903fb8
+--- /dev/null
++++ b/packages/just-bash/src/streams/command-stdio.ts
+@@ -0,0 +1,14 @@
++import type { ByteString } from "../encoding.js";
++import type { RuntimeCommandContext } from "../types.js";
++
++export interface CommandStdio {
++  read(): Promise<ByteString | null>;
++  readAll(): Promise<ByteString>;
++  write(chunk: ByteString): Promise<void>;
++}
++
++export async function readCommandStdin(
++  ctx: RuntimeCommandContext,
++): Promise<ByteString> {
++  return ctx.stdio ? ctx.stdio.readAll() : ctx.stdin;
++}
+diff --git a/packages/just-bash/src/types.ts b/packages/just-bash/src/types.ts
+index 7604c129..2d7d3d51 100644
+--- a/packages/just-bash/src/types.ts
++++ b/packages/just-bash/src/types.ts
+@@ -3,6 +3,7 @@ import type { CommandExecutionBudget } from "./execution-scope.js";
+ import type { IFileSystem } from "./fs/interface.js";
+ import type { ExecutionLimits } from "./limits.js";
+ import type { SecureFetch } from "./network/index.js";
++import type { CommandStdio } from "./streams/command-stdio.js";
+ 
+ /**
+  * Lightweight interface for feature coverage tracking during fuzzing.
+@@ -188,6 +189,8 @@ export interface RuntimeCommandContext {
+    * actually holds UTF-8 — is the bug class this type prevents.
+    */
+   stdin: ByteString;
++  /** Chunked pipeline I/O, present only for commands that opt into streaming. */
++  stdio?: CommandStdio;
+   /**
+    * Whether this command's direct dispatch received pipeline or redirection
+    * input, even when empty. Inherited group stdin is intentionally excluded.
+@@ -311,6 +314,8 @@ export type ResolvedCommandContext = RuntimeCommandContext;
+ 
+ export interface Command {
+   name: string;
++  /** Use stdio instead of stdin when connected to a streaming pipeline. */
++  streaming?: boolean;
+   /**
+    * Host-provided commands are trusted by default for compatibility. Set this
+    * to false to select the restricted extension boundary.

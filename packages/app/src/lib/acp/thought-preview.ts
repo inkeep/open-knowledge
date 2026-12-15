@@ -1,5 +1,5 @@
-import { markdownToPlainText } from '@inkeep/open-knowledge-core/markdown/plain-text';
-import { createCodeFenceTracker } from '@inkeep/open-knowledge-core/utils/code-fence-tracker';
+import { markdownToPlainText } from '@inkeep/openknowledge-core/markdown/plain-text';
+import { createCodeFenceTracker } from '@inkeep/openknowledge-core/utils/code-fence-tracker';
 
 function plainLines(markdown: string, toPlainText: (markdown: string) => string): string[] {
   return toPlainText(markdown)

@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'vitest';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const workflow = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'bug-lane-verify.yml'), 'utf8');
+const workflow = readFileSync(
+  join(REPO_ROOT, '.github', 'workflows', 'bug-lane-verify.yml'),
+  'utf8',
+);
 
 const scratch = mkdtempSync(join(tmpdir(), 'bug-lane-extraction-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -33,7 +36,7 @@ function shellOptions() {
 
 function extractionSnippet() {
   const lines = workflow.split('\n');
-  const start = lines.findIndex((line) => line.includes("ESC=\"$(printf '\\033')\""));
+  const start = lines.findIndex((line) => line.includes('ESC="$(printf \'\\033\')"'));
   const end = lines.findIndex((line) => line.includes('FAILURES_JSON="$(printf'));
   if (start === -1 || end === -1 || end < start) {
     throw new Error(
@@ -184,12 +187,12 @@ describe('bug-lane failure extraction', () => {
     const failures = extract(
       [
         '::error::command (/home/runner/work/ok/ok/packages/core) pnpm run typecheck exited (1)',
-        '@inkeep/open-knowledge-core#typecheck:  ERROR  command (/home/runner/work/ok/ok/packages/core) pnpm run typecheck exited (1)',
+        '@inkeep/openknowledge-core#typecheck:  ERROR  command (/home/runner/work/ok/ok/packages/core) pnpm run typecheck exited (1)',
         ' ERROR  run failed: command  exited (1)',
       ].join('\n'),
     );
     expect(failures).toHaveLength(1);
-    expect(failures[0]).toContain('@inkeep/open-knowledge-core#typecheck');
+    expect(failures[0]).toContain('@inkeep/openknowledge-core#typecheck');
   });
 
   test('yields an empty array when nothing matches, without failing the step', () => {
@@ -201,7 +204,7 @@ describe('bug-lane failure extraction', () => {
     const failures = extract(
       [
         failLine('src/thing.test.ts', 'a case'),
-        '@inkeep/open-knowledge-server#test:  ERROR  command (…) exited (1)',
+        '@inkeep/openknowledge-server#test:  ERROR  command (…) exited (1)',
       ].join('\n'),
     );
     expect(failures).toEqual(['src/thing.test.ts > a case']);

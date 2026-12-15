@@ -111,6 +111,58 @@ describe('validateExportsTargets', () => {
     expect(REQUIRED_CONDITIONS).toEqual(['types', 'default']);
   });
 
+  it('accepts a stylesheet subpath whose two conditions name one .css file under ./src/', () => {
+    expect(
+      validateExportsTargets(
+        {
+          './editor-content.css': {
+            '@inkeep/source': './src/styles/editor-content.css',
+            default: './src/styles/editor-content.css',
+          },
+        },
+        allExist,
+        () => '',
+      ),
+    ).toEqual([]);
+  });
+
+  it('accepts a font subpath whose two conditions name one .woff file under ./src/', () => {
+    expect(
+      validateExportsTargets(
+        {
+          './publish-card/dm-sans-300.woff': {
+            '@inkeep/source': './src/publish-card/fonts/dm-sans-300.woff',
+            default: './src/publish-card/fonts/dm-sans-300.woff',
+          },
+        },
+        allExist,
+        () => '',
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a types condition',
+      { '@inkeep/source': './src/x.css', types: './dist/x.d.mts', default: './src/x.css' },
+      'exports["./x.css"] declares conditions "@inkeep/source", "types", "default", but an asset subpath declares exactly "@inkeep/source" and "default"',
+    ],
+    [
+      'a default that differs from the source',
+      { '@inkeep/source': './src/x.css', default: './src/y.css' },
+      'exports["./x.css"] must point "@inkeep/source" and "default" at one .css file under ./src/',
+    ],
+    [
+      'a target that is not a stylesheet',
+      { '@inkeep/source': './src/x.mjs', default: './src/x.mjs' },
+      'exports["./x.css"] must point "@inkeep/source" and "default" at one .css file under ./src/',
+    ],
+  ])('reds an asset subpath with %s', (_name, conditions, message) => {
+    expect(validateExportsTargets({ './x.css': conditions }, allExist, () => '')).toEqual([
+      message,
+    ]);
+  });
+
   it('reds on a target that is not a relative path', () => {
     expect(
       validateExportsTargets(
@@ -192,7 +244,7 @@ describe('jsBelowDistTopLevel', () => {
 
 describe('verifyExportsTargets', () => {
   const packageJson = {
-    name: '@inkeep/open-knowledge-core-fixture',
+    name: '@inkeep/openknowledge-core-fixture',
     exports: {
       '.': {
         '@inkeep/source': './src/index.ts',

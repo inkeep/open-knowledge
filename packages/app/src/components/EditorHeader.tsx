@@ -1,15 +1,18 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import { REDUCED_CHROME_HEADER_HEIGHT } from '@inkeep/open-knowledge-core/constants/chrome';
-import { type CSSProperties, lazy, type ReactNode, Suspense } from 'react';
+import { REDUCED_CHROME_HEADER_HEIGHT } from '@inkeep/openknowledge-core/constants/chrome';
+import { type CSSProperties, type ReactNode, Suspense } from 'react';
+import { useFileAccess } from '@/cloud-web/file-access';
 import { shouldShowAppMenubar } from '@/components/app-menubar-gate';
+import { Separator } from '@/components/ui/base-separator';
 import { useDocumentContext } from '@/editor/DocumentContext';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
 import { isNoteWindow } from '@/lib/note-window-mode';
 import { useSingleFileMode } from '@/lib/single-file-mode';
 import { cn } from '@/lib/utils';
 import { EditorBreadcrumb } from './EditorBreadcrumb';
 
-const AppMenubar = lazy(() =>
+const AppMenubar = lazyWithPreload(() =>
   import('@/components/AppMenubar').then((m) => ({ default: m.AppMenubar })),
 );
 
@@ -18,6 +21,7 @@ interface EditorHeaderProps {
   leading?: ReactNode;
   trailing?: ReactNode;
   noteModeToggle?: ReactNode;
+  fileActionsRef?: (host: HTMLDivElement | null) => void;
 }
 
 interface ReducedChromeZonesProps {
@@ -79,12 +83,20 @@ function ReducedChromeZones({
   );
 }
 
-const TRAILING_WIDTH_CLASS = '@[15rem]/editor-header:[--editor-header-trailing-width:2rem]';
+const TRAILING_WIDTH_CLASS =
+  '@[15rem]/editor-header:[--editor-header-trailing-width:2.25rem] pointer-coarse:@[15rem]/editor-header:[--editor-header-trailing-width:3rem]';
 
-export function EditorHeader({ children, leading, trailing, noteModeToggle }: EditorHeaderProps) {
+export function EditorHeader({
+  children,
+  leading,
+  trailing,
+  noteModeToggle,
+  fileActionsRef,
+}: EditorHeaderProps) {
   const singleFile = useSingleFileMode();
   const noteWindow = isNoteWindow();
   const { activeDocName } = useDocumentContext();
+  const fileLayout = useFileAccess() !== null;
   const reducedChrome = noteWindow;
   const isElectronHost = typeof window !== 'undefined' && window.okDesktop != null;
 
@@ -100,7 +112,9 @@ export function EditorHeader({ children, leading, trailing, noteModeToggle }: Ed
       }
       className={cn(
         'relative flex shrink-0 items-center @container/editor-header',
-        reducedChrome ? 'h-[var(--ok-reduced-chrome-header-height)]' : 'h-11',
+        reducedChrome
+          ? 'h-[var(--ok-reduced-chrome-header-height)]'
+          : 'h-11 has-[[data-stacked-pane-header]:not([data-tabless-pane-header])]:h-22',
         'bg-background',
         isElectronHost && '[-webkit-app-region:drag]',
       )}
@@ -109,22 +123,33 @@ export function EditorHeader({ children, leading, trailing, noteModeToggle }: Ed
         data-electron-drag={isElectronHost ? '' : undefined}
         data-editor-header-tabs=""
         className={cn(
-          'flex h-full min-w-0 w-[var(--editor-header-tabs-width,100%)] overflow-hidden',
+          'flex h-full min-w-0',
+          singleFile && !reducedChrome
+            ? 'peer flex-1 ps-2'
+            : 'w-[var(--editor-header-tabs-width,100%)] overflow-hidden',
           isElectronHost && '[-webkit-app-region:drag]',
-          !reducedChrome && trailing != null && TRAILING_WIDTH_CLASS,
+          !singleFile && !reducedChrome && trailing != null && TRAILING_WIDTH_CLASS,
         )}
       >
         {reducedChrome || leading == null ? null : (
           <div
             data-editor-header-leading=""
-            className="hidden shrink-0 items-center ps-1 @[15rem]/editor-header:flex"
+            className="hidden shrink-0 items-center ps-2 @[15rem]/editor-header:flex"
           >
             {leading}
           </div>
         )}
         {singleFile ? (
-          <div className="flex min-w-0 items-center px-3">
-            <EditorBreadcrumb docName={activeDocName} includeCurrentPage />
+          <div ref={fileActionsRef} className="flex min-w-0 flex-1 items-center">
+            <div className="flex min-w-[8rem] flex-1">
+              <EditorBreadcrumb
+                docName={activeDocName}
+                includeCurrentPage
+                emphasizeCurrentPage={!fileLayout}
+                showFolders={!fileLayout}
+                prioritizeCurrentPage
+              />
+            </div>
           </div>
         ) : (
           children
@@ -136,11 +161,21 @@ export function EditorHeader({ children, leading, trailing, noteModeToggle }: Ed
           data-editor-header-trailing=""
           data-electron-drag={isElectronHost ? '' : undefined}
           className={cn(
-            'absolute inset-y-0 end-0 z-10 hidden items-center @[15rem]/editor-header:flex',
+            'z-10 hidden items-center pe-2 @[15rem]/editor-header:flex',
+            singleFile
+              ? 'shrink-0 peer-has-[[data-document-page-actions]_button]:[&>[data-slot=separator]]:block'
+              : 'absolute inset-y-0 end-0',
             isElectronHost &&
               '[-webkit-app-region:drag] [&_button]:[-webkit-app-region:no-drag] [&_a]:[-webkit-app-region:no-drag]',
           )}
         >
+          <Separator
+            orientation="vertical"
+            className={cn(
+              'me-1 h-4 data-vertical:self-center',
+              singleFile ? 'hidden' : 'absolute -start-px',
+            )}
+          />
           {trailing}
         </div>
       )}

@@ -68,12 +68,16 @@ const slashDecorationKey = new PluginKey<DecorationSet>('composerSlashToken');
 
 const EXTENSION_NAME = 'composerSlashCommand';
 
+export const SLASH_COMMANDS_OFF = 'off';
+
+export type SlashCommandsSetting = SlashCommandItem[] | null | typeof SLASH_COMMANDS_OFF;
+
 interface SlashCommandOptions {
-  commands: SlashCommandItem[] | null;
+  commands: SlashCommandsSetting;
 }
 
 interface SlashCommandStorage {
-  commands: SlashCommandItem[] | null;
+  commands: SlashCommandsSetting;
 }
 
 function slashStorage(editor: Editor): SlashCommandStorage | undefined {
@@ -82,11 +86,17 @@ function slashStorage(editor: Editor): SlashCommandStorage | undefined {
   ];
 }
 
-export function getSlashCommands(editor: Editor): SlashCommandItem[] | null {
-  return slashStorage(editor)?.commands ?? null;
+export function announcedCommands(
+  commands: SlashCommandsSetting | undefined,
+): SlashCommandItem[] | null {
+  return commands === undefined || commands === SLASH_COMMANDS_OFF ? null : commands;
 }
 
-export function setSlashCommands(editor: Editor, commands: SlashCommandItem[] | null): boolean {
+export function getSlashCommands(editor: Editor): SlashCommandItem[] | null {
+  return announcedCommands(slashStorage(editor)?.commands);
+}
+
+export function setSlashCommands(editor: Editor, commands: SlashCommandsSetting): boolean {
   const storage = slashStorage(editor);
   if (storage === undefined || storage.commands === commands) return false;
   storage.commands = commands;
@@ -94,7 +104,8 @@ export function setSlashCommands(editor: Editor, commands: SlashCommandItem[] | 
 }
 
 export function reconcileCommandNodes(editor: Editor): boolean {
-  const commands = getSlashCommands(editor);
+  const setting = slashStorage(editor)?.commands;
+  const commands = setting === SLASH_COMMANDS_OFF ? [] : announcedCommands(setting);
   if (commands === null) return false;
   const view = getEditorView(editor);
   if (view === undefined) return false;
@@ -269,7 +280,7 @@ export const ComposerSlashCommand = Extension.create<SlashCommandOptions, SlashC
 
   addProseMirrorPlugins() {
     const storage = this.storage;
-    const liveCommands = (): SlashCommandItem[] | null => storage.commands ?? null;
+    const liveCommands = (): SlashCommandItem[] | null => announcedCommands(storage.commands);
 
     const tokenPlugin = new PmPlugin<DecorationSet>({
       key: slashDecorationKey,
@@ -290,7 +301,7 @@ export const ComposerSlashCommand = Extension.create<SlashCommandOptions, SlashC
       char: '/',
       allowedPrefixes: [...SLASH_TRIGGER_PREFIXES],
       findSuggestionMatch: createTriggerMatcher(SLASH_TRIGGER_CHARS),
-      allow: allowOutsideComposition,
+      allow: (props) => storage.commands !== SLASH_COMMANDS_OFF && allowOutsideComposition(props),
 
       items: ({ query }) => {
         const commands = liveCommands();

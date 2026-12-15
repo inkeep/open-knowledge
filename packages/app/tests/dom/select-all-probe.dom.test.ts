@@ -3,9 +3,9 @@ import type { Page } from '@playwright/test';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   abandonedPollRefusal,
-  repairFocusAndReadProbe,
   selectAllAndWaitForSelection,
 } from '../stress/_helpers/editor-state';
+import { repairFocusAndReadProbe } from '../stress/_helpers/select-all-probe';
 
 const SOURCE_CONTENT_SELECTOR = '.source-editor .cm-content';
 const WYSIWYG_SELECTOR = '.ProseMirror:not(.composer-prosemirror)';

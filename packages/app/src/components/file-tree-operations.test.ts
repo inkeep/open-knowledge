@@ -4,12 +4,11 @@ import {
   applyDuplicateToDocuments,
   applyRenameToDocuments,
   buildRenamedNodePath,
-  buildTrashAbsPath,
   canonicalizeAssetTargetForDelete,
-  type FileTreeTarget,
   isValidNodeName,
   normalizeRenameValue,
   remapActiveDocName,
+  targetIdentity,
 } from './file-tree-operations';
 import type { FileEntry } from './file-tree-utils';
 
@@ -107,7 +106,29 @@ describe('file-tree-operations', () => {
       applyRenameToDocuments(documents, [], [{ fromPath: 'docs', toPath: 'guides' }]).map(
         (entry) => (entry.kind === 'document' ? entry.docName : entry.path),
       ),
-    ).toEqual(['docs/notes', 'docs/nested/page', 'guides/empty', 'guides/image.png', 'README']);
+    ).toEqual(['guides/notes', 'guides/nested/page', 'guides/empty', 'guides/image.png', 'README']);
+  });
+
+  test('moves namesakes by folder without losing their distinct IDs or touching neighbors', () => {
+    const rows = ['notes/plan.md', 'notes/plan.mdx', 'notes/solo', 'notes2/plan'].map(
+      (docName, i) => ({
+        kind: 'document' as const,
+        docName,
+        entryKey: `doc:${i}`,
+        size: 1,
+        modified: '',
+      }),
+    );
+    expect(
+      applyRenameToDocuments(rows, [], [{ fromPath: 'notes', toPath: 'archive/notes' }]).map(
+        (row) => [row.entryKey, row.kind === 'document' && row.docName],
+      ),
+    ).toEqual([
+      ['doc:0', 'archive/notes/plan.md'],
+      ['doc:1', 'archive/notes/plan.mdx'],
+      ['doc:2', 'archive/notes/solo'],
+      ['doc:3', 'notes2/plan'],
+    ]);
   });
 
   test('applyRenameToDocuments remaps explicit asset renames', () => {
@@ -273,7 +294,59 @@ describe('file-tree-operations', () => {
     ]);
   });
 
-  test('applyDuplicateToDocuments adds a duplicated folder and visible copied docs', () => {
+  test('applyDuplicateToDocuments adds a duplicated asset as an unreferenced asset row', () => {
+    const source: FileEntry = {
+      kind: 'asset',
+      path: 'img/john.png',
+      assetExt: '.png',
+      mediaKind: 'image',
+      size: 2048,
+      modified: '2026-04-13T00:00:00.000Z',
+      referencedBy: ['notes/page'],
+    };
+    const next = applyDuplicateToDocuments(
+      [source],
+      { kind: 'asset', path: 'img/john.png', name: 'john.png' },
+      { kind: 'asset', path: 'img/john copy.png', duplicatedDocNames: [] },
+      '2026-05-20T00:00:00.000Z',
+    );
+
+    expect(next).toEqual([
+      source,
+      {
+        kind: 'asset',
+        path: 'img/john copy.png',
+        assetExt: '.png',
+        mediaKind: 'image',
+        size: 2048,
+        modified: '2026-05-20T00:00:00.000Z',
+        referencedBy: [],
+      },
+    ]);
+  });
+
+  test('applyDuplicateToDocuments derives an asset row from the copy path when the source is unlisted', () => {
+    const next = applyDuplicateToDocuments(
+      [],
+      { kind: 'asset', path: 'img/clip.mp4', name: 'clip.mp4' },
+      { kind: 'asset', path: 'img/clip copy.mp4', duplicatedDocNames: [] },
+      '2026-05-20T00:00:00.000Z',
+    );
+
+    expect(next).toEqual([
+      {
+        kind: 'asset',
+        path: 'img/clip copy.mp4',
+        assetExt: 'mp4',
+        mediaKind: 'video',
+        size: 0,
+        modified: '2026-05-20T00:00:00.000Z',
+        referencedBy: [],
+      },
+    ]);
+  });
+
+  test('applyDuplicateToDocuments adds only the copied folder until its own children are listed', () => {
     const next = applyDuplicateToDocuments(
       documents,
       {
@@ -284,7 +357,7 @@ describe('file-tree-operations', () => {
       {
         kind: 'folder',
         path: 'docs copy',
-        duplicatedDocNames: ['docs copy/notes', 'docs copy/nested/page'],
+        duplicatedDocNames: [],
       },
       '2026-05-20T00:00:00.000Z',
     );
@@ -296,10 +369,88 @@ describe('file-tree-operations', () => {
       'docs/image.png',
       'README',
       'docs copy',
-      'docs copy/notes',
-      'docs copy/nested/page',
-      'docs copy/empty',
     ]);
+  });
+
+  test('applyDuplicateToDocuments gives no copied row the ID of the row it was copied from', () => {
+    const listed: FileEntry[] = [
+      {
+        kind: 'folder',
+        entryKey: 'folder:F1',
+        path: 'docs',
+        size: 0,
+        modified: '',
+        hasChildren: false,
+      },
+      { kind: 'document', entryKey: 'doc:D1', docName: 'docs/notes', size: 1, modified: '' },
+      { kind: 'folder', entryKey: 'folder:F2', path: 'docs/empty', size: 0, modified: '' },
+    ];
+
+    const next = applyDuplicateToDocuments(
+      listed,
+      { kind: 'folder', path: 'docs', name: 'docs' },
+      {
+        kind: 'folder',
+        path: 'docs copy',
+        duplicatedDocNames: [],
+        folderId: 'F3',
+        hasChildren: true,
+      },
+      '2026-05-20T00:00:00.000Z',
+    );
+
+    expect(targetIdentity({ kind: 'file', path: 'docs/notes' }, next)).toEqual({ id: 'D1' });
+    expect(next.at(-1)).toMatchObject({ path: 'docs copy', hasChildren: true });
+    expect(targetIdentity({ kind: 'folder', path: 'docs copy' }, next)).toEqual({ id: 'F3' });
+    expect(targetIdentity({ kind: 'folder', path: 'docs copy/empty' }, next)).toEqual({});
+  });
+
+  test('targetIdentity names the page with the extension the target has when .md and .mdx share a name', () => {
+    const listed: FileEntry[] = [
+      { kind: 'document', entryKey: 'doc:MD', docName: 'a', docExt: '.md', size: 1, modified: '' },
+      {
+        kind: 'document',
+        entryKey: 'doc:MDX',
+        docName: 'a',
+        docExt: '.mdx',
+        size: 1,
+        modified: '',
+      },
+    ];
+
+    expect(targetIdentity({ kind: 'file', path: 'a', docExt: '.mdx' }, listed)).toEqual({
+      id: 'MDX',
+    });
+    expect(targetIdentity({ kind: 'file', path: 'a', docExt: '.md' }, listed)).toEqual({
+      id: 'MD',
+    });
+  });
+
+  test('targetIdentity names a link row by its link, never by what it points to', () => {
+    const listed: FileEntry[] = [
+      {
+        kind: 'document',
+        entryKey: 'symlink:S1',
+        docName: 'CLAUDE.md',
+        docExt: '',
+        size: 0,
+        modified: '',
+        link: { target: 'docs/a.md', broken: false },
+      },
+      {
+        kind: 'folder',
+        entryKey: 'symlink:S2',
+        path: 'notes',
+        size: 0,
+        modified: '',
+        link: { target: 'docs', broken: false },
+      },
+    ];
+
+    expect(targetIdentity({ kind: 'file', path: 'CLAUDE.md' }, listed)).toEqual({
+      symlinkId: 'S1',
+    });
+    expect(targetIdentity({ kind: 'folder', path: 'notes' }, listed)).toEqual({ symlinkId: 'S2' });
   });
 
   test('remapActiveDocName returns renamed active path when present', () => {
@@ -309,76 +460,5 @@ describe('file-tree-operations', () => {
     expect(
       remapActiveDocName('README', [{ fromDocName: 'docs/notes', toDocName: 'docs/renamed' }]),
     ).toBe('README');
-  });
-
-  describe('buildTrashAbsPath', () => {
-    const posixWorkspace: { contentDir: string; pathSeparator: '/' | '\\' } = {
-      contentDir: '/workspace',
-      pathSeparator: '/',
-    };
-
-    test('.md file in a plain folder — restores the .md suffix on the absolute path', () => {
-      const target: FileTreeTarget = {
-        kind: 'file',
-        path: 'notes/USER',
-        name: 'USER',
-        docExt: '.md',
-      };
-      expect(buildTrashAbsPath(target, posixWorkspace)).toBe('/workspace/notes/USER.md');
-    });
-
-    test('.mdx file in a plain folder — restores the .mdx suffix', () => {
-      const target: FileTreeTarget = {
-        kind: 'file',
-        path: 'docs/guide',
-        name: 'guide',
-        docExt: '.mdx',
-      };
-      expect(buildTrashAbsPath(target, posixWorkspace)).toBe('/workspace/docs/guide.mdx');
-    });
-
-    test('.md file in a folder containing `+` — the user-reported case', () => {
-      const target: FileTreeTarget = {
-        kind: 'file',
-        path: 'TLA+/USER',
-        name: 'USER',
-        docExt: '.md',
-      };
-      expect(buildTrashAbsPath(target, posixWorkspace)).toBe('/workspace/TLA+/USER.md');
-    });
-
-    test('folder target — path passes through unchanged (no extension to restore)', () => {
-      const target: FileTreeTarget = {
-        kind: 'folder',
-        path: 'docs/archive',
-        name: 'archive',
-      };
-      expect(buildTrashAbsPath(target, posixWorkspace)).toBe('/workspace/docs/archive');
-    });
-
-    test('asset (e.g. .png) path passes through unchanged', () => {
-      const target: FileTreeTarget = {
-        kind: 'asset',
-        path: 'docs/photo.png',
-        name: 'photo.png',
-      };
-      expect(buildTrashAbsPath(target, posixWorkspace)).toBe('/workspace/docs/photo.png');
-    });
-
-    test('Windows-shaped workspace — relative POSIX path is converted to backslashes', () => {
-      const target: FileTreeTarget = {
-        kind: 'file',
-        path: 'notes/USER',
-        name: 'USER',
-        docExt: '.md',
-      };
-      const winWorkspace: { contentDir: string; pathSeparator: '/' | '\\' } = {
-        contentDir: 'C:\\Users\\me\\workspace',
-        pathSeparator: '\\',
-      };
-      expect(buildTrashAbsPath(target, winWorkspace)).toBe(
-        'C:\\Users\\me\\workspace\\notes\\USER.md',
-      );
-    });
   });
 });

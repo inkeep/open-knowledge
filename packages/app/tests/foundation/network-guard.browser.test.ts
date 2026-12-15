@@ -5,6 +5,7 @@ import { NESTED_RUN_TIMEOUT_MS } from './nested-run-budget';
 
 const OUTSIDE = 'network-outside.fixture.ts';
 const LOOPBACK = 'network-loopback.fixture.ts';
+const TEARDOWN = 'network-teardown.fixture.ts';
 
 let run: BrowserFixtureRun;
 
@@ -21,7 +22,7 @@ function outcome(fixture: string) {
 
 describe('the browser tier network guard, each side a nested controlled run', () => {
   beforeAll(async () => {
-    run = await commands.runBrowserFixture({ files: [OUTSIDE, LOOPBACK] });
+    run = await commands.runBrowserFixture({ files: [OUTSIDE, LOOPBACK, TEARDOWN] });
   }, NESTED_RUN_TIMEOUT_MS);
 
   test('a request to a host outside loopback fails the test that made it, naming the URL, even when the test caught the error', () => {
@@ -41,6 +42,20 @@ describe('the browser tier network guard, each side a nested controlled run', ()
     expect(outcome(LOOPBACK)).toEqual({
       status: 'passed',
       tests: [{ status: 'passed', failure: '' }],
+    });
+  });
+
+  test("a request to a host outside loopback in a test's own onTestFinished fails that test, not the next", () => {
+    expect(outcome(TEARDOWN)).toEqual({
+      status: 'failed',
+      tests: [
+        {
+          status: 'failed',
+          failure:
+            'Error: The browser tier reaches only loopback hosts, and this test requested https://network-guard.example/teardown.json. Fake the dependency at its seam, or serve it from the test server.',
+        },
+        { status: 'passed', failure: '' },
+      ],
     });
   });
 });

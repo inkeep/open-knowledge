@@ -5,13 +5,11 @@ import { Node, Project, type SourceFile, SyntaxKind } from 'ts-morph';
 import { describe, expect, it } from 'vitest';
 import { isTestOnlySourceFile } from '../../../test-support/test-only-source-file.mjs';
 
+import { SOURCE_SCAN_ROOTS } from './producer-origin-gate.reads';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const packagesDir = join(here, '..', '..');
-const SCAN_ROOTS = [
-  join(packagesDir, 'app', 'src'),
-  join(packagesDir, 'server', 'src'),
-  join(packagesDir, 'core', 'src'),
-];
+const SCAN_ROOTS = SOURCE_SCAN_ROOTS.map((root) => join(packagesDir, '..', root));
 
 const BODY_WRITE_PRIMITIVES = new Set<string>([
   'composeAndWriteRawBody',
@@ -204,7 +202,7 @@ function collectCandidateFiles(root: string): string[] {
   return out;
 }
 
-function newProject(): Project {
+function newBrain(): Project {
   return new Project({
     skipFileDependencyResolution: true,
     skipLoadingLibFiles: true,
@@ -215,12 +213,12 @@ function newProject(): Project {
 
 describe('producer origin gate', () => {
   it('every body-content transaction carries a named frozen origin', () => {
-    const project = newProject();
+    const brain = newBrain();
     const files: Array<readonly [string, SourceFile]> = [];
     for (const root of SCAN_ROOTS) {
       for (const abs of collectCandidateFiles(root)) {
         const rel = abs.slice(packagesDir.length + 1);
-        files.push([rel, project.addSourceFileAtPath(abs)] as const);
+        files.push([rel, brain.addSourceFileAtPath(abs)] as const);
       }
     }
     expect(files.length).toBeGreaterThan(0);
@@ -236,8 +234,8 @@ describe('producer origin gate', () => {
   });
 
   it('catches a bare body-content transact (planted positive)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-bare-transact.ts',
       `function paste(provider: any, doc: any) {
          const ytext = provider.document.getText('source');
@@ -252,8 +250,8 @@ describe('producer origin gate', () => {
   });
 
   it('catches an undefined / inline-literal origin (planted positives)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-bad-origin.ts',
       `function w(provider: any, doc: any) {
          const ytext = provider.document.getText('source');
@@ -266,8 +264,8 @@ describe('producer origin gate', () => {
   });
 
   it('catches a chunkedYTextInsert call missing a named origin (planted positive)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'planted-chunked.ts',
       `function paste(doc: any, ytext: any) {
          chunkedYTextInsert(doc, ytext, 0, 'big', { resolveOffset: (n: number) => n });
@@ -278,18 +276,14 @@ describe('producer origin gate', () => {
     expect(violations[0]?.detail).toContain('chunkedYTextInsert');
   });
 
-  it('passes a named-origin body transact and a config-doc (variable-key) write (positive controls)', () => {
-    const project = newProject();
-    const sf = project.createSourceFile(
+  it('passes body writes and chunked inserts with named origins', () => {
+    const brain = newBrain();
+    const sf = brain.createSourceFile(
       'controls.ts',
       `const LINT_FIX_ORIGIN = Object.freeze({ context: { origin: 'lint-fix' } });
        function good(provider: any, doc: any) {
          const ytext = provider.document.getText('source');
          doc.transact(() => { ytext.insert(0, 'x'); }, LINT_FIX_ORIGIN);
-       }
-       function configDoc(ydoc: any, ytextKey: string) {
-         const ytext = ydoc.getText(ytextKey);
-         ydoc.transact(() => { ytext.insert(0, 'cfg'); });
        }
        function primitive(session: any) {
          session.dc.document.transact(() => {

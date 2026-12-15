@@ -23,41 +23,15 @@ const SERVER_SRC = join(
   SERVER_SCAN_ROOT,
 );
 
-const LEAF_REFERRERS: Record<string, 'guarded' | 'seed-plane' | 'path-match'> = {
-  'content/folder-frontmatter-write.ts': 'guarded',
-  'content/nested-folder-rules.ts': 'guarded',
-  'http/folder-template-routes.ts': 'guarded',
-  'seed/plan.ts': 'seed-plane',
-  'seed/starter.ts': 'seed-plane',
-  'seed/index.ts': 'seed-plane',
-  'content-filter.ts': 'path-match',
-  'index.ts': 'path-match',
-  'mcp/tools/edit.ts': 'path-match',
-  'mcp/tools/write.ts': 'path-match',
-  'fs-safety.ts': 'path-match',
-};
+const LEAF_REFERRERS: Record<string, 'guarded' | 'path-match'> = {};
 
 const LEAF_TOKEN = /frontmatter\.yml|STARTER_FOLDER_FRONTMATTER_FILENAME/;
 const GUARD_CALL = /checkSymlinkLeaf\s*\(((?:[^()]|\([^()]*\))*)\)/g;
 const GUARD_DEFINING_MODULE = 'fs-safety.ts';
 
 const GUARD_CALL_SITES: Record<string, readonly string[]> = {
-  'api-extension.ts': ['okDir', 'okTemplatesDir'],
-  'content/folder-frontmatter-write.ts': ['fmPath'],
-  'content/nested-folder-rules.ts': ['dirname(yamlPath)', 'yamlPath'],
-  'content/templates-resolver.ts': ['okDir'],
-  'http/folder-template-routes.ts': [
-    'foundAbs',
-    'localFmPath',
-    'movedAbs',
-    'okAbs',
-    'templateFilePath',
-    'templateFilePath',
-    'templatesAbs',
-  ],
+  'principal.ts': ['principalPath'],
 };
-
-const SEED_EXCL_WRITE = /tracedWriteFileSync\([^)]*flag:\s*'wx'/;
 
 function listServerSourceFiles(root: string): string[] {
   const out: string[] = [];
@@ -86,10 +60,8 @@ describe('symlink-leaf guard enforcement (frontmatter.yml referrers)', () => {
     expect(
       unclassified,
       `These modules name the frontmatter.yml leaf but are not classified in LEAF_REFERRERS. ` +
-        `Classify each as 'guarded' (refuses a symlinked leaf via checkSymlinkLeaf), 'seed-plane' ` +
-        `(names the leaf only to PLAN it; the actual writer is seed/apply.ts, pinned below via ` +
-        `its O_EXCL write), or 'path-match' (only matches path strings, never opens the ` +
-        `leaf):\n${unclassified.map((f) => `  ${f}`).join('\n')}`,
+        `Classify each as 'guarded' (refuses a symlinked leaf via checkSymlinkLeaf) or ` +
+        `'path-match' (matches path strings without opening the leaf):\n${unclassified.map((f) => `  ${f}`).join('\n')}`,
     ).toEqual([]);
 
     const stale = Object.keys(LEAF_REFERRERS).filter((f) => !referrers.has(f));
@@ -141,25 +113,6 @@ describe('symlink-leaf guard enforcement (frontmatter.yml referrers)', () => {
       pathMatch.filter((f) => f in GUARD_CALL_SITES),
       `'path-match' referrers must not call the guard — reclassify as 'guarded' if one now does`,
     ).toEqual([]);
-
-    const seedPlane = Object.entries(LEAF_REFERRERS)
-      .filter(([, cls]) => cls === 'seed-plane')
-      .map(([f]) => f);
-    expect(
-      seedPlane.filter((f) => f in GUARD_CALL_SITES),
-      `'seed-plane' referrers plan the leaf but never open it — their writer is seed/apply.ts ` +
-        `(pinned via the O_EXCL leg below); reclassify as 'guarded' if one starts calling the guard`,
-    ).toEqual([]);
-  });
-
-  test('seed/apply.ts keeps the O_EXCL (flag wx) write for scaffolded leaves', () => {
-    const source = readFileSync(join(SERVER_SRC, 'seed', 'apply.ts'), 'utf-8');
-    expect(
-      SEED_EXCL_WRITE.test(source),
-      `seed/apply.ts must write scaffolded files via tracedWriteFileSync with flag: 'wx' — ` +
-        `O_EXCL is what stops a write-through of a committed DANGLING symlinked leaf that ` +
-        `existsSync reports as absent and seed/path-safety's ancestor walk cannot see.`,
-    ).toBe(true);
   });
 });
 

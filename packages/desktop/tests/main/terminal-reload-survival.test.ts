@@ -1,4 +1,4 @@
-import type { OkPtyExit } from '@inkeep/open-knowledge-core/desktop-bridge';
+import type { OkPtyExit } from '@inkeep/openknowledge-core/desktop-bridge';
 import { describe, expect, test } from 'vitest';
 import {
   createTerminalManager,
@@ -54,7 +54,6 @@ function makeManager(over?: Partial<TerminalManagerDeps>) {
   const shellExits: Array<{ crashed: boolean }> = [];
   let idn = 0;
   const mgr = createTerminalManager({
-    canSpawnAt: () => true,
     forkPtyHost: () => {
       const u = new FakeUtility();
       forked.push(u);
@@ -88,7 +87,7 @@ function resolveLiveSessionIds(mgr: TerminalManager, windowId: number): readonly
   for (const name of candidates) {
     const fn = bag[name];
     if (typeof fn === 'function') {
-      const out = (fn as (w: number) => unknown).call(mgr, windowId);
+      const out = (fn as (w: number, scope: string | null) => unknown).call(mgr, windowId, null);
       return normalizeIds(out);
     }
   }
@@ -125,7 +124,7 @@ function adoptViaManager(
   return null;
 }
 
-const PROJECT = '/Users/me/project';
+const BRAIN = '/Users/me/project';
 
 describe('issue #351 — the terminal manager exposes a per-window live-session inventory for reload rehydration', () => {
   test('enumerates the live sessions for a window and tracks their lifecycle', () => {
@@ -134,14 +133,16 @@ describe('issue #351 — the terminal manager exposes a per-window live-session 
     const a = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     const b = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -164,14 +165,16 @@ describe('issue #351 — the terminal manager exposes a per-window live-session 
     const a = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 2,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -189,7 +192,8 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -208,7 +212,8 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     const created = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -236,7 +241,8 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     const created = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -266,7 +272,8 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     const created = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -284,31 +291,6 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
       webContents: makeWebContents(),
     });
     expect(outcome).toMatchObject({ ok: true, shellFamily: 'powershell' });
-  });
-
-  test('adoption retains a standing unsupported-shell capability notice', () => {
-    const h = makeManager();
-    const created = createStartedTerminal(h.mgr, {
-      windowId: 1,
-      webContents: makeWebContents(),
-      projectRoot: PROJECT,
-      cols: 80,
-      rows: 24,
-    });
-    const ptyId = (created as { ok: true; ptyId: string }).ptyId;
-    h.forked[0]?.emitMessage({
-      type: 'shell-notice',
-      ptyId,
-      notice: 'invalid-shell-override',
-      reason: 'unsupported-family',
-    });
-
-    const outcome = adoptViaManager(h.mgr, {
-      windowId: 1,
-      ptyId,
-      webContents: makeWebContents(),
-    });
-    expect(outcome).toMatchObject({ ok: true, shellNoticeReason: 'unsupported-family' });
   });
 
   test('adopt clears the stale outbound buffer so replayed bytes are not also delivered live (no duplicate)', () => {
@@ -330,7 +312,8 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     const created = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: deadRenderer,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -360,7 +343,8 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     const created = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -389,7 +373,8 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     const created = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -421,14 +406,16 @@ describe('issue #351 — re-adopting a surviving session is edge-correct across 
     const w1 = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     createStartedTerminal(h.mgr, {
       windowId: 2,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -450,14 +437,16 @@ describe('a session the window asked to kill is no longer a survivor, before the
     const kept = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     const closed = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -467,14 +456,14 @@ describe('a session the window asked to kill is no longer a survivor, before the
     h.mgr.kill({ windowId: 1, ptyId: idClosed });
 
     expect(h.forked[0]?.posted).toContainEqual({ type: 'kill', ptyId: idClosed });
-    expect(h.mgr.listSessions(1).map((s) => s.ptyId)).toEqual([idKept]);
+    expect(h.mgr.listSessions(1, null).map((s) => s.ptyId)).toEqual([idKept]);
     expect(h.exits).toEqual([]);
 
     h.forked[0]?.emitMessage({ type: 'exit', ptyId: idClosed, exitCode: 0, signal: null });
 
     expect(h.exits).toEqual([{ ptyId: idClosed, exitCode: 0, signal: null }]);
     expect(h.shellExits).toEqual([{ crashed: false }]);
-    expect(h.mgr.listSessions(1).map((s) => s.ptyId)).toEqual([idKept]);
+    expect(h.mgr.listSessions(1, null).map((s) => s.ptyId)).toEqual([idKept]);
   });
 
   test('a replacement spawned while the killed shell is still dying is the only session of its tab', () => {
@@ -483,7 +472,8 @@ describe('a session the window asked to kill is no longer a survivor, before the
     const first = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -494,15 +484,16 @@ describe('a session the window asked to kill is no longer a survivor, before the
     const replacement = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: wc,
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });
     const idReplacement = startedPtyId(replacement);
     h.mgr.setSessionMeta({ windowId: 1, ptyId: idReplacement, ordinal: 2 });
 
-    expect(h.mgr.listSessions(1)).toEqual([
-      { ptyId: idReplacement, customLabel: null, ordinal: 2 },
+    expect(h.mgr.listSessions(1, null)).toEqual([
+      { ptyId: idReplacement, customLabel: null, ordinal: 2, folder: BRAIN },
     ]);
   });
 
@@ -511,7 +502,8 @@ describe('a session the window asked to kill is no longer a survivor, before the
     const created = createStartedTerminal(h.mgr, {
       windowId: 1,
       webContents: makeWebContents(),
-      projectRoot: PROJECT,
+      projectRoot: BRAIN,
+      scope: null,
       cols: 80,
       rows: 24,
     });

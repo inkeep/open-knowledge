@@ -50,3 +50,17 @@ export const n5 = 'navigate to #/ for the root';
 
 // NEGATIVE — a different prefix that happens to end in a slash.
 export const n6 = `#!/${docName}`;
+
+declare const threadId: string;
+
+// POSITIVE 6 — a thread link's query interpolated onto the prefix.
+export const p6 = `#/?thread=${threadId}`;
+
+// POSITIVE 7 — the same query concatenated onto the prefix.
+export const p7 = '#/?thread=' + threadId;
+
+// NEGATIVE — reading a thread link is a lookup, not a construction.
+export const n7 = hash.includes('?thread=');
+
+// NEGATIVE — the same query on a URL that is not a route hash.
+export const n8 = `/api/comments?thread=${threadId}`;

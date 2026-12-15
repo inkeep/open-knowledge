@@ -253,6 +253,46 @@ describe('applyPatchToDocument', () => {
     expect(out).toContain('tags: [');
   });
 
+  test('keeps untouched flow lists as written when another key changes', () => {
+    const { doc } = parseFrontmatterYaml(
+      'title: Foo\ntags: [a, b]\naliases: [Foo Bar]\nstatus: draft\n',
+    );
+    expect(applyPatchToDocument(doc, { status: 'final' })).toBe(
+      'title: Foo\ntags: [a, b]\naliases: [Foo Bar]\nstatus: final\n',
+    );
+  });
+
+  test('keeps padded flow collections padded when another key changes', () => {
+    const { doc } = parseFrontmatterYaml('tags: [ a, b ]\nmeta: { owner: ana }\nstatus: draft\n');
+    expect(applyPatchToDocument(doc, { status: 'final' })).toBe(
+      'tags: [ a, b ]\nmeta: { owner: ana }\nstatus: final\n',
+    );
+  });
+
+  test('keeps the lists as written when a document mixes flow spacing', () => {
+    const { doc } = parseFrontmatterYaml('meta: { owner: ana }\ntags: [a, b]\nstatus: draft\n');
+    expect(applyPatchToDocument(doc, { status: 'final' })).toContain('tags: [a, b]\n');
+  });
+
+  test('an empty list does not decide the spacing of the rest', () => {
+    const { doc } = parseFrontmatterYaml('tags: []\nmeta: { owner: ana }\nstatus: draft\n');
+    expect(applyPatchToDocument(doc, { status: 'final' })).toBe(
+      'tags: []\nmeta: { owner: ana }\nstatus: final\n',
+    );
+  });
+
+  test('a deleted list no longer decides the spacing of the rest', () => {
+    const { doc } = parseFrontmatterYaml('tags: [ a ]\nmeta: {x: 1}\nstatus: draft\n');
+    expect(applyPatchToDocument(doc, { tags: null })).toBe('meta: {x: 1}\nstatus: draft\n');
+  });
+
+  test('a replaced inline map keeps its own spacing', () => {
+    const { doc } = parseFrontmatterYaml('meta: { owner: ana }\nstatus: draft\n');
+    expect(applyPatchToDocument(doc, { meta: { owner: 'bo' } })).toBe(
+      'meta: { owner: bo }\nstatus: draft\n',
+    );
+  });
+
   test('preserves block-style array when patching an existing block array', () => {
     const { doc } = parseFrontmatterYaml('tags:\n  - a\n  - b\n');
     const out = applyPatchToDocument(doc, { tags: ['a', 'b', 'c'] });

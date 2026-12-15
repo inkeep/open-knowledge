@@ -3,8 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { currentCliCommandName } from '@inkeep/open-knowledge-core';
-import { withHiddenWindowsConsole } from '@inkeep/open-knowledge-server';
+import { currentCliCommandName, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { withHiddenWindowsConsole } from '@inkeep/openknowledge-server';
 import { Command } from 'commander';
 import pc from 'picocolors';
 import {
@@ -24,6 +26,8 @@ import {
   type OsTerminationEvidence,
   type OsTerminationEvidenceDeps,
 } from '../diagnose/os-termination-evidence.ts';
+import { reportLanguage } from '../report-language.ts';
+import { cliSettingsAtStart } from '../settings-at-start.ts';
 import {
   discoverLockDirs,
   type ProcessUsage,
@@ -31,7 +35,13 @@ import {
   processUsage,
 } from '../utils/process-scan.ts';
 import { healthCommand } from './diagnose-health.ts';
-import { inspectLock, type LockState } from './lock-state.ts';
+import {
+  describeUnconfirmedHolder,
+  inspectLock,
+  type LockState,
+  type UnconfirmedLockHolder,
+  unconfirmedLockHolder,
+} from './lock-state.ts';
 
 interface ProcessStat {
   ts: string;
@@ -316,6 +326,7 @@ export async function runDiagnose(
   const lockDirs = await discover();
   let contentDir: string | null = null;
   let lockInfo: unknown = null;
+  let holder: UnconfirmedLockHolder | undefined;
   for (const lockDir of lockDirs) {
     const s = inspect(lockDir);
     if (
@@ -327,7 +338,14 @@ export async function runDiagnose(
       s.lock.pid === pid
     ) {
       contentDir = s.lock.worktreeRoot;
-      lockInfo = { lockDir, state: s.status, lockPath: s.lockPath, lock: s.lock };
+      holder = unconfirmedLockHolder(s);
+      lockInfo = {
+        lockDir,
+        state: s.status,
+        lockPath: s.lockPath,
+        lock: s.lock,
+        ...(holder === undefined ? {} : { identityCause: holder.cause }),
+      };
       break;
     }
   }
@@ -336,10 +354,16 @@ export async function runDiagnose(
   const outDir = opts.output
     ? opts.output
     : contentDir
-      ? join(contentDir, '.ok', 'local', 'diagnostics', `process-${pid}-${ts}`)
+      ? join(
+          brainStateRoot(contentDir),
+          OPENKNOWLEDGE_DIR,
+          'local',
+          'diagnostics',
+          `process-${pid}-${ts}`,
+        )
       : join(process.cwd(), `ok-diagnose-${pid}-${ts}`);
   try {
-    mkdirSync(outDir, { recursive: true });
+    mkdirSync(outDir, { recursive: true, mode: cloudStateDirectoryMode(outDir) });
   } catch (err) {
     log(
       pc.red(`Cannot create output directory ${outDir}: ${(err as NodeJS.ErrnoException).message}`),
@@ -349,6 +373,9 @@ export async function runDiagnose(
 
   log(pc.bold(`Diagnosing pid ${pid}`));
   log(`Output: ${outDir}`);
+  if (holder !== undefined) {
+    log(pc.yellow(`Lock holder identity unconfirmed: ${describeUnconfirmedHolder(holder)}`));
+  }
   log('');
 
   const write = (name: string, content: string): void => {
@@ -434,7 +461,7 @@ export async function runDiagnose(
 
 export interface RunDiagnoseBundleOpts {
   contentDir: string;
-  projectDir?: string;
+  brainDir?: string;
   pid?: number;
   out?: string;
   yes?: boolean;
@@ -518,7 +545,7 @@ function printSummary(
 ): void {
   const { summary, manifest } = collected;
   log('');
-  log(pc.bold('ok diagnose bundle — what leaves this machine'));
+  log(pc.bold('openknowledge diagnose bundle — what leaves this machine'));
   log('');
   log(`  Files:               ${summary.fileCount}`);
   log(`  Total size:          ${formatBytes(summary.totalBytes)} uncompressed`);
@@ -563,19 +590,26 @@ export async function runDiagnoseBundle(
     const parent = dirname(outputPath);
     if (!existsSync(parent)) {
       throw new Error(
-        `ok diagnose bundle: --out parent directory does not exist: ${parent}. Create it first.`,
+        `openknowledge diagnose bundle: --out parent directory does not exist: ${parent}. Create it first.`,
       );
     }
   } else {
     const ts = now().toISOString().replace(/[:.]/g, '-');
-    const defaultDir = join(opts.contentDir, '.ok', 'local', 'diagnostics');
-    mkdirSync(defaultDir, { recursive: true });
+    const defaultDir = join(
+      brainStateRoot(opts.contentDir),
+      OPENKNOWLEDGE_DIR,
+      'local',
+      'diagnostics',
+    );
+    mkdirSync(defaultDir, { recursive: true, mode: cloudStateDirectoryMode(defaultDir) });
     outputPath = join(defaultDir, `bundle-${ts}.zip`);
   }
 
+  const settings = cliSettingsAtStart(['appearance.language', 'diagnostics.record']);
+
   let processDir: string | undefined;
   if (opts.pid !== undefined) {
-    log(pc.dim(`Running ok diagnose process ${opts.pid} into a temp dir`));
+    log(pc.dim(`Running openknowledge diagnose process ${opts.pid} into a temp dir`));
     processDir = await runProcess(opts.pid);
   }
 
@@ -586,14 +620,19 @@ export async function runDiagnoseBundle(
   );
   const osTerminationEvidence = await collectOsTerminationEvidence(deps.osTerminationEvidenceDeps);
   const collected = await collectBundle({
+    diagnosticsRecord: settings['diagnostics.record'],
     contentDir: opts.contentDir,
-    projectDir: opts.projectDir,
+    brainDir: opts.brainDir,
     processDir,
     redact,
     scrubSecrets: redact,
     diagnosticReports,
     osTerminationEvidence,
-    deps: deps.collectDeps,
+    deps: {
+      ...deps.collectDeps,
+      readLanguage:
+        deps.collectDeps?.readLanguage ?? (() => reportLanguage(settings['appearance.language'])),
+    },
   });
 
   try {
@@ -625,7 +664,7 @@ export async function runDiagnoseBundle(
 
 export function diagnoseCommand(): Command {
   const root = new Command('diagnose').description(
-    'Diagnostic utilities for open-knowledge processes',
+    'Diagnostic utilities for openknowledge processes',
   );
 
   root
@@ -684,14 +723,10 @@ export function diagnoseCommand(): Command {
         }
       }
       try {
-        const { loadConfig } = await import('../config/loader.ts');
-        const { resolveContentDir } = await import('@inkeep/open-knowledge-server');
         const cwd = process.cwd();
-        const { config } = loadConfig(cwd);
-        const contentDir = resolveContentDir(config, cwd);
         await runDiagnoseBundle({
-          contentDir,
-          projectDir: cwd,
+          contentDir: cwd,
+          brainDir: cwd,
           pid,
           out: opts.out,
           yes: opts.yes === true,

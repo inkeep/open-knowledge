@@ -1,15 +1,20 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import type { BrowserWindow, Menu, MenuItemConstructorOptions } from 'electron';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const warn = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/desktop-logger.ts', () => ({
   getLogger: () => ({ info: () => {}, warn, error: () => {}, debug: () => {} }),
 }));
 
+import { openAssetOrReveal } from '../../src/main/asset-allowlist.ts';
 import {
   buildAssetMenuTemplate,
   popAssetMenu,
   revealMenuLabel,
+  showAssetMenu,
 } from '../../src/main/asset-menu.ts';
 
 describe('revealMenuLabel — platform-specific Reveal text', () => {
@@ -180,5 +185,190 @@ describe('popAssetMenu', () => {
 
     expect(buildFromTemplate).not.toHaveBeenCalled();
     expect(popup).not.toHaveBeenCalled();
+  });
+});
+
+describe('showAssetMenu', () => {
+  function menuRig(options: { destroyed?: boolean } = {}) {
+    let template: MenuItemConstructorOptions[] = [];
+    let closeMenu: (() => void) | undefined;
+    const popups: unknown[] = [];
+    const buildFromTemplate = (built: MenuItemConstructorOptions[]) => {
+      template = built;
+      return {
+        popup: (popupOptions: { callback?: () => void }) => {
+          popups.push(popupOptions);
+          closeMenu = popupOptions.callback;
+        },
+      } as unknown as ReturnType<typeof Menu.buildFromTemplate>;
+    };
+    const window = {
+      id: 7,
+      isDestroyed: () => options.destroyed === true,
+    } as unknown as BrowserWindow;
+    const ran: string[] = [];
+    const actions = {
+      reveal: () => {
+        ran.push('reveal');
+      },
+      openInDefault: () => {
+        ran.push('openInDefault');
+      },
+      copyLink: () => {
+        ran.push('copyLink');
+      },
+    };
+    const choose = (label: string) => {
+      const item = template.find((entry) => entry.label === label);
+      if (item?.click === undefined) throw new Error(`no ${label} item`);
+      (item.click as () => void)();
+    };
+    return {
+      deps: { Menu: { buildFromTemplate }, window },
+      actions,
+      ran,
+      popups,
+      choose,
+      close: () => closeMenu?.(),
+    };
+  }
+
+  test('in a single-file window, choosing Open in default app leaves the open to the renderer instead of opening in main', async () => {
+    const rig = menuRig();
+    const shown = showAssetMenu(rig.deps, {
+      kind: 'asset',
+      platform: 'darwin',
+      caller: 'lone-file',
+      actions: rig.actions,
+    });
+    rig.choose('Open in default app');
+    rig.close();
+    await expect(shown).resolves.toBe('open-linked-file');
+    expect(rig.ran).toEqual([]);
+  });
+
+  test.each([
+    ['Reveal in Finder', 'reveal'],
+    ['Copy link', 'copyLink'],
+  ])(
+    'in a single-file window, %s still runs in main and leaves nothing to the renderer',
+    async (label, action) => {
+      const rig = menuRig();
+      const shown = showAssetMenu(rig.deps, {
+        kind: 'asset',
+        platform: 'darwin',
+        caller: 'lone-file',
+        actions: rig.actions,
+      });
+      rig.choose(label);
+      rig.close();
+      await expect(shown).resolves.toBeNull();
+      expect(rig.ran).toEqual([action]);
+    },
+  );
+
+  test('in a single-file window, closing the menu without choosing leaves nothing to the renderer', async () => {
+    const rig = menuRig();
+    const shown = showAssetMenu(rig.deps, {
+      kind: 'wiki-link',
+      platform: 'darwin',
+      caller: 'lone-file',
+      actions: rig.actions,
+    });
+    expect(rig.popups).toHaveLength(1);
+    rig.close();
+    await expect(shown).resolves.toBeNull();
+    expect(rig.ran).toEqual([]);
+  });
+
+  test('in a single-file window that closed before the menu could show, the request settles with nothing to do', async () => {
+    const rig = menuRig({ destroyed: true });
+    const shown = showAssetMenu(rig.deps, {
+      kind: 'asset',
+      platform: 'darwin',
+      caller: 'lone-file',
+      actions: rig.actions,
+    });
+    await expect(shown).resolves.toBeNull();
+    expect(rig.popups).toEqual([]);
+  });
+
+  test.each([
+    { label: 'brain window', caller: 'main' },
+    { label: 'note window', caller: 'note' },
+    { label: 'sender no window record names', caller: undefined },
+  ] as const)('a $label answers at once and opens the chosen file in main', async ({ caller }) => {
+    const rig = menuRig();
+    let answered = false;
+    const shown = showAssetMenu(rig.deps, {
+      kind: 'asset',
+      platform: 'darwin',
+      caller,
+      actions: rig.actions,
+    }).then((action) => {
+      answered = true;
+      return action;
+    });
+    await expect(shown).resolves.toBeNull();
+    expect(answered).toBe(true);
+    expect(rig.popups).toEqual([{ window: rig.deps.window }]);
+    rig.choose('Open in default app');
+    expect(rig.ran).toEqual(['openInDefault']);
+  });
+
+  describe('a brain window on the real filesystem', () => {
+    let root: string;
+
+    beforeEach(() => {
+      root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-asset-menu-')));
+      mkdirSync(join(root, 'brain'));
+      writeFileSync(join(root, 'outside.pdf'), 'pdf');
+      writeFileSync(join(root, 'brain', 'inside.pdf'), 'pdf');
+    });
+
+    afterEach(() => {
+      rmSync(root, { recursive: true, force: true });
+    });
+
+    test.each([
+      ['../outside.pdf', { ok: false, reason: 'path-escape' }, []],
+      ['inside.pdf', { ok: true }, [join('brain', 'inside.pdf')]],
+    ] as const)(
+      "a brain window's menu runs the Open in default app action it is given, and openAssetOrReveal without the single-file option applies folder containment to %s",
+      async (relPath, outcome, expected) => {
+        const rig = menuRig();
+        const handedToOs: string[] = [];
+        let opening: ReturnType<typeof openAssetOrReveal> | undefined;
+        const shown = showAssetMenu(rig.deps, {
+          kind: 'asset',
+          platform: process.platform,
+          caller: 'main',
+          actions: {
+            ...rig.actions,
+            openInDefault: () => {
+              opening = openAssetOrReveal(
+                {
+                  projectPath: join(root, 'brain'),
+                  platform: process.platform,
+                  openPath: async (canonical) => {
+                    handedToOs.push(relative(root, canonical));
+                    return '';
+                  },
+                  showItemInFolder: (canonical) => {
+                    handedToOs.push(`reveal ${relative(root, canonical)}`);
+                  },
+                },
+                relPath,
+              );
+              return opening.then(() => {});
+            },
+          },
+        });
+        await expect(shown).resolves.toBeNull();
+        rig.choose('Open in default app');
+        await expect(opening).resolves.toEqual(outcome);
+        expect(handedToOs).toEqual(expected);
+      },
+    );
   });
 });

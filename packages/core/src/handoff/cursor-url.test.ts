@@ -22,7 +22,7 @@ test('buildCursorUrl threads double-encoded prompt for doc-scoped as text=<dbl-e
 test('buildCursorUrl doc-scoped double-encodes prompt containing literal %', () => {
   const url = buildCursorUrl(payload({ prompt: 'a%b' }));
   expect(url).toContain('text=a%2525b');
-  // precedent #60 invariant: no native file-attach.
+  // precedent #native-handoff-payload invariant: no native file-attach.
   expect(url).not.toContain('file=');
 });
 
@@ -93,7 +93,7 @@ test('buildCursorUrl empty-prompt defensive fallback applies to doc-scoped too',
 });
 
 test('buildCursorUrl project-scoped (composeEmptySpacePrompt) double-encodes prompt + keeps workspace + mode', () => {
-  const prompt = composeEmptySpacePrompt(true);
+  const prompt = composeEmptySpacePrompt();
   const url = buildCursorUrl(payload({ prompt, docPath: '' }));
   const doubleEncoded = encodeURIComponent(encodeURIComponent(prompt));
   expect(url).toBe(
@@ -109,7 +109,7 @@ test('buildCursorUrl project-scoped double-encodes adversarial prompt (round-tri
   expect(decodeURIComponent(decodeURIComponent(text as string))).toBe(adversarialPrompt);
 });
 
-test('INVARIANT: buildCursorUrl threads double-encoded prompt through ALL scopes; precedent #60 = no file=', () => {
+test('INVARIANT: buildCursorUrl threads double-encoded prompt through ALL scopes; precedent #native-handoff-payload = no file=', () => {
   const cases: ReadonlyArray<{
     projectDir: string;
     docPath: string;
@@ -146,7 +146,7 @@ test('INVARIANT: buildCursorUrl threads double-encoded prompt through ALL scopes
       docPath: c.docPath,
       prompt: c.prompt,
     });
-    // precedent #60 invariant — no native file-attach.
+    // precedent #native-handoff-payload invariant — no native file-attach.
     expect(url).not.toContain('file=');
     expect(url).toContain('text=');
     expect(url).toContain('workspace=');
@@ -175,4 +175,13 @@ test('INVARIANT: buildCursorUrl empty-prompt fallback drops text= across input v
     expect(url).toContain('workspace=');
     expect(url).toContain('mode=agent');
   }
+});
+
+test('buildCursorUrl names no workspace for a brain with no project directory', () => {
+  expect(buildCursorUrl(payload({ projectDir: '', docPath: '' }))).toBe(
+    'cursor://anysphere.cursor-deeplink/prompt?text=open%2520this&mode=agent',
+  );
+  expect(buildCursorUrl(payload({ projectDir: '', docPath: '', prompt: '' }))).toBe(
+    'cursor://anysphere.cursor-deeplink/prompt?mode=agent',
+  );
 });

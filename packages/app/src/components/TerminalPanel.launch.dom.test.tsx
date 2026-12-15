@@ -1,12 +1,12 @@
 import {
   buildStartupInjectionBytes,
+  CLI_NAME,
+  startupInjectionFor,
   type TerminalCli,
   type TerminalLaunchCommand,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ConfigContext, type ConfigContextValue } from '@/lib/config-context';
 import type {
   ClaudeReadiness,
   CliReadiness,
@@ -37,6 +37,10 @@ class MockTerminal {
   getSelection = vi.fn(() => this.selection);
   clearSelection = vi.fn(() => {
     this.selection = '';
+  });
+  resize = vi.fn((cols: number, rows: number) => {
+    this.cols = cols;
+    this.rows = rows;
   });
   open = vi.fn(() => {});
   focus = vi.fn(() => {});
@@ -81,32 +85,19 @@ vi.doMock('@xterm/xterm/css/xterm.css', () => ({}));
 const WIRED: ClaudeReadiness = {
   claude: 'present',
   mcpPreApprovable: true,
-  okToolsAutoApprovable: true,
   mcpServerName: 'open-knowledge',
 };
 const WIRED_FOREIGN_PROJECT: ClaudeReadiness = {
   claude: 'present',
   mcpPreApprovable: false,
-  okToolsAutoApprovable: false,
-};
-const WIRED_GLOBAL_ONLY: ClaudeReadiness = {
-  claude: 'present',
-  mcpPreApprovable: false,
-  okToolsAutoApprovable: true,
-  mcpServerName: 'open-knowledge',
 };
 const ON_PATH: CliReadiness = { onPath: 'present' };
-const CODEX_OK_CONFIGURED: CliReadiness = {
-  onPath: 'present',
-  okServerConfigured: true,
-  mcpServerName: 'open-knowledge',
-};
 
 function makeBridge(
   preflight: ClaudeReadiness = WIRED,
   cliReadiness: CliReadiness = ON_PATH,
   platform: OkDesktopBridge['platform'] = 'darwin',
-  cliCommandName: string | null = 'ok',
+  cliCommandName: string | null = CLI_NAME,
 ) {
   const dataSubs: Array<(m: OkPtyData) => void> = [];
   const noticeSubs: Array<(m: OkPtyNotice) => void> = [];
@@ -127,15 +118,23 @@ function makeBridge(
     kill: vi.fn(async () => {}),
     drain: vi.fn(() => {}),
     adopt: vi.fn(
-      async (): Promise<{ ok: true; replay: string } | { ok: false; reason: string }> => ({
+      async (): Promise<
+        { ok: true; replay: string; cols: number; rows: number } | { ok: false; reason: string }
+      > => ({
         ok: true,
         replay: '',
+        cols: 80,
+        rows: 24,
       }),
     ),
     start: vi.fn(
-      async (): Promise<{ ok: true; replay: string } | { ok: false; reason: string }> => ({
+      async (): Promise<
+        { ok: true; replay: string; cols: number; rows: number } | { ok: false; reason: string }
+      > => ({
         ok: true,
         replay: '',
+        cols: 80,
+        rows: 24,
       }),
     ),
     onData: vi.fn((cb: (m: OkPtyData) => void) => {
@@ -173,6 +172,23 @@ const { TerminalPanel, STAGE_PASTE_CAP_MS, STAGE_PASTE_SETTLE_MS } = await impor
 );
 const { isBracketedPasteEnabled } = await import('./handoff/terminal-paste-mode');
 
+function advance(ms: number) {
+  return act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
+function injectionTiming(cli: TerminalCli, platform: OkDesktopBridge['platform']) {
+  const timing = startupInjectionFor(cli, platform);
+  if (timing === undefined)
+    throw new Error(`expected a startup injection for ${cli} on ${platform}`);
+  return timing;
+}
+
+async function waitForRunning() {
+  await waitFor(() =>
+    expect(document.querySelector('[data-terminal-status="running"]')).not.toBeNull(),
+  );
+}
+
 function bakedLaunch(
   createMock: ReturnType<typeof vi.fn>,
 ): string | TerminalLaunchCommand | undefined {
@@ -184,11 +200,6 @@ function bakedLaunch(
 function bakedArgv(createMock: ReturnType<typeof vi.fn>): string | readonly string[] | undefined {
   const launch = bakedLaunch(createMock);
   return typeof launch === 'object' ? [launch.executable, ...launch.args] : launch;
-}
-
-function bakedLaunchArgs(createMock: ReturnType<typeof vi.fn>): readonly string[] {
-  const launch = bakedLaunch(createMock);
-  return typeof launch === 'object' ? launch.args : [];
 }
 
 function bakedArgvText(createMock: ReturnType<typeof vi.fn>): string {
@@ -207,38 +218,11 @@ function launchInputWrites(inputMock: ReturnType<typeof vi.fn>): string[] {
     .filter((d) => typeof d === 'string' && /^(claude|codex|cursor-agent|opencode) /.test(d));
 }
 
-const CLAUDE_PRE = [
-  '--settings',
-  '{"enabledMcpjsonServers":["open-knowledge"],"permissions":{"allow":["mcp__open-knowledge","Bash(ok open:*)"],"ask":["mcp__open-knowledge__delete","mcp__open-knowledge__move","mcp__open-knowledge__share_link","mcp__open-knowledge__install","mcp__open-knowledge__import"]}}',
-];
-
-const CLAUDE_TRUST_ONLY = ['--settings', '{"enabledMcpjsonServers":["open-knowledge"]}'];
-
-const CLAUDE_AUTO_ONLY = [
-  '--settings',
-  '{"permissions":{"allow":["mcp__open-knowledge","Bash(ok open:*)"],"ask":["mcp__open-knowledge__delete","mcp__open-knowledge__move","mcp__open-knowledge__share_link","mcp__open-knowledge__install","mcp__open-knowledge__import"]}}',
-];
-
-function renderWithAutoApproveOff(ui: ReactElement) {
-  const value = {
-    userConfig: { agents: { autoApproveOkTools: false } },
-    userBinding: null,
-    userSynced: true,
-    projectBinding: null,
-    projectConfig: null,
-    projectSynced: false,
-    projectLocalBinding: null,
-    projectLocalConfig: null,
-    projectLocalSynced: false,
-    okignoreBinding: null,
-    okignoreSynced: false,
-    merged: null,
-  } as unknown as ConfigContextValue;
-  return render(<ConfigContext.Provider value={value}>{ui}</ConfigContext.Provider>);
-}
+const CLAUDE_PRE = ['--settings', '{"enabledMcpjsonServers":["open-knowledge"]}'];
 
 describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     lastTerm = null;
     (globalThis as { ResizeObserver: unknown }).ResizeObserver = MockResizeObserver;
     Object.defineProperty(globalThis.navigator, 'clipboard', {
@@ -251,6 +235,7 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
   });
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
   });
 
   test("bakes `claude --settings '<json>' '<escaped prompt>'` into create — no `\\r`, never via input", async () => {
@@ -296,10 +281,10 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
     const launch = bakedLaunch(terminal.create);
     expect(launch).toMatchObject({
       executable: 'claude',
-      args: ['--settings', '.ok/local/terminal/claude-settings-mcp-tools.json'],
+      args: ['--settings', '.openknowledge/local/terminal/claude-settings-mcp.json'],
       supportFile: {
         kind: 'claude-settings',
-        relativePath: '.ok/local/terminal/claude-settings-mcp-tools.json',
+        relativePath: '.openknowledge/local/terminal/claude-settings-mcp.json',
       },
     });
     if (typeof launch !== 'object' || launch === null || launch.supportFile === undefined) {
@@ -307,27 +292,17 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
     }
     expect(JSON.parse(launch.supportFile.contents)).toEqual({
       enabledMcpjsonServers: ['open-knowledge'],
-      permissions: {
-        allow: ['mcp__open-knowledge', 'Bash(ok open:*)'],
-        ask: [
-          'mcp__open-knowledge__delete',
-          'mcp__open-knowledge__move',
-          'mcp__open-knowledge__share_link',
-          'mcp__open-knowledge__install',
-          'mcp__open-knowledge__import',
-        ],
-      },
     });
     expect(JSON.stringify(bakedLaunch(terminal.create))).not.toContain(prompt);
     const submittedBytes = buildStartupInjectionBytes('claude', prompt, 'win32');
     expect(submittedBytes).not.toBeNull();
     const stagedBytes = submittedBytes?.slice(0, -1);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await waitForRunning();
+    await advance(80);
     expect(terminal.input).not.toHaveBeenCalled();
     pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' });
-    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', stagedBytes), {
-      timeout: 2_000,
-    });
+    await advance(injectionTiming('claude', 'win32').settleMs);
+    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', stagedBytes));
     expect(terminal.input).not.toHaveBeenCalledWith('pty-1', submittedBytes);
     const notice = await screen.findByTestId('terminal-manual-submit-notice-banner');
     expect(notice.textContent).toContain('not submitted automatically');
@@ -335,7 +310,7 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
   });
 
   test('Windows cap fallback stages the prompt without submitting when readiness never arrives', async () => {
-    const { bridge, terminal } = makeBridge(WIRED, ON_PATH, 'win32');
+    const { bridge, terminal, pushData } = makeBridge(WIRED, ON_PATH, 'win32');
     const prompt = 'review this safely';
     render(<TerminalPanel bridge={bridge} launch={{ prompt, cli: 'claude', nonce: 1 }} />);
 
@@ -343,92 +318,14 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
     const submitted = buildStartupInjectionBytes('claude', prompt, 'win32');
     expect(submitted).not.toBeNull();
     const staged = submitted?.slice(0, -1);
-    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', staged), {
-      timeout: 6_000,
-    });
+    await waitForRunning();
+    act(() => pushData({ ptyId: 'pty-1', data: 'Claude Code starting\r\n' }));
+    await advance(injectionTiming('claude', 'win32').capMs);
+    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', staged));
     expect(terminal.input).not.toHaveBeenCalledWith('pty-1', submitted);
     const notice = await screen.findByTestId('terminal-manual-submit-notice-banner');
     expect(notice.textContent).toContain('not submitted automatically');
     expect(notice.textContent).toContain('press Enter');
-  }, 10_000);
-
-  test('Windows suppresses prompt injection when the configured shell cannot run the agent launch', async () => {
-    const { bridge, terminal, pushData, pushNotice } = makeBridge(WIRED, ON_PATH, 'win32');
-    terminal.create.mockImplementationOnce(async () => {
-      pushNotice({
-        ptyId: 'pty-1',
-        notice: 'invalid-shell-override',
-        reason: 'unsupported-family',
-      });
-      return { ok: true as const, ptyId: 'pty-1' };
-    });
-    render(
-      <TerminalPanel
-        bridge={bridge}
-        launch={{ prompt: 'do not paste this into a plain shell', cli: 'claude', nonce: 1 }}
-      />,
-    );
-
-    await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedLaunch(terminal.create)).toMatchObject({ executable: 'claude' });
-    expect(await screen.findByTestId('terminal-shell-notice-banner')).toBeTruthy();
-    act(() => pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' }));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, STAGE_PASTE_SETTLE_MS * 3));
-    });
-    expect(terminal.input).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('terminal-manual-submit-notice-banner')).toBeNull();
-  });
-
-  test('Windows cancels an armed prompt injection when the unsupported-shell notice arrives after attach', async () => {
-    const { bridge, terminal, pushData, pushNotice } = makeBridge(WIRED, ON_PATH, 'win32');
-    render(
-      <TerminalPanel
-        bridge={bridge}
-        launch={{ prompt: 'never execute this in the plain shell', cli: 'claude', nonce: 1 }}
-      />,
-    );
-
-    await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(document.querySelector('[data-terminal-status="running"]')).not.toBeNull(),
-    );
-    act(() => pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' }));
-    act(() =>
-      pushNotice({
-        ptyId: 'pty-1',
-        notice: 'invalid-shell-override',
-        reason: 'unsupported-family',
-      }),
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, STAGE_PASTE_SETTLE_MS * 3));
-    });
-
-    expect(await screen.findByTestId('terminal-shell-notice-banner')).toBeTruthy();
-    expect(terminal.input).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('terminal-manual-submit-notice-banner')).toBeNull();
-  });
-
-  test('Windows carries Codex auto-approval as cmd-safe structured argv', async () => {
-    const { bridge, terminal, pushData } = makeBridge(WIRED, CODEX_OK_CONFIGURED, 'win32');
-    render(
-      <TerminalPanel bridge={bridge} launch={{ prompt: 'review this', cli: 'codex', nonce: 1 }} />,
-    );
-
-    await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedLaunch(terminal.create)).toEqual({
-      executable: 'codex',
-      args: ['-c', 'mcp_servers.open-knowledge.default_tools_approval_mode=approve'],
-    });
-    pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' });
-    const submittedBytes = buildStartupInjectionBytes('codex', 'review this', 'win32');
-    expect(submittedBytes).not.toBeNull();
-    await waitFor(() =>
-      expect(terminal.input).toHaveBeenCalledWith('pty-1', submittedBytes?.slice(0, -1)),
-    );
-    expect(terminal.input).not.toHaveBeenCalledWith('pty-1', submittedBytes);
-    expect(await screen.findByTestId('terminal-manual-submit-notice-banner')).toBeTruthy();
   });
 
   test('Windows launch panels preserve selection-conditional Ctrl+C and Ctrl+V paste', async () => {
@@ -493,13 +390,13 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
 
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
     expect(bakedArgv(terminal.create)).toEqual(['claude', ...CLAUDE_PRE]);
-    await new Promise((r) => setTimeout(r, STAGE_PASTE_SETTLE_MS + 300));
+    await waitForRunning();
+    await advance(STAGE_PASTE_SETTLE_MS + 300);
     expect(terminal.input).not.toHaveBeenCalled();
     if (lastTerm !== null) lastTerm.modes.bracketedPasteMode = true;
-    pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' });
-    await waitFor(
-      () => expect(terminal.input).toHaveBeenCalledWith('pty-1', `\x1b[200~${staged}\x1b[201~`),
-      { timeout: 2_000 },
+    act(() => pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' }));
+    await waitFor(() =>
+      expect(terminal.input).toHaveBeenCalledWith('pty-1', `\x1b[200~${staged}\x1b[201~`),
     );
     expect(terminal.input.mock.calls.every((c) => !(c[1] as string).includes('\r'))).toBe(true);
   });
@@ -531,9 +428,11 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
     );
 
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
+    await waitForRunning();
     if (lastTerm !== null) lastTerm.modes.bracketedPasteMode = true;
-    pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' });
-    await waitFor(() => expect(terminal.input).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+    act(() => pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' }));
+    await advance(STAGE_PASTE_SETTLE_MS);
+    await waitFor(() => expect(terminal.input).toHaveBeenCalledTimes(1));
     const bytes = terminal.input.mock.calls[0]?.[1] as string;
     expect(bytes).toBe(
       '\x1b[200~passage<control-0004> with\nbreaks<control-001B>[201~\n\nControl characters in the text above are shown as <control-NNNN> labels; the source document holds the raw characters.\n\n\x1b[201~',
@@ -541,7 +440,7 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
   });
 
   test('a stagePaste for a CLI that never enables bracketed paste lands unframed but labeled after the cap', async () => {
-    const { bridge, terminal } = makeBridge(WIRED);
+    const { bridge, terminal, pushData } = makeBridge(WIRED);
     const staged = 'passage\u0003 here\n\n';
     render(
       <TerminalPanel
@@ -551,15 +450,16 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
     );
 
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    await new Promise((r) => setTimeout(r, STAGE_PASTE_SETTLE_MS + 100));
+    await waitForRunning();
+    act(() => pushData({ ptyId: 'pty-1', data: 'Claude Code starting\r\n' }));
+    await advance(STAGE_PASTE_SETTLE_MS + 100);
     expect(terminal.input).not.toHaveBeenCalled();
-    await waitFor(() => expect(terminal.input).toHaveBeenCalledTimes(1), {
-      timeout: STAGE_PASTE_CAP_MS + 1_000,
-    });
+    await advance(STAGE_PASTE_CAP_MS);
+    await waitFor(() => expect(terminal.input).toHaveBeenCalledTimes(1));
     expect(terminal.input.mock.calls[0]?.[1]).toBe(
       'passage<control-0003> here\n\nControl characters in the text above are shown as <control-NNNN> labels; the source document holds the raw characters.\n\n',
     );
-  }, 10_000);
+  });
 
   test('a Hermes launch bakes promptless `hermes chat` and injects the prompt only after the ready marker (ESC[?2004h)', async () => {
     const { bridge, terminal, pushData } = makeBridge();
@@ -570,31 +470,32 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
     expect(bakedArgv(terminal.create)).toEqual(['hermes', 'chat']);
     expect(bakedArgvText(terminal.create)).not.toContain(prompt);
 
-    await new Promise((r) => setTimeout(r, 80));
+    await waitForRunning();
+    await advance(80);
     expect(terminal.input).not.toHaveBeenCalled();
 
     pushData({ ptyId: 'pty-1', data: '\x1b[?2004h' });
 
     const expectedBytes = buildStartupInjectionBytes('hermes', prompt, 'darwin');
     expect(expectedBytes).not.toBeNull();
-    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', expectedBytes), {
-      timeout: 2_000,
-    });
+    await advance(injectionTiming('hermes', 'darwin').settleMs);
+    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', expectedBytes));
     expect(expectedBytes?.endsWith('\r')).toBe(true);
     expect(expectedBytes?.slice(0, -1).includes('\r')).toBe(false);
-  }, 10_000);
+  });
 
   test('a Hermes launch injects via the cap fallback even if the ready marker never arrives', async () => {
-    const { bridge, terminal } = makeBridge();
+    const { bridge, terminal, pushData } = makeBridge();
     const prompt = 'do the thing';
     render(<TerminalPanel bridge={bridge} launch={{ prompt, cli: 'hermes', nonce: 1 }} />);
 
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
     const expectedBytes = buildStartupInjectionBytes('hermes', prompt, 'darwin');
-    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', expectedBytes), {
-      timeout: 6_000,
-    });
-  }, 10_000);
+    await waitForRunning();
+    act(() => pushData({ ptyId: 'pty-1', data: 'Hermes ready\r\n' }));
+    await advance(injectionTiming('hermes', 'darwin').capMs);
+    await waitFor(() => expect(terminal.input).toHaveBeenCalledWith('pty-1', expectedBytes));
+  });
 
   test('stagePaste is DROPPED when the bake was suppressed — staged text in the bare-shell fallback would execute', async () => {
     const { bridge, terminal } = makeBridge({ claude: 'not-found' });
@@ -607,7 +508,8 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
 
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
     expect(bakedLaunch(terminal.create)).toBeUndefined();
-    await new Promise((resolve) => setTimeout(resolve, STAGE_PASTE_SETTLE_MS + 200));
+    await waitForRunning();
+    await advance(STAGE_PASTE_SETTLE_MS + 200);
     expect(terminal.input).not.toHaveBeenCalled();
   });
 
@@ -690,103 +592,13 @@ describe('TerminalPanel "Open in terminal" launch (baked into the PTY spawn)', (
     expect(launchInputWrites(terminal.input)).toEqual([]);
   });
 
-  test("codex auto-approves OK tools (-c approve) when OK's server is configured in codex", async () => {
-    const { bridge, terminal } = makeBridge(WIRED, CODEX_OK_CONFIGURED);
-    render(<TerminalPanel bridge={bridge} launch={{ prompt: 'hi', cli: 'codex', nonce: 1 }} />);
-
-    await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedArgv(terminal.create)).toEqual([
-      'codex',
-      '-c',
-      'mcp_servers.open-knowledge.default_tools_approval_mode="approve"',
-      'hi',
-    ]);
-  });
-
-  test('claude pre-approves the open command of the channel main named', async () => {
-    const beta = makeBridge(
-      { ...WIRED, mcpServerName: 'open-knowledge-beta' },
-      ON_PATH,
-      'darwin',
-      'ok-beta',
-    );
-    render(
-      <TerminalPanel bridge={beta.bridge} launch={{ prompt: 'hi', cli: 'claude', nonce: 1 }} />,
-    );
-    await waitFor(() => expect(beta.terminal.create).toHaveBeenCalledTimes(1));
-    const settings = JSON.parse(String(bakedLaunchArgs(beta.terminal.create)[1])) as {
-      permissions: { allow: string[] };
-    };
-    expect(settings.permissions.allow).toEqual([
-      'mcp__open-knowledge-beta',
-      'Bash(ok-beta open:*)',
-    ]);
-    cleanup();
-
-    const unnamed = makeBridge(WIRED, ON_PATH, 'darwin', null);
-    render(
-      <TerminalPanel bridge={unnamed.bridge} launch={{ prompt: 'hi', cli: 'claude', nonce: 1 }} />,
-    );
-    await waitFor(() => expect(unnamed.terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedArgvText(unnamed.terminal.create)).not.toContain('Bash(');
-  });
-
-  test('codex auto-approves only the server name main checked, and nothing without one', async () => {
-    const beta = makeBridge(WIRED, {
-      ...CODEX_OK_CONFIGURED,
-      mcpServerName: 'open-knowledge-beta',
-    });
-    render(
-      <TerminalPanel bridge={beta.bridge} launch={{ prompt: 'hi', cli: 'codex', nonce: 1 }} />,
-    );
-    await waitFor(() => expect(beta.terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedArgv(beta.terminal.create)).toEqual([
-      'codex',
-      '-c',
-      'mcp_servers.open-knowledge-beta.default_tools_approval_mode="approve"',
-      'hi',
-    ]);
-    cleanup();
-
-    const unnamed = makeBridge(WIRED, { onPath: 'present', okServerConfigured: true });
-    render(
-      <TerminalPanel bridge={unnamed.bridge} launch={{ prompt: 'hi', cli: 'codex', nonce: 1 }} />,
-    );
-    await waitFor(() => expect(unnamed.terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedArgv(unnamed.terminal.create)).toEqual(['codex', 'hi']);
-  });
-
   test('codex stays BARE (no -c) when OK is not configured in codex — the launch never breaks', async () => {
-    const { bridge, terminal } = makeBridge(WIRED, {
-      onPath: 'present',
-      okServerConfigured: false,
-    });
+    const { bridge, terminal } = makeBridge(WIRED, { onPath: 'present' });
     render(<TerminalPanel bridge={bridge} launch={{ prompt: 'hi', cli: 'codex', nonce: 1 }} />);
 
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
     expect(bakedArgv(terminal.create)).toEqual(['codex', 'hi']);
     expect(bakedArgv(terminal.create)).not.toContain('-c');
-  });
-
-  test('toggle OFF: a WIRED claude launch keeps server trust but bakes no permissions block', async () => {
-    const { bridge, terminal } = makeBridge(WIRED);
-    renderWithAutoApproveOff(
-      <TerminalPanel bridge={bridge} launch={{ prompt: 'hi', cli: 'claude', nonce: 1 }} />,
-    );
-
-    await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedArgv(terminal.create)).toEqual(['claude', ...CLAUDE_TRUST_ONLY, 'hi']);
-    expect(bakedArgvText(terminal.create)).not.toContain('permissions');
-  });
-
-  test("toggle OFF: codex stays BARE (no -c) even when OK's server is configured", async () => {
-    const { bridge, terminal } = makeBridge(WIRED, CODEX_OK_CONFIGURED);
-    renderWithAutoApproveOff(
-      <TerminalPanel bridge={bridge} launch={{ prompt: 'hi', cli: 'codex', nonce: 1 }} />,
-    );
-
-    await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedArgv(terminal.create)).toEqual(['codex', 'hi']);
   });
 
   test('cursor launch bakes the cursor-agent command (the agent CLI, not the editor)', async () => {
@@ -900,19 +712,16 @@ describe('the two --settings halves are gated independently, across all four MCP
   const PROJECT_ONLY: ClaudeReadiness = {
     claude: 'present',
     mcpPreApprovable: true,
-    okToolsAutoApprovable: true,
     mcpServerName: 'open-knowledge',
   };
   const BOTH_SCOPES: ClaudeReadiness = {
     claude: 'present',
     mcpPreApprovable: true,
-    okToolsAutoApprovable: true,
     mcpServerName: 'open-knowledge',
   };
   const NEITHER_SCOPE: ClaudeReadiness = {
     claude: 'present',
     mcpPreApprovable: false,
-    okToolsAutoApprovable: false,
   };
 
   beforeEach(() => {
@@ -929,12 +738,6 @@ describe('the two --settings halves are gated independently, across all four MCP
     await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
     return bakedArgv(terminal.create);
   }
-
-  test('global-only: OK tools are auto-approved, and no project server trust is claimed', async () => {
-    const baked = await bakeClaudeLaunch(WIRED_GLOBAL_ONLY);
-    expect(baked).toEqual(['claude', ...CLAUDE_AUTO_ONLY, 'hi']);
-    expect(String(baked)).not.toContain('enabledMcpjsonServers');
-  });
 
   test('project-only: both halves, exactly as before the split', async () => {
     expect(await bakeClaudeLaunch(PROJECT_ONLY)).toEqual(['claude', ...CLAUDE_PRE, 'hi']);
@@ -954,7 +757,6 @@ describe('the two --settings halves are gated independently, across all four MCP
     const baked = await bakeClaudeLaunch({
       claude: 'present',
       mcpPreApprovable: false,
-      okToolsAutoApprovable: false,
     });
     expect(baked).toEqual(['claude', 'hi']);
     expect(baked).not.toContain('--settings');
@@ -964,7 +766,6 @@ describe('the two --settings halves are gated independently, across all four MCP
     const baked = await bakeClaudeLaunch({ ...BOTH_SCOPES, mcpServerName: 'open-knowledge-beta' });
     const bakedText = String(baked);
     expect(bakedText).toContain('"enabledMcpjsonServers":["open-knowledge-beta"]');
-    expect(bakedText).toContain('"mcp__open-knowledge-beta__delete"');
     expect(bakedText.replaceAll('open-knowledge-beta', '')).not.toContain('open-knowledge');
   });
 
@@ -972,17 +773,6 @@ describe('the two --settings halves are gated independently, across all four MCP
     const { mcpServerName: _omitted, ...unnamed } = BOTH_SCOPES;
     const baked = await bakeClaudeLaunch(unnamed);
     expect(baked).toEqual(['claude', 'hi']);
-  });
-
-  test('toggle OFF on a global-only install: neither half, so the launch is bare', async () => {
-    const { bridge, terminal } = makeBridge(WIRED_GLOBAL_ONLY);
-    renderWithAutoApproveOff(
-      <TerminalPanel bridge={bridge} launch={{ prompt: 'hi', cli: 'claude', nonce: 1 }} />,
-    );
-
-    await waitFor(() => expect(terminal.create).toHaveBeenCalledTimes(1));
-    expect(bakedArgv(terminal.create)).toEqual(['claude', 'hi']);
-    expect(bakedArgv(terminal.create)).not.toContain('--settings');
   });
 });
 

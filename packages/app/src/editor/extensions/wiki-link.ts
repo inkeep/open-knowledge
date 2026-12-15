@@ -1,14 +1,16 @@
-import { WikiLink as BaseWikiLink } from '@inkeep/open-knowledge-core/extensions/wiki-link';
-import { resolveWikiLinkTarget } from '@inkeep/open-knowledge-core/utils/wiki-link-resolve';
+import { WikiLink as BaseWikiLink } from '@inkeep/openknowledge-core/extensions/wiki-link';
+import { resolveWikiLinkTarget } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import { NodeSelection } from '@tiptap/pm/state';
 import { createElement } from 'react';
+import { pushRoute } from '@/lib/app-route';
 import { openExternalUrl } from '@/lib/external-link';
 import { resolveLinkTargetIntent } from '../../components/link-target-intent';
-import { type ResolvedPageIcon, resolvePageIcon } from '../../components/page-header-utils';
 import { hashFromAssetPath } from '../../lib/doc-hash';
 import { getInteractionLayer } from '../interaction-layer-host';
 import {
   openHashHrefInNewTab,
   openInternalHashHrefInNewTab,
+  pushLinkedHashOnceListed,
   toInternalHashHref,
 } from '../internal-link-helpers';
 import {
@@ -18,16 +20,30 @@ import {
 import {
   getPageListCache,
   type PageListCacheSnapshot,
+  pageListRefreshInFlightAttempt,
   subscribePageListCache,
+  subscribePageListRefreshes,
+  subscribePageListRefreshOutcomes,
 } from '../page-list-cache';
 import { isSafeNavigationUrl } from '../safe-navigation-url';
-import { WikiLinkPropPanel } from './WikiLinkPropPanel';
+import { claimSingleFileLinkClick } from '../single-file-link-click';
 import {
-  getWikiLinkResolutionCandidates,
-  resolveWikiLinkAssetTarget,
-  resolveWikiLinkTargetDocName,
-} from './wiki-link-helpers';
+  isInMissingLinkBubbleMenu,
+  repositionMissingLinkBubbleMenu,
+} from './missing-wiki-link-bubble-menu';
+import { WikiLinkPropPanel } from './WikiLinkPropPanel';
+import { getWikiLinkResolutionCandidates, resolveWikiLinkAssetTarget } from './wiki-link-helpers';
 import { configureWikiLinkSuggestion, wikiLinkSuggestionKey } from './wiki-link-suggestion';
+
+export function resolveWikiLinkIntent(target: string, cache: PageListCacheSnapshot | null) {
+  return resolveLinkTargetIntent(target, {
+    pages: cache?.pages ?? new Set<string>(),
+    folderPaths: cache?.folderPaths ?? new Set<string>(),
+    pagesBySlug: cache?.pagesBySlug,
+    pagesByBasename: cache?.pagesByBasename,
+    fallbackTargets: getWikiLinkResolutionCandidates(target),
+  });
+}
 
 let __wikiLinkNodeIdCounter = 0;
 
@@ -39,18 +55,13 @@ function __resetWikiLinkNodeIdCounterForTests(): void {
   __wikiLinkNodeIdCounter = 0;
 }
 
-interface BuildChipDomResult {
-  dom: HTMLElement;
-  iconSpan: HTMLElement;
-}
-
 function buildWikiLinkChipDom(params: {
   nodeId: string;
   target: string;
   alias: string | null;
   anchor: string | null;
   doc?: Pick<Document, 'createElement' | 'createTextNode'>;
-}): BuildChipDomResult {
+}): HTMLElement {
   const docImpl: Pick<Document, 'createElement' | 'createTextNode'> =
     params.doc ??
     (typeof document !== 'undefined'
@@ -76,34 +87,15 @@ function buildWikiLinkChipDom(params: {
   dom.classList.add('wiki-link-chip');
   dom.style.touchAction = 'manipulation';
 
-  const iconSpan = docImpl.createElement('span') as HTMLElement;
-  iconSpan.setAttribute('data-wiki-link-icon', '');
-  iconSpan.setAttribute('aria-hidden', 'true');
-  dom.appendChild(iconSpan);
-
   const labelText = params.alias ?? `${params.target}${params.anchor ? `#${params.anchor}` : ''}`;
   const labelNode = docImpl.createTextNode(labelText);
   dom.appendChild(labelNode);
 
-  return { dom, iconSpan };
+  return dom;
 }
 
 const resolutionStates = new WeakMap<PageListCacheSnapshot, Map<string, string | null>>();
 const RESOLUTION_CACHE_LIMIT = 512;
-
-export function getWikiLinkIcon(
-  target: string,
-  cache: PageListCacheSnapshot | null,
-): ResolvedPageIcon | null {
-  if (!cache || !target) return null;
-  const docName = resolveWikiLinkTargetDocName(target, cache);
-  if (!docName) return null;
-  const rawIcon = cache.pageIcons?.get(docName);
-  if (!rawIcon) return null;
-  const resolved = resolvePageIcon(rawIcon);
-  if (resolved.kind === 'unsupported') return null;
-  return resolved;
-}
 
 export function getWikiLinkResolutionState(
   target: string,
@@ -147,13 +139,7 @@ function computeWikiLinkResolutionState(
         ? 'unresolved'
         : null;
   }
-  const intent = resolveLinkTargetIntent(target, {
-    pages: cache.pages,
-    folderPaths: cache.folderPaths,
-    pagesBySlug: cache.pagesBySlug,
-    pagesByBasename: cache.pagesByBasename,
-    fallbackTargets: getWikiLinkResolutionCandidates(target),
-  });
+  const intent = resolveWikiLinkIntent(target, cache);
   if (intent.kind !== 'create') return intent.displayState;
   return isLinkValidationVisible() ? 'unresolved' : null;
 }
@@ -168,35 +154,6 @@ function syncWikiLinkResolutionState(dom: HTMLElement, state: string | null): vo
   dom.setAttribute('data-resolution-state', next);
 }
 
-export function syncWikiLinkIconSlot(
-  iconSpan: HTMLElement,
-  icon: ResolvedPageIcon | null,
-  docImpl: Pick<Document, 'createElement' | 'createTextNode'> = document,
-): void {
-  const nextKind = icon?.kind ?? '';
-  const nextValue = icon?.value ?? '';
-  if (
-    iconSpan.getAttribute('data-kind') === nextKind &&
-    iconSpan.getAttribute('data-value') === nextValue
-  ) {
-    return;
-  }
-  iconSpan.setAttribute('data-kind', nextKind);
-  iconSpan.setAttribute('data-value', nextValue);
-  while (iconSpan.firstChild) iconSpan.removeChild(iconSpan.firstChild);
-  if (!icon) return;
-  if (icon.kind === 'emoji') {
-    iconSpan.appendChild(docImpl.createTextNode(icon.value));
-    return;
-  }
-  const img = docImpl.createElement('img') as HTMLImageElement;
-  img.setAttribute('src', icon.value);
-  img.setAttribute('alt', '');
-  img.setAttribute('draggable', 'false');
-  img.setAttribute('referrerpolicy', 'no-referrer');
-  iconSpan.appendChild(img);
-}
-
 export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
   priority: 200,
 
@@ -208,29 +165,27 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
   },
 
   addNodeView() {
+    const noteDocName = this.options.docName;
     return ({ editor, node, getPos }) => {
       const nodeId = nextWikiLinkNodeId();
       const target = String(node.attrs.target ?? '');
       const alias = node.attrs.alias != null ? String(node.attrs.alias) : null;
       const anchor = node.attrs.anchor != null ? String(node.attrs.anchor) : null;
-      const { dom, iconSpan } = buildWikiLinkChipDom({ nodeId, target, alias, anchor });
+      const dom = buildWikiLinkChipDom({ nodeId, target, alias, anchor });
 
       let currentNode = node;
 
-      const refreshIconSlot = () => {
+      const refreshResolutionState = () => {
         const liveTarget = String(currentNode.attrs.target ?? '');
         const liveAnchor =
           currentNode.attrs.anchor != null ? String(currentNode.attrs.anchor) : null;
         const snapshot = getPageListCache();
-        syncWikiLinkIconSlot(iconSpan, getWikiLinkIcon(liveTarget, snapshot));
         syncWikiLinkResolutionState(
           dom,
           getWikiLinkResolutionState(liveTarget, liveAnchor, snapshot),
         );
       };
-      refreshIconSlot();
-      const unsubscribePageListCache = subscribePageListCache(refreshIconSlot);
-      const unsubscribePolicy = subscribeToLinkValidationPolicy(refreshIconSlot);
+      refreshResolutionState();
 
       const safeGetPos = (): number | undefined => {
         const pos = getPos();
@@ -238,36 +193,56 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
       };
 
       const layer = getInteractionLayer(editor);
-      const handlePrimary = ({ newTab }: { newTab: boolean }): boolean => {
-        const live = currentNode.attrs;
-        const liveTarget = typeof live.target === 'string' ? live.target : '';
-        if (!liveTarget) return false;
-        const liveAnchor = typeof live.anchor === 'string' ? live.anchor : null;
-        const cache = getPageListCache();
+      if (import.meta.env.DEV) {
+        Object.defineProperty(dom, '__qa019ActiveInteractionNode', {
+          get: () => layer.getActiveNode(),
+        });
+      }
+      let pendingClickDocument: Document | null = null;
+      let pendingActivation: {
+        target: string;
+        anchor: string | null;
+      } | null = null;
+
+      const clearPendingActivation = (): void => {
+        pendingActivation = null;
+        pendingClickDocument?.removeEventListener('pointerdown', cancelPendingActivation, true);
+        pendingClickDocument?.removeEventListener('keydown', cancelPendingActivation, true);
+        pendingClickDocument = null;
+      };
+
+      const cancelPendingActivation = (): void => {
+        clearPendingActivation();
+      };
+
+      const activateWithCache = (
+        activation: {
+          target: string;
+          anchor: string | null;
+          newTab: boolean;
+          newWindow: boolean;
+        },
+        cache: PageListCacheSnapshot | null,
+      ): boolean => {
         const classified = resolveWikiLinkTarget(
-          liveTarget,
-          liveAnchor,
+          activation.target,
+          activation.anchor,
           cache ?? new Set<string>(),
         );
         if (!classified) return false;
         if (classified.kind === 'doc') {
-          const intent = resolveLinkTargetIntent(liveTarget, {
-            pages: cache?.pages ?? new Set<string>(),
-            folderPaths: cache?.folderPaths ?? new Set<string>(),
-            pagesBySlug: cache?.pagesBySlug,
-            pagesByBasename: cache?.pagesByBasename,
-            fallbackTargets: getWikiLinkResolutionCandidates(liveTarget),
-          });
+          if (cache === null) return false;
+          const intent = resolveWikiLinkIntent(activation.target, cache);
           if (intent.kind === 'create') return false;
           const targetDocName =
             intent.kind === 'navigate' ? intent.hashDocName : classified.docName;
-          if (newTab) {
+          if (activation.newTab) {
             openInternalHashHrefInNewTab({
               docName: targetDocName,
               anchor: classified.anchor,
             });
           } else {
-            window.location.assign(
+            void pushLinkedHashOnceListed(targetDocName, () =>
               toInternalHashHref({ docName: targetDocName, anchor: classified.anchor }),
             );
           }
@@ -280,16 +255,74 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
               cache?.assetPaths ?? new Set<string>(),
               cache?.filePaths,
             ) ?? classified.url.replace(/^\//, '');
-          if (newTab) {
+          if (activation.newTab) {
             openHashHrefInNewTab(hashFromAssetPath(assetPath));
           } else {
-            window.location.hash = hashFromAssetPath(assetPath);
+            pushRoute(hashFromAssetPath(assetPath));
           }
           return true;
         }
         if (!isSafeNavigationUrl(classified.url)) return false;
-        openExternalUrl(classified.url);
+        openExternalUrl(classified.url, { newWindow: activation.newWindow });
         return true;
+      };
+
+      const replayPendingActivation = (cache: PageListCacheSnapshot): void => {
+        const activation = pendingActivation;
+        if (activation === null) return;
+        clearPendingActivation();
+        activateWithCache({ ...activation, newTab: false, newWindow: false }, cache);
+      };
+
+      const unsubscribePageListCache = subscribePageListCache(refreshResolutionState);
+      const unsubscribePageListRefreshes = subscribePageListRefreshes(({ snapshot }) => {
+        replayPendingActivation(snapshot);
+      });
+      const unsubscribePageListRefreshOutcomes = subscribePageListRefreshOutcomes(() => {
+        const activation = pendingActivation;
+        if (activation === null || pageListRefreshInFlightAttempt() !== null) return;
+        clearPendingActivation();
+      });
+      const unsubscribePolicy = subscribeToLinkValidationPolicy(refreshResolutionState);
+
+      const handlePrimary = ({
+        newTab,
+        newWindow = newTab,
+        repeat,
+      }: {
+        newTab: boolean;
+        newWindow?: boolean;
+        repeat: boolean;
+      }): boolean => {
+        clearPendingActivation();
+        const live = currentNode.attrs;
+        const liveTarget = typeof live.target === 'string' ? live.target : '';
+        if (!liveTarget) return false;
+        const singleFileClick = claimSingleFileLinkClick(
+          { text: liveTarget, kind: 'wiki' },
+          noteDocName,
+          { repeat },
+        );
+        if (singleFileClick !== null) return singleFileClick;
+        const liveAnchor = typeof live.anchor === 'string' ? live.anchor : null;
+        const cache = getPageListCache();
+        const activation = { target: liveTarget, anchor: liveAnchor, newTab, newWindow };
+        const classified = resolveWikiLinkTarget(
+          liveTarget,
+          liveAnchor,
+          cache ?? new Set<string>(),
+        );
+        const needsCache =
+          classified?.kind === 'doc' || (classified?.kind === 'asset' && classified.literal);
+        if (cache !== null || !needsCache) {
+          if (activateWithCache(activation, cache)) return true;
+        }
+        if (!needsCache || newTab || pageListRefreshInFlightAttempt() === null) return false;
+        pendingActivation = { target: liveTarget, anchor: liveAnchor };
+        pendingClickDocument = dom.ownerDocument;
+        pendingClickDocument.addEventListener('pointerdown', cancelPendingActivation, true);
+        pendingClickDocument.addEventListener('keydown', cancelPendingActivation, true);
+        return false;
       };
       layer.register({
         type: 'wikiLink',
@@ -299,12 +332,22 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
           propPanel: (ctx) =>
             createElement(WikiLinkPropPanel, {
               editor,
+              nodeId: ctx.nodeId,
               getPos: safeGetPos,
               onClose: ctx.deactivate,
-              onNavigate: (newTab: boolean) => handlePrimary({ newTab }),
+              onNavigate: (newTab: boolean, repeat: boolean, newWindow?: boolean) =>
+                handlePrimary({ newTab, newWindow, repeat }),
             }),
         },
         handlePrimary,
+        onDismiss: () => {
+          const { selection } = editor.state;
+          if (selection instanceof NodeSelection && selection.from === safeGetPos()) {
+            editor.commands.setTextSelection(selection.to);
+          }
+        },
+        ownsElement: (element) => isInMissingLinkBubbleMenu(editor, nodeId, element),
+        onClickActivation: () => repositionMissingLinkBubbleMenu(editor),
       });
 
       return {
@@ -312,11 +355,17 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
         ignoreMutation: () => true,
         update: (updatedNode) => {
           if (updatedNode.type.name !== 'wikiLink') return false;
-          currentNode = updatedNode;
           const newTarget = String(updatedNode.attrs.target ?? '');
           const newAlias = updatedNode.attrs.alias != null ? String(updatedNode.attrs.alias) : null;
           const newAnchor =
             updatedNode.attrs.anchor != null ? String(updatedNode.attrs.anchor) : null;
+          if (
+            pendingActivation !== null &&
+            (pendingActivation.target !== newTarget || pendingActivation.anchor !== newAnchor)
+          ) {
+            clearPendingActivation();
+          }
+          currentNode = updatedNode;
           dom.setAttribute('data-target', newTarget);
           dom.setAttribute('data-alias', newAlias ?? '');
           dom.setAttribute('data-anchor', newAnchor ?? '');
@@ -331,12 +380,15 @@ export const WikiLink = BaseWikiLink.extend<{ docName: string }>({
           } else {
             dom.appendChild(dom.ownerDocument.createTextNode(labelText));
           }
-          refreshIconSlot();
+          refreshResolutionState();
           return true;
         },
         destroy: () => {
+          clearPendingActivation();
           layer.deregister(nodeId);
           unsubscribePageListCache();
+          unsubscribePageListRefreshes();
+          unsubscribePageListRefreshOutcomes();
           unsubscribePolicy();
         },
       };

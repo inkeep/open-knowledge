@@ -1,0 +1,53 @@
+{
+  "public-api/families/folder-sync.ts": {
+    "reason": "`public-api/families/folder-sync.ts` contains descriptions required by the folder-sync contract. Remove each exception when its description fits the word limit.",
+    "texts": {
+      "public": [
+        "#/components/schemas/FolderSyncAssetCreateOperation/properties/executable/description",
+        "#/components/schemas/FolderSyncAssetUpdateOperation/properties/executable/description",
+        "#/components/schemas/FolderSyncIncompleteRenameDependencies/properties/reason/description",
+        "#/components/schemas/FolderSyncRefusedOperationOutcome/properties/reason/description",
+        "#/components/schemas/FolderSyncRefusedOperationResult/properties/reason/description",
+        "#/components/schemas/FolderSyncUnavailableSnapshotEntry/properties/reason/description",
+        "#/paths/~1v1~1brains~1{brainId}~1folder-sync~1bindings~1{bindingId}~1batches~1stage/post/description",
+        "#/paths/~1v1~1brains~1{brainId}~1folder-sync~1bindings~1{bindingId}~1batches~1{batchId}~1operations~1{operationId}~1execute/post/description"
+      ],
+      "local": [
+        "#/components/schemas/FolderSyncAssetCreateOperation/properties/executable/description",
+        "#/components/schemas/FolderSyncAssetUpdateOperation/properties/executable/description",
+        "#/components/schemas/FolderSyncIncompleteRenameDependencies/properties/reason/description",
+        "#/components/schemas/FolderSyncRefusedOperationOutcome/properties/reason/description",
+        "#/components/schemas/FolderSyncRefusedOperationResult/properties/reason/description",
+        "#/components/schemas/FolderSyncUnavailableSnapshotEntry/properties/reason/description"
+      ]
+    }
+  },
+  "public-api/folder-sync-refusals.ts": {
+    "reason": "`public-api/folder-sync-refusals.ts` contains descriptions required by the folder-sync contract. Remove each exception when its description fits the word limit.",
+    "texts": {
+      "public": [
+        "#/components/parameters/OpenknowledgeFolderSyncBinding/description",
+        "#/components/parameters/OpenknowledgeFolderSyncProtocol/description",
+        "#/paths/~1v1~1brains~1{brainId}~1uploads/post/parameters/header/openknowledge-folder-sync-binding/description",
+        "#/paths/~1v1~1brains~1{brainId}~1uploads~1{uploadId}~1complete/post/parameters/header/openknowledge-folder-sync-binding/description"
+      ]
+    }
+  },
+  "schemas/api/uploads.ts": {
+    "reason": "`schemas/api/uploads.ts` contains descriptions required by the folder-sync contract. Remove each exception when its description fits the word limit.",
+    "texts": {
+      "public": [
+        "#/components/schemas/FileTransferUploadPartProblem/properties/folderSyncStagingRefusal/description",
+        "#/components/schemas/FileTransferUploadUsageProblem/properties/folderSyncStagingRefusal/description",
+        "#/components/schemas/UploadFolderSyncTarget/properties/kind/description",
+        "#/components/schemas/UploadInvalidRequest/properties/folderSyncStagingRefusal/description"
+      ]
+    }
+  },
+  "schemas/folder-sync.ts": {
+    "reason": "`schemas/folder-sync.ts` contains descriptions required by the folder-sync contract. Remove each exception when its description fits the word limit.",
+    "texts": {
+      "local": ["#/components/schemas/LocalFolderSyncPause/properties/kind/description"]
+    }
+  }
+}

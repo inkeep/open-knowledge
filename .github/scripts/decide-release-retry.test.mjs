@@ -302,7 +302,7 @@ describe('finalize refuses to promote a superseded stable on a re-run', () => {
       env: {
         PATH: `${dir}:${process.env.PATH}`,
         RUNNER_TEMP: dir,
-        GITHUB_REPOSITORY: 'inkeep/open-knowledge',
+        GITHUB_REPOSITORY: 'inkeep/openknowledge',
         GITHUB_RUN_ATTEMPT: '2',
         RELEASE_TAG: 'v0.83.0',
         STUB_LATEST: '',

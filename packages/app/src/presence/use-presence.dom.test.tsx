@@ -1,5 +1,5 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import type { AgentPresenceEntry } from '@inkeep/open-knowledge-core';
+import type { AgentPresenceEntry } from '@inkeep/openknowledge-core';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { AwarenessUser } from './identity';
@@ -8,6 +8,11 @@ import { usePresence } from './use-presence';
 interface FakeAwarenessState {
   user?: AwarenessUser;
   mode?: 'wysiwyg' | 'source';
+  humanPresence?: {
+    user: AwarenessUser;
+    mode?: 'wysiwyg' | 'source';
+    currentDoc?: string | null;
+  };
   agentPresence?: Record<string, AgentPresenceEntry>;
 }
 
@@ -74,7 +79,19 @@ function PresenceProbe({
         : `agent:${participant.agentId}:${participant.presence.currentDoc}`,
     )
     .join('|');
-  return <output data-testid="presence-current">{current}</output>;
+  const crossDoc = presence.crossDoc
+    .map((participant) =>
+      participant.kind === 'human'
+        ? `human:${participant.clientId}:${participant.tabCount}`
+        : `agent:${participant.agentId}:${participant.presence.currentDoc}`,
+    )
+    .join('|');
+  return (
+    <>
+      <output data-testid="presence-current">{current}</output>
+      <output data-testid="presence-crossdoc">{crossDoc}</output>
+    </>
+  );
 }
 
 describe('usePresence runtime self-filtering', () => {
@@ -134,6 +151,106 @@ describe('usePresence runtime self-filtering', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('presence-current').textContent).toBe('agent:agent-1:doc.md');
+    });
+  });
+
+  test('shows a remote human in cross-document presence when they are editing another file', async () => {
+    const activeAwareness = makeAwareness({
+      clientID: 101,
+      localState: { user: makeHuman('Alex', 'principal-alex') },
+      states: [[101, { user: makeHuman('Alex', 'principal-alex'), mode: 'wysiwyg' }]],
+    });
+    const systemAwareness = makeAwareness({
+      clientID: 501,
+      localState: {
+        humanPresence: {
+          user: makeHuman('Alex', 'principal-alex'),
+          mode: 'wysiwyg',
+          currentDoc: 'doc.md',
+        },
+      },
+      states: [
+        [
+          501,
+          {
+            humanPresence: {
+              user: makeHuman('Alex', 'principal-alex'),
+              currentDoc: 'doc.md',
+            },
+          },
+        ],
+        [
+          602,
+          {
+            humanPresence: {
+              user: makeHuman('Sam', 'principal-sam'),
+              currentDoc: 'other.md',
+            },
+          },
+        ],
+      ],
+    });
+
+    render(
+      <PresenceProbe
+        activeProvider={asProvider(activeAwareness)}
+        systemProvider={asProvider(systemAwareness)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('presence-current').textContent).toBe('');
+      expect(screen.getByTestId('presence-crossdoc').textContent).toBe('human:602:1');
+    });
+  });
+
+  test('keeps a remote human in current presence when their project state names the active file', async () => {
+    const activeAwareness = makeAwareness({
+      clientID: 101,
+      localState: { user: makeHuman('Alex', 'principal-alex') },
+      states: [[101, { user: makeHuman('Alex', 'principal-alex'), mode: 'wysiwyg' }]],
+    });
+    const systemAwareness = makeAwareness({
+      clientID: 501,
+      localState: {
+        humanPresence: {
+          user: makeHuman('Alex', 'principal-alex'),
+          mode: 'wysiwyg',
+          currentDoc: 'doc.md',
+        },
+      },
+      states: [
+        [
+          501,
+          {
+            humanPresence: {
+              user: makeHuman('Alex', 'principal-alex'),
+              currentDoc: 'doc.md',
+            },
+          },
+        ],
+        [
+          602,
+          {
+            humanPresence: {
+              user: makeHuman('Sam', 'principal-sam'),
+              currentDoc: 'doc.md',
+            },
+          },
+        ],
+      ],
+    });
+
+    render(
+      <PresenceProbe
+        activeProvider={asProvider(activeAwareness)}
+        systemProvider={asProvider(systemAwareness)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('presence-current').textContent).toBe('human:602:1');
+      expect(screen.getByTestId('presence-crossdoc').textContent).toBe('');
     });
   });
 });

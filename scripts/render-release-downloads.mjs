@@ -15,10 +15,7 @@ const ROWS = [
 ];
 
 export function stripDownloadsBlock(body) {
-  return body.replace(
-    /\n?<!-- ok-downloads:start -->[\s\S]*?<!-- ok-downloads:end -->\n?/g,
-    '\n',
-  );
+  return body.replace(/\n?<!-- ok-downloads:start -->[\s\S]*?<!-- ok-downloads:end -->\n?/g, '\n');
 }
 
 export function renderDownloadsBlock({ tag, repo, assetNames }) {
@@ -60,7 +57,9 @@ function parseArgs(argv) {
 function main() {
   const { tag, repo } = parseArgs(process.argv.slice(2));
   if (!tag || !repo) {
-    process.stderr.write('usage: render-release-downloads.mjs --tag <vX.Y.Z> --repo <owner/name>  (release JSON on stdin)\n');
+    process.stderr.write(
+      'usage: render-release-downloads.mjs --tag <vX.Y.Z> --repo <owner/name>  (release JSON on stdin)\n',
+    );
     process.exitCode = 1;
     return;
   }
@@ -71,7 +70,9 @@ function main() {
     try {
       release = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     } catch (error) {
-      process.stderr.write(`render-release-downloads: stdin is not valid JSON (${error.message})\n`);
+      process.stderr.write(
+        `render-release-downloads: stdin is not valid JSON (${error.message})\n`,
+      );
       process.exitCode = 1;
       return;
     }

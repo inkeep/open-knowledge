@@ -24,7 +24,7 @@ async function setupDoc(page: Page, api: ApiHelpers, markdown: string): Promise<
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
   await api.replaceDoc(docName, markdown);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
@@ -50,6 +50,7 @@ async function waitForFallback(page: Page, componentName: string): Promise<void>
     componentName,
     { timeout: 8_000 },
   );
+  await page.locator('.raw-mdx-fallback-wrapper .cm-content').first().waitFor();
 }
 
 async function fallbackState(page: Page): Promise<FallbackState> {

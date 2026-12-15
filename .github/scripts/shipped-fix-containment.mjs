@@ -1,4 +1,3 @@
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint directly, outside Turbo. */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -11,7 +10,7 @@ const FULL_SHA_RE = /\b[0-9a-f]{40}\b/g;
 const APPLIED_LINE_RE = /^Applied:(.*)$/gm;
 const CHERRY_LINE_RE = /^([+-]) ([0-9a-f]{40})$/;
 const ANNOTATION_LIMIT = 10;
-const DEFAULT_REPO = 'inkeep/open-knowledge';
+const DEFAULT_REPO = 'inkeep/openknowledge';
 
 export const REFUSED_EXIT = 2;
 
@@ -454,7 +453,8 @@ const VALUE_FLAGS = new Set([
 ]);
 
 function parseMajor(raw) {
-  if (!/^(0|[1-9]\d*)$/.test(raw)) throw new Error(`--major takes a non-negative integer, not ${raw}`);
+  if (!/^(0|[1-9]\d*)$/.test(raw))
+    throw new Error(`--major takes a non-negative integer, not ${raw}`);
   return Number(raw);
 }
 

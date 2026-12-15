@@ -1,6 +1,10 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { setBrainRuntime } from '@/lib/runtime-profile';
+import { localBrainScope, TEST_LOCAL_BRAIN_ID } from './stored-names.test-helper';
 
 vi.doMock('@/lib/use-collab-url', () => ({
   useCollabUrl: () => ({
@@ -12,8 +16,14 @@ vi.doMock('@/lib/use-collab-url', () => ({
   }),
 }));
 
+setBrainRuntime(false);
+
 const { DocumentProvider, useDocumentContext } = await import('./DocumentContext');
-const { folderTabId, docTabId, localTabSessionStorageKey } = await import('./editor-tabs');
+const { documentIndexOf } = await import('./document-index');
+const { __resetPageListCacheForTests, setPageListCache } = await import('./page-list-cache');
+const { folderTabId, docTabId, editorTabSessionItem, writeEditorTabSession } = await import(
+  './editor-tabs'
+);
 
 function Harness() {
   const ctx = useDocumentContext();
@@ -92,6 +102,8 @@ async function renderHarness() {
 
 afterEach(() => {
   cleanup();
+  __resetPageListCacheForTests();
+  setBrowserBrainId(null);
   window.localStorage.clear();
   window.location.hash = '';
 });
@@ -115,22 +127,20 @@ describe('folder tab survives a stale page-list sync', () => {
   });
 
   test('a restored session keeps its folder tab through a stale sync', async () => {
-    window.localStorage.setItem(
-      localTabSessionStorageKey(window.location.origin),
-      JSON.stringify({
-        updatedAt: new Date('2026-05-13T00:00:00.000Z').toISOString(),
-        panes: [
-          {
-            id: 'pane-main',
-            openTabs: [folderTabId('notes')],
-            pinnedTabIds: [],
-            activeTabId: folderTabId('notes'),
-            size: 100,
-          },
-        ],
-        focusedPaneId: 'pane-main',
-      }),
-    );
+    setBrowserBrainId(TEST_LOCAL_BRAIN_ID);
+    writeEditorTabSession(editorTabSessionItem(localBrainScope()), {
+      updatedAt: new Date('2026-05-13T00:00:00.000Z').toISOString(),
+      panes: [
+        {
+          id: 'pane-main',
+          openTabs: [folderTabId('notes')],
+          pinnedTabIds: [],
+          activeTabId: folderTabId('notes'),
+          size: 100,
+        },
+      ],
+      focusedPaneId: 'pane-main',
+    });
     window.location.hash = '#/notes/';
     const user = userEvent.setup();
     render(
@@ -163,7 +173,13 @@ describe('folder tab survives a stale page-list sync', () => {
   });
 
   test('a folder the user is not on is still pruned', async () => {
-    window.location.hash = '#/readme';
+    window.location.hash = '#/readme.md';
+    setPageListCache({
+      pages: new Set(['readme']),
+      folderPaths: new Set(),
+      pagesBySlug: new Map(),
+      documentIndex: documentIndexOf(new Map([['readme', storedDocumentPath('readme.md')]]), true),
+    });
     const user = userEvent.setup();
     await renderHarness();
 

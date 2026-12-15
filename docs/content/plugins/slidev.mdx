@@ -1,34 +1,29 @@
 ---
 title: Slidev
 icon: LuPresentation
-description: Present a markdown document as a slide deck in its own window, rendered by the Slidev CLI.
+description: Preview and present Markdown slide decks in the desktop app. Turning on the Slidev plugin downloads Slidev for you.
 ---
 
-[Slidev](https://sli.dev/) renders a markdown file as a presentation, with slides separated by `---`. Mark a document, click the toolbar action, and the deck opens in its own OpenKnowledge window.
+[Slidev](https://sli.dev/) renders a markdown file as a presentation, with slides separated by `---`. Mark a document as a deck, and the desktop app previews it beside the source and opens it in its own presentation window.
 
 <Callout>
-  **Beta.** Desktop app only. Rendering is Slidev's, so it moves at Slidev's pace.
+  **Beta.** Previews and presentations require the desktop app. The browser shows no preview or presentation action, and keeps a [cloud brain](../features/cloud-brains.mdx)'s deck in Markdown source mode.
 </Callout>
 
-OpenKnowledge does not bundle or download Slidev. You install it yourself.
+## Turn on Slidev
 
-## Install Slidev
+Open desktop **Settings** and choose **Plugins** under **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux. Turn on **Slidev**. The switch applies to local and Cloud brains on this device.
 
-Install the CLI **and a theme**. Themes ship as separate packages and a deck cannot open without the one it declares; `@slidev/theme-default` covers decks that declare none.
+Turning Slidev on starts the download in the background from any brain window, whether or not you're signed in to OpenKnowledge Cloud. You can leave Settings while it downloads.
 
-```bash
-npm install -g @slidev/cli @slidev/theme-default
-```
+OpenKnowledge downloads Slidev again after an app update that changes its Slidev files, after you quit during a download, or after a damaged copy is removed. Desktop uses this copy, not a Slidev CLI installed on the computer or in a brain, and needs no hosted Slidev service. Slidev comes from the public npm registry (`registry.npmjs.org`) and is about 120 MB. If the app doesn't yet have its own copy of the Node.js version it uses, as after an update that changes that version, the download also fetches about 45 MB from `nodejs.org`. This computer must be able to reach both. Slidev then uses about 540 MB of disk in `plugins/slidev/` inside the app's home folder (`~/.openknowledge-cloud/` in the OpenKnowledge Cloud desktop app). Turning the plugin off keeps those files.
 
-Or add both packages to the project. A project-local install takes precedence over a global one, which is how you pin a deck to a Slidev version.
+While the switch is on, a **Slidev status** row appears once there is download progress, an installed copy, a failure, or a problem checking the status.
 
-Other install routes are in [Slidev's install guide](https://sli.dev/guide/install).
-
-## Turn on the plugin
-
-Open Settings → **User ▸ Plugins** and switch on **Slidev**. It's a user plugin, so the choice stays on your device and is never committed.
-
-The **Slidev** page in the sidebar reports whether OpenKnowledge found Slidev. If it didn't, the page offers the install command to copy and a **Run in terminal** button. Install, click back into OpenKnowledge, and the status updates without a restart.
+- **Downloading Slidev** shows the approximate download size. The download stops if it has not finished within 15 minutes or you quit the app.
+- **Slidev is installed on this device** means a preview that was waiting for the download can reopen automatically.
+- If the connection, verification or installation fails, select **Retry download** to start the download again. Switching Slidev off and back on leaves the failure waiting for a retry.
+- If OpenKnowledge couldn't check the status, select **Check again**. An unsupported operating system or processor has no retry action.
 
 ## Mark a document as a deck
 
@@ -50,31 +45,32 @@ slides: true
 - 40 teams onboarded
 ```
 
-An **Open in Slidev** action appears in the editor toolbar. Activating it starts a Slidev server for that document and opens the deck in its own window.
+In a desktop brain window, the deck opens in Markdown source mode with a live preview beside it, and its page menu offers **Copy as Markdown** but not **Export as PDF**. While Slidev is on, **Open in Slidev** in the page actions or **More actions** opens the deck in a separate presentation window. The action is hidden while Slidev downloads. If the download fails, the preview beside the source shows the failure with the same retry action as the **Slidev status** row. A single file opened on its own, outside a brain, has no preview and no presentation window.
 
-The action appears only when Slidev resolves. If you expect it and don't see it, check the plugin page.
+If a document stops being a deck while it is open, for example because you change `slides: true` to `slides: false` or delete the line, it stays in Markdown source mode until you turn off **Markdown editor**, in the page actions or with `Cmd+Option+M`, or close it and open it again. When you open it again, it opens in your usual editor mode.
 
-## Editing while presenting
+In the preview and the presentation window, Slidev's presenter view, built-in editor, drawing, recording and export are off.
 
-Edit the document and the open deck updates — Slidev watches the same file OpenKnowledge saves to. Your position in the deck is preserved. Expect a beat between typing and the refresh; OpenKnowledge debounces its writes to disk.
+The preview also shows download status. While Slidev is off, it says **Turn on the Slidev plugin in Settings to download Slidev for slide previews.** Its **Open Slidev settings** button opens **Plugins** in a main window, including when you are viewing the deck in a note window.
 
-Closing a deck window stops that deck's Slidev process. Quitting OpenKnowledge stops all of them.
+A local brain whose server was started by an older version of OpenKnowledge can't preview slides. The preview says "This brain's server is running an older version of OpenKnowledge, which can't preview slides." and offers **Restart with this app's version**. Restarting closes the server, so connected agents lose their OpenKnowledge MCP connection and may need to be restarted to reconnect. Opening, previewing or presenting a deck never restarts the server; it restarts only when you choose to. When a restart started in the same window succeeds, the preview opens by itself. After a restart started outside that window, such as in another window showing the same brain, choose **Try again** in the preview. The presentation window shows the same reason and "In the editor, choose Restart with this app's version in the slide preview, then choose Try again here."
 
-## Environment for the deck process
+## How previews work
 
-A globally installed Slidev is started through your shell on macOS and Linux, so the `PATH` and the variables your startup files set are what the deck sees. A project-local install is started directly, without a shell, so startup files do not apply to it. On Windows both are run through `cmd.exe` with AutoRun disabled, so no shell startup file reaches the deck either way.
+The brain stays authoritative. Desktop makes a private disposable copy of the saved deck and its referenced brain images; edits and collaboration continue through OpenKnowledge. The preview and an open presentation pick up saved changes to the deck and its images, so they can lag behind unsaved edits. A brief connection failure retains the last verified preview for at most 30 seconds, marked **Preview offline**. In a cloud brain, expired sign-in or refused access stops it. Closing the last viewer or quitting stops the compiler and removes its copy. After an app crash, the compiler exits and its private cache is reclaimed at the next startup. If a presentation window's page refuses to close, the window stays open and OpenKnowledge does not quit, without asking.
 
-On Linux that shell is interactive but not a login shell. Variables set only in your shell's login-only startup files (a proxy, a `JAVA_HOME`, a version manager init) do not reach the deck. For `bash` those are `/etc/profile`, `/etc/profile.d/`, `~/.profile` and `~/.bash_profile`, and for `zsh` they are `/etc/zprofile` and `~/.zprofile`. Put them in the file your shell reads for every interactive session (`~/.bashrc` for `bash`, `~/.zshrc` for `zsh`) if your deck's toolchain needs them. On macOS the deck runs in a login interactive shell, so every startup file applies.
+## Supported deck format [#cloud-decks]
 
-## Writing decks
+Every deck, in a local or Cloud brain, uses the same supported format.
 
-Past the frontmatter flag it's ordinary Slidev:
+The supported format includes Markdown, `---` separators, ordinary `$math$` without padded delimiters, block math, standard Mermaid 11 diagrams without ELK layouts, inert code blocks with numeric highlights, and declarative `v-click`, `v-clicks` and `v-after`. Frontmatter supports titles, descriptions, the default or no theme, the `default`, `center`, `cover`, `two-cols`, `quote` and `end` layouts, classes, supported transitions and hidden slides. Custom Vue/HTML, expressions, GFM strikethrough (`~~text~~`) and footnotes, npm dependencies, setup files, code runners, remote images and `src:` imports are refused. Refusal explains the preview problem without changing or blocking source edits.
 
-- [Syntax guide](https://sli.dev/guide/syntax) — separators, per-slide frontmatter, layouts, speaker notes, click animations, code blocks.
-- [Themes gallery](https://sli.dev/resources/theme-gallery) — install a theme's package before a deck declares it.
-- [Built-in components](https://sli.dev/builtin/components) — the Vue components available inside slides.
+Referenced PNG, JPEG, GIF, WebP and AVIF brain images are supported: at most 32 distinct image paths as written, 10 MB (10,000,000 bytes) per image and 20 MB (20,000,000 bytes) total. Two different spellings of the same file count as two paths, and repeating one spelling counts once. Each file counts once toward the 20 MB total.
 
-Two notes for longer decks:
+When a referenced image is missing, still being saved, or over a size limit, the preview and the presentation window check again every few seconds and show the deck once the image is complete and within the limits. For any other refused content, correct the deck: the preview beside the source checks again after each edit, and a presentation window checks again when you select **Try again**.
 
-- **Multi-file decks work.** Slidev's `src:` include pulls a slide's content from another file, so a deck can be one entry file plus a folder of slides.
-- **Keep the deck inside the project.** OpenKnowledge only opens documents that resolve inside the open project, including through symlinks.
+Escape literal currency as `\$5 and \$10`; ambiguous dollar delimiters can be refused even when the text is harmless. ELK Mermaid layouts are unsupported. Mermaid fences must have no attributes. Code fences support `text`, `plaintext`, `js`, `javascript`, `ts`, `typescript`, `jsx`, `tsx`, `html`, `css`, `json`, `yaml`, `yml`, `md`, `markdown`, `bash`, `shell`, `sh`, `sql`, `python`, `py`, `rust`, `rs`, `go`, `java`, `cpp`, `c`, `csharp`, `cs`, `diff` and `mermaid`; an empty language is also supported.
+
+All slides accept only `title`, `description`, `layout`, `class`, `transition` and `hide`. Supported transitions are `none`, `fade`, `slide-left`, `slide-right`, `slide-up` and `slide-down`. The first slide can additionally contain `slides: true`, `theme`, `tags`, `createdAt` and `updatedAt`. Other keys and executable fence attributes are refused without changing the source.
+
+Decks are limited to 256 slides and 1,000,000 source characters. A deck that takes Desktop longer than 10 seconds to check is refused as exceeding the size limit. Links may use only `http:`, `https:` or `mailto:`. Titles and descriptions must not contain `<`, `>`, `{` or `}`. Classes accept letters, digits, underscores, spaces and `:./%-`. Click components accept only `at`, `depth` and `every`, each an integer from 1 to 256; relative values such as `+2`, `hide` and other attributes are refused. Code highlights may use numeric ranges, `{all}` or `{none}`. At most two distinct decks and 32 viewers may be active; close another preview when capacity is exhausted.

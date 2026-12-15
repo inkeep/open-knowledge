@@ -1,19 +1,18 @@
 /**
- * Mounted by `EditorActivityPool` inside the doc's `DocumentBoundary` (peer to the conflict
- * `DiffViewBoundary` branch), so `provider` is sync-gated and the precedent #18(b) hybrid render
- * tree is preserved.
+ * Mounted by `EditorActivityPool` inside the doc's `DocumentBoundary` (the conflict
+ * `DiffViewBoundary` renders beside it, not inside), so `provider` is sync-gated and the
+ * precedent #activity-suspense-use-promise(warm-activity-cold-suspense) hybrid render tree is preserved.
  */
 
 import { syntaxHighlighting } from '@codemirror/language';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { useLingui } from '@lingui/react/macro';
-import { basicSetup } from 'codemirror';
+import type { TextEdit } from '@visimer/core';
 import { mermaid } from 'codemirror-lang-mermaid';
 import { useTheme } from 'next-themes';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { yCollab } from 'y-codemirror.next';
 import type * as Y from 'yjs';
 import {
   codeMirrorContentAttributes,
@@ -21,11 +20,26 @@ import {
 } from '@/editor/code-mirror-content-attributes';
 import { propEditorHighlight } from '@/editor/components/CodeMirrorPropInput';
 import { type MermaidSourceBinding, MermaidView } from '@/editor/components/Mermaid';
+import { useDocumentAccess } from '@/editor/document-access';
 import { type CmCacheEntry, mountCmEditor, parkCmEditor } from '@/editor/editor-cache';
 import { okCmTheme } from '@/editor/extensions/cm-theme';
 import { registerFullPageCmView, unregisterFullPageCmView } from '@/editor/full-page-cm-views';
+import { sourceModeSetup } from '@/editor/source-mode-setup';
+import { applySourceReadOnly, sourceReadOnly } from '@/editor/source-read-only';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import { acquireDocUndoManager } from './doc-undo-manager';
+import {
+  editorTextForSource,
+  isHighSurrogate,
+  sourceEditsForEditorChange,
+  textSourceCollab,
+} from './text-source-collab';
+
+interface TextSplice {
+  from: number;
+  to: number;
+  insertTo: number;
+}
 
 const darkTheme = okCmTheme({
   dark: true,
@@ -38,6 +52,7 @@ const lightTheme = okCmTheme({
   gutterBackground: 'var(--muted)',
 });
 
+// precedent #project-scope-as-one-unit app-wide: keyed by editor view, so a project's entries go with its views.
 const lastScrollSnapshots = new WeakMap<
   EditorView,
   ReturnType<EditorView['scrollSnapshot']> | undefined
@@ -50,21 +65,49 @@ const mapScrollSnapshotThroughEdits = EditorView.updateListener.of((update) => {
   }
 });
 
-export function replaceYText(ytext: Y.Text, next: string, origin?: unknown): void {
-  const current = ytext.toString();
-  if (current === next) return;
+function textSplice(current: string, next: string): TextSplice {
   let start = 0;
   const minLen = Math.min(current.length, next.length);
   while (start < minLen && current[start] === next[start]) start += 1;
+  while (start > 0 && isHighSurrogate(current.charCodeAt(start - 1))) start -= 1;
   let endCur = current.length;
   let endNext = next.length;
   while (endCur > start && endNext > start && current[endCur - 1] === next[endNext - 1]) {
     endCur -= 1;
     endNext -= 1;
   }
+  while (endCur < current.length && isHighSurrogate(current.charCodeAt(endCur - 1))) {
+    endCur += 1;
+    endNext += 1;
+  }
+  return { from: start, to: endCur, insertTo: endNext };
+}
+
+function applyDiagramEdits(ytext: Y.Text, next: string, edits: readonly TextEdit[]): string {
+  const current = ytext.toString();
+  const prepared = sourceEditsForEditorChange(current, next, edits);
+  if (!prepared) return editorTextForSource(current);
   const apply = () => {
-    if (endCur > start) ytext.delete(start, endCur - start);
-    if (endNext > start) ytext.insert(start, next.slice(start, endNext));
+    for (const edit of prepared.slice().reverse()) {
+      if (edit.end > edit.start) ytext.delete(edit.start, edit.end - edit.start);
+      if (edit.text) ytext.insert(edit.start, edit.text);
+    }
+  };
+  const doc = ytext.doc;
+  if (doc) doc.transact(apply, MERMAID_DIAGRAM_EDIT_ORIGIN);
+  else apply();
+  return editorTextForSource(ytext.toString());
+}
+
+export function replaceYText(ytext: Y.Text, next: string, origin?: unknown): void {
+  const current = ytext.toString();
+  if (current === next) return;
+  const splice = textSplice(current, next);
+  const apply = () => {
+    if (splice.to > splice.from) ytext.delete(splice.from, splice.to - splice.from);
+    if (splice.insertTo > splice.from) {
+      ytext.insert(splice.from, next.slice(splice.from, splice.insertTo));
+    }
   };
   const doc = ytext.doc;
   if (doc) doc.transact(apply, origin);
@@ -77,19 +120,21 @@ function MermaidSourcePane({
   ytext,
   provider,
   undoManager,
+  readOnly,
 }: {
   contentLabel: string;
   docName: string;
   ytext: Y.Text;
   provider: HocuspocusProvider;
   undoManager: Y.UndoManager;
+  readOnly: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cmEntryRef = useRef<CmCacheEntry | null>(null);
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === 'dark' ? darkTheme : lightTheme;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: theme and content label reconfigure the live view in the effects below
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read-only, theme and content label update the live view in the effects below
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -101,11 +146,19 @@ function MermaidSourcePane({
         const themeCompartment = new Compartment();
         const view = new EditorView({
           state: EditorState.create({
-            doc: ytext.toString(),
+            doc: editorTextForSource(ytext.toString()),
             extensions: [
+              sourceReadOnly.init(() => readOnly),
+              EditorState.transactionFilter.of((transaction) =>
+                transaction.startState.field(sourceReadOnly) &&
+                transaction.docChanged &&
+                transaction.annotation(Transaction.userEvent) !== undefined
+                  ? []
+                  : transaction,
+              ),
               codeMirrorContentAttributes(contentLabel),
-              basicSetup,
-              yCollab(ytext, provider.awareness, { undoManager }),
+              sourceModeSetup,
+              textSourceCollab(ytext, provider.awareness, { undoManager }),
               mermaid(),
               syntaxHighlighting(propEditorHighlight),
               EditorView.lineWrapping,
@@ -133,7 +186,6 @@ function MermaidSourcePane({
           themeCompartment,
           wordWrapCompartment: new Compartment(),
           placeholderCompartment: new Compartment(),
-          lintCompartment: new Compartment(),
         };
       },
     });
@@ -147,6 +199,11 @@ function MermaidSourcePane({
       parkCmEditor(entry);
     };
   }, [docName, ytext, provider, undoManager]);
+
+  useLayoutEffect(() => {
+    const entry = cmEntryRef.current;
+    if (entry) applySourceReadOnly(entry.view, readOnly);
+  }, [readOnly]);
 
   useEffect(() => {
     const entry = cmEntryRef.current;
@@ -264,14 +321,21 @@ export function MermaidDocEditor({
   }, [ytext]);
 
   const undoManager = acquireMermaidUndoManager(provider, ytext);
+  const readOnly = !useDocumentAccess(provider).canEdit;
 
   const editBinding: MermaidSourceBinding = {
-    canEdit: true,
-    commitChart: (next) => replaceYText(ytext, next, MERMAID_DIAGRAM_EDIT_ORIGIN),
+    canEdit: !readOnly,
+    commitChart: (next, edits) =>
+      readOnly ? editorTextForSource(ytext.toString()) : applyDiagramEdits(ytext, next, edits),
+    onHistoryShortcut: (direction) => {
+      if (readOnly) return;
+      if (direction === 'redo') undoManager.redo();
+      else undoManager.undo();
+    },
   };
 
   useEffect(() => {
-    if (isSourceMode) return;
+    if (isSourceMode || readOnly) return;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod || e.key.toLowerCase() !== 'z') return;
@@ -287,7 +351,7 @@ export function MermaidDocEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isSourceMode, undoManager]);
+  }, [isSourceMode, readOnly, undoManager]);
 
   return (
     <section
@@ -304,10 +368,15 @@ export function MermaidDocEditor({
             ytext={ytext}
             provider={provider}
             undoManager={undoManager}
+            readOnly={readOnly}
           />
         ) : (
           <div className="flex h-full min-h-0 flex-col p-3">
-            <MermaidView chart={source} editBinding={editBinding} className="min-h-0 flex-1" />
+            <MermaidView
+              chart={editorTextForSource(source)}
+              editBinding={editBinding}
+              className="min-h-0 flex-1"
+            />
           </div>
         )}
       </div>

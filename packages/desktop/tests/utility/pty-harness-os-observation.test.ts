@@ -132,6 +132,7 @@ function createScenario(
     platform: 'win32',
     env: {},
     shellExists: () => true,
+    pathProbe: () => null,
     startupTrace: { native: true },
     spawnQuery:
       spawnQuery ??
@@ -172,7 +173,6 @@ function createScenario(
     cwd: process.cwd(),
     cols: 80,
     rows: 24,
-    shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
   });
   worker.emit('online');
   worker.emit('message', 1);

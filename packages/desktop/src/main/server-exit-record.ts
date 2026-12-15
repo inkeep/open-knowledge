@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SERVER_EXIT_LOG } from '@inkeep/open-knowledge-core';
+import { SERVER_EXIT_LOG } from '@inkeep/openknowledge-core';
 
 const REASON_CORRELATION_WINDOW_MS = 3_000;
 
@@ -61,9 +61,9 @@ export function createServerExitRecorder(deps: ServerExitRecorderDeps): ServerEx
 
   function write(lockDir: string, record: WrittenServerExitRecord): void {
     try {
-      mkdirSync(lockDir, { recursive: true });
       writeFileSync(join(lockDir, SERVER_EXIT_LOG), `${JSON.stringify(record, null, 2)}\n`);
     } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
       try {
         deps.logger.warn(
           {

@@ -1,7 +1,7 @@
 import type { Blockquote, Paragraph, Root } from 'mdast';
 import type { MdxJsxAttribute, MdxJsxFlowElement } from 'mdast-util-mdx';
-import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
+import { visitMdast } from './mdast-visit.ts';
 
 type CalloutType =
   | 'note'
@@ -190,7 +190,7 @@ export function calloutTransformerPlugin() {
   return (tree: Root, file: VFile) => {
     const source = typeof file.value === 'string' ? file.value : '';
 
-    visit(tree, 'blockquote', (node, index, parent) => {
+    visitMdast(tree, 'blockquote', (node, index, parent) => {
       if (parent === undefined || typeof index !== 'number') return;
 
       const taggedType = extractTaggedType(node);

@@ -16,7 +16,7 @@ async function setupDoc(page: Page, api: ApiHelpers): Promise<string> {
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
   await api.replaceDoc(docName, DOC_MARKDOWN);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });

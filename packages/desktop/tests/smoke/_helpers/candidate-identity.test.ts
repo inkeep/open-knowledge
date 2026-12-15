@@ -8,8 +8,18 @@ import { mcpStatusMarkerPath, seedMcpConsentComplete } from './mcp-consent.ts';
 const makeTempDir = createTempDirFactory(afterEach);
 
 const candidates = [
-  { channel: 'Stable', bundle: 'OpenKnowledge.app', homeDir: '.ok', otherHomeDir: '.ok-beta' },
-  { channel: 'Beta', bundle: 'OpenKnowledge Beta.app', homeDir: '.ok-beta', otherHomeDir: '.ok' },
+  {
+    channel: 'Stable',
+    bundle: 'OpenKnowledge.app',
+    homeDir: '.openknowledge',
+    otherHomeDir: '.openknowledge-beta',
+  },
+  {
+    channel: 'Beta',
+    bundle: 'OpenKnowledge Beta.app',
+    homeDir: '.openknowledge-beta',
+    otherHomeDir: '.openknowledge',
+  },
 ];
 
 describe('packaged smoke candidate identity', () => {
@@ -17,7 +27,6 @@ describe('packaged smoke candidate identity', () => {
 
   it.each(candidates)('reads only the selected candidate log for $channel', (candidate) => {
     vi.stubEnv('OK_DESKTOP_PACKAGED_APP', join('/candidate', candidate.bundle));
-    vi.stubEnv('OK_CHANNEL', undefined);
     const home = makeTempDir('ok-candidate-log-');
     for (const { directory, event } of [
       { directory: candidate.homeDir, event: 'boot-restore decision' },
@@ -38,7 +47,6 @@ describe('packaged smoke candidate identity', () => {
     'seeds consent where the selected candidate reads it for $channel',
     (candidate) => {
       vi.stubEnv('OK_DESKTOP_PACKAGED_APP', join('/candidate', candidate.bundle));
-      vi.stubEnv('OK_CHANNEL', undefined);
       const home = makeTempDir('ok-candidate-consent-');
       const expectedPath = join(home, candidate.homeDir, 'mcp-status.json');
 

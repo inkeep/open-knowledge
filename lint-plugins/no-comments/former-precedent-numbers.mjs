@@ -1,0 +1,77 @@
+export const FORMER_PRECEDENT_NUMBERS = new Map([
+  [1, 'typed-transaction-origins'],
+  [4, 'shared-computation-per-surface-rendering'],
+  [5, 'contract-first-mcp-tools'],
+  [7, 'remove-broken-capabilities'],
+  [8, 'identity-apart-from-session'],
+  [9, 'schema-is-add-only'],
+  [10, 'opaque-content-bearing-nodes'],
+  [11, 'minimal-crdt-mutation-in-bridges'],
+  [13, 'bridge-invariants-enforced'],
+  [14, 'single-writer-cross-crdt-sync'],
+  [15, 'idempotent-micromark-attachers'],
+  [16, 'phase-ordered-visitors'],
+  [17, 'byte-equivalence-validators'],
+  [18, 'activity-suspense-use-promise'],
+  [19, 'mdast-canonical-clipboard'],
+  [20, 'e2e-test-conventions'],
+  [23, 'socket-errors-caught-at-boundary'],
+  [24, 'per-session-actor-identity'],
+  [25, 'classified-writer-ids'],
+  [26, 'perf-instrumentation-first-class'],
+  [27, 'editor-cache-and-chunked-render'],
+  [28, 'direct-dispatch-for-nested-editors'],
+  [30, 'no-hidden-content'],
+  [31, 'selection-as-plugin-state'],
+  [32, 'data-attributes-over-classnames'],
+  [33, 'component-type-css-tokens'],
+  [34, 'innermost-wins-chrome'],
+  [35, 'floating-ui-positioning'],
+  [36, 'a11y-in-selection-plugin'],
+  [37, 'asset-clicks-via-interaction-layer'],
+  [38, 'ytext-is-truth'],
+  [39, 'problem-details-on-api-errors'],
+  [40, 'window-creation-state'],
+  [41, 'connection-admission-order'],
+  [42, 'lint-rules-are-oxlint-plugins'],
+  [43, 'no-new-jsdom-tests'],
+  [44, 'view-dom-exclusivity'],
+  [45, 'uniform-selection-halo-inset'],
+  [46, 'key-absence-for-required-props'],
+  [48, 'structural-keyboard-contract'],
+  [49, 'titlebar-reserve-for-overlays'],
+  [50, 'project-local-llm-resources'],
+  [51, 'reduced-motion-on-overlays'],
+  [53, 'overlay-placement-by-category'],
+  [54, 'lifecycle-refusal-on-writes'],
+  [55, 'content-filter-decides-scope'],
+  [56, 'internal-link-forms'],
+  [57, 'fidelity-bar-at-intake'],
+  [58, 'one-transaction-menu-insert'],
+  [59, 'scoped-storage-names'],
+  [60, 'native-handoff-payload'],
+  [61, 'jsx-prop-renames'],
+  [62, 'project-scope-as-one-unit'],
+  [63, 'record-fields-one-write-helper'],
+  [64, 'settings-forms'],
+  [65, 'settings-permissions-from-capabilities'],
+  [67, 'brain-actions-through-runner'],
+  [68, 'explicit-state-machines'],
+  [69, 'keyed-writes'],
+]);
+
+const NUMBERED_CITATION_RE = /\bprecedent\s+#(\d+)(\([a-z](?:,\s*[a-z])*\))?/gi;
+
+export function formerNumberOf(name) {
+  for (const [number, named] of FORMER_PRECEDENT_NUMBERS) if (named === name) return number;
+  return null;
+}
+
+export function numberedCitations(commentText) {
+  return [...commentText.matchAll(NUMBERED_CITATION_RE)].map((match) => ({
+    index: match.index,
+    cited: `${match[1]}${match[2] ?? ''}`,
+    name: FORMER_PRECEDENT_NUMBERS.get(Number(match[1])) ?? null,
+    subRules: [],
+  }));
+}

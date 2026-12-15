@@ -8,11 +8,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import type { ProcessTerminationLookup, ProcessTerminationQuery } from '@inkeep/open-knowledge';
+import type { ProcessTerminationLookup, ProcessTerminationQuery } from '@inkeep/openknowledge';
 import {
   MINIDUMP_FILE_EXTENSION,
   type OkBugReportCrashDetectedEvent,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { asReportableAppVersion } from './crashed-app-version.ts';
 import type { DesktopCrashProcessSnapshot } from './desktop-process-observability.ts';
 import {
@@ -97,6 +97,7 @@ export function readInstalledAppChangeSync(
 interface CrashLogger {
   info(payload: Record<string, unknown>, msg: string): void;
   warn(payload: Record<string, unknown>, msg: string): void;
+  error(payload: Record<string, unknown>, msg: string): void;
 }
 
 interface DeclinedDeath {
@@ -125,6 +126,40 @@ interface CrashAckStore {
   declinedDeaths: DeclinedDeath[];
 }
 
+const SENTINEL_WRITE_CONTEXTS = ['arm', 'alive', 'os-shutdown', 'suspend', 'resume'] as const;
+
+type SentinelWriteContext = (typeof SENTINEL_WRITE_CONTEXTS)[number];
+
+interface SentinelWriteFailures {
+  count: number;
+  firstFailedAt: string;
+  lastFailedAt: string;
+  contexts: SentinelWriteContext[];
+}
+
+function isSentinelWriteContext(value: unknown): value is SentinelWriteContext {
+  return SENTINEL_WRITE_CONTEXTS.some((context) => context === value);
+}
+
+function parseSentinelWriteFailures(raw: unknown): SentinelWriteFailures | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.count !== 'number' || !Number.isInteger(r.count) || r.count < 1) return null;
+  if (typeof r.firstFailedAt !== 'string' || !Number.isFinite(Date.parse(r.firstFailedAt))) {
+    return null;
+  }
+  if (typeof r.lastFailedAt !== 'string' || !Number.isFinite(Date.parse(r.lastFailedAt))) {
+    return null;
+  }
+  if (!Array.isArray(r.contexts)) return null;
+  return {
+    count: r.count,
+    firstFailedAt: r.firstFailedAt,
+    lastFailedAt: r.lastFailedAt,
+    contexts: r.contexts.filter(isSentinelWriteContext),
+  };
+}
+
 interface SentinelState {
   bootId: string;
   startedAt: string;
@@ -135,6 +170,7 @@ interface SentinelState {
   suspendedAt?: string;
   appVersion?: string;
   pid?: number;
+  writeFailures?: SentinelWriteFailures;
 }
 
 export interface MainExitRecord {
@@ -197,6 +233,7 @@ export interface CrashDetectionDeps {
   installInFlight?(span: { deathFromMs: number; deathToMs: number }): InstallInFlight | null;
   processTermination?(query: ProcessTerminationQuery): ProcessTerminationLookup;
   installedAppChange?(): InstalledAppChange;
+  gpuFeatureStatus?(): Readonly<Record<string, string>>;
   mainThreadWatchdog: Pick<MainThreadWatchdog, 'readPrevious' | 'readPreviousStall' | 'start'>;
   logger: CrashLogger;
 }
@@ -387,10 +424,30 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
   let recentGpuCrashes: number[] = [];
 
   let sentinel: SentinelState | null = null;
+  let sentinelLanded = false;
   let cleanQuitMarked = false;
   let watchdog: MainThreadWatchdogHandle | null = null;
 
-  type SentinelWriteContext = 'arm' | 'alive' | 'os-shutdown' | 'suspend' | 'resume';
+  function recordSentinelWriteFailure(
+    state: SentinelState,
+    context: SentinelWriteContext,
+  ): SentinelWriteFailures {
+    const failedAt = deps.now().toISOString();
+    const previous = state.writeFailures;
+    const failures: SentinelWriteFailures =
+      previous === undefined
+        ? { count: 1, firstFailedAt: failedAt, lastFailedAt: failedAt, contexts: [context] }
+        : {
+            count: previous.count + 1,
+            firstFailedAt: previous.firstFailedAt,
+            lastFailedAt: failedAt,
+            contexts: previous.contexts.includes(context)
+              ? previous.contexts
+              : [...previous.contexts, context],
+          };
+    state.writeFailures = failures;
+    return failures;
+  }
 
   function writeSentinel(context: SentinelWriteContext): void {
     if (sentinel === null || cleanQuitMarked) return;
@@ -398,15 +455,32 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
       mkdirSync(dirname(deps.sentinelPath), { recursive: true });
       writeFileSync(deps.sentinelPath, `${JSON.stringify(sentinel)}\n`);
     } catch (err) {
-      deps.logger.warn(
+      const failures = recordSentinelWriteFailure(sentinel, context);
+      const payload = {
+        event: 'crash-detection.sentinel-write-failed',
+        context,
+        sentinelArmed: sentinelLanded,
+        failureCount: failures.count,
+        err,
+      };
+      if (context === 'arm') {
+        deps.logger.error(payload, 'could not arm the dirty-shutdown sentinel');
+      } else {
+        deps.logger.warn(payload, 'could not update the dirty-shutdown sentinel');
+      }
+      return;
+    }
+    if (sentinelLanded) return;
+    sentinelLanded = true;
+    if (sentinel.writeFailures !== undefined) {
+      deps.logger.info(
         {
-          event: 'crash-detection.sentinel-write-failed',
+          event: 'crash-detection.sentinel-armed-late',
           context,
-          err,
+          armFailedAt: sentinel.writeFailures.firstFailedAt,
+          failureCount: sentinel.writeFailures.count,
         },
-        context === 'arm'
-          ? 'could not arm the dirty-shutdown sentinel'
-          : 'could not update the dirty-shutdown sentinel',
+        'the dirty-shutdown sentinel landed after its arm write failed',
       );
     }
   }
@@ -785,6 +859,7 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
       let prevSuspendedAt: string | null = null;
       let prevAppVersion: string | null = null;
       let prevPid: number | null = null;
+      let prevWriteFailures: SentinelWriteFailures | null = null;
       if (sentinelRaw !== null) {
         let parsed: Record<string, unknown> | null = null;
         try {
@@ -815,6 +890,7 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
         const rawPid = parsed?.pid;
         prevPid =
           typeof rawPid === 'number' && Number.isInteger(rawPid) && rawPid > 0 ? rawPid : null;
+        prevWriteFailures = parseSentinelWriteFailures(parsed?.writeFailures);
       }
 
       const detectedAtMs = detectedAt.getTime();
@@ -827,8 +903,9 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
         ? installInFlight.handoffAt
         : null;
 
+      const watchdogRead = deps.mainThreadWatchdog.readPrevious();
       const liveness = classifyPreviousLiveness(
-        deps.mainThreadWatchdog.readPrevious(),
+        watchdogRead,
         prevBootId,
         epochMsOrNull(prevLastAliveAt),
       );
@@ -847,6 +924,7 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
           ),
           prevBootId,
         ),
+        previousSentinelWriteFailures: prevWriteFailures,
       };
 
       const freshDumps: ClassifiedDump[] = freshMinidumpEntries().map((entry) => {
@@ -931,10 +1009,6 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
         d.declined.matched === null &&
         !d.handoffShadowed;
       const newDumps = freshDumps.filter(arming).map((d) => d.entry.mtimeMs);
-      const attachableDumps = freshDumps.filter(
-        (d) => d.ownership === 'ours' && d.crashKind !== 'non-crash',
-      );
-      const boundDump = (attachableDumps.find(arming) ?? attachableDumps[0])?.entry ?? null;
 
       const bootSessionsComparable = prevBootSessionUuid !== null && bootSessionUuid !== null;
       const bootStartedAtMs = bootSessionsComparable
@@ -961,10 +1035,19 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
         lastAliveMs !== null;
       const processTermination =
         unexplainedDirtyEnd && prevPid !== null && deps.processTermination !== undefined
-          ? deps.processTermination({ pid: prevPid, fromMs: lastAliveMs, toMs: detectedAtMs })
+          ? deps.processTermination({
+              pid: prevPid,
+              fromMs: lastAliveMs,
+              lastWitnessedMs:
+                watchdogRead.kind === 'record' && watchdogRead.record.bootId === prevBootId
+                  ? Math.max(lastAliveMs, Date.parse(watchdogRead.record.writtenAt))
+                  : lastAliveMs,
+              toMs: detectedAtMs,
+            })
           : null;
       const killedByPriorityUnderOthersMemory =
         processTermination?.outcome === 'killed' &&
+        processTermination.source === 'macos-jetsam' &&
         processTermination.victimChosenByPriority &&
         processTermination.largestProcessOwned === false;
       const installedAppChange =
@@ -1077,11 +1160,31 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
         const dumpDriven =
           (!sentinelPresent || suppressibleDeath || sentinelOutdatedByDump) &&
           deathAtSource === 'dump-mtime';
-        const eventId = dumpDriven
-          ? `boot:dump:${Math.max(...newDumps)}`
-          : `boot:${prevBootId ?? `unreadable:${detectedAt.getTime()}`}`;
+        const eventDumpMs = dumpDriven ? Math.max(...newDumps) : null;
+        const eventId =
+          eventDumpMs !== null
+            ? `boot:dump:${eventDumpMs}`
+            : `boot:${prevBootId ?? `unreadable:${detectedAt.getTime()}`}`;
         if (!store.ackedEventIds.includes(eventId)) {
-          const eventDump = dumpDriven ? freshDumps.find(arming) : undefined;
+          const eventDumps = freshDumps.filter((d) => arming(d) && d.entry.mtimeMs === eventDumpMs);
+          const eventDump = eventDumps.find((d) => d.ownership === 'ours') ?? eventDumps[0];
+          const sessionEndDump =
+            dumpDriven || lastAliveMs === null
+              ? undefined
+              : freshDumps.find(
+                  (d) => arming(d) && d.ownership === 'ours' && d.entry.mtimeMs >= lastAliveMs,
+                );
+          const boundDump =
+            (eventDump?.ownership === 'ours' ? eventDump : sessionEndDump)?.entry ?? null;
+          const boundDumpReason = dumpDriven
+            ? boundDump === null
+              ? 'event-dump-ownership-unknown'
+              : 'event-dump'
+            : lastAliveMs === null
+              ? 'last-alive-unknown'
+              : boundDump === null
+                ? 'none-after-last-alive'
+                : 'written-after-last-alive';
           const dumpVersion =
             eventDump === undefined ? null : readMinidumpAppVersion(eventDump.entry.path);
           const dumpAccessibilityMode =
@@ -1107,6 +1210,8 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
               {
                 event: 'crash-detection.boot',
                 eventId,
+                boundDump: boundDump === null ? null : basename(boundDump.path),
+                boundDumpReason,
                 detectedAt: detectedAt.toISOString(),
                 dirtyShutdown: !dumpDriven,
                 newMinidumps: newDumps.length,
@@ -1292,6 +1397,9 @@ export function createCrashDetection(deps: CrashDetectionDeps): CrashDetection {
             ? {}
             : { processSnapshot: details.processSnapshot }),
           ...(gpu === null ? {} : { gpuCrashesInWindow: gpu.countInWindow }),
+          ...(gpu === null || deps.gpuFeatureStatus === undefined
+            ? {}
+            : { gpuFeatureStatus: deps.gpuFeatureStatus() }),
           ...(suppressInvite ? { invitationSuppressed: 'gpu-recoverable' } : {}),
         },
         'child process died abnormally',

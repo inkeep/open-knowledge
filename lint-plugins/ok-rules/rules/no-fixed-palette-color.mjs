@@ -2,7 +2,7 @@ import { docsUrl } from '../docs.mjs';
 
 const URL = docsUrl('no-fixed-palette-color');
 
-const MESSAGE = `Fixed Tailwind hue in a class string. Use a theme token so the color follows the active theme's palette — \`success\`, \`warning\`, \`destructive\` or \`info\` for status, \`chart-1\` to \`chart-5\` for data categories, \`identity-1\` to \`identity-4\` for telling items such as threads apart. See ${URL}`;
+const MESSAGE = `Fixed Tailwind hue in a class string. Use a theme token so the color follows the active theme's palette — \`success\`, \`warning\`, \`destructive\` or \`info\` for status, \`chart-1\` to \`chart-5\` for data categories, \`identity-1\` to \`identity-4\` for non-status accents such as comment agent mentions, graph clusters and skill tints. See ${URL}`;
 
 const FIXED_HUE =
   /(?<![\w-])(?:bg|text|border(?:-[xytrblse])?|decoration|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|divide|accent|caret|shadow|inset-shadow|drop-shadow|text-shadow|placeholder)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)(?![\w-])/;

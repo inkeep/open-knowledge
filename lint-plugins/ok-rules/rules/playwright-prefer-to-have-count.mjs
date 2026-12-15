@@ -2,7 +2,7 @@ import { docsUrl } from '../docs.mjs';
 
 const URL = docsUrl('playwright-prefer-to-have-count');
 
-const MESSAGE = `One-shot count read never retries — use the web-first \`await expect(locator).toHaveCount(n)\` so the assertion polls the live DOM. See ${URL}`;
+const MESSAGE = `This count assertion reads the DOM once. Use \`await expect(locator).toHaveCount(n)\` for eventual equality or \`expect.poll\` with the original comparison for an eventual range. See ${URL}`;
 
 function isCountCall(node) {
   if (!node || node.type !== 'CallExpression') return false;
@@ -16,7 +16,7 @@ export const playwrightPreferToHaveCount = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'A one-shot `expect(await locator.count())` never retries; use toHaveCount.',
+      description: 'A direct `expect(await locator.count())` reads the DOM once.',
       url: URL,
     },
   },

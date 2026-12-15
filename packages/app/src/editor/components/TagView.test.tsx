@@ -1,6 +1,12 @@
 import type { NodeViewProps } from '@tiptap/core';
-import { renderToString } from 'react-dom/server';
-import { describe, expect, test } from 'vitest';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
+import { afterEach, describe, expect, test } from 'vitest';
+import { switchBrainScope } from '@/lib/brain-scope';
+import { setBrainRuntime } from '@/lib/runtime-profile';
+import {
+  __resetServerCapabilitiesStoreForTests,
+  setAdvertisedServerCapabilities,
+} from '@/lib/server-capabilities-store';
 import { TagView } from './TagView.tsx';
 
 function makeProps(value: string): NodeViewProps {
@@ -24,6 +30,26 @@ function makeProps(value: string): NodeViewProps {
 }
 
 describe('TagView — filled chip', () => {
+  afterEach(() => {
+    switchBrainScope({ brainPath: null });
+    __resetServerCapabilitiesStoreForTests();
+  });
+
+  test('a server without a link graph renders tag text without an unavailable tag-browser link', () => {
+    setAdvertisedServerCapabilities({ linkGraph: false });
+    const html = renderToStaticMarkup(<TagView {...makeProps('typescript')} />);
+    expect(html).toContain('data-tag="typescript"');
+    expect(html).toContain('#typescript</span>');
+    expect(html).not.toContain('href=');
+  });
+
+  test('a store-backed host that serves the link graph links the tag to its browser', () => {
+    setBrainRuntime(true);
+    setAdvertisedServerCapabilities({ linkGraph: true });
+    const html = renderToStaticMarkup(<TagView {...makeProps('typescript')} />);
+    expect(html).toContain('href="#tag/typescript"');
+  });
+
   test('renders `<a class="tag" data-tag="…" href="#tag/…">#value</a>`', () => {
     const html = renderToString(<TagView {...makeProps('typescript')} />);
     expect(html).toContain('class="tag"');

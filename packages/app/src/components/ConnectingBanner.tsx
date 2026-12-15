@@ -1,12 +1,16 @@
-// oxlint-disable ok/no-raw-html-interactive-element -- pre-rule backlog — file uses raw <button>/<input>/<textarea> awaiting shadcn migration; tracked at https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-html-interactive-element
-// oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
-
 import { t } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
-import { OkBlob } from '@/components/OkBlob';
-import { useDocumentContext, useOpenBlobRunner } from '@/editor/DocumentContext';
-import { okCliCommandName } from '@/lib/channel-cli-copy';
+import { AppUpdateRequiredBanner } from '@/components/AppUpdateRequiredBanner';
+import { HEADER_BANNER_CODE_CLASS, HeaderBanner } from '@/components/HeaderBanner';
+import { NoticeActionControl } from '@/components/notice-card';
+import { useDocumentContext } from '@/editor/DocumentContext';
+import { useAppUpdateRequired } from '@/lib/app-update-required';
+import { isDesktopPage } from '@/lib/brain-capabilities';
+import { okCliCommandName, okCliRunsFolderCommands, okProductName } from '@/lib/channel-cli-copy';
+import { isCloudBrain } from '@/lib/cloud-connection-copy';
+import { type CollabUrlError, isCloudAuthRejection } from '@/lib/use-collab-url';
 
 const GRACE_PERIOD_MS = 500;
 
@@ -22,10 +26,7 @@ export function computeBannerMode(
   return graceElapsed ? 'retrying' : 'hidden';
 }
 
-type CollabError =
-  | { kind: 'error'; code: number | 'network' | 'invalid-body' }
-  | { kind: 'null-collab' }
-  | null;
+type CollabError = CollabUrlError | null;
 
 export function isNoCollabServerError(err: CollabError): boolean {
   return err?.kind === 'null-collab';
@@ -35,6 +36,7 @@ export function describeError(err: CollabError): string {
   if (err === null) return t`no response`;
   if (err.kind === 'null-collab') return t`the server responded but server.lock has no port yet`;
   if (err.code === 'network') {
+    if (!okCliRunsFolderCommands()) return t`network error`;
     const cliCommand = okCliCommandName();
     return t`network error (is \`${cliCommand} start\` running?)`;
   }
@@ -43,10 +45,24 @@ export function describeError(err: CollabError): string {
   return t`/api/config returned HTTP ${code}`;
 }
 
+export function cloudConnectingCopy(err: CollabError): string {
+  if (err === null) return t`Connecting to the cloud…`;
+  if (isCloudAuthRejection(err))
+    return t`You're signed out of this brain. Sign in again to reconnect.`;
+  return t`Can't reach the cloud. Retrying automatically.`;
+}
+
+export function cloudGaveUpCopy(err: CollabError): string {
+  if (isCloudAuthRejection(err))
+    return t`You're signed out of this brain. Sign in again to reconnect.`;
+  return t`The cloud kept answering with an error. Try again in a moment.`;
+}
+
 export function ConnectingBanner() {
-  const openBlobRunner = useOpenBlobRunner();
+  useLingui();
   const { collabUrl, collabTerminal, collabLastError, retryCollab } = useDocumentContext();
   const [graceElapsed, setGraceElapsed] = useState(false);
+  const updateRequired = useAppUpdateRequired();
 
   useEffect(() => {
     if (collabUrl !== null || collabTerminal) {
@@ -57,6 +73,8 @@ export function ConnectingBanner() {
     return () => clearTimeout(timer);
   }, [collabUrl, collabTerminal]);
 
+  if (updateRequired) return <AppUpdateRequiredBanner />;
+
   const mode = computeBannerMode(collabUrl, collabTerminal, graceElapsed);
 
   if (mode === 'hidden') return null;
@@ -65,57 +83,70 @@ export function ConnectingBanner() {
     const isNoCollabServer = isNoCollabServerError(collabLastError);
     const errorDetail = describeError(collabLastError);
     const cliCommand = okCliCommandName();
+    const productName = okProductName();
     return (
-      <div
-        role="alert"
-        aria-live="assertive"
-        className="fixed top-[var(--ok-app-header-height,0px)] inset-x-0 z-50 bg-destructive text-background text-sm text-center py-2 px-4 pl-[var(--ok-titlebar-reserve-left,1rem)] shadow-md flex items-center justify-center gap-3 flex-wrap"
+      <HeaderBanner
+        severity="destructive"
+        actions={
+          <NoticeActionControl
+            variant="outline"
+            action={{ kind: 'retry', onSelect: retryCollab }}
+          />
+        }
       >
-        <span>
-          {isNoCollabServer ? (
-            <Trans>
-              No collab server for this worktree — run{' '}
-              <code className="bg-background/20 px-1 rounded">{cliCommand} start</code> here, or
-              reopen the project.
-            </Trans>
+        {!okCliRunsFolderCommands() ? (
+          isNoCollabServer ? (
+            <Trans>No collab server for this worktree. Reopen the brain.</Trans>
           ) : (
             <Trans>
-              Couldn't reach collab server — {errorDetail}. Try{' '}
-              <code className="bg-background/20 px-1 rounded">{cliCommand} status</code> or collect
-              logs with{' '}
-              <code className="bg-background/20 px-1 rounded">{cliCommand} diagnose bundle</code>.
+              Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName}
+              .
             </Trans>
-          )}
-        </span>
-        <button
-          type="button"
-          onClick={retryCollab}
-          className="bg-background text-foreground px-2 py-0.5 rounded text-xs font-medium hover:bg-background/90"
-        >
-          <Trans>Try again</Trans>
-        </button>
-        {openBlobRunner ? (
-          <button
-            type="button"
-            onClick={openBlobRunner}
-            aria-label={t`Play Blob Run`}
-            title={t`Play Blob Run`}
-            className="ml-1 flex items-center rounded bg-background/20 px-1.5 py-1 transition-colors hover:bg-background/30"
-          >
-            <OkBlob size={22} trackMouse={false} variant="sleeping" />
-          </button>
-        ) : null}
-      </div>
+          )
+        ) : isNoCollabServer ? (
+          <Trans>
+            No collab server for this worktree — run{' '}
+            <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} start</code> here, or reopen the
+            brain.
+          </Trans>
+        ) : isDesktopPage() ? (
+          <Trans>
+            Couldn't reach collab server — {errorDetail}. Try quitting and reopening {productName},
+            or collect logs with{' '}
+            <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} diagnose bundle</code>.
+          </Trans>
+        ) : (
+          <Trans>
+            Couldn't reach collab server — {errorDetail}. Try restarting{' '}
+            <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} start</code>, or collect logs
+            with <code className={HEADER_BANNER_CODE_CLASS}>{cliCommand} diagnose bundle</code>.
+          </Trans>
+        )}
+      </HeaderBanner>
+    );
+  }
+
+  if (isCloudBrain()) {
+    return (
+      <HeaderBanner
+        severity="info"
+        actions={
+          collabLastError !== null ? (
+            <NoticeActionControl
+              variant="outline"
+              action={{ kind: 'retry', onSelect: retryCollab }}
+            />
+          ) : undefined
+        }
+      >
+        {cloudConnectingCopy(collabLastError)}
+      </HeaderBanner>
     );
   }
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed top-[var(--ok-app-header-height,0px)] inset-x-0 z-50 bg-warning text-background text-sm text-center py-2 px-4 pl-[var(--ok-titlebar-reserve-left,1rem)] shadow-md"
-    >
+    <HeaderBanner severity="info">
       <Trans>Connecting — waiting for collab server</Trans>
-    </div>
+    </HeaderBanner>
   );
 }

@@ -30,6 +30,7 @@ export const STARTUP_TOAST_REDELIVERY_WINDOW_MS = 60_000;
 export function dispatchStartupToastAcrossLoads(
   payload: StartupToastPayload,
   deps: StartupToastDispatchDeps,
+  onDelivered?: () => void,
 ): { deliveries: () => number } {
   const startedAt = deps.now();
   let deliveries = 0;
@@ -43,7 +44,9 @@ export function dispatchStartupToastAcrossLoads(
       deliveries += 1;
     } catch (err) {
       deps.warn('[main] startup reclaim toast send failed', { err });
+      return;
     }
+    onDelivered?.();
   };
 
   const attach = (win: StartupToastWindow): void => {

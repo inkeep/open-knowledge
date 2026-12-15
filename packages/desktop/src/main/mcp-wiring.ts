@@ -9,18 +9,18 @@ import {
 import { dirname, join } from 'node:path';
 import {
   buildMcpConfigDeclineEvent,
-  buildMcpConfigMigrateEvent,
-  canonicalEntryFor,
-  droppedManagedKeys,
   type EditorMcpTarget,
   editorConfigPathDisplay,
   editorEntryLocator,
   type McpDeclineReason,
   type McpEntryClassification,
-} from '@inkeep/open-knowledge';
-import { CONNECTION_ROW_AGENT_IDS, classifyMcpLauncherEntry } from '@inkeep/open-knowledge-core';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import type { BackgroundHostIconPlace } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { StartAtLogin, StartAtLoginChoice } from '@inkeep/openknowledge-core/local-api';
+import { ControlError, openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
+import { DESKTOP_VARIANT } from '../shared/desktop-variant.ts';
 import type {
   McpWiringConfirmRequest,
   McpWiringConfirmResult,
@@ -32,12 +32,11 @@ import type {
 } from '../shared/ipc-channels.ts';
 import { createHandler } from '../shared/ipc-handler.ts';
 import { type SendableWebContents, sendToRenderer } from '../shared/ipc-send.ts';
+import { CLOUD_FIRST_RUN_VERSION, MCP_STATUS_FILE_NAME } from '../shared/mcp-status-marker.ts';
 import { classifyInstallShape } from './install-shape.ts';
 import { logIpcError } from './ipc-log.ts';
 
-const MCP_STATUS_FILE_NAME = 'mcp-status.json';
-
-export type McpStatusMarker =
+export type McpStatusMarker = (
   | {
       configured: true;
       configuredAt: string;
@@ -46,13 +45,14 @@ export type McpStatusMarker =
   | {
       configured: false;
       skippedAt: string;
-    };
+    }
+) & { firstRunVersion?: number };
 
 export interface McpWiringFsOps {
   existsSync(path: string): boolean;
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, content: string): void;
-  mkdirSync(path: string, options?: { recursive?: boolean }): void;
+  mkdirSync(path: string, options?: { recursive?: boolean; mode?: number }): void;
   renameSync(oldPath: string, newPath: string): void;
   unlinkSync(path: string): void;
 }
@@ -75,7 +75,7 @@ const defaultFsOps: McpWiringFsOps = {
 };
 
 function mcpStatusMarkerPath(home: string): string {
-  return join(okUserHomeDir(home), MCP_STATUS_FILE_NAME);
+  return join(openKnowledgeUserHomeDir(home), MCP_STATUS_FILE_NAME);
 }
 
 export function readMcpStatusMarker(
@@ -102,6 +102,7 @@ export function readMcpStatusMarker(
 function isValidMarker(value: unknown): value is McpStatusMarker {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;
+  if (v.firstRunVersion !== undefined && typeof v.firstRunVersion !== 'number') return false;
   if (v.configured === true) {
     return (
       typeof v.configuredAt === 'string' &&
@@ -121,7 +122,10 @@ export function writeMcpStatusMarker(
   fs: McpWiringFsOps = defaultFsOps,
 ): void {
   const path = mcpStatusMarkerPath(home);
-  fs.mkdirSync(dirname(path), { recursive: true });
+  fs.mkdirSync(dirname(path), {
+    recursive: true,
+    mode: cloudStateDirectoryMode(dirname(path), { home: home }),
+  });
   const tmpPath = `${path}.tmp-${process.pid}-${Date.now()}`;
   fs.writeFileSync(tmpPath, `${JSON.stringify(status, null, 2)}\n`);
   try {
@@ -160,6 +164,8 @@ interface IpcMainLike extends Pick<IpcMain, 'handle' | 'removeHandler'> {}
 
 export interface McpWiringDispatchTarget extends SendableWebContents {
   readonly id: number;
+  once(event: 'destroyed', listener: () => void): unknown;
+  removeListener(event: 'destroyed', listener: () => void): unknown;
 }
 
 export interface McpWiringCliSurface {
@@ -195,7 +201,7 @@ export interface McpWiringPathInstallSurface {
   computeDescriptor(): McpWiringPathInstallDescriptor;
   applyConsent(
     status: 'granted' | 'declined',
-  ): Promise<{ ok: true } | { ok: false; error: string }>;
+  ): Promise<{ ok: true } | { ok: false; error: string; partial?: true }>;
 }
 
 export interface McpWiringSkillsSurface {
@@ -240,252 +246,17 @@ interface RunMcpWiringOpts {
 export interface RunMcpWiringFirstLaunchOpts extends RunMcpWiringOpts {
   pathInstall: McpWiringPathInstallSurface;
   skills: McpWiringSkillsSurface;
+  showIconAndStartAtLogin?: {
+    readonly hasIconProgram: boolean;
+    readonly iconPlace: () => Promise<BackgroundHostIconPlace | null>;
+    readonly showIcon: () => Promise<void>;
+    readonly startAtLogin: (chosen: StartAtLoginChoice) => Promise<StartAtLogin>;
+  };
 }
 
 export interface RunMcpWiringHandle {
   destroy(): void;
   readonly armed: boolean;
-}
-
-export type McpStartupRepairResult =
-  | { status: 'skipped'; reason: string }
-  | { status: 'ok'; checkedEditors: McpWiringEditorId[] }
-  | { status: 'repaired'; repairedEditors: McpWiringEditorId[] }
-  | {
-      status: 'failed';
-      failedEditors: Array<{ editor: McpWiringEditorId; error?: string }>;
-      repairedEditors: McpWiringEditorId[];
-    };
-
-export function checkAndRepairMcpWiringOnStartup(
-  opts: RunMcpWiringOpts,
-): Promise<McpStartupRepairResult> {
-  const {
-    isPackaged,
-    executablePath,
-    home,
-    platform,
-    cli,
-    forceEnv,
-    reclaimDisableEnv,
-    logger = DEFAULT_LOGGER,
-  } = opts;
-  if (reclaimDisableEnv === '1')
-    return Promise.resolve({ status: 'skipped', reason: 'reclaim-disabled' });
-  if (!isPackaged && forceEnv !== '1')
-    return Promise.resolve({ status: 'skipped', reason: 'dev-mode' });
-  const installShape = classifyInstallShape(platform, executablePath, opts.env ?? process.env);
-  if (installShape.kind === 'appimage') {
-    return Promise.resolve({ status: 'skipped', reason: 'appimage-ephemeral' });
-  }
-  if (installShape.kind === 'unsupported') {
-    return Promise.resolve({ status: 'skipped', reason: 'bad-executable-path' });
-  }
-  const selectedEditors = cli.allEditorIds.filter(
-    (id) =>
-      cli.editorTargets[id]?.scope === 'global' &&
-      (CONNECTION_ROW_AGENT_IDS as readonly string[]).includes(id),
-  );
-  logger.event({
-    event: 'mcp-wiring-repair-check-started',
-    severity: 'info',
-    editors: selectedEditors,
-  });
-  if (selectedEditors.length === 0) return Promise.resolve({ status: 'ok', checkedEditors: [] });
-
-  const editorsToRepair: McpWiringEditorId[] = [];
-  const editorsToPrune: McpWiringEditorId[] = [];
-  const pruneKeys = new Map<McpWiringEditorId, readonly string[]>();
-  for (const editor of selectedEditors) {
-    let classification: McpEntryClassification;
-    try {
-      classification = cli.classifyExistingMcpEntry(editor, home);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      logger.event({
-        event: 'mcp-wiring-repair-read-failed',
-        severity: 'warn',
-        editor,
-        error: message,
-      });
-      editorsToRepair.push(editor);
-      continue;
-    }
-
-    if (classification.kind === 'absent' || classification.kind === 'no-entry') {
-      logger.event({ event: 'mcp-wiring-repair-no-token', severity: 'info', editor });
-      continue;
-    }
-
-    if (classification.kind === 'present') {
-      const launcher = classifyMcpLauncherEntry(classification.entry);
-      if (launcher.kind === 'recognized' && launcher.disposition === 'keep') {
-        const target = cli.editorTargets[editor];
-        if (target.format === 'file') {
-          logger.event({ event: 'mcp-wiring-repair-unsupported-format', severity: 'warn', editor });
-          continue;
-        }
-        const dropped = droppedManagedKeys(classification.entry, canonicalEntryFor(target, ''));
-        if (dropped.length === 0) {
-          logger.event({ event: 'mcp-wiring-repair-healthy-current', severity: 'info', editor });
-          continue;
-        }
-        logger.event({
-          event: 'mcp-wiring-repair-prune-planned',
-          severity: 'info',
-          editor,
-          keys: dropped,
-        });
-        pruneKeys.set(editor, dropped);
-        editorsToPrune.push(editor);
-        continue;
-      }
-    }
-
-    if (classification.kind === 'decline') {
-      logger.event({
-        severity: 'warn',
-        ...buildMcpConfigDeclineEvent({
-          scope: 'user',
-          surface: 'desktop-startup',
-          editorId: editor,
-          reason: classification.reason,
-        }),
-      });
-      continue;
-    }
-
-    if (classification.kind === 'present') {
-      let migrateConfigPath = '';
-      try {
-        migrateConfigPath = cli.editorTargets[editor]?.configPath('', home) ?? '';
-      } catch {}
-      logger.event({
-        severity: 'info',
-        ...buildMcpConfigMigrateEvent({
-          scope: 'user',
-          surface: 'desktop-startup',
-          editorId: editor,
-          configPath: migrateConfigPath,
-          priorEntry: classification.entry,
-        }),
-      });
-      editorsToRepair.push(editor);
-      continue;
-    }
-
-    const _exhaustive: never = classification;
-    return _exhaustive;
-  }
-
-  if (editorsToRepair.length === 0 && editorsToPrune.length === 0) {
-    return Promise.resolve({ status: 'ok', checkedEditors: selectedEditors });
-  }
-
-  const writes = [
-    ...(editorsToRepair.length > 0
-      ? [cli.writeUserMcpConfigs({ editors: editorsToRepair, home })]
-      : []),
-    ...(editorsToPrune.length > 0
-      ? [cli.writeUserMcpConfigs({ editors: editorsToPrune, home, pruneOnly: true })]
-      : []),
-  ];
-  return Promise.all(writes)
-    .then((batches) => batches.flat())
-    .then((results) => {
-      const failed = results
-        .filter((r) => r.action === 'failed')
-        .map((r) => ({ editor: r.editorId, error: r.error }));
-      for (const r of results) {
-        const prunedKeys = pruneKeys.get(r.editorId);
-        if (r.action === 'declined') {
-          const reason = r.declineReason ?? 'unparseable';
-          logger.event({
-            severity: 'warn',
-            ...buildMcpConfigDeclineEvent({
-              scope: 'user',
-              surface: 'desktop-startup',
-              editorId: r.editorId,
-              reason,
-            }),
-          });
-          if (prunedKeys !== undefined) {
-            failed.push({ editor: r.editorId, error: `prune declined: ${reason}` });
-          }
-          continue;
-        }
-        if (r.action === 'skipped-flag') {
-          if (prunedKeys !== undefined) {
-            logger.event({
-              event: 'mcp-wiring-repair-prune-unchanged',
-              severity: 'warn',
-              editor: r.editorId,
-              configPath: r.configPath,
-              keys: prunedKeys,
-            });
-            failed.push({ editor: r.editorId, error: `prune unchanged: ${prunedKeys.join(', ')}` });
-          }
-          continue;
-        }
-        if (r.action === 'failed') {
-          logger.event({
-            event: 'mcp-wiring-repair-write-failed',
-            severity: 'warn',
-            editor: r.editorId,
-            configPath: r.configPath,
-            error: r.error ?? null,
-          });
-          continue;
-        }
-        logger.event(
-          prunedKeys === undefined
-            ? {
-                event: 'mcp-wiring-repair-repaired',
-                severity: 'info',
-                editor: r.editorId,
-                configPath: r.configPath,
-                error: null,
-              }
-            : {
-                event: 'mcp-wiring-repair-pruned',
-                severity: 'info',
-                editor: r.editorId,
-                configPath: r.configPath,
-                keys: prunedKeys,
-              },
-        );
-      }
-      const repairedEditors = results
-        .filter((r) => r.action === 'written' || r.action === 'overwritten')
-        .map((r) => r.editorId);
-      if (failed.length > 0)
-        return {
-          status: 'failed',
-          failedEditors: failed,
-          repairedEditors,
-        } satisfies McpStartupRepairResult;
-      if (repairedEditors.length === 0)
-        return { status: 'ok', checkedEditors: selectedEditors } satisfies McpStartupRepairResult;
-      return {
-        status: 'repaired',
-        repairedEditors,
-      } satisfies McpStartupRepairResult;
-    })
-    .catch((err) => {
-      const message = err instanceof Error ? err.message : String(err);
-      const attempted = [...editorsToRepair, ...editorsToPrune];
-      logger.event({
-        event: 'mcp-wiring-repair-write-failed',
-        severity: 'warn',
-        editors: attempted,
-        error: message,
-      });
-      return {
-        status: 'failed',
-        failedEditors: attempted.map((editor) => ({ editor, error: message })),
-        repairedEditors: [],
-      } satisfies McpStartupRepairResult;
-    });
 }
 
 export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): RunMcpWiringHandle {
@@ -508,9 +279,13 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
   } = opts;
   const nowDate = (): Date => (now ? now() : new Date());
   const inertHandle: RunMcpWiringHandle = { destroy() {}, armed: false };
+  const showIconAndStartAtLogin =
+    isPackaged && !forceShow && opts.showIconAndStartAtLogin?.hasIconProgram
+      ? opts.showIconAndStartAtLogin
+      : undefined;
 
   if (reclaimDisableEnv === '1') {
-    logger.info('skip — OK_RECLAIM_DISABLE is set');
+    logger.info('skip — OPENKNOWLEDGE_RECLAIM_DISABLE is set');
     return inertHandle;
   }
 
@@ -533,13 +308,19 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
   }
 
   const marker = readMcpStatusMarker(home, fs);
-  if (marker !== null && !forceShow) {
+  const answered = marker !== null && marker.firstRunVersion === CLOUD_FIRST_RUN_VERSION;
+  if (answered && !forceShow) {
     logger.info('skip — marker present', { configured: marker.configured });
     return inertHandle;
   }
   if (marker !== null && forceShow) {
     logger.info('forceShow — ignoring prior marker', { configured: marker.configured });
+  } else if (marker !== null) {
+    logger.info('marker predates this first run — showing it once', {
+      configured: marker.configured,
+    });
   }
+  const answeredStamp = { firstRunVersion: CLOUD_FIRST_RUN_VERSION };
 
   let detections: McpWiringEditorDetection[];
   try {
@@ -605,8 +386,25 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
   }
 
   let handled = false;
+  let destroyed = false;
 
   let capturedSenderId: number | null = null;
+  const mountedTargets = new Map<
+    number,
+    { target: McpWiringDispatchTarget; onDestroyed: () => void }
+  >();
+
+  const runAttempt = async <R extends { ok: boolean }>(
+    senderId: number,
+    attempt: () => Promise<R>,
+  ): Promise<R> => {
+    handled = true;
+    const result = await attempt();
+    if (result.ok) return result;
+    handled = false;
+    if (capturedSenderId === null) offerDialogToMountedWindow(senderId);
+    return result;
+  };
 
   const confirmHandler = async (
     event: IpcMainInvokeEvent,
@@ -630,10 +428,17 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       };
     }
     if (handled) return { ok: true };
-    handled = true;
+    return runAttempt(event.sender.id, () => applyConfirm(request));
+  };
+
+  const applyConfirm = async (
+    request: McpWiringConfirmRequest,
+  ): Promise<McpWiringConfirmResult> => {
     const selectedEditors = Array.isArray(request?.editorIds)
-      ? [...request.editorIds].filter((id): id is McpWiringEditorId =>
-          cli.allEditorIds.includes(id as McpWiringEditorId),
+      ? [...request.editorIds].filter(
+          (id): id is McpWiringEditorId =>
+            cli.allEditorIds.includes(id as McpWiringEditorId) &&
+            detections.some((d) => d.id === id && d.detected),
         )
       : [];
 
@@ -641,10 +446,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
 
     let results: Awaited<ReturnType<McpWiringCliSurface['writeUserMcpConfigs']>>;
     try {
-      results = await cli.writeUserMcpConfigs({
-        editors: editorsToWrite,
-        home,
-      });
+      results = await cli.writeUserMcpConfigs({ editors: editorsToWrite, home });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logger.error('writeUserMcpConfigs threw — marker not written', { err });
@@ -655,7 +457,6 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
         handler: 'mcpWiringConfirm',
         cause: err,
       });
-      handled = false;
       return { ok: false, error: message };
     }
 
@@ -698,7 +499,6 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
           })),
         },
       });
-      handled = false;
       return {
         ok: false,
         error: formatPartialFailureMessage(failedResults, results.length),
@@ -712,7 +512,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
           ? ('declined' as const)
           : null;
     if (pathDecision !== null) {
-      let pathResult: { ok: true } | { ok: false; error: string };
+      let pathResult: Awaited<ReturnType<McpWiringPathInstallSurface['applyConsent']>>;
       try {
         pathResult = await pathInstall.applyConsent(pathDecision);
       } catch (err) {
@@ -732,21 +532,23 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
           handler: 'mcpWiringConfirm',
           cause: { decision: pathDecision, error: pathResult.error },
         });
-        handled = false;
         return {
           ok: false,
           error:
             pathDecision === 'granted'
-              ? `Couldn't add ok to your PATH (${pathResult.error}). The dialog will reappear on next launch so you can retry.`
+              ? `Couldn't add ${DESKTOP_VARIANT.cliCommandName} to your PATH (${pathResult.error}). The dialog will reappear on next launch so you can retry.`
               : `Couldn't record your PATH preference (${pathResult.error}). The dialog will reappear on next launch so you can retry.`,
         };
+      } else {
+        logger.info('path consent applied', { decision: pathDecision });
       }
-      logger.info('path consent applied', { decision: pathDecision });
     }
 
+    let skillsEnabled = false;
     if (skillDescriptors.length > 0 && Array.isArray(request?.skills)) {
       const offeredIds = new Set(skillDescriptors.map((d) => d.id));
       const enabledIds = request.skills.filter((id) => offeredIds.has(id));
+      skillsEnabled = enabledIds.length > 0;
       let skillResult: { ok: true } | { ok: false; error: string };
       try {
         skillResult = await skills.applyConsent(enabledIds);
@@ -766,7 +568,6 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
           handler: 'mcpWiringConfirm',
           cause: { error: skillResult.error },
         });
-        handled = false;
         return {
           ok: false,
           error: `Couldn't apply your skill choices (${skillResult.error}). The dialog will reappear on next launch so you can retry.`,
@@ -794,6 +595,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
           configured: true,
           configuredAt: nowDate().toISOString(),
           editors: configuredEditors,
+          ...answeredStamp,
         },
         fs,
       );
@@ -807,12 +609,48 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
         handler: 'mcpWiringConfirm',
         cause: err,
       });
-      handled = false;
       return { ok: false, error: message };
     }
 
     logger.info('configured', { editors: configuredEditors });
-    return { ok: true };
+    logger.event({
+      event: 'first_run.finished',
+      severity: 'info',
+      terminal:
+        pathDecision === 'granted' || (pathDecision === null && pathDescriptor.alreadyInstalled),
+      discovery: skillsEnabled,
+      globalMcp: editorsToWrite.length > 0,
+    });
+    const result: { ok: true } = { ok: true };
+    if (showIconAndStartAtLogin && request?.showIconAndStartAtLogin === true) {
+      const notApplied = (part: 'icon' | 'start-at-login', err: unknown) => {
+        logIpcError({
+          event: 'ipc.error',
+          channel: 'ok:mcp-wiring:confirm',
+          reason: err instanceof ControlError ? err.code : 'unexpected',
+          handler: 'mcpWiringConfirm',
+          details: { notApplied: part },
+          cause: err,
+        });
+        return { ...result, showIconAndStartAtLoginNotApplied: part };
+      };
+      try {
+        await showIconAndStartAtLogin.showIcon();
+      } catch (err) {
+        return notApplied('icon', err);
+      }
+      let startAtLogin: StartAtLogin;
+      try {
+        startAtLogin = await showIconAndStartAtLogin.startAtLogin(
+          (await showIconAndStartAtLogin.iconPlace()) === 'none' ? 'app' : 'background',
+        );
+      } catch (err) {
+        return notApplied('start-at-login', err);
+      }
+      if (startAtLogin.system === 'needs_approval')
+        return { ...result, showIconAndStartAtLoginNotApplied: 'start-at-login-held' };
+    }
+    return result;
   };
 
   const skipHandler = async (event: IpcMainInvokeEvent): Promise<McpWiringSkipResult> => {
@@ -834,13 +672,17 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       };
     }
     if (handled) return { ok: true };
-    handled = true;
+    return runAttempt(event.sender.id, recordSkip);
+  };
+
+  const recordSkip = async (): Promise<McpWiringSkipResult> => {
     try {
       writeMcpStatusMarker(
         home,
         {
           configured: false,
           skippedAt: nowDate().toISOString(),
+          ...answeredStamp,
         },
         fs,
       );
@@ -854,13 +696,20 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
         handler: 'mcpWiringSkip',
         cause: err,
       });
-      handled = false;
       return {
         ok: false,
         error: `Could not record your preference (${message}). The consent dialog may reappear on next launch.`,
       };
     }
     logger.info('skipped');
+    logger.event({
+      event: 'first_run.finished',
+      severity: 'info',
+      outcome: 'skipped',
+      terminal: false,
+      discovery: false,
+      globalMcp: false,
+    });
     return { ok: true };
   };
 
@@ -868,6 +717,7 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
     try {
       sendToRenderer(target, 'ok:mcp-wiring:show', {
         origin: forceShow ? 'reconfigure' : 'first-run',
+        showIconAndStartAtLoginOffered: showIconAndStartAtLogin !== undefined,
         detectedEditors: detections,
         pathInstall: pathDescriptor,
         globalSkills: skillDescriptors,
@@ -883,13 +733,42 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
       return false;
     }
     capturedSenderId = target.id;
-    try {
-      ipcMain.removeHandler('ok:mcp-wiring:renderer-ready');
-    } catch {}
+    if (!forceShow) trackMountedTarget(target);
     return true;
   };
 
+  const offerDialogToMountedWindow = (closedSenderId: number): void => {
+    if (handled || destroyed) return;
+    logger.info('dialog window closed before consent — re-dispatching show', { closedSenderId });
+    for (const { target } of mountedTargets.values()) {
+      if (dispatchShowAndBind(target)) return;
+    }
+    logger.info('armed — waiting for renderer mount-ack', {
+      closedSenderId,
+      candidateCount: mountedTargets.size,
+    });
+  };
+
+  const trackMountedTarget = (target: McpWiringDispatchTarget): void => {
+    if (mountedTargets.has(target.id)) return;
+    const onDestroyed = (): void => {
+      mountedTargets.delete(target.id);
+      if (capturedSenderId !== target.id) return;
+      capturedSenderId = null;
+      offerDialogToMountedWindow(target.id);
+    };
+    mountedTargets.set(target.id, { target, onDestroyed });
+    target.once('destroyed', onDestroyed);
+  };
+
   const rendererReadyHandler = (event: IpcMainInvokeEvent): undefined => {
+    if (forceShow) {
+      if (capturedSenderId === null) dispatchShowAndBind(event.sender);
+      return undefined;
+    }
+    trackMountedTarget(event.sender);
+    if (handled) return undefined;
+    if (capturedSenderId !== null && capturedSenderId !== event.sender.id) return undefined;
     dispatchShowAndBind(event.sender);
     return undefined;
   };
@@ -908,11 +787,13 @@ export function runMcpWiringOnFirstLaunch(opts: RunMcpWiringFirstLaunchOpts): Ru
     });
   }
 
-  let destroyed = false;
   return {
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
+      for (const { target, onDestroyed } of mountedTargets.values()) {
+        target.removeListener('destroyed', onDestroyed);
+      }
       try {
         ipcMain.removeHandler('ok:mcp-wiring:confirm');
       } catch (err) {

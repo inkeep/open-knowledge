@@ -1,4 +1,4 @@
-import { sharedExtensions } from '@inkeep/open-knowledge-core';
+import { sharedExtensions } from '@inkeep/openknowledge-core';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { getSchema } from '@tiptap/core';
 import type { NodeViewProps } from '@tiptap/react';
@@ -12,7 +12,7 @@ vi.mock('@/hooks/use-is-embedded', () => ({
   useIsEmbedded: () => embedded,
 }));
 
-vi.mock('@/comments/store', () => ({
+vi.mock('@/comments/thread-bus', () => ({
   emitStartComment: () => {
     starts += 1;
   },

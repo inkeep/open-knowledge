@@ -10,63 +10,17 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseSkillDir } from '@inkeep/open-knowledge-core/skills-catalog';
+import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createContentFilter } from './content-filter.ts';
 import {
   isActivatedSkillRoot,
   removableSkillOccurrenceDirs,
-  resolveDefaultSkillHomeRel,
   resolveGlobalNativeSkillDir,
   scanGlobalInPlaceSkills,
-  scanHostRootAliases,
   scanInPlaceSkillDirs,
   scanInPlaceSkills,
 } from './in-place-skills.ts';
-
-describe('resolveDefaultSkillHomeRel', () => {
-  let base: string;
-  beforeEach(() => {
-    base = mkdtempSync(join(tmpdir(), 'ok-default-skill-home-'));
-  });
-  afterEach(() => {
-    rmSync(base, { recursive: true, force: true });
-  });
-
-  test.each(['project', 'global'] as const)(
-    'returns no %s home and creates nothing when no host root exists',
-    (scope) => {
-      expect(resolveDefaultSkillHomeRel(base, scope)).toBeNull();
-      expect(existsSync(join(base, '.claude'))).toBe(false);
-      expect(existsSync(join(base, '.agents'))).toBe(false);
-    },
-  );
-
-  test('keeps existing hub and concrete roots selectable by precedence', () => {
-    mkdirSync(join(base, '.codex'), { recursive: true });
-    mkdirSync(join(base, '.claude'), { recursive: true });
-    expect(resolveDefaultSkillHomeRel(base, 'project')).toBe('.claude/skills');
-
-    mkdirSync(join(base, '.agents'), { recursive: true });
-    expect(resolveDefaultSkillHomeRel(base, 'project')).toBe('.agents/skills');
-    expect(resolveDefaultSkillHomeRel(base, 'global')).toBe('.agents/skills');
-  });
-
-  test('does not claim `.github` as a project home on its mere presence', () => {
-    mkdirSync(join(base, '.github', 'workflows'), { recursive: true });
-    expect(resolveDefaultSkillHomeRel(base, 'project')).toBeNull();
-  });
-
-  test('claims `.github/skills` once the project actually adopted it', () => {
-    mkdirSync(join(base, '.github', 'skills'), { recursive: true });
-    expect(resolveDefaultSkillHomeRel(base, 'project')).toBe('.github/skills');
-  });
-
-  test('claims the user-global Copilot home from its own dotdir', () => {
-    mkdirSync(join(base, '.copilot'), { recursive: true });
-    expect(resolveDefaultSkillHomeRel(base, 'global')).toBe('.copilot/skills');
-  });
-});
 
 function writeSkill(root: string, rel: string, body: string): void {
   const dir = join(root, rel);
@@ -125,6 +79,16 @@ describe('scanInPlaceSkillDirs', () => {
     expect(filter.isExcluded('.codex/skills/foo/SKILL.md')).toBe(false);
   });
 
+  test("a drifted copy of OpenKnowledge's own skill is content only when copies are admitted", () => {
+    writeSkill(contentDir, '.agents/skills/openknowledge', '# agents copy');
+    writeSkill(contentDir, '.claude/skills/openknowledge', '# claude copy, drifted');
+    expect([...scanInPlaceSkillDirs(contentDir)]).toEqual(['.agents/skills/openknowledge']);
+    expect([...scanInPlaceSkillDirs(contentDir, { includeCopies: true })].sort()).toEqual([
+      '.agents/skills/openknowledge',
+      '.claude/skills/openknowledge',
+    ]);
+  });
+
   test('empty content dir yields an empty admit-set', () => {
     expect([...scanInPlaceSkillDirs(contentDir)]).toEqual([]);
   });
@@ -178,18 +142,18 @@ describe('scanInPlaceSkills (list projection)', () => {
   });
 
   test("OK's own bundles collapse to one row even when a projection drifted", () => {
-    writeSkill(contentDir, '.claude/skills/open-knowledge', '# current');
-    writeSkill(contentDir, '.agents/skills/open-knowledge', '# stale pre-split copy');
+    writeSkill(contentDir, '.claude/skills/openknowledge', '# current');
+    writeSkill(contentDir, '.agents/skills/openknowledge', '# stale pre-split copy');
     writeSkill(contentDir, '.claude/skills/mine', '# A');
     writeSkill(contentDir, '.agents/skills/mine', '# B different');
 
     const skills = scanInPlaceSkills(contentDir);
-    expect(skills.filter((s) => s.name === 'open-knowledge')).toHaveLength(1);
+    expect(skills.filter((s) => s.name === 'openknowledge')).toHaveLength(1);
     expect(skills.filter((s) => s.name === 'mine')).toHaveLength(2);
-    expect(skills.find((s) => s.name === 'open-knowledge')?.dir).toBe(
-      '.agents/skills/open-knowledge',
+    expect(skills.find((s) => s.name === 'openknowledge')?.dir).toBe(
+      '.agents/skills/openknowledge',
     );
-    expect(skills.find((s) => s.name === 'open-knowledge')?.conflictHosts).toEqual([]);
+    expect(skills.find((s) => s.name === 'openknowledge')?.conflictHosts).toEqual([]);
   });
 
   test('three distinct contents under one name yield three rows', () => {
@@ -409,82 +373,6 @@ describe('symlinked occurrences (D7 disclosure)', () => {
   });
 });
 
-describe('scanHostRootAliases (folder-level aliases, observable facts only)', () => {
-  let contentDir: string;
-  beforeEach(() => {
-    contentDir = mkdtempSync(join(tmpdir(), 'ok-root-alias-'));
-  });
-  afterEach(() => {
-    rmSync(contentDir, { recursive: true, force: true });
-  });
-
-  test('a skills root symlinked to another root maps host -> target rel', () => {
-    mkdirSync(join(contentDir, '.agents/skills'), { recursive: true });
-    mkdirSync(join(contentDir, '.codex'), { recursive: true });
-    symlinkSync(join(contentDir, '.agents/skills'), join(contentDir, '.codex/skills'), 'dir');
-    expect(scanHostRootAliases(contentDir, 'project')).toEqual({ codex: '.agents/skills' });
-  });
-
-  test('real, absent, and outside-base roots are not aliases', () => {
-    mkdirSync(join(contentDir, '.claude/skills'), { recursive: true });
-    const outside = mkdtempSync(join(tmpdir(), 'ok-outside-'));
-    mkdirSync(join(contentDir, '.cursor'), { recursive: true });
-    symlinkSync(outside, join(contentDir, '.cursor/skills'), 'dir');
-    try {
-      expect(scanHostRootAliases(contentDir, 'project')).toEqual({});
-    } finally {
-      rmSync(outside, { recursive: true, force: true });
-    }
-  });
-
-  test('a sticky source pref can NEVER elect an alias-rooted occurrence', () => {
-    writeSkill(contentDir, '.agents/skills/foo', '# Same');
-    mkdirSync(join(contentDir, '.codex'), { recursive: true });
-    symlinkSync(join(contentDir, '.agents/skills'), join(contentDir, '.codex/skills'), 'dir');
-    mkdirSync(join(contentDir, '.ok/local'), { recursive: true });
-    writeFileSync(
-      join(contentDir, '.ok/local/skill-placements.json'),
-      JSON.stringify({ skills: {}, sources: { foo: 'codex' } }),
-    );
-    const skills = scanInPlaceSkills(contentDir);
-    const foo = skills.find((s) => s.name === 'foo');
-    expect(foo?.dir).toBe('.agents/skills/foo');
-    expect(foo?.hosts).toEqual(['agents']);
-  });
-
-  test('a PARENT-dir symlink (whole .codex -> .agents) is detected too', () => {
-    mkdirSync(join(contentDir, '.agents/skills'), { recursive: true });
-    symlinkSync(join(contentDir, '.agents'), join(contentDir, '.codex'), 'dir');
-    expect(scanHostRootAliases(contentDir, 'project')).toEqual({ codex: '.agents/skills' });
-  });
-
-  test('a CUSTOM root symlinked into another root is an alias too (keyed by its path)', () => {
-    writeSkill(contentDir, '.ok/skills/foo', '# Same');
-    mkdirSync(join(contentDir, '.tim'), { recursive: true });
-    symlinkSync(join(contentDir, '.ok/skills'), join(contentDir, '.tim/skills'), 'dir');
-    mkdirSync(join(contentDir, '.ok/local'), { recursive: true });
-    writeFileSync(
-      join(contentDir, '.ok/local/skill-placements.json'),
-      JSON.stringify({
-        skills: {
-          foo: [
-            { path: '.ok/skills/foo', mode: 'copy' },
-            { path: '.tim/skills/foo', mode: 'copy' },
-          ],
-        },
-        sources: {},
-      }),
-    );
-    expect(scanHostRootAliases(contentDir, 'project')).toEqual({
-      '.tim/skills': '.ok/skills',
-    });
-    const skills = scanInPlaceSkills(contentDir);
-    const foo = skills.find((s) => s.name === 'foo');
-    expect(foo?.dir).toBe('.ok/skills/foo');
-    expect(foo?.hosts).not.toContain('.tim/skills');
-  });
-});
-
 describe('removableSkillOccurrenceDirs', () => {
   let base: string;
   beforeEach(() => {
@@ -518,11 +406,11 @@ describe('removableSkillOccurrenceDirs', () => {
     ]);
   });
 
-  test('covers the legacy .ok/skills store, not just host roots', () => {
-    writeSkill(base, '.ok/skills/foo', '# Moved');
-    const moved = hashOf('.ok/skills/foo');
+  test('covers the legacy .openknowledge/skills store, not just host roots', () => {
+    writeSkill(base, '.openknowledge/skills/foo', '# Moved');
+    const moved = hashOf('.openknowledge/skills/foo');
     expect(removableSkillOccurrenceDirs(base, 'project', 'foo', moved)).toEqual([
-      join(base, '.ok/skills/foo'),
+      join(base, '.openknowledge/skills/foo'),
     ]);
   });
 

@@ -1,0 +1,208 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { removeTempDirBestEffort } from './temp-dir-cleanup.test-helper';
+
+const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+export const MAC_MANIFEST = `version: 1.0.0
+files:
+  - url: OpenKnowledge-arm64.zip
+    sha512: abc
+    size: 1
+path: OpenKnowledge-arm64.zip
+sha512: abc
+releaseDate: '2026-10-01T00:00:00.000Z'
+`;
+
+const fixtures: string[] = [];
+
+const scriptModule = (name: string) =>
+  JSON.stringify(pathToFileURL(join(desktopRoot, 'scripts', name)).href);
+
+export const SQLITE_DRIVER_STUB = `
+import { writeFileSync } from 'node:fs';
+export { SQLITE_DRIVER_STAGING, withCloudSqliteDriver } from ${scriptModule('sqlite-driver.mjs')};
+export async function stageCloudSqliteDrivers(args) {
+  writeFileSync('sqlite-driver.json', JSON.stringify(args));
+}
+`;
+
+export const PROJECT_CLI_STUB = `
+import { writeFileSync } from 'node:fs';
+export { withCloudProjectCli } from ${scriptModule('project-cli.mjs')};
+export function buildCloudProjectCli() {
+  writeFileSync('project-cli.json', '{}');
+}
+`;
+
+const MENU_BAR_STUB = `
+import { writeFileSync } from 'node:fs';
+export { withMenuBar } from ${scriptModule('menubar.mjs')};
+export async function buildMenuBarApp(options) {
+  writeFileSync('menubar.json', JSON.stringify(options));
+  return {
+    menuBar: 'menubar/' + options.productName + ' Menu.app',
+    launcher: 'menubar/' + options.productName + ' Launcher.app',
+    tool: 'menubar/login-item',
+  };
+}
+`;
+
+const children = new Map<ChildProcess, Promise<void>>();
+
+export async function cleanupBuilderFixtures(): Promise<void> {
+  for (const [child, closed] of children) {
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
+      child.kill();
+    await closed;
+  }
+  children.clear();
+  for (const fixture of fixtures.splice(0)) removeTempDirBestEffort(fixture);
+}
+
+export async function runBuilder(
+  args: string[],
+  status = 0,
+  signal = false,
+  platform: NodeJS.Platform = process.platform,
+  variant = 'stable',
+  scripts: Record<string, string> = {},
+  writesMacManifest = true,
+  extraFiles: readonly string[] = [],
+) {
+  const fixture = mkdtempSync(join(tmpdir(), 'ok-builder-wrapper-'));
+  fixtures.push(fixture);
+  for (const file of [
+    'scripts/run-electron-builder.mjs',
+    'scripts/desktop-variant-config.ts',
+    'scripts/mac-update-manifest.ts',
+    'scripts/packaging-diagnostics.mjs',
+    'scripts/sqlite-build-targets.mjs',
+    'src/shared/desktop-variant.ts',
+    'package.json',
+    'electron-builder.yml',
+    'build/installer.nsh',
+    'build/deb-postinst.sh',
+    'build/deb-postrm.sh',
+    'build/entitlements.mac.plist',
+    'build/helper-bundle/Info.plist',
+    ...extraFiles,
+  ]) {
+    const target = join(fixture, file);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(join(desktopRoot, file), target);
+  }
+  for (const dep of ['yaml', '@inkeep/openknowledge-core']) {
+    const target = join(fixture, 'node_modules', dep);
+    mkdirSync(dirname(target), { recursive: true });
+    symlinkSync(realpathSync(join(desktopRoot, 'node_modules', dep)), target, 'junction');
+  }
+  writeFileSync(
+    join(fixture, 'scripts/prepare-sqlite.mjs'),
+    `
+    import { writeFileSync } from 'node:fs';
+    writeFileSync('prepare-sqlite.json', JSON.stringify(process.argv.slice(2)));
+  `,
+  );
+  for (const [name, body] of Object.entries({
+    'sqlite-driver.mjs': SQLITE_DRIVER_STUB,
+    'project-cli.mjs': PROJECT_CLI_STUB,
+    'menubar.mjs': MENU_BAR_STUB,
+    ...scripts,
+  })) {
+    writeFileSync(join(fixture, 'scripts', name), body);
+  }
+  const builderDir = join(fixture, 'node_modules/electron-builder');
+  mkdirSync(builderDir, { recursive: true });
+  writeFileSync(
+    join(builderDir, 'package.json'),
+    JSON.stringify({ name: 'electron-builder', type: 'module' }),
+  );
+  writeFileSync(
+    join(builderDir, 'cli.js'),
+    `
+    import { mkdirSync, writeFileSync } from 'node:fs';
+    if (process.argv.includes('--mac') && process.env.OK_BUILDER_TEST_MAC_MANIFEST === '1') {
+      mkdirSync('dist-desktop', { recursive: true });
+      writeFileSync('dist-desktop/latest-mac.yml', ${JSON.stringify(MAC_MANIFEST)});
+    }
+    writeFileSync('invocation.json', JSON.stringify({
+      execPath: process.execPath,
+      args: process.argv.slice(2),
+      entry: process.argv[1],
+      cwd: process.cwd(),
+      marker: process.env.OK_BUILDER_TEST_MARKER,
+    }));
+    process.exit(Number(process.env.OK_BUILDER_TEST_STATUS));
+  `,
+  );
+  const preload = join(fixture, 'platform.mjs');
+  writeFileSync(
+    preload,
+    `
+    import childProcess from 'node:child_process';
+    import { writeFileSync } from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    Object.defineProperty(process, 'platform', { value: process.env.OK_BUILDER_TEST_PLATFORM });
+    const spawnSync = childProcess.spawnSync;
+    childProcess.spawnSync = (command, args, options) => {
+      writeFileSync('spawn.json', JSON.stringify({ command, args, shell: options?.shell ?? false, platform: process.platform }));
+      return process.env.OK_BUILDER_TEST_SIGNAL === '1'
+        ? { status: null, signal: 'SIGTERM' }
+        : spawnSync(command, args, options);
+    };
+    syncBuiltinESMExports();
+  `,
+  );
+  const child = spawn(
+    process.execPath,
+    [
+      '--import',
+      pathToFileURL(preload).href,
+      join(fixture, 'scripts/run-electron-builder.mjs'),
+      ...args,
+    ],
+    {
+      cwd: fixture,
+      env: {
+        ...process.env,
+        PATH: '',
+        CSC_LINK: '',
+        CSC_KEYCHAIN: '',
+        OK_DESKTOP_VARIANT: variant,
+        OK_BUILDER_TEST_MARKER: 'forwarded',
+        OK_BUILDER_TEST_STATUS: String(status),
+        OK_BUILDER_TEST_SIGNAL: signal ? '1' : '0',
+        OK_BUILDER_TEST_PLATFORM: platform,
+        OK_BUILDER_TEST_MAC_MANIFEST: writesMacManifest ? '1' : '0',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  children.set(child, new Promise<void>((resolve) => child.once('close', () => resolve())));
+  let stderr = '';
+  child.stdout.resume();
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk: string) => {
+    stderr += chunk;
+  });
+  const result = await new Promise<{
+    status: number | null;
+    signal: NodeJS.Signals | null;
+    stderr: string;
+  }>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (status, signal) => resolve({ status, signal, stderr }));
+  });
+  return { fixture: realpathSync(fixture), result };
+}

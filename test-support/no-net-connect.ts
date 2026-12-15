@@ -1,11 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { type Dispatcher, getGlobalDispatcher } from 'undici';
 import { aroundAll, aroundEach, type RunnerTask } from 'vitest';
+import { installNetConnectGuard } from './no-net-connect-guard';
 import { isLoopbackHostname } from './no-net-connect-loopback';
 
+export type { DispatcherRequestInit, FetchInit } from './no-net-connect-guard';
 export { isLoopbackHostname };
-
-const INSTALLED = Symbol.for('ok.test.noNetConnect.installed');
 
 interface BlockScope {
   kind: 'test' | 'file';
@@ -49,8 +48,6 @@ function assertNoUnexpectedBlocks(...scopes: BlockScope[]): void {
   }
 }
 
-const UNVERIFIABLE_ORIGIN = '<unverifiable-origin>';
-
 function reportAfterScope(what: string, scope: BlockScope): void {
   process.stderr.write(
     `[no-net-connect] ${what} for "${scope.name}" after that scope completed. ` +
@@ -70,7 +67,7 @@ export function expectBlockedNetworkRequest(hostname: string): void {
   scope.expected.push(hostname.toLowerCase());
 }
 
-function blockHost(hostname: string, scope: BlockScope): never {
+function recordBlock(hostname: string, scope: BlockScope): NetConnectBlockedError {
   const blocked = new NetConnectBlockedError(hostname, scope.name);
   if (scope.drained) reportAfterScope(`Blocked a request to "${hostname}"`, scope);
   else {
@@ -78,52 +75,8 @@ function blockHost(hostname: string, scope: BlockScope): never {
     if (expectedIndex >= 0) scope.expected.splice(expectedIndex, 1);
     else scope.unexpected.push(blocked);
   }
-  throw blocked;
+  return blocked;
 }
-
-function checkTarget(target: URL, scope: BlockScope): void {
-  if (SOCKETLESS_PROTOCOLS.has(target.protocol) || isLoopbackHostname(target.hostname)) return;
-  blockHost(target.hostname, scope);
-}
-
-function checkDispatchOrigin(
-  origin: Dispatcher.DispatchOptions['origin'],
-  scope: BlockScope,
-): void {
-  if (origin instanceof URL) {
-    checkTarget(origin, scope);
-    return;
-  }
-  if (typeof origin === 'string') {
-    try {
-      checkTarget(new URL(origin), scope);
-      return;
-    } catch (error) {
-      if (error instanceof NetConnectBlockedError) throw error;
-    }
-  }
-  blockHost(UNVERIFIABLE_ORIGIN, scope);
-}
-
-function resolveTarget(input: unknown): URL | null {
-  const base = typeof globalThis.location?.href === 'string' ? globalThis.location.href : undefined;
-  const raw =
-    typeof input === 'string'
-      ? input
-      : input instanceof URL
-        ? input.href
-        : typeof (input as { url?: unknown })?.url === 'string'
-          ? (input as { url: string }).url
-          : null;
-  if (raw === null) return null;
-  try {
-    return new URL(raw, base);
-  } catch {
-    return null;
-  }
-}
-
-const SOCKETLESS_PROTOCOLS = new Set(['data:', 'blob:', 'file:']);
 
 export class NetConnectBlockedError extends Error {
   override readonly name = 'NetConnectBlockedError' as const;
@@ -138,37 +91,16 @@ export class NetConnectBlockedError extends Error {
   }
 }
 
-export type FetchInit = RequestInit & { dispatcher?: Dispatcher };
-
-export type DispatcherRequestInit = FetchInit & { dispatcher: Dispatcher };
+const THIS_INSTANCE = Symbol('ok.test.noNetConnect.instance');
 
 export function installNoNetConnect(): void {
-  const realFetch = globalThis.fetch;
-  if (typeof realFetch !== 'function') return;
-  if ((realFetch as { [INSTALLED]?: boolean })[INSTALLED] === true) return;
-
-  const guardedFetch = async (input: Parameters<typeof realFetch>[0], init?: FetchInit) => {
-    const scope = activeScope.getStore() ?? collectionScope;
-    const target = resolveTarget(input);
-    if (target !== null) checkTarget(target, scope);
-    const upstream = init?.dispatcher ?? getGlobalDispatcher();
-    const dispatcher = upstream.compose((dispatch) => (options, handler) => {
-      checkDispatchOrigin(options.origin, scope);
-      return dispatch(options, handler);
-    });
-    const guardedInit: FetchInit = { ...init, dispatcher };
-    try {
-      return await realFetch(input, guardedInit);
-    } catch (error) {
-      if (error instanceof Error && error.cause instanceof NetConnectBlockedError) {
-        throw error.cause;
-      }
-      throw error;
-    }
-  };
-
-  Object.defineProperty(guardedFetch, INSTALLED, { value: true });
-  globalThis.fetch = guardedFetch;
+  installNetConnectGuard({
+    owner: THIS_INSTANCE,
+    blockerForRequest: () => {
+      const scope = activeScope.getStore() ?? collectionScope;
+      return (hostname) => recordBlock(hostname, scope);
+    },
+  });
 }
 
 installNoNetConnect();

@@ -10,7 +10,7 @@ export type NormalizedSummary =
   | { kind: 'invalid' }
   | { kind: 'value'; value: string; truncatedFrom?: number };
 
-export type SummaryResponse = { value: string; truncatedFrom?: number; hint?: string };
+export type SummaryResponse = { value: string; truncatedFrom: number | null; hint: string | null };
 
 export function normalizeSummary(raw: unknown): NormalizedSummary {
   if (raw === undefined) return { kind: 'absent' };

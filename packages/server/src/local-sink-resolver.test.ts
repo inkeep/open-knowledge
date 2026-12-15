@@ -1,133 +1,119 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
+import type { ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { stringify as stringifyYaml } from 'yaml';
 import { resolveLocalSinkConfig } from './local-sink-resolver';
+import { REDACTED_SENTINEL, ScrubbingSpanProcessor } from './telemetry-file-sink.ts';
 
-describe('resolveLocalSinkConfig', () => {
-  let projectDir: string;
+describe('local diagnostics switch', () => {
+  let fixtureRoot: string;
+  let brainDir: string;
+  let home: string;
 
   beforeEach(() => {
-    projectDir = mkdtempSync(join(tmpdir(), 'ok-local-sink-resolver-'));
-    mkdirSync(join(projectDir, '.ok'), { recursive: true });
-    mkdirSync(join(projectDir, '.ok', 'local'), { recursive: true });
-    writeFileSync(join(projectDir, '.ok', 'config.yml'), '');
+    fixtureRoot = mkdtempSync(join(tmpdir(), 'ok-local-sink-resolver-'));
+    brainDir = join(fixtureRoot, 'project');
+    home = join(fixtureRoot, 'home');
+    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+    mkdirSync(home, { recursive: true });
   });
 
   afterEach(() => {
-    rmSync(projectDir, { recursive: true, force: true });
-    delete process.env.OK_DISABLE_LOCAL_SINK;
+    rmSync(fixtureRoot, { recursive: true, force: true });
   });
 
-  function seedProject(value: unknown): void {
-    writeFileSync(join(projectDir, '.ok', 'config.yml'), stringifyYaml(value));
+  function resolve(
+    diagnosticsRecord = DEFAULT_DIAGNOSTICS_RECORD,
+  ): ReturnType<typeof resolveLocalSinkConfig> {
+    return resolveLocalSinkConfig({ projectDir: brainDir, home, diagnosticsRecord });
   }
 
-  function seedProjectLocal(value: unknown): void {
-    writeFileSync(join(projectDir, '.ok', 'local', 'config.yml'), stringifyYaml(value));
-  }
-
-  it('returns the default sink config when no config files set anything', () => {
-    const resolved = resolveLocalSinkConfig({ projectDir });
-    expect(resolved).not.toBeNull();
-    if (resolved === null) throw new Error('expected non-null sink');
-    expect(resolved.telemetry.projectDir).toBe(projectDir);
-    expect(resolved.telemetry.spansMaxBytes).toBe(52_428_800);
-    expect(resolved.logs.maxBytes).toBe(26_214_400);
-    expect(resolved.telemetry.attributeDenylist).toContain('authorization');
-    expect(resolved.telemetry.attributeDenylist).toContain('cookie');
+  it('suppresses both sinks when the startup choice is Off', () => {
+    expect(resolve(false)).toBeNull();
   });
 
-  it('returns null when OK_DISABLE_LOCAL_SINK=1 — test-only opt-out', () => {
-    process.env.OK_DISABLE_LOCAL_SINK = '1';
-    expect(resolveLocalSinkConfig({ projectDir })).toBeNull();
+  it('does not record for a folder that is not a project, and creates nothing there', () => {
+    const plainFolder = join(fixtureRoot, 'plain');
+    mkdirSync(plainFolder);
+    expect(
+      resolveLocalSinkConfig({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        projectDir: plainFolder,
+        home,
+      }),
+    ).toBeNull();
+    expect(readdirSync(plainFolder)).toEqual([]);
   });
 
-  it('returns null when OK_DISABLE_LOCAL_SINK=true', () => {
-    process.env.OK_DISABLE_LOCAL_SINK = 'true';
-    expect(resolveLocalSinkConfig({ projectDir })).toBeNull();
+  it('records for a folder without a .openknowledge folder when it is known to be a project', () => {
+    const plainFolder = join(fixtureRoot, 'plain');
+    mkdirSync(plainFolder);
+    expect(
+      resolveLocalSinkConfig({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        projectDir: plainFolder,
+        home,
+        knownProject: true,
+      }),
+    ).not.toBeNull();
   });
 
-  it('returns null when project config sets telemetry.localSink.enabled: false', () => {
-    seedProject({ telemetry: { localSink: { enabled: false } } });
-    expect(resolveLocalSinkConfig({ projectDir })).toBeNull();
+  it('anchors both the spans and the logs halves on the brain directory and the given home', () => {
+    const resolved = resolve();
+    if (resolved === null) throw new Error('expected a sink');
+    expect(resolved.telemetry.projectDir).toBe(brainDir);
+    expect(resolved.telemetry.home).toBe(home);
+    expect(resolved.logs.projectDir).toBe(brainDir);
+    expect(resolved.logs.home).toBe(home);
   });
 
-  it('returns null when project-local config sets enabled: false (project-local wins)', () => {
-    seedProject({ telemetry: { localSink: { enabled: true } } });
-    seedProjectLocal({ telemetry: { localSink: { enabled: false } } });
-    expect(resolveLocalSinkConfig({ projectDir })).toBeNull();
-  });
-
-  it('returns the sink when project disables but project-local re-enables (project-local wins)', () => {
-    seedProject({ telemetry: { localSink: { enabled: false } } });
-    seedProjectLocal({ telemetry: { localSink: { enabled: true } } });
-    const resolved = resolveLocalSinkConfig({ projectDir });
-    expect(resolved).not.toBeNull();
-  });
-
-  it('cascades per-leaf: project-local spans.maxBytes wins over project', () => {
-    seedProject({
-      telemetry: { localSink: { spans: { maxBytes: 99 } } },
+  it('redacts credential attributes in recorded spans', () => {
+    const resolved = resolve();
+    if (resolved === null) throw new Error('expected a sink');
+    const proc = new ScrubbingSpanProcessor({
+      attributeDenylist: resolved.telemetry.attributeDenylist,
     });
-    seedProjectLocal({
-      telemetry: { localSink: { spans: { maxBytes: 7 } } },
-    });
-    const resolved = resolveLocalSinkConfig({ projectDir });
-    expect(resolved).not.toBeNull();
-    if (resolved === null) throw new Error('expected non-null sink');
-    expect(resolved.telemetry.spansMaxBytes).toBe(7);
-  });
-
-  it('cascades per-leaf: project-local logs.maxBytes wins over project', () => {
-    seedProject({
-      telemetry: { localSink: { logs: { maxBytes: 999 } } },
-    });
-    seedProjectLocal({
-      telemetry: { localSink: { logs: { maxBytes: 17 } } },
-    });
-    const resolved = resolveLocalSinkConfig({ projectDir });
-    expect(resolved).not.toBeNull();
-    if (resolved === null) throw new Error('expected non-null sink');
-    expect(resolved.logs.maxBytes).toBe(17);
-  });
-
-  it('cascades per-leaf: project-local attributeDenylist wins over project', () => {
-    seedProject({
-      telemetry: { localSink: { attributeDenylist: ['project-only'] } },
-    });
-    seedProjectLocal({
-      telemetry: { localSink: { attributeDenylist: ['local-only'] } },
-    });
-    const resolved = resolveLocalSinkConfig({ projectDir });
-    expect(resolved).not.toBeNull();
-    if (resolved === null) throw new Error('expected non-null sink');
-    expect(resolved.telemetry.attributeDenylist).toEqual(['local-only']);
-  });
-
-  it('falls back to project value when project-local is silent for that leaf', () => {
-    seedProject({
-      telemetry: {
-        localSink: {
-          spans: { maxBytes: 555 },
-          logs: { maxBytes: 222 },
-        },
+    const span = {
+      attributes: {
+        'http.request.headers.authorization': 'Bearer secret-token',
+        'http.request.headers.cookie': 'session=abc',
+        'http.method': 'POST',
       },
-    });
-    seedProjectLocal({});
-    const resolved = resolveLocalSinkConfig({ projectDir });
-    expect(resolved).not.toBeNull();
-    if (resolved === null) throw new Error('expected non-null sink');
-    expect(resolved.telemetry.spansMaxBytes).toBe(555);
-    expect(resolved.logs.maxBytes).toBe(222);
+      events: [],
+      links: [],
+    } as unknown as ReadableSpan;
+    proc.onEnd(span);
+    const attrs = span.attributes as Record<string, unknown>;
+    expect(attrs['http.request.headers.authorization']).toBe(REDACTED_SENTINEL);
+    expect(attrs['http.request.headers.cookie']).toBe(REDACTED_SENTINEL);
+    expect(attrs['http.method']).toBe('POST');
   });
 
-  it('anchors both sink configs on projectDir (not content.dir)', () => {
-    const resolved = resolveLocalSinkConfig({ projectDir });
-    expect(resolved).not.toBeNull();
-    if (resolved === null) throw new Error('expected non-null sink');
-    expect(resolved.telemetry.projectDir).toBe(projectDir);
-    expect(resolved.logs.projectDir).toBe(projectDir);
+  it.each([
+    'authorization',
+    'auth.token',
+    'auth.bearer',
+    'cookie',
+    'set-cookie',
+    'x-api-key',
+    'password',
+    'secret',
+  ])('redacts the built-in credential attribute %s in recorded spans', (name) => {
+    const resolved = resolve();
+    if (resolved === null) throw new Error('expected a sink');
+    const proc = new ScrubbingSpanProcessor({
+      attributeDenylist: resolved.telemetry.attributeDenylist,
+    });
+    const span = {
+      attributes: { [`http.request.headers.${name}`]: 'credential-value' },
+      events: [],
+      links: [],
+    } as unknown as ReadableSpan;
+    proc.onEnd(span);
+    expect((span.attributes as Record<string, unknown>)[`http.request.headers.${name}`]).toBe(
+      REDACTED_SENTINEL,
+    );
   });
 });

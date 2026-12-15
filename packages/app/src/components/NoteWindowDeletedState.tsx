@@ -1,7 +1,7 @@
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef } from 'react';
 import { UserText } from '@/components/UserText';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 
 export function NoteWindowDeletedState({ docName }: { docName: string }) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);

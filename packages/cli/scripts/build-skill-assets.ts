@@ -2,7 +2,6 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  buildPackSkills,
   buildSkillBundles,
   type SkillBundlePaths,
 } from '../../server/scripts/build-skill-bundles.ts';
@@ -17,10 +16,7 @@ export function resolveSkillAssetPaths(packageRoot: string = PACKAGE_ROOT): Skil
 }
 
 export function composeSkillAssets(paths: SkillBundlePaths): string[] {
-  return [
-    ...buildSkillBundles(paths).map((composed) => composed.bundle),
-    ...buildPackSkills(paths),
-  ];
+  return buildSkillBundles(paths).map((composed) => composed.bundle);
 }
 
 if (import.meta.main) {

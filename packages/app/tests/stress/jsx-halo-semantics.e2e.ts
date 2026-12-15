@@ -9,7 +9,7 @@ interface ApiSeed {
 async function setupDoc(page: Page, api: ApiSeed, markdown: string): Promise<string> {
   const docName = `halo-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(() => Boolean(window.__activeEditor), null, { timeout: 5_000 });
   return docName;
@@ -194,14 +194,14 @@ test('AC30: NodeSelect → gear → drift → Esc — halo re-paints after FR16 
   const gear = callout.locator('button[aria-label*="properties"]').first();
   await gear.waitFor({ state: 'visible', timeout: 5_000 });
   await gear.click({ force: true });
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]');
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]');
 
   await driftSelectionIntoFirstJsxBody(page, 'Callout');
   expect(await selectionType(page)).toBe('TextSelection');
   await expect.poll(() => callout.getAttribute('data-selected'), { timeout: 2_000 }).toBeNull();
 
   await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-slot="popover-trigger"][data-state="open"]', {
+  await page.waitForSelector('[data-slot="popover-trigger"][data-popup-open]', {
     state: 'detached',
     timeout: 5_000,
   });

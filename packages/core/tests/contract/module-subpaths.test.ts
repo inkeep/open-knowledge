@@ -1,140 +1,215 @@
 import { readFileSync } from 'node:fs';
-import * as root from '@inkeep/open-knowledge-core';
-import * as agentRegistrySubpath from '@inkeep/open-knowledge-core/agent-registry';
-import * as bridgeSubpath from '@inkeep/open-knowledge-core/bridge';
-import * as bugReportSidecarNoteContentSubpath from '@inkeep/open-knowledge-core/bug-report-sidecar/note-content';
-import * as checkpointKindsSubpath from '@inkeep/open-knowledge-core/checkpoint-kinds';
-import * as clientVersionSubpath from '@inkeep/open-knowledge-core/client-version';
-import * as commandsCommandIdentitySubpath from '@inkeep/open-knowledge-core/commands/command-identity';
-import * as commentsLeafTextSubpath from '@inkeep/open-knowledge-core/comments/leaf-text';
-import * as commentsPassageMatchSubpath from '@inkeep/open-knowledge-core/comments/passage-match';
-import * as configAutoSyncModeSubpath from '@inkeep/open-knowledge-core/config/auto-sync-mode';
-import * as configBindConfigDocSubpath from '@inkeep/open-knowledge-core/config/bind-config-doc';
-import * as configBindOkignoreDocSubpath from '@inkeep/open-knowledge-core/config/bind-okignore-doc';
-import * as configErrorsSubpath from '@inkeep/open-knowledge-core/config/errors';
-import * as configFieldRegistrySubpath from '@inkeep/open-knowledge-core/config/field-registry';
-import * as configMergeLayeredSubpath from '@inkeep/open-knowledge-core/config/merge-layered';
-import * as configSchemaSubpath from '@inkeep/open-knowledge-core/config/schema';
-import * as configSchemaLeafSubpath from '@inkeep/open-knowledge-core/config/schema-leaf';
-import * as constantsActivitySubpath from '@inkeep/open-knowledge-core/constants/activity';
-import * as constantsCc1Subpath from '@inkeep/open-knowledge-core/constants/cc1';
-import * as constantsChromeSubpath from '@inkeep/open-knowledge-core/constants/chrome';
-import * as constantsCodeLanguagesSubpath from '@inkeep/open-knowledge-core/constants/code-languages';
-import * as constantsCreateNewBannerSubpath from '@inkeep/open-knowledge-core/constants/create-new-banner';
-import * as constantsCreateNewProjectReasonSubpath from '@inkeep/open-knowledge-core/constants/create-new-project-reason';
-import * as constantsDocLifecycleSubpath from '@inkeep/open-knowledge-core/constants/doc-lifecycle';
-import * as constantsDocumentOpenSubpath from '@inkeep/open-knowledge-core/constants/document-open';
-import * as constantsEditorsSubpath from '@inkeep/open-knowledge-core/constants/editors';
-import * as constantsEmbeddedHostSubpath from '@inkeep/open-knowledge-core/constants/embedded-host';
-import * as constantsFeatureFlagsSubpath from '@inkeep/open-knowledge-core/constants/feature-flags';
-import * as constantsGithubSubpath from '@inkeep/open-knowledge-core/constants/github';
-import * as constantsGraphSubpath from '@inkeep/open-knowledge-core/constants/graph';
-import * as constantsManualUpdateCheckSubpath from '@inkeep/open-knowledge-core/constants/manual-update-check';
-import * as constantsMcpSubpath from '@inkeep/open-knowledge-core/constants/mcp';
-import * as constantsMenuLabelsSubpath from '@inkeep/open-knowledge-core/constants/menu-labels';
-import * as constantsNativeMenuLabelsSubpath from '@inkeep/open-knowledge-core/constants/native-menu-labels';
-import * as constantsOkDirSubpath from '@inkeep/open-knowledge-core/constants/ok-dir';
-import * as constantsOkUserHomeSubpath from '@inkeep/open-knowledge-core/constants/ok-user-home';
-import * as constantsPreviewEmbedStartersSubpath from '@inkeep/open-knowledge-core/constants/preview-embed-starters';
-import * as constantsPreviewThemeTokensSubpath from '@inkeep/open-knowledge-core/constants/preview-theme-tokens';
-import * as constantsProductSubpath from '@inkeep/open-knowledge-core/constants/product';
-import * as constantsSkillsSubpath from '@inkeep/open-knowledge-core/constants/skills';
-import * as constantsUninstallFeedbackSubpath from '@inkeep/open-knowledge-core/constants/uninstall-feedback';
-import * as constantsUploadSubpath from '@inkeep/open-knowledge-core/constants/upload';
-import * as extensionsCodeBlockFidelitySubpath from '@inkeep/open-knowledge-core/extensions/code-block-fidelity';
-import * as extensionsFootnoteReferenceSubpath from '@inkeep/open-knowledge-core/extensions/footnote-reference';
-import * as extensionsFrontmatterSubpath from '@inkeep/open-knowledge-core/extensions/frontmatter';
-import * as extensionsImageReferenceFidelitySubpath from '@inkeep/open-knowledge-core/extensions/image-reference-fidelity';
-import * as extensionsImageSrcFidelitySubpath from '@inkeep/open-knowledge-core/extensions/image-src-fidelity';
-import * as extensionsJsxComponentSubpath from '@inkeep/open-knowledge-core/extensions/jsx-component';
-import * as extensionsJsxInlineSubpath from '@inkeep/open-knowledge-core/extensions/jsx-inline';
-import * as extensionsLinkFidelitySubpath from '@inkeep/open-knowledge-core/extensions/link-fidelity';
-import * as extensionsMathInlineSubpath from '@inkeep/open-knowledge-core/extensions/math-inline';
-import * as extensionsRawMdxFallbackSubpath from '@inkeep/open-knowledge-core/extensions/raw-mdx-fallback';
-import * as extensionsSharedSubpath from '@inkeep/open-knowledge-core/extensions/shared';
-import * as extensionsTagSubpath from '@inkeep/open-knowledge-core/extensions/tag';
-import * as extensionsWikiLinkSubpath from '@inkeep/open-knowledge-core/extensions/wiki-link';
-import * as extensionsWikiLinkEmbedSubpath from '@inkeep/open-knowledge-core/extensions/wiki-link-embed';
-import * as frontmatterErrorsSubpath from '@inkeep/open-knowledge-core/frontmatter/errors';
-import * as frontmatterSchemaSubpath from '@inkeep/open-knowledge-core/frontmatter/schema';
-import * as frontmatterTagsSubpath from '@inkeep/open-knowledge-core/frontmatter/tags';
-import * as frontmatterDiffSubpath from '@inkeep/open-knowledge-core/frontmatter-diff';
-import * as gitWorktreeInventoryModelSubpath from '@inkeep/open-knowledge-core/git/worktree-inventory-model';
-import * as gitWorktreeSelectorModelSubpath from '@inkeep/open-knowledge-core/git/worktree-selector-model';
-import * as handoffSubpath from '@inkeep/open-knowledge-core/handoff';
-import * as i18nBrowserLocaleProviderSubpath from '@inkeep/open-knowledge-core/i18n/browser-locale-provider';
-import * as i18nDirectionSubpath from '@inkeep/open-knowledge-core/i18n/direction';
-import * as i18nLocalesSubpath from '@inkeep/open-knowledge-core/i18n/locales';
-import * as i18nResolveLocaleSubpath from '@inkeep/open-knowledge-core/i18n/resolve-locale';
-import * as loggerTypesSubpath from '@inkeep/open-knowledge-core/logger-types';
-import * as loggingRendererLogSubpath from '@inkeep/open-knowledge-core/logging/renderer-log';
-import * as loggingSecretScrubSubpath from '@inkeep/open-knowledge-core/logging/secret-scrub';
-import * as markdownSubpath from '@inkeep/open-knowledge-core/markdown';
-import * as markdownCodeFenceSubpath from '@inkeep/open-knowledge-core/markdown/code-fence';
-import * as markdownHtmlToMdastSubpath from '@inkeep/open-knowledge-core/markdown/html-to-mdast';
-import * as markdownLintSubpath from '@inkeep/open-knowledge-core/markdown/lint';
-import * as markdownMdastToHtmlSubpath from '@inkeep/open-knowledge-core/markdown/mdast-to-html';
-import * as markdownPlainTextSubpath from '@inkeep/open-knowledge-core/markdown/plain-text';
-import * as markdownReferenceLabelSubpath from '@inkeep/open-knowledge-core/markdown/reference-label';
-import * as markdownResolveImageUrlSubpath from '@inkeep/open-knowledge-core/markdown/resolve-image-url';
-import * as markdownSafeUrlSubpath from '@inkeep/open-knowledge-core/markdown/safe-url';
-import * as markdownTagPromotionSubpath from '@inkeep/open-knowledge-core/markdown/tag-promotion';
-import * as metricsParseHealthSubpath from '@inkeep/open-knowledge-core/metrics/parse-health';
-import * as registrySubpath from '@inkeep/open-knowledge-core/registry';
-import * as registryTypesSubpath from '@inkeep/open-knowledge-core/registry/types';
-import * as schemasApiSubpath from '@inkeep/open-knowledge-core/schemas/api';
-import * as schemasCc1Subpath from '@inkeep/open-knowledge-core/schemas/cc1';
-import * as searchWorkspaceSearchSubpath from '@inkeep/open-knowledge-core/search/workspace-search';
-import * as seedPlanWorkSubpath from '@inkeep/open-knowledge-core/seed-plan-work';
-import * as serverBarrel from '@inkeep/open-knowledge-core/server';
-import * as sharingSubpath from '@inkeep/open-knowledge-core/sharing';
-import * as skillTargetsSchemaSubpath from '@inkeep/open-knowledge-core/skill-targets/schema';
-import * as skillsCatalogSchemaSubpath from '@inkeep/open-knowledge-core/skills-catalog/schema';
-import * as skillsCatalogScopeSubpath from '@inkeep/open-knowledge-core/skills-catalog/scope';
-import * as skillsCatalogSkillCostSubpath from '@inkeep/open-knowledge-core/skills-catalog/skill-cost';
-import * as skillsCatalogSourceFieldsSubpath from '@inkeep/open-knowledge-core/skills-catalog/source-fields';
-import * as syncPausedReasonSubpath from '@inkeep/open-knowledge-core/sync-paused-reason';
-import * as terminalLayoutSubpath from '@inkeep/open-knowledge-core/terminal-layout';
-import * as themeBase16Subpath from '@inkeep/open-knowledge-core/theme/base16';
-import * as themeThemePluginsSubpath from '@inkeep/open-knowledge-core/theme/theme-plugins';
-import * as typesAwarenessSubpath from '@inkeep/open-knowledge-core/types/awareness';
-import * as typesIdentitySubpath from '@inkeep/open-knowledge-core/types/identity';
-import * as typesPrincipalSubpath from '@inkeep/open-knowledge-core/types/principal';
-import * as typesTimelineSubpath from '@inkeep/open-knowledge-core/types/timeline';
-import * as uninstallBridgeSubpath from '@inkeep/open-knowledge-core/uninstall-bridge';
-import * as utilAtomicYamlWriteSubpath from '@inkeep/open-knowledge-core/util/atomic-yaml-write';
-import * as utilDocNameSubpath from '@inkeep/open-knowledge-core/util/doc-name';
-import * as utilWindowsProgramLookupSubpath from '@inkeep/open-knowledge-core/util/windows-program-lookup';
-import * as utilsAssetHrefSubpath from '@inkeep/open-knowledge-core/utils/asset-href';
-import * as utilsChunkedInsertSubpath from '@inkeep/open-knowledge-core/utils/chunked-insert';
-import * as utilsCodeFenceTrackerSubpath from '@inkeep/open-knowledge-core/utils/code-fence-tracker';
-import * as utilsEmbedUrlRewriteSubpath from '@inkeep/open-knowledge-core/utils/embed-url-rewrite';
-import * as utilsExtensionSubpath from '@inkeep/open-knowledge-core/utils/extension';
-import * as utilsFileSizeSubpath from '@inkeep/open-knowledge-core/utils/file-size';
-import * as utilsGithubStarsSubpath from '@inkeep/open-knowledge-core/utils/github-stars';
-import * as utilsGraphemeClipSubpath from '@inkeep/open-knowledge-core/utils/grapheme-clip';
-import * as utilsHeadingScanSubpath from '@inkeep/open-knowledge-core/utils/heading-scan';
-import * as utilsIdentitySubpath from '@inkeep/open-knowledge-core/utils/identity';
-import * as utilsLinkTargetsSubpath from '@inkeep/open-knowledge-core/utils/link-targets';
-import * as utilsLocalIsoDateSubpath from '@inkeep/open-knowledge-core/utils/local-iso-date';
-import * as utilsLoomEmbedSubpath from '@inkeep/open-knowledge-core/utils/loom-embed';
-import * as utilsPdfAnchorSubpath from '@inkeep/open-knowledge-core/utils/pdf-anchor';
-import * as utilsRandomUuidSubpath from '@inkeep/open-knowledge-core/utils/random-uuid';
-import * as utilsRelativeTimeSubpath from '@inkeep/open-knowledge-core/utils/relative-time';
-import * as utilsResolveInternalHrefSubpath from '@inkeep/open-knowledge-core/utils/resolve-internal-href';
-import * as utilsSanitizeFolderNameSubpath from '@inkeep/open-knowledge-core/utils/sanitize-folder-name';
-import * as utilsSlugSubpath from '@inkeep/open-knowledge-core/utils/slug';
-import * as utilsTargetIdentitySubpath from '@inkeep/open-knowledge-core/utils/target-identity';
-import * as utilsTargetNamespaceSubpath from '@inkeep/open-knowledge-core/utils/target-namespace';
-import * as utilsVimeoEmbedSubpath from '@inkeep/open-knowledge-core/utils/vimeo-embed';
-import * as utilsWikiLinkResolveSubpath from '@inkeep/open-knowledge-core/utils/wiki-link-resolve';
-import * as utilsYoutubeEmbedSubpath from '@inkeep/open-knowledge-core/utils/youtube-embed';
+import * as root from '@inkeep/openknowledge-core';
+import * as accountNameSubpath from '@inkeep/openknowledge-core/account-name';
+import * as agentRegistrySubpath from '@inkeep/openknowledge-core/agent-registry';
+import * as assetNamingSubpath from '@inkeep/openknowledge-core/asset-naming';
+import * as backgroundHostControlFolderSyncSubpath from '@inkeep/openknowledge-core/background-host/control/folder-sync';
+import * as backgroundHostControlLocalBrainCreateSubpath from '@inkeep/openknowledge-core/background-host/control/local-brain-create';
+import * as brainDiscoverySubpath from '@inkeep/openknowledge-core/brain-discovery';
+import * as brainReadsSubpath from '@inkeep/openknowledge-core/brain-reads';
+import * as brainToolSchemasSubpath from '@inkeep/openknowledge-core/brain-tool-schemas';
+import * as bridgeSubpath from '@inkeep/openknowledge-core/bridge';
+import * as bridgeApplyDiffSubpath from '@inkeep/openknowledge-core/bridge/apply-diff';
+import * as bridgeComposeSubpath from '@inkeep/openknowledge-core/bridge/compose';
+import * as bridgeDocBoundarySpaceSubpath from '@inkeep/openknowledge-core/bridge/doc-boundary-space';
+import * as bridgeHashUtilSubpath from '@inkeep/openknowledge-core/bridge/hash-util';
+import * as bugReportConsentSubpath from '@inkeep/openknowledge-core/bug-report-consent';
+import * as bugReportRecorderSubpath from '@inkeep/openknowledge-core/bug-report-recorder';
+import * as bugReportSidecarNoteContentSubpath from '@inkeep/openknowledge-core/bug-report-sidecar/note-content';
+import * as caseFoldSubpath from '@inkeep/openknowledge-core/case-fold';
+import * as clientVersionSubpath from '@inkeep/openknowledge-core/client-version';
+import * as cloudAccountDeletionSubpath from '@inkeep/openknowledge-core/cloud-account-deletion';
+import * as cloudBrainUrlSubpath from '@inkeep/openknowledge-core/cloud-brain-url';
+import * as cloudDesktopLinkSubpath from '@inkeep/openknowledge-core/cloud-desktop-link';
+import * as cloudRequestHeadersSubpath from '@inkeep/openknowledge-core/cloud-request-headers';
+import * as collaborationReconnectSubpath from '@inkeep/openknowledge-core/collaboration-reconnect';
+import * as commandsCommandIdentitySubpath from '@inkeep/openknowledge-core/commands/command-identity';
+import * as commentsAnchorSearchSubpath from '@inkeep/openknowledge-core/comments/anchor-search';
+import * as commentsLeafTextSubpath from '@inkeep/openknowledge-core/comments/leaf-text';
+import * as commentsPassageMatchSubpath from '@inkeep/openknowledge-core/comments/passage-match';
+import * as commentsThreadMarkBridgeSubpath from '@inkeep/openknowledge-core/comments/thread-mark-bridge';
+import * as constantsActivitySubpath from '@inkeep/openknowledge-core/constants/activity';
+import * as constantsAssetLinksSubpath from '@inkeep/openknowledge-core/constants/asset-links';
+import * as constantsCc1Subpath from '@inkeep/openknowledge-core/constants/cc1';
+import * as constantsChromeSubpath from '@inkeep/openknowledge-core/constants/chrome';
+import * as constantsCloudSkillRootsSubpath from '@inkeep/openknowledge-core/constants/cloud-skill-roots';
+import * as constantsCodeLanguagesSubpath from '@inkeep/openknowledge-core/constants/code-languages';
+import * as constantsCreateNewBannerSubpath from '@inkeep/openknowledge-core/constants/create-new-banner';
+import * as constantsCreateNewBrainReasonSubpath from '@inkeep/openknowledge-core/constants/create-new-brain-reason';
+import * as constantsDesktopNotificationTextSubpath from '@inkeep/openknowledge-core/constants/desktop-notification-text';
+import * as constantsDocExtensionsSubpath from '@inkeep/openknowledge-core/constants/doc-extensions';
+import * as constantsDocLifecycleSubpath from '@inkeep/openknowledge-core/constants/doc-lifecycle';
+import * as constantsDocumentOpenSubpath from '@inkeep/openknowledge-core/constants/document-open';
+import * as constantsEditorsSubpath from '@inkeep/openknowledge-core/constants/editors';
+import * as constantsEmbeddedHostSubpath from '@inkeep/openknowledge-core/constants/embedded-host';
+import * as constantsGraphSubpath from '@inkeep/openknowledge-core/constants/graph';
+import * as constantsManualUpdateCheckSubpath from '@inkeep/openknowledge-core/constants/manual-update-check';
+import * as constantsMcpSubpath from '@inkeep/openknowledge-core/constants/mcp';
+import * as constantsMcpLauncherSubpath from '@inkeep/openknowledge-core/constants/mcp-launcher';
+import * as constantsMenuLabelsSubpath from '@inkeep/openknowledge-core/constants/menu-labels';
+import * as constantsNativeMenuLabelsSubpath from '@inkeep/openknowledge-core/constants/native-menu-labels';
+import * as constantsOpenknowledgeDirSubpath from '@inkeep/openknowledge-core/constants/openknowledge-dir';
+import * as constantsOpenknowledgeUserHomeSubpath from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import * as constantsPreviewEmbedStartersSubpath from '@inkeep/openknowledge-core/constants/preview-embed-starters';
+import * as constantsPreviewThemeTokensSubpath from '@inkeep/openknowledge-core/constants/preview-theme-tokens';
+import * as constantsProductSubpath from '@inkeep/openknowledge-core/constants/product';
+import * as constantsSavedThemeSuffixTextSubpath from '@inkeep/openknowledge-core/constants/saved-theme-suffix-text';
+import * as constantsSkillsSubpath from '@inkeep/openknowledge-core/constants/skills';
+import * as constantsUninstallFeedbackSubpath from '@inkeep/openknowledge-core/constants/uninstall-feedback';
+import * as constantsUploadSubpath from '@inkeep/openknowledge-core/constants/upload';
+import * as docRouteSubpath from '@inkeep/openknowledge-core/doc-route';
+import * as documentPathSubpath from '@inkeep/openknowledge-core/document-path';
+import * as documentSaveNoticesSubpath from '@inkeep/openknowledge-core/document-save-notices';
+import * as extensionsCodeBlockFidelitySubpath from '@inkeep/openknowledge-core/extensions/code-block-fidelity';
+import * as extensionsCommentThreadMarkSubpath from '@inkeep/openknowledge-core/extensions/comment-thread-mark';
+import * as extensionsFootnoteReferenceSubpath from '@inkeep/openknowledge-core/extensions/footnote-reference';
+import * as extensionsFrontmatterSubpath from '@inkeep/openknowledge-core/extensions/frontmatter';
+import * as extensionsImageReferenceFidelitySubpath from '@inkeep/openknowledge-core/extensions/image-reference-fidelity';
+import * as extensionsImageSrcFidelitySubpath from '@inkeep/openknowledge-core/extensions/image-src-fidelity';
+import * as extensionsJsxComponentSubpath from '@inkeep/openknowledge-core/extensions/jsx-component';
+import * as extensionsJsxInlineSubpath from '@inkeep/openknowledge-core/extensions/jsx-inline';
+import * as extensionsLinkFidelitySubpath from '@inkeep/openknowledge-core/extensions/link-fidelity';
+import * as extensionsMathInlineSubpath from '@inkeep/openknowledge-core/extensions/math-inline';
+import * as extensionsRawMdxFallbackSubpath from '@inkeep/openknowledge-core/extensions/raw-mdx-fallback';
+import * as extensionsSharedSubpath from '@inkeep/openknowledge-core/extensions/shared';
+import * as extensionsTagSubpath from '@inkeep/openknowledge-core/extensions/tag';
+import * as extensionsUserMentionSubpath from '@inkeep/openknowledge-core/extensions/user-mention';
+import * as extensionsWikiLinkSubpath from '@inkeep/openknowledge-core/extensions/wiki-link';
+import * as extensionsWikiLinkEmbedSubpath from '@inkeep/openknowledge-core/extensions/wiki-link-embed';
+import * as frontmatterErrorsSubpath from '@inkeep/openknowledge-core/frontmatter/errors';
+import * as frontmatterRecordSubpath from '@inkeep/openknowledge-core/frontmatter/record';
+import * as frontmatterSchemaSubpath from '@inkeep/openknowledge-core/frontmatter/schema';
+import * as frontmatterTagsSubpath from '@inkeep/openknowledge-core/frontmatter/tags';
+import * as frontmatterDiffSubpath from '@inkeep/openknowledge-core/frontmatter-diff';
+import * as handoffSubpath from '@inkeep/openknowledge-core/handoff';
+import * as htmlToMarkdownSubpath from '@inkeep/openknowledge-core/html-to-markdown';
+import * as i18nBrowserLocaleProviderSubpath from '@inkeep/openknowledge-core/i18n/browser-locale-provider';
+import * as i18nDirectionSubpath from '@inkeep/openknowledge-core/i18n/direction';
+import * as i18nLocalesSubpath from '@inkeep/openknowledge-core/i18n/locales';
+import * as i18nResolveLocaleSubpath from '@inkeep/openknowledge-core/i18n/resolve-locale';
+import * as linkResolutionSubpath from '@inkeep/openknowledge-core/link-resolution';
+import * as loggerTypesSubpath from '@inkeep/openknowledge-core/logger-types';
+import * as loggingRendererLogSubpath from '@inkeep/openknowledge-core/logging/renderer-log';
+import * as loggingSecretScrubSubpath from '@inkeep/openknowledge-core/logging/secret-scrub';
+import * as machineTransitionLogSubpath from '@inkeep/openknowledge-core/machine-transition-log';
+import * as markdownSubpath from '@inkeep/openknowledge-core/markdown';
+import * as markdownCodeFenceSubpath from '@inkeep/openknowledge-core/markdown/code-fence';
+import * as markdownEntityRefGuardSubpath from '@inkeep/openknowledge-core/markdown/entity-ref-guard';
+import * as markdownHtmlToMdastSubpath from '@inkeep/openknowledge-core/markdown/html-to-mdast';
+import * as markdownInlineLinkSubpath from '@inkeep/openknowledge-core/markdown/inline-link';
+import * as markdownMdastToHtmlSubpath from '@inkeep/openknowledge-core/markdown/mdast-to-html';
+import * as markdownNonRenderingContextsSubpath from '@inkeep/openknowledge-core/markdown/non-rendering-contexts';
+import * as markdownParserReservationsSubpath from '@inkeep/openknowledge-core/markdown/parser-reservations';
+import * as markdownPlainTextSubpath from '@inkeep/openknowledge-core/markdown/plain-text';
+import * as markdownRawHtmlSubpath from '@inkeep/openknowledge-core/markdown/raw-html';
+import * as markdownReferenceLabelSubpath from '@inkeep/openknowledge-core/markdown/reference-label';
+import * as markdownRepresentationAttributesSubpath from '@inkeep/openknowledge-core/markdown/representation-attributes';
+import * as markdownResolveImageUrlSubpath from '@inkeep/openknowledge-core/markdown/resolve-image-url';
+import * as markdownSafeUrlSubpath from '@inkeep/openknowledge-core/markdown/safe-url';
+import * as markdownStripTrailingEdgeSubpath from '@inkeep/openknowledge-core/markdown/strip-trailing-edge';
+import * as markdownTagPromotionSubpath from '@inkeep/openknowledge-core/markdown/tag-promotion';
+import * as metricsParseHealthSubpath from '@inkeep/openknowledge-core/metrics/parse-health';
+import * as namesSubpath from '@inkeep/openknowledge-core/names';
+import * as namespaceOrderSubpath from '@inkeep/openknowledge-core/namespace/order';
+import * as notificationsApiSubpath from '@inkeep/openknowledge-core/notifications-api';
+import * as pageTitleSubpath from '@inkeep/openknowledge-core/page-title';
+import * as processIdentitySubpath from '@inkeep/openknowledge-core/process-identity';
+import * as protocolVersionSubpath from '@inkeep/openknowledge-core/protocol-version';
+import * as publicApi from '@inkeep/openknowledge-core/public-api';
+import * as publicApiActionRefusalSubpath from '@inkeep/openknowledge-core/public-api/action-refusal';
+import * as publicApiAnswerSubpath from '@inkeep/openknowledge-core/public-api/answer';
+import * as publicApiAuthzPermissionsSubpath from '@inkeep/openknowledge-core/public-api/authz-permissions';
+import * as publicApiBrainActionDeniedSubpath from '@inkeep/openknowledge-core/public-api/brain-action-denied';
+import * as publicApiBrainAuthorizationRefusalSubpath from '@inkeep/openknowledge-core/public-api/brain-authorization-refusal';
+import * as publicApiPermissionsSubpath from '@inkeep/openknowledge-core/public-api/brain-permissions';
+import * as publicApiRoutesSubpath from '@inkeep/openknowledge-core/public-api/brain-routes';
+import * as publicApiCapabilitiesSubpath from '@inkeep/openknowledge-core/public-api/capabilities';
+import * as publicApiDocumentAccessSubpath from '@inkeep/openknowledge-core/public-api/document-access';
+import * as publicApiDocumentPermissionsSubpath from '@inkeep/openknowledge-core/public-api/document-permissions';
+import * as publicApiErrorCausesSubpath from '@inkeep/openknowledge-core/public-api/errors/causes';
+import * as publicApiErrorNamesSubpath from '@inkeep/openknowledge-core/public-api/errors/names';
+import * as publicApiFileEntrySubpath from '@inkeep/openknowledge-core/public-api/file-entry';
+import * as publicApiFileTransferRoutesSubpath from '@inkeep/openknowledge-core/public-api/file-transfer-routes';
+import * as publicApiGuardRefusalsSubpath from '@inkeep/openknowledge-core/public-api/guard-refusals';
+import * as publicApiImportRecordsSubpath from '@inkeep/openknowledge-core/public-api/import-records';
+import * as publicApiSchemasSubpath from '@inkeep/openknowledge-core/public-api/schemas';
+import * as publicApiSearchRefusedSubpath from '@inkeep/openknowledge-core/public-api/search-refused';
+import * as publicApiSessionHeadersSubpath from '@inkeep/openknowledge-core/public-api/session-headers';
+import * as publicApiWorkspaceEntitlementStateSubpath from '@inkeep/openknowledge-core/public-api/workspace-entitlement-state';
+import * as publishCardSubpath from '@inkeep/openknowledge-core/publish-card';
+import * as recordingInputLogSubpath from '@inkeep/openknowledge-core/recording-input-log';
+import * as recordingPerformanceSubpath from '@inkeep/openknowledge-core/recording-performance';
+import * as registrySubpath from '@inkeep/openknowledge-core/registry';
+import * as registryTypesSubpath from '@inkeep/openknowledge-core/registry/types';
+import * as resourceIdsSubpath from '@inkeep/openknowledge-core/resource-ids';
+import * as routeAdmitSubpath from '@inkeep/openknowledge-core/route-admit';
+import * as schemasApiSubpath from '@inkeep/openknowledge-core/schemas/api';
+import * as schemasCc1Subpath from '@inkeep/openknowledge-core/schemas/cc1';
+import * as searchBrainSearchSubpath from '@inkeep/openknowledge-core/search/brain-search';
+import * as secretPathsSubpath from '@inkeep/openknowledge-core/secret-paths';
+import * as serverBarrel from '@inkeep/openknowledge-core/server';
+import * as settingsSubpath from '@inkeep/openknowledge-core/settings';
+import * as shellBridgeSubpath from '@inkeep/openknowledge-core/shell-bridge';
+import * as skillTargetsSchemaSubpath from '@inkeep/openknowledge-core/skill-targets/schema';
+import * as skillsCatalogSourceSpecSubpath from '@inkeep/openknowledge-core/skills-catalog/acquire/source-spec';
+import * as skillsCatalogBuiltinSkillSubpath from '@inkeep/openknowledge-core/skills-catalog/builtin-skill';
+import * as skillsCatalogBundleHashSubpath from '@inkeep/openknowledge-core/skills-catalog/bundle-hash';
+import * as skillsCatalogCompanionBytesSubpath from '@inkeep/openknowledge-core/skills-catalog/companion-bytes';
+import * as skillsCatalogSchemaSubpath from '@inkeep/openknowledge-core/skills-catalog/schema';
+import * as skillsCatalogScopeSubpath from '@inkeep/openknowledge-core/skills-catalog/scope';
+import * as skillsCatalogServedSkillSubpath from '@inkeep/openknowledge-core/skills-catalog/served-skill';
+import * as skillsCatalogSkillCostSubpath from '@inkeep/openknowledge-core/skills-catalog/skill-cost';
+import * as skillsCatalogSourceFieldsSubpath from '@inkeep/openknowledge-core/skills-catalog/source-fields';
+import * as slidesPreviewSubpath from '@inkeep/openknowledge-core/slides-preview';
+import * as storedBrainKeysSubpath from '@inkeep/openknowledge-core/stored-brain-keys';
+import * as syncToneSubpath from '@inkeep/openknowledge-core/sync-tone';
+import * as terminalLayoutSubpath from '@inkeep/openknowledge-core/terminal-layout';
+import * as themeBase16Subpath from '@inkeep/openknowledge-core/theme/base16';
+import * as themeCustomThemeSubpath from '@inkeep/openknowledge-core/theme/custom-theme';
+import * as themeThemePluginsSubpath from '@inkeep/openknowledge-core/theme/theme-plugins';
+import * as typesAwarenessSubpath from '@inkeep/openknowledge-core/types/awareness';
+import * as typesIdentitySubpath from '@inkeep/openknowledge-core/types/identity';
+import * as typesPrincipalSubpath from '@inkeep/openknowledge-core/types/principal';
+import * as typesTimelineSubpath from '@inkeep/openknowledge-core/types/timeline';
+import * as uninstallBridgeSubpath from '@inkeep/openknowledge-core/uninstall-bridge';
+import * as unsafeNameCharactersSubpath from '@inkeep/openknowledge-core/unsafe-name-characters';
+import * as userAgentSubpath from '@inkeep/openknowledge-core/user-agent';
+import * as utilAtomicYamlWriteSubpath from '@inkeep/openknowledge-core/util/atomic-yaml-write';
+import * as utilCauseCodeSubpath from '@inkeep/openknowledge-core/util/cause-code';
+import * as utilDocNameSubpath from '@inkeep/openknowledge-core/util/doc-name';
+import * as utilEscapeRegexpSubpath from '@inkeep/openknowledge-core/util/escape-regexp';
+import * as utilWindowsProgramLookupSubpath from '@inkeep/openknowledge-core/util/windows-program-lookup';
+import * as utilsAssetHrefSubpath from '@inkeep/openknowledge-core/utils/asset-href';
+import * as utilsBrainFileAddressSubpath from '@inkeep/openknowledge-core/utils/brain-file-address';
+import * as utilsChunkedInsertSubpath from '@inkeep/openknowledge-core/utils/chunked-insert';
+import * as utilsCodeFenceTrackerSubpath from '@inkeep/openknowledge-core/utils/code-fence-tracker';
+import * as utilsEmbedUrlRewriteSubpath from '@inkeep/openknowledge-core/utils/embed-url-rewrite';
+import * as utilsExtensionSubpath from '@inkeep/openknowledge-core/utils/extension';
+import * as utilsFileSizeSubpath from '@inkeep/openknowledge-core/utils/file-size';
+import * as utilsGithubStarsSubpath from '@inkeep/openknowledge-core/utils/github-stars';
+import * as utilsGraphemeClipSubpath from '@inkeep/openknowledge-core/utils/grapheme-clip';
+import * as utilsHeadingScanSubpath from '@inkeep/openknowledge-core/utils/heading-scan';
+import * as utilsIdentitySubpath from '@inkeep/openknowledge-core/utils/identity';
+import * as utilsLinkTargetsSubpath from '@inkeep/openknowledge-core/utils/link-targets';
+import * as utilsLocalIsoDateSubpath from '@inkeep/openknowledge-core/utils/local-iso-date';
+import * as utilsLoomEmbedSubpath from '@inkeep/openknowledge-core/utils/loom-embed';
+import * as utilsPdfAnchorSubpath from '@inkeep/openknowledge-core/utils/pdf-anchor';
+import * as utilsRandomUuidSubpath from '@inkeep/openknowledge-core/utils/random-uuid';
+import * as utilsRelativeTimeSubpath from '@inkeep/openknowledge-core/utils/relative-time';
+import * as utilsResolveInternalHrefSubpath from '@inkeep/openknowledge-core/utils/resolve-internal-href';
+import * as utilsSanitizeFolderNameSubpath from '@inkeep/openknowledge-core/utils/sanitize-folder-name';
+import * as utilsSlugSubpath from '@inkeep/openknowledge-core/utils/slug';
+import * as utilsTargetIdentitySubpath from '@inkeep/openknowledge-core/utils/target-identity';
+import * as utilsTargetNamespaceSubpath from '@inkeep/openknowledge-core/utils/target-namespace';
+import * as utilsVimeoEmbedSubpath from '@inkeep/openknowledge-core/utils/vimeo-embed';
+import * as utilsWikiLinkResolveSubpath from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import * as utilsYoutubeEmbedSubpath from '@inkeep/openknowledge-core/utils/youtube-embed';
 import { describe, expect, test } from 'vitest';
+import { isAssetSubpath } from '../../scripts/verify-exports-targets.mjs';
 
 const PRE_EXISTING_KEYS = [
   '.',
   './shadow-repo-layout',
-  './skill-folder-state',
   './git-repository',
   './server',
   './keepalive',
@@ -143,52 +218,132 @@ const PRE_EXISTING_KEYS = [
   './acp/thread-protocol',
   './acp/agent-posture',
   './acp/permissive-mode',
+  './acp/new-chat-settings',
   './acp/codex-legacy-notice',
   './acp/tool-call-input',
   './desktop-bridge',
+  './cloud-auth',
+  './cloud-token-client',
+  './collaboration-liveness',
+  './uploads',
+  './asset-constants',
+  './asset-type',
+  './asset-type-eager',
+  './cloud-constants',
+  './launcher-shell',
+  './public-api-alias',
+  './config-api',
+  './user-settings-api',
+  './public-api',
+  './public-api-openapi',
+  './public-api-values',
+  './public-api/contract-client',
+  './local-api',
+  './local-api-openapi',
+  './comments-api',
+  './rename-links',
 ];
 
 const MODULE_SUBPATHS: Record<string, object> = {
+  './account-name': accountNameSubpath,
+  './resource-ids': resourceIdsSubpath,
+  './doc-route': docRouteSubpath,
+  './document-path': documentPathSubpath,
+  './notifications-api': notificationsApiSubpath,
+  './slides-preview': slidesPreviewSubpath,
+  './sync-tone': syncToneSubpath,
+  './stored-brain-keys': storedBrainKeysSubpath,
+  './cloud-account-deletion': cloudAccountDeletionSubpath,
+  './cloud-desktop-link': cloudDesktopLinkSubpath,
+  './cloud-brain-url': cloudBrainUrlSubpath,
+  './case-fold': caseFoldSubpath,
+  './cloud-request-headers': cloudRequestHeadersSubpath,
+  './collaboration-reconnect': collaborationReconnectSubpath,
+  './comments/anchor-search': commentsAnchorSearchSubpath,
+  './constants/asset-links': constantsAssetLinksSubpath,
+  './constants/openknowledge-dir': constantsOpenknowledgeDirSubpath,
+  './extensions/comment-thread-mark': extensionsCommentThreadMarkSubpath,
+  './extensions/user-mention': extensionsUserMentionSubpath,
+  './html-to-markdown': htmlToMarkdownSubpath,
+  './markdown/entity-ref-guard': markdownEntityRefGuardSubpath,
+  './markdown/parser-reservations': markdownParserReservationsSubpath,
+  './names': namesSubpath,
+  './namespace/order': namespaceOrderSubpath,
+  './page-title': pageTitleSubpath,
+  './brain-discovery': brainDiscoverySubpath,
+  './brain-reads': brainReadsSubpath,
+  './settings': settingsSubpath,
+  './brain-tool-schemas': brainToolSchemasSubpath,
+  './protocol-version': protocolVersionSubpath,
+  './skills-catalog/builtin-skill': skillsCatalogBuiltinSkillSubpath,
+  './skills-catalog/companion-bytes': skillsCatalogCompanionBytesSubpath,
+  './skills-catalog/served-skill': skillsCatalogServedSkillSubpath,
+  './theme/custom-theme': themeCustomThemeSubpath,
   './agent-registry': agentRegistrySubpath,
+  './asset-naming': assetNamingSubpath,
   './bridge': bridgeSubpath,
+  './bridge/apply-diff': bridgeApplyDiffSubpath,
+  './bridge/compose': bridgeComposeSubpath,
+  './bridge/doc-boundary-space': bridgeDocBoundarySpaceSubpath,
+  './bridge/hash-util': bridgeHashUtilSubpath,
+  './bug-report-consent': bugReportConsentSubpath,
+  './bug-report-recorder': bugReportRecorderSubpath,
   './bug-report-sidecar/note-content': bugReportSidecarNoteContentSubpath,
-  './checkpoint-kinds': checkpointKindsSubpath,
+  './public-api/action-refusal': publicApiActionRefusalSubpath,
+  './public-api/authz-permissions': publicApiAuthzPermissionsSubpath,
+  './public-api/answer': publicApiAnswerSubpath,
+  './public-api/session-headers': publicApiSessionHeadersSubpath,
+  './public-api/brain-action-denied': publicApiBrainActionDeniedSubpath,
+  './public-api/brain-authorization-refusal': publicApiBrainAuthorizationRefusalSubpath,
+  './public-api/search-refused': publicApiSearchRefusedSubpath,
+  './public-api/brain-routes': publicApiRoutesSubpath,
+  './public-api/file-entry': publicApiFileEntrySubpath,
+  './public-api/file-transfer-routes': publicApiFileTransferRoutesSubpath,
+  './public-api/guard-refusals': publicApiGuardRefusalsSubpath,
+  './public-api/import-records': publicApiImportRecordsSubpath,
+  './public-api/errors/causes': publicApiErrorCausesSubpath,
+  './public-api/errors/names': publicApiErrorNamesSubpath,
+  './public-api/document-access': publicApiDocumentAccessSubpath,
+  './public-api/document-permissions': publicApiDocumentPermissionsSubpath,
+  './public-api/brain-permissions': publicApiPermissionsSubpath,
+  './public-api/workspace-entitlement-state': publicApiWorkspaceEntitlementStateSubpath,
+  './public-api/capabilities': publicApiCapabilitiesSubpath,
+  './public-api/schemas': publicApiSchemasSubpath,
+  './publish-card': publishCardSubpath,
+  './recording-input-log': recordingInputLogSubpath,
+  './recording-performance': recordingPerformanceSubpath,
   './client-version': clientVersionSubpath,
   './commands/command-identity': commandsCommandIdentitySubpath,
   './comments/leaf-text': commentsLeafTextSubpath,
   './comments/passage-match': commentsPassageMatchSubpath,
-  './config/auto-sync-mode': configAutoSyncModeSubpath,
-  './config/bind-config-doc': configBindConfigDocSubpath,
-  './config/bind-okignore-doc': configBindOkignoreDocSubpath,
-  './config/errors': configErrorsSubpath,
-  './config/field-registry': configFieldRegistrySubpath,
-  './config/merge-layered': configMergeLayeredSubpath,
-  './config/schema': configSchemaSubpath,
-  './config/schema-leaf': configSchemaLeafSubpath,
+  './comments/thread-mark-bridge': commentsThreadMarkBridgeSubpath,
   './constants/activity': constantsActivitySubpath,
   './constants/cc1': constantsCc1Subpath,
   './constants/chrome': constantsChromeSubpath,
+  './constants/cloud-skill-roots': constantsCloudSkillRootsSubpath,
   './constants/code-languages': constantsCodeLanguagesSubpath,
   './constants/create-new-banner': constantsCreateNewBannerSubpath,
-  './constants/create-new-project-reason': constantsCreateNewProjectReasonSubpath,
+  './constants/create-new-brain-reason': constantsCreateNewBrainReasonSubpath,
+  './constants/desktop-notification-text': constantsDesktopNotificationTextSubpath,
+  './constants/doc-extensions': constantsDocExtensionsSubpath,
   './constants/doc-lifecycle': constantsDocLifecycleSubpath,
   './constants/document-open': constantsDocumentOpenSubpath,
   './constants/editors': constantsEditorsSubpath,
   './constants/embedded-host': constantsEmbeddedHostSubpath,
-  './constants/feature-flags': constantsFeatureFlagsSubpath,
-  './constants/github': constantsGithubSubpath,
   './constants/graph': constantsGraphSubpath,
   './constants/manual-update-check': constantsManualUpdateCheckSubpath,
   './constants/mcp': constantsMcpSubpath,
+  './constants/mcp-launcher': constantsMcpLauncherSubpath,
   './constants/menu-labels': constantsMenuLabelsSubpath,
   './constants/native-menu-labels': constantsNativeMenuLabelsSubpath,
-  './constants/ok-dir': constantsOkDirSubpath,
   './constants/preview-embed-starters': constantsPreviewEmbedStartersSubpath,
   './constants/preview-theme-tokens': constantsPreviewThemeTokensSubpath,
   './constants/product': constantsProductSubpath,
+  './constants/saved-theme-suffix-text': constantsSavedThemeSuffixTextSubpath,
   './constants/skills': constantsSkillsSubpath,
   './constants/uninstall-feedback': constantsUninstallFeedbackSubpath,
   './constants/upload': constantsUploadSubpath,
+  './document-save-notices': documentSaveNoticesSubpath,
   './extensions/code-block-fidelity': extensionsCodeBlockFidelitySubpath,
   './extensions/footnote-reference': extensionsFootnoteReferenceSubpath,
   './extensions/frontmatter': extensionsFrontmatterSubpath,
@@ -206,9 +361,8 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './frontmatter-diff': frontmatterDiffSubpath,
   './frontmatter/errors': frontmatterErrorsSubpath,
   './frontmatter/schema': frontmatterSchemaSubpath,
+  './frontmatter/record': frontmatterRecordSubpath,
   './frontmatter/tags': frontmatterTagsSubpath,
-  './git/worktree-inventory-model': gitWorktreeInventoryModelSubpath,
-  './git/worktree-selector-model': gitWorktreeSelectorModelSubpath,
   './handoff': handoffSubpath,
   './i18n/browser-locale-provider': i18nBrowserLocaleProviderSubpath,
   './i18n/direction': i18nDirectionSubpath,
@@ -220,28 +374,35 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './markdown': markdownSubpath,
   './markdown/code-fence': markdownCodeFenceSubpath,
   './markdown/html-to-mdast': markdownHtmlToMdastSubpath,
-  './markdown/lint': markdownLintSubpath,
+  './markdown/inline-link': markdownInlineLinkSubpath,
   './markdown/mdast-to-html': markdownMdastToHtmlSubpath,
+  './markdown/non-rendering-contexts': markdownNonRenderingContextsSubpath,
   './markdown/plain-text': markdownPlainTextSubpath,
+  './markdown/raw-html': markdownRawHtmlSubpath,
   './markdown/reference-label': markdownReferenceLabelSubpath,
+  './markdown/representation-attributes': markdownRepresentationAttributesSubpath,
   './markdown/resolve-image-url': markdownResolveImageUrlSubpath,
   './markdown/safe-url': markdownSafeUrlSubpath,
+  './markdown/strip-trailing-edge': markdownStripTrailingEdgeSubpath,
   './markdown/tag-promotion': markdownTagPromotionSubpath,
   './metrics/parse-health': metricsParseHealthSubpath,
   './registry': registrySubpath,
   './registry/types': registryTypesSubpath,
+  './route-admit': routeAdmitSubpath,
   './schemas/api': schemasApiSubpath,
   './schemas/cc1': schemasCc1Subpath,
-  './search/workspace-search': searchWorkspaceSearchSubpath,
-  './seed-plan-work': seedPlanWorkSubpath,
-  './sharing': sharingSubpath,
+  './search/brain-search': searchBrainSearchSubpath,
+  './link-resolution': linkResolutionSubpath,
+  './secret-paths': secretPathsSubpath,
+  './shell-bridge': shellBridgeSubpath,
   './skill-targets/schema': skillTargetsSchemaSubpath,
   './skills-catalog/schema': skillsCatalogSchemaSubpath,
   './skills-catalog/scope': skillsCatalogScopeSubpath,
   './skills-catalog/skill-cost': skillsCatalogSkillCostSubpath,
   './skills-catalog/source-fields': skillsCatalogSourceFieldsSubpath,
-  './sync-paused-reason': syncPausedReasonSubpath,
+  './skills-catalog/acquire/source-spec': skillsCatalogSourceSpecSubpath,
   './terminal-layout': terminalLayoutSubpath,
+  './machine-transition-log': machineTransitionLogSubpath,
   './theme/base16': themeBase16Subpath,
   './theme/theme-plugins': themeThemePluginsSubpath,
   './types/awareness': typesAwarenessSubpath,
@@ -249,7 +410,11 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './types/principal': typesPrincipalSubpath,
   './types/timeline': typesTimelineSubpath,
   './uninstall-bridge': uninstallBridgeSubpath,
+  './unsafe-name-characters': unsafeNameCharactersSubpath,
+  './user-agent': userAgentSubpath,
+  './util/cause-code': utilCauseCodeSubpath,
   './util/doc-name': utilDocNameSubpath,
+  './util/escape-regexp': utilEscapeRegexpSubpath,
   './utils/asset-href': utilsAssetHrefSubpath,
   './utils/chunked-insert': utilsChunkedInsertSubpath,
   './utils/code-fence-tracker': utilsCodeFenceTrackerSubpath,
@@ -264,6 +429,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './utils/local-iso-date': utilsLocalIsoDateSubpath,
   './utils/loom-embed': utilsLoomEmbedSubpath,
   './utils/pdf-anchor': utilsPdfAnchorSubpath,
+  './utils/brain-file-address': utilsBrainFileAddressSubpath,
   './utils/random-uuid': utilsRandomUuidSubpath,
   './utils/relative-time': utilsRelativeTimeSubpath,
   './utils/resolve-internal-href': utilsResolveInternalHrefSubpath,
@@ -277,7 +443,11 @@ const MODULE_SUBPATHS: Record<string, object> = {
 };
 
 const SERVER_MODULE_SUBPATHS: Record<string, object> = {
-  './constants/ok-user-home': constantsOkUserHomeSubpath,
+  './background-host/control/folder-sync': backgroundHostControlFolderSyncSubpath,
+  './background-host/control/local-brain-create': backgroundHostControlLocalBrainCreateSubpath,
+  './constants/openknowledge-user-home': constantsOpenknowledgeUserHomeSubpath,
+  './process-identity': processIdentitySubpath,
+  './skills-catalog/bundle-hash': skillsCatalogBundleHashSubpath,
   './util/atomic-yaml-write': utilAtomicYamlWriteSubpath,
   './util/windows-program-lookup': utilWindowsProgramLookupSubpath,
 };
@@ -291,12 +461,13 @@ const packageJson: { exports: Record<string, Record<string, string>> } = JSON.pa
 const MODULE_SUBPATH_KEYS = Object.keys({ ...MODULE_SUBPATHS, ...SERVER_MODULE_SUBPATHS });
 
 const rootBindings = new Map(Object.entries(root));
+const publicApiBindings = new Map(Object.entries(publicApi));
 const serverBindings = new Map(Object.entries(serverBarrel));
 
 describe('per-module core subpaths', () => {
   test('every export key beside the pre-existing entries is imported by this contract', () => {
     const declared = Object.keys(packageJson.exports).filter(
-      (key) => !PRE_EXISTING_KEYS.includes(key),
+      (key) => !PRE_EXISTING_KEYS.includes(key) && !isAssetSubpath(key),
     );
     expect(MODULE_SUBPATH_KEYS.toSorted()).toEqual(declared.toSorted());
   });
@@ -318,12 +489,33 @@ describe('per-module core subpaths', () => {
   );
 
   test.each(Object.entries(MODULE_SUBPATHS))(
-    '%s serves the same runtime bindings as the root barrel',
-    (_key, namespace) => {
+    '%s serves the same runtime bindings as its public barrel',
+    (key, namespace) => {
+      const barrelBindings = [
+        './public-api/action-refusal',
+        './public-api/authz-permissions',
+        './public-api/answer',
+        './public-api/session-headers',
+        './public-api/brain-action-denied',
+        './public-api/brain-authorization-refusal',
+        './public-api/document-access',
+        './public-api/file-entry',
+        './public-api/file-transfer-routes',
+        './public-api/guard-refusals',
+        './public-api/import-records',
+        './public-api/errors/causes',
+        './public-api/errors/names',
+        './public-api/document-permissions',
+        './public-api/search-refused',
+        './public-api/workspace-entitlement-state',
+        './public-api/capabilities',
+      ].includes(key)
+        ? publicApiBindings
+        : rootBindings;
       const bindings = Object.entries(namespace);
-      const shared = bindings.filter(([name]) => rootBindings.has(name));
+      const shared = bindings.filter(([name]) => barrelBindings.has(name));
       const divergent = shared
-        .filter(([name, value]) => value !== rootBindings.get(name))
+        .filter(([name, value]) => value !== barrelBindings.get(name))
         .map(([name]) => name);
       expect(divergent).toEqual([]);
       if (bindings.length > 0) expect(shared.length).toBeGreaterThan(0);

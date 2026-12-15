@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { attachServerExitObserver, createServerExitObserver } from './server-exit-observer.ts';
 import type { ServerExitInfo } from './server-exit-record.ts';
 
-const LOCK_DIR = '/tmp/ok-project/.ok/local';
+const LOCK_DIR = '/tmp/ok-project/.openknowledge/local';
 const PID = 51502;
 
 function makeObserver(pid: number | undefined) {
@@ -45,7 +45,7 @@ describe('createServerExitObserver', () => {
     expect(recorded[0]?.pid).toBeNull();
   });
 
-  test('each exit emits exactly one info line naming the project, pid, code and signal', () => {
+  test('each exit emits exactly one info line naming the brain, pid, code and signal', () => {
     const { observer, logged } = makeObserver(PID);
 
     observer(null, 'SIGTERM');
@@ -86,9 +86,12 @@ describe('createServerExitObserver', () => {
       recordExit: (info) => recorded.push(info),
       logger: {
         info: () => {
-          throw Object.assign(new Error("EACCES: permission denied, mkdir '/x/.ok/logs'"), {
-            code: 'EACCES',
-          });
+          throw Object.assign(
+            new Error("EACCES: permission denied, mkdir '/x/.openknowledge/logs'"),
+            {
+              code: 'EACCES',
+            },
+          );
         },
       },
     });

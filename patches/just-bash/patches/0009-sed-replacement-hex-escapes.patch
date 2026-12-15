@@ -1,0 +1,96 @@
+diff --git a/packages/just-bash/src/commands/sed/executor.ts b/packages/just-bash/src/commands/sed/executor.ts
+index 5e16306f..5176427a 100644
+--- a/packages/just-bash/src/commands/sed/executor.ts
++++ b/packages/just-bash/src/commands/sed/executor.ts
+@@ -407,6 +407,22 @@ function globalReplace(
+   return result.finish();
+ }
+ 
++function decodeHexEscapes(
++  text: string,
++  start: number,
++): { decoded: string; end: number } | null {
++  const bytes: number[] = [];
++  let index = start;
++  for (;;) {
++    const escape = /^\\x([0-9a-fA-F]{1,2})/.exec(text.slice(index, index + 4));
++    if (!escape) break;
++    bytes.push(parseInt(escape[1], 16));
++    index += escape[0].length;
++  }
++  if (bytes.length === 0) return null;
++  return { decoded: new TextDecoder().decode(new Uint8Array(bytes)), end: index };
++}
++
+ function processReplacement(
+   replacement: string,
+   match: string,
+@@ -439,6 +455,14 @@ function processReplacement(
+           i += 2;
+           continue;
+         }
++        if (next === "x") {
++          const hex = decodeHexEscapes(replacement, i);
++          if (hex) {
++            result += hex.decoded;
++            i = hex.end;
++            continue;
++          }
++        }
+         // Back-references \0 through \9
+         // \0 is the entire match (same as &)
+         const digit = parseInt(next, 10);
+diff --git a/packages/just-bash/src/commands/sed/lexer.ts b/packages/just-bash/src/commands/sed/lexer.ts
+index 9852b950..2417cf36 100644
+--- a/packages/just-bash/src/commands/sed/lexer.ts
++++ b/packages/just-bash/src/commands/sed/lexer.ts
+@@ -622,8 +622,8 @@ export class SedLexer {
+               replacement += "\n";
+               this.advance();
+             } else {
+-              // \\\\ = literal backslash
+-              replacement += "\\";
++              // \\\\ = literal backslash, kept escaped for the executor
++              replacement += "\\\\";
+             }
+           } else if (next === "\n") {
+             // \<newline> in replacement: include the newline as literal
+diff --git a/packages/just-bash/src/commands/sed/sed.hex-escapes.test.ts b/packages/just-bash/src/commands/sed/sed.hex-escapes.test.ts
+new file mode 100644
+index 00000000..e570784f
+--- /dev/null
++++ b/packages/just-bash/src/commands/sed/sed.hex-escapes.test.ts
+@@ -0,0 +1,33 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../../Bash.js";
++
++describe("sed s replacement \\xHH", () => {
++  const sed = async (script: string) => {
++    const env = new Bash();
++    return (await env.exec(`echo 'a x b' | sed '${script}'`)).stdout;
++  };
++
++  it("decodes an ASCII escape", async () => {
++    expect(await sed("s/x/can\\x27t/")).toBe("a can't b\n");
++  });
++
++  it("decodes a one-digit escape", async () => {
++    expect(await sed("s/x/\\x9z/")).toBe("a \tz b\n");
++  });
++
++  it("decodes consecutive escapes as UTF-8", async () => {
++    expect(await sed("s/x/\\xC3\\xA9/")).toBe("a é b\n");
++  });
++
++  it("writes \\x26 as a literal ampersand", async () => {
++    expect(await sed("s/x/\\x26/")).toBe("a & b\n");
++  });
++
++  it("keeps an escaped backslash before x", async () => {
++    expect(await sed("s/x/\\\\x27/")).toBe("a \\x27 b\n");
++  });
++
++  it("falls back to a plain x without hex digits", async () => {
++    expect(await sed("s/x/\\xg/")).toBe("a xg b\n");
++  });
++});

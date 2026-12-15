@@ -1,54 +1,54 @@
-import type { UninstallProjectRow } from '@inkeep/open-knowledge-core/uninstall-bridge';
+import type { UninstallBrainRow } from '@inkeep/openknowledge-core/uninstall-bridge';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useId, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/base-badge';
+import { Button } from '@/components/ui/base-button';
+import { Checkbox } from '@/components/ui/base-checkbox';
+import { Label } from '@/components/ui/base-label';
 
-type ProjectStatus = 'active' | 'recent';
+type BrainStatus = 'active' | 'recent';
 
 interface UninstallPickerScreenProps {
-  projects: readonly UninstallProjectRow[];
+  brains: readonly UninstallBrainRow[];
   onConfirm: (selectedIndexes: number[]) => void;
   onCancel: () => void;
 }
 
-function projectStatus(project: UninstallProjectRow): ProjectStatus | null {
-  if (project.open || project.running) return 'active';
-  if (project.recent) return 'recent';
+function brainStatus(brain: UninstallBrainRow): BrainStatus | null {
+  if (brain.open || brain.running) return 'active';
+  if (brain.recent) return 'recent';
   return null;
 }
 
-function projectDisplayName(path: string): string {
+function brainDisplayName(path: string): string {
   return path.split('/').filter(Boolean).at(-1) ?? path;
 }
 
-function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
+function BrainStatusBadge({ status }: { status: BrainStatus }) {
   const { t } = useLingui();
-  const labels: Record<ProjectStatus, string> = {
+  const labels: Record<BrainStatus, string> = {
     active: t`active`,
     recent: t`recent`,
   };
   return (
-    <Badge variant="secondary" className="rounded-sm text-muted-foreground">
+    <Badge variant="secondary" className="text-muted-foreground">
       {labels[status]}
     </Badge>
   );
 }
 
-function ProjectRow({
-  project,
+function BrainRow({
+  brain,
   checked,
   onCheckedChange,
 }: {
-  project: UninstallProjectRow;
+  brain: UninstallBrainRow;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
   const { t } = useLingui();
   const checkboxId = useId();
-  const status = projectStatus(project);
+  const status = brainStatus(brain);
 
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 border-border/60 border-b px-3 py-2.5 last:border-b-0 hover:bg-accent/40 max-sm:grid-cols-[auto_minmax(0,1fr)]">
@@ -57,44 +57,38 @@ function ProjectRow({
         className="mt-0.5"
         checked={checked}
         onCheckedChange={(next) => onCheckedChange(next === true)}
-        aria-label={t`Remove OpenKnowledge from ${project.path}`}
+        aria-label={t`Remove OpenKnowledge from ${brain.path}`}
       />
       <Label htmlFor={checkboxId} className="min-w-0 flex-col items-start gap-0.5 font-normal">
-        <span className="w-full truncate font-medium text-sm">
-          {projectDisplayName(project.path)}
-        </span>
+        <span className="w-full truncate font-medium text-sm">{brainDisplayName(brain.path)}</span>
         <span className="w-full select-text break-words text-muted-foreground text-xs">
-          {project.path}
+          {brain.path}
         </span>
       </Label>
       {status !== null && (
         <div className="flex justify-end max-sm:col-start-2 max-sm:justify-start">
-          <ProjectStatusBadge status={status} />
+          <BrainStatusBadge status={status} />
         </div>
       )}
     </div>
   );
 }
 
-export function UninstallPickerScreen({
-  projects,
-  onConfirm,
-  onCancel,
-}: UninstallPickerScreenProps) {
+export function UninstallPickerScreen({ brains, onConfirm, onCancel }: UninstallPickerScreenProps) {
   const { t } = useLingui();
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
   const titleId = useId();
   const descriptionId = useId();
   const selectAllId = useId();
 
-  const allSelected = projects.length > 0 && selected.size === projects.length;
+  const allSelected = brains.length > 0 && selected.size === brains.length;
   const selectAllState: boolean | 'indeterminate' = allSelected
     ? true
     : selected.size > 0
       ? 'indeterminate'
       : false;
   const setAllSelected = (next: boolean) =>
-    setSelected(next ? new Set(projects.map((_, index) => index)) : new Set());
+    setSelected(next ? new Set(brains.map((_, index) => index)) : new Set());
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -104,14 +98,14 @@ export function UninstallPickerScreen({
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
         event.preventDefault();
-        setSelected(new Set(projects.map((_, index) => index)));
+        setSelected(new Set(brains.map((_, index) => index)));
       }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [onCancel, projects]);
+  }, [onCancel, brains]);
 
   return (
     <div
@@ -126,20 +120,20 @@ export function UninstallPickerScreen({
         </h1>
         <p id={descriptionId} className="text-sm text-muted-foreground">
           <Trans>
-            This removes OpenKnowledge’s settings and integrations from your Mac and any projects
-            you select below, but keeps your markdown content and authored skills.
+            This removes OpenKnowledge’s settings and integrations from your Mac and any brains you
+            select below, but keeps your markdown content, SQLite brains and authored skills.
           </Trans>
         </p>
       </header>
 
       <section
-        aria-label={t`Detected OpenKnowledge projects`}
+        aria-label={t`Detected OpenKnowledge brains`}
         className="flex min-h-0 flex-1 flex-col px-6 py-3.5"
       >
-        {projects.length === 0 ? (
+        {brains.length === 0 ? (
           <div className="rounded-lg border border-border p-4">
             <p className="text-muted-foreground text-sm">
-              <Trans>No active or recent OpenKnowledge projects were found.</Trans>
+              <Trans>No active or recent OpenKnowledge brains were found.</Trans>
             </p>
           </div>
         ) : (
@@ -147,25 +141,26 @@ export function UninstallPickerScreen({
             <div className="flex shrink-0 items-center gap-2.5 border-border border-b px-3 py-2.5 bg-muted/30">
               <Checkbox
                 id={selectAllId}
-                checked={selectAllState}
-                onCheckedChange={(next) => setAllSelected(next === true)}
+                checked={selectAllState === true}
+                indeterminate={selectAllState === 'indeterminate'}
+                onCheckedChange={(next) => setAllSelected(next)}
               />
               <Label htmlFor={selectAllId} className="flex-1 font-medium text-sm">
                 <Trans>Select all</Trans>
               </Label>
               <span
                 role="status"
-                aria-label={t`${selected.size} of ${projects.length} projects selected`}
+                aria-label={t`${selected.size} of ${brains.length} brains selected`}
                 className="text-muted-foreground text-xs tabular-nums"
               >
-                {selected.size} / {projects.length}
+                {selected.size} / {brains.length}
               </span>
             </div>
             <div className="subtle-scrollbar min-h-0 flex-1 overflow-y-scroll [scrollbar-gutter:stable]">
-              {projects.map((project, index) => (
-                <ProjectRow
-                  key={project.path}
-                  project={project}
+              {brains.map((brain, index) => (
+                <BrainRow
+                  key={brain.path}
+                  brain={brain}
                   checked={selected.has(index)}
                   onCheckedChange={(next) => {
                     setSelected((prev) => {

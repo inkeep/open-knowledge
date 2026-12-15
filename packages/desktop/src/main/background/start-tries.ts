@@ -1,0 +1,2 @@
+export const BACKGROUND_START_TRIES = 3;
+export const BACKGROUND_START_TRY_WINDOW_MS = 300_000;

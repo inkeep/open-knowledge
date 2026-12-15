@@ -1,15 +1,15 @@
 /**
- * Pins the ROLLBACK_ORIGIN paired-write order: under precedent #38 the write must be ytext-first
+ * Pins the ROLLBACK_ORIGIN paired-write order: under precedent #ytext-is-truth the write must be ytext-first
  * and fragment-second, so a partial failure leaves ytext new and Observer B re-derives from it.
  * Reversed, a throw after the fragment write silently reverts the rollback with no error.
  */
 
-import { sharedExtensions, stripFrontmatter } from '@inkeep/open-knowledge-core';
+import { sharedExtensions, stripFrontmatter } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { ROLLBACK_ORIGIN } from './api-extension.ts';
+import { ROLLBACK_ORIGIN } from './brain-history.ts';
 import { replaceRawBody } from './bridge-intake.ts';
 import { mdManager } from './md-manager.ts';
 import { setupServerObservers } from './server-observers.ts';
@@ -64,7 +64,7 @@ describe('ROLLBACK_ORIGIN — paired-write order property', () => {
     }, ROLLBACK_ORIGIN);
   });
 
-  test('PRODUCTION PRIMITIVE: Y.Text is mutated before XmlFragment when handleRollback uses replaceRawBody under ROLLBACK_ORIGIN', () => {
+  test('PRODUCTION PRIMITIVE: Y.Text is mutated before XmlFragment when rollbackBrainDocument uses replaceRawBody under ROLLBACK_ORIGIN', () => {
     const events: string[] = [];
     const xmlFragment = doc.getXmlFragment('default');
     const ytext = doc.getText('source');

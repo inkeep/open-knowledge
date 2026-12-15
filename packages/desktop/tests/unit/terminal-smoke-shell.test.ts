@@ -40,11 +40,11 @@ const EARLIER_PROBE_TOKEN = 'OK_INPUT_READY_49ddbe43af6c4863836fdea9d02fa945';
 const EARLIER_PROBE_ECHO = `Write-Output "${EARLIER_PROBE_TOKEN}_$((6*7))_READY"`;
 const EARLIER_PROBE_MARKER = `${EARLIER_PROBE_TOKEN}_42_READY`;
 const SHARD_3_STRAY_TAIL = '852f747a1bbfdb530ad50b962_$((6*7))_READY"';
-const WINDOW_PROJECT_DIR =
+const WINDOW_BRAIN_DIR =
   'C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ok-termwin-open-close-proj-AbC123';
-const WINDOW_PROMPT = `PS ${WINDOW_PROJECT_DIR}> `;
+const WINDOW_PROMPT = `PS ${WINDOW_BRAIN_DIR}> `;
 const WINDOW_CWD_ECHO = `${WINDOW_PROMPT}${terminalSmokeShellCommands('win32').workingDirectory('WINDOW_CWD')}`;
-const WINDOW_CWD_REPORT = `WINDOW_CWD=[${WINDOW_PROJECT_DIR}]`;
+const WINDOW_CWD_REPORT = `WINDOW_CWD=[${WINDOW_BRAIN_DIR}]`;
 const WINDOW_CWD_REPORT_UNCLOSED =
   'WINDOW_CWD=[C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ok-termwin-open-cl';
 const WINDOW_CWD_REPORT_STARTED = 'WINDOW_CWD=[C:\\Users\\runneradmin\\AppData\\Loc';
@@ -197,6 +197,7 @@ describe('terminal smoke shell fixtures', () => {
       HOME: '/tmp/fixture-home',
       PATH: '/tmp/fixture-bin:/usr/bin:/bin:/usr/sbin:/sbin',
       SHELL: '/bin/zsh',
+      ZDOTDIR: '/tmp/fixture-home',
     });
   });
 
@@ -208,7 +209,9 @@ describe('terminal smoke shell fixtures', () => {
     const windowsPath = writeFakeClaudeShim(windowsBin, 'interactive', 'win32');
 
     expect(posixPath).toBe(join(posixBin, 'claude'));
-    expect(statSync(posixPath).mode & 0o111).not.toBe(0);
+    if (process.platform !== 'win32') {
+      expect(statSync(posixPath).mode & 0o111).not.toBe(0);
+    }
     expect(readFileSync(posixPath, 'utf8')).toContain('exec cat');
     expect(windowsPath).toBe(join(windowsBin, 'claude.cmd'));
     expect(readFileSync(windowsPath, 'utf8')).toContain('more.com');
@@ -444,6 +447,19 @@ describe("this probe's output followed by a PowerShell primary prompt at the end
       state: 'the output on the row above the next prompt',
       text: readRowsInnerText(PROBE_OUTPUT_THEN_PROMPT),
     },
+    {
+      state: 'the output followed by two primary prompts in the accessibility copy and rows',
+      text: readAccessibilityCopyThenRows({
+        rows: [POWERSHELL_PROMPT],
+        liveRegion: `${PROBE_MARKER}\n${POWERSHELL_PROMPT}`,
+      }),
+    },
+    {
+      state: 'the output followed by two primary prompts in the rows',
+      text: readRowsInnerText({
+        rows: [PROBE_MARKER, POWERSHELL_PROMPT, POWERSHELL_PROMPT],
+      }),
+    },
   ];
 
   const noPromptAfterThisProbe = [
@@ -479,6 +495,12 @@ describe("this probe's output followed by a PowerShell primary prompt at the end
     {
       state: "shard 3's stray tail after the output",
       text: readAccessibilityCopyThenRows(SHARD_3_CONTINUATION_AFTER_THE_STRAY_TAIL),
+    },
+    {
+      state: 'two primary prompts followed by a continuation prompt',
+      text: readRowsInnerText({
+        rows: [PROBE_MARKER, POWERSHELL_PROMPT, POWERSHELL_PROMPT, POWERSHELL_CONTINUATION_PROMPT],
+      }),
     },
   ];
 
@@ -538,9 +560,9 @@ describe('working directory reported by the evaluated command', () => {
     expect(
       reportedWorkingDirectory(
         'WINDOW_CWD',
-        `WINDOW_CWD=[${WINDOW_PROJECT_DIR}]PS ${WINDOW_PROJECT_DIR}> `,
+        `WINDOW_CWD=[${WINDOW_BRAIN_DIR}]PS ${WINDOW_BRAIN_DIR}> `,
       ),
-    ).toBe(WINDOW_PROJECT_DIR);
+    ).toBe(WINDOW_BRAIN_DIR);
   });
 
   test('returns the path from the rows copy while the accessibility copy still holds a partial report', () => {
@@ -552,7 +574,7 @@ describe('working directory reported by the evaluated command', () => {
           accessibilityRows: [POWERSHELL_BANNER, WINDOW_CWD_ECHO, WINDOW_CWD_REPORT_STARTED],
         }),
       ),
-    ).toBe(WINDOW_PROJECT_DIR);
+    ).toBe(WINDOW_BRAIN_DIR);
   });
 
   for (const { state, text } of noReport) {

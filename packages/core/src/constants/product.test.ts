@@ -1,6 +1,10 @@
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { openKnowledgeUserHomeDir } from './openknowledge-user-home.ts';
 import {
+  CLOUD_DESKTOP,
   currentCliCommandName,
+  currentDesktopProduct,
   DESKTOP_PRODUCTS,
   DEV_FALLBACK_CLI_REFUSAL,
   defaultToDevChannel,
@@ -8,6 +12,7 @@ import {
   desktopProductForCliCommand,
   envWithoutDevChannel,
   isDevChannel,
+  OK_CHANNEL_ENV,
   OkCliCommand,
   PACKAGED_DESKTOP_PRODUCT_NAMES,
   resolveDesktopProductName,
@@ -29,24 +34,110 @@ describe('resolveDesktopProductName', () => {
     ['C:\\Users\\me\\AppData\\Local\\Programs\\OpenKnowledge Beta\\OpenKnowledge Beta.exe', 'beta'],
     ['/opt/OpenKnowledge Beta/openknowledge-beta', 'beta'],
     ['/opt/OpenKnowledge/openknowledge', 'stable'],
+    ['/Applications/OpenKnowledge Cloud.app/Contents/MacOS/OpenKnowledge Cloud', 'cloud'],
+    [
+      '/Applications/OpenKnowledge Cloud.app/Contents/Frameworks/OpenKnowledge Cloud Helper.app/Contents/MacOS/OpenKnowledge Cloud Helper',
+      'cloud',
+    ],
+    ['/opt/OpenKnowledge Cloud/openknowledge-cloud', 'cloud'],
     ['/usr/local/bin/node', 'stable'],
     ['/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron', 'stable'],
   ] as const)('%s resolves to %s', (execPath, expected) => {
     expect(resolveDesktopProductName({}, execPath)).toBe(expected);
   });
 
-  it('lets OK_CHANNEL override the executable', () => {
-    expect(resolveDesktopProductName({ OK_CHANNEL: 'Beta' }, '/usr/local/bin/node')).toBe('beta');
+  it.each([
+    ['/usr/local/bin/node', 'Beta', 'beta'],
+    ['C:\\Program Files\\nodejs\\node.exe', 'cloud', 'cloud'],
+    ['/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron', 'beta', 'beta'],
+    [
+      '/repo/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper (Renderer).app/Contents/MacOS/Electron Helper (Renderer)',
+      'cloud',
+      'cloud',
+    ],
+    ['/repo/node_modules/electron/dist/electron', 'dev', 'dev'],
+  ] as const)(
+    'lets OPENKNOWLEDGE_CHANNEL choose for the unpackaged %s (%s)',
+    (execPath, channel, expected) => {
+      expect(resolveDesktopProductName({ OPENKNOWLEDGE_CHANNEL: channel }, execPath)).toBe(
+        expected,
+      );
+    },
+  );
+
+  it.each([
+    ['/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge', 'beta', 'stable'],
+    [
+      '/Applications/OpenKnowledge.app/Contents/Frameworks/OpenKnowledge Helper.app/Contents/MacOS/OpenKnowledge Helper',
+      'cloud',
+      'stable',
+    ],
+    [
+      '/Applications/OpenKnowledge.app/Contents/Frameworks/OpenKnowledge Helper (Renderer).app/Contents/MacOS/OpenKnowledge Helper (Renderer)',
+      'beta',
+      'stable',
+    ],
+    ['/opt/OpenKnowledge/openknowledge', 'cloud', 'stable'],
+    ['C:\\Users\\me\\AppData\\Local\\Programs\\OpenKnowledge\\OpenKnowledge.exe', 'beta', 'stable'],
+    ['/Applications/OpenKnowledge Beta.app/Contents/MacOS/OpenKnowledge Beta', 'stable', 'beta'],
+    [
+      '/Applications/OpenKnowledge Beta.app/Contents/Frameworks/OpenKnowledge Beta Helper.app/Contents/MacOS/OpenKnowledge Beta Helper',
+      'stable',
+      'beta',
+    ],
+    [
+      '/Applications/OpenKnowledge Beta.app/Contents/Frameworks/OpenKnowledge Beta Helper (Renderer).app/Contents/MacOS/OpenKnowledge Beta Helper (Renderer)',
+      'cloud',
+      'beta',
+    ],
+    ['/opt/OpenKnowledge Beta/openknowledge-beta', 'stable', 'beta'],
+    [
+      'C:\\Users\\me\\AppData\\Local\\Programs\\OpenKnowledge Beta\\OpenKnowledge Beta.exe',
+      'dev',
+      'beta',
+    ],
+    ['/Applications/OpenKnowledge Cloud.app/Contents/MacOS/OpenKnowledge Cloud', 'stable', 'cloud'],
+    [
+      '/Applications/OpenKnowledge Cloud.app/Contents/Frameworks/OpenKnowledge Cloud Helper.app/Contents/MacOS/OpenKnowledge Cloud Helper',
+      'beta',
+      'cloud',
+    ],
+    [
+      '/Applications/OpenKnowledge Cloud.app/Contents/Frameworks/OpenKnowledge Cloud Helper (Renderer).app/Contents/MacOS/OpenKnowledge Cloud Helper (Renderer)',
+      'stable',
+      'cloud',
+    ],
+    ['/opt/OpenKnowledge Cloud/openknowledge-cloud', 'beta', 'cloud'],
+    [
+      'C:\\Users\\me\\AppData\\Local\\Programs\\OpenKnowledge Cloud\\OpenKnowledge Cloud.exe',
+      'stable',
+      'cloud',
+    ],
+  ] as const)(
+    'keeps the app product for %s even when OPENKNOWLEDGE_CHANNEL=%s',
+    (execPath, channel, expected) => {
+      expect(resolveDesktopProductName({ OPENKNOWLEDGE_CHANNEL: channel }, execPath)).toBe(
+        expected,
+      );
+    },
+  );
+
+  it('ignores an unknown OPENKNOWLEDGE_CHANNEL inside an app executable', () => {
     expect(
       resolveDesktopProductName(
-        { OK_CHANNEL: 'stable' },
-        '/Applications/OpenKnowledge Beta.app/Contents/MacOS/OpenKnowledge Beta',
+        { OPENKNOWLEDGE_CHANNEL: 'nightly' },
+        '/opt/OpenKnowledge Beta/openknowledge-beta',
       ),
-    ).toBe('stable');
+    ).toBe('beta');
   });
 
-  it('rejects an unknown OK_CHANNEL instead of guessing', () => {
-    expect(() => resolveDesktopProductName({ OK_CHANNEL: 'nightly' }, '')).toThrow(/OK_CHANNEL/);
+  it('rejects an unknown OPENKNOWLEDGE_CHANNEL outside an app instead of guessing', () => {
+    expect(() => resolveDesktopProductName({ OPENKNOWLEDGE_CHANNEL: 'nightly' }, '')).toThrow(
+      /OPENKNOWLEDGE_CHANNEL/,
+    );
+    expect(() =>
+      resolveDesktopProductName({ OPENKNOWLEDGE_CHANNEL: 'nightly' }, '/usr/local/bin/node'),
+    ).toThrow(/OPENKNOWLEDGE_CHANNEL/);
   });
 
   it('gives every channel a distinct MCP server name and chain tag', () => {
@@ -55,12 +146,95 @@ describe('resolveDesktopProductName', () => {
     expect(new Set(products.map((p) => p.mcpChainTag)).size).toBe(products.length);
   });
 
-  it('gives every channel a distinct user home and keychain service, keeping Stable unchanged', () => {
+  it('gives every channel a distinct user home and keychain service, keeping Stable on the config dir', () => {
     const products = Object.values(DESKTOP_PRODUCTS);
     expect(new Set(products.map((p) => p.userHomeDirName)).size).toBe(products.length);
     expect(new Set(products.map((p) => p.keyringService)).size).toBe(products.length);
-    expect(DESKTOP_PRODUCTS.stable.userHomeDirName).toBe('.ok');
+    expect(DESKTOP_PRODUCTS.stable.userHomeDirName).toBe('.openknowledge');
     expect(DESKTOP_PRODUCTS.stable.keyringService).toBe('open-knowledge');
+    expect(DESKTOP_PRODUCTS.beta.userHomeDirName).toBe('.openknowledge-beta');
+    expect(DESKTOP_PRODUCTS.beta.keyringService).toBe('open-knowledge-beta');
+    expect(DESKTOP_PRODUCTS.cloud.userHomeDirName).toBe('.openknowledge-cloud');
+    expect(DESKTOP_PRODUCTS.cloud.keyringService).toBe('open-knowledge-cloud');
+  });
+
+  it('remembers the hyphenated home each channel used before the rename', () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(DESKTOP_PRODUCTS).map(([name, p]) => [name, p.retiredUserHomeDirNames]),
+      ),
+    ).toEqual({
+      stable: ['.open-knowledge'],
+      beta: ['.open-knowledge-beta'],
+      cloud: ['.open-knowledge-cloud'],
+      dev: ['.open-knowledge-dev'],
+    });
+  });
+
+  it('names every keychain service after its channel, and keeps the hyphenated host sign-in names for cleanup only', () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(DESKTOP_PRODUCTS).map(([name, p]) => [
+          name,
+          {
+            cli: p.keyringService,
+            retiredCli: p.retiredKeyringServices,
+            signIn: p.signInKeyringService,
+            retiredSignIn: p.retiredSignInKeyringServices,
+            hostSignIn: p.hostSignInKeyringService,
+          },
+        ]),
+      ),
+    ).toEqual({
+      stable: {
+        cli: 'open-knowledge',
+        retiredCli: [],
+        signIn: 'open-knowledge-signin',
+        retiredSignIn: ['open-knowledge-host'],
+        hostSignIn: 'openknowledge-host',
+      },
+      beta: {
+        cli: 'open-knowledge-beta',
+        retiredCli: [],
+        signIn: 'open-knowledge-beta-signin',
+        retiredSignIn: ['open-knowledge-beta-host'],
+        hostSignIn: 'openknowledge-beta-host',
+      },
+      cloud: {
+        cli: 'open-knowledge-cloud',
+        retiredCli: ['open-knowledge-cloud-cli'],
+        signIn: 'open-knowledge-cloud-signin',
+        retiredSignIn: ['open-knowledge-cloud-app', 'open-knowledge-cloud-host'],
+        hostSignIn: 'openknowledge-cloud-host',
+      },
+      dev: {
+        cli: 'open-knowledge-dev',
+        retiredCli: [],
+        signIn: 'open-knowledge-dev-signin',
+        retiredSignIn: ['open-knowledge-dev-host'],
+        hostSignIn: 'openknowledge-dev-host',
+      },
+    });
+    for (const product of Object.values(DESKTOP_PRODUCTS)) {
+      expect(product.signInKeyringService).toBe(`${product.keyringService}-signin`);
+      expect(product.hostSignInKeyringService).toBe(
+        `${product.keyringService.replace('open-knowledge', 'openknowledge')}-host`,
+      );
+      expect(product.retiredSignInKeyringServices).toContain(`${product.keyringService}-host`);
+    }
+  });
+
+  it('keeps the CLI token store, the sign-in store and the host sign-in store on disjoint keychain services', () => {
+    const products = Object.values(DESKTOP_PRODUCTS);
+    const cliServices = products.flatMap((p) => [p.keyringService, ...p.retiredKeyringServices]);
+    const signInServices = products.flatMap((p) => [
+      p.signInKeyringService,
+      ...p.retiredSignInKeyringServices,
+      p.hostSignInKeyringService,
+    ]);
+    expect(cliServices.filter((service) => signInServices.includes(service))).toEqual([]);
+    const all = [...cliServices, ...signInServices];
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it('names each channel’s deb and rpm after its Linux executable', () => {
@@ -71,6 +245,7 @@ describe('resolveDesktopProductName', () => {
     ).toEqual({
       stable: { deb: 'openknowledge', rpm: 'openknowledge' },
       beta: { deb: 'openknowledge-beta', rpm: 'openknowledge-beta' },
+      cloud: { deb: 'openknowledge-cloud', rpm: 'openknowledge-cloud' },
       dev: { deb: 'openknowledge-dev', rpm: 'openknowledge-dev' },
     });
     for (const product of Object.values(DESKTOP_PRODUCTS)) {
@@ -87,6 +262,10 @@ describe('resolveDesktopProductName', () => {
     expect(DESKTOP_PRODUCTS.beta.retiredLinuxPackageNames).toEqual({
       deb: ['openknowledge-beta-desktop'],
       rpm: ['openknowledge-beta-desktop'],
+    });
+    expect(DESKTOP_PRODUCTS.cloud.retiredLinuxPackageNames).toEqual({
+      deb: ['openknowledge-cloud-desktop'],
+      rpm: ['openknowledge-cloud-desktop'],
     });
     const current = Object.values(DESKTOP_PRODUCTS).flatMap((p) => [
       p.linuxPackageNames.deb,
@@ -111,17 +290,19 @@ describe('resolveDesktopProductName', () => {
     ).toEqual({
       stable: 'openknowledge',
       beta: 'openknowledge-beta',
+      cloud: 'openknowledge-cloud',
       dev: 'openknowledge-dev',
     });
+    expect(CLOUD_DESKTOP.protocolScheme).toBe(DESKTOP_PRODUCTS.cloud.protocolScheme);
   });
 
   it('gives the dev channel its own home, keychain, MCP key and lock channel', () => {
-    const dev = resolveDesktopProductName({ OK_CHANNEL: 'dev' }, '/usr/local/bin/node');
+    const dev = resolveDesktopProductName({ OPENKNOWLEDGE_CHANNEL: 'dev' }, '/usr/local/bin/node');
     expect(dev).toBe('dev');
     expect(DESKTOP_PRODUCTS[dev]).toMatchObject({
-      userHomeDirName: '.ok-dev',
+      userHomeDirName: '.openknowledge-dev',
       keyringService: 'open-knowledge-dev',
-      mcpServerName: 'open-knowledge-dev',
+      mcpServerName: 'openknowledge-dev',
       protocolScheme: 'openknowledge-dev',
     });
   });
@@ -135,7 +316,27 @@ describe('resolveDesktopProductName', () => {
     ]) {
       expect(resolveDesktopProductName({}, execPath)).toBe('stable');
     }
-    expect(PACKAGED_DESKTOP_PRODUCT_NAMES).toEqual(['stable', 'beta']);
+    expect(PACKAGED_DESKTOP_PRODUCT_NAMES).toEqual(['stable', 'beta', 'cloud']);
+  });
+});
+
+describe('a CLI launched from one app inside another app terminal', () => {
+  const realExecPath = process.execPath;
+
+  afterEach(() => {
+    process.execPath = realExecPath;
+    vi.unstubAllEnvs();
+  });
+
+  it('stays the Beta app when Stable passed OPENKNOWLEDGE_CHANNEL=stable down to it', () => {
+    vi.stubEnv(OK_CHANNEL_ENV, 'stable');
+    process.execPath =
+      '/Applications/OpenKnowledge Beta.app/Contents/Frameworks/OpenKnowledge Beta Server.app/Contents/MacOS/OpenKnowledge Beta Helper';
+
+    expect(currentDesktopProduct().cliCommandName).toBe('openknowledge-beta');
+    expect(openKnowledgeUserHomeDir('/Users/someone')).toBe(
+      join('/Users/someone', '.openknowledge-beta'),
+    );
   });
 });
 
@@ -143,22 +344,43 @@ describe('defaultToDevChannel', () => {
   it('selects dev when no channel is set', () => {
     const env: Record<string, string | undefined> = {};
     defaultToDevChannel(env);
-    expect(env.OK_CHANNEL).toBe('dev');
+    expect(env.OPENKNOWLEDGE_CHANNEL).toBe('dev');
     expect(isDevChannel(env)).toBe(true);
     expect(resolveDesktopProductName(env, '/usr/local/bin/node')).toBe('dev');
   });
 
-  it.each(['stable', 'beta', 'Beta'])('keeps an explicit OK_CHANNEL=%s', (channel) => {
-    const env: Record<string, string | undefined> = { OK_CHANNEL: channel };
+  it.each(['stable', 'beta', 'Beta'])('keeps an explicit OPENKNOWLEDGE_CHANNEL=%s', (channel) => {
+    const env: Record<string, string | undefined> = { OPENKNOWLEDGE_CHANNEL: channel };
     defaultToDevChannel(env);
-    expect(env.OK_CHANNEL).toBe(channel);
+    expect(env.OPENKNOWLEDGE_CHANNEL).toBe(channel);
     expect(isDevChannel(env)).toBe(false);
   });
 
-  it('treats a blank OK_CHANNEL as unset', () => {
-    const env: Record<string, string | undefined> = { OK_CHANNEL: '  ' };
+  it('treats a blank OPENKNOWLEDGE_CHANNEL as unset', () => {
+    const env: Record<string, string | undefined> = { OPENKNOWLEDGE_CHANNEL: '  ' };
     defaultToDevChannel(env);
-    expect(env.OK_CHANNEL).toBe('dev');
+    expect(env.OPENKNOWLEDGE_CHANNEL).toBe('dev');
+  });
+});
+
+describe('isDevChannel', () => {
+  it.each([
+    '/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge',
+    '/Applications/OpenKnowledge Beta.app/Contents/Frameworks/OpenKnowledge Beta Server.app/Contents/MacOS/OpenKnowledge Beta Helper',
+    '/opt/OpenKnowledge Cloud/openknowledge-cloud',
+  ])(
+    'agrees with the resolver that %s is its app, not dev, under OPENKNOWLEDGE_CHANNEL=dev',
+    (execPath) => {
+      const env = { OPENKNOWLEDGE_CHANNEL: 'dev' };
+      expect(resolveDesktopProductName(env, execPath)).not.toBe('dev');
+      expect(isDevChannel(env, execPath)).toBe(false);
+    },
+  );
+
+  it('stays dev under OPENKNOWLEDGE_CHANNEL=dev outside an app', () => {
+    const env = { OPENKNOWLEDGE_CHANNEL: 'dev' };
+    expect(isDevChannel(env, '/usr/local/bin/node')).toBe(true);
+    expect(resolveDesktopProductName(env, '/usr/local/bin/node')).toBe('dev');
   });
 });
 
@@ -166,8 +388,8 @@ describe('desktopChannelLabel', () => {
   it.each([
     ['stable', 'OpenKnowledge (Stable)'],
     ['beta', 'OpenKnowledge Beta'],
+    ['cloud', 'OpenKnowledge Cloud'],
     ['dev', 'OpenKnowledge Dev'],
-    ['cloud', 'OpenKnowledge (cloud)'],
   ])('%s is named %s', (channel, expected) => {
     expect(desktopChannelLabel(channel)).toBe(expected);
   });
@@ -178,54 +400,64 @@ describe('channel CLI command name', () => {
     vi.unstubAllEnvs();
   });
 
-  it('names ok on Stable', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
-    expect(currentCliCommandName()).toBe('ok');
+  it('names openknowledge on Stable', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    expect(currentCliCommandName()).toBe('openknowledge');
   });
 
-  it('names ok-beta on Beta', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    expect(currentCliCommandName()).toBe('ok-beta');
+  it('names openknowledge-beta on Beta', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    expect(currentCliCommandName()).toBe('openknowledge-beta');
   });
 
-  it('names ok-dev on the dev channel, a bare command name like every other channel', () => {
-    vi.stubEnv('OK_CHANNEL', 'dev');
-    expect(currentCliCommandName()).toBe('ok-dev');
-    expect(desktopProductForCliCommand('ok-dev')).toBe(DESKTOP_PRODUCTS.dev);
+  it('names openknowledge-cloud on Cloud', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    expect(currentCliCommandName()).toBe('openknowledge-cloud');
+  });
+
+  it('names openknowledge-dev on the dev channel, a bare command name like every other channel', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'dev');
+    expect(currentCliCommandName()).toBe('openknowledge-dev');
+    expect(desktopProductForCliCommand('openknowledge-dev')).toBe(DESKTOP_PRODUCTS.dev);
   });
 
   it('maps a command name back to its product, and anything else to Stable', () => {
-    expect(desktopProductForCliCommand('ok-beta')).toBe(DESKTOP_PRODUCTS.beta);
-    expect(desktopProductForCliCommand('ok')).toBe(DESKTOP_PRODUCTS.stable);
+    expect(desktopProductForCliCommand('openknowledge-beta')).toBe(DESKTOP_PRODUCTS.beta);
+    expect(desktopProductForCliCommand('openknowledge-cloud')).toBe(DESKTOP_PRODUCTS.cloud);
+    expect(desktopProductForCliCommand('openknowledge')).toBe(DESKTOP_PRODUCTS.stable);
     expect(desktopProductForCliCommand(null)).toBe(DESKTOP_PRODUCTS.stable);
-    expect(desktopProductForCliCommand('open-knowledge-beta')).toBe(DESKTOP_PRODUCTS.stable);
+    expect(desktopProductForCliCommand('ok-beta')).toBe(DESKTOP_PRODUCTS.stable);
   });
 
   it('names each product home folder for display', () => {
-    expect(userHomeDisplayPath(DESKTOP_PRODUCTS.stable, 'secrets.yml')).toBe('~/.ok/secrets.yml');
+    expect(userHomeDisplayPath(DESKTOP_PRODUCTS.stable, 'secrets.yml')).toBe(
+      '~/.openknowledge/secrets.yml',
+    );
     expect(userHomeDisplayPath(DESKTOP_PRODUCTS.beta, 'secrets.yml')).toBe(
-      '~/.ok-beta/secrets.yml',
+      '~/.openknowledge-beta/secrets.yml',
     );
   });
 });
 
 describe('envWithoutDevChannel', () => {
   it('drops the dev channel and keeps everything else', () => {
-    expect(envWithoutDevChannel({ PATH: '/usr/bin', OK_CHANNEL: 'dev', EMPTY: undefined })).toEqual(
-      {
-        PATH: '/usr/bin',
-      },
-    );
+    expect(
+      envWithoutDevChannel({ PATH: '/usr/bin', OPENKNOWLEDGE_CHANNEL: 'dev', EMPTY: undefined }),
+    ).toEqual({
+      PATH: '/usr/bin',
+    });
   });
 
   it('drops the dev channel under any key casing, as a Windows environment can carry it', () => {
-    expect(envWithoutDevChannel({ Path: 'C:\\Windows', ok_channel: ' Dev ' })).toEqual({
+    expect(envWithoutDevChannel({ Path: 'C:\\Windows', openknowledge_channel: ' Dev ' })).toEqual({
       Path: 'C:\\Windows',
     });
   });
 
   it('keeps a shipped channel, which every released CLI knows', () => {
-    expect(envWithoutDevChannel({ OK_CHANNEL: 'beta' })).toEqual({ OK_CHANNEL: 'beta' });
+    expect(envWithoutDevChannel({ OPENKNOWLEDGE_CHANNEL: 'beta' })).toEqual({
+      OPENKNOWLEDGE_CHANNEL: 'beta',
+    });
   });
 });
 
@@ -235,43 +467,39 @@ describe('OkCliCommand', () => {
   it('pins dev only on a CLI the host supplies', () => {
     const cli = OkCliCommand.resolve({
       host: { cliArgs: checkoutCli },
-      env: { OK_CHANNEL: 'dev' },
+      env: { OPENKNOWLEDGE_CHANNEL: 'dev' },
     });
-    expect(cli.runnerInvocation(['auth', 'login'])).toEqual({
-      cliArgs: [...checkoutCli, 'auth', 'login'],
-      cliEnv: { OK_CHANNEL: 'dev' },
+    expect(cli.runnerInvocation(['start'])).toEqual({
+      cliArgs: [...checkoutCli, 'start'],
+      cliEnv: { OPENKNOWLEDGE_CHANNEL: 'dev' },
     });
-    expect(cli.refusalFor(['auth', 'login'])).toBeUndefined();
+    expect(cli.refusalFor(['start'])).toBeUndefined();
   });
 
   it('never hands dev to the CLI on PATH, which a released build may be', () => {
-    const cli = OkCliCommand.resolve({ env: { OK_CHANNEL: 'dev' } });
-    expect(cli.runnerInvocation(['auth', 'status'])).toEqual({
-      cliArgs: ['open-knowledge', 'auth', 'status'],
+    const cli = OkCliCommand.resolve({ env: { OPENKNOWLEDGE_CHANNEL: 'dev' } });
+    expect(cli.runnerInvocation(['status'])).toEqual({
+      cliArgs: ['openknowledge', 'status'],
       cliEnv: {},
     });
-    expect(cli.spawn(['status'], { PATH: '/usr/bin', OK_CHANNEL: 'dev' })).toEqual({
-      command: 'open-knowledge',
+    expect(cli.spawn(['status'], { PATH: '/usr/bin', OPENKNOWLEDGE_CHANNEL: 'dev' })).toEqual({
+      command: 'openknowledge',
       args: ['status'],
       env: { PATH: '/usr/bin' },
     });
   });
 
-  it.each([
-    [['auth', 'login', '--json']],
-    [['auth', 'pat', '--token-stdin']],
-    [['auth', 'token']],
-    [['auth', 'signout', '--host', 'github.com']],
-    [['clone', '--json', 'https://github.com/o/r.git', '/tmp/r']],
-    [['start', '--port', '0']],
-  ])('refuses %j on every path when a dev build falls back to the CLI on PATH', (args) => {
-    const cli = OkCliCommand.resolve({ env: { OK_CHANNEL: 'dev' } });
-    expect(cli.refusalFor(args)).toBe(DEV_FALLBACK_CLI_REFUSAL);
-    expect(cli.runnerInvocation(args)).toEqual({ refused: DEV_FALLBACK_CLI_REFUSAL });
-    expect(cli.spawn(args, {})).toEqual({ refused: DEV_FALLBACK_CLI_REFUSAL });
-    expect(() => cli.stdioServer(args)).toThrow(DEV_FALLBACK_CLI_REFUSAL);
-    expect(() => cli.shellCommand(args, (part) => part)).toThrow(DEV_FALLBACK_CLI_REFUSAL);
-  });
+  it.each([[['start']], [['start', '--port', '0']]])(
+    'refuses %j on every path when a dev build falls back to the CLI on PATH',
+    (args) => {
+      const cli = OkCliCommand.resolve({ env: { OPENKNOWLEDGE_CHANNEL: 'dev' } });
+      expect(cli.refusalFor(args)).toBe(DEV_FALLBACK_CLI_REFUSAL);
+      expect(cli.runnerInvocation(args)).toEqual({ refused: DEV_FALLBACK_CLI_REFUSAL });
+      expect(cli.spawn(args, {})).toEqual({ refused: DEV_FALLBACK_CLI_REFUSAL });
+      expect(() => cli.stdioServer(args)).toThrow(DEV_FALLBACK_CLI_REFUSAL);
+      expect(() => cli.shellCommand(args, (part) => part)).toThrow(DEV_FALLBACK_CLI_REFUSAL);
+    },
+  );
 
   it('tells the developer to build and restart, since the CLI is resolved once per launch', () => {
     expect(DEV_FALLBACK_CLI_REFUSAL).toContain('pnpm build');
@@ -280,46 +508,49 @@ describe('OkCliCommand', () => {
   });
 
   it('lets a fallback dev build read through the CLI on PATH', () => {
-    const cli = OkCliCommand.resolve({ env: { OK_CHANNEL: 'dev' } });
-    expect(cli.refusalFor(['auth', 'status'])).toBeUndefined();
-    expect(cli.refusalFor(['auth', 'git-credential'])).toBeUndefined();
+    const cli = OkCliCommand.resolve({ env: { OPENKNOWLEDGE_CHANNEL: 'dev' } });
+    expect(cli.refusalFor(['status'])).toBeUndefined();
     expect(cli.refusalFor(['share', 'owners', '--json'])).toBeUndefined();
   });
 
   it('pins a shipped non-Stable channel on any CLI', () => {
     expect(
-      OkCliCommand.resolve({ host: { cliArgs: [] }, env: { OK_CHANNEL: 'beta' } }).runnerInvocation(
-        [],
-      ),
+      OkCliCommand.resolve({
+        host: { cliArgs: [] },
+        env: { OPENKNOWLEDGE_CHANNEL: 'beta' },
+      }).runnerInvocation([]),
     ).toEqual({
-      cliArgs: ['open-knowledge'],
-      cliEnv: { OK_CHANNEL: 'beta' },
+      cliArgs: ['openknowledge'],
+      cliEnv: { OPENKNOWLEDGE_CHANNEL: 'beta' },
     });
   });
 
   it('pins nothing on Stable and refuses nothing', () => {
-    const cli = OkCliCommand.resolve({ host: { cliArgs: ['ok'] }, env: { OK_CHANNEL: 'stable' } });
+    const cli = OkCliCommand.resolve({
+      host: { cliArgs: ['ok'] },
+      env: { OPENKNOWLEDGE_CHANNEL: 'stable' },
+    });
     expect(cli.runnerInvocation(['start'])).toEqual({ cliArgs: ['ok', 'start'], cliEnv: {} });
-    expect(cli.refusalFor(['auth', 'login'])).toBeUndefined();
+    expect(cli.refusalFor(['start'])).toBeUndefined();
   });
 
   it('carries the channel with the argv into every form a caller can take', () => {
     const cli = OkCliCommand.resolve({
       host: { cliArgs: checkoutCli },
-      env: { OK_CHANNEL: 'dev' },
+      env: { OPENKNOWLEDGE_CHANNEL: 'dev' },
     });
-    expect(cli.spawn(['mcp'], { OK_CHANNEL: 'dev', HOME: '/h' })).toEqual({
+    expect(cli.spawn(['mcp'], { OPENKNOWLEDGE_CHANNEL: 'dev', HOME: '/h' })).toEqual({
       command: 'node',
       args: ['/src/cli.mjs', 'mcp'],
-      env: { HOME: '/h', OK_CHANNEL: 'dev' },
+      env: { HOME: '/h', OPENKNOWLEDGE_CHANNEL: 'dev' },
     });
     expect(cli.stdioServer(['mcp'])).toEqual({
       command: 'node',
       args: ['/src/cli.mjs', 'mcp'],
-      env: { OK_CHANNEL: 'dev' },
+      env: { OPENKNOWLEDGE_CHANNEL: 'dev' },
     });
-    expect(cli.shellCommand(['auth', 'git-credential'], (part) => part)).toBe(
-      'OK_CHANNEL=dev node /src/cli.mjs auth git-credential',
+    expect(cli.shellCommand(['status'], (part) => part)).toBe(
+      'OPENKNOWLEDGE_CHANNEL=dev node /src/cli.mjs status',
     );
   });
 
@@ -329,7 +560,7 @@ describe('OkCliCommand', () => {
         cliArgs: ['/app/OpenKnowledge.exe', 'cli.mjs'],
         cliEnv: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: undefined },
       },
-      env: { OK_CHANNEL: 'stable' },
+      env: { OPENKNOWLEDGE_CHANNEL: 'stable' },
     });
     const spawn = cli.spawn([], { NODE_OPTIONS: '--inspect', PATH: 'C:\\Windows' });
     expect('env' in spawn && spawn.env).toEqual({

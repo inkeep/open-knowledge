@@ -78,6 +78,15 @@ describe('playwright worker density', () => {
   );
 });
 
+test.each(CONFIG_NAMES)('the %s suite preserves the other suites’ artifacts', async (which) => {
+  const { outputDir, reporter } = await loadConfigWithCI('true', which);
+  expect(outputDir).toBe(`test-results/${which}`);
+  expect(reporter).toContainEqual([
+    'html',
+    expect.objectContaining({ outputFolder: `playwright-report/${which}` }),
+  ]);
+});
+
 describe('setup non-result rendering', () => {
   test.each(
     CONFIG_NAMES.flatMap((which) => [

@@ -26,6 +26,14 @@ export function decodeHrefPathSegment(segment: string): string {
   return decoded;
 }
 
+export function decodeHrefAnchor(anchor: string): string {
+  try {
+    return decodeURIComponent(anchor);
+  } catch {
+    return anchor;
+  }
+}
+
 export function encodeHrefPathSegment(segment: string): string {
   if (segment === '.' || segment === '..') return segment;
   return encodeURIComponent(segment).replace(

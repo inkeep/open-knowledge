@@ -30,7 +30,7 @@ test('mixed task lists keep ordinary bullet markers at every nesting level', asy
       ].join('\n'),
     },
   ]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   await expect(editor).toBeVisible();

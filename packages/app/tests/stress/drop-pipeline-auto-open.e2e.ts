@@ -7,6 +7,7 @@ import {
   expect,
   test,
   uniqueAssetName,
+  waitForActiveEditor,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
 
@@ -14,10 +15,12 @@ const PROP_PANEL_TIMEOUT = 1_500;
 
 async function dropFileIntoEditor(
   page: Page,
+  docName: string,
   bytes: number[],
   filename: string,
   mime: string,
 ): Promise<void> {
+  await waitForActiveEditor(page, docName);
   await page.evaluate(
     ({ bytes: byteArr, filename: fn, mime: mt }) => {
       const active = (window as unknown as { __activeEditor?: { view?: { dom?: HTMLElement } } })
@@ -94,12 +97,12 @@ test.describe('Drop pipeline does not auto-open the descriptor PropPanel', () =>
       const assetName = uniqueAssetName(c.filename, runId);
       const docName = `drop-noautoopen-${c.name}-${runId}`;
       await api.createPage(`${docName}.md`);
-      await page.goto(`/#/${docName}`);
+      await page.goto(`/#/${docName}.md`);
       await waitForProvider(page);
       await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-      await page.click('.ProseMirror:not(.composer-prosemirror)');
+      await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
-      await dropFileIntoEditor(page, c.bytes(runId), assetName, c.mime);
+      await dropFileIntoEditor(page, docName, c.bytes(runId), assetName, c.mime);
 
       await expect
         .poll(async () => await getSourceText(page), { timeout: 5_000 })

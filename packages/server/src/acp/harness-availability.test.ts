@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getLogger } from '../logger.ts';
 import {
   ACP_AGENT_HARNESS_CLIS,
   type AcpHarnessCli,
@@ -9,6 +10,7 @@ import {
   type HarnessAvailability,
 } from './harness-availability.ts';
 import { AgentLaunchError } from './launch.ts';
+import { createLoginShellPathProvider } from './login-shell-path.ts';
 
 const acpLog = vi.hoisted(() => {
   const logger = {
@@ -60,11 +62,11 @@ describe('ACP harness availability', () => {
     let timestamp = 100;
     const availability: Partial<Record<AcpHarnessCli, HarnessAvailability>> = {
       claude: 'present',
-      codex: 'not-found',
+      codex: 'not_found',
       cursor: 'unknown',
       gemini: 'present',
       opencode: 'present',
-      pi: 'not-found',
+      pi: 'not_found',
     };
     const probe = createAcpHarnessAvailabilityProbe({
       probe: async (cli) => {
@@ -118,7 +120,7 @@ describe('ACP harness availability', () => {
       credentials: noCredentials,
     });
     const result = await probe();
-    const missing = Object.values(result).filter((v) => v.availability === 'not-found').length;
+    const missing = Object.values(result).filter((v) => v.availability === 'not_found').length;
     expect(consulted).toBe(missing);
   });
 
@@ -126,7 +128,7 @@ describe('ACP harness availability', () => {
     const probe = createAcpHarnessAvailabilityProbe({
       probe: async (cli) => {
         if (cli === 'codex') throw new Error('probe failed');
-        return 'not-found';
+        return 'not_found';
       },
       credentials: noCredentials,
     });
@@ -149,7 +151,7 @@ describe('harness credentials (a second positive signal, never a negative one)',
 
   test('a throwing credential probe degrades that harness without poisoning the cache', async () => {
     const probe = createAcpHarnessAvailabilityProbe({
-      probe: async () => 'not-found',
+      probe: async () => 'not_found',
       credentials: (cli) => {
         if (cli === 'codex') throw new Error('credential probe exploded');
         return 'unknown';
@@ -157,7 +159,7 @@ describe('harness credentials (a second positive signal, never a negative one)',
     });
 
     await expect(probe()).resolves.toMatchObject({
-      codex: { availability: 'not-found', credentials: 'unknown' },
+      codex: { availability: 'not_found', credentials: 'unknown' },
     });
   });
 
@@ -167,11 +169,11 @@ describe('harness credentials (a second positive signal, never a negative one)',
     const previous = process.env.CODEX_HOME;
     process.env.CODEX_HOME = codexHome;
     try {
-      const before = await createAcpHarnessAvailabilityProbe({ probe: async () => 'not-found' })();
+      const before = await createAcpHarnessAvailabilityProbe({ probe: async () => 'not_found' })();
       expect(before.codex?.credentials).toBe('unknown');
 
       writeFileSync(join(codexHome, 'auth.json'), '{}');
-      const after = await createAcpHarnessAvailabilityProbe({ probe: async () => 'not-found' })();
+      const after = await createAcpHarnessAvailabilityProbe({ probe: async () => 'not_found' })();
       expect(after.codex?.credentials).toBe('present');
       expect(after.claude?.credentials).toBe('unknown');
     } finally {
@@ -187,6 +189,18 @@ describe('unverified verdicts (a probe failure is not absence, and must leave a 
   };
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  test('a Windows host reports unknown when the command is missing from its PATH', async () => {
+    const probe = createAcpHarnessAvailabilityProbe({
+      preflight: firstChanceAlwaysMisses,
+      resolveLoginShellPath: createLoginShellPathProvider({
+        platform: 'win32',
+        log: getLogger('acp-harness'),
+      }),
+      credentials: noCredentials,
+    });
+    expect((await probe()).claude).toEqual({ availability: 'unknown', credentials: 'unknown' });
   });
 
   test('a failed login-shell PATH capture reports unknown, never not-found', async () => {

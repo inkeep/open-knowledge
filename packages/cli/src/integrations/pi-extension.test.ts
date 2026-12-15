@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentDesktopProduct } from '@inkeep/openknowledge-core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  CHAIN_V2,
-  CHAIN_WIN_V1,
+  CHAIN_V7,
+  CHAIN_WIN_V6,
   isEntryUpToDate,
   PI_EXTENSION_OWNERSHIP_MARKER,
   PI_EXTENSION_VERSION_SENTINEL,
+  piExtensionDevHeader,
 } from '../commands/editors.ts';
 import {
   buildPiExtensionSource,
@@ -23,41 +25,26 @@ describe('buildPiExtensionSource', () => {
     expect(source.split('\n')[0]).toBe(PI_EXTENSION_VERSION_SENTINEL);
   });
 
-  it('is byte-deterministic (idempotent ok init re-runs skip the write on equality)', () => {
-    expect(buildPiExtensionSource()).toBe(buildPiExtensionSource());
-    expect(buildPiExtensionSource({ mode: 'published' })).toBe(buildPiExtensionSource());
+  it('uses published mode by default', () => {
+    expect(buildPiExtensionSource()).toBe(buildPiExtensionSource({ mode: 'published' }));
   });
 
   it('embeds BOTH platform launcher chains so one committed file serves every teammate', () => {
     const source = buildPiExtensionSource();
-    expect(source).toContain(JSON.stringify(CHAIN_V2));
-    expect(source).toContain(JSON.stringify(CHAIN_WIN_V1));
+    expect(source).toContain(JSON.stringify(CHAIN_V7));
+    expect(source).toContain(JSON.stringify(CHAIN_WIN_V6));
     expect(source).toContain('process.platform === "win32"');
   });
 
-  it('dev mode embeds the local dist launcher and an owned-but-stale header', () => {
-    const originalArgv1 = process.argv[1];
-    process.argv[1] = '/repo/packages/cli/src/cli.ts';
-    try {
-      const source = buildPiExtensionSource({ mode: 'dev' });
-      expect(source).toContain('/repo/packages/cli/dist/cli.mjs');
-      expect(isOwnPiExtensionSource(source)).toBe(true);
-      expect(isPiExtensionSourceUpToDate(source)).toBe(false);
-    } finally {
-      process.argv[1] = originalArgv1;
-    }
+  it('treats a dev-header bridge an earlier release wrote as owned but stale', () => {
+    const source = `${piExtensionDevHeader(currentDesktopProduct())}\n// dev body\n`;
+    expect(isOwnPiExtensionSource(source)).toBe(true);
+    expect(isPiExtensionSourceUpToDate(source)).toBe(false);
   });
 
   it('generates syntactically valid TypeScript (the file Pi loads via jiti)', () => {
     const transpiler = new Bun.Transpiler({ loader: 'ts' });
     expect(() => transpiler.transformSync(buildPiExtensionSource())).not.toThrow();
-    const originalArgv1 = process.argv[1];
-    process.argv[1] = '/repo/packages/cli/src/cli.ts';
-    try {
-      expect(() => transpiler.transformSync(buildPiExtensionSource({ mode: 'dev' }))).not.toThrow();
-    } finally {
-      process.argv[1] = originalArgv1;
-    }
   });
 
   it('registers under the ok_ prefix so OK tools never shadow Pi built-ins', () => {
@@ -97,7 +84,7 @@ describe('pi extension recognizers', () => {
       isOwnPiManagedFileEntry(makePiManagedFileEntry(`${PI_EXTENSION_OWNERSHIP_MARKER}-v0\nx`)),
     ).toBe(true);
     expect(isOwnPiManagedFileEntry(makePiManagedFileEntry('// foreign file'))).toBe(false);
-    expect(isOwnPiManagedFileEntry({ command: '/bin/sh', args: ['-l', '-c', CHAIN_V2] })).toBe(
+    expect(isOwnPiManagedFileEntry({ command: '/bin/sh', args: ['-l', '-c', CHAIN_V7] })).toBe(
       false,
     );
     expect(isOwnPiManagedFileEntry(null)).toBe(false);
@@ -106,7 +93,6 @@ describe('pi extension recognizers', () => {
 
 describe('generated bridge extension (functional, stub MCP server)', () => {
   let dir: string;
-  const originalArgv1 = process.argv[1];
 
   const STUB_SERVER = `
 import readline from "node:readline";
@@ -148,13 +134,10 @@ rl.on("line", (line) => {
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'ok-pi-bridge-'));
-    mkdirSync(join(dir, 'packages', 'cli', 'dist'), { recursive: true });
-    writeFileSync(join(dir, 'packages', 'cli', 'dist', 'cli.mjs'), STUB_SERVER, 'utf-8');
-    process.argv[1] = join(dir, 'packages', 'cli', 'src', 'cli.ts');
+    writeFileSync(join(dir, 'stub-server.mjs'), STUB_SERVER, 'utf-8');
   });
 
   afterEach(() => {
-    process.argv[1] = originalArgv1;
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -172,7 +155,14 @@ rl.on("line", (line) => {
 
   it('handshakes, registers prefixed tools, forwards calls, maps isError to a throw', async () => {
     const extensionPath = join(dir, 'open-knowledge.ts');
-    writeFileSync(extensionPath, buildPiExtensionSource({ mode: 'dev' }), 'utf-8');
+    const stubLauncher = { command: process.execPath, args: [join(dir, 'stub-server.mjs')] };
+    const published = buildPiExtensionSource();
+    const withStub = published.replace(
+      /^const LAUNCHERS = [\s\S]*? as const;$/m,
+      `const LAUNCHERS = ${JSON.stringify({ unix: stubLauncher, win32: stubLauncher })} as const;`,
+    );
+    expect(withStub).not.toBe(published);
+    writeFileSync(extensionPath, withStub, 'utf-8');
 
     const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
     const tools = new Map<string, RegisteredTool>();
@@ -215,22 +205,4 @@ rl.on("line", (line) => {
       await handlers.get('session_shutdown')?.({}, {});
     }
   }, 20000);
-});
-
-describe('buildPiExtensionSource header names the running channel CLI', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    ['stable', 'ok'],
-    ['beta', 'ok-beta'],
-  ])('%s: the managed-file note names %s init and deinit', (channel, command) => {
-    vi.stubEnv('OK_CHANNEL', channel);
-    const source = buildPiExtensionSource();
-    expect(source).toContain(
-      ` * Open Knowledge bridge for Pi — MANAGED FILE, written by \`${command} init\`.\n`,
-    );
-    expect(source).toContain(
-      ` * with \`${command} deinit\` (or delete the file) to disconnect Pi from OK.\n`,
-    );
-  });
 });

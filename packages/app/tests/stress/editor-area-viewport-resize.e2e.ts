@@ -1,6 +1,6 @@
 /**
  * Editor mount stability across viewport resize: the right doc-panel is a stable sibling of the
- * editor in one `ResizablePanelGroup` (precedent #18(b)), so crossing the 1024px threshold
+ * editor in one `ResizablePanelGroup` (precedent #activity-suspense-use-promise(warm-activity-cold-suspense)), so crossing the 1024px threshold
  * collapses the panel's flex size and must never unmount the editor subtree.
  */
 
@@ -105,7 +105,7 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     const docName = `viewport-resize-single-${test.info().workerIndex}`;
     await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');
@@ -129,7 +129,7 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     const docName = `viewport-resize-structural-${test.info().workerIndex}`;
     await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');
@@ -148,7 +148,7 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     const genAfterCycle1 = await portalTargetGeneration(page, docName);
     expect(
       genAfterCycle1,
-      'portal target DOM identity must be stable across the doc-panel collapse/expand — a new generation means the editor subtree remounted, violating precedent #18(b)',
+      'portal target DOM identity must be stable across the doc-panel collapse/expand — a new generation means the editor subtree remounted, violating precedent #activity-suspense-use-promise(warm-activity-cold-suspense)',
     ).toBe(genBefore);
 
     await page.setViewportSize(NARROW_VIEWPORT);
@@ -168,7 +168,7 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     const docName = `viewport-resize-multi-${test.info().workerIndex}`;
     await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');
@@ -201,7 +201,7 @@ test.describe('editor-area viewport resize — editor mount stability', () => {
     const docName = `viewport-resize-fr9-${test.info().workerIndex}`;
     await api.seedDocs([{ name: docName, markdown: frontmatterDoc(docName) }]);
     await page.setViewportSize(WIDE_VIEWPORT);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     await waitForEditorReady(page);
     await waitForDocPanel(page, 'open');
@@ -231,7 +231,7 @@ test.describe('pane wrapper fill contract', () => {
   test('empty-state root fills the pane wrapper', async ({ page }) => {
     await page.setViewportSize(WIDE_VIEWPORT);
     await page.goto('/');
-    await expect(page.getByText('Create something great.')).toBeVisible();
+    await expect(page.getByTestId('create-view')).toBeVisible();
 
     const panes = await page.evaluate(() =>
       [...document.querySelectorAll('section[data-editor-pane-id]')].flatMap((pane) => {

@@ -6,6 +6,7 @@ import { ThreadView } from './ThreadView';
 
 vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null, activeDocName: null }),
 }));
 
 let stylesheet: HTMLStyleElement;

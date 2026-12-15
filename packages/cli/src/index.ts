@@ -1,21 +1,11 @@
 export {
-  detectGh,
-  detectGhAccounts,
-  type GhAccount,
-  type GhDetectResult,
-} from './auth/gh-detect.ts';
-export {
-  createTokenStore,
-  makeLazyProbeTokenStore,
-  type TokenStore,
-} from './auth/token-store.ts';
-export {
   type OwnManagedMcpEntryHit,
   probeOwnManagedEditorMcpEntry,
 } from './commands/acp-harness-probe.ts';
 export {
   type BundleExtraFile,
   type BundleLogger,
+  type BundleStateFile,
   defaultBugReportZipPath,
   okBugReportsDir,
 } from './commands/bug-report-bundle.ts';
@@ -31,33 +21,36 @@ export {
   type EditorMcpTarget,
   editorConfigPathDisplay,
   editorEntryLocator,
+  entryLaunchesOk,
   HOSTS_WITH_USER_SKILL_DIR,
   isEntryUpToDate,
   isOwnManagedEntry,
   type McpInstallOptions,
+  userMcpTarget,
 } from './commands/editors.ts';
-export { registerWindowsProcessStartReader } from './commands/holder-process-start.ts';
-export {
-  classifyExistingMcpEntry,
-  detectInstalledEditors,
-  type EditorMcpResult,
-  LAUNCH_CONFIG_NAME,
-  type McpDeclineReason,
-  type McpEntryClassification,
-  readExistingMcpEntry,
-  type UserMcpConfigsOptions,
-  writeEditorMcpConfig,
-  writeUserMcpConfigs,
-} from './commands/init.ts';
 export {
   type McpRemoveOutcome,
   removeOwnMcpEntry,
 } from './commands/mcp-config-removal.ts';
 export {
+  detectInstalledEditors,
+  type EditorMcpResult,
+  LAUNCH_CONFIG_NAME,
+  type McpDeclineReason,
+  readExistingMcpEntry,
+  type UserMcpConfigsOptions,
+  writeEditorMcpConfig,
+  writeUserMcpConfigs,
+} from './commands/mcp-config-write.ts';
+export {
   buildMcpConfigDeclineEvent,
   type McpConfigDeclineEvent,
   type McpConfigDeclineScope,
 } from './commands/mcp-decline-event.ts';
+export {
+  classifyExistingMcpEntry,
+  type McpEntryClassification,
+} from './commands/mcp-entry-classification.ts';
 export {
   buildMcpConfigMigrateEvent,
   type McpConfigMigrateEvent,
@@ -75,27 +68,25 @@ export {
   probePiBridgeState,
 } from './commands/pi-acp-bridge.ts';
 export { runStop } from './commands/stop.ts';
-export { type LoadConfigResult, loadConfig } from './config/loader.ts';
+export { registerWindowsProcessStartReader } from './commands/windows-process-start-reader.ts';
 export { type PreviewResult, previewContent } from './content/preview.ts';
 export {
   findJetsamKillSync,
+  findLinuxJournalKillSync,
   type ProcessTerminationLookup,
   type ProcessTerminationQuery,
 } from './diagnose/os-termination-evidence.ts';
 export {
-  type ExpectedShareRepo,
-  type ShareFolderValidationResult,
-  validateLocalFolderForShare,
-} from './github/folder-validator.ts';
+  cloudSkillFolderState,
+  cloudSkillRootDir,
+  isCloudUserSkillHostPresent,
+} from './integrations/cloud-skill-roots.ts';
 export {
-  type ParsedGitHubBlobUrl,
-  type ParsedGitHubShareTarget,
-  type ParsedGitHubTreeUrl,
-  parseGitHubBlobUrl,
-  parseGitHubShareUrl,
-  parseGitHubTreeUrl,
-  parseGitUrl,
-} from './github/url.ts';
+  type DiscoveryCatalog,
+  type DiscoverySkillRefreshEntry,
+  discoverySkillRefresher,
+  refreshDiscoverySkillIndex,
+} from './integrations/discovery-skill-index.ts';
 export {
   PATH_SHIM_BEGIN,
   PATH_SHIM_BLOCK_RE,
@@ -105,35 +96,31 @@ export {
   type PathInstallMarker,
   pathInstallMarkerPath,
 } from './integrations/path-shim.ts';
-export type { IntegrationWriteOutcome } from './integrations/project-integration-writers.ts';
 export {
   type CliProbeContext,
   createCliProbeResolver,
 } from './integrations/registry-probes.ts';
 export {
-  type ResolveProjectRootOptions,
-  type ResolveProjectRootResult,
-  resolveProjectRoot,
-} from './integrations/resolve-project-root.ts';
+  type ResolveBrainRootOptions as ResolveProjectRootOptions,
+  type ResolveBrainRootResult as ResolveProjectRootResult,
+  resolveBrainRoot as resolveProjectRoot,
+} from './integrations/resolve-brain-root.ts';
+export {
+  findRetiredBuiltinSkillCopies,
+  sweepRetiredBuiltinSkillCopies,
+} from './integrations/retired-skill-copies.ts';
 export {
   removeUserGlobalSkillBundle,
   type SkillBundleTarget,
   userGlobalSkillBundleTargets,
 } from './integrations/skill-teardown.ts';
 export {
-  type ProjectAiIntegrationsResult,
-  writeProjectAiIntegrations,
-} from './integrations/write-project-ai-integrations.ts';
-export {
-  assertProjectPathSafe,
-  ProjectPathSafetyError,
-  type ProjectSkillRemoveResult,
-  type ProjectSkillResult,
-  removeProjectSkill,
-  writeProjectSkill,
-} from './integrations/write-project-skill.ts';
+  assertBrainPathSafe as assertProjectPathSafe,
+  BrainPathSafetyError as ProjectPathSafetyError,
+} from './integrations/write-brain-skill.ts';
 export {
   removeUserSkill,
+  type UserSkillRemoveResult,
   type UserSkillWriteResult,
   userSkillPresentAnywhere,
   writeUserSkill,
@@ -148,15 +135,6 @@ export {
 } from './report-bundle.ts';
 export type { LanguageMetadata } from './report-language.ts';
 export {
-  addOkPathsToGitExclude,
-  type ExcludeWriteResult,
-  formatTrackedRemediation,
-  getExcludedOkPaths,
   getInstalledSkillProjectionPaths,
   getOkArtifactPaths,
-  probeTrackedOkPaths,
-  readSharingMode,
-  removeOkPathsFromGitExclude,
-  type SharingMode,
-  type TrackedRefusal,
 } from './sharing/git-exclude.ts';

@@ -2,7 +2,10 @@ import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
+import { backgroundHostPaths, thisComputersSettingsFile } from '@inkeep/openknowledge-core/server';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import type { OsTerminationEvidenceDeps } from '../diagnose/os-termination-evidence.ts';
 import { type RunDiagnoseBundleDeps, runDiagnoseBundle } from './diagnose.ts';
 
@@ -43,7 +46,7 @@ interface CapturedRun {
 
 function deterministicCollectDeps(): RunDiagnoseBundleDeps['collectDeps'] {
   return {
-    fetchAgentPresence: async () => null,
+    fetchAgentPresence: async () => ({ kind: 'unreachable' }),
     readShadowHead: () => null,
     now: () => new Date('2026-05-28T14:22:01.000Z'),
     okVersion: () => '0.7.99',
@@ -85,6 +88,59 @@ function readZipEntries(zipPath: string): string[] {
     .filter((l) => l.length > 0)
     .sort();
 }
+
+test.each([
+  {
+    name: 'malformed settings',
+    yaml: 'diagnostics: [',
+    warning: 'line',
+    enabled: true,
+    language: 'system',
+  },
+  {
+    name: 'wrong Diagnostics value',
+    yaml: 'diagnostics:\n  record: wrong',
+    warning: 'diagnostics.record',
+    enabled: true,
+    language: 'system',
+  },
+  { name: 'readable absence', yaml: '{}', warning: null, enabled: true, language: 'system' },
+  {
+    name: 'chosen values',
+    yaml: 'diagnostics:\n  record: false\nappearance:\n  language: fr',
+    warning: null,
+    enabled: false,
+    language: 'fr',
+  },
+])('collects a host-down bundle with $name', async ({ yaml, warning, enabled, language }) => {
+  const home = makeTmpDir();
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const file = thisComputersSettingsFile(backgroundHostPaths(DESKTOP_PRODUCTS.cloud, home)).path;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, yaml);
+  const stderr = vi.spyOn(process.stderr, 'write');
+  onTestFinished(() => {
+    stderr.mockRestore();
+  });
+  const { deps } = makeRunnerDeps();
+  const out = join(makeTmpDir(), 'report.zip');
+  await runDiagnoseBundle({ contentDir: makeTmpDir(), out, yes: true }, deps);
+  const warnings = stderr.mock.calls
+    .flatMap(([message]) => String(message).split('\n'))
+    .filter((line) => line.includes(file));
+  expect(warnings).toHaveLength(warning === null ? 0 : 1);
+  if (warning !== null) expect(warnings[0]).toContain(warning);
+  expect(readFileSync(file, 'utf8')).toBe(yaml);
+  expect(JSON.parse(readZipEntry(out, 'manifest.json')).telemetry.localSink.enabled).toBe(enabled);
+  expect(JSON.parse(readZipEntry(out, 'state/runtime.json')).host.language.preference).toBe(
+    language,
+  );
+});
 
 describe('runDiagnoseBundle — macOS crash reports', () => {
   function writeReport(dir: string, fileName: string, name: string): void {
@@ -195,8 +251,8 @@ describe('runDiagnoseBundle — macOS crash reports', () => {
     const allLogs = captured.logs.join('\n');
 
     expect(allLogs).toContain('NOT scrubbed (--no-redact): tokens and keys ship verbatim');
-    expect(allLogs).not.toContain('crash reports excepted');
-    expect(allLogs).not.toContain('Not byte-identical to the files macOS wrote');
+    expect(outsideTempDir(allLogs)).not.toContain('crash reports excepted');
+    expect(outsideTempDir(allLogs)).not.toContain('Not byte-identical to the files macOS wrote');
   });
 });
 
@@ -208,7 +264,7 @@ describe('runDiagnoseBundle — tracer bullet', () => {
     const result = await runDiagnoseBundle({ contentDir, yes: true }, deps);
 
     expect(result.outputPath).not.toBeNull();
-    expect(result.outputPath).toContain(join(contentDir, '.ok', 'local', 'diagnostics'));
+    expect(result.outputPath).toContain(join(contentDir, '.openknowledge', 'local', 'diagnostics'));
     expect(result.outputPath?.endsWith('.zip')).toBe(true);
     expect(existsSync(result.outputPath ?? '')).toBe(true);
 
@@ -277,7 +333,7 @@ describe('runDiagnoseBundle — prompt + summary', () => {
     const contentDir = makeTmpDir();
     writeAt(
       contentDir,
-      '.ok/local/telemetry/spans-current.jsonl',
+      '.openknowledge/local/telemetry/spans-current.jsonl',
       '{"resourceSpans":[{"attributes":[{"key":"doc.name","value":"a"}]}]}\n',
     );
     const { deps, captured } = makeRunnerDeps();
@@ -311,7 +367,7 @@ describe('runDiagnoseBundle — prompt + summary', () => {
     const result = await runDiagnoseBundle({ contentDir }, deps);
     expect(result.declined).toBe(true);
     expect(result.outputPath).toBeNull();
-    const defaultDir = join(contentDir, '.ok', 'local', 'diagnostics');
+    const defaultDir = join(contentDir, '.openknowledge', 'local', 'diagnostics');
     if (existsSync(defaultDir)) {
       const files = (await import('node:fs')).readdirSync(defaultDir);
       expect(files.filter((f) => f.endsWith('.zip'))).toEqual([]);
@@ -341,7 +397,7 @@ describe('runDiagnoseBundle — consent summary', () => {
   function seedSpans(contentDir: string): void {
     writeAt(
       contentDir,
-      '.ok/local/telemetry/spans-current.jsonl',
+      '.openknowledge/local/telemetry/spans-current.jsonl',
       `${JSON.stringify({
         resourceSpans: [
           {
@@ -374,7 +430,7 @@ describe('runDiagnoseBundle — consent summary', () => {
 
     expect(allLogs).toMatch(/Document names:\s+included in cleartext/);
     expect(allLogs).toContain('masked as <CONTENT_DIR>');
-    expect(allLogs).not.toContain('but still present in some files');
+    expect(outsideTempDir(allLogs)).not.toContain('but still present in some files');
 
     const scrubbed = allLogs.match(
       /Credentials:\s+scrubbed known credential formats \((\d+) line\(s\) across (\d+) file\(s\)\)/,
@@ -383,7 +439,7 @@ describe('runDiagnoseBundle — consent summary', () => {
     expect(Number(scrubbed?.[1])).toBeGreaterThan(0);
     expect(Number(scrubbed?.[2])).toBeGreaterThan(0);
 
-    expect(allLogs).not.toContain('Redacted:');
+    expect(outsideTempDir(allLogs)).not.toContain('Redacted:');
   });
 
   test('--no-redact run says the path is visible and credentials are not scrubbed', async () => {
@@ -397,7 +453,7 @@ describe('runDiagnoseBundle — consent summary', () => {
     expect(allLogs).toMatch(/Document names:\s+included in cleartext/);
     expect(allLogs).toContain(`visible (${resolve(contentDir)})`);
     expect(allLogs).toContain('NOT scrubbed (--no-redact): tokens and keys ship verbatim');
-    expect(allLogs).not.toContain('masked as <CONTENT_DIR>');
+    expect(outsideTempDir(allLogs)).not.toContain('masked as <CONTENT_DIR>');
   });
 
   test('the summary describes the bundle that was actually written', async () => {
@@ -469,7 +525,7 @@ describe('runDiagnoseBundle — redaction', () => {
         },
       ],
     });
-    writeAt(contentDir, '.ok/local/telemetry/spans-current.jsonl', `${otlpLine}\n`);
+    writeAt(contentDir, '.openknowledge/local/telemetry/spans-current.jsonl', `${otlpLine}\n`);
 
     const { deps } = makeRunnerDeps();
     const out = join(makeTmpDir('ok-bundle-out-'), 'redacted.zip');
@@ -498,7 +554,7 @@ describe('runDiagnoseBundle — redaction', () => {
     expect(existsSync(join(dirname(out), 'redacted.docnames.json'))).toBe(false);
   });
 
-  test('original on-disk JSONL files under .ok/local/ are NOT modified by --redact', async () => {
+  test('original on-disk JSONL files under .openknowledge/local/ are NOT modified by --redact', async () => {
     const contentDir = makeTmpDir();
     const originalSpansBody = `${JSON.stringify({
       resourceSpans: [
@@ -519,18 +575,18 @@ describe('runDiagnoseBundle — redaction', () => {
       level: 30,
       'doc.name': 'original-log-doc',
     })}\n`;
-    writeAt(contentDir, '.ok/local/telemetry/spans-current.jsonl', originalSpansBody);
-    writeAt(contentDir, '.ok/local/logs/server-current.jsonl', originalLogsBody);
+    writeAt(contentDir, '.openknowledge/local/telemetry/spans-current.jsonl', originalSpansBody);
+    writeAt(contentDir, '.openknowledge/local/logs/server-current.jsonl', originalLogsBody);
 
     const { deps } = makeRunnerDeps();
     await runDiagnoseBundle({ contentDir, yes: true, redact: true }, deps);
 
     const spansOnDisk = readFileSync(
-      join(contentDir, '.ok/local/telemetry/spans-current.jsonl'),
+      join(contentDir, '.openknowledge/local/telemetry/spans-current.jsonl'),
       'utf-8',
     );
     const logsOnDisk = readFileSync(
-      join(contentDir, '.ok/local/logs/server-current.jsonl'),
+      join(contentDir, '.openknowledge/local/logs/server-current.jsonl'),
       'utf-8',
     );
     expect(spansOnDisk).toBe(originalSpansBody);
@@ -561,7 +617,7 @@ describe('runDiagnoseBundle — redaction', () => {
         },
       ],
     });
-    writeAt(contentDir, '.ok/local/telemetry/spans-current.jsonl', `${otlpLine}\n`);
+    writeAt(contentDir, '.openknowledge/local/telemetry/spans-current.jsonl', `${otlpLine}\n`);
 
     const { deps } = makeRunnerDeps();
     const out = join(makeTmpDir('ok-bundle-out-'), 'plain.zip');

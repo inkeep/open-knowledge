@@ -3,6 +3,8 @@ import { join, relative } from 'node:path';
 import { load } from 'js-yaml';
 import { describe, expect, test } from 'vitest';
 
+import { BUNDLE_IDS } from './skill-bundles.ts';
+
 const SKILLS_ROOT = join(import.meta.dirname, '../assets/skills');
 
 function shippedSkillFiles(directory: string): string[] {
@@ -23,7 +25,9 @@ const skillFiles = shippedSkillFiles(SKILLS_ROOT);
 
 describe('shipped SKILL.md frontmatter under a strict YAML parser', () => {
   test('the walk finds the shipped skills', () => {
-    expect(skillFiles.length).toBeGreaterThan(10);
+    expect(skillFiles).toEqual(
+      expect.arrayContaining(BUNDLE_IDS.map((id) => join(SKILLS_ROOT, id, 'SKILL.md'))),
+    );
   });
 
   test.each(skillFiles.map((path) => [relative(SKILLS_ROOT, path), path]))(

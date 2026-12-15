@@ -36,7 +36,7 @@ describe('extractReferencedPaths — ls', () => {
     ]);
   });
 
-  test('no dir arg → no parent; paths are project-relative', () => {
+  test('no dir arg → no parent; paths are brain-relative', () => {
     const paths = extractReferencedPaths('top.md\n', [stage('ls')]);
     expect(paths).toEqual(['top.md']);
   });

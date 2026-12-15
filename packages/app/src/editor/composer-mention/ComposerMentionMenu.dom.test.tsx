@@ -82,7 +82,7 @@ describe('ComposerMentionMenu — existing behavior preserved', () => {
     expect(optionFor(PAGE).getAttribute('aria-selected')).toBe('false');
     const folderRow = optionFor(FOLDER);
     expect(folderRow.getAttribute('aria-selected')).toBe('true');
-    expect(folderRow.dataset.active).toBe('true');
+    expect(folderRow.dataset.selected).toBe('true');
   });
 
   test('each row still renders an icon glyph', () => {

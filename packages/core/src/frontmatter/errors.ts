@@ -16,6 +16,11 @@ export const FrontmatterValidationErrorSchema = z.discriminatedUnion('code', [
   z.object({
     code: z.literal('WRITE_ERROR'),
     detail: z.string(),
+    reason: z.enum(['reorder_changes_values', 'change_not_verified']).optional(),
+  }),
+  z.object({
+    code: z.literal('NOT_SYNCED'),
+    detail: z.string(),
   }),
 ]);
 

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { computeFreezeRange } from '../frozen-header-geometry.ts';
 import {
   anchorScrollDrivenStartTime,
   applyViewTimelineFreeze,
   buildShiftKeyframes,
-  computeFreezeRange,
   computeWrapperFreeze,
 } from './frozen-table-headers.ts';
 
@@ -12,9 +12,9 @@ describe('computeFreezeRange (scroll-driven animation ranges)', () => {
     expect(computeFreezeRange(0, 0, 100, 40, 40)).toBeNull();
   });
 
-  it('places startOffset where the table top meets the toolbar boundary', () => {
+  it('places startOffset where the table top meets the scrollport top', () => {
     const range = computeFreezeRange(0, 0, 156, 1000, 40);
-    expect(range).toEqual({ startOffset: 100, endOffset: 1060, maxShift: 960 });
+    expect(range).toEqual({ startOffset: 156, endOffset: 1116, maxShift: 960 });
   });
 
   it('is invariant to the scroll position at which geometry is measured', () => {
@@ -33,16 +33,13 @@ describe('computeFreezeRange (scroll-driven animation ranges)', () => {
     for (const scrollTop of [0, 50, 100, 101, 500, 1060, 1500]) {
       const animShift = Math.max(0, Math.min(scrollTop - range.startOffset, range.maxShift));
       const tableTop = tableDocTop - scrollTop;
-      const expected = Math.max(
-        0,
-        Math.min(containerTop + 56 - tableTop, tableHeight - headerHeight),
-      );
+      const expected = Math.max(0, Math.min(containerTop - tableTop, tableHeight - headerHeight));
       expect(animShift).toBe(expected);
     }
   });
 
-  it('yields a negative startOffset for a table starting under the toolbar', () => {
-    const range = computeFreezeRange(0, 0, 30, 400, 40);
+  it('yields a negative startOffset for a table starting above the scrollport', () => {
+    const range = computeFreezeRange(0, 0, -26, 400, 40);
     expect(range?.startOffset).toBe(-26);
   });
 });
@@ -67,7 +64,6 @@ describe('computeWrapperFreeze (view-timeline cover ranges)', () => {
 
   it('agrees with the per-frame shift formula at every scroll position', () => {
     const containerTop = 0;
-    const toolbar = 56;
     const clientHeight = 756;
     const wrapperDocTop = 1200;
     const tableDocTop = 1208;
@@ -80,7 +76,7 @@ describe('computeWrapperFreeze (view-timeline cover ranges)', () => {
       tableDocTop,
       tableHeight,
       headerHeight,
-      clientHeight - toolbar,
+      clientHeight,
     );
     if (!freeze) throw new Error('expected a freeze');
     const coverStart = wrapperDocTop - clientHeight;
@@ -91,10 +87,7 @@ describe('computeWrapperFreeze (view-timeline cover ranges)', () => {
         Math.min(coverScroll - freeze.range.startOffset, freeze.range.maxShift),
       );
       const tableTop = tableDocTop - scrollTop;
-      const expected = Math.max(
-        0,
-        Math.min(containerTop + toolbar - tableTop, tableHeight - headerHeight),
-      );
+      const expected = Math.max(0, Math.min(containerTop - tableTop, tableHeight - headerHeight));
       expect(animShift).toBe(expected);
     }
   });
@@ -122,7 +115,7 @@ describe('buildShiftKeyframes', () => {
     expect(frames.map(ty)).toEqual([0, 0, 900, 900]);
   });
 
-  it('clamps a negative startOffset (table already under the toolbar at scroll 0)', () => {
+  it('clamps a negative startOffset (table already above the scrollport at scroll 0)', () => {
     const frames = buildShiftKeyframes({ startOffset: -50, endOffset: 150, maxShift: 200 }, 1000);
     expect(frames[0]?.offset).toBe(0);
     expect(ty(frames[0] as Keyframe)).toBe(50);

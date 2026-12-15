@@ -1,7 +1,7 @@
-import { InstalledAgentsSuccessSchema, ProblemDetailsSchema } from '@inkeep/open-knowledge-core';
+import { InstalledAgentsSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import { createTestServer, type PublicApiErrorBody, type TestServer } from '../test-harness';
 
 let server: TestServer;
 
@@ -13,9 +13,13 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('installed-agents envelope (RFC 9457)', () => {
+function route(): string {
+  return `http://127.0.0.1:${server.port}/v1/local/agents/installed`;
+}
+
+describe('installed-agents /v1 envelope', () => {
   test('happy path emits flat boolean record with application/json', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/installed-agents`);
+    const res = await fetch(route());
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
 
@@ -27,32 +31,23 @@ describe('installed-agents envelope (RFC 9457)', () => {
     }
   });
 
-  test('method-not-allowed on POST emits problem+json with Allow: GET', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/installed-agents`, {
-      method: 'POST',
+  test('POST has no procedure and emits the 404 route-not-found envelope', async () => {
+    const res = await fetch(route(), { method: 'POST' });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(res.headers.get('allow')).toBeNull();
+    expect(await res.json()).toEqual({
+      defined: false,
+      code: 'NOT_FOUND',
+      message: 'Route not found',
+      data: { type: 'urn:openknowledge:error:not-found' },
     });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-
-    const parsed = ProblemDetailsSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
   });
 
-  test('cross-origin Origin emits 403 urn:ok:error:invalid-origin', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/installed-agents`, {
-      headers: { Origin: 'https://evil.example.com' },
-    });
+  test('cross-origin Origin emits the 403 FORBIDDEN envelope', async () => {
+    const res = await fetch(route(), { headers: { Origin: 'https://evil.example.com' } });
     expect(res.status).toBe(403);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-
-    const parsed = ProblemDetailsSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-origin');
-    }
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('INVALID_ORIGIN');
   });
 });

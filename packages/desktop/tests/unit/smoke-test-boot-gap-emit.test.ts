@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { TestInfo } from '@playwright/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type BootGapAttachTarget, emitBootGapLines } from '../smoke/_helpers/boot-gap-emit';
 import {
   bootLogDirFor,
   formatBootGapLine,
+  readBootLogLines,
   rememberBootLog,
   rememberLaunchHome,
 } from '../smoke/_helpers/launch-readiness';
@@ -85,7 +86,8 @@ describe('the fixture emits one boot-gap line per launch it registered', () => {
     const app = {};
     rememberLaunchHome(app, home);
     rememberBootLog(app, narration);
-    rmSync(join(home, '.ok'), { recursive: true, force: true });
+    rmSync(dirname(bootLogDirFor(home)), { recursive: true, force: true });
+    expect(readBootLogLines(home)).toEqual([]);
     const { info, attachments, lines } = recorder();
 
     await emitBootGapLines([app], info, (l) => lines.push(l));

@@ -2,15 +2,15 @@ import { DOMSerializer, Fragment, type Node as PmNode, Slice } from '@tiptap/pm/
 import { type EditorState, NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import { dropPoint } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
-import {
-  absolutePositionToRelativePosition,
-  type ProsemirrorBinding,
-  relativePositionToAbsolutePosition,
-  ySyncPluginKey,
-} from '@tiptap/y-tiptap';
-import { type Doc, RelativePosition, type XmlFragment } from 'yjs';
+import { RelativePosition } from 'yjs';
 import { stripClipboardOmitted } from '../clipboard/comment-scrub.ts';
 import { dispatchAsOwnUndoStep } from '../undo-isolation.ts';
+import {
+  isYSyncTransaction,
+  toAbsolutePosition,
+  toRelativePosition,
+  ySyncPositions,
+} from '../ysync-positions.ts';
 import { listItemIntersectsSelection, normalizeList } from './list-editing-helpers.ts';
 
 type DragRange = {
@@ -179,12 +179,6 @@ function selectedRange(view: EditorView, node: PmNode, pos: number): DragRange |
   return { from, to, listPos, sourceLists: [listPos] };
 }
 
-type SyncState = {
-  doc: Doc;
-  type: XmlFragment;
-  binding: ProsemirrorBinding;
-};
-
 type RelativeRange = {
   from: RelativePosition;
   to: RelativePosition;
@@ -197,10 +191,9 @@ type DragState =
   | { status: 'active'; range: DragRange; relative: RelativeRange | null };
 
 function relativeRange(state: EditorState, range: DragRange): RelativeRange | null {
-  const sync: SyncState | undefined = ySyncPluginKey.getState(state);
+  const sync = ySyncPositions(state);
   if (!sync) return null;
-  const relative = (pos: number): RelativePosition =>
-    absolutePositionToRelativePosition(pos, sync.type, sync.binding.mapping);
+  const relative = (pos: number): RelativePosition => toRelativePosition(sync, pos);
   return {
     from: relative(range.from + 1),
     to: relative(range.to - 1),
@@ -215,10 +208,9 @@ function resolveRelativeRange(
   state: EditorState,
   active: Extract<DragState, { status: 'active' }>,
 ): DragRange | null {
-  const sync: SyncState | undefined = ySyncPluginKey.getState(state);
+  const sync = ySyncPositions(state);
   if (!sync || !active.relative) return null;
-  const absolute = (pos: RelativePosition): number | null =>
-    relativePositionToAbsolutePosition(sync.doc, sync.type, pos, sync.binding.mapping);
+  const absolute = (pos: RelativePosition): number | null => toAbsolutePosition(sync, pos);
   const start = absolute(active.relative.from);
   const end = absolute(active.relative.to);
   if (start === null || end === null || start < 1 || end >= state.doc.content.size || start > end)
@@ -309,7 +301,7 @@ export function createListItemDragController() {
         const action: DragState | undefined = tr.getMeta(key);
         if (action) return action;
         if (value.status !== 'active' || !tr.docChanged) return value;
-        if (tr.getMeta(ySyncPluginKey) && value.relative) {
+        if (isYSyncTransaction(tr) && value.relative) {
           const range = resolveRelativeRange(state, value);
           return range ? { ...value, range } : { status: 'canceled' };
         }

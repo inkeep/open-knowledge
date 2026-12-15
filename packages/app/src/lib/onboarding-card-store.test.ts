@@ -1,345 +1,193 @@
 import { describe, expect, test } from 'vitest';
 import {
   createOnboardingCardStore,
-  DEFAULT_ONBOARDING_CARD_STATE,
-  ONBOARDING_CARD_STORAGE_KEY,
+  isOnboardingChecklistOpen,
   type OnboardingCardStorage,
-  readPersistedState,
-  writePersistedState,
 } from './onboarding-card-store.ts';
 
-function memoryStorage(initial: Record<string, string> = {}): OnboardingCardStorage {
-  const data = new Map(Object.entries(initial));
+function savedAs(initial: string | null = null) {
+  let saved = initial;
   return {
-    getItem(key) {
-      return data.get(key) ?? null;
+    read: () => saved,
+    write: (value) => {
+      saved = value;
+      return true;
     },
-    setItem(key, value) {
-      data.set(key, value);
-    },
-  };
+  } satisfies OnboardingCardStorage;
 }
 
-describe('readPersistedState', () => {
-  test('absent key returns default', () => {
-    expect(readPersistedState(memoryStorage())).toEqual(DEFAULT_ONBOARDING_CARD_STATE);
-  });
+function watchedStorage() {
+  let saved: string | null = null;
+  const watchers = new Set<(value: string | null) => void>();
+  const storage = {
+    read: () => saved,
+    write: (value: string) => {
+      saved = value;
+      return true;
+    },
+    watch: (onChange: (value: string | null) => void) => {
+      watchers.add(onChange);
+      return () => {
+        watchers.delete(onChange);
+      };
+    },
+  } satisfies OnboardingCardStorage;
+  const announce = () => {
+    for (const watcher of watchers) watcher(saved);
+  };
+  return { storage, announce, watchers };
+}
 
-  test('round-trips a fully populated state', () => {
-    const stored = {
+describe('what is saved', () => {
+  test('a checklist saved before brains were tracked keeps its progress, Ask AI counting as Use with agents', () => {
+    const store = createOnboardingCardStore(
+      savedAs(
+        JSON.stringify({
+          initialized: true,
+          steps: { file: true, askedAi: true },
+          fileBaseline: 3,
+          dismissed: true,
+          completed: false,
+        }),
+      ),
+    );
+    expect(store.getSnapshot()).toEqual({
       initialized: true,
-      steps: { file: true, askedAi: true },
-      fileBaseline: 3,
-      dismissed: false,
-      completed: true,
-    };
-    const s = memoryStorage({ [ONBOARDING_CARD_STORAGE_KEY]: JSON.stringify(stored) });
-    expect(readPersistedState(s)).toEqual(stored);
-  });
-
-  test('missing fields default to false / baseline 0', () => {
-    const s = memoryStorage({
-      [ONBOARDING_CARD_STORAGE_KEY]: JSON.stringify({ steps: { file: true } }),
-    });
-    expect(readPersistedState(s)).toEqual({
-      initialized: false,
-      steps: { file: true, askedAi: false },
-      fileBaseline: 0,
-      dismissed: false,
+      steps: { brain: false, file: true, invited: false, usedAgents: true },
+      dismissed: true,
       completed: false,
     });
   });
 
-  test('a non-numeric / negative fileBaseline coerces to 0', () => {
-    for (const bad of ['5', -2, Number.NaN, null, {}]) {
-      const s = memoryStorage({
-        [ONBOARDING_CARD_STORAGE_KEY]: JSON.stringify({ initialized: true, fileBaseline: bad }),
-      });
-      expect(readPersistedState(s).fileBaseline).toBe(0);
-    }
-  });
+  test.for(['{not valid json', '"a string"', '{"initialized":"yes","steps":null}'])(
+    'an unreadable save %s starts over',
+    (raw) => {
+      const store = createOnboardingCardStore(savedAs(raw));
+      expect(isOnboardingChecklistOpen(store.getSnapshot())).toBe(false);
+      store.activate();
+      expect(isOnboardingChecklistOpen(store.getSnapshot())).toBe(true);
+    },
+  );
 
-  test('non-boolean field values are coerced to false', () => {
-    const s = memoryStorage({
-      [ONBOARDING_CARD_STORAGE_KEY]: JSON.stringify({
-        dismissed: 'yes',
-        completed: 1,
-        steps: { file: 'true', askedAi: null },
-      }),
+  test('a step saved in one window keeps what another window saved since this one loaded', () => {
+    const storage = savedAs();
+    const here = createOnboardingCardStore(storage);
+    here.activate();
+    const elsewhere = createOnboardingCardStore(storage);
+    elsewhere.dismiss();
+    elsewhere.markStepComplete('usedAgents');
+
+    here.markStepComplete('brain');
+
+    expect(createOnboardingCardStore(storage).getSnapshot()).toEqual({
+      initialized: true,
+      steps: { brain: true, file: false, invited: false, usedAgents: true },
+      dismissed: true,
+      completed: false,
     });
-    const read = readPersistedState(s);
-    expect(read.dismissed).toBe(false);
-    expect(read.completed).toBe(false);
-    expect(read.steps).toEqual({ file: false, askedAi: false });
   });
 
-  test('corrupt JSON falls back to default', () => {
-    const s = memoryStorage({ [ONBOARDING_CARD_STORAGE_KEY]: '{not valid json' });
-    expect(readPersistedState(s)).toEqual(DEFAULT_ONBOARDING_CARD_STATE);
+  test('a save from another window shows here without reloading', () => {
+    const { storage, announce, watchers } = watchedStorage();
+    const here = createOnboardingCardStore(storage);
+    here.activate();
+    let heard = 0;
+    const stop = here.subscribe(() => {
+      heard += 1;
+    });
+    createOnboardingCardStore(storage).dismiss();
+
+    announce();
+
+    expect(heard).toBe(1);
+    expect(here.getSnapshot().dismissed).toBe(true);
+    stop();
+    expect(watchers.size).toBe(0);
   });
 
-  test('non-object JSON falls back to default', () => {
-    const s = memoryStorage({ [ONBOARDING_CARD_STORAGE_KEY]: '"a string"' });
-    expect(readPersistedState(s)).toEqual(DEFAULT_ONBOARDING_CARD_STATE);
+  test('a save from another window while nothing was watching shows once something watches again', () => {
+    const { storage } = watchedStorage();
+    const here = createOnboardingCardStore(storage);
+    here.activate();
+    here.subscribe(() => {})();
+    createOnboardingCardStore(storage).dismiss();
+
+    here.subscribe(() => {});
+
+    expect(here.getSnapshot().dismissed).toBe(true);
   });
 
-  test('returns default when getItem throws (SecurityError / private browsing)', () => {
-    const throwingStorage: OnboardingCardStorage = {
-      getItem: () => {
-        throw new DOMException('SecurityError');
-      },
-      setItem: () => {},
-    };
-    expect(readPersistedState(throwingStorage)).toEqual(DEFAULT_ONBOARDING_CARD_STATE);
-  });
-});
+  test('watching again with nothing saved elsewhere keeps the same snapshot, so a mounting checklist renders once', () => {
+    const { storage } = watchedStorage();
+    const here = createOnboardingCardStore(storage);
+    here.activate();
+    here.subscribe(() => {})();
+    const before = here.getSnapshot();
 
-describe('writePersistedState', () => {
-  test('a written state reads back identically (reload round-trip)', () => {
-    const s = memoryStorage();
-    const next = { ...DEFAULT_ONBOARDING_CARD_STATE, dismissed: true, completed: true };
-    writePersistedState(next, s);
-    expect(readPersistedState(s)).toEqual(next);
+    here.subscribe(() => {});
+
+    expect(here.getSnapshot()).toBe(before);
   });
 
-  test('does not throw when setItem throws (quota exceeded)', () => {
-    const throwingStorage: OnboardingCardStorage = {
-      getItem: () => null,
-      setItem: () => {
-        throw new DOMException('QuotaExceededError');
-      },
-    };
-    expect(() => writePersistedState(DEFAULT_ONBOARDING_CARD_STATE, throwingStorage)).not.toThrow();
-  });
-});
-
-describe('createOnboardingCardStore — mutations', () => {
-  test('markStepComplete checks the named step', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    store.markStepComplete('file');
-    expect(store.getSnapshot().steps).toEqual({ file: true, askedAi: false });
+  test('progress, a dismissal and a finished checklist outlive the store', () => {
+    const storage = savedAs();
+    const first = createOnboardingCardStore(storage);
+    first.activate();
+    first.markStepComplete('brain');
+    const second = createOnboardingCardStore(storage);
+    expect(second.getSnapshot()).toEqual(first.getSnapshot());
+    second.dismiss();
+    second.markCompleted();
+    const third = createOnboardingCardStore(storage).getSnapshot();
+    expect(third.dismissed).toBe(true);
+    expect(third.completed).toBe(true);
   });
 
-  test('steps are independent', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    store.markStepComplete('askedAi');
-    expect(store.getSnapshot().steps).toEqual({ file: false, askedAi: true });
-  });
-
-  test('activate latches initialized', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    expect(store.getSnapshot().initialized).toBe(false);
+  test('progress is kept for the page when nothing can be saved', () => {
+    const store = createOnboardingCardStore(undefined);
     store.activate();
-    expect(store.getSnapshot().initialized).toBe(true);
-  });
-
-  test('activate records the file baseline (defaults to 0)', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    store.activate(4);
-    expect(store.getSnapshot().fileBaseline).toBe(4);
-
-    const blank = createOnboardingCardStore(memoryStorage());
-    blank.activate();
-    expect(blank.getSnapshot().fileBaseline).toBe(0);
-  });
-
-  test('activate is idempotent — the first baseline wins', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    store.activate(4);
-    store.activate(9);
-    expect(store.getSnapshot().fileBaseline).toBe(4);
-  });
-
-  test('dismiss sets the dismissed flag', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    store.dismiss();
-    expect(store.getSnapshot().dismissed).toBe(true);
-  });
-
-  test('markCompleted sets the completed flag', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    store.markCompleted();
-    expect(store.getSnapshot().completed).toBe(true);
-  });
-});
-
-describe('createOnboardingCardStore — persistence across remount', () => {
-  test('dismiss persists so a fresh store reads it back true', () => {
-    const shared = memoryStorage();
-    createOnboardingCardStore(shared).dismiss();
-    expect(createOnboardingCardStore(shared).getSnapshot().dismissed).toBe(true);
-  });
-
-  test('markCompleted persists so a fresh store reads it back true', () => {
-    const shared = memoryStorage();
-    createOnboardingCardStore(shared).markCompleted();
-    expect(createOnboardingCardStore(shared).getSnapshot().completed).toBe(true);
-  });
-
-  test('step completion persists across remount', () => {
-    const shared = memoryStorage();
-    createOnboardingCardStore(shared).markStepComplete('file');
-    expect(createOnboardingCardStore(shared).getSnapshot().steps.file).toBe(true);
-  });
-
-  test('completion state persists across remount', () => {
-    const shared = memoryStorage();
-    createOnboardingCardStore(shared).markCompleted();
-    expect(createOnboardingCardStore(shared).getSnapshot().completed).toBe(true);
-  });
-});
-
-describe('createOnboardingCardStore — idempotence', () => {
-  test('markStepComplete twice does not notify the second time', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    let notifications = 0;
-    store.subscribe(() => {
-      notifications += 1;
-    });
     store.markStepComplete('file');
-    store.markStepComplete('file');
-    expect(notifications).toBe(1);
     expect(store.getSnapshot().steps.file).toBe(true);
   });
+});
 
-  test('dismiss twice does not notify the second time', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    let notifications = 0;
-    store.subscribe(() => {
-      notifications += 1;
-    });
-    store.dismiss();
-    store.dismiss();
-    expect(notifications).toBe(1);
+describe('whether the checklist is open', () => {
+  test('it opens once activated, and dismissing or finishing closes it', () => {
+    const dismissed = createOnboardingCardStore(savedAs());
+    expect(isOnboardingChecklistOpen(dismissed.getSnapshot())).toBe(false);
+    dismissed.activate();
+    expect(isOnboardingChecklistOpen(dismissed.getSnapshot())).toBe(true);
+    dismissed.dismiss();
+    expect(isOnboardingChecklistOpen(dismissed.getSnapshot())).toBe(false);
+
+    const finished = createOnboardingCardStore(savedAs());
+    finished.activate();
+    finished.markCompleted();
+    expect(isOnboardingChecklistOpen(finished.getSnapshot())).toBe(false);
   });
 
-  test('activate twice does not notify the second time', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    let notifications = 0;
-    store.subscribe(() => {
-      notifications += 1;
-    });
+  test('a place already known to have files never opens it', () => {
+    const store = createOnboardingCardStore(savedAs());
+    store.markStepComplete('file');
     store.activate();
-    store.activate();
-    expect(notifications).toBe(1);
-  });
-
-  test('markStepComplete for an already-complete step is a no-op', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    store.markStepComplete('file');
-    let notifications = 0;
-    store.subscribe(() => {
-      notifications += 1;
-    });
-    store.markStepComplete('file');
-    expect(notifications).toBe(0);
+    expect(isOnboardingChecklistOpen(store.getSnapshot())).toBe(false);
   });
 });
 
-describe('createOnboardingCardStore — subscription', () => {
-  test('a subscribed listener is notified on mutation', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    let notified = false;
-    store.subscribe(() => {
-      notified = true;
+describe('subscribers', () => {
+  test('hear a change once, hear nothing when nothing changes, and stop when they leave', () => {
+    const store = createOnboardingCardStore(savedAs());
+    let heard = 0;
+    const leave = store.subscribe(() => {
+      heard += 1;
     });
-    store.markStepComplete('askedAi');
-    expect(notified).toBe(true);
-  });
-
-  test('an unsubscribed listener is not notified', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    let notifications = 0;
-    const unsubscribe = store.subscribe(() => {
-      notifications += 1;
-    });
-    unsubscribe();
+    store.markStepComplete('usedAgents');
+    store.markStepComplete('usedAgents');
+    expect(heard).toBe(1);
+    const snapshot = store.getSnapshot();
+    expect(store.getSnapshot()).toBe(snapshot);
+    leave();
     store.dismiss();
-    expect(notifications).toBe(0);
-  });
-
-  test('getSnapshot returns a stable reference until a mutation occurs', () => {
-    const store = createOnboardingCardStore(memoryStorage());
-    const first = store.getSnapshot();
-    expect(store.getSnapshot()).toBe(first);
-    store.markStepComplete('file');
-    expect(store.getSnapshot()).not.toBe(first);
-  });
-});
-
-describe('createOnboardingCardStore — install', () => {
-  test('install re-syncs from storage seeded after construction', () => {
-    const shared = memoryStorage();
-    const store = createOnboardingCardStore(shared);
-    expect(store.getSnapshot().dismissed).toBe(false);
-    shared.setItem(
-      ONBOARDING_CARD_STORAGE_KEY,
-      JSON.stringify({ ...DEFAULT_ONBOARDING_CARD_STATE, dismissed: true }),
-    );
-    store.install();
-    expect(store.getSnapshot().dismissed).toBe(true);
-  });
-
-  test('install is idempotent — a second call does not re-sync', () => {
-    const shared = memoryStorage();
-    const store = createOnboardingCardStore(shared);
-    store.install();
-    shared.setItem(
-      ONBOARDING_CARD_STORAGE_KEY,
-      JSON.stringify({ ...DEFAULT_ONBOARDING_CARD_STATE, completed: true }),
-    );
-    store.install();
-    expect(store.getSnapshot().completed).toBe(false);
-  });
-
-  test('install notifies subscribers when it re-syncs', () => {
-    const shared = memoryStorage();
-    const store = createOnboardingCardStore(shared);
-    let notified = false;
-    store.subscribe(() => {
-      notified = true;
-    });
-    store.install();
-    expect(notified).toBe(true);
-  });
-
-  test('construct + install over the default storage path does not throw', () => {
-    expect(() => createOnboardingCardStore().install()).not.toThrow();
-  });
-});
-
-describe('onboarding state saved by earlier releases', () => {
-  test('the storage key is still ok-onboarding-card-v1', () => {
-    expect(ONBOARDING_CARD_STORAGE_KEY).toBe('ok-onboarding-card-v1');
-  });
-
-  test('a saved checklist reads back unchanged', () => {
-    const stored = {
-      initialized: true,
-      steps: { file: true, askedAi: false },
-      fileBaseline: 4,
-      dismissed: true,
-      completed: false,
-    };
-    const s = memoryStorage({ 'ok-onboarding-card-v1': JSON.stringify(stored) });
-    expect(readPersistedState(s)).toEqual(stored);
-  });
-
-  test('a finished checklist reads back with every saved flag set', () => {
-    const stored = {
-      initialized: true,
-      steps: { file: true, askedAi: true },
-      fileBaseline: 7,
-      dismissed: true,
-      completed: true,
-    };
-    const s = memoryStorage({ 'ok-onboarding-card-v1': JSON.stringify(stored) });
-    const read = readPersistedState(s);
-    expect(read).toEqual(stored);
-    expect(read.initialized).toBe(true);
-    expect(read.steps.file).toBe(true);
-    expect(read.steps.askedAi).toBe(true);
-    expect(read.dismissed).toBe(true);
-    expect(read.completed).toBe(true);
+    expect(heard).toBe(1);
   });
 });

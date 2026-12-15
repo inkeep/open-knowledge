@@ -1,5 +1,5 @@
 /**
- * Per-Precedent #30 the children of those unregistered components stay editable (wildcard
+ * Per-Precedent #no-hidden-content the children of those unregistered components stay editable (wildcard
  * `hasChildren: true`).
  */
 import { Accordion } from './Accordion.tsx';

@@ -6,13 +6,14 @@ export const SATISFIER_KINDS = [
   'skill-bundle-copy',
   'central-store-copy',
   'session-injection',
+  'cli-route',
 ] as const;
 
 export const SatisfierKindSchema = z.enum(SATISFIER_KINDS);
 export type SatisfierKind = z.infer<typeof SatisfierKindSchema>;
 
 export const DISK_BACKED_SATISFIER_KINDS: readonly SatisfierKind[] = SATISFIER_KINDS.filter(
-  (kind) => kind !== 'session-injection',
+  (kind) => kind !== 'session-injection' && kind !== 'cli-route',
 );
 
 export const KNOWN_SURFACE_STATES = [
@@ -43,9 +44,10 @@ export function isKnownSurfaceState(state: SurfaceState): state is KnownSurfaceS
 }
 
 export const PROBE_STRICTNESS_KEYS = [
-  'reclaim-permissive',
-  'pre-approval-exact',
-  'injection-functional',
+  'reclaim_permissive',
+  'pre_approval_exact',
+  'injection_functional',
+  'command_functional',
 ] as const;
 
 export const ProbeStrictnessSchema = z.enum(PROBE_STRICTNESS_KEYS);
@@ -64,21 +66,24 @@ export type FollowupConsentClass = (typeof FOLLOWUP_CONSENT_CLASSES)[number];
 export const APPLY_ACTIONS = [
   'written',
   'overwritten',
-  'skipped-unsupported',
-  'skipped-prerequisite',
+  'skipped_unsupported',
+  'skipped_prerequisite',
   'declined',
   'failed',
   'removed',
   'excluded',
   'unchanged',
-  'handed-off',
-  'skipped-foreign',
-  'skipped-missing',
-  'no-op',
+  'handed_off',
+  'skipped_foreign',
+  'skipped_missing',
+  'no_op',
 ] as const;
 
 export const ApplyActionSchema = z.enum(APPLY_ACTIONS);
 export type ApplyAction = z.infer<typeof ApplyActionSchema>;
+
+export const INTENT_DESIRES = ['present', 'absent'] as const;
+export type IntentDesire = (typeof INTENT_DESIRES)[number];
 
 export const EXCEPTION_LEVELS = ['info', 'warning', 'error'] as const;
 export const ExceptionLevelSchema = z.enum(EXCEPTION_LEVELS);

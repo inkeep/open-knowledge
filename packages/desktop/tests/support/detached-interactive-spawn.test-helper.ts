@@ -41,10 +41,12 @@ export function spawnInteractiveShellSync(
   args: readonly string[],
   env?: NodeJS.ProcessEnv,
   timeoutMs: number = INTERACTIVE_SHELL_SPAWN_OPTIONS.timeout,
+  input?: string,
 ): SpawnSyncReturns<string> {
   return spawnSync(file, [...args], {
     ...INTERACTIVE_SHELL_SPAWN_OPTIONS,
     env,
     timeout: timeoutMs,
+    input,
   });
 }

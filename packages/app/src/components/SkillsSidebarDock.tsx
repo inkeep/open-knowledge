@@ -1,26 +1,34 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronRight, Compass, SquarePen } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ChevronRight, CircleHelp, Compass, SquarePen } from 'lucide-react';
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { AddSkillTab } from '@/components/ImportSkillDialog';
+import { PendingBrainNotice } from '@/components/PendingBrainNotice';
 import { SidebarToolbarButton } from '@/components/SidebarToolbarButton';
 import { SkillsSidebarSection } from '@/components/SkillsSidebarSection';
 import {
   clampSkillsDockHeight,
-  readSkillsDockExpanded,
-  readSkillsDockHeight,
   SKILLS_DOCK_MIN_HEIGHT,
   skillsDockMaxHeight,
   subscribeSkillsDockExpanded,
-  writeSkillsDockExpanded,
-  writeSkillsDockHeight,
 } from '@/components/skills-dock-expanded-store';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/base-collapsible';
+import { useDocumentAccess } from '@/editor/document-access';
 import { useCreateBlankSkill } from '@/hooks/use-create-blank-skill';
 import { useOpenSkill } from '@/hooks/use-open-skill';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
+import { usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
 import { cn } from '@/lib/utils';
+import { useDeviceChoice } from '@/settings/root/device-choices';
 
-const ImportSkillDialog = lazy(() =>
+const ImportSkillDialog = lazyWithPreload(() =>
   import('@/components/ImportSkillDialog').then((m) => ({ default: m.ImportSkillDialog })),
+);
+const SkillsHowToUseDialog = lazyWithPreload(() =>
+  import('@/components/SkillsHowToUseDialog').then((m) => ({ default: m.SkillsHowToUseDialog })),
 );
 
 const RESIZE_STEP = 32;
@@ -28,15 +36,25 @@ const COLLAPSE_DRAG_SLACK = 40;
 
 export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } = {}) {
   const { t } = useLingui();
-  const [expanded, setExpanded] = useState(readSkillsDockExpanded);
-  const [height, setHeight] = useState(readSkillsDockHeight);
+  const dockChoice = { setting: t`Skills Studio panel`, completionNotice: 'feature' } as const;
+  const [expanded, setExpanded] = useDeviceChoice('skills.dockExpanded', dockChoice);
+  const [savedHeight, saveHeight] = useDeviceChoice('skills.dockHeight', dockChoice);
+  const [dragHeight, setDragHeight] = useState<number | undefined>(undefined);
+  const height = dragHeight === undefined ? savedHeight : dragHeight;
   const [measured, setMeasured] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [addTab, setAddTab] = useState<AddSkillTab | null>(null);
+  const [howToUseOpen, setHowToUseOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const { createBlank } = useCreateBlankSkill();
   const openSkill = useOpenSkill();
+  const { canEdit } = useDocumentAccess();
+  const settingUp = usePresentedPendingBrain() !== null;
 
-  useEffect(() => subscribeSkillsDockExpanded(setExpanded), []);
+  const onOpenRequest = useEffectEvent((open: boolean) => {
+    if (open !== expanded) setExpanded(open);
+  });
+  useEffect(() => subscribeSkillsDockExpanded(onOpenRequest), []);
 
   const heightRef = useRef(height);
   useEffect(() => {
@@ -55,42 +73,39 @@ export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } 
   }, [expanded]);
 
   const resizeBy = (delta: number, from: number) => {
-    const next = clampSkillsDockHeight(from + delta, window.innerHeight);
-    setHeight(next);
-    return next;
+    return clampSkillsDockHeight(from + delta, window.innerHeight);
   };
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const collapseFromResize = (
-    heightBeforeDrag: number | null,
-    opts: { restoreFocus?: boolean } = {},
-  ) => {
-    setHeight(heightBeforeDrag);
+  const collapseFromResize = (opts: { restoreFocus?: boolean } = {}) => {
+    setDragHeight(undefined);
     setExpanded(false);
-    writeSkillsDockExpanded(false);
     if (opts.restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
   };
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    setDragging(true);
     const startY = event.clientY;
     const startHeight =
       contentRef.current?.getBoundingClientRect().height ?? SKILLS_DOCK_MIN_HEIGHT;
-    const heightBeforeDrag = height;
-    let latest = startHeight;
+    let latest = clampSkillsDockHeight(startHeight, window.innerHeight);
     let raw = startHeight;
     const onMove = (e: PointerEvent) => {
       raw = startHeight + (startY - e.clientY);
       latest = resizeBy(startY - e.clientY, startHeight);
+      setDragHeight(latest);
     };
     const end = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', end);
+      setDragging(false);
       if (raw < SKILLS_DOCK_MIN_HEIGHT - COLLAPSE_DRAG_SLACK) {
-        collapseFromResize(heightBeforeDrag);
+        collapseFromResize();
         return;
       }
-      writeSkillsDockHeight(latest);
+      saveHeight(latest);
+      setDragHeight(undefined);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', end);
@@ -100,10 +115,7 @@ export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } 
   return (
     <Collapsible
       open={expanded}
-      onOpenChange={(open) => {
-        setExpanded(open);
-        writeSkillsDockExpanded(open);
-      }}
+      onOpenChange={setExpanded}
       className={cn(
         'group/skills-dock flex min-h-0 flex-col',
         !expanded ? 'shrink-0' : filesOpen ? 'shrink' : 'flex-1',
@@ -123,7 +135,8 @@ export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } 
           }
           tabIndex={0}
           data-testid="skills-dock-resize"
-          className="-mt-1 h-2 shrink-0 cursor-row-resize focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [-webkit-app-region:no-drag]"
+          data-dragging={dragging ? '' : undefined}
+          className="relative -mt-1 h-2 shrink-0 cursor-row-resize after:pointer-events-none after:absolute after:inset-x-0 after:top-1/2 after:h-0.5 after:-translate-y-1/2 after:bg-primary after:opacity-0 after:transition-opacity after:duration-150 after:ease-out motion-reduce:after:transition-none hover:after:opacity-100 focus-visible:after:opacity-100 data-[dragging]:after:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [-webkit-app-region:no-drag]"
           onPointerDown={startResize}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -131,10 +144,10 @@ export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } 
             const from =
               contentRef.current?.getBoundingClientRect().height ?? SKILLS_DOCK_MIN_HEIGHT;
             if (e.key === 'ArrowDown' && from <= SKILLS_DOCK_MIN_HEIGHT) {
-              collapseFromResize(height, { restoreFocus: true });
+              collapseFromResize({ restoreFocus: true });
               return;
             }
-            writeSkillsDockHeight(resizeBy(e.key === 'ArrowUp' ? RESIZE_STEP : -RESIZE_STEP, from));
+            saveHeight(resizeBy(e.key === 'ArrowUp' ? RESIZE_STEP : -RESIZE_STEP, from));
           }}
         />
       ) : null}
@@ -143,33 +156,44 @@ export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } 
           ref={triggerRef}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground hover:text-foreground"
         >
-          <ChevronRight className="size-4 shrink-0 text-tree-muted transition-transform group-data-[state=open]/skills-dock:rotate-90 motion-reduce:transition-none" />
+          <ChevronRight className="size-4 shrink-0 text-tree-muted transition-transform group-data-open/skills-dock:rotate-90 motion-reduce:transition-none" />
           <span className="truncate text-sm font-normal">
             <Trans>Skills Studio</Trans>
           </span>
         </CollapsibleTrigger>
-        {/* biome-ignore lint/a11y/useSemanticElements: same call as the Files toolbar above — a toolbar cluster is not a form-control set. */}
-        <div
-          role="group"
-          aria-label={t`Skills toolbar`}
-          data-testid="skills-dock-toolbar"
-          className="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/skills-dock:opacity-100 group-hover/skills-dock:opacity-100 motion-reduce:transition-none [&>*]:[-webkit-app-region:no-drag]"
-        >
+        {canEdit && !settingUp ? (
+          <>
+            {/* biome-ignore lint/a11y/useSemanticElements: same call as the Files toolbar above — a toolbar cluster is not a form-control set. */}
+            <div
+              role="group"
+              aria-label={t`Skills toolbar`}
+              data-testid="skills-dock-toolbar"
+              className="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/skills-dock:opacity-100 group-hover/skills-dock:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none [&>*]:[-webkit-app-region:no-drag]"
+            >
+              <DockAction
+                icon={SquarePen}
+                label={t`New skill`}
+                onClick={() => {
+                  if (!expanded) setExpanded(true);
+                  void createBlank('project');
+                }}
+                testId="skills-dock-new"
+              />
+              <DockAction
+                icon={Compass}
+                label={t`Explore skills`}
+                onClick={() => setAddTab('skills-sh')}
+                testId="skills-dock-explore"
+              />
+            </div>
+          </>
+        ) : null}
+        <div className="flex items-center opacity-0 transition-opacity group-focus-within/skills-dock:opacity-100 group-hover/skills-dock:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none [&>*]:[-webkit-app-region:no-drag]">
           <DockAction
-            icon={SquarePen}
-            label={t`New skill`}
-            onClick={() => {
-              setExpanded(true);
-              writeSkillsDockExpanded(true);
-              void createBlank('project');
-            }}
-            testId="skills-dock-new"
-          />
-          <DockAction
-            icon={Compass}
-            label={t`Explore skills`}
-            onClick={() => setAddTab('skills-sh')}
-            testId="skills-dock-explore"
+            icon={CircleHelp}
+            label={t`How to use skills`}
+            onClick={() => setHowToUseOpen(true)}
+            testId="skills-dock-how-to-use"
           />
         </div>
       </div>
@@ -177,11 +201,11 @@ export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } 
         ref={contentRef}
         className={cn(
           'overflow-auto subtle-scrollbar',
-          !filesOpen ? 'min-h-0 flex-1' : 'data-[state=open]:max-h-[70vh]',
+          !filesOpen ? 'min-h-0 flex-1' : 'data-open:max-h-[70vh]',
         )}
         style={!filesOpen ? undefined : height !== null ? { height } : { maxHeight: '45vh' }}
       >
-        <SkillsSidebarSection dockExpanded={expanded} />
+        {settingUp ? <PendingBrainNotice /> : <SkillsSidebarSection dockExpanded={expanded} />}
       </CollapsibleContent>
       {addTab !== null ? (
         <Suspense fallback={null}>
@@ -197,6 +221,11 @@ export function SkillsSidebarDock({ filesOpen = true }: { filesOpen?: boolean } 
               openSkill(scope, name);
             }}
           />
+        </Suspense>
+      ) : null}
+      {howToUseOpen ? (
+        <Suspense fallback={null}>
+          <SkillsHowToUseDialog open onOpenChange={setHowToUseOpen} />
         </Suspense>
       ) : null}
     </Collapsible>

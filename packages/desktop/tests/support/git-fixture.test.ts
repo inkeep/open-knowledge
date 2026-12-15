@@ -13,13 +13,13 @@ import {
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { resolveShadowDir } from '@inkeep/open-knowledge-core/shadow-repo-layout';
+import { resolveShadowDir } from '@inkeep/openknowledge-core/shadow-repo-layout';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 import {
+  configureBrainGitRepositories,
   configureEphemeralGitRepositories,
-  configureProjectGitRepositories,
-  findEphemeralTestProject,
+  findEphemeralTestBrain,
   readTestServerRepository,
 } from './git-fixture.test-helper.ts';
 
@@ -31,12 +31,12 @@ function git(directory: string, args: string[]): string {
   }).trim();
 }
 
-function createShadow(projectDir: string): string {
-  const shadowDir = join(projectDir, '.git', 'ok');
-  git(projectDir, ['init', '--bare', shadowDir]);
+function createShadow(brainDir: string): string {
+  const shadowDir = join(brainDir, '.git', 'ok');
+  git(brainDir, ['init', '--bare', shadowDir]);
   configureTestGitRepository(shadowDir);
   git(shadowDir, ['config', '--unset', 'core.bare']);
-  git(shadowDir, ['config', 'core.worktree', projectDir]);
+  git(shadowDir, ['config', 'core.worktree', brainDir]);
   return shadowDir;
 }
 
@@ -86,7 +86,7 @@ describe('desktop Git fixture ownership', () => {
     const origin = await serveReady(200, gate.promise);
     if (!server) throw new Error('Fixture server was not started');
     const request = once(server, 'request');
-    const configured = configureProjectGitRepositories(root, origin);
+    const configured = configureBrainGitRepositories(root, origin);
     try {
       await request;
       expect(maintenance(root)).toBe('true');
@@ -99,10 +99,10 @@ describe('desktop Git fixture ownership', () => {
     expect(maintenance(shadow)).toBe('true');
   });
 
-  test('leaves a shadow-only project untouched without creating a main Git config', async () => {
+  test('leaves a shadow-only brain untouched without creating a main Git config', async () => {
     const shadow = createShadow(root);
     git(shadow, ['config', '--local', 'maintenance.auto', 'true']);
-    await configureProjectGitRepositories(root, await serveReady());
+    await configureBrainGitRepositories(root, await serveReady());
     expect(maintenance(shadow)).toBe('true');
     expect(existsSync(join(root, '.git', 'config'))).toBe(false);
     expect(existsSync(join(root, '.git', 'HEAD'))).toBe(false);
@@ -128,7 +128,7 @@ describe('desktop Git fixture ownership', () => {
     configureTestGitRepository(shadow);
     git(root, ['config', '--local', 'maintenance.auto', 'true']);
     git(shadow, ['config', '--local', 'maintenance.auto', 'true']);
-    await configureProjectGitRepositories(linked, await serveReady());
+    await configureBrainGitRepositories(linked, await serveReady());
     expect(maintenance(root)).toBe('false');
     expect(maintenance(linked)).toBe('false');
     expect(maintenance(shadow)).toBe('true');
@@ -138,7 +138,7 @@ describe('desktop Git fixture ownership', () => {
     git(root, ['init']);
     configureTestGitRepository(root);
     git(root, ['config', '--local', 'maintenance.auto', 'true']);
-    await expect(configureProjectGitRepositories(root, await serveReady(503))).rejects.toThrow(
+    await expect(configureBrainGitRepositories(root, await serveReady(503))).rejects.toThrow(
       'HTTP 503',
     );
     expect(maintenance(root)).toBe('true');
@@ -150,7 +150,7 @@ describe('desktop Git fixture ownership', () => {
     git(root, ['config', '--local', 'maintenance.auto', 'true']);
     const lock = join(root, '.git', 'config.lock');
     writeFileSync(lock, 'owned contention');
-    await expect(configureProjectGitRepositories(root, await serveReady())).rejects.toThrow(
+    await expect(configureBrainGitRepositories(root, await serveReady())).rejects.toThrow(
       'could not lock config file',
     );
     expect(maintenance(root)).toBe('true');
@@ -160,32 +160,32 @@ describe('desktop Git fixture ownership', () => {
   test('selects only the matching direct owned root and rejects ambiguous or mismatched metadata', async () => {
     const origin = await serveReady();
     const port = Number(new URL(origin).port);
-    const project = join(root, 'ok-ephemeral-selected');
-    const lockDir = join(project, '.ok', 'local');
+    const brain = join(root, 'ok-ephemeral-selected');
+    const lockDir = join(brain, '.openknowledge', 'local');
     mkdirSync(lockDir, { recursive: true });
-    git(project, ['init']);
-    configureTestGitRepository(project);
-    git(project, ['config', '--local', 'maintenance.auto', 'true']);
-    const shadow = createShadow(project);
+    git(brain, ['init']);
+    configureTestGitRepository(brain);
+    git(brain, ['config', '--local', 'maintenance.auto', 'true']);
+    const shadow = createShadow(brain);
     git(shadow, ['config', '--local', 'maintenance.auto', 'true']);
-    const metadata = { worktreeRoot: project, url: origin, port };
+    const metadata = { worktreeRoot: brain, url: origin, port };
     writeFileSync(join(lockDir, 'server.lock'), JSON.stringify(metadata));
     const nested = join(root, 'nested', 'ok-ephemeral-nested');
     mkdirSync(nested, { recursive: true });
-    symlinkSync(project, join(root, 'ok-ephemeral-symlink'), 'junction');
-    expect(findEphemeralTestProject(root, origin)).toBe(project);
-    expect(() => findEphemeralTestProject(root, 'http://127.0.0.1:1')).toThrow('found 0');
-    await configureEphemeralGitRepositories(project, origin);
-    expect(maintenance(project)).toBe('false');
+    symlinkSync(brain, join(root, 'ok-ephemeral-symlink'), 'junction');
+    expect(findEphemeralTestBrain(root, origin)).toBe(brain);
+    expect(() => findEphemeralTestBrain(root, 'http://127.0.0.1:1')).toThrow('found 0');
+    await configureEphemeralGitRepositories(brain, origin);
+    expect(maintenance(brain)).toBe('false');
     expect(maintenance(shadow)).toBe('true');
     const duplicate = join(root, 'ok-ephemeral-duplicate');
-    const duplicateLock = join(duplicate, '.ok', 'local');
+    const duplicateLock = join(duplicate, '.openknowledge', 'local');
     mkdirSync(duplicateLock, { recursive: true });
     writeFileSync(
       join(duplicateLock, 'server.lock'),
       JSON.stringify({ ...metadata, worktreeRoot: duplicate }),
     );
-    expect(() => findEphemeralTestProject(root, origin)).toThrow('found 2');
+    expect(() => findEphemeralTestBrain(root, origin)).toThrow('found 2');
     writeFileSync(join(duplicateLock, 'server.lock'), JSON.stringify(metadata));
     expect(() => readTestServerRepository(duplicateLock)).toThrow('does not own');
     writeFileSync(
@@ -193,5 +193,26 @@ describe('desktop Git fixture ownership', () => {
       JSON.stringify({ ...metadata, worktreeRoot: duplicate, url: 'not-a-url' }),
     );
     expect(() => readTestServerRepository(duplicateLock)).toThrow();
+  });
+
+  test('a server whose product keeps its state outside the folder owns the lock in that state folder', () => {
+    const brain = join(root, 'notes');
+    const stateDir = join(root, 'home', '.openknowledge-cloud', 'folders', 'a1b2');
+    const lockDir = join(stateDir, '.openknowledge', 'local');
+    mkdirSync(brain);
+    mkdirSync(lockDir, { recursive: true });
+    writeFileSync(
+      join(lockDir, 'server.lock'),
+      JSON.stringify({ worktreeRoot: brain, url: 'http://127.0.0.1:4321', port: 4321 }),
+    );
+    expect(readTestServerRepository(lockDir, () => stateDir)).toEqual({
+      projectDir: brain,
+      apiOrigin: 'http://127.0.0.1:4321',
+      port: 4321,
+    });
+    expect(() => readTestServerRepository(lockDir)).toThrow('does not own');
+    expect(() => readTestServerRepository(lockDir, () => join(root, 'elsewhere'))).toThrow(
+      'does not own',
+    );
   });
 });

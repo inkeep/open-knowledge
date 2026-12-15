@@ -45,16 +45,139 @@ export function parseCodexConfigEnv(raw: string | undefined): Record<string, unk
   }
 }
 
+export const CODEX_SANDBOX_MODE = 'workspace-write';
+
+type CodexConfigValue = string | boolean | readonly string[] | CodexConfigTable;
+
+interface CodexConfigTable {
+  readonly [key: string]: CodexConfigValue;
+}
+
+interface CodexConfigSetting {
+  readonly table: readonly string[];
+  readonly key: string;
+  readonly value: CodexConfigValue;
+}
+
+export interface CodexMcpServer {
+  readonly name: string;
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+}
+
+function codexNetworkAccessSettings(
+  allowedHosts: readonly string[],
+): readonly CodexConfigSetting[] {
+  if (allowedHosts.length === 0) return [];
+  return [
+    { table: ['sandbox_workspace_write'], key: 'network_access', value: true },
+    { table: ['features', 'network_proxy'], key: 'enabled', value: true },
+    {
+      table: ['features', 'network_proxy'],
+      key: 'domains',
+      value: Object.fromEntries(allowedHosts.map((host) => [host, 'allow'])),
+    },
+  ];
+}
+
+function isList(value: CodexConfigValue): value is readonly string[] {
+  return Array.isArray(value);
+}
+
+function withSetting(
+  config: Record<string, unknown>,
+  { table, key, value }: CodexConfigSetting,
+): Record<string, unknown> {
+  const [outer, ...inner] = table;
+  if (outer !== undefined) {
+    return {
+      ...config,
+      [outer]: withSetting(asRecord(config[outer]), { table: inner, key, value }),
+    };
+  }
+  const merged =
+    typeof value === 'object' && !isList(value) ? { ...asRecord(config[key]), ...value } : value;
+  return { ...config, [key]: merged };
+}
+
+export function withCodexNetworkAccess(
+  env: Record<string, string>,
+  allowedDomains: readonly string[],
+): Record<string, string> {
+  if (allowedDomains.length === 0) return env;
+  const next = codexNetworkAccessSettings(allowedDomains).reduce(
+    withSetting,
+    parseCodexConfigEnv(env[CODEX_CONFIG_ENV]),
+  );
+  return { ...env, [CODEX_CONFIG_ENV]: JSON.stringify(next) };
+}
+
+const TOML_ESCAPES: Readonly<Record<string, string>> = {
+  '"': '\\"',
+  '\\': '\\\\',
+  '\b': '\\b',
+  '\t': '\\t',
+  '\n': '\\n',
+  '\f': '\\f',
+  '\r': '\\r',
+};
+
+function tomlEscaped(char: string): string {
+  const code = char.charCodeAt(0);
+  if (code >= 0x20 && code !== 0x7f) return char;
+  return `\\u${code.toString(16).padStart(4, '0')}`;
+}
+
+function tomlString(text: string): string {
+  return `"${Array.from(text, (char) => TOML_ESCAPES[char] ?? tomlEscaped(char)).join('')}"`;
+}
+
+function tomlValue(value: CodexConfigValue): string {
+  if (typeof value === 'string') return tomlString(value);
+  if (typeof value === 'boolean') return String(value);
+  if (isList(value)) return `[${value.map(tomlString).join(', ')}]`;
+  const entries = Object.entries(value).map(
+    ([key, item]) => `${tomlString(key)} = ${tomlValue(item)}`,
+  );
+  return `{${entries.join(', ')}}`;
+}
+
+function mcpServerSetting({ name, command, args, env }: CodexMcpServer): CodexConfigSetting {
+  return {
+    table: ['mcp_servers'],
+    key: name,
+    value: { command, args, ...(env === undefined ? {} : { env }) },
+  };
+}
+
+export function codexTerminalSessionArgs(options: {
+  readonly allowedHosts: readonly string[];
+  readonly mcpServer?: CodexMcpServer;
+}): readonly string[] {
+  const settings: readonly CodexConfigSetting[] = [
+    { table: [], key: 'sandbox_mode', value: CODEX_SANDBOX_MODE },
+    ...codexNetworkAccessSettings(options.allowedHosts),
+    ...(options.mcpServer === undefined ? [] : [mcpServerSetting(options.mcpServer)]),
+  ];
+  return [
+    ...settings.flatMap(({ table, key, value }) => [
+      '-c',
+      `${[...table, key].join('.')}=${tomlValue(value)}`,
+    ]),
+    '--no-daemon',
+  ];
+}
+
 export function withCodexContextWindow(
   env: Record<string, string>,
-  requestedTokens: number | null,
+  tokens: number,
 ): Record<string, string> {
-  if (requestedTokens === null || !Number.isFinite(requestedTokens) || requestedTokens <= 0) {
-    return env;
-  }
   const config = parseCodexConfigEnv(env[CODEX_CONFIG_ENV]);
-  const next = { ...config, model_context_window: Math.floor(requestedTokens) };
-  return { ...env, [CODEX_CONFIG_ENV]: JSON.stringify(next) };
+  return {
+    ...env,
+    [CODEX_CONFIG_ENV]: JSON.stringify({ ...config, model_context_window: tokens }),
+  };
 }
 
 export function isSelectableCatalogModel(model: CodexCatalogModel): boolean {

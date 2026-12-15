@@ -1,5 +1,6 @@
 import { hashFromSkillFile } from '@/lib/doc-hash';
 import {
+  addressNameForNavigationTarget,
   type ResolvedContentTarget,
   type ResolvedNavigationTarget,
   resolveNavigationTarget,
@@ -43,7 +44,7 @@ export function resolveTargetNavigationIntent(
 
   return {
     resolvedTarget,
-    hashDocName: resolvedTarget.target,
+    hashDocName: addressNameForNavigationTarget(resolvedTarget),
     hash:
       resolvedTarget.kind === 'skill-file'
         ? hashFromSkillFile({

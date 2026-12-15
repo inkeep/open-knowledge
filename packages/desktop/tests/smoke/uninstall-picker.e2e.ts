@@ -12,7 +12,7 @@ const TARGET = resolveDesktopTarget();
 const SMOKE_ENABLED = process.env.OK_DESKTOP_E2E_SMOKE === '1';
 const DARWIN = process.platform === 'darwin';
 
-const PREVIEW_PROJECTS = ['/Notes', '/Work/Team Handbook', '/Personal/Journal'];
+const PREVIEW_BRAINS = ['/Notes', '/Work/Team Handbook', '/Personal/Journal'];
 
 async function findWindowByPath(
   app: import('@playwright/test').ElectronApplication,
@@ -59,7 +59,7 @@ test.describe('uninstall project picker smoke', () => {
     const picker = await findWindowByPath(app, '/uninstall.html');
 
     await expect(picker.getByRole('heading', { name: 'Uninstall OpenKnowledge?' })).toBeVisible();
-    for (const suffix of PREVIEW_PROJECTS) {
+    for (const suffix of PREVIEW_BRAINS) {
       await expect(picker.getByText(suffix, { exact: false })).toBeVisible();
     }
     await expect(picker.getByText('0 / 3', { exact: true })).toBeVisible();

@@ -40,7 +40,11 @@ export async function evaluateBugLane({
       continue;
     }
     if (!byCommit.has(cs.addingSha)) {
-      byCommit.set(cs.addingSha, { sha: cs.addingSha, subject: cs.addingSubject ?? '', changesets: [] });
+      byCommit.set(cs.addingSha, {
+        sha: cs.addingSha,
+        subject: cs.addingSubject ?? '',
+        changesets: [],
+      });
     }
     byCommit.get(cs.addingSha).changesets.push(cs);
   }
@@ -147,11 +151,16 @@ export function screenPicksForReleaseHold({ fixRefs, evaluate }) {
       verdict = evaluate(ref);
     } catch (err) {
       if (err?.code !== SHALLOW_BOUNDARY) {
-        throw new Error(`the release-hold check failed on ${ref}, so this tick hands nothing to verify: ${err.message}`, {
-          cause: err,
-        });
+        throw new Error(
+          `the release-hold check failed on ${ref}, so this tick hands nothing to verify: ${err.message}`,
+          {
+            cause: err,
+          },
+        );
       }
-      log.push(`::warning::bug-lane: holding ${ref} this tick, because the release-hold check could not decide: ${err.message}`);
+      log.push(
+        `::warning::bug-lane: holding ${ref} this tick, because the release-hold check could not decide: ${err.message}`,
+      );
       continue;
     }
     if (verdict.held) {
@@ -167,7 +176,8 @@ export function screenPicksForReleaseHold({ fixRefs, evaluate }) {
 export function ticketsByRef(result, refs = result.fixRefs) {
   const out = {};
   for (const c of result.perCommit) {
-    if (c.qualifies && refs.includes(c.sha) && c.linkedIssues.length > 0) out[c.sha] = [...c.linkedIssues];
+    if (c.qualifies && refs.includes(c.sha) && c.linkedIssues.length > 0)
+      out[c.sha] = [...c.linkedIssues];
   }
   return out;
 }
@@ -192,12 +202,17 @@ function describeSpawnFailure(result) {
   return detail ? `${outcome} (${detail})` : outcome;
 }
 
-export function makeIsInStable(stable, git = (args) => spawnSync('git', args, { encoding: 'utf8', env: gitCleanEnv() })) {
+export function makeIsInStable(
+  stable,
+  git = (args) => spawnSync('git', args, { encoding: 'utf8', env: gitCleanEnv() }),
+) {
   return (sha) => {
     const ancestry = git(['merge-base', '--is-ancestor', sha, stable]);
     if (ancestry.status === 0) return true;
     if (ancestry.status !== 1) {
-      throw new Error(`git merge-base --is-ancestor ${sha} ${stable} failed: ${describeSpawnFailure(ancestry)}`);
+      throw new Error(
+        `git merge-base --is-ancestor ${sha} ${stable} failed: ${describeSpawnFailure(ancestry)}`,
+      );
     }
     const equivalent = git(['cherry', stable, sha, `${sha}^`]);
     if (equivalent.status !== 0) return false;
@@ -229,7 +244,13 @@ function realPendingChangesets(git) {
       `.changeset/${id}.md`,
     ]).trim();
     const [sha, commitTime, subject] = line.split('\x1f');
-    entries.push({ id, bump, addingSha: sha || null, addingTime: Number(commitTime) || 0, addingSubject: subject ?? '' });
+    entries.push({
+      id,
+      bump,
+      addingSha: sha || null,
+      addingTime: Number(commitTime) || 0,
+      addingSubject: subject ?? '',
+    });
   }
   entries.sort((a, b) => a.addingTime - b.addingTime);
   return entries;
@@ -256,7 +277,8 @@ async function main() {
   const stable = realNewestStableTag();
   if (!stable) {
     console.log('::notice::bug-lane: no stable tag exists yet; nothing to point-release over.');
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'fix_refs=\nstable=\n');
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, 'fix_refs=\nstable=\n');
     return;
   }
 
@@ -288,7 +310,8 @@ async function main() {
   for (const line of screened.log) console.log(line);
   const fixRefs = screened.fixRefs;
 
-  const held = fixRefs.length > 0 ? holdBugLaneBatch({ stable, check: createShippedFixCheck() }) : null;
+  const held =
+    fixRefs.length > 0 ? holdBugLaneBatch({ stable, check: createShippedFixCheck() }) : null;
   if (held !== null) {
     console.log(
       `::notice::bug-lane: holding ${fixRefs.length} qualifying fix(es) this tick, so no point release is attempted. ${held}`,

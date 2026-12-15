@@ -2,10 +2,12 @@ import type { ConnectionCell, ConnectionsView } from './connections.ts';
 import { type PrerequisiteBlocker, requiresExplicitConsent } from './fold.ts';
 import type { AgentId, IntegrationPiece, PathId, SatisfierId, SatisfierScope } from './ids.ts';
 import type { Installability } from './schema.ts';
-import type { SatisfierKind, SurfaceState } from './vocabulary.ts';
-
-export const INTENT_DESIRES = ['present', 'absent'] as const;
-export type IntentDesire = (typeof INTENT_DESIRES)[number];
+import {
+  INTENT_DESIRES,
+  type IntentDesire,
+  type SatisfierKind,
+  type SurfaceState,
+} from './vocabulary.ts';
 
 export interface ApplyIntent {
   readonly satisfierId: SatisfierId;

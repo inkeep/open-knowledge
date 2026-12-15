@@ -1,0 +1,19 @@
+{
+  "name": "@inkeep/openknowledge-slidev-toolchain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "files": [
+    "payload.mjs"
+  ],
+  "scripts": {
+    "lock": "node scripts/lock.mjs",
+    "verify": "node runner/verify.mjs ."
+  },
+  "dependencies": {
+    "@slidev/cli": "53.0.0",
+    "@slidev/theme-default": "0.25.0",
+    "floating-vue": "5.2.2"
+  }
+}

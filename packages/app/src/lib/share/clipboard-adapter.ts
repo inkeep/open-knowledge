@@ -16,47 +16,76 @@ export function isPermissionsPolicyRefusal(error: unknown): boolean {
   return /permission denied|permissions policy/i.test(error.message);
 }
 
-interface ScratchTextArea {
-  value: string;
-  style: { position: string; opacity: string; pointerEvents: string };
-  setAttribute(name: string, value: string): void;
-  focus(): void;
-  select(): void;
-  remove(): void;
+const SCRATCH_STYLE =
+  'position: fixed; top: 0; clip: rect(0, 0, 0, 0); user-select: text; -webkit-user-select: text;';
+
+function editingHostOf(node: Node): HTMLElement | null {
+  let host = node instanceof HTMLElement ? node : node.parentElement;
+  if (host === null || !host.isContentEditable) return null;
+  while (host.parentElement?.isContentEditable) host = host.parentElement;
+  return host;
 }
 
-interface DocumentHost {
-  document?: {
-    body?: { appendChild(el: ScratchTextArea): void };
-    createElement(tag: 'textarea'): ScratchTextArea;
-    execCommand(command: 'copy'): boolean;
+function pageSelectionRestorer(selection: Selection): () => void {
+  const focused = document.activeElement;
+  const restorable = Array.from({ length: selection.rangeCount }, (_, index) =>
+    selection.getRangeAt(index).cloneRange(),
+  ).filter((range) => {
+    const host = editingHostOf(range.startContainer);
+    return host === null || host === focused;
+  });
+  return () => {
+    selection.removeAllRanges();
+    for (const range of restorable) selection.addRange(range);
   };
 }
 
+function fieldSelectionRestorer(): () => void {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return () => {};
+  const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = field;
+  if (start === null || end === null) return () => {};
+  return () => field.setSelectionRange(start, end, direction ?? undefined);
+}
+
 function tryExecCommandCopy(text: string): boolean {
-  const doc = (globalThis as DocumentHost).document;
-  if (
-    !doc?.body ||
-    typeof doc.createElement !== 'function' ||
-    typeof doc.execCommand !== 'function'
-  ) {
-    return false;
-  }
-  const scratch = doc.createElement('textarea');
-  scratch.value = text;
-  scratch.style.position = 'fixed';
-  scratch.style.opacity = '0';
-  scratch.style.pointerEvents = 'none';
-  scratch.setAttribute('readonly', '');
-  doc.body.appendChild(scratch);
+  if (typeof document === 'undefined') return false;
+  const selection = document.getSelection();
+  if (selection === null) return false;
+  const restorePageSelection = pageSelectionRestorer(selection);
+  const restoreFieldSelection = fieldSelectionRestorer();
+  const scratch = document.createElement('span');
+  scratch.textContent = text;
+  scratch.setAttribute('aria-hidden', 'true');
+  scratch.style.cssText = SCRATCH_STYLE;
+  let written = false;
+  const writeText = (event: ClipboardEvent) => {
+    if (event.clipboardData === null) return;
+    event.clipboardData.setData('text/plain', text);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    written = true;
+  };
+  document.addEventListener('copy', writeText, true);
+  document.body.append(scratch);
   try {
-    scratch.focus();
-    scratch.select();
-    return doc.execCommand('copy');
-  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(scratch);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    // oxlint-disable-next-line typescript/no-deprecated -- once the async Clipboard API refuses, execCommand is the only copy a page has left
+    if (!document.execCommand('copy')) return false;
+    if (!written)
+      console.warn('[clipboard] the execCommand fallback reported a copy without writing the text');
+    return written;
+  } catch (error) {
+    console.warn('[clipboard] the execCommand fallback threw:', error);
     return false;
   } finally {
+    document.removeEventListener('copy', writeText, true);
     scratch.remove();
+    restorePageSelection();
+    restoreFieldSelection();
   }
 }
 

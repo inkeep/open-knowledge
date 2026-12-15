@@ -43,7 +43,7 @@ test('CHIP-POS-WIKI: wiki-link PropPanel anchors to chip rect when scrolled past
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, `${FILLER}\n\nTrailing chip: [[fake-target]]\n`);
   await disableFollowFile(page);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -74,7 +74,7 @@ test('CHIP-POS-LINK: internal-link PropPanel anchors to chip rect when scrolled 
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, `${FILLER}\n\nTrailing chip: [Beta page](beta.md)\n`);
   await disableFollowFile(page);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 

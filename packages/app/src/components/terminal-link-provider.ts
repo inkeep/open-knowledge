@@ -18,7 +18,7 @@ interface LogicalLine {
 }
 
 export interface TerminalFileLinkProviderDeps {
-  readonly projectPath: string;
+  readonly brainPath: () => string;
   readonly readLogicalLine: (bufferLineNumber: number) => LogicalLine | undefined;
   readonly getSnapshot: () => PageListCacheSnapshot | null;
   readonly checkTargetExists: (
@@ -56,7 +56,7 @@ export function createTerminalFileLinkProvider(deps: TerminalFileLinkProviderDep
     return result;
   }
 
-  async function routeInProject(
+  async function routeInBrain(
     relPath: string,
     trailingSlash: boolean,
     snapshot: PageListCacheSnapshot | null,
@@ -92,18 +92,14 @@ export function createTerminalFileLinkProvider(deps: TerminalFileLinkProviderDep
 
       void Promise.all(
         candidates.map(async (candidate): Promise<ILink | null> => {
-          const resolved = resolveTerminalPath(candidate.path, deps.projectPath);
+          const resolved = resolveTerminalPath(candidate.path, deps.brainPath());
           if (resolved === null) return null;
 
           let target: TerminalLinkTarget;
           if (resolved.kind === 'external') {
             target = { kind: 'external', absPath: resolved.absPath };
           } else {
-            const routed = await routeInProject(
-              resolved.relPath,
-              candidate.trailingSlash,
-              snapshot,
-            );
+            const routed = await routeInBrain(resolved.relPath, candidate.trailingSlash, snapshot);
             if (routed === null) return null;
             target = routed;
           }

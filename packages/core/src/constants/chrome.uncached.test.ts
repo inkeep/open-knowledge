@@ -81,7 +81,7 @@ describe('chrome-resolver: selector matching is exact (not wildcard)', () => {
     const cssPath = join(tmpDir, 'globals.css');
     const css = `
 :root {
-  --desk: oklch(from var(--sidebar) calc(l - 0.015) c h);
+  --desk: oklab(from var(--sidebar) calc(l - 0.015) a b);
   --sidebar: oklch(0.985 0 0);
 }
 
@@ -123,7 +123,7 @@ describe('chrome-resolver: light --desk shape', () => {
     writeFileSync(
       cssPath,
       `:root {
-  --desk: oklch(from var(--sidebar) l c h / 0.5);
+  --desk: oklab(from var(--sidebar) l a b / 0.5);
   --sidebar: oklch(0.985 0 0);
 }
 

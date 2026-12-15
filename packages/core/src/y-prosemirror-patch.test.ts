@@ -264,7 +264,9 @@ describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
     }
 
     function scanPackageDir(pkgDir: string) {
-      reachedPackages.add(basename(pkgDir));
+      const packageDirName = basename(pkgDir);
+      reachedPackages.add(packageDirName);
+      if (packageDirName !== 'y-prosemirror' && packageDirName !== 'y-tiptap') return;
       for (const artifactRoot of ARTIFACT_ROOTS) {
         scanArtifactDir(join(pkgDir, artifactRoot), 0);
       }
@@ -291,7 +293,7 @@ describe('R13 patch verification (y-prosemirror + @tiptap/y-tiptap)', () => {
           `\`(el._item).delete(transaction)\`. Every such bundle must be patched via \`pnpm patch\` ` +
           `to substitute rawMdxFallback (block-context) or log+skip (inline-context); ` +
           `otherwise a schema.node()/schema.text() throw will tombstone Y.Items and ` +
-          `broadcast the delete to all peers (see PRECEDENTS.md precedent #9):\n${details}`,
+          `broadcast the delete to all peers (see PRECEDENTS.md precedent #schema-is-add-only):\n${details}`,
       );
     }
   }, 120_000);

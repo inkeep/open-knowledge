@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getBrainScope, switchBrainScope } from './brain-scope';
 import { SingleFileModeProvider, useSingleFileMode } from './single-file-mode.tsx';
 
 function Probe() {
@@ -12,35 +13,10 @@ const originalDesktop = (globalThis as { window?: { okDesktop?: unknown } }).win
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  switchBrainScope(getBrainScope());
   if (typeof window !== 'undefined') {
     (window as { okDesktop?: unknown }).okDesktop = originalDesktop;
   }
-});
-
-describe('SingleFileModeProvider — desktop bridge channel', () => {
-  beforeEach(() => {
-    (window as { okDesktop?: unknown }).okDesktop = {
-      config: {
-        singleFile: true,
-        initialDoc: 'todo',
-        collabUrl: 'ws://x/collab',
-        apiOrigin: 'http://x',
-        mode: 'editor',
-      },
-      onProjectSwitched: () => () => {},
-    };
-  });
-
-  test('reads singleFile synchronously from the bridge config (no fetch)', () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    render(
-      <SingleFileModeProvider>
-        <Probe />
-      </SingleFileModeProvider>,
-    );
-    expect(screen.getByTestId('probe').textContent).toBe('single-file');
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
 });
 
 describe('SingleFileModeProvider — browser /api/config channel', () => {

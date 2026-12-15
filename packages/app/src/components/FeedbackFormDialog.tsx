@@ -1,10 +1,6 @@
 import { Trans } from '@lingui/react/macro';
-import { lazy, Suspense } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
-
-const FeedbackForm = lazy(() =>
-  import('./FeedbackForm').then((m) => ({ default: m.FeedbackForm })),
-);
+import { FeedbackForm } from './FeedbackForm';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/base-dialog';
 
 export const FeedbackFormDialog = ({
   open,
@@ -25,15 +21,13 @@ export const FeedbackFormDialog = ({
             <Trans>How do you like OpenKnowledge?</Trans>
           </DialogTitle>
         </DialogHeader>
-        <Suspense fallback={null}>
-          <FeedbackForm
-            source={source}
-            onSuccess={() => {
-              onOpenChange(false);
-              onSuccess?.();
-            }}
-          />
-        </Suspense>
+        <FeedbackForm
+          source={source}
+          onSuccess={() => {
+            onOpenChange(false);
+            onSuccess?.();
+          }}
+        />
       </DialogContent>
     </Dialog>
   );

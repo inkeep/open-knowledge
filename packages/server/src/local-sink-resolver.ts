@@ -1,113 +1,67 @@
-import { existsSync, readFileSync } from 'node:fs';
-import {
-  DEFAULT_LOGS_MAX_BYTES,
-  DEFAULT_SPANS_MAX_BYTES,
-  DEFAULT_TELEMETRY_ATTRIBUTE_DENYLIST,
-  resolveConfigPath,
-} from '@inkeep/open-knowledge-core/server';
-import { parse as parseYaml } from 'yaml';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { brainStateRoot, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core/brain-discovery';
+import type { DeviceSettingValue } from '@inkeep/openknowledge-core/settings';
+
+export const TELEMETRY_ATTRIBUTE_DENYLIST: readonly string[] = Object.freeze([
+  'authorization',
+  'auth.token',
+  'auth.bearer',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'password',
+  'secret',
+]);
+
+const SPANS_MAX_BYTES = 52_428_800;
+const LOGS_MAX_BYTES = 26_214_400;
 
 export interface ResolveLocalSinkArgs {
+  readonly diagnosticsRecord: DeviceSettingValue<'diagnostics.record'>;
   projectDir: string;
+  home?: string;
+  knownProject?: boolean;
 }
 
 export interface ResolvedLocalSink {
   telemetry: {
     projectDir: string;
+    home?: string;
     spansMaxBytes: number;
     attributeDenylist: readonly string[];
   };
   logs: {
     projectDir: string;
+    home?: string;
     maxBytes: number;
   };
 }
 
-interface RawLocalSinkBlock {
-  enabled?: unknown;
-  spans?: { maxBytes?: unknown } | null;
-  logs?: { maxBytes?: unknown } | null;
-  attributeDenylist?: unknown;
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
-function readRawSinkBlock(absPath: string): RawLocalSinkBlock {
-  if (!existsSync(absPath)) return {};
-  let parsed: unknown;
-  try {
-    const source = readFileSync(absPath, 'utf-8');
-    parsed = parseYaml(source);
-  } catch (err) {
-    console.warn(
-      `[telemetry.localSink] failed to parse ${absPath}; falling back to schema defaults — ` +
-        'any explicit telemetry.localSink fields in this file are being ignored. ' +
-        `Reason: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return {};
-  }
-  if (!isObject(parsed)) return {};
-  const telemetry = parsed.telemetry;
-  if (!isObject(telemetry)) return {};
-  const localSink = telemetry.localSink;
-  if (!isObject(localSink)) return {};
-  return localSink as RawLocalSinkBlock;
-}
-
-function readBoolean(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined;
-}
-
-function readPositiveNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
-function readStringArray(value: unknown): readonly string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  if (!value.every((v) => typeof v === 'string')) return undefined;
-  return value as readonly string[];
-}
-
-function readMaxBytes(
-  block: RawLocalSinkBlock['spans'] | RawLocalSinkBlock['logs'],
-): number | undefined {
-  if (!isObject(block)) return undefined;
-  return readPositiveNumber(block.maxBytes);
-}
-
 export function resolveLocalSinkConfig(args: ResolveLocalSinkArgs): ResolvedLocalSink | null {
-  if (process.env.OK_DISABLE_LOCAL_SINK === '1' || process.env.OK_DISABLE_LOCAL_SINK === 'true') {
+  if (!args.diagnosticsRecord) {
     return null;
   }
 
-  const projectSink = readRawSinkBlock(resolveConfigPath('project', args.projectDir));
-  const localSink = readRawSinkBlock(resolveConfigPath('project-local', args.projectDir));
-
-  const enabled = readBoolean(localSink.enabled) ?? readBoolean(projectSink.enabled) ?? true;
-  if (enabled === false) {
+  if (
+    args.knownProject !== true &&
+    !existsSync(join(brainStateRoot(args.projectDir), OPENKNOWLEDGE_DIR))
+  ) {
     return null;
   }
 
-  const spansMaxBytes =
-    readMaxBytes(localSink.spans) ?? readMaxBytes(projectSink.spans) ?? DEFAULT_SPANS_MAX_BYTES;
-  const logsMaxBytes =
-    readMaxBytes(localSink.logs) ?? readMaxBytes(projectSink.logs) ?? DEFAULT_LOGS_MAX_BYTES;
-  const attributeDenylist =
-    readStringArray(localSink.attributeDenylist) ??
-    readStringArray(projectSink.attributeDenylist) ??
-    DEFAULT_TELEMETRY_ATTRIBUTE_DENYLIST;
-
+  const home = args.home === undefined ? {} : { home: args.home };
   return {
     telemetry: {
       projectDir: args.projectDir,
-      spansMaxBytes,
-      attributeDenylist,
+      ...home,
+      spansMaxBytes: SPANS_MAX_BYTES,
+      attributeDenylist: TELEMETRY_ATTRIBUTE_DENYLIST,
     },
     logs: {
       projectDir: args.projectDir,
-      maxBytes: logsMaxBytes,
+      ...home,
+      maxBytes: LOGS_MAX_BYTES,
     },
   };
 }

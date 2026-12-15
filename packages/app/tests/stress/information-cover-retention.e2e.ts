@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
-import { expect, test, waitForActiveProviderSynced } from './_helpers';
+import { documentContentUrl, expect, test, waitForActiveProviderSynced } from './_helpers';
 
 const labels = ['alpha', 'bravo', 'charlie', 'delta'];
 
@@ -58,7 +58,7 @@ test('dismissed information covers do not accumulate while four live editors sur
 
   await api.seedDocs(docs);
   await page.setViewportSize({ width: 2400, height: 900 });
-  await page.goto(`/#/${docs[0].name}`);
+  await page.goto(`/#/${docs[0].name}.md`);
   await waitForActiveProviderSynced(page);
   for (const doc of docs.slice(1)) {
     await page
@@ -106,9 +106,9 @@ test('dismissed information covers do not accumulate while four live editors sur
     }
 
     for (const doc of docs) {
-      const response = await page.request.get(
-        `/api/document?docName=${encodeURIComponent(doc.name)}`,
-      );
+      const response = await page.request.get(documentContentUrl(`${doc.name}.md`), {
+        headers: { 'openknowledge-connection-type': 'browser' },
+      });
       expect(response.ok()).toBe(true);
       expect((await response.json()) as { content: string }).toMatchObject({
         content: expect.stringContaining(`${doc.name.split('-')[2]} retained body`),

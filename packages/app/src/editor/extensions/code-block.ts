@@ -1,20 +1,14 @@
-import { CodeBlockFidelity as BaseCodeBlockFidelity } from '@inkeep/open-knowledge-core/extensions/code-block-fidelity';
+import { DocumentCodeBlockFidelity as BaseDocumentCodeBlockFidelity } from '@inkeep/openknowledge-core/extensions/code-block-fidelity';
 import { textblockTypeInputRule } from '@tiptap/core';
 import { ReactNodeViewRenderer } from '@tiptap/react';
-import gherkinGrammar from 'highlight.js/lib/languages/gherkin';
-import { common, createLowlight } from 'lowlight';
 import { CodeBlockView } from './CodeBlockView';
+import { createCodeBlockGrammars } from './code-block-grammars';
 import { type LowlightLike, LowlightPlugin } from './code-block-lowlight-plugin';
 
-export function createAppLowlight() {
-  const instance = createLowlight(common);
-  instance.register('gherkin', gherkinGrammar);
-  return instance;
-}
+// precedent #project-scope-as-one-unit app-wide: holds the highlight.js grammars fetched so far, which no project owns.
+const grammars = createCodeBlockGrammars();
 
-const lowlight = createAppLowlight() as unknown as LowlightLike;
-
-export const CodeBlockFidelity = BaseCodeBlockFidelity.extend({
+export const DocumentCodeBlockFidelity = BaseDocumentCodeBlockFidelity.extend({
   addOptions() {
     return {
       ...this.parent?.(),
@@ -32,8 +26,10 @@ export const CodeBlockFidelity = BaseCodeBlockFidelity.extend({
       ...(this.parent?.() ?? []),
       LowlightPlugin({
         name: this.name,
-        lowlight,
+        lowlight: grammars.lowlight as unknown as LowlightLike,
         defaultLanguage: null,
+        resolveLanguage: (language) => grammars.resolve(language) ?? language,
+        loadGrammar: grammars.load,
       }),
     ];
   },

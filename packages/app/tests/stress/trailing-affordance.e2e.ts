@@ -126,7 +126,7 @@ test.describe('trailing affordance geometry', () => {
     docName = `test-trailing-affordance-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
     await api.replaceDoc(docName, TALL_DOC_WITH_TABLE);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector(EDITOR);
     await page.waitForFunction(

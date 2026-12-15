@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitest/config';
-import { okVitestBase } from '../../test-support/vitest.base';
+import { okVitestBase, withSharedWorkers } from '../../test-support/vitest.base.ts';
+
+export const CORE_ISOLATED_TEST_FILES: readonly string[] = [];
 
 /**
  * Vitest config for packages/core.
@@ -9,4 +11,10 @@ import { okVitestBase } from '../../test-support/vitest.base';
  * timeout). The base `include` matches every `*.test.ts` under the package; each
  * `test*` npm script narrows to its tier with path positionals.
  */
-export default defineConfig({ ...okVitestBase });
+export default defineConfig(
+  withSharedWorkers(okVitestBase, {
+    root: new URL('./', import.meta.url),
+    pool: 'forks',
+    isolated: CORE_ISOLATED_TEST_FILES,
+  }),
+);

@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { readListedDocumentNames } from '../brain-listing.test-helper';
 import { expect, test } from './_helpers';
 
 function uniqueStamp(): string {
@@ -14,6 +15,11 @@ const folderRow = (page: Page, folderName: string) =>
   sidebar(page).getByRole('treeitem', { name: folderName, exact: true });
 const selectedRow = (page: Page) => sidebar(page).locator('[aria-selected="true"]');
 const treeScroller = (page: Page) => sidebar(page).locator('[data-file-tree-virtualized-scroll]');
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { recursive: true, force: true });
+});
 
 const editorHeading = (page: Page, text: string) =>
   page.locator('.ProseMirror:not(.composer-prosemirror) h1', { hasText: text });
@@ -37,10 +43,9 @@ async function waitForPagesToInclude(baseURL: string, docNames: string[]): Promi
   await expect
     .poll(
       async () => {
-        const response = await fetch(`${baseURL}/api/pages`).catch(() => null);
-        if (!response?.ok) return ['__pages-fetch-failed__'];
-        const data = (await response.json()) as { pages?: Array<{ docName: string }> };
-        const known = new Set((data.pages ?? []).map((entry) => entry.docName));
+        const listed = await readListedDocumentNames(baseURL).catch(() => null);
+        if (listed === null) return ['__listing-fetch-failed__'];
+        const known = new Set(listed);
         return docNames.filter((name) => !known.has(name));
       },
       { timeout: 15_000 },
@@ -51,7 +56,7 @@ async function waitForPagesToInclude(baseURL: string, docNames: string[]): Promi
 async function createFolder(baseURL: string, path: string): Promise<void> {
   const response = await fetch(`${baseURL}/api/create-folder`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),
   });
   if (!response.ok && response.status !== 409) {
@@ -67,6 +72,7 @@ test('opening a tree-hidden doc keeps the tree quiet: previous row deselects, no
   const stamp = uniqueStamp();
   const hiddenDir = `.quiet-scratch-${stamp}`;
   const hiddenDocName = `${hiddenDir}/hidden-note`;
+  ownedContentPaths.push(join(workerServer.contentDir, hiddenDir));
   const targetDoc = `zz-quiet-target-${stamp}`;
 
   const fillerNames = Array.from(
@@ -86,7 +92,7 @@ test('opening a tree-hidden doc keeps the tree quiet: previous row deselects, no
   );
   await waitForPagesToInclude(workerServer.baseURL, [hiddenDocName, targetDoc]);
 
-  await page.goto(`/#/${targetDoc}`);
+  await page.goto(`/#/${targetDoc}.md`);
   await fileRow(page, `${targetDoc}.md`).waitFor({ state: 'visible', timeout: 15_000 });
   await expect(selectedRow(page)).toHaveCount(1);
   await expect(selectedRow(page)).toHaveAttribute('aria-label', `${targetDoc}.md`);
@@ -98,7 +104,7 @@ test('opening a tree-hidden doc keeps the tree quiet: previous row deselects, no
   expect(await treeScroller(page).evaluate((el) => el.scrollTop)).toBe(0);
 
   await page.evaluate((docName) => {
-    window.location.hash = `#/${docName}`;
+    window.location.hash = `#/${docName}.md`;
   }, hiddenDocName);
 
   await expect(editorHeading(page, 'Quiet hidden note')).toBeVisible({ timeout: 15_000 });
@@ -123,6 +129,7 @@ test('visible ancestors of a partially-hidden path stay expanded while the tree 
   const startDoc = `quiet-start-${stamp}`;
   const parentFolder = `quiet-parent-${stamp}`;
   const hiddenChildDocName = `${parentFolder}/.hidden-child`;
+  ownedContentPaths.push(join(workerServer.contentDir, parentFolder));
 
   await createFolder(workerServer.baseURL, parentFolder);
   await api.createPage(`${startDoc}.md`);
@@ -134,7 +141,7 @@ test('visible ancestors of a partially-hidden path stay expanded while the tree 
   );
   await waitForPagesToInclude(workerServer.baseURL, [hiddenChildDocName, startDoc]);
 
-  await page.goto(`/#/${startDoc}`);
+  await page.goto(`/#/${startDoc}.md`);
   await fileRow(page, `${startDoc}.md`).waitFor({ state: 'visible', timeout: 15_000 });
   await expect(selectedRow(page)).toHaveCount(1);
   await expect(selectedRow(page)).toHaveAttribute('aria-label', `${startDoc}.md`);
@@ -146,7 +153,7 @@ test('visible ancestors of a partially-hidden path stay expanded while the tree 
   await expect(folderRow(page, parentFolder)).toHaveAttribute('aria-expanded', 'false');
 
   await page.evaluate((docName) => {
-    window.location.hash = `#/${docName}`;
+    window.location.hash = `#/${docName}.md`;
   }, hiddenChildDocName);
 
   await expect(editorHeading(page, 'Quiet hidden child')).toBeVisible({ timeout: 15_000 });
@@ -158,13 +165,17 @@ test('visible ancestors of a partially-hidden path stay expanded while the tree 
   expect(await treeScroller(page).evaluate((el) => el.scrollTop)).toBe(0);
 });
 
-test('the not-in-sidebar indicator names the hiding toggle and its flip reveals the row', async ({
+test('a direct link opens a page inside a dot folder without selecting a Files row', async ({
   page,
+  api,
   workerServer,
 }) => {
   const stamp = uniqueStamp();
+  const visibleDoc = `visible-${stamp}`;
+  await api.seedDocs([{ name: visibleDoc, markdown: '# Visible note\n' }]);
   const hiddenDir = `.indicator-scratch-${stamp}`;
   const hiddenDocName = `${hiddenDir}/indicator-note`;
+  ownedContentPaths.push(join(workerServer.contentDir, hiddenDir));
 
   mkdirSync(join(workerServer.contentDir, hiddenDir), { recursive: true });
   writeFileSync(
@@ -172,25 +183,12 @@ test('the not-in-sidebar indicator names the hiding toggle and its flip reveals 
     '# Indicator note\n',
     'utf-8',
   );
-  await waitForPagesToInclude(workerServer.baseURL, [hiddenDocName]);
+  await waitForPagesToInclude(workerServer.baseURL, [hiddenDocName, visibleDoc]);
 
-  await page.goto(`/#/${hiddenDocName}`);
+  await page.goto(`/#/${hiddenDocName}.md`);
   await expect(editorHeading(page, 'Indicator note')).toBeVisible({ timeout: 15_000 });
 
-  const indicator = page.getByTestId('not-in-sidebar-indicator');
-  await expect(indicator).toBeVisible();
-  await expect(page.getByTestId('not-in-sidebar-flip-hidden-files')).toBeVisible();
-  await expect(page.getByTestId('not-in-sidebar-flip-only-markdown')).toHaveCount(0);
-  await expect(selectedRow(page)).toHaveCount(0);
-
-  await page.getByTestId('not-in-sidebar-flip-hidden-files').click();
-  await fileRow(page, 'indicator-note.md').waitFor({ state: 'visible', timeout: 15_000 });
-  await expect(indicator).toHaveCount(0);
-  await expect(selectedRow(page)).toHaveAttribute('aria-label', 'indicator-note.md');
-
-  await page.getByRole('button', { name: 'Tree view options' }).click();
-  await page.getByTestId('tree-options-show-hidden-files').click();
-  await expect(fileRow(page, 'indicator-note.md')).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.getByTestId('not-in-sidebar-indicator')).toBeVisible();
+  await expect(fileRow(page, `${visibleDoc}.md`)).toBeVisible();
+  await expect(folderRow(page, hiddenDir)).toHaveCount(0);
   await expect(selectedRow(page)).toHaveCount(0);
 });

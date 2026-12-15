@@ -2,11 +2,14 @@ import { describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { captureEffect, type EffectValue } from './activity-log.ts';
 import { applyAgentMarkdownWrite } from './agent-sessions.ts';
+import { createDocExtensions } from './doc-extensions.ts';
 import {
   createWiredPreDrainRig,
   WIRED_PENDING_LINE,
   WIRED_STALE_LINE,
 } from './pre-drain-wired.test-helper.ts';
+
+const docExtensions = createDocExtensions();
 
 const AGENT_ORIGIN = Object.freeze({ source: 'local', context: { origin: 'agent-write' } });
 const FOREIGN_ORIGIN = Object.freeze({ source: 'local', context: { origin: 'observer-sync' } });
@@ -102,7 +105,7 @@ describe('effect capture across a real pre-drain flush', () => {
         rig.session.origin,
       );
       document.transact(() => {
-        applyAgentMarkdownWrite(document, '', 'append');
+        applyAgentMarkdownWrite(docExtensions, document, '', 'append');
       }, rig.session.origin);
       disposeNoop();
       expect(effectRows(rig.doc).length).toBe(0);
@@ -122,3 +125,28 @@ describe('effect capture across a real pre-drain flush', () => {
     }
   });
 });
+
+test.each(['captured', 'idle', 'destroyed'] as const)(
+  'effect cleanup is idempotent after %s',
+  (state) => {
+    const doc = new Y.Doc();
+    const warnings = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const source = doc.getText('source');
+      const dispose = captureEffect(source, 'cleanup-agent', AGENT_ORIGIN);
+      if (state === 'captured') doc.transact(() => source.insert(0, 'first'), AGENT_ORIGIN);
+      if (state === 'destroyed') doc.destroy();
+      dispose();
+      dispose();
+      if (state !== 'destroyed') {
+        doc.transact(() => source.insert(source.length, 'later'), AGENT_ORIGIN);
+        expect(effectRows(doc)).toHaveLength(state === 'captured' ? 1 : 0);
+        doc.destroy();
+      }
+      expect(warnings).not.toHaveBeenCalled();
+    } finally {
+      warnings.mockRestore();
+      doc.destroy();
+    }
+  },
+);

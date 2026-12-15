@@ -120,7 +120,7 @@ describe('parseSection', () => {
     const section = `### Patch Changes
 
 - Updated dependencies [abc1234]
-  - @inkeep/open-knowledge-core@0.5.0
+  - @inkeep/openknowledge-core@0.5.0
 `;
     const groups = parseSection(section);
     expect(groups['Patch Changes']).toHaveLength(1);
@@ -177,7 +177,7 @@ describe('renderNotes', () => {
   body
 
 - Updated dependencies [abc1234]
-  - @inkeep/open-knowledge-core@0.5.0
+  - @inkeep/openknowledge-core@0.5.0
 `,
     };
     const notes = renderNotes({ ...baseInput, packageDeltas });
@@ -190,14 +190,14 @@ describe('renderNotes', () => {
       app: `### Patch Changes
 
 - Agent conversations now open the Agents panel.
-  - @inkeep/open-knowledge-core@0.0.0-beta.0
-  - @inkeep/open-knowledge-server@0.0.0-beta.0
+  - @inkeep/openknowledge-core@0.0.0-beta.0
+  - @inkeep/openknowledge-server@0.0.0-beta.0
 `,
     };
     const notes = renderNotes({ ...baseInput, packageDeltas });
     expect(notes).toContain('- Agent conversations now open the Agents panel.');
-    expect(notes).not.toContain('@inkeep/open-knowledge-core@');
-    expect(notes).not.toContain('@inkeep/open-knowledge-server@');
+    expect(notes).not.toContain('@inkeep/openknowledge-core@');
+    expect(notes).not.toContain('@inkeep/openknowledge-server@');
   });
 
   test('keeps a nested bullet that is not a package bump', () => {
@@ -205,22 +205,22 @@ describe('renderNotes', () => {
       app: `### Patch Changes
 
 - abc1234: real change
-  - mention of @inkeep/open-knowledge-core in prose
+  - mention of @inkeep/openknowledge-core in prose
 `,
     };
     const notes = renderNotes({ ...baseInput, packageDeltas });
-    expect(notes).toContain('mention of @inkeep/open-knowledge-core in prose');
+    expect(notes).toContain('mention of @inkeep/openknowledge-core in prose');
   });
 
   test('drops top-level fixed-group sibling-bump bullets', () => {
     const packageDeltas = {
       core: `### Patch Changes
 
-- @inkeep/open-knowledge-core@0.5.0-beta.6
+- @inkeep/openknowledge-core@0.5.0-beta.6
 `,
       server: `### Patch Changes
 
-- @inkeep/open-knowledge-server@0.5.0-beta.6
+- @inkeep/openknowledge-server@0.5.0-beta.6
 `,
       cli: `### Patch Changes
 
@@ -228,8 +228,8 @@ describe('renderNotes', () => {
 `,
     };
     const notes = renderNotes({ ...baseInput, packageDeltas });
-    expect(notes).not.toContain('@inkeep/open-knowledge-core@');
-    expect(notes).not.toContain('@inkeep/open-knowledge-server@');
+    expect(notes).not.toContain('@inkeep/openknowledge-core@');
+    expect(notes).not.toContain('@inkeep/openknowledge-server@');
     expect(notes).toContain('real narrative change');
   });
 
@@ -302,7 +302,7 @@ describe('renderNotes', () => {
   });
 });
 
-const PROVED_SHA = 'c0ffee'.repeat(6) + 'c0ff';
+const PROVED_SHA = `${'c0ffee'.repeat(6)}c0ff`;
 
 describe('the proving Inertia run in the beta notes', () => {
   test('a run id and a 40-hex commit become one line linking the internal run it names', () => {
@@ -359,7 +359,7 @@ describe('the proving Inertia run in the beta notes', () => {
 
 describe('round-trip: extractDeltaSection → parseSection → renderNotes', () => {
   test('multi-package CHANGELOG harvest produces a single deduplicated note', () => {
-    const cliChangelog = `# @inkeep/open-knowledge
+    const cliChangelog = `# @inkeep/openknowledge
 
 ## 0.5.0-beta.7
 
@@ -371,7 +371,7 @@ describe('round-trip: extractDeltaSection → parseSection → renderNotes', () 
   span paragraphs.
 
 - Updated dependencies [abc1234]
-  - @inkeep/open-knowledge-core@0.5.0-beta.7
+  - @inkeep/openknowledge-core@0.5.0-beta.7
 
 ## 0.5.0-beta.6
 
@@ -379,7 +379,7 @@ describe('round-trip: extractDeltaSection → parseSection → renderNotes', () 
 
 - old: prior beta entry
 `;
-    const appChangelog = `# @inkeep/open-knowledge-app
+    const appChangelog = `# @inkeep/openknowledge-app
 
 ## 0.5.0-beta.7
 
@@ -415,7 +415,7 @@ describe('round-trip: extractDeltaSection → parseSection → renderNotes', () 
   });
 
   test('does not truncate an entry whose body has a prettier-de-indented code-span wrap', () => {
-    const cliChangelog = `# @inkeep/open-knowledge
+    const cliChangelog = `# @inkeep/openknowledge
 
 ## 0.34.0
 
@@ -536,14 +536,15 @@ describe('previousBeta reads the previous beta through the gh calls it is handed
       { prevBetaTag: null, recovered: null },
     ],
   ])('%s', (_, list, view, expected) => {
-    expect(previousBeta(answering(list, view))).toEqual(expected);
+    expect(previousBeta(answering(list, view), 0)).toEqual(expected);
   });
 
   test('a v1 line takes its own newest beta past newer v0 maintenance betas', () => {
     const v1Tag = 'v1.0.0-beta.5';
     const gh = (args) => {
       if (args[1] === 'graphql') return ok(`v0.82.1-beta.0\n${v1Tag}\n${TAG}\n`);
-      if (args[1] === 'view' && args[2] === v1Tag) return ok(body('<!-- ok-consumed-set: ["v1"] -->'));
+      if (args[1] === 'view' && args[2] === v1Tag)
+        return ok(body('<!-- ok-consumed-set: ["v1"] -->'));
       throw new Error(`unexpected gh ${args.join(' ')}`);
     };
     expect(previousBeta(gh, 1)).toEqual({ prevBetaTag: v1Tag, recovered: ['v1'] });
@@ -554,7 +555,7 @@ describe('previousBeta reads the previous beta through the gh calls it is handed
     previousBeta((args) => {
       calls.push(args);
       return args[1] === 'graphql' ? ok(`${TAG}\n`) : ok(body('<!-- ok-consumed-set: [] -->'));
-    });
+    }, 0);
     expect(calls).toEqual([RELEASE_LIST_ARGS, releaseViewArgs(TAG)]);
     expect(RELEASE_LIST_ARGS.slice(0, 3)).toEqual(['api', 'graphql', '--paginate']);
     expect(RELEASE_LIST_ARGS.at(-1)).toBe(
@@ -582,7 +583,7 @@ describe('recordedReleases replays what the read-releases job recorded', () => {
       stdout: recorded.RELEASE_VIEW_STDOUT,
       stderr: '',
     });
-    expect(previousBeta(gh)).toEqual({ prevBetaTag: TAG, recovered: ['a'] });
+    expect(previousBeta(gh, 0)).toEqual({ prevBetaTag: TAG, recovered: ['a'] });
   });
 
   test('replays a failed list with its status and stderr', () => {
@@ -592,7 +593,7 @@ describe('recordedReleases replays what the read-releases job recorded', () => {
       RELEASE_LIST_STDERR: 'HTTP 502',
     });
     expect(gh(RELEASE_LIST_ARGS)).toEqual({ status: 1, stdout: '', stderr: 'HTTP 502' });
-    expect(previousBeta(gh)).toEqual({ prevBetaTag: null, recovered: null });
+    expect(previousBeta(gh, 0)).toEqual({ prevBetaTag: null, recovered: null });
   });
 
   test.each([
@@ -630,7 +631,7 @@ describe('recordedReleases replays what the read-releases job recorded', () => {
     const gh = recordedReleases(env);
     expect(() => gh(args)).toThrow(message);
     expect(() => gh(args)).toThrow("the read-releases job's outputs did not reach this step");
-    expect(() => previousBeta(gh)).toThrow(
+    expect(() => previousBeta(gh, 0)).toThrow(
       "the read-releases job's outputs did not reach this step",
     );
   });
@@ -649,13 +650,14 @@ describe('recordedReleases replays what the read-releases job recorded', () => {
             RELEASE_LIST_STATUS: listStatus,
             RELEASE_LIST_STDOUT: listStdout,
           }),
+          0,
         ),
       ).toEqual(expected);
     },
   );
 
   test('a recorded view status of 1 keeps the tag and bootstraps the set', () => {
-    expect(previousBeta(recordedReleases({ ...recorded, RELEASE_VIEW_STATUS: '1' }))).toEqual({
+    expect(previousBeta(recordedReleases({ ...recorded, RELEASE_VIEW_STATUS: '1' }), 0)).toEqual({
       prevBetaTag: TAG,
       recovered: null,
     });
@@ -746,7 +748,7 @@ describe('publishedStableTags', () => {
   });
 });
 
-const OK = '@inkeep/open-knowledge';
+const OK = '@inkeep/openknowledge';
 const changeset = (id, type = 'patch') => ({ id, releases: [{ name: OK, type }] });
 
 function baseFor({ tags, published, commit }) {
@@ -768,7 +770,7 @@ describe('betaBase cadence vectors over the newest stable tag', () => {
     betaBase({
       changesets: types.map((type, i) => ({
         id: `c${i}`,
-        releases: type ? [{ name: '@inkeep/open-knowledge', type }] : [],
+        releases: type ? [{ name: '@inkeep/openknowledge', type }] : [],
       })),
       newestStableTag: 'v0.5.0',
       releasedIds: new Set(),
@@ -905,9 +907,47 @@ describe('betaBase numbers a beta from the newest stable tag and the changesets 
   );
 });
 
+describe('betaBase numbers the first release of a line that has no stable of its own major', () => {
+  const first = (types, firstReleaseMajor = 1) =>
+    betaBase({
+      changesets: types.map((type, i) => changeset(`c${i}`, type)),
+      newestStableTag: '',
+      releasedIds: new Set(),
+      anchorIds: new Set(),
+      firstReleaseMajor,
+    });
+
+  test.each([[['patch']], [['minor']], [['major']], [['patch', 'minor', 'major']]])(
+    'numbers %j as major.0.0, whatever bump the changesets declare',
+    (types) => {
+      expect(first(types)).toMatchObject({
+        baseVersion: '1.0.0',
+        anchorVersion: '1.0.0',
+        pending: expect.any(Array),
+      });
+    },
+  );
+
+  test('numbers a later line from its own major', () => {
+    expect(first(['minor'], 2).baseVersion).toBe('2.0.0');
+  });
+
+  test('a line that has a stable numbers past it, and the anchor is that stable', () => {
+    expect(
+      betaBase({
+        changesets: [changeset('b', 'patch')],
+        newestStableTag: 'v1.0.0',
+        releasedIds: new Set(),
+        anchorIds: new Set(),
+        firstReleaseMajor: null,
+      }),
+    ).toMatchObject({ baseVersion: '1.0.1', anchorVersion: '1.0.0' });
+  });
+});
+
 describe('transientPreState', () => {
   test('starts every fixed-group member at the newest stable version and carries the consumed set', () => {
-    const config = { fixed: [['@inkeep/open-knowledge', '@inkeep/open-knowledge-core']] };
+    const config = { fixed: [['@inkeep/openknowledge', '@inkeep/openknowledge-core']] };
     expect(
       transientPreState({
         fixedGroup: fixedGroupOf(config),
@@ -918,8 +958,8 @@ describe('transientPreState', () => {
       mode: 'pre',
       tag: 'beta',
       initialVersions: {
-        '@inkeep/open-knowledge': '0.86.13',
-        '@inkeep/open-knowledge-core': '0.86.13',
+        '@inkeep/openknowledge': '0.86.13',
+        '@inkeep/openknowledge-core': '0.86.13',
       },
       changesets: ['a'],
     });
@@ -945,7 +985,7 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
     if (res.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${res.stderr}`);
   }
 
-  function fixture({ tags = true } = {}) {
+  function fixture({ tags = true, major = 1 } = {}) {
     const root = mkdtempSync(join(tmpdir(), 'compute-next-beta-cli-'));
     roots.push(root);
     mkdirSync(join(root, '.changeset'));
@@ -979,10 +1019,10 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
         name,
       ]);
     };
-    commit('shipped', 'patch', 'Shipped in v0.86.12.');
-    if (tags) git(root, ['tag', 'v0.86.12']);
-    commit('drafted', 'minor', 'Drafted in v0.86.13.');
-    if (tags) git(root, ['tag', 'v0.86.13']);
+    commit('shipped', 'patch', 'Shipped in v1.86.12.');
+    if (tags) git(root, ['tag', `v${major}.86.12`]);
+    commit('drafted', 'minor', 'Drafted in v1.86.13.');
+    if (tags) git(root, ['tag', `v${major}.86.13`]);
     commit('fixture-change', 'patch', 'A fresh fix.');
     symlinkSync(
       join(fileURLToPath(new URL('..', import.meta.url)), 'node_modules'),
@@ -1005,7 +1045,7 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
   const publishedThrough12 = {
     STABLE_RELEASES_STATUS: '0',
     STABLE_RELEASES_STDOUT:
-      '{"tag_name":"v0.86.13","draft":true}\n{"tag_name":"v0.86.12","draft":false}',
+      '{"tag_name":"v1.86.13","draft":true}\n{"tag_name":"v1.86.12","draft":false}',
     STABLE_RELEASES_STDERR: '',
   };
 
@@ -1017,9 +1057,9 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
 
   const previousBetaConsumed = (ids) => ({
     RELEASE_LIST_STATUS: '0',
-    RELEASE_LIST_STDOUT: 'v0.86.14-beta.0',
+    RELEASE_LIST_STDOUT: 'v1.86.14-beta.0',
     RELEASE_LIST_STDERR: '',
-    RELEASE_VIEW_TAG: 'v0.86.14-beta.0',
+    RELEASE_VIEW_TAG: 'v1.86.14-beta.0',
     RELEASE_VIEW_STATUS: '0',
     RELEASE_VIEW_STDOUT: `Draft notes.\n<!-- ok-consumed-set: ${JSON.stringify(ids)} -->`,
   });
@@ -1039,31 +1079,31 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
     const out = JSON.parse(res.stdout);
     expect(out).toMatchObject({
       skip: false,
-      baseVersion: '0.86.14',
+      baseVersion: '1.86.14',
       maxBumpType: 'patch',
-      newestStableTag: 'v0.86.13',
+      newestStableTag: 'v1.86.13',
       pendingCount: 2,
     });
-    expect(out.releaseNotes).toContain('- Drafted in v0.86.13.');
+    expect(out.releaseNotes).toContain('- Drafted in v1.86.13.');
     expect(out.releaseNotes).toContain('- A fresh fix.');
-    expect(out.releaseNotes).not.toContain('Shipped in v0.86.12.');
+    expect(out.releaseNotes).not.toContain('Shipped in v1.86.12.');
     expect(out.releaseNotes).toContain('<!-- ok-consumed-set: ["drafted","fixture-change"] -->');
     expect(existsSync(fx.tripwire)).toBe(false);
   });
 
-  test('a published v1 stable in the same repository neither numbers a v0 beta nor counts as releasing its changesets', () => {
+  test("a published stable of a later major neither numbers this line's beta nor counts as releasing its changesets", () => {
     const fx = fixture();
-    git(fx.root, ['tag', 'v1.0.0', 'v0.86.13']);
+    git(fx.root, ['tag', 'v2.0.0', 'v1.86.13']);
     const res = run(fx, {
       ...noPreviousBeta,
       ...publishedThrough12,
-      STABLE_RELEASES_STDOUT: `{"tag_name":"v1.0.0","draft":false}\n${publishedThrough12.STABLE_RELEASES_STDOUT}`,
+      STABLE_RELEASES_STDOUT: `{"tag_name":"v2.0.0","draft":false}\n${publishedThrough12.STABLE_RELEASES_STDOUT}`,
     });
     expect(res.status, res.stderr).toBe(0);
     expect(JSON.parse(res.stdout)).toMatchObject({
       skip: false,
-      baseVersion: '0.86.14',
-      newestStableTag: 'v0.86.13',
+      baseVersion: '1.86.14',
+      newestStableTag: 'v1.86.13',
       pendingCount: 2,
     });
   });
@@ -1095,9 +1135,9 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
     const res = run(fx, { ...previousBetaConsumed(['drafted']), ...publishedThrough12 });
     expect(res.status, res.stderr).toBe(0);
     const out = JSON.parse(res.stdout);
-    expect(out).toMatchObject({ skip: false, baseVersion: '0.86.14', pendingCount: 1 });
+    expect(out).toMatchObject({ skip: false, baseVersion: '1.86.14', pendingCount: 1 });
     expect(out.releaseNotes).toContain('- A fresh fix.');
-    expect(out.releaseNotes).not.toContain('Drafted in v0.86.13.');
+    expect(out.releaseNotes).not.toContain('Drafted in v1.86.13.');
     expect(out.releaseNotes).toContain('<!-- ok-consumed-set: ["drafted","fixture-change"] -->');
   });
 
@@ -1110,10 +1150,10 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
     expect(res.status, res.stderr).toBe(0);
     expect(JSON.parse(res.stdout)).toEqual({
       skip: true,
-      reason: 'no new changesets since v0.86.14-beta.0',
+      reason: 'no new changesets since v1.86.14-beta.0',
     });
     expect(res.stderr).toContain(
-      'Beta base 0.86.14: patch over the newest stable tag v0.86.13, from 1 of 2 pending changesets',
+      'Beta base 1.86.14: patch over the newest stable tag v1.86.13, from 1 of 2 pending changesets',
     );
     expect(res.stderr).toContain('in the tree of one of 1 published stable tags');
     expect(existsSync(fx.tripwire)).toBe(false);
@@ -1130,13 +1170,39 @@ describe('the compute-next-beta CLI numbers from the stable tags and reads only 
     expect(res.status, res.stderr).toBe(0);
     expect(JSON.parse(res.stdout)).toEqual({
       skip: true,
-      reason: 'no new changesets since v0.86.14-beta.0',
+      reason: 'no new changesets since v1.86.14-beta.0',
     });
     expect(res.stderr).toContain(
       '::warning::compute-next-beta: listing the stable Releases failed (exit 1: HTTP 502). Counting every stable tag as released',
     );
     expect(res.stderr).toContain('from 1 of 1 pending changesets');
     expect(res.stderr).toContain('in the tree of any stable tag');
+    expect(existsSync(fx.tripwire)).toBe(false);
+  });
+
+  test('against a clone holding only v0 tags, the v1 line plans its first beta at 1.0.0 with every changeset pending', () => {
+    const fx = fixture({ major: 0 });
+    const res = run(fx, {
+      ...noPreviousBeta,
+      STABLE_RELEASES_STATUS: '0',
+      STABLE_RELEASES_STDOUT:
+        '{"tag_name":"v0.86.13","draft":false}\n{"tag_name":"v0.86.12","draft":false}',
+      STABLE_RELEASES_STDERR: '',
+    });
+    expect(res.status, res.stderr).toBe(0);
+    const out = JSON.parse(res.stdout);
+    expect(out).toMatchObject({
+      skip: false,
+      baseVersion: '1.0.0',
+      newestStableTag: '',
+      pendingCount: 3,
+    });
+    expect(out.releaseNotes).toContain(
+      '<!-- ok-consumed-set: ["drafted","fixture-change","shipped"] -->',
+    );
+    expect(res.stderr).toContain(
+      'Beta base 1.0.0: the first release of the v1 line, which has no stable tag yet',
+    );
     expect(existsSync(fx.tripwire)).toBe(false);
   });
 

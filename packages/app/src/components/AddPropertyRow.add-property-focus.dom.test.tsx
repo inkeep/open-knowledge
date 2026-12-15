@@ -1,4 +1,4 @@
-import type { FrontmatterType } from '@inkeep/open-knowledge-core';
+import type { FrontmatterType } from '@inkeep/openknowledge-core';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -20,31 +20,6 @@ const ALL_TYPE_PICKS = (
 ).filter(([type]) => type !== 'object');
 
 function PropertyPanelHarness({
-  initialType = 'text' as FrontmatterType,
-}: {
-  initialType?: FrontmatterType;
-}) {
-  const [draft, setDraft] = useState<AddDraft>(() => ({
-    name: '',
-    type: initialType,
-    value: initialType === 'boolean' ? false : '',
-    error: null,
-  }));
-  return (
-    <AddPropertyRow
-      draft={draft}
-      onChangeName={(name) => setDraft((p) => ({ ...p, name, error: null }))}
-      onChangeType={(type) => {
-        setDraft((p) => ({ ...p, type, value: defaultValueForType(type), error: null }));
-      }}
-      onChangeValue={(value) => setDraft((p) => ({ ...p, value }))}
-      onCommit={() => {}}
-      onCancel={() => {}}
-    />
-  );
-}
-
-function FolderDefaultsHarness({
   initialType = 'text' as FrontmatterType,
 }: {
   initialType?: FrontmatterType;
@@ -105,27 +80,6 @@ describe('AddPropertyRow — typing target stays focused after type change (Prop
     expect(document.activeElement?.getAttribute('data-testid')).toBe('add-property-name-input');
     expect(nameInput.value).toBe('my_prop');
   });
-});
-
-describe('AddPropertyRow — typing target stays focused after type change (FolderPropertiesCard consumer)', () => {
-  afterEach(() => {
-    cleanup();
-  });
-
-  test.each(ALL_TYPE_PICKS)(
-    'after picking %s, the next keystrokes reach the name input',
-    async (_type, label) => {
-      const user = userEvent.setup();
-      render(<FolderDefaultsHarness />);
-      await user.click(screen.getByTestId('type-icon-button'));
-      await user.click(await screen.findByText(label));
-
-      await user.keyboard('prop_name');
-
-      const nameInput = screen.getByTestId('add-property-name-input') as HTMLInputElement;
-      expect(nameInput.value).toBe('prop_name');
-    },
-  );
 });
 
 describe('AddPropertyRow — value-channel ADD gates on non-empty name AND value', () => {

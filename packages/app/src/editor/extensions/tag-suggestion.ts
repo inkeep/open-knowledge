@@ -1,12 +1,14 @@
 import {
   INLINE_TAG_VALUE_PATTERN_SOURCE,
   INLINE_TAG_VALUE_RE,
-} from '@inkeep/open-knowledge-core/markdown/tag-promotion';
+} from '@inkeep/openknowledge-core/markdown/tag-promotion';
 import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
 import { PluginKey } from '@tiptap/pm/state';
 import { ReactRenderer } from '@tiptap/react';
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion';
+import { hasLinkGraph } from '@/lib/brain-capabilities';
+import { listTags } from '@/lib/link-graph-client';
 import { TagSuggestionMenu } from '../tag-suggestion/TagSuggestionMenu';
 import { suggestionAllow } from './suggestion-allow';
 import {
@@ -31,11 +33,9 @@ const MAX_ITEMS = 8;
 
 const TAG_TRIGGER_RE = new RegExp(`(^|[\\s￼])#(${INLINE_TAG_VALUE_PATTERN_SOURCE})?$`, 'u');
 
-export async function fetchTags(): Promise<TagSummaryEntry[]> {
-  const r = await fetch('/api/tags');
-  if (!r.ok) throw new Error(`/api/tags responded with ${r.status}`);
-  const data: { tags?: TagSummaryEntry[] } = await r.json();
-  return Array.isArray(data.tags) ? data.tags : [];
+export async function fetchTags(signal?: AbortSignal): Promise<TagSummaryEntry[]> {
+  const { items } = await listTags(signal);
+  return items;
 }
 
 export function rankTagsByQuery(
@@ -99,6 +99,8 @@ export function tagMatcher(config: {
 }
 
 export function configureTagSuggestion(editor: Editor) {
+  const lifetime = new AbortController();
+  editor.on('destroy', () => lifetime.abort());
   let cachedTags: TagSummaryEntry[] = [];
   let tagsLoaded = false;
   let tagsPromise: Promise<TagSummaryEntry[]> | null = null;
@@ -113,12 +115,18 @@ export function configureTagSuggestion(editor: Editor) {
     allow: suggestionAllow,
 
     items: async ({ query }) => {
+      if (lifetime.signal.aborted) return [];
+      if (!hasLinkGraph()) {
+        fetchError = null;
+        return buildTagSuggestionItems([], query);
+      }
       if (!tagsLoaded) {
-        tagsPromise ||= fetchTags();
+        tagsPromise ||= fetchTags(lifetime.signal);
         try {
           cachedTags = await tagsPromise;
           fetchError = null;
         } catch (err) {
+          if (lifetime.signal.aborted) return [];
           console.error('[tag-suggestion] Failed to fetch tags:', err);
           fetchError =
             'Failed to load tags. Press Escape and type # again to retry, or continue typing to create a new tag.';
@@ -171,7 +179,8 @@ export function configureTagSuggestion(editor: Editor) {
         loadingOverride: boolean | null,
         onSelectCb: (item: TagSuggestionItem) => void,
       ) {
-        const loading = loadingOverride !== null ? loadingOverride : !tagsLoaded;
+        const loading =
+          hasLinkGraph() && (loadingOverride !== null ? loadingOverride : !tagsLoaded);
         return {
           items: props.items,
           query: props.query ?? '',

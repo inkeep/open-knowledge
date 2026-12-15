@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { classifyWikiLinkTarget } from './link-targets.ts';
+import { createBasenameIndex } from './path-resolve.ts';
 import { toWikiLinkSlug } from './slug.ts';
 import { createTargetNamespace } from './target-namespace.ts';
 import {
@@ -7,6 +8,7 @@ import {
   buildPagesBySlugIndex,
   buildWikiLinkAssetTargetKeys,
   createWikiAssetResolver,
+  createWikiEmbedResolver,
   isResolvedWikiLinkTarget,
   resolveWikiLinkAssetTarget,
   resolveWikiLinkTarget,
@@ -36,6 +38,11 @@ const PAGES = [
   'apple',
   'Notes/Summary',
   'archive/summary',
+  'deep/nested/index',
+  'Release Index',
+  'Atlas Index',
+  'Atlas/index',
+  'docs/guide-index',
 ];
 
 const ASSETS = ['docs/public/Wide.png', 'images/photo.JPG', 'meeting.pdf', 'shared.png'];
@@ -102,7 +109,14 @@ const CORPUS: readonly CorpusRow[] = [
   ['Project X', 'subfolder/Project X', 'subfolder/Project X', null, null, true, true],
   ['sub/foo', null, null, null, null, false, false],
   ['reports', 'reports/index', 'reports/index', null, null, true, true],
+  ['Reports', 'reports/index', 'reports/index', null, null, true, true],
   ['docs/api', 'docs/api/api', 'docs/api/api', null, null, true, true],
+  ['Docs/API', 'docs/api/api', 'docs/api/api', null, null, true, true],
+  ['deep/nested', 'deep/nested/index', 'deep/nested/index', null, null, true, true],
+  ['Deep/Nested', 'deep/nested/index', 'deep/nested/index', null, null, true, true],
+  ['release', null, null, null, null, false, false],
+  ['atlas', 'Atlas/index', 'Atlas/index', null, null, true, true],
+  ['Docs/Guide', null, null, null, null, false, false],
   ['acp.daemon', 'notes/acp.daemon', 'notes/acp.daemon', null, null, true, true],
   ['ACP.Daemon', 'notes/acp.daemon', 'notes/acp.daemon', null, null, true, true],
   ['notes/acp.daemon', 'notes/acp.daemon', 'notes/acp.daemon', null, null, true, true],
@@ -338,7 +352,7 @@ describe('resolution chain boundaries', () => {
 });
 
 describe('composed wiki-link resolution', () => {
-  const PROJECT = (() => {
+  const BRAIN = (() => {
     const pages = new Set(['notes/acp.daemon', 'v1.2 release', 'guides/install']);
     return {
       pages,
@@ -359,7 +373,7 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('a dotted target naming an existing document resolves as a document', () => {
-    expect(resolveWikiLinkTarget('acp.daemon', null, PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('acp.daemon', null, BRAIN)).toEqual({
       kind: 'doc',
       docName: 'acp.daemon',
       anchor: null,
@@ -367,7 +381,7 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('promotion carries the anchor through', () => {
-    expect(resolveWikiLinkTarget('acp.daemon', ' setup ', PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('acp.daemon', ' setup ', BRAIN)).toEqual({
       kind: 'doc',
       docName: 'acp.daemon',
       anchor: 'setup',
@@ -375,7 +389,7 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('a dotted target naming a document with a space and a version resolves too', () => {
-    expect(resolveWikiLinkTarget('v1.2 release', null, PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('v1.2 release', null, BRAIN)).toEqual({
       kind: 'doc',
       docName: 'v1.2 release',
       anchor: null,
@@ -383,7 +397,7 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('a target naming a real asset stays an asset', () => {
-    expect(resolveWikiLinkTarget('Wide.png', null, PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('Wide.png', null, BRAIN)).toEqual({
       kind: 'asset',
       url: 'Wide.png',
       ext: 'png',
@@ -392,7 +406,7 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('a target naming a tracked non-markdown file stays an asset', () => {
-    expect(resolveWikiLinkTarget('data/example.csv', null, PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('data/example.csv', null, BRAIN)).toEqual({
       kind: 'asset',
       url: 'data/example.csv',
       ext: 'csv',
@@ -401,7 +415,7 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('a target naming neither stays an asset, exactly as before', () => {
-    expect(resolveWikiLinkTarget('missing.pdf', null, PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('missing.pdf', null, BRAIN)).toEqual({
       kind: 'asset',
       url: 'missing.pdf',
       ext: 'pdf',
@@ -442,12 +456,12 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('a document-classified target passes through untouched', () => {
-    expect(resolveWikiLinkTarget('guides/install', 'intro', PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('guides/install', 'intro', BRAIN)).toEqual({
       kind: 'doc',
       docName: 'guides/install',
       anchor: 'intro',
     });
-    expect(resolveWikiLinkTarget('does-not-exist', null, PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('does-not-exist', null, BRAIN)).toEqual({
       kind: 'doc',
       docName: 'does-not-exist',
       anchor: null,
@@ -455,12 +469,12 @@ describe('composed wiki-link resolution', () => {
   });
 
   test('external and empty targets pass through untouched', () => {
-    expect(resolveWikiLinkTarget('https://example.com/a.pdf', 'x', PROJECT)).toEqual({
+    expect(resolveWikiLinkTarget('https://example.com/a.pdf', 'x', BRAIN)).toEqual({
       kind: 'external',
       url: 'https://example.com/a.pdf#x',
     });
-    expect(resolveWikiLinkTarget('', null, PROJECT)).toBeNull();
-    expect(resolveWikiLinkTarget('   ', null, PROJECT)).toBeNull();
+    expect(resolveWikiLinkTarget('', null, BRAIN)).toBeNull();
+    expect(resolveWikiLinkTarget('   ', null, BRAIN)).toBeNull();
   });
 
   test('every target the classifier already resolves is returned unchanged', () => {
@@ -473,7 +487,7 @@ describe('composed wiki-link resolution', () => {
       'https://example.com/x',
       '',
     ]) {
-      expect(resolveWikiLinkTarget(target, null, PROJECT)).toEqual(
+      expect(resolveWikiLinkTarget(target, null, BRAIN)).toEqual(
         classifyWikiLinkTarget(target, null),
       );
     }
@@ -604,6 +618,69 @@ describe('canonically equivalent spellings', () => {
       expect(resolveWikiLinkAssetTarget('assets/A.png', assets)).toBe('assets/a.png');
       expect(resolveWikiLinkAssetTarget('Assets/A.png', assets)).toBe('Assets/a.png');
       expect(resolveWikiLinkAssetTarget('ASSETS/a.png', assets)).toBe('Assets/a.png');
+    }
+  });
+});
+
+describe('wiki embed targets with a folder', () => {
+  const CAFE_NFD = 'media/Cafe\u0301.png';
+  const CAFE_NFC = 'media/Caf\u00e9.png';
+  const files = ['media/photo.png', 'Assets/Mixed/pic.png', CAFE_NFD, 'docs/archive.zip'];
+
+  test('resolve from the project root by identity, then by NFC and case across the whole path', () => {
+    const resolve = createWikiEmbedResolver(files);
+    expect(resolve('media/photo.png', 'R2Wiki')).toBe('media/photo.png');
+    expect(resolve('media/photo.png', 'sub/deep/Rel')).toBe('media/photo.png');
+    expect(resolve('/media/photo.png', 'R2Wiki')).toBe('media/photo.png');
+    expect(resolve('assets/mixed/pic.png', 'R2Wiki')).toBe('Assets/Mixed/pic.png');
+    expect(resolve(CAFE_NFC, 'R2Wiki')).toBe(CAFE_NFD);
+    expect(resolve('docs/archive.zip', 'R2Wiki')).toBe('docs/archive.zip');
+    expect(resolve('media/nothere.png', 'R2Wiki')).toBeNull();
+    expect(resolve('sub/media/photo.png', 'sub/Doc')).toBeNull();
+  });
+
+  test('an identity match beats a folder-case match, and folder-case twins pick one winner', () => {
+    const twins = ['assets/a.png', 'Assets/a.png'];
+    for (const order of [twins, [...twins].reverse()]) {
+      const resolve = createWikiAssetResolver(order);
+      expect(resolve('assets/A.png')).toBe('assets/a.png');
+      expect(resolve('Assets/A.png')).toBe('Assets/a.png');
+      expect(resolve('ASSETS/a.png')).toBe('Assets/a.png');
+      expect(resolve('other/a.png')).toBeUndefined();
+    }
+  });
+});
+
+describe('wiki embed targets that are a bare file name', () => {
+  const files = ['media/photo.png', 'sub/deep/nested.png', 'a/b/twin.png', 'zz/twin.png'];
+
+  test('resolve to the unique file of that name, or the nearest one to the source document', () => {
+    const resolve = createWikiEmbedResolver(files);
+    expect(resolve('photo.png', 'R2Wiki')).toBe('media/photo.png');
+    expect(resolve('PHOTO.png', 'R2Wiki')).toBe('media/photo.png');
+    expect(resolve('nested.png', 'R2Wiki')).toBe('sub/deep/nested.png');
+    expect(resolve('twin.png', 'R2Wiki')).toBe('zz/twin.png');
+    expect(resolve('twin.png', 'a/Near')).toBe('a/b/twin.png');
+    expect(resolve('twin.png', 'sub/deep/Rel')).toBe('zz/twin.png');
+    expect(resolve('nothere.png', 'R2Wiki')).toBeNull();
+  });
+
+  test('match the file name across NFC and NFD, as wiki links do', () => {
+    const resolve = createWikiEmbedResolver(['media/Cafe\u0301.png', 'zz/Zo\u00eb.png']);
+    expect(resolve('Caf\u00e9.png', 'R2Wiki')).toBe('media/Cafe\u0301.png');
+    expect(resolve('Zoe\u0308.png', 'R2Wiki')).toBe('zz/Zo\u00eb.png');
+  });
+
+  test('answer exactly as the server basename index does', () => {
+    const index = createBasenameIndex();
+    for (const path of files) index.add(path);
+    const resolve = createWikiEmbedResolver(files);
+    for (const target of ['photo.png', 'nested.png', 'twin.png', 'TWIN.PNG', 'nothere.png']) {
+      for (const source of ['R2Wiki', 'a/Near', 'a/b/Deep', 'sub/deep/Rel', 'zz/Doc']) {
+        expect(resolve(target, source), `${target} from ${source}`).toBe(
+          index.resolveEmbed(target, source),
+        );
+      }
     }
   });
 });

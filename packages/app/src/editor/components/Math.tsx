@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
 
 interface MathProps {
   formula?: string;
@@ -6,7 +7,7 @@ interface MathProps {
   language?: string;
 }
 
-const KatexRender = lazy(async () => {
+const KatexRender = lazyWithPreload(async () => {
   const { default: katex } = await import('katex');
 
   function KatexRenderInner(props: { formula: string; id?: string }) {

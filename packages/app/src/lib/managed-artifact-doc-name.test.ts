@@ -1,17 +1,15 @@
-import type { SkillsListEntry } from '@inkeep/open-knowledge-core';
-import { afterEach, describe, expect, test } from 'vitest';
+import type { SkillsListEntry } from '@inkeep/openknowledge-core';
+import { describe, expect, test } from 'vitest';
 import {
-  filterOpenTabsForKnownTargets,
-  isSkillBundleShapedPath,
+  reconcileTabWithKnownTargets,
   skillPreviewTabId,
   staleLocalSkillPreviewTwins,
 } from '@/editor/editor-tabs';
 import {
-  __resetKnownProjectSkillDirsForTests,
-  projectSkillBundleDirs,
-  setKnownProjectSkillDirs,
-} from '@/lib/known-skill-dirs';
-import { skillEntryFileLiveDocName, skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
+  brainSkillFileDocName,
+  skillEntryFileLiveDocName,
+  skillEntryLiveDocName,
+} from '@/lib/managed-artifact-doc-name';
 
 const aliased: SkillsListEntry = {
   scope: 'project',
@@ -57,31 +55,33 @@ describe('skillEntryFileLiveDocName', () => {
       '.agents/skills/1on1/references/notes',
     );
   });
+
+  test('puts a bundle file of a skill at the brain root at the root', () => {
+    expect(skillEntryFileLiveDocName({ ...plain, path: 'SKILL.md' }, 'references/notes.md')).toBe(
+      'references/notes',
+    );
+  });
+});
+
+describe('brainSkillFileDocName', () => {
+  test.each([
+    ['tools/handy/SKILL', 'tools/handy/references/notes'],
+    ['tools/handy/SKILL.md', 'tools/handy/references/notes'],
+    ['SKILL', 'references/notes'],
+    ['SKILL.mdx', 'references/notes'],
+  ])('the skill document %s puts references/notes.md at %s', (skillDoc, expected) => {
+    expect(brainSkillFileDocName(skillDoc, 'references/notes.md')).toBe(expected);
+  });
 });
 
 describe('an aliased skill tab survives a page-list sync', () => {
-  afterEach(() => {
-    __resetKnownProjectSkillDirsForTests();
-  });
-
   const pages = new Set(['plugins/ok/skills/bug-triage/SKILL']);
   const targets = { pages, folderPaths: new Set<string>(), assetPaths: new Set<string>() };
 
   test('the tab the sidebar opens is the page the index holds', () => {
     const tabId = skillEntryLiveDocName(aliased);
     expect(pages.has(tabId)).toBe(true);
-    expect(filterOpenTabsForKnownTargets([tabId], targets)).toEqual([tabId]);
-  });
-
-  test('the canonical name is recognised as a skill bundle path', () => {
-    setKnownProjectSkillDirs(projectSkillBundleDirs([aliased]));
-    expect(isSkillBundleShapedPath(skillEntryLiveDocName(aliased))).toBe(true);
-  });
-
-  test('the derived set carries the alias dir as well as the canonical one', () => {
-    expect(projectSkillBundleDirs([aliased])).toEqual(
-      new Set(['.agents/skills/bug-triage', 'plugins/ok/skills/bug-triage']),
-    );
+    expect(reconcileTabWithKnownTargets(tabId, targets)).toBe(tabId);
   });
 });
 
@@ -103,10 +103,10 @@ describe('staleLocalSkillPreviewTwins', () => {
 
   test('a different level is a different preview, not a twin', () => {
     const globalId = previewId('/cache/x/skills/ai-sdk', 'global');
-    const projectId = previewId('/cache/x/skills/ai-sdk', 'project');
+    const brainId = previewId('/cache/x/skills/ai-sdk', 'project');
     expect(
       staleLocalSkillPreviewTwins(
-        [globalId, projectId],
+        [globalId, brainId],
         { flavor: 'detected', name: 'ai-sdk', subtitle: 'claude', level: 'global' },
         globalId,
       ),

@@ -1,82 +1,92 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { queryClient } from '@/lib/data/query-client';
 
-const discoverSkillsInSource = vi.fn(async () => ({
-  ok: true as const,
-  skills: [
-    { name: 'knowledge-base', description: 'Starter pack.' },
-    { name: 'open-knowledge', description: 'The runtime contract.' },
+const DISCOVERED = {
+  items: [
+    { name: 'knowledge-base', description: 'Starter pack.', installs: 21 },
+    { name: 'open-knowledge', description: 'The runtime contract.', installs: 478 },
   ],
-}));
-const fetchPublisherSkills = vi.fn(async () => ({
-  ok: true as const,
-  results: [
-    {
-      id: 'x',
-      name: 'knowledge-base',
-      source: 'inkeep/open-knowledge-skills',
-      description: '',
-      installs: 21,
-      publisher: 'inkeep',
-    },
-    {
-      id: 'y',
-      name: 'open-knowledge',
-      source: 'inkeep/open-knowledge-skills',
-      description: '',
-      installs: 478,
-      publisher: 'inkeep',
-    },
-  ],
-  backend: 'skills.sh' as const,
-  degraded: false,
-}));
+};
+let answerDiscover: () => Response;
+let requested: string[];
 const searchSkills = vi.fn(async () => ({
   ok: true as const,
-  results: [] as Array<Record<string, unknown>>,
+  items: [] as Array<Record<string, unknown>>,
   backend: 'skills.sh' as const,
   degraded: false,
 }));
 vi.doMock('@/lib/skills-api', () => ({
-  discoverSkillsInSource,
-  fetchPublisherSkills,
   searchSkills,
 }));
+const popularRetry = vi.fn();
+let popularFailed = false;
 vi.doMock('@/hooks/use-popular-skills', () => ({
-  usePopularSkills: () => ({ skills: [], isPending: false, failed: false }),
+  usePopularSkills: () => ({
+    skills: [],
+    isPending: false,
+    failed: popularFailed,
+    retry: popularRetry,
+  }),
 }));
 vi.doMock('@/hooks/use-skill-directory', () => ({
-  useSkillDirectory: () => ({ importedEntry: () => undefined, openResult: () => {} }),
+  useSkillDirectory: () => ({ addedScopes: () => [], openResult: () => {} }),
 }));
 
 const { ExploreSkills } = await import('./ExploreSkills.tsx');
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  vi.unstubAllGlobals();
+});
+beforeEach(() => {
+  popularFailed = false;
+  popularRetry.mockClear();
+  answerDiscover = () => Response.json(DISCOVERED);
+  requested = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost');
+      requested.push(`${url.pathname}${url.search}`);
+      if (url.pathname === '/v1/skill-registry/discover') return answerDiscover();
+      return Response.json({}, { status: 404 });
+    }),
+  );
+});
 
 function renderExplore() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ExploreSkills />
-    </QueryClientProvider>,
-  );
+  return render(<ExploreSkills />);
 }
 
 describe('ExploreSkills — Open Knowledge toggle', () => {
+  test.each(['failed'] as const)(
+    'a %s popular source shows a source-specific error and a retry action',
+    async () => {
+      popularFailed = true;
+      renderExplore();
+      expect(screen.getByRole('alert').textContent).toContain('popular skills');
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(popularRetry).toHaveBeenCalledTimes(1);
+    },
+  );
   test('fills the grid from our repo, ranked by installs, in place', async () => {
     renderExplore();
     await userEvent.click(screen.getByRole('button', { name: 'OpenKnowledge' }));
     await waitFor(() => expect(screen.getByText('open-knowledge')).toBeTruthy());
-    expect(discoverSkillsInSource).toHaveBeenCalledWith('inkeep/open-knowledge-skills');
+    expect(requested).toEqual([
+      '/v1/skill-registry/discover?source=inkeep%2Fopenknowledge-plugins',
+    ]);
     const order = screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
     expect(order[0]).toContain('open-knowledge');
     expect(order[1]).toContain('knowledge-base');
   });
 
   test('an unrankable list still renders, in repository order', async () => {
-    fetchPublisherSkills.mockResolvedValueOnce({ ok: false, error: 'upstream down' } as never);
+    answerDiscover = () =>
+      Response.json({ items: DISCOVERED.items.map((skill) => ({ ...skill, installs: null })) });
     renderExplore();
     await userEvent.click(screen.getByRole('button', { name: 'OpenKnowledge' }));
     await waitFor(() => expect(screen.getByText('knowledge-base')).toBeTruthy());
@@ -84,7 +94,7 @@ describe('ExploreSkills — Open Knowledge toggle', () => {
   });
 
   test('a list that will not load says so, rather than rendering an empty grid', async () => {
-    discoverSkillsInSource.mockResolvedValueOnce({ ok: false, error: 'clone failed' } as never);
+    answerDiscover = () => new Response('{}', { status: 500 });
     renderExplore();
     await userEvent.click(screen.getByRole('button', { name: 'OpenKnowledge' }));
     await waitFor(() =>
@@ -96,7 +106,7 @@ describe('ExploreSkills — Open Knowledge toggle', () => {
   test('search results arrive install-ranked without touching the sort control', async () => {
     searchSkills.mockResolvedValueOnce({
       ok: true,
-      results: [
+      items: [
         {
           id: 'a',
           name: 'rarely-used',
@@ -134,4 +144,46 @@ describe('ExploreSkills — Open Knowledge toggle', () => {
     expect(ok.getAttribute('aria-pressed')).toBe('false');
     await waitFor(() => expect(screen.queryByText('open-knowledge')).toBeNull());
   });
+});
+
+describe('skill search offline loading', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    searchSkills.mockReset();
+  });
+  test('cloud offline search reloads on reconnect', async () => {
+    window.history.replaceState(null, '', '/projects/0195ca00-0000-7000-8000-000000000001/');
+    searchSkills.mockResolvedValue({
+      ok: false,
+      error: 'Not available offline. This will load when you reconnect.',
+    } as never);
+    renderExplore();
+    await userEvent.type(screen.getByLabelText('Search skills'), 'design');
+    expect(
+      await screen.findByText('Not available offline. This will load when you reconnect.'),
+    ).toBeTruthy();
+    searchSkills.mockResolvedValue({
+      ok: true,
+      items: [],
+      degraded: false,
+      backend: 'skills.sh',
+    });
+    const { notifyConnectionRecovered } = await import('@/lib/connectivity-retry');
+    await act(async () => notifyConnectionRecovered());
+    expect(await screen.findByText('No skills found.')).toBeTruthy();
+  });
+  test.each([false, true])(
+    'local/non-network skill search retains copy (cloud: %s)',
+    async (cloud) => {
+      if (cloud)
+        window.history.replaceState(null, '', '/projects/0195ca00-0000-7000-8000-000000000001/');
+      searchSkills.mockResolvedValue({
+        ok: false,
+        error: cloud ? 'Permission denied' : 'Failed to fetch',
+      } as never);
+      renderExplore();
+      await userEvent.type(screen.getByLabelText('Search skills'), 'design');
+      expect(await screen.findByText('Search failed. Try again.')).toBeTruthy();
+    },
+  );
 });

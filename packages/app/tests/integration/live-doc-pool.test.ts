@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import {
   __liveDocPoolSize,
   type AcquireLiveDocResult,
@@ -7,6 +7,8 @@ import {
   type LiveDocPoolEntry,
   releaseLiveDocProvider,
 } from '../../src/editor/components/live-doc-pool.ts';
+import { CollaborationLifecycle } from '../../src/lib/collaboration-lifecycle.ts';
+import { CollaborationSession } from '../../src/lib/collaboration-session.ts';
 import {
   createTestClient,
   createTestServer,
@@ -16,6 +18,7 @@ import {
 
 let server: TestServer;
 let collabUrl: string;
+let session: CollaborationSession;
 
 beforeAll(async () => {
   server = await createTestServer();
@@ -26,8 +29,13 @@ afterAll(async () => {
   await server.cleanup();
 });
 
+beforeEach(() => {
+  session = new CollaborationSession(collabUrl, new CollaborationLifecycle());
+});
+
 afterEach(() => {
   disposeLiveDocPool();
+  session.dispose();
 });
 
 function waitFor(cond: () => boolean, timeoutMs = 10_000): Promise<void> {
@@ -50,28 +58,28 @@ function expectEntry(result: AcquireLiveDocResult): LiveDocPoolEntry {
 describe('live-doc pool machinery', () => {
   test('two acquires on one key share a single entry; last release destroys it', async () => {
     const docName = `test-${crypto.randomUUID()}`;
-    const first = expectEntry(acquireLiveDocProvider(collabUrl, docName));
-    const second = expectEntry(acquireLiveDocProvider(collabUrl, docName));
+    const first = expectEntry(acquireLiveDocProvider(docName, session));
+    const second = expectEntry(acquireLiveDocProvider(docName, session));
     expect(second).toBe(first);
     expect(first.refcount).toBe(2);
     expect(__liveDocPoolSize()).toBe(1);
 
-    releaseLiveDocProvider(collabUrl, docName);
+    releaseLiveDocProvider(docName, session);
     expect(__liveDocPoolSize()).toBe(1);
     expect(first.refcount).toBe(1);
 
-    releaseLiveDocProvider(collabUrl, docName);
+    releaseLiveDocProvider(docName, session);
     expect(__liveDocPoolSize()).toBe(0);
-    const third = expectEntry(acquireLiveDocProvider(collabUrl, docName));
+    const third = expectEntry(acquireLiveDocProvider(docName, session));
     expect(third).not.toBe(first);
-    releaseLiveDocProvider(collabUrl, docName);
+    releaseLiveDocProvider(docName, session);
   });
 
   test('syncs a real doc and fans live edits out to every subscriber', async () => {
     const client = await createTestClient(server.port);
     client.ytext.insert(0, 'first line');
 
-    const entry = expectEntry(acquireLiveDocProvider(collabUrl, client.docName));
+    const entry = expectEntry(acquireLiveDocProvider(client.docName, session));
 
     let syncs = 0;
     let updates = 0;
@@ -89,23 +97,15 @@ describe('live-doc pool machinery', () => {
 
     unsubscribeA();
     unsubscribeB();
-    releaseLiveDocProvider(collabUrl, client.docName);
+    releaseLiveDocProvider(client.docName, session);
     await client.cleanup();
   });
 
-  test('refuses system and config docNames before constructing any provider', () => {
-    for (const name of [
-      '__system__',
-      '__config__/project',
-      '__local__/project',
-      '__user__/config.yml',
-      '__config__/okignore',
-    ]) {
-      expect(acquireLiveDocProvider(collabUrl, name)).toEqual({
-        ok: false,
-        reason: 'inadmissible',
-      });
-    }
+  test('refuses the system document before constructing a provider', () => {
+    expect(acquireLiveDocProvider('__system__', session)).toEqual({
+      ok: false,
+      reason: 'inadmissible',
+    });
     expect(__liveDocPoolSize()).toBe(0);
   });
 });

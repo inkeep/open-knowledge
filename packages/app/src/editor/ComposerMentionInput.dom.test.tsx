@@ -4,6 +4,9 @@ import { Editor } from '@tiptap/core';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { fileEntryPathIconToSvgString } from '@/components/file-entry-icon';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf } from '@/lib/brain-listing.test-helper';
+import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import { getEditorForDoc, registerEditor, unregisterEditor } from './active-editor';
 import { ComposerMentionInput, type ComposerMentionInputHandle } from './ComposerMentionInput';
 import {
@@ -13,6 +16,27 @@ import {
   serializeComposerContent,
 } from './composer-mention/composer-mention';
 import { suggestionHasSelectableItem } from './extensions/suggestion-floating-ui';
+
+const listBrainEntries = vi.hoisted(() =>
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+);
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
+
+function listPages(...pages: { docName: string; title: string }[]): void {
+  __resetDocumentListInflightForTests();
+  listBrainEntries.mockResolvedValue(
+    listingOf(
+      pages.map(({ docName, title }) => ({
+        kind: 'document',
+        docName,
+        title,
+        docExt: '.md',
+        size: 1,
+        modified: '2026-01-01T00:00:00.000Z',
+      })),
+    ),
+  );
+}
 
 function makeEditor(content?: Content) {
   return new Editor({ extensions: composerMentionExtensions(), content });
@@ -482,27 +506,15 @@ describe('ComposerMentionInput — Enter defers to the @-mention popup', () => {
   let fetchSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({
-            pages: [
-              {
-                docName: 'foo',
-                title: 'Foo',
-                docExt: '.md',
-                size: 1,
-                modified: '2026-01-01T00:00:00.000Z',
-              },
-            ],
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        ),
-    );
+    listPages({ docName: 'foo', title: 'Foo' });
+    fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({}, { status: 200 }));
   });
 
   afterEach(() => {
     fetchSpy.mockRestore();
+    listBrainEntries.mockReset();
   });
 
   function isSuggestionActive(editor: Editor): boolean {
@@ -698,26 +710,19 @@ describe('ComposerMentionInput — what the @ popup lists first', () => {
   let fetchSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    const page = (docName: string, title: string) => ({
-      docName,
-      title,
-      docExt: '.md',
-      size: 1,
-      modified: '2026-01-01T00:00:00.000Z',
-    });
+    listPages(
+      { docName: 'foo', title: 'Foo' },
+      { docName: 'bar', title: 'Bar' },
+      { docName: 'baz', title: 'Baz' },
+    );
     fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockImplementation(
-        async () =>
-          new Response(
-            JSON.stringify({ pages: [page('foo', 'Foo'), page('bar', 'Bar'), page('baz', 'Baz')] }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-      );
+      .mockImplementation(async () => Response.json({}, { status: 200 }));
   });
 
   afterEach(() => {
     fetchSpy.mockRestore();
+    listBrainEntries.mockReset();
   });
 
   test('the open doc leads, then what the chat attached, then the rest', async () => {

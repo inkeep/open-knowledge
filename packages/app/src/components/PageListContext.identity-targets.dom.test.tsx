@@ -2,9 +2,14 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { computeLinkResolutionState } from '@/editor/extensions/link-resolution';
 import { __resetPageListCacheForTests, getPageListCache } from '@/editor/page-list-cache';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import { resolveNavigationTarget } from './navigation-targets';
 
+const listBrainEntries =
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
+vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
 vi.doMock('@/lib/documents-events', () => ({
   subscribeToDocumentsChanged: () => () => {},
 }));
@@ -14,40 +19,29 @@ const NFC_DOC = 'People/René';
 const NFD_FOLDER = 'Archivé';
 const NFC_FOLDER = 'Archivé';
 
-let originalFetch: typeof globalThis.fetch;
-
-function jsonRes(body: unknown) {
-  return { ok: true, status: 200, json: async () => body } as Response;
-}
-
 beforeEach(() => {
   __resetPageListCacheForTests();
   __resetDocumentListInflightForTests();
-  originalFetch = globalThis.fetch;
-  globalThis.fetch = ((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.includes('/api/pages')) {
-      return Promise.resolve(
-        jsonRes({
-          pages: [NFD_DOC, 'README'].map((docName) => ({
-            docName,
-            title: docName,
-            size: 1,
-            modified: '2026-01-01T00:00:00.000Z',
-          })),
-        }),
-      );
-    }
-    if (url.includes('/api/documents')) {
-      return Promise.resolve(jsonRes({ documents: [{ kind: 'folder', path: NFD_FOLDER }] }));
-    }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`));
-  }) as typeof globalThis.fetch;
+  listBrainEntries.mockResolvedValue(
+    listingOf([
+      ...[NFD_DOC, 'README'].map((docName) => ({
+        kind: 'document',
+        docName,
+        title: docName,
+        size: 1,
+        modified: '2026-01-01T00:00:00.000Z',
+      })),
+      { kind: 'folder', path: NFD_FOLDER },
+      { kind: 'asset', path: 'Assets/Mixed/pic.png' },
+      { kind: 'asset', path: 'media/Cafe\u0301.png' },
+      { kind: 'file', path: 'data/Zo\u00eb.csv' },
+    ]),
+  );
 });
 
 afterEach(() => {
   cleanup();
-  globalThis.fetch = originalFetch;
+  listBrainEntries.mockReset();
   __resetPageListCacheForTests();
 });
 
@@ -68,7 +62,7 @@ function NavigationProbe() {
 
 const { PageListProvider, usePageList } = await import('./PageListContext');
 
-describe('PageListContext resolves canonically equivalent link targets (PRD-8896)', () => {
+describe('PageListContext resolves canonically equivalent link targets', () => {
   test('an NFC link to an NFD-named document or folder resolves and navigates to the stored name', async () => {
     render(
       <PageListProvider>
@@ -96,5 +90,28 @@ describe('PageListContext resolves canonically equivalent link targets (PRD-8896
       target: NFC_FOLDER,
       folderPath: NFD_FOLDER,
     });
+  });
+
+  test('an asset link matches the file name case-insensitively but needs its parent folders to match case', async () => {
+    render(
+      <PageListProvider>
+        <NavigationProbe />
+      </PageListProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getPageListCache()?.assetPaths?.has('Assets/Mixed/pic.png')).toBe(true);
+    });
+
+    const cache = getPageListCache();
+    expect(computeLinkResolutionState('./Assets/Mixed/PIC.png', 'README', cache)).toBe('asset');
+    expect(computeLinkResolutionState('./media/Caf\u00e9.png', 'README', cache)).toBe('asset');
+    expect(computeLinkResolutionState('./data/zoe\u0308.CSV', 'README', cache)).toBe('asset');
+    expect(computeLinkResolutionState('./assets/mixed/pic.png', 'README', cache)).toBe(
+      'unresolved',
+    );
+    expect(computeLinkResolutionState('./Assets/mixed/pic.png', 'README', cache)).toBe(
+      'unresolved',
+    );
   });
 });

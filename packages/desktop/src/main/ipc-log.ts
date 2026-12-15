@@ -32,8 +32,8 @@ function normalizeCause(cause: unknown, seen: WeakSet<object> = new WeakSet()): 
 
 const CAUSE_CHAIN_MAX_DEPTH = 5;
 
-function boundedCauseFacts(cause: unknown): Record<string, string> {
-  const facts: Record<string, string> = {};
+export function boundedCauseFacts(cause: unknown): { errName?: string; errCode?: string } {
+  const facts: { errName?: string; errCode?: string } = {};
   if (cause instanceof Error) facts.errName = cause.name;
 
   const seen = new Set<unknown>();

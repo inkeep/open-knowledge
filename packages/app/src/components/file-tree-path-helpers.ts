@@ -1,6 +1,7 @@
 import type { FileTree as PierreFileTreeModel } from '@pierre/trees';
 import {
   docNameToTreePath,
+  fileEntryToTreePath,
   folderPathToTreeDirectoryPath,
   treeDirectoryPathToFolderPath,
   treeItemToTarget,
@@ -9,8 +10,9 @@ import type { FileTreeTarget } from '@/components/file-tree-operations';
 import {
   type DocumentEntry,
   type FileEntry,
+  type FileTreeLink,
   type FolderEntry,
-  hasOkPathSegment,
+  hasConfigPathSegment,
   isAssetEntry,
   isDocumentEntry,
   isFolderEntry,
@@ -67,13 +69,18 @@ function isTreePathInsideFolder(treePath: string, folderTreePath: string): boole
   return treePath !== folderTreePath && treePath.startsWith(folderTreePath);
 }
 
+export function localOnlyTreePaths(entries: readonly FileEntry[]): Set<string> {
+  return new Set(entries.filter((entry) => entry.localOnly).map(fileEntryToTreePath));
+}
+
 export function selectedTreePathsToDeleteTargets(
   selectedTreePaths: readonly string[],
   documents: readonly FileEntry[],
 ): FileTreeTarget[] {
-  const uniqueDeletablePaths = [...new Set(selectedTreePaths)].filter(
-    (treePath) => !hasOkPathSegment(treePath),
-  );
+  const uniquePaths = [...new Set(selectedTreePaths)];
+  const localOnly = localOnlyTreePaths(documents);
+  if (uniquePaths.some((treePath) => localOnly.has(treePath))) return [];
+  const uniqueDeletablePaths = uniquePaths.filter((treePath) => !hasConfigPathSegment(treePath));
   const selectedFolderPaths = uniqueDeletablePaths.filter((treePath) => treePath.endsWith('/'));
   return uniqueDeletablePaths
     .filter(
@@ -102,8 +109,14 @@ export function resolveDuplicableKeyboardTarget(
   assetTreePaths: ReadonlySet<string>,
 ): FileTreeTarget | null {
   const selectedPath = focusedOrFirstSelectedTreePath(model);
-  if (!selectedPath || assetTreePaths.has(selectedPath) || hasOkPathSegment(selectedPath)) {
-    return null;
+  if (!selectedPath || hasConfigPathSegment(selectedPath)) return null;
+  if (localOnlyTreePaths(documents).has(selectedPath)) return null;
+  if (assetTreePaths.has(selectedPath)) {
+    return {
+      kind: 'asset',
+      path: selectedPath,
+      name: selectedPath.split('/').pop() ?? selectedPath,
+    };
   }
   return treePathToTarget(selectedPath, documents);
 }
@@ -111,16 +124,18 @@ export function resolveDuplicableKeyboardTarget(
 export function resolveKeyboardDeleteTargets(
   model: PierreFileTreeModel,
   documents: readonly FileEntry[],
+  mirroredSelectionPath: string | null,
 ): FileTreeTarget[] {
   const selectedPaths = model.getSelectedPaths();
-  const focusedPath = focusedOrFirstSelectedTreePath(model);
-  const paths =
-    selectedPaths.length > 0
-      ? selectedPaths.map((treePath) => normalizeTreePathFromModel(model, treePath))
-      : focusedPath
-        ? [focusedPath]
-        : [];
-  return selectedTreePathsToDeleteTargets(paths, documents);
+  const useFocus =
+    selectedPaths.length === 0 ||
+    (selectedPaths.length === 1 && selectedPaths[0] === mirroredSelectionPath);
+  const focusedPath = useFocus ? model.getFocusedPath() : null;
+  const paths = focusedPath ? [focusedPath] : selectedPaths;
+  return selectedTreePathsToDeleteTargets(
+    paths.map((path) => normalizeTreePathFromModel(model, path)),
+    documents,
+  );
 }
 
 function isPathAtOrInsideFolder(path: string, folderPath: string): boolean {
@@ -196,12 +211,15 @@ export function deleteTargetCoversPendingCreate(
 export interface RowDecorationIndex {
   docsByTreePath: ReadonlyMap<string, DocumentEntry>;
   foldersByTreeDirectoryPath: ReadonlyMap<string, FolderEntry>;
+  linksByTreePath: ReadonlyMap<string, FileTreeLink>;
 }
 
 export function buildRowDecorationIndex(entries: readonly FileEntry[]): RowDecorationIndex {
   const docsByTreePath = new Map<string, DocumentEntry>();
   const foldersByTreeDirectoryPath = new Map<string, FolderEntry>();
+  const linksByTreePath = new Map<string, FileTreeLink>();
   for (const entry of entries) {
+    if (entry.link) linksByTreePath.set(fileEntryToTreePath(entry), entry.link);
     if (isDocumentEntry(entry)) {
       const treePath = docNameToTreePath(entry.docName, entry.docExt);
       if (!docsByTreePath.has(treePath)) docsByTreePath.set(treePath, entry);
@@ -212,5 +230,5 @@ export function buildRowDecorationIndex(entries: readonly FileEntry[]): RowDecor
       }
     }
   }
-  return { docsByTreePath, foldersByTreeDirectoryPath };
+  return { docsByTreePath, foldersByTreeDirectoryPath, linksByTreePath };
 }

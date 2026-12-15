@@ -8,7 +8,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { PanelBottomIcon, PanelRightIcon, XIcon } from 'lucide-react';
+import { Columns2Icon, PanelBottomIcon, PanelRightIcon, XIcon } from 'lucide-react';
 import {
   type ReactElement,
   type ReactNode,
@@ -17,19 +17,22 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu';
+} from '@/components/ui/base-context-menu';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/base-tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { InputGroup, InputGroupInput } from '@/components/ui/input-group';
 import { PANE_CARD_TOP_BAR_CLASS } from '@/components/ui/pane-card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { primaryModifierKey } from '@/lib/keyboard-shortcuts';
 import { cn } from '@/lib/utils';
+import type { SplitOffer } from './agents-split-layout';
 import {
   createTabReorderModifier,
   getSortableTabStyle,
@@ -47,6 +50,13 @@ import { scrollTabStripOnWheel } from './tab-strip-wheel';
 import { CLOSED_TAB_TOOLTIP, nextOpenTabTooltip, type OpenTabTooltip } from './tab-tooltip-state';
 
 const TERMINAL_TAB_SORTABLE_SELECTOR = '[data-terminal-tab-sortable]';
+
+const NUMBERED_TAB_COUNT = 9;
+
+function sessionTabKeyShortcuts(index: number): string | undefined {
+  if (index >= NUMBERED_TAB_COUNT) return undefined;
+  return `${primaryModifierKey()}+${index + 1}`;
+}
 
 function SortableTerminalTab({
   id,
@@ -84,6 +94,52 @@ export interface TerminalTabDescriptor {
 }
 
 export type SessionPanelEdge = 'bottom' | 'right';
+
+export function sessionTabElementId(sessionId: string): string {
+  return `session-tab-${sessionId}`;
+}
+
+export function sessionPanelElementId(sessionId: string): string {
+  return `session-panel-${sessionId}`;
+}
+
+const TAB_SPLIT_VISIBLE_SURFACE_CLASS = `${TAB_HOVER_SURFACE_IMPORTANT_CLASS} ring-1 ring-border ring-inset`;
+
+function StripSplitMenuItems({
+  rowItems,
+  openInSplit,
+  closeSplit,
+}: {
+  readonly rowItems: ReactNode;
+  readonly openInSplit: { readonly open: () => void; readonly withdrawn: boolean } | undefined;
+  readonly closeSplit: (() => void) | undefined;
+}) {
+  return (
+    <>
+      {openInSplit !== undefined ? (
+        <ContextMenuItem onClick={openInSplit.open} disabled={openInSplit.withdrawn}>
+          <Columns2Icon aria-hidden="true" />
+          <Trans>Open in split view</Trans>
+        </ContextMenuItem>
+      ) : null}
+      {closeSplit !== undefined ? (
+        <ContextMenuItem onClick={closeSplit}>
+          <XIcon aria-hidden="true" />
+          <Trans>Close split view</Trans>
+        </ContextMenuItem>
+      ) : null}
+      {rowItems != null && (openInSplit !== undefined || closeSplit !== undefined) ? (
+        <ContextMenuSeparator />
+      ) : null}
+      {rowItems}
+    </>
+  );
+}
+
+function tabIdAt(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null;
+  return target.closest('[data-tab-id]')?.getAttribute('data-tab-id') ?? null;
+}
 type SessionKind = 'terminal' | 'agent';
 
 function StripRowMenu({
@@ -91,27 +147,36 @@ function StripRowMenu({
   items,
   disabled,
   focusFallback,
+  skipReturnFocusRef,
+  onOpen,
 }: {
   readonly children: ReactElement;
   readonly items: ReactNode;
   readonly disabled: boolean;
   readonly focusFallback?: RefObject<HTMLElement | null>;
+  readonly skipReturnFocusRef?: RefObject<boolean>;
+  readonly onOpen?: () => void;
 }) {
   const keyboardTriggerRef = useRef<HTMLElement | null>(null);
   if (items == null) return children;
 
   return (
-    <ContextMenu>
+    <ContextMenu
+      disabled={disabled}
+      onOpenChange={(open) => {
+        if (open) onOpen?.();
+      }}
+    >
       <ContextMenuTrigger
-        asChild
-        disabled={disabled}
+        render={children}
         onKeyDown={(event) => {
           if (disabled || !shouldOpenTabContextMenu(event)) return;
           event.preventDefault();
           keyboardTriggerRef.current =
             document.activeElement instanceof HTMLElement ? document.activeElement : null;
           const rect = event.currentTarget.getBoundingClientRect();
-          event.currentTarget.dispatchEvent(
+          const origin = event.target instanceof Element ? event.target : event.currentTarget;
+          origin.dispatchEvent(
             new MouseEvent('contextmenu', {
               bubbles: true,
               cancelable: true,
@@ -120,16 +185,18 @@ function StripRowMenu({
             }),
           );
         }}
-      >
-        {children}
-      </ContextMenuTrigger>
+      />
       <ContextMenuContent
-        onCloseAutoFocus={(event) => {
+        finalFocus={() => {
+          if (skipReturnFocusRef?.current === true) {
+            skipReturnFocusRef.current = false;
+            keyboardTriggerRef.current = null;
+            return false;
+          }
           const trigger = keyboardTriggerRef.current;
-          if (trigger == null) return;
-          event.preventDefault();
+          if (trigger == null) return true;
           keyboardTriggerRef.current = null;
-          (trigger.isConnected ? trigger : focusFallback?.current)?.focus();
+          return (trigger.isConnected ? trigger : focusFallback?.current) ?? false;
         }}
       >
         <ContextMenuGroup>{items}</ContextMenuGroup>
@@ -158,6 +225,12 @@ interface TerminalTabStripProps {
   readonly children?: ReactNode;
   readonly className?: string;
   readonly draggable?: boolean;
+  readonly splitPartnerId?: string | null;
+  readonly splitOffers?: {
+    readonly offerFor: (id: string) => SplitOffer | null;
+    readonly open: (offer: SplitOffer) => boolean;
+  };
+  readonly onCloseSplit?: () => void;
 }
 
 export function TerminalTabStrip({
@@ -180,8 +253,33 @@ export function TerminalTabStrip({
   children,
   className,
   draggable,
+  splitPartnerId = null,
+  splitOffers,
+  onCloseSplit,
 }: TerminalTabStripProps) {
   const { t } = useLingui();
+  const menuTabRef = useRef<string | null>(null);
+  const [menuOffer, setMenuOffer] = useState<{
+    readonly offer: SplitOffer;
+    readonly withdrawn: boolean;
+  } | null>(null);
+  const skipMenuReturnFocusRef = useRef(false);
+  const tabOpen = (id: string) => sessions.some((session) => session.id === id);
+  if (
+    menuOffer !== null &&
+    !menuOffer.withdrawn &&
+    !(tabOpen(menuOffer.offer.pair.first) && tabOpen(menuOffer.offer.pair.second))
+  ) {
+    setMenuOffer({ offer: menuOffer.offer, withdrawn: true });
+  }
+  const captureMenuTarget = (target: EventTarget | null) => {
+    menuTabRef.current = tabIdAt(target);
+  };
+  const offerSplitForMenuTab = () => {
+    const tabId = menuTabRef.current;
+    const offer = tabId === null ? null : (splitOffers?.offerFor(tabId) ?? null);
+    setMenuOffer(offer === null ? null : { offer, withdrawn: false });
+  };
   const rightEdge = edge === 'right';
   const isElectronHost = typeof window !== 'undefined' && window.okDesktop != null;
   const windowDragRegion = draggable || isElectronHost;
@@ -191,6 +289,15 @@ export function TerminalTabStrip({
     sessionKind === 'terminal' && edge === 'bottom' && onPlacementChange != null
       ? () => onPlacementChange('right')
       : undefined;
+  const rowItems =
+    onMoveRight != null ? (
+      <ContextMenuItem onClick={onMoveRight}>
+        <PanelRightIcon aria-hidden="true" />
+        <Trans>Move to right panel</Trans>
+      </ContextMenuItem>
+    ) : (
+      rowMenu
+    );
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -279,25 +386,49 @@ export function TerminalTabStrip({
   return (
     <Tabs
       value={activeSessionId}
-      onValueChange={onSelect}
-      className={cn('flex min-h-0 min-w-0 flex-1 flex-col', className)}
+      onValueChange={(value: string) => onSelect(value)}
+      className={cn('flex min-h-0 min-w-0 flex-1 flex-col gap-2', className)}
     >
       <StripRowMenu
+        onOpen={offerSplitForMenuTab}
         items={
-          onMoveRight != null ? (
-            <ContextMenuItem onSelect={onMoveRight}>
-              <PanelRightIcon aria-hidden="true" />
-              <Trans>Move to right panel</Trans>
-            </ContextMenuItem>
+          menuOffer !== null || onCloseSplit !== undefined ? (
+            <StripSplitMenuItems
+              rowItems={rowItems}
+              openInSplit={
+                menuOffer === null
+                  ? undefined
+                  : {
+                      open: () => {
+                        skipMenuReturnFocusRef.current =
+                          splitOffers?.open(menuOffer.offer) === true;
+                      },
+                      withdrawn: menuOffer.withdrawn,
+                    }
+              }
+              closeSplit={
+                onCloseSplit === undefined
+                  ? undefined
+                  : () => {
+                      skipMenuReturnFocusRef.current = true;
+                      onCloseSplit();
+                    }
+              }
+            />
           ) : (
-            rowMenu
+            rowItems
           )
         }
+        skipReturnFocusRef={skipMenuReturnFocusRef}
         disabled={renamingId != null}
         focusFallback={rowMenuFocusFallback}
       >
         <div
           ref={rowRef}
+          onContextMenuCapture={(event) => captureMenuTarget(event.target)}
+          onPointerDownCapture={(event) => {
+            if (event.pointerType === 'touch') captureMenuTarget(event.target);
+          }}
           data-terminal-tab-row=""
           data-dock-handle={draggable ? undefined : ''}
           data-electron-drag={windowDragRegion ? '' : undefined}
@@ -340,6 +471,7 @@ export function TerminalTabStrip({
                 <TabsList
                   ref={tabListRef}
                   variant="line"
+                  activateOnFocus
                   aria-label={sessionKind === 'agent' ? t`Agent chats` : t`Terminal sessions`}
                   className="contents"
                 >
@@ -363,50 +495,68 @@ export function TerminalTabStrip({
                               );
                             }}
                           >
-                            <TooltipTrigger asChild>
-                              <TabsTrigger
-                                ref={setNodeRef}
-                                value={session.id}
-                                data-terminal-tab-sortable=""
-                                data-tab-id={session.id}
-                                style={{ ...style, gridColumn: index + 1, gridRow: 1 }}
-                                {...listeners}
-                                onMouseEnter={() => setHoveredId(session.id)}
-                                onMouseLeave={() => setHoveredId(null)}
-                                onClick={(event) => {
-                                  if (event.detail >= 2) return;
-                                  onTabActivate?.(session.id);
-                                }}
-                                onDoubleClick={() => enterRename(session)}
-                                onKeyDown={(event) => {
-                                  if (event.key === 'F2') {
-                                    event.preventDefault();
-                                    enterRename(session);
+                            <TooltipTrigger
+                              render={
+                                <TabsTrigger
+                                  variant="plain"
+                                  ref={setNodeRef}
+                                  value={session.id}
+                                  data-terminal-tab-sortable=""
+                                  {...(sessionKind === 'agent'
+                                    ? {
+                                        id: sessionTabElementId(session.id),
+                                        'aria-controls': sessionPanelElementId(session.id),
+                                      }
+                                    : {})}
+                                  data-tab-id={session.id}
+                                  data-split-visible={
+                                    session.id === splitPartnerId ? '' : undefined
                                   }
-                                }}
-                                className={cn(
-                                  'h-7 flex-none justify-start gap-1.5 rounded-md py-0 pr-7 pl-2 text-left text-1sm transition-colors motion-reduce:transition-none',
-                                  isActive
-                                    ? TAB_SELECTED_SURFACE_IMPORTANT_CLASS
-                                    : isHovered && TAB_HOVER_SURFACE_IMPORTANT_CLASS,
-                                  isRenaming && 'w-full opacity-0',
-                                  windowDragRegion && '[-webkit-app-region:no-drag]',
-                                )}
-                              >
-                                {session.icon}
-                                <span
+                                  aria-keyshortcuts={sessionTabKeyShortcuts(index)}
+                                  style={{ ...style, gridColumn: index + 1, gridRow: 1 }}
+                                  {...listeners}
+                                  onMouseEnter={() => setHoveredId(session.id)}
+                                  onMouseLeave={() => setHoveredId(null)}
+                                  onClick={(event) => {
+                                    if (event.detail >= 2) return;
+                                    onTabActivate?.(session.id);
+                                  }}
+                                  onDoubleClick={() => enterRename(session)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'F2') {
+                                      event.preventDefault();
+                                      enterRename(session);
+                                    }
+                                  }}
                                   className={cn(
-                                    'min-w-0 flex-1',
-                                    isActive || isHovered ? TAB_TITLE_FADE_CLASS : 'truncate',
+                                    'h-7 flex-none justify-start gap-1.5 rounded-md py-0 pr-7 pl-2 text-left text-1sm transition-colors motion-reduce:transition-none',
+                                    isActive
+                                      ? TAB_SELECTED_SURFACE_IMPORTANT_CLASS
+                                      : session.id === splitPartnerId
+                                        ? TAB_SPLIT_VISIBLE_SURFACE_CLASS
+                                        : isHovered && TAB_HOVER_SURFACE_IMPORTANT_CLASS,
+                                    isRenaming && 'w-full opacity-0',
+                                    windowDragRegion && '[-webkit-app-region:no-drag]',
                                   )}
-                                  data-tab-title=""
-                                >
-                                  {session.label}
-                                </span>
-                                {session.srStatus !== undefined ? (
-                                  <span className="sr-only">{session.srStatus}</span>
-                                ) : null}
-                              </TabsTrigger>
+                                />
+                              }
+                            >
+                              {session.icon}
+                              <span
+                                className={cn(
+                                  'min-w-0 flex-1',
+                                  isActive || isHovered ? TAB_TITLE_FADE_CLASS : 'truncate',
+                                )}
+                                data-tab-title=""
+                              >
+                                {session.label}
+                              </span>
+                              {session.srStatus !== undefined ? (
+                                <span className="sr-only">{session.srStatus}</span>
+                              ) : null}
+                              {session.id === splitPartnerId ? (
+                                <span className="sr-only">{t`Shown in split view`}</span>
+                              ) : null}
                             </TooltipTrigger>
                             <TooltipContent
                               side="bottom"
@@ -500,24 +650,26 @@ export function TerminalTabStrip({
           ) : null}
           {sessionKind === 'terminal' && edge != null && onPlacementChange != null ? (
             <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={placementLabel}
-                  className={cn(
-                    'shrink-0 cursor-pointer text-muted-foreground hover:text-foreground',
-                    windowDragRegion && '[-webkit-app-region:no-drag]',
-                  )}
-                  onClick={() => onPlacementChange(placementTarget)}
-                >
-                  {rightEdge ? (
-                    <PanelBottomIcon aria-hidden="true" />
-                  ) : (
-                    <PanelRightIcon aria-hidden="true" />
-                  )}
-                </Button>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={placementLabel}
+                    className={cn(
+                      'shrink-0 cursor-pointer text-muted-foreground hover:text-foreground',
+                      windowDragRegion && '[-webkit-app-region:no-drag]',
+                    )}
+                    onClick={() => onPlacementChange(placementTarget)}
+                  />
+                }
+              >
+                {rightEdge ? (
+                  <PanelBottomIcon aria-hidden="true" />
+                ) : (
+                  <PanelRightIcon aria-hidden="true" />
+                )}
               </TooltipTrigger>
               <TooltipContent side="bottom" sideOffset={8}>
                 {placementLabel}

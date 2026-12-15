@@ -1,0 +1,640 @@
+diff --git a/packages/just-bash/src/commands/echo/echo.binary.test.ts b/packages/just-bash/src/commands/echo/echo.binary.test.ts
+index 01de45fb..fef49942 100644
+--- a/packages/just-bash/src/commands/echo/echo.binary.test.ts
++++ b/packages/just-bash/src/commands/echo/echo.binary.test.ts
+@@ -77,4 +77,36 @@ describe("echo with binary data", () => {
+       expect(result.stdout.charCodeAt(3)).toBe(0x90);
+     });
+   });
++
++  describe("bytes that are not UTF-8", () => {
++    async function bytesOf(command: string): Promise<number[]> {
++      const env = new Bash();
++      await env.exec(`${command} > /out.bin`);
++      return [...(await env.fs.readFileBuffer("/out.bin"))];
++    }
++
++    it("should write escape bytes to a file verbatim", async () => {
++      expect(await bytesOf("echo -ne 'a\\x89\\0377'")).toEqual([
++        0x61, 0x89, 0xff,
++      ]);
++    });
++
++    it("should keep a UTF-8 byte order mark that escapes write", async () => {
++      expect(await bytesOf("echo -ne '\\xef\\xbb\\xbfA'")).toEqual([
++        0xef, 0xbb, 0xbf, 0x41,
++      ]);
++    });
++
++    it("should leave a lone surrogate unchanged without -e", async () => {
++      const env = new Bash();
++      const result = await env.exec("echo $'\\udc89'");
++      expect(result.stdout).toBe("\udc89\n");
++    });
++
++    it("should keep text around raw bytes as UTF-8", async () => {
++      expect(await bytesOf("echo -e 'é\\xff'")).toEqual([
++        0xc3, 0xa9, 0xff, 0x0a,
++      ]);
++    });
++  });
+ });
+diff --git a/packages/just-bash/src/commands/echo/echo.ts b/packages/just-bash/src/commands/echo/echo.ts
+index 8275f11a..ce3e684a 100644
+--- a/packages/just-bash/src/commands/echo/echo.ts
++++ b/packages/just-bash/src/commands/echo/echo.ts
+@@ -3,11 +3,20 @@ import type {
+   RuntimeCommand,
+   RuntimeCommandContext,
+ } from "../../types.js";
++import {
++  byteChar,
++  canMarkRawBytes,
++  codePointChars,
++  rawByteOutput,
++} from "../printf/escapes.js";
+ 
+ /**
+  * Process echo -e escape sequences
+  */
+-function processEscapes(input: string): { output: string; stop: boolean } {
++function processEscapes(
++  input: string,
++  rawBytes: boolean,
++): { output: string; stop: boolean } {
+   let result = "";
+   let i = 0;
+ 
+@@ -74,7 +83,7 @@ function processEscapes(input: string): { output: string; stop: boolean } {
+             result += "\0";
+           } else {
+             const code = parseInt(octal, 8) % 256;
+-            result += String.fromCharCode(code);
++            result += byteChar(code, rawBytes);
+           }
+           i = j;
+           break;
+@@ -97,7 +106,7 @@ function processEscapes(input: string): { output: string; stop: boolean } {
+             i += 2;
+           } else {
+             const code = parseInt(hex, 16);
+-            result += String.fromCharCode(code);
++            result += byteChar(code, rawBytes);
+             i = j;
+           }
+           break;
+@@ -119,7 +128,7 @@ function processEscapes(input: string): { output: string; stop: boolean } {
+             i += 2;
+           } else {
+             const code = parseInt(hex, 16);
+-            result += String.fromCodePoint(code);
++            result += codePointChars(code, rawBytes);
+             i = j;
+           }
+           break;
+@@ -142,7 +151,7 @@ function processEscapes(input: string): { output: string; stop: boolean } {
+           } else {
+             const code = parseInt(hex, 16);
+             try {
+-              result += String.fromCodePoint(code);
++              result += codePointChars(code, rawBytes);
+             } catch {
+               // Invalid code point, output as-is
+               result += `\\U${hex}`;
+@@ -200,13 +209,17 @@ export const echoCommand: RuntimeCommand = {
+ 
+     let output = args.slice(startIndex).join(" ");
+ 
++    const rawBytes = interpretEscapes && canMarkRawBytes([output]);
++    const stdoutOf = (text: string) =>
++      rawBytes ? rawByteOutput(text) : { stdout: text };
++
+     if (interpretEscapes) {
+-      const result = processEscapes(output);
++      const result = processEscapes(output, rawBytes);
+       output = result.output;
+       if (result.stop) {
+         // \c encountered - suppress newline and stop
+         return {
+-          stdout: output,
++          ...stdoutOf(output),
+           stderr: "",
+           exitCode: 0,
+           internalStdinConsumed: 0,
+@@ -219,7 +232,7 @@ export const echoCommand: RuntimeCommand = {
+     }
+ 
+     return {
+-      stdout: output,
++      ...stdoutOf(output),
+       stderr: "",
+       exitCode: 0,
+       internalStdinConsumed: 0,
+diff --git a/packages/just-bash/src/commands/printf/escapes.ts b/packages/just-bash/src/commands/printf/escapes.ts
+index 3a3ea75e..847f8771 100644
+--- a/packages/just-bash/src/commands/printf/escapes.ts
++++ b/packages/just-bash/src/commands/printf/escapes.ts
+@@ -3,7 +3,14 @@
+  * Used by printf command and find -printf
+  */
+ 
+-import { utf8ByteLength } from "../../encoding.js";
++import {
++  type ByteString,
++  bytesOutput,
++  encodeUtf8ToBytes,
++  latin1FromBytes,
++  unsafeBytesFromLatin1,
++  utf8ByteLength,
++} from "../../encoding.js";
+ import { ExecutionLimitError } from "../../interpreter/errors.js";
+ 
+ export { utf8ByteLength } from "../../encoding.js";
+@@ -29,6 +36,107 @@ export function assertFormattingInteger(
+   }
+ }
+ 
++/**
++ * Raw bytes from escapes.
++ *
++ * An escape such as `\x89` or `\211` names a byte, not a character. While a
++ * command builds its output as a JS string, bytes 0x80-0xff from escapes are
++ * kept as the lone surrogates U+DC80-U+DCFF (Python's "surrogateescape"), so
++ * they survive formatting and can be told apart from text. `rawByteOutput`
++ * then UTF-8 encodes the text and keeps those bytes verbatim, returning text
++ * when the whole output is valid UTF-8 and a byte stdout otherwise.
++ *
++ * The marking is only sound when the input holds no lone surrogates of its
++ * own; callers check `canMarkRawBytes` and fall back to Latin-1 characters.
++ */
++const RAW_BYTE_BASE = 0xdc00;
++const LONE_SURROGATE = /[\ud800-\udfff]/u;
++const RAW_BYTE = /[\udc80-\udcff]/u;
++const RAW_BYTE_RUN = /[\udc80-\udcff]+/gu;
++
++export function canMarkRawBytes(texts: readonly string[]): boolean {
++  return !texts.some((text) => LONE_SURROGATE.test(text));
++}
++
++/** One byte named by an escape. Values above 0xff stay characters. */
++export function byteChar(byte: number, rawBytes: boolean): string {
++  return rawBytes && byte >= 0x80 && byte <= 0xff
++    ? String.fromCharCode(RAW_BYTE_BASE + byte)
++    : String.fromCharCode(byte);
++}
++
++/**
++ * A code point named by `\u` or `\U`. A surrogate has no UTF-8 form; bash
++ * writes its three-byte encoding, so do the same when marking raw bytes.
++ */
++export function codePointChars(codePoint: number, rawBytes: boolean): string {
++  if (rawBytes && codePoint >= 0xd800 && codePoint <= 0xdfff) {
++    return (
++      byteChar(0xe0 | (codePoint >> 12), true) +
++      byteChar(0x80 | ((codePoint >> 6) & 0x3f), true) +
++      byteChar(0x80 | (codePoint & 0x3f), true)
++    );
++  }
++  return String.fromCodePoint(codePoint);
++}
++
++function latin1FromRawBytes(run: string): string {
++  let latin1 = "";
++  for (let i = 0; i < run.length; i++) {
++    latin1 += String.fromCharCode(run.charCodeAt(i) - RAW_BYTE_BASE);
++  }
++  return latin1;
++}
++
++function rawByteString(text: string): ByteString {
++  let bytes = "";
++  let last = 0;
++  for (const match of text.matchAll(RAW_BYTE_RUN)) {
++    bytes += latin1FromBytes(encodeUtf8ToBytes(text.slice(last, match.index)));
++    bytes += latin1FromRawBytes(match[0]);
++    last = match.index + match[0].length;
++  }
++  bytes += latin1FromBytes(encodeUtf8ToBytes(text.slice(last)));
++  return unsafeBytesFromLatin1(bytes);
++}
++
++const utf8KeepingBom = new TextDecoder("utf-8", {
++  fatal: true,
++  ignoreBOM: true,
++});
++
++function utf8Text(bytes: ByteString): string | undefined {
++  try {
++    return utf8KeepingBom.decode(
++      Uint8Array.from(latin1FromBytes(bytes), (c) => c.charCodeAt(0)),
++    );
++  } catch {
++    return undefined;
++  }
++}
++
++/**
++ * Marked output as text: valid UTF-8 decodes, and otherwise each raw byte
++ * becomes the Latin-1 character of the same value.
++ */
++export function decodeRawBytes(text: string): string {
++  if (!RAW_BYTE.test(text)) return text;
++  return (
++    utf8Text(rawByteString(text)) ??
++    text.replace(RAW_BYTE_RUN, latin1FromRawBytes)
++  );
++}
++
++/** The stdout for marked output: text when it is valid UTF-8, else bytes. */
++export function rawByteOutput(
++  text: string,
++): { stdout: string } | ReturnType<typeof bytesOutput> {
++  if (!RAW_BYTE.test(text)) return { stdout: text };
++  const bytes = rawByteString(text);
++  const decoded = utf8Text(bytes);
++  return decoded === undefined ? bytesOutput(bytes) : { stdout: decoded };
++}
++
+ /**
+  * Apply width and alignment to a string value
+  * Supports: width (right-justify), -width (left-justify), .precision (truncate)
+@@ -141,6 +249,7 @@ export function parseWidthPrecision(
+ export function processEscapes(
+   str: string,
+   maxBytes: number = DEFAULT_MAX_FORMAT_BYTES,
++  rawBytes = false,
+ ): string {
+   if (utf8ByteLength(str) > maxBytes) {
+     throw new ExecutionLimitError(
+@@ -208,7 +317,7 @@ export function processEscapes(
+             octal += str[j];
+             j++;
+           }
+-          result += String.fromCharCode(parseInt(octal, 8));
++          result += byteChar(parseInt(octal, 8), rawBytes);
+           i = j;
+           break;
+         }
+@@ -230,12 +339,15 @@ export function processEscapes(
+           if (bytes.length > 0) {
+             // Try to decode the bytes as UTF-8
+             try {
+-              const decoder = new TextDecoder("utf-8", { fatal: true });
++              const decoder = new TextDecoder("utf-8", {
++                fatal: true,
++                ignoreBOM: true,
++              });
+               result += decoder.decode(new Uint8Array(bytes));
+             } catch {
+-              // If not valid UTF-8, fall back to Latin-1 (1:1 byte to codepoint)
++              // If not valid UTF-8, keep the bytes (Latin-1 when not marking)
+               for (const byte of bytes) {
+-                result += String.fromCharCode(byte);
++                result += byteChar(byte, rawBytes);
+               }
+             }
+             i = j;
+@@ -255,7 +367,7 @@ export function processEscapes(
+             j++;
+           }
+           if (hex) {
+-            result += String.fromCodePoint(parseInt(hex, 16));
++            result += codePointChars(parseInt(hex, 16), rawBytes);
+             i = j;
+           } else {
+             result += "\\u";
+@@ -272,7 +384,7 @@ export function processEscapes(
+             j++;
+           }
+           if (hex) {
+-            result += String.fromCodePoint(parseInt(hex, 16));
++            result += codePointChars(parseInt(hex, 16), rawBytes);
+             i = j;
+           } else {
+             result += "\\U";
+diff --git a/packages/just-bash/src/commands/printf/printf.binary.test.ts b/packages/just-bash/src/commands/printf/printf.binary.test.ts
+index a17305f8..561be8b2 100644
+--- a/packages/just-bash/src/commands/printf/printf.binary.test.ts
++++ b/packages/just-bash/src/commands/printf/printf.binary.test.ts
+@@ -91,4 +91,74 @@ describe("printf with binary data", () => {
+       expect(decodeResult.stdout.charCodeAt(3)).toBe(0xab);
+     });
+   });
++
++  describe("bytes that are not UTF-8", () => {
++    async function bytesOf(command: string): Promise<number[]> {
++      const env = new Bash();
++      await env.exec(`${command} > /out.bin`);
++      return [...(await env.fs.readFileBuffer("/out.bin"))];
++    }
++
++    it("should write escape bytes to a file verbatim", async () => {
++      expect(await bytesOf("printf '\\x89PNG\\x00\\x01'")).toEqual([
++        0x89, 0x50, 0x4e, 0x47, 0x00, 0x01,
++      ]);
++    });
++
++    it("should keep text around raw bytes as UTF-8", async () => {
++      expect(await bytesOf("printf 'é\\xff%s' 'ü'")).toEqual([
++        0xc3, 0xa9, 0xff, 0xc3, 0xbc,
++      ]);
++    });
++
++    it("should write %b escape bytes verbatim", async () => {
++      expect(await bytesOf("printf '%b' 'a\\x89\\0303'")).toEqual([
++        0x61, 0x89, 0xc3,
++      ]);
++    });
++
++    it("should write a \\u surrogate as bash does", async () => {
++      expect(await bytesOf("printf '\\ud83d'")).toEqual([0xed, 0xa0, 0xbd]);
++    });
++
++    it("should pipe raw bytes verbatim", async () => {
++      const env = new Bash();
++      const result = await env.exec("printf '\\x89\\xff' | base64");
++      expect(result.stdout).toBe("if8=\n");
++    });
++
++    it("should output escape bytes that form UTF-8 as text", async () => {
++      const env = new Bash();
++      const octal = await env.exec("printf '\\303\\251'");
++      const hex = await env.exec("printf '\\xc3\\xa9'");
++      expect(octal.stdout).toBe("é");
++      expect(hex.stdout).toBe("é");
++      expect(await bytesOf("printf '\\303\\251'")).toEqual([0xc3, 0xa9]);
++    });
++
++    it("should keep a UTF-8 byte order mark that escapes write", async () => {
++      expect(await bytesOf("printf '\\xef\\xbb\\xbfA'")).toEqual([
++        0xef, 0xbb, 0xbf, 0x41,
++      ]);
++      expect(await bytesOf("printf '\\357\\273\\277A'")).toEqual([
++        0xef, 0xbb, 0xbf, 0x41,
++      ]);
++    });
++
++    it("should leave a lone surrogate in its arguments unchanged", async () => {
++      const env = new Bash();
++      const result = await env.exec("printf '%s' $'\\udc89'");
++      expect(result.stdout).toBe("\udc89");
++    });
++
++    it("should store raw bytes in a -v variable as Latin-1 characters", async () => {
++      const env = new Bash();
++      const invalid = await env.exec(
++        "printf -v v '\\x89z'; printf '%s' \"$v\" | base64",
++      );
++      const valid = await env.exec("printf -v v '\\303\\251'; echo \"$v\"");
++      expect(invalid.stdout).toBe("wol6\n");
++      expect(valid.stdout).toBe("é\n");
++    });
++  });
+ });
+diff --git a/packages/just-bash/src/commands/printf/printf.ts b/packages/just-bash/src/commands/printf/printf.ts
+index 81371249..a0dc92aa 100644
+--- a/packages/just-bash/src/commands/printf/printf.ts
++++ b/packages/just-bash/src/commands/printf/printf.ts
+@@ -10,7 +10,12 @@ import { hasHelpFlag, showHelp } from "../help.js";
+ import {
+   applyWidth,
+   assertFormattingInteger,
++  byteChar,
++  canMarkRawBytes,
++  codePointChars,
++  decodeRawBytes,
+   processEscapes,
++  rawByteOutput,
+   utf8ByteLength,
+ } from "./escapes.js";
+ import { formatStrftime } from "./strftime.js";
+@@ -18,9 +23,9 @@ import { formatStrftime } from "./strftime.js";
+ /**
+  * Decode a byte array as UTF-8 with error recovery.
+  * Valid UTF-8 sequences are decoded to their Unicode characters.
+- * Invalid bytes are preserved as Latin-1 characters (byte value = char code).
++ * Invalid bytes are kept as raw bytes (Latin-1 characters when not marking).
+  */
+-function decodeUtf8WithRecovery(bytes: number[]): string {
++function decodeUtf8WithRecovery(bytes: number[], rawBytes: boolean): string {
+   let result = "";
+   let i = 0;
+ 
+@@ -29,7 +34,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+ 
+     // ASCII (0xxxxxxx)
+     if (b0 < 0x80) {
+-      result += String.fromCharCode(b0);
++      result += byteChar(b0, rawBytes);
+       i++;
+       continue;
+     }
+@@ -47,7 +52,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+         continue;
+       }
+       // Invalid or incomplete - output as Latin-1
+-      result += String.fromCharCode(b0);
++      result += byteChar(b0, rawBytes);
+       i++;
+       continue;
+     }
+@@ -62,7 +67,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+         // Check for overlong encoding
+         if (b0 === 0xe0 && bytes[i + 1] < 0xa0) {
+           // Overlong - output first byte as Latin-1
+-          result += String.fromCharCode(b0);
++          result += byteChar(b0, rawBytes);
+           i++;
+           continue;
+         }
+@@ -73,7 +78,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+           (bytes[i + 2] & 0x3f);
+         if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
+           // Invalid surrogate - output first byte as Latin-1
+-          result += String.fromCharCode(b0);
++          result += byteChar(b0, rawBytes);
+           i++;
+           continue;
+         }
+@@ -82,7 +87,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+         continue;
+       }
+       // Invalid or incomplete - output as Latin-1
+-      result += String.fromCharCode(b0);
++      result += byteChar(b0, rawBytes);
+       i++;
+       continue;
+     }
+@@ -98,7 +103,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+         // Check for overlong encoding
+         if (b0 === 0xf0 && bytes[i + 1] < 0x90) {
+           // Overlong - output first byte as Latin-1
+-          result += String.fromCharCode(b0);
++          result += byteChar(b0, rawBytes);
+           i++;
+           continue;
+         }
+@@ -110,7 +115,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+         // Check for valid range (U+10000 to U+10FFFF)
+         if (codePoint > 0x10ffff) {
+           // Invalid - output first byte as Latin-1
+-          result += String.fromCharCode(b0);
++          result += byteChar(b0, rawBytes);
+           i++;
+           continue;
+         }
+@@ -119,13 +124,13 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+         continue;
+       }
+       // Invalid or incomplete - output as Latin-1
+-      result += String.fromCharCode(b0);
++      result += byteChar(b0, rawBytes);
+       i++;
+       continue;
+     }
+ 
+     // Invalid lead byte (10xxxxxx or 11111xxx) - output as Latin-1
+-    result += String.fromCharCode(b0);
++    result += byteChar(b0, rawBytes);
+     i++;
+   }
+ 
+@@ -231,8 +236,10 @@ export const printfCommand: RuntimeCommand = {
+         ctx.limits.maxOutputSize,
+       );
+ 
++      const rawBytes = canMarkRawBytes([format, ...formatArgs]);
++
+       // First, process escape sequences in the format string.
+-      const processedFormat = processEscapes(format, maxOutputBytes);
++      const processedFormat = processEscapes(format, maxOutputBytes, rawBytes);
+ 
+       // Format and handle argument reuse (bash loops through format until all args consumed)
+       let output = "";
+@@ -251,6 +258,7 @@ export const printfCommand: RuntimeCommand = {
+           argPos,
+           tz,
+           maxOutputBytes - outputBytes,
++          rawBytes,
+         );
+         const resultBytes = utf8ByteLength(result);
+         if (resultBytes > maxOutputBytes - outputBytes) {
+@@ -277,8 +285,11 @@ export const printfCommand: RuntimeCommand = {
+         // Format had no specifiers - output once
+       }
+ 
+-      // If -v was specified, store in variable instead of printing
++      // If -v was specified, store in variable instead of printing.
++      // A shell variable holds text, so raw bytes that are not valid UTF-8
++      // are stored as the Latin-1 characters of the same value.
+       if (targetVar) {
++        if (rawBytes) output = decodeRawBytes(output);
+         // Check for array subscript syntax: name[key] or name["key"] or name['key']
+         const arrayMatch = targetVar.match(
+           /^([a-zA-Z_][a-zA-Z0-9_]*)\[(['"]?)(.+?)\2\]$/,
+@@ -316,7 +327,7 @@ export const printfCommand: RuntimeCommand = {
+       }
+ 
+       return {
+-        stdout: output,
++        ...(rawBytes ? rawByteOutput(output) : { stdout: output }),
+         stderr: errorMessage,
+         exitCode: hadError ? 1 : 0,
+         internalStdinConsumed: 0,
+@@ -351,6 +362,7 @@ function formatOnce(
+   argPos: number,
+   tz?: string,
+   maxOutputBytes = 10 * 1024 * 1024,
++  rawBytes = false,
+ ): {
+   result: string;
+   argsConsumed: number;
+@@ -512,6 +524,7 @@ function formatOnce(
+         specifier,
+         arg,
+         maxOutputBytes - resultBytes,
++        rawBytes,
+       );
+       append(value);
+       if (parseError) {
+@@ -539,6 +552,7 @@ function formatValue(
+   specifier: string,
+   arg: string,
+   maxOutputBytes: number,
++  rawBytes: boolean,
+ ): {
+   value: string;
+   parseError: boolean;
+@@ -627,7 +641,7 @@ function formatValue(
+     case "b": {
+       // Interpret escape sequences in arg
+       // Returns {value, stopped} - if stopped is true, \c was encountered
+-      const bResult = processBEscapes(arg, maxOutputBytes);
++      const bResult = processBEscapes(arg, maxOutputBytes, rawBytes);
+       return {
+         value: bResult.value,
+         parseError: false,
+@@ -1118,6 +1132,7 @@ function formatFloat(spec: string, specifier: string, num: number): string {
+ function processBEscapes(
+   str: string,
+   maxOutputBytes: number,
++  rawBytes: boolean,
+ ): { value: string; stopped: boolean } {
+   if (utf8ByteLength(str) > maxOutputBytes) {
+     throw new ExecutionLimitError(
+@@ -1189,7 +1204,7 @@ function processBEscapes(
+ 
+           if (bytes.length > 0) {
+             // Decode bytes as UTF-8 with error recovery
+-            result += decodeUtf8WithRecovery(bytes);
++            result += decodeUtf8WithRecovery(bytes, rawBytes);
+             i = j;
+           } else {
+             result += "\\x";
+@@ -1206,7 +1221,7 @@ function processBEscapes(
+             j++;
+           }
+           if (hex) {
+-            result += String.fromCodePoint(parseInt(hex, 16));
++            result += codePointChars(parseInt(hex, 16), rawBytes);
+             i = j;
+           } else {
+             result += "\\u";
+@@ -1223,7 +1238,7 @@ function processBEscapes(
+             j++;
+           }
+           if (octal) {
+-            result += String.fromCharCode(parseInt(octal, 8));
++            result += byteChar(parseInt(octal, 8), rawBytes);
+           } else {
+             result += "\0"; // Just \0 is NUL
+           }
+@@ -1244,7 +1259,7 @@ function processBEscapes(
+             octal += str[j];
+             j++;
+           }
+-          result += String.fromCharCode(parseInt(octal, 8));
++          result += byteChar(parseInt(octal, 8), rawBytes);
+           i = j;
+           break;
+         }
+diff --git a/packages/just-bash/src/spec-tests/bash/cases/builtin-echo.test.sh b/packages/just-bash/src/spec-tests/bash/cases/builtin-echo.test.sh
+index a1e297f8..eae774c6 100644
+--- a/packages/just-bash/src/spec-tests/bash/cases/builtin-echo.test.sh
++++ b/packages/just-bash/src/spec-tests/bash/cases/builtin-echo.test.sh
+@@ -197,7 +197,6 @@ abcd\U00000065f
+ ## END
+ 
+ #### \0377 is the highest octal byte
+-## SKIP (known divergence): just-bash represents shell strings as JS Unicode; raw byte escapes (`\0NNN`, `\xNN`) produce codepoints, not bytes, so a piped byte consumer sees the UTF-8 encoding of the codepoint instead of the raw byte.
+ echo -en '\03777' | od -A n -t x1 | sed 's/ \+/ /g'
+ ## STDOUT:
+  ff 37
+@@ -220,7 +219,6 @@ echo -en '\04000' | od -A n -t x1 | sed 's/ \+/ /g'
+ ## END
+ 
+ #### \0777 is out of range
+-## SKIP (known divergence): see "\0377 is the highest octal byte" above — raw byte escapes piped to a byte consumer get UTF-8 encoded.
+ flags='-en'
+ case $SH in dash) flags='-n' ;; esac
+ 

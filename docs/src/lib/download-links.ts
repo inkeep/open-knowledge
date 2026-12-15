@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-const RELEASES_API_URL = 'https://api.github.com/repos/inkeep/open-knowledge/releases';
+const RELEASES_API_URL = 'https://api.github.com/repos/inkeep/openknowledge/releases';
 const MATCHING_TAG_REFS_API_URL =
-  'https://api.github.com/repos/inkeep/open-knowledge/git/matching-refs/tags';
+  'https://api.github.com/repos/inkeep/openknowledge/git/matching-refs/tags';
 const RELEASES_PER_PAGE = 100;
 export const MAX_RELEASE_PAGES = 5;
 const MAX_TAG_FALLBACK_LOOKUPS = 5;
@@ -10,6 +10,8 @@ const MAX_TAG_FALLBACK_LOOKUPS = 5;
 export const DMG_ASSET_NAME = 'OpenKnowledge-arm64.dmg';
 export const BETA_DMG_ASSET_NAME = 'OpenKnowledge-Beta-arm64.dmg';
 export const CLOUD_DMG_ASSET_NAME = 'OpenKnowledge-Cloud-arm64.dmg';
+export const CLOUD_WINDOWS_SETUP_X64_ASSET_NAME = 'OpenKnowledge-Cloud-Setup-x64.exe';
+export const CLOUD_WINDOWS_SETUP_ARM64_ASSET_NAME = 'OpenKnowledge-Cloud-Setup-arm64.exe';
 export const CLOUD_LINUX_DEB_X64_ASSET_NAME = 'OpenKnowledge-Cloud-amd64.deb';
 export const CLOUD_LINUX_DEB_ARM64_ASSET_NAME = 'OpenKnowledge-Cloud-arm64.deb';
 export const CLOUD_LINUX_RPM_X64_ASSET_NAME = 'OpenKnowledge-Cloud-x86_64.rpm';
@@ -17,6 +19,8 @@ export const CLOUD_LINUX_RPM_ARM64_ASSET_NAME = 'OpenKnowledge-Cloud-aarch64.rpm
 
 export type CloudDownloadTargetId =
   | 'macos-arm64'
+  | 'windows-x64'
+  | 'windows-arm64'
   | 'linux-deb-x64'
   | 'linux-deb-arm64'
   | 'linux-rpm-x64'
@@ -24,9 +28,9 @@ export type CloudDownloadTargetId =
 
 export interface CloudDownloadTarget {
   readonly id: CloudDownloadTargetId;
-  readonly os: 'macos' | 'linux';
+  readonly os: 'macos' | 'windows' | 'linux';
   readonly arch: 'arm64' | 'x64';
-  readonly format: 'dmg' | 'deb' | 'rpm';
+  readonly format: 'dmg' | 'exe' | 'deb' | 'rpm';
   readonly assetName: string;
 }
 
@@ -37,6 +41,20 @@ export const CLOUD_DOWNLOAD_TARGETS: readonly CloudDownloadTarget[] = [
     arch: 'arm64',
     format: 'dmg',
     assetName: CLOUD_DMG_ASSET_NAME,
+  },
+  {
+    id: 'windows-x64',
+    os: 'windows',
+    arch: 'x64',
+    format: 'exe',
+    assetName: CLOUD_WINDOWS_SETUP_X64_ASSET_NAME,
+  },
+  {
+    id: 'windows-arm64',
+    os: 'windows',
+    arch: 'arm64',
+    format: 'exe',
+    assetName: CLOUD_WINDOWS_SETUP_ARM64_ASSET_NAME,
   },
   {
     id: 'linux-deb-x64',
@@ -86,9 +104,9 @@ export function resolveCloudTargetFromParams(params: URLSearchParams): CloudDown
   );
 }
 
-export const STABLE_DMG_URL = `https://github.com/inkeep/open-knowledge/releases/latest/download/${DMG_ASSET_NAME}`;
+export const STABLE_DMG_URL = `https://github.com/inkeep/openknowledge/releases/latest/download/${DMG_ASSET_NAME}`;
 
-const RELEASE_ASSET_BASE = 'https://github.com/inkeep/open-knowledge/releases/latest/download';
+const RELEASE_ASSET_BASE = 'https://github.com/inkeep/openknowledge/releases/latest/download';
 export const STABLE_WINDOWS_SETUP_X64_URL = `${RELEASE_ASSET_BASE}/OpenKnowledge-Setup-x64.exe`;
 export const STABLE_WINDOWS_SETUP_ARM64_URL = `${RELEASE_ASSET_BASE}/OpenKnowledge-Setup-arm64.exe`;
 export const LINUX_DEB_X64_URL = `${RELEASE_ASSET_BASE}/OpenKnowledge-amd64.deb`;
@@ -96,7 +114,7 @@ export const LINUX_DEB_ARM64_URL = `${RELEASE_ASSET_BASE}/OpenKnowledge-arm64.de
 export const LINUX_RPM_X64_URL = `${RELEASE_ASSET_BASE}/OpenKnowledge-x86_64.rpm`;
 export const LINUX_RPM_ARM64_URL = `${RELEASE_ASSET_BASE}/OpenKnowledge-aarch64.rpm`;
 
-export const RELEASES_PAGE_URL = 'https://github.com/inkeep/open-knowledge/releases';
+export const RELEASES_PAGE_URL = 'https://github.com/inkeep/openknowledge/releases';
 export const CLOUD_RELEASES_PAGE_URL = `${RELEASES_PAGE_URL}?q=cloud&expanded=true`;
 export const CLOUD_DOWNLOAD_PAGE_PATH = '/cloud-beta/download';
 

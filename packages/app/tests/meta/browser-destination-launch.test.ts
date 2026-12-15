@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import {
   BROWSER_TIER_COMMAND,
   CHROMIUM_GC_FORCE_ENV,
@@ -156,7 +157,7 @@ describe('the browser tier launch environment', () => {
     expect(run.killed).toBe(false);
     expect(run.exitCode).toBe(1);
     expect(run.output).toContain(`failed to load config from ${config}`);
-    expect(run.output).not.toContain('Test Files');
+    expect(outsideTempDir(run.output)).not.toContain('Test Files');
   });
 
   test('a browser tier config that names no browser instance fails instead of running nothing', async () => {

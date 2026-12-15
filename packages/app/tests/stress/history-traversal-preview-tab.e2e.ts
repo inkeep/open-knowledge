@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { type ApiHelpers, expect, REQUIRED_FIXTURE_ENTRY_NAMES, test } from './_helpers';
+import { browserTabSessionStorageKey, savedPane } from './_helpers/tab-session-storage-key.ts';
 
 function sidebarTreeItem(page: Page, accessibleLabel: string): Locator {
   return page
@@ -14,18 +15,12 @@ function editorTab(page: Page, label: string): Locator {
     .locator(`button[aria-label="${label}"]`);
 }
 
-async function openTabIds(page: Page): Promise<string[] | null> {
-  return page.evaluate(() => {
-    const raw = window.localStorage.getItem(`ok-editor-tabs-v1:${window.location.origin}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { panes?: Array<{ openTabs?: unknown }> };
-    const openTabs = parsed.panes?.[0]?.openTabs;
-    return Array.isArray(openTabs) ? (openTabs as string[]) : null;
-  });
+async function openTabIds(page: Page, storageKey: string): Promise<string[] | null> {
+  return (await page.evaluate(savedPane, storageKey))?.openTabs ?? null;
 }
 
-async function expectOpenTabs(page: Page, expected: string[]) {
-  await expect.poll(() => openTabIds(page)).toEqual(expected);
+async function expectOpenTabs(page: Page, expected: string[], storageKey: string) {
+  await expect.poll(() => openTabIds(page, storageKey)).toEqual(expected);
 }
 
 async function expectHash(page: Page, expected: string) {
@@ -92,7 +87,12 @@ async function armHashChangeReentry(page: Page): Promise<void> {
   });
 }
 
-async function seedThreeDocs(api: ApiHelpers, page: Page): Promise<[string, string, string]> {
+async function seedThreeDocs(
+  api: ApiHelpers,
+  page: Page,
+  baseURL: string,
+): Promise<{ names: [string, string, string]; storageKey: string }> {
+  const storageKey = await browserTabSessionStorageKey(baseURL);
   const id = randomUUID().slice(0, 8);
   const names: [string, string, string] = [`hist-a-${id}`, `hist-b-${id}`, `hist-c-${id}`];
   await api.seedDocs(names.map((name) => ({ name, markdown: `# ${name}\n\nSeed body.\n` })));
@@ -100,55 +100,63 @@ async function seedThreeDocs(api: ApiHelpers, page: Page): Promise<[string, stri
   for (const label of [...REQUIRED_FIXTURE_ENTRY_NAMES, ...names.map((name) => `${name}.md`)]) {
     await expect(sidebarTreeItem(page, label)).toBeVisible();
   }
-  return names;
+  return { names, storageKey };
 }
 
 test.describe('history traversal and the preview tab slot', () => {
   test('back to a previewed doc reuses the preview slot instead of appending a tab', async ({
     page,
     api,
+    workerServer,
   }) => {
-    const [a, b, c] = await seedThreeDocs(api, page);
+    const {
+      names: [a, b, c],
+      storageKey,
+    } = await seedThreeDocs(api, page, workerServer.baseURL);
 
     await sidebarTreeItem(page, `${a}.md`).click();
-    await expectOpenTabs(page, [a]);
+    await expectOpenTabs(page, [a], storageKey);
     await sidebarTreeItem(page, `${b}.md`).click();
-    await expectOpenTabs(page, [b]);
+    await expectOpenTabs(page, [b], storageKey);
     await sidebarTreeItem(page, `${c}.md`).click();
-    await expectOpenTabs(page, [c]);
+    await expectOpenTabs(page, [c], storageKey);
     await expectPreviewTab(editorTab(page, `${c}.md`), true);
 
     await page.goBack();
-    await expectHash(page, `#/${b}`);
-    await expectOpenTabs(page, [b]);
+    await expectHash(page, `#/${b}.md`);
+    await expectOpenTabs(page, [b], storageKey);
     await expectPreviewTab(editorTab(page, `${b}.md`), true);
     await expect(editorTab(page, `${c}.md`)).toHaveCount(0);
 
     await page.goBack();
-    await expectHash(page, `#/${a}`);
-    await expectOpenTabs(page, [a]);
+    await expectHash(page, `#/${a}.md`);
+    await expectOpenTabs(page, [a], storageKey);
     await expectPreviewTab(editorTab(page, `${a}.md`), true);
     await expect(editorTab(page, `${b}.md`)).toHaveCount(0);
 
     await page.goForward();
-    await expectHash(page, `#/${b}`);
-    await expectOpenTabs(page, [b]);
+    await expectHash(page, `#/${b}.md`);
+    await expectOpenTabs(page, [b], storageKey);
     await expectPreviewTab(editorTab(page, `${b}.md`), true);
   });
 
   test('back to a previewed doc remains preview when the hash handler is re-entered', async ({
     page,
     api,
+    workerServer,
   }) => {
     await installHashChangeReentry(page);
-    const [a, b, c] = await seedThreeDocs(api, page);
+    const {
+      names: [a, b, c],
+      storageKey,
+    } = await seedThreeDocs(api, page, workerServer.baseURL);
 
     await sidebarTreeItem(page, `${a}.md`).click();
-    await expectOpenTabs(page, [a]);
+    await expectOpenTabs(page, [a], storageKey);
     await sidebarTreeItem(page, `${b}.md`).click();
-    await expectOpenTabs(page, [b]);
+    await expectOpenTabs(page, [b], storageKey);
     await sidebarTreeItem(page, `${c}.md`).click();
-    await expectOpenTabs(page, [c]);
+    await expectOpenTabs(page, [c], storageKey);
     await expectPreviewTab(editorTab(page, `${c}.md`), true);
 
     await armHashChangeReentry(page);
@@ -158,8 +166,8 @@ test.describe('history traversal and the preview tab slot', () => {
         message: 'the armed hashchange was not delivered twice to its listeners',
       })
       .toBeGreaterThan(0);
-    await expectHash(page, `#/${b}`);
-    await expectOpenTabs(page, [b]);
+    await expectHash(page, `#/${b}.md`);
+    await expectOpenTabs(page, [b], storageKey);
     await expectPreviewTab(editorTab(page, `${b}.md`), true);
     await expect(editorTab(page, `${c}.md`)).toHaveCount(0);
   });

@@ -22,7 +22,7 @@ const fixturePid = 24680;
 const listenerHeader = 'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n';
 const nodeDefaultMaxBuffer = 1024 * 1024;
 let directory: string;
-let project: string;
+let brain: string;
 let lockDir: string;
 
 function provideOutput(read: (program: string, args: string[]) => Output) {
@@ -62,8 +62,8 @@ function emptyOutput(program: string): Output {
 
 beforeEach(() => {
   directory = realpathSync(mkdtempSync(join(tmpdir(), 'ok-process-collectors-')));
-  project = join(directory, 'project');
-  lockDir = join(project, '.ok', 'local');
+  brain = join(directory, 'project');
+  lockDir = join(brain, '.openknowledge', 'local');
   mkdirSync(lockDir, { recursive: true });
   writeFileSync(join(lockDir, 'server.lock'), '{}');
   const caller = join(directory, 'caller');
@@ -300,7 +300,7 @@ describe('listener enumeration', () => {
         };
       }
       if (program === 'lsof' && args.includes('cwd'))
-        return { stdout: [`p${fixturePid}\nn${project}\n`] };
+        return { stdout: [`p${fixturePid}\nn${brain}\n`] };
       return emptyOutput(program);
     });
   }
@@ -315,10 +315,7 @@ describe('listener enumeration', () => {
     provideLargeListenerTable();
 
     expect(await scanLockProcesses()).toEqual({
-      candidates: [
-        { lockDir, pid: fixturePid, source: 'listener-cwd' },
-        { lockDir: join(project, '.ok'), pid: fixturePid, source: 'listener-cwd' },
-      ],
+      candidates: [{ lockDir, pid: fixturePid, source: 'listener-cwd' }],
       unavailable: [],
     });
   });
@@ -345,7 +342,7 @@ describe('process listing diagnostics', () => {
     spawn.mockImplementation(() =>
       fakeChildProcess({
         stdout: (async function* () {
-          yield `PID COMMAND\n${fixturePid} node --ok-project-path=${project}\n`;
+          yield `PID COMMAND\n${fixturePid} node --ok-project-path=${brain}\n`;
           throw Object.assign(new Error('output read failed'), { code: 'EIO' });
         })(),
       }),

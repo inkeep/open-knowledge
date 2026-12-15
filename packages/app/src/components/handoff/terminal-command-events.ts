@@ -1,12 +1,8 @@
-import { shellSingleQuote, type TerminalLaunchCommand } from '@inkeep/open-knowledge-core/handoff';
+import { shellSingleQuote, type TerminalLaunchCommand } from '@inkeep/openknowledge-core/handoff';
 
-export type TerminalCommandId = 'install-slidev' | 'git-status';
+export type TerminalCommandId = 'git-status';
 
 const TERMINAL_COMMANDS: Record<TerminalCommandId, TerminalLaunchCommand> = {
-  'install-slidev': {
-    executable: 'npm',
-    args: ['install', '-g', '@slidev/cli', '@slidev/theme-default'],
-  },
   'git-status': {
     executable: 'git',
     args: ['status'],
@@ -29,7 +25,7 @@ export function windowsTerminalCommandFor(id: string): TerminalLaunchCommand | u
     : undefined;
 }
 
-const TERMINAL_COMMAND_EVENT = 'open-knowledge:terminal-command';
+const TERMINAL_COMMAND_EVENT = 'openknowledge:terminal-command';
 
 export function requestTerminalCommand(
   id: TerminalCommandId,

@@ -1,16 +1,19 @@
 import type { Page } from '@playwright/test';
+import { readBrainListing } from '../brain-listing.test-helper';
+import { withCleanup } from '../with-cleanup.test-helper';
 import { expect, test } from './_helpers';
 
 const DESKTOP_VIEWPORT = { width: 1440, height: 900 } as const;
 
 const SEARCH_TELEMETRY_EVENT = 'ok.app_header.search.click';
+const SEARCH_NAME = /^Search(\s|$)/;
 const appHeader = (page: Page) => page.locator('header[data-app-header]');
 const pill = (page: Page) =>
   appHeader(page).locator(`[data-telemetry-event="${SEARCH_TELEMETRY_EVENT}"]`);
 const cmdkRoot = (page: Page) => page.locator('[cmdk-root]');
 const cmdkInput = (page: Page) => page.locator('[data-slot="command-input"]');
 const fileList = (page: Page) => page.locator('[data-slot="sidebar-container"]');
-const projectActionsToolbar = (page: Page) =>
+const brainActionsToolbar = (page: Page) =>
   page
     .locator('[data-sidebar-root-context]')
     .locator('xpath=ancestor::*[@data-slot="sidebar-group"][1]')
@@ -19,7 +22,7 @@ const projectActionsToolbar = (page: Page) =>
 async function deletePathIfExists(baseURL: string, kind: 'file' | 'folder', path: string) {
   const response = await fetch(`${baseURL}/api/delete-path`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind, path }),
   });
   if (response.ok || response.status === 404) return;
@@ -53,7 +56,7 @@ async function restoreRequiredFixtureEntries({
 }) {
   const folderResponse = await fetch(`${baseURL}/api/create-folder`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: 'sidebar-folder' }),
   });
   if (!folderResponse.ok && folderResponse.status !== 409) {
@@ -66,11 +69,7 @@ async function restoreRequiredFixtureEntries({
   await api.createPage('sidebar-folder/nested-doc.md');
   await expect
     .poll(async () => {
-      const response = await fetch(`${baseURL}/api/documents`);
-      const body = (await response.json()) as {
-        documents?: Array<{ docName?: string; kind?: string; path?: string }>;
-      };
-      const documents = body.documents ?? [];
+      const { items: documents } = await readBrainListing(baseURL);
       return (
         documents.some((entry) => entry.kind === 'folder' && entry.path === 'sidebar-folder') &&
         documents.some((entry) => entry.kind === 'document' && entry.docName === 'test-doc')
@@ -80,13 +79,13 @@ async function restoreRequiredFixtureEntries({
 }
 
 test.describe('header-search-pill — discovery, click, keyboard, semantics', () => {
-  test('icon button renders in the app header on initial load with the locked telemetry attribute', async ({
+  test('search bar renders in the app header on initial load with its label, shortcut and the locked telemetry attribute', async ({
     page,
     api,
   }) => {
     await api.seedDocs([{ name: 'q001', markdown: '# q001\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q001');
+    await page.goto('/#/q001.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await expect(pill(page)).toBeVisible();
@@ -94,13 +93,13 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
     const childCount = await pill(page).evaluate((el) => ({
       hasSvg: !!el.querySelector('svg'),
       hasKbd: !!el.querySelector('kbd'),
-      hasLabelSpan: Array.from(el.querySelectorAll('span')).some(
-        (sp) => sp.textContent === 'Search',
+      hasLabelSpan: Array.from(el.querySelectorAll('span')).some((sp) =>
+        sp.textContent?.startsWith('Search'),
       ),
     }));
     expect(childCount.hasSvg).toBe(true);
-    expect(childCount.hasKbd).toBe(false);
-    expect(childCount.hasLabelSpan).toBe(false);
+    expect(childCount.hasKbd).toBe(true);
+    expect(childCount.hasLabelSpan).toBe(true);
 
     await expect(pill(page)).toHaveAttribute('data-telemetry-event', SEARCH_TELEMETRY_EVENT);
     await expect(page.locator(`[data-telemetry-event="${SEARCH_TELEMETRY_EVENT}"]`)).toHaveCount(1);
@@ -112,7 +111,7 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
   }) => {
     await api.seedDocs([{ name: 'q002', markdown: '# q002\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q002');
+    await page.goto('/#/q002.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await expect(cmdkRoot(page)).toHaveCount(0);
@@ -128,7 +127,7 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
   }) => {
     await api.seedDocs([{ name: 'q003', markdown: '# q003\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q003');
+    await page.goto('/#/q003.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await page.keyboard.press('ControlOrMeta+k');
@@ -141,7 +140,7 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
   }) => {
     await api.seedDocs([{ name: 'q004', markdown: '# q004\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q004');
+    await page.goto('/#/q004.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await pill(page).click();
@@ -174,7 +173,7 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
   }) => {
     await api.seedDocs([{ name: 'q005', markdown: '# q005\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q005');
+    await page.goto('/#/q005.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await page.keyboard.press('ControlOrMeta+k');
@@ -184,7 +183,7 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
     await expect(cmdkRoot(page)).toBeHidden({ timeout: 2_000 });
   });
 
-  test('project actions live under the project-root row and Search sits in the app header, not the file list', async ({
+  test('brain actions live under the brain-root row and Search sits in the app header, not the file list', async ({
     page,
     api,
     workerServer,
@@ -192,27 +191,14 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
     await api.seedDocs([{ name: 'q006', markdown: '# q006\n\nBody.' }]);
     const folderRes = await fetch(`${workerServer.baseURL}/api/create-folder`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: 'sidebar-folder' }),
     });
     if (!folderRes.ok && folderRes.status !== 409) {
       throw new Error(`create-folder failed: ${folderRes.status}`);
     }
-    const templateRes = await fetch(`${workerServer.baseURL}/api/template`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        folder: '',
-        name: 'q006-template',
-        frontmatter: { title: 'Q006 template' },
-        body: 'Template body',
-      }),
-    });
-    if (!templateRes.ok) {
-      throw new Error(`PUT /api/template failed: ${templateRes.status}`);
-    }
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q006');
+    await page.goto('/#/q006.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await expect(page.getByRole('button', { name: 'Tree view options' })).toBeVisible({
@@ -221,39 +207,42 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
 
     await expect(fileList(page).locator('[data-slot="sidebar-header"]')).toHaveCount(0);
     await expect(
-      fileList(page).locator('[data-sidebar-project-row]').getByTestId('sidebar-toolbar'),
+      fileList(page).locator('[data-sidebar-brain-row]').getByTestId('sidebar-toolbar'),
     ).toHaveCount(1);
-    await expect(fileList(page).getByRole('button', { name: 'Search' })).toHaveCount(0);
-    await expect(appHeader(page).getByRole('button', { name: 'Search' })).toHaveCount(1);
+    await expect(
+      fileList(page).locator(`[data-telemetry-event="${SEARCH_TELEMETRY_EVENT}"]`),
+    ).toHaveCount(0);
+    await expect(appHeader(page).getByRole('button', { name: SEARCH_NAME })).toHaveCount(1);
 
-    const toolbar = projectActionsToolbar(page);
+    const toolbar = brainActionsToolbar(page);
     await expect(toolbar).toBeVisible();
 
     await expect(toolbar.getByRole('button', { name: 'Tree view options' })).toBeVisible();
     await expect(toolbar.getByRole('button', { name: 'New file' })).toBeVisible();
-    await expect(toolbar.getByRole('button', { name: 'New from template' })).toBeVisible();
     await expect(toolbar.getByRole('button', { name: 'New folder' })).toBeVisible();
   });
 
-  test('icon button has accessible name "Search" via aria-label; icon is aria-hidden; no visible label', async ({
+  test('search bar has an accessible name matching its visible label; icon is aria-hidden', async ({
     page,
     api,
   }) => {
     await api.seedDocs([{ name: 'q007', markdown: '# q007\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q007');
+    await page.goto('/#/q007.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
-    const matchingPills = page.getByRole('button', { name: 'Search', exact: true });
+    const matchingPills = appHeader(page).getByRole('button', { name: SEARCH_NAME });
     await expect(matchingPills).toHaveCount(1);
 
     const ariaLabel = await pill(page).getAttribute('aria-label');
-    expect(ariaLabel).toBe('Search');
+    expect(ariaLabel).toMatch(SEARCH_NAME);
 
-    const hasLabelSpan = await pill(page).evaluate((el) =>
-      Array.from(el.querySelectorAll('span')).some((sp) => sp.textContent === 'Search'),
+    const visibleLabel = await pill(page).evaluate(
+      (el) =>
+        Array.from(el.querySelectorAll('span')).find((sp) => sp.textContent?.startsWith('Search'))
+          ?.textContent ?? null,
     );
-    expect(hasLabelSpan).toBe(false);
+    expect(visibleLabel).toBe(ariaLabel);
 
     const svgAriaHidden = await pill(page).locator('svg').first().getAttribute('aria-hidden');
     expect(svgAriaHidden).toBe('true');
@@ -268,7 +257,7 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
       { name: 'bb', markdown: '# bb\n\nUnrelated body.' },
     ]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/bb');
+    await page.goto('/#/bb.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await pill(page).click();
@@ -293,18 +282,18 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
     await page.keyboard.press('Enter');
     await expect(cmdkRoot(page)).toBeHidden({ timeout: 2_000 });
 
-    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/aa');
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/aa.md');
   });
 });
 
 test.describe('header-search-pill — visual anatomy and layout', () => {
-  test('icon button has a small (non-pill) corner radius — NOT rounded-full', async ({
+  test('search bar has a small (non-pill) corner radius — NOT rounded-full', async ({
     page,
     api,
   }) => {
     await api.seedDocs([{ name: 'q009', markdown: '# q009\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q009');
+    await page.goto('/#/q009.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     const styles = await pill(page).evaluate((el) => {
@@ -321,21 +310,20 @@ test.describe('header-search-pill — visual anatomy and layout', () => {
     expect(r).toBeLessThanOrEqual(13);
   });
 
-  test('hover tooltip carries the platform-aware kbd hint — Mac shows ⌘ K, non-Mac shows Ctrl K', async ({
+  test('the search bar shows the platform-aware shortcut — Mac shows ⌘ K, non-Mac shows Ctrl K', async ({
     page,
     api,
   }) => {
     await api.seedDocs([{ name: 'q010', markdown: '# q010\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q010');
+    await page.goto('/#/q010.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
-    await pill(page).hover();
-    const tooltipKbd = page.locator('[data-slot="tooltip-content"] kbd').first();
-    await expect(tooltipKbd).toBeVisible({ timeout: 2_000 });
+    const shortcut = pill(page).locator('kbd');
+    await expect(shortcut).toBeVisible();
 
     const isMac = await page.evaluate(() => navigator.userAgent.includes('Mac'));
-    const kbdText = await tooltipKbd.textContent();
+    const kbdText = await shortcut.textContent();
     if (isMac) {
       expect(kbdText).toBe('⌘ K');
     } else {
@@ -343,13 +331,13 @@ test.describe('header-search-pill — visual anatomy and layout', () => {
     }
   });
 
-  test('visual anatomy — icon-only, roughly square (~28px), inside the header row and its leading group', async ({
+  test('visual anatomy — a bar wider than tall, vertically centred in the header row and horizontally centred in the header', async ({
     page,
     api,
   }) => {
     await api.seedDocs([{ name: 'q011', markdown: '# q011\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q011');
+    await page.goto('/#/q011.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     const layout = await pill(page).evaluate((el) => {
@@ -357,8 +345,8 @@ test.describe('header-search-pill — visual anatomy and layout', () => {
       const rect = button.getBoundingClientRect();
       const svg = button.querySelector('svg');
       const header = button.closest('header[data-app-header]');
-      const leading = button.closest('[data-app-header-leading]');
-      if (!svg || !header || !leading) return { ok: false as const };
+      const centre = button.closest('[data-app-header-center]');
+      if (!svg || !header || !centre) return { ok: false as const };
       const headerRect = header.getBoundingClientRect();
       return {
         ok: true as const,
@@ -366,46 +354,47 @@ test.describe('header-search-pill — visual anatomy and layout', () => {
         width: rect.width,
         topGap: rect.top - headerRect.top,
         bottomGap: headerRect.bottom - rect.bottom,
+        centreOffset: rect.left + rect.width / 2 - (headerRect.left + headerRect.width / 2),
       };
     });
-    if (!layout.ok) throw new Error('search icon button is not in the app header leading group');
+    if (!layout.ok) throw new Error('search bar is not in the app header centre');
 
     expect(layout.height).toBeGreaterThanOrEqual(24);
     expect(layout.height).toBeLessThanOrEqual(32);
-    expect(layout.width).toBeGreaterThanOrEqual(24);
-    expect(layout.width).toBeLessThanOrEqual(32);
+    expect(layout.width).toBeGreaterThan(layout.height * 2);
+    expect(Math.abs(layout.centreOffset)).toBeLessThanOrEqual(1);
     expect(layout.topGap).toBeGreaterThanOrEqual(0);
     expect(layout.bottomGap).toBeGreaterThanOrEqual(0);
     expect(Math.abs(layout.topGap - layout.bottomGap)).toBeLessThanOrEqual(1);
   });
 
-  test('desktop viewport (≥1280px) renders the pill cleanly within the header leading group', async ({
+  test('desktop viewport (≥1280px) renders the pill cleanly within the header centre', async ({
     page,
     api,
   }) => {
     await api.seedDocs([{ name: 'q012', markdown: '# q012\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q012');
+    await page.goto('/#/q012.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     const fit = await pill(page).evaluate((el) => {
       const pillEl = el as HTMLElement;
-      const leading = pillEl.closest('[data-app-header-leading]');
-      if (!leading) return { ok: false as const };
+      const centre = pillEl.closest('[data-app-header-center]');
+      if (!centre) return { ok: false as const };
       const pillRect = pillEl.getBoundingClientRect();
-      const leadingRect = leading.getBoundingClientRect();
+      const centreRect = centre.getBoundingClientRect();
       return {
         ok: true as const,
         pillLeft: pillRect.left,
         pillRight: pillRect.right,
-        leadingLeft: leadingRect.left,
-        leadingRight: leadingRect.right,
+        centreLeft: centreRect.left,
+        centreRight: centreRect.right,
       };
     });
-    if (!fit.ok) throw new Error('app header leading group not found in DOM');
+    if (!fit.ok) throw new Error('app header centre not found in DOM');
 
-    expect(fit.pillLeft + 0.5).toBeGreaterThanOrEqual(fit.leadingLeft);
-    expect(fit.pillRight - 0.5).toBeLessThanOrEqual(fit.leadingRight);
+    expect(fit.pillLeft + 0.5).toBeGreaterThanOrEqual(fit.centreLeft);
+    expect(fit.pillRight - 0.5).toBeLessThanOrEqual(fit.centreRight);
   });
 
   test('small viewport (<1024px below partition) renders the pill in the header without opening the file list', async ({
@@ -414,13 +403,13 @@ test.describe('header-search-pill — visual anatomy and layout', () => {
   }) => {
     await api.seedDocs([{ name: 'q013', markdown: '# q013\n\nBody.' }]);
     await page.setViewportSize({ width: 900, height: 800 });
-    await page.goto('/#/q013');
+    await page.goto('/#/q013.md');
 
     await expect(pill(page)).toBeVisible({ timeout: 15_000 });
 
     const fit = await pill(page).evaluate((el) => {
       const pillEl = el as HTMLElement;
-      const parent = pillEl.closest('[data-app-header-leading]');
+      const parent = pillEl.closest('[data-app-header-center]');
       if (!parent) return { ok: false as const };
       const pillRect = pillEl.getBoundingClientRect();
       const parentRect = parent.getBoundingClientRect();
@@ -432,11 +421,10 @@ test.describe('header-search-pill — visual anatomy and layout', () => {
         rightDelta: parentRect.right - pillRect.right,
       };
     });
-    if (!fit.ok) throw new Error('app header leading group not found');
+    if (!fit.ok) throw new Error('app header centre not found');
     expect(fit.leftDelta).toBeGreaterThanOrEqual(-1);
     expect(fit.rightDelta).toBeGreaterThanOrEqual(-1);
     expect(fit.pillWidth).toBeGreaterThanOrEqual(24);
-    expect(fit.pillWidth).toBeLessThanOrEqual(32);
   });
 
   test('hover and focus-visible states render via shadcn Button cva (not suppressed by pill overrides)', async ({
@@ -445,7 +433,7 @@ test.describe('header-search-pill — visual anatomy and layout', () => {
   }) => {
     await api.seedDocs([{ name: 'q014', markdown: '# q014\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q014');
+    await page.goto('/#/q014.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     const baseline = await pill(page).evaluate(
@@ -498,7 +486,7 @@ test.describe('header-search-pill — Electron host & sidebar-state', () => {
   }) => {
     await api.seedDocs([{ name: 'q017', markdown: '# q017\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q017');
+    await page.goto('/#/q017.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await pill(page).click();
@@ -511,10 +499,10 @@ test.describe('header-search-pill — Electron host & sidebar-state', () => {
   }) => {
     await api.seedDocs([{ name: 'q020', markdown: '# q020\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q020');
+    await page.goto('/#/q020.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
-    const searchButtons = page.getByRole('button', { name: 'Search', exact: true });
+    const searchButtons = appHeader(page).getByRole('button', { name: SEARCH_NAME });
     const pillRect = () =>
       pill(page).evaluate((el) => {
         const { left, top } = (el as HTMLElement).getBoundingClientRect();
@@ -547,15 +535,15 @@ test.describe('header-search-pill — Electron host & sidebar-state', () => {
     expect(await pillRect()).toEqual(expandedRect);
   });
 
-  test('web-mode renders the project header alongside the pill', async ({ page, api }) => {
+  test('web-mode renders the brain header alongside the pill', async ({ page, api }) => {
     await api.seedDocs([{ name: 'q022', markdown: '# q022\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q022');
+    await page.goto('/#/q022.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
-    const projectHeader = page.locator('[data-sidebar-root-context]');
-    await expect(projectHeader).toBeVisible();
-    await expect(projectHeader).not.toBeEmpty();
+    const brainHeader = page.locator('[data-sidebar-root-context]');
+    await expect(brainHeader).toBeVisible();
+    await expect(brainHeader).not.toBeEmpty();
 
     await expect(pill(page)).toBeVisible();
   });
@@ -566,7 +554,7 @@ test.describe('header-search-pill — Electron host & sidebar-state', () => {
   }) => {
     await api.seedDocs([{ name: 'q023', markdown: '# q023\n\nBody.' }]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/q023');
+    await page.goto('/#/q023.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     const sidebar = page.locator('[data-slot="sidebar"]:not([data-mobile])').first();
@@ -585,46 +573,29 @@ test.describe('header-search-pill — Electron host & sidebar-state', () => {
       .toBe('expanded');
   });
 
-  test('empty workspace — pill and the 4-button project-actions toolbar remain available', async ({
+  test('empty workspace — pill and the brain-actions toolbar remain available', async ({
     page,
     api,
     workerServer,
   }) => {
-    try {
+    await withCleanup(async () => {
       await clearVisibleContentEntries(workerServer.baseURL, workerServer.contentDir);
       await api.testReset();
-
-      const templateRes = await fetch(`${workerServer.baseURL}/api/template`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          folder: '',
-          name: 'empty-workspace-template',
-          frontmatter: { title: 'Empty workspace template' },
-          body: 'Template body',
-        }),
-      });
-      if (!templateRes.ok) {
-        throw new Error(`PUT /api/template failed: ${templateRes.status}`);
-      }
 
       await page.setViewportSize(DESKTOP_VIEWPORT);
       await page.goto('/');
 
-      const toolbar = projectActionsToolbar(page);
+      const toolbar = brainActionsToolbar(page);
       await expect(toolbar).toBeVisible({ timeout: 15_000 });
 
       await expect(toolbar.getByRole('button', { name: 'New file' })).toBeVisible();
-      await expect(toolbar.getByRole('button', { name: 'New from template' })).toBeVisible();
       await expect(toolbar.getByRole('button', { name: 'New folder' })).toBeVisible();
 
       await expect(toolbar.getByRole('button', { name: 'Tree view options' })).toBeVisible();
 
       await expect(pill(page)).toBeVisible();
       await expect(pill(page).locator('svg')).toBeVisible();
-    } finally {
-      await restoreRequiredFixtureEntries({ api, baseURL: workerServer.baseURL });
-    }
+    }, [() => restoreRequiredFixtureEntries({ api, baseURL: workerServer.baseURL })]);
   });
 
   test('CommandPalette functionality unchanged — typing a query still yields results from the multi-scope backend', async ({
@@ -636,7 +607,7 @@ test.describe('header-search-pill — Electron host & sidebar-state', () => {
       { name: 'notes', markdown: '# notes\n\nMisc thoughts.' },
     ]);
     await page.setViewportSize(DESKTOP_VIEWPORT);
-    await page.goto('/#/guide');
+    await page.goto('/#/guide.md');
     await page.waitForSelector('[role="treeitem"]', { timeout: 15_000 });
 
     await pill(page).click();

@@ -1,8 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SERVER_EXIT_LOG } from '@inkeep/open-knowledge-core';
+import { SERVER_EXIT_LOG } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test } from 'vitest';
+import { restrictFilePermissions } from '../../../../test-support/file-permissions.test-helper.ts';
 import { createServerExitRecorder, type ServerExitRecord } from './server-exit-record.ts';
 
 const tmpDirs: string[] = [];
@@ -242,48 +243,77 @@ describe('createServerExitRecorder', () => {
   });
 
   test('an unwritable lockDir warns instead of throwing', () => {
-    const parent = makeLockDir();
-    const filePath = join(parent, 'not-a-dir');
-    writeFileSync(filePath, 'x');
-    const badLockDir = join(filePath, 'nested');
+    const lockDir = makeLockDir();
     const clock = makeClock();
     const { warnings, logger } = makeLogger();
     const recorder = createServerExitRecorder({ now: clock.now, logger });
+    const restore = restrictFilePermissions(lockDir, 0o555, ['WriteData']);
 
-    expect(() =>
-      recorder.recordExit({
-        lockDir: badLockDir,
-        pid: 1,
-        code: 1,
-        observer: 'utility-process',
-      }),
-    ).not.toThrow();
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]?.payload.event).toBe('server-exit-record.write-failed');
+    try {
+      expect(() =>
+        recorder.recordExit({
+          lockDir,
+          pid: 1,
+          code: 1,
+          observer: 'utility-process',
+        }),
+      ).not.toThrow();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.payload.event).toBe('server-exit-record.write-failed');
+      expect(existsSync(lockDir)).toBe(true);
+      expect(existsSync(join(lockDir, SERVER_EXIT_LOG))).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  test('an exit after the server removed its own session folder records nothing there and does not recreate it', () => {
+    const tmp = makeLockDir();
+    const sessionDir = join(tmp, 'ok-ephemeral-removed');
+    const { warnings, logger } = makeLogger();
+    const recorder = createServerExitRecorder({ now: makeClock().now, logger });
+
+    recorder.recordExit({
+      lockDir: join(sessionDir, '.openknowledge', 'local'),
+      pid: 42,
+      code: 0,
+      observer: 'detached-spawn',
+    });
+
+    expect(existsSync(sessionDir)).toBe(false);
+    expect(warnings).toEqual([]);
   });
 
   test('a throwing warn sink still cannot escape the write path', () => {
-    const parent = makeLockDir();
-    const filePath = join(parent, 'not-a-dir');
-    writeFileSync(filePath, 'x');
-    const badLockDir = join(filePath, 'nested');
+    const lockDir = makeLockDir();
     const clock = makeClock();
+    const { warnings, logger } = makeLogger();
     const recorder = createServerExitRecorder({
       now: clock.now,
       logger: {
-        warn: () => {
-          throw new Error("EACCES: permission denied, mkdir '/x/.ok/logs'");
+        warn: (payload, msg) => {
+          logger.warn(payload, msg);
+          throw new Error("EACCES: permission denied, mkdir '/x/.openknowledge/logs'");
         },
       },
     });
+    const restore = restrictFilePermissions(lockDir, 0o555, ['WriteData']);
 
-    expect(() =>
-      recorder.recordExit({
-        lockDir: badLockDir,
-        pid: 1,
-        code: 1,
-        observer: 'utility-process',
-      }),
-    ).not.toThrow();
+    try {
+      expect(() =>
+        recorder.recordExit({
+          lockDir,
+          pid: 1,
+          code: 1,
+          observer: 'utility-process',
+        }),
+      ).not.toThrow();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.payload.event).toBe('server-exit-record.write-failed');
+      expect(existsSync(lockDir)).toBe(true);
+      expect(existsSync(join(lockDir, SERVER_EXIT_LOG))).toBe(false);
+    } finally {
+      restore();
+    }
   });
 });

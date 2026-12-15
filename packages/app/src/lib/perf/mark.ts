@@ -1,4 +1,5 @@
 import { emitDiagnosticBreadcrumb } from '../diagnostic-breadcrumb';
+import { recordDiagnosticMark, withConsoleUnrecorded } from '../local-diagnostics/recorder';
 import { recordCounter, recordHistogram, recordMark } from './collector';
 import type { DevToolsTrackEntry, PerfMarkDetail } from './types';
 
@@ -53,13 +54,33 @@ export interface MarkFn {
   ): void;
 }
 
+export const MEASURES_KEPT_PER_NAME = 5000;
+
+// precedent #project-scope-as-one-unit app-wide: counts the page's User Timing measures per name, and that buffer outlives a project switch
+const measuresAddedSinceCheck = new Map<string, number>();
+
+function makeRoomForMeasure(name: string): void {
+  const added = (measuresAddedSinceCheck.get(name) ?? 0) + 1;
+  if (added <= MEASURES_KEPT_PER_NAME) {
+    measuresAddedSinceCheck.set(name, added);
+    return;
+  }
+  const buffered = performance.getEntriesByName(name, 'measure').length;
+  if (buffered < MEASURES_KEPT_PER_NAME) {
+    measuresAddedSinceCheck.set(name, buffered + 1);
+    return;
+  }
+  performance.clearMeasures(name);
+  measuresAddedSinceCheck.set(name, 1);
+}
+
 function markImpl(name: string, props?: Record<string, unknown>, opts?: MarkOptions): void {
   if (!import.meta.env?.PROD && !validatePerfMarkName(name)) {
     console.warn(`[perf] mark name "${name}" does not match ok/<subsystem>/<event>`);
   }
 
   const track = deriveTrack(name);
-  if (BUNDLED_TRACKS.has(track)) emitDiagnosticBreadcrumb(name, props);
+  if (BUNDLED_TRACKS.has(track)) withConsoleUnrecorded(() => emitDiagnosticBreadcrumb(name, props));
 
   if (typeof performance === 'undefined' || !performance.measure) return;
 
@@ -75,8 +96,10 @@ function markImpl(name: string, props?: Record<string, unknown>, opts?: MarkOpti
   const now = performance.now();
   const start = opts?.startTime ?? now;
   const duration = opts?.duration ?? Math.max(0, now - start);
+  recordDiagnosticMark(name, duration, props);
 
   try {
+    makeRoomForMeasure(name);
     performance.measure(name, {
       start,
       duration,
@@ -98,6 +121,7 @@ function countImpl(name: string, props?: Record<string, string | number | boolea
     console.warn(`[perf] mark.count name "${name}" does not match ok/<subsystem>/<event>`);
   }
   recordCounter(name, props);
+  recordDiagnosticMark(name, 0, props);
 }
 
 function histogramImpl(

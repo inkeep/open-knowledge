@@ -1,27 +1,35 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  AgentIntegrationsApplySuccessSchema,
-  ProblemDetailsSchema,
-} from '@inkeep/open-knowledge-core';
-import { buildIngressPolicy } from '@inkeep/open-knowledge-server';
+import { AgentIntegrationsApplySuccessSchema } from '@inkeep/openknowledge-core';
+import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import { fetchWithHostHeader } from '../host-header-request.test-helper';
-import { createTestServer, type TestServer } from '../test-harness';
+import { createTestServer, type PublicApiErrorBody, type TestServer } from '../test-harness';
 
 let server: TestServer;
 const base = () => `http://127.0.0.1:${server.port}`;
 
+const APPLY_PATH = '/v1/local/agents/apply-integrations';
 const CLAUDE_PROJECT_MCP = 'claude/mcp/project/config-entry';
+const ROUTE_NOT_FOUND = {
+  defined: false,
+  code: 'NOT_FOUND',
+  message: 'Route not found',
+  data: { type: 'urn:openknowledge:error:not-found' },
+};
 
 function apply(body: unknown, headers: Record<string, string> = {}): Promise<Response> {
-  return fetch(`${base()}/api/agent-integrations/apply`, {
+  return fetch(`${base()}${APPLY_PATH}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
+}
+
+async function errorBody(res: { json(): Promise<unknown> }): Promise<PublicApiErrorBody> {
+  return (await res.json()) as PublicApiErrorBody;
 }
 
 beforeAll(async () => {
@@ -45,38 +53,47 @@ describe('agent-integrations apply — a host with no writers injected', () => {
       ],
     ];
     for (const [label, init] of cases) {
-      const res = await fetch(`${base()}/api/agent-integrations/apply`, {
-        method: 'POST',
-        ...init,
-      });
+      const res = await fetch(`${base()}${APPLY_PATH}`, { method: 'POST', ...init });
       expect(res.status, label).toBe(415);
-      const problem = ProblemDetailsSchema.parse(await res.json());
-      expect(problem.type, label).toBe('urn:ok:error:unsupported-media-type');
-      expect(problem.detail, label).toContain('Content-Type: application/json');
+      const body = await errorBody(res);
+      expect(body.code, label).toBe('UNSUPPORTED_MEDIA_TYPE');
+      expect(body.message, label).toContain('application/json');
     }
+    expect(existsSync(join(server.contentDir, '.mcp.json'))).toBe(false);
   });
 
-  test('accepts loose JSON fields and emits shared success headers', async () => {
-    const res = await fetch(`${base()}/api/agent-integrations/apply`, {
+  test('accepts loose intent fields and emits shared success headers', async () => {
+    const res = await fetch(`${base()}${APPLY_PATH}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Origin: 'http://localhost:5173',
+        Origin: base(),
         'X-Request-Id': 'apply-success-contract',
       },
       body: JSON.stringify({
         intents: [{ satisfierId: CLAUDE_PROJECT_MCP, desired: 'present', futureIntentField: true }],
-        futureRequestField: true,
       }),
     });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('x-request-id')).toBe('apply-success-contract');
-    expect(res.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
-    expect(res.headers.get('access-control-expose-headers')).toContain('x-request-id');
+    expect(res.headers.get('access-control-allow-origin')).toBe(base());
+    expect(res.headers.get('access-control-expose-headers')?.toLowerCase()).toContain(
+      'x-request-id',
+    );
     const parsed = AgentIntegrationsApplySuccessSchema.parse(await res.json());
-    expect(parsed.actions[0]?.action).toBe('skipped-unsupported');
+    expect(parsed.actions[0]?.action).toBe('skipped_unsupported');
+  });
+
+  test('refuses an unknown top-level request field (strict input)', async () => {
+    const res = await apply({
+      intents: [{ satisfierId: CLAUDE_PROJECT_MCP, desired: 'present' }],
+      futureRequestField: true,
+    });
+    expect(res.status).toBe(400);
+    expect((await errorBody(res)).code).toBe('BAD_REQUEST');
+    expect(existsSync(join(server.contentDir, '.mcp.json'))).toBe(false);
   });
 
   test('reports every step unwritable rather than failing the request', async () => {
@@ -87,7 +104,7 @@ describe('agent-integrations apply — a host with no writers injected', () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     const step = parsed.data.actions.find((a) => a.satisfierId === CLAUDE_PROJECT_MCP);
-    expect(step?.action).toBe('skipped-unsupported');
+    expect(step?.action).toBe('skipped_unsupported');
     expect(step?.errorId).toBe('no-writer');
     expect(existsSync(join(server.contentDir, '.mcp.json'))).toBe(false);
   });
@@ -102,7 +119,7 @@ describe('agent-integrations apply — a host with no writers injected', () => {
     expect(parsed.data.actions).toEqual([]);
     expect(parsed.data.conflicts).toEqual([]);
     expect(parsed.data.withheld).toEqual([]);
-    expect(parsed.data.snapshot.probes.env).toBe('local-web');
+    expect(parsed.data.snapshot.probes.env).toBe('local_web');
   });
 
   test('names an artifact the registry does not carry as a conflict, not a crash', async () => {
@@ -130,8 +147,8 @@ describe('agent-integrations apply — a host with no writers injected', () => {
     expect(parsed.conflicts.map((conflict) => conflict.kind)).toContain('contradictory-intents');
   });
 
-  test('matches the exact path with a query but not a slash or neighboring path', async () => {
-    const query = await fetch(`${base()}/api/agent-integrations/apply?source=test`, {
+  test('matches the exact path with a query but not a neighboring path', async () => {
+    const query = await fetch(`${base()}${APPLY_PATH}?source=test`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ intents: [] }),
@@ -139,81 +156,75 @@ describe('agent-integrations apply — a host with no writers injected', () => {
     expect(query.status).toBe(200);
     expect(AgentIntegrationsApplySuccessSchema.safeParse(await query.json()).success).toBe(true);
 
-    for (const suffix of ['/', '-other']) {
-      const res = await fetch(`${base()}/api/agent-integrations/apply${suffix}`, {
-        method: 'POST',
-        body: JSON.stringify({ intents: [] }),
-      });
-      expect(res.status, suffix).toBe(404);
-      const problem = ProblemDetailsSchema.parse(await res.json());
-      expect(problem.type).toBe('urn:ok:error:not-found');
-    }
+    const neighbor = await fetch(`${base()}${APPLY_PATH}-other`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intents: [] }),
+    });
+    expect(neighbor.status).toBe(404);
+    expect(await neighbor.json()).toEqual(ROUTE_NOT_FOUND);
   });
 });
 
 describe('agent-integrations apply — refusals use the shared envelope', () => {
-  test('rejects an unsupported method before parsing malformed JSON', async () => {
-    const res = await fetch(`${base()}/api/agent-integrations/apply`, {
+  test('a verb with no procedure answers route-not-found before parsing malformed JSON', async () => {
+    const res = await fetch(`${base()}${APPLY_PATH}`, {
       method: 'PATCH',
       headers: { 'X-Request-Id': 'apply-method-contract' },
       body: '{',
     });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('POST');
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
+    expect(res.status).toBe(404);
+    expect(res.headers.get('allow')).toBeNull();
+    expect(res.headers.get('content-type')).toBe('application/json');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('x-request-id')).toBe('apply-method-contract');
-    const body = ProblemDetailsSchema.parse(await res.json());
-    expect(body.type).toBe('urn:ok:error:method-not-allowed');
+    expect(await res.json()).toEqual(ROUTE_NOT_FOUND);
   });
 
-  test('preserves HEAD body suppression and admitted preflight handling', async () => {
-    const head = await fetch(`${base()}/api/agent-integrations/apply`, { method: 'HEAD' });
-    expect(head.status).toBe(405);
-    expect(head.headers.get('allow')).toBe('POST');
+  test('HEAD carries no body and an admitted preflight answers 204', async () => {
+    const head = await fetch(`${base()}${APPLY_PATH}`, { method: 'HEAD' });
+    expect(head.status).toBe(404);
     expect(await head.text()).toBe('');
 
-    const options = await fetch(`${base()}/api/agent-integrations/apply`, {
+    const options = await fetch(`${base()}${APPLY_PATH}`, {
       method: 'OPTIONS',
-      headers: { Origin: 'http://localhost:5173', 'X-Request-Id': 'apply-preflight' },
-      body: '{',
+      headers: {
+        Origin: base(),
+        'Access-Control-Request-Method': 'POST',
+        'X-Request-Id': 'apply-preflight',
+      },
     });
     expect(options.status).toBe(204);
-    expect(options.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+    expect(options.headers.get('access-control-allow-origin')).toBe(base());
     expect(options.headers.get('access-control-allow-methods')).toContain('POST');
-    expect(options.headers.get('x-request-id')).toBe('apply-preflight');
     expect(await options.text()).toBe('');
   });
 
-  test('a body with no intents list is refused with problem+json', async () => {
+  test('a body with no intents list is refused with BAD_REQUEST', async () => {
     const res = await apply({});
     expect(res.status).toBe(400);
-    expect(res.headers.get('content-type')).toContain('application/problem+json');
+    expect(res.headers.get('content-type')).toBe('application/json');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
-    const body = ProblemDetailsSchema.parse(await res.json());
-    expect(body.type).toMatch(/^urn:ok:error:/);
-    expect(body.title).toBe('Request body is invalid.');
-    expect(body.status).toBe(400);
+    expect((await errorBody(res)).code).toBe('BAD_REQUEST');
   });
 
   test.each([
-    ['an absent body', undefined, 'Request body is invalid.'],
-    ['malformed JSON', '{', 'Request body is not valid JSON.'],
-  ])('rejects %s with its validation title', async (_label, body, title) => {
-    const res = await fetch(`${base()}/api/agent-integrations/apply`, {
+    ['an absent body', undefined],
+    ['malformed JSON', '{'],
+  ])('rejects %s with BAD_REQUEST', async (_label, body) => {
+    const res = await fetch(`${base()}${APPLY_PATH}`, {
       method: 'POST',
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body }),
+      headers: { 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body }),
     });
     expect(res.status).toBe(400);
-    const problem = ProblemDetailsSchema.parse(await res.json());
-    expect(problem.type).toBe('urn:ok:error:invalid-request');
-    expect(problem.title).toBe(title);
+    expect((await errorBody(res)).code).toBe('BAD_REQUEST');
   });
 
-  test('an intent that names no artifact is refused with problem+json', async () => {
+  test('an intent that names no artifact is refused with BAD_REQUEST', async () => {
     const res = await apply({ intents: [{ desired: 'present' }] });
     expect(res.status).toBe(400);
-    expect(res.headers.get('content-type')).toContain('application/problem+json');
+    expect((await errorBody(res)).code).toBe('BAD_REQUEST');
   });
 
   test.each([
@@ -223,123 +234,60 @@ describe('agent-integrations apply — refusals use the shared envelope', () => 
       { intents: [{ satisfierId: CLAUDE_PROJECT_MCP, desired: 'later' }] },
     ],
     [
-      'a non-string summary',
+      'a summary field, which the procedure does not take',
       { intents: [{ satisfierId: CLAUDE_PROJECT_MCP, desired: 'present' }], summary: 42 },
     ],
-  ])('rejects %s at schema validation', async (_label, body) => {
+  ])('rejects %s at input validation', async (_label, body) => {
     const res = await apply(body);
     expect(res.status).toBe(400);
-    const problem = ProblemDetailsSchema.parse(await res.json());
-    expect(problem.type).toBe('urn:ok:error:invalid-request');
-    expect(problem.title).toBe('Request body is invalid.');
+    expect((await errorBody(res)).code).toBe('BAD_REQUEST');
   });
 
   test('rejects a body larger than one mebibyte', async () => {
-    const res = await fetch(`${base()}/api/agent-integrations/apply`, {
+    const res = await fetch(`${base()}${APPLY_PATH}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ intents: [], extra: 'x'.repeat(1_048_576) }),
     });
     expect(res.status).toBe(413);
-    const problem = ProblemDetailsSchema.parse(await res.json());
-    expect(problem).toMatchObject({
-      type: 'urn:ok:error:payload-too-large',
-      title: 'Payload too large.',
-      status: 413,
-    });
+    expect((await errorBody(res)).code).toBe('PAYLOAD_TOO_LARGE');
   });
 
   test.each([
-    [
-      'a rebound Host',
-      'attacker.example',
-      {},
-      'urn:ok:error:host-not-allowed',
-      'Host header not allowed.',
-    ],
-    [
-      'a cross-origin caller',
-      `127.0.0.1`,
-      { Origin: 'http://attacker.example' },
-      'urn:ok:error:invalid-origin',
-      'Origin not allowed.',
-    ],
-    [
-      'a forwarding header',
-      `127.0.0.1`,
-      { 'X-Forwarded-For': '203.0.113.8' },
-      'urn:ok:error:host-not-allowed',
-      'Proxied request refused: this server has not consented to external exposure. Set OK_EXTERNAL_URL to the public origin and OK_ALLOW_EXTERNAL=1 (or server.externalUrl + server.allowExternal in config), then restart the server.',
-    ],
-  ])('refuses %s before malformed-body parsing', async (_label, host, headers, type, title) => {
-    const res = await fetchWithHostHeader(`${base()}/api/agent-integrations/apply`, host, {
+    ['a rebound Host', 'attacker.example', {}, 'HOST_NOT_ALLOWED'],
+    ['a cross-origin caller', '127.0.0.1', { Origin: 'http://attacker.example' }, 'INVALID_ORIGIN'],
+    ['a forwarding header', '127.0.0.1', { 'X-Forwarded-For': '203.0.113.8' }, 'HOST_NOT_ALLOWED'],
+  ])('refuses %s before malformed-body parsing', async (_label, host, headers, code) => {
+    const res = await fetchWithHostHeader(`${base()}${APPLY_PATH}`, host, {
       method: 'POST',
-      headers,
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: '{',
     });
     expect(res.status).toBe(403);
-    const body = ProblemDetailsSchema.parse(await res.json());
-    expect(body.type).toBe(type);
-    expect(body.title).toBe(title);
+    expect((await errorBody(res)).code).toBe(code);
     expect(existsSync(join(server.contentDir, '.mcp.json'))).toBe(false);
   });
 
   test('refuses forwarded preflight at the outer listener', async () => {
-    const res = await fetchWithHostHeader(`${base()}/api/agent-integrations/apply`, '127.0.0.1', {
+    const res = await fetchWithHostHeader(`${base()}${APPLY_PATH}`, '127.0.0.1', {
       method: 'OPTIONS',
       headers: {
-        Origin: 'http://localhost:5173',
+        Origin: base(),
+        'Access-Control-Request-Method': 'POST',
         'X-Forwarded-For': '203.0.113.8',
       },
     });
     expect(res.status).toBe(403);
-    const body = ProblemDetailsSchema.parse(await res.json());
-    expect(body.type).toBe('urn:ok:error:host-not-allowed');
-  });
-
-  test('admits a consented external origin and forwarding metadata before parsing', async () => {
-    const external = await createTestServer({
-      ingressPolicy: buildIngressPolicy({
-        serverRuntime: {
-          bind: ['127.0.0.1'],
-          port: 0,
-          externalUrl: 'https://integrations.example.com',
-          allowExternal: true,
-          openBrowser: false,
-          idleShutdown: 'off',
-          loopbackOnly: false,
-        },
-      }),
-    });
-    try {
-      const res = await fetchWithHostHeader(
-        `http://127.0.0.1:${external.port}/api/agent-integrations/apply`,
-        '127.0.0.1',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Origin: 'https://integrations.example.com',
-            'X-Forwarded-For': '203.0.113.8',
-          },
-          body: '{',
-        },
-      );
-      expect(res.status).toBe(400);
-      const body = ProblemDetailsSchema.parse(await res.json());
-      expect(body).toMatchObject({
-        type: 'urn:ok:error:invalid-request',
-        title: 'Request body is not valid JSON.',
-      });
-    } finally {
-      await external.cleanup();
-    }
+    expect((await errorBody(res)).code).toBe('HOST_NOT_ALLOWED');
   });
 });
 
 describe('agent-integrations apply — ephemeral admission', () => {
   test('retains apply without adding a single-file-mode prohibition', async () => {
-    const contentDir = mkdtempSync(join(tmpdir(), 'ok-apply-ephemeral-'));
+    const sandbox = mkdtempSync(join(tmpdir(), 'ok-apply-ephemeral-'));
+    writeFileSync(join(sandbox, LOCAL_HOST_SANDBOX_MARKER), '');
+    const contentDir = join(sandbox, 'content');
+    mkdirSync(contentDir);
     writeFileSync(join(contentDir, 'note.md'), '# Note\n', 'utf8');
     let ephemeral: TestServer | undefined;
     try {
@@ -349,7 +297,7 @@ describe('agent-integrations apply — ephemeral admission', () => {
         keepContentDir: true,
         singleDocRelPath: 'note.md',
       });
-      const res = await fetch(`http://127.0.0.1:${ephemeral.port}/api/agent-integrations/apply`, {
+      const res = await fetch(`http://127.0.0.1:${ephemeral.port}${APPLY_PATH}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ intents: [] }),
@@ -357,10 +305,10 @@ describe('agent-integrations apply — ephemeral admission', () => {
       expect(res.status).toBe(200);
       const parsed = AgentIntegrationsApplySuccessSchema.parse(await res.json());
       expect(parsed.actions).toEqual([]);
-      expect(parsed.snapshot.probes.env).toBe('local-web');
+      expect(parsed.snapshot.probes.env).toBe('local_web');
     } finally {
       await ephemeral?.cleanup();
-      rmSync(contentDir, { recursive: true, force: true });
+      rmSync(sandbox, { recursive: true, force: true });
     }
   });
 });

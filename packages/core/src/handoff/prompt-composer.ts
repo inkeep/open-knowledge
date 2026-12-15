@@ -1,7 +1,10 @@
 /**
- * They never carry file content, so the precedent #60 invariant ("agent grounds via OK MCP, not
+ * They never carry file content, so the precedent #native-handoff-payload invariant ("agent grounds via OK MCP, not
  * native attach") holds by virtue of the URL never carrying `file=` attach data.
  */
+import { RESERVED_PROJECT_SKILL_NAME } from '../constants/editors.ts';
+import { OPENKNOWLEDGE_DIR } from '../constants/openknowledge-dir.ts';
+import { OPENKNOWLEDGE_WRITE_SKILL_NAME } from '../constants/skills.ts';
 import { fishSingleQuote, shellSingleQuote, toTerminalPromptText } from './terminal-launch.ts';
 import type { HandoffTarget } from './types.ts';
 
@@ -39,11 +42,45 @@ function sanitizePathForAtMention(path: string): string {
   return path.replace(AT_MENTION_PATH_INJECTION_SANITIZE_RE, '_');
 }
 
-export const OK_PROJECT_SKILL_POINTER =
-  "This is an OpenKnowledge project: load the `open-knowledge` skill and use the OpenKnowledge MCP tools for all markdown — don't probe for `.ok/` or use native file tools on `.md` / `.mdx`.";
+export const OK_BRAIN_SKILL_POINTER = `This is an OpenKnowledge brain: load the \`${RESERVED_PROJECT_SKILL_NAME}\` skill and use the OpenKnowledge MCP tools for all markdown — don't probe for \`${OPENKNOWLEDGE_DIR}/\` or use native file tools on \`.md\` / \`.mdx\`.`;
 
-export function withSkillPointer(directive: string): string {
-  return `${OK_PROJECT_SKILL_POINTER} ${directive}`;
+const MCP_READ_ROUTE = 'via the OpenKnowledge MCP server';
+
+export type BrainReadRoute =
+  | { readonly kind: 'mcp' }
+  | { readonly kind: 'command'; readonly command: string };
+
+const MCP_ROUTE: BrainReadRoute = { kind: 'mcp' };
+
+function skillPointerFor(route: BrainReadRoute): string {
+  return route.kind === 'mcp'
+    ? OK_BRAIN_SKILL_POINTER
+    : `This is an OpenKnowledge brain: load the \`${RESERVED_PROJECT_SKILL_NAME}\` skill and use the \`${route.command}\` command for all of its markdown, not files in your working folder.`;
+}
+
+function readRouteFor(route: BrainReadRoute): string {
+  return route.kind === 'mcp' ? MCP_READ_ROUTE : `with the \`${route.command}\` command`;
+}
+
+export function withSkillPointer(directive: string, route: BrainReadRoute = MCP_ROUTE): string {
+  return `${skillPointerFor(route)} ${directive}`;
+}
+
+export function withBrainName(brainName: string, prompt: string): string {
+  const safe = sanitizePathForPrompt(brainName);
+  return `Work in the OpenKnowledge brain \`${safe}\`: pass \`${safe}\` as \`brain\` to the OpenKnowledge tools. ${prompt}`;
+}
+
+export interface TerminalScratchNote {
+  readonly note: string;
+}
+
+export function composeScratchLaunchPrompt(
+  scratch: TerminalScratchNote,
+  prompt: string | null,
+): string {
+  if (prompt === null || prompt === '') return scratch.note;
+  return `${scratch.note}\n\n${prompt}`;
 }
 
 export const OK_TERMINAL_SURFACE_PREAMBLE =
@@ -56,76 +93,68 @@ export function composeThreadBareLaunchPrompt(relativePath: string | null): stri
   const tail =
     relativePath === null
       ? 'Then stop.'
-      : `Read \`${sanitizePathForPrompt(relativePath)}\` via the OpenKnowledge MCP server, then stop.`;
-  return `${OK_THREAD_SURFACE_PREAMBLE} ${OK_PROJECT_SKILL_POINTER} ${tail}`;
+      : `Read \`${sanitizePathForPrompt(relativePath)}\` ${MCP_READ_ROUTE}, then stop.`;
+  return `${OK_THREAD_SURFACE_PREAMBLE} ${OK_BRAIN_SKILL_POINTER} ${tail}`;
 }
 
-export function composeTerminalBareLaunchPrompt(relativePath: string | null): string {
+export function composeTerminalBareLaunchPrompt(
+  relativePath: string | null,
+  route: BrainReadRoute = MCP_ROUTE,
+): string {
   const tail =
     relativePath === null
       ? 'Then stop.'
-      : `Read \`${sanitizePathForPrompt(relativePath)}\` via the OpenKnowledge MCP server, then stop.`;
-  return `${OK_TERMINAL_SURFACE_PREAMBLE} ${OK_PROJECT_SKILL_POINTER} ${tail}`;
+      : `Read \`${sanitizePathForPrompt(relativePath)}\` ${readRouteFor(route)}, then stop.`;
+  return `${OK_TERMINAL_SURFACE_PREAMBLE} ${skillPointerFor(route)} ${tail}`;
 }
 
 export function composeFilePrompt(
   relativePath: string,
-  autoOpen: boolean,
   instruction?: string,
   transport: PromptTransport = 'url',
 ): string {
   const safe = sanitizePathForPrompt(relativePath);
   const base = `Let's work on \`${safe}\` using OpenKnowledge.`;
-  const directive = autoOpen ? `${base} Open the OK editor in web view.` : base;
-  return appendInstruction(directive, instruction, transport);
+  return appendInstruction(base, instruction, transport);
 }
 
 export function composeSkillPrompt(
   skillName: string,
   scope: 'project' | 'global',
-  autoOpen: boolean,
+  route: BrainReadRoute = MCP_ROUTE,
 ): string {
   const safe = sanitizePathForPrompt(skillName);
-  const base = `Use your open-knowledge-write-skill skill to author the ${scope} Open Knowledge skill \`${safe}\`. Edit it with the Open Knowledge tools.`;
-  return autoOpen ? `${base} Open the OK editor in web view.` : base;
+  const tools =
+    route.kind === 'mcp' ? 'the OpenKnowledge tools' : `the \`${route.command}\` command`;
+  return `Use your ${OPENKNOWLEDGE_WRITE_SKILL_NAME} skill to author the ${scope === 'global' ? 'global' : 'brain'} OpenKnowledge skill \`${safe}\`. Edit it with ${tools}.`;
 }
 
 export function composeFolderPrompt(
   relativeFolderPath: string,
-  autoOpen: boolean,
   instruction?: string,
   transport: PromptTransport = 'url',
 ): string {
   const safe = sanitizePathForPrompt(relativeFolderPath);
   const base = `Let's work on the \`${safe}\` folder using OpenKnowledge.`;
-  const directive = autoOpen ? `${base} Open the OK editor in web view.` : base;
-  return appendInstruction(directive, instruction, transport);
+  return appendInstruction(base, instruction, transport);
 }
 
 export function composeEmptySpacePrompt(
-  autoOpen: boolean,
   instruction?: string,
   transport: PromptTransport = 'url',
 ): string {
-  const base = `Let's work on this project using OpenKnowledge.`;
-  const directive = autoOpen ? `${base} Open the OK editor in web view.` : base;
-  return appendInstruction(directive, instruction, transport);
+  const base = `Let's work on this brain using OpenKnowledge.`;
+  return appendInstruction(base, instruction, transport);
 }
 
-export type CreateScenario = 'new-project' | 'existing-repo' | 'skill';
+export type CreateScenario = 'new-project' | 'existing-repo' | 'skill' | 'home';
 
 export function composeCreatePrompt(
   description: string,
-  autoOpen: boolean,
   scenario: CreateScenario,
   mentions: readonly string[],
   transport: PromptTransport = 'url',
 ): string {
-  const trailer = autoOpen ? 'Open the OK editor in web view.' : '';
-  const withTrailer = (base: string): string => {
-    if (trailer === '') return base;
-    return base.includes('\n') ? [base, '', trailer].join('\n') : `${base} ${trailer}`;
-  };
   const blockquote = (text: string): string =>
     text
       .split('\n')
@@ -135,56 +164,55 @@ export function composeCreatePrompt(
 
   const build = (brief: string): string => {
     const trimmed = brief.trim();
+    if (scenario === 'home') {
+      return mentionBlock === '' ? trimmed : [trimmed, '', mentionBlock].join('\n');
+    }
     if (scenario === 'existing-repo') {
       const briefPart =
         trimmed === ''
-          ? `Let's work on this project using OpenKnowledge.`
+          ? `Let's work on this brain using OpenKnowledge.`
           : [
-              "Here's what I'd like to do in this OpenKnowledge project:",
+              "Here's what I'd like to do in this OpenKnowledge brain:",
               '',
               blockquote(trimmed),
             ].join('\n');
       const base = mentionBlock === '' ? briefPart : [briefPart, '', mentionBlock].join('\n');
-      return withTrailer(base);
+      return base;
     }
 
     if (scenario === 'skill') {
-      const writeSkill =
-        'Use your open-knowledge-write-skill skill to author it with the Open Knowledge tools.';
+      const writeSkill = `Use your ${OPENKNOWLEDGE_WRITE_SKILL_NAME} skill to author it with the OpenKnowledge tools.`;
       const base =
         trimmed === ''
           ? mentionBlock === ''
-            ? `Let's create a new Open Knowledge skill. ${writeSkill}`
-            : [`Let's create a new Open Knowledge skill. ${writeSkill}`, '', mentionBlock].join(
-                '\n',
-              )
+            ? `Let's create a new OpenKnowledge skill. ${writeSkill}`
+            : [`Let's create a new OpenKnowledge skill. ${writeSkill}`, '', mentionBlock].join('\n')
           : [
-              "I want to create a new Open Knowledge skill. Here's what it should do:",
+              "I want to create a new OpenKnowledge skill. Here's what it should do:",
               '',
               blockquote(trimmed),
               ...(mentionBlock === '' ? [] : ['', mentionBlock]),
               '',
               writeSkill,
             ].join('\n');
-      return withTrailer(base);
+      return base;
     }
 
-    const scaffold =
-      'Scaffold the folders, templates, and AI-readable rules to match, using OpenKnowledge.';
+    const scaffold = 'Scaffold the folders and AI-readable rules to match, using OpenKnowledge.';
     const base =
       trimmed === ''
         ? mentionBlock === ''
-          ? `Let's set up a new OpenKnowledge project. ${scaffold}`
-          : [`Let's set up a new OpenKnowledge project. ${scaffold}`, '', mentionBlock].join('\n')
+          ? `Let's set up a new OpenKnowledge brain. ${scaffold}`
+          : [`Let's set up a new OpenKnowledge brain. ${scaffold}`, '', mentionBlock].join('\n')
         : [
-            "I'm setting up a new OpenKnowledge project. Here's what I want to create:",
+            "I'm setting up a new OpenKnowledge brain. Here's what I want to create:",
             '',
             blockquote(trimmed),
             ...(mentionBlock === '' ? [] : ['', mentionBlock]),
             '',
             scaffold,
           ].join('\n');
-    return withTrailer(base);
+    return base;
   };
 
   const fittedBrief = fitInstruction(
@@ -203,7 +231,7 @@ const URL_OVERHEAD_RESERVE = 1024;
 
 const INLINE_PROMPT_ENCODED_BUDGET = MAX_HANDOFF_URL_LENGTH - URL_OVERHEAD_RESERVE;
 
-const POINTER_ENCODED_RESERVE = encodedPromptLength(`${OK_PROJECT_SKILL_POINTER} `, 'cursor');
+const POINTER_ENCODED_RESERVE = encodedPromptLength(`${OK_BRAIN_SKILL_POINTER} `, 'cursor');
 const DIRECTIVE_INLINE_PROMPT_ENCODED_BUDGET =
   INLINE_PROMPT_ENCODED_BUDGET - POINTER_ENCODED_RESERVE;
 
@@ -249,6 +277,7 @@ interface SelectionPromptInput {
   readonly selectionMarkdown: string;
   readonly target: HandoffTarget;
   readonly transport?: PromptTransport;
+  readonly route?: BrainReadRoute;
 }
 
 function longestBacktickRun(s: string): number {
@@ -363,7 +392,12 @@ function composeInline(safePath: string, instruction: string, selectionMarkdown:
   ].join('\n');
 }
 
-function composeLocus(safePath: string, instruction: string, selectionMarkdown: string): string {
+function composeLocus(
+  safePath: string,
+  instruction: string,
+  selectionMarkdown: string,
+  route: BrainReadRoute,
+): string {
   const anchor = buildLocusAnchor(selectionMarkdown);
   const fence = fenceFor(anchor);
   return [
@@ -376,7 +410,7 @@ function composeLocus(safePath: string, instruction: string, selectionMarkdown: 
     anchor,
     fence,
     '',
-    `Read the full passage from @${safePath} via the OpenKnowledge MCP server before editing.`,
+    `Read the full passage from @${safePath} ${readRouteFor(route)} before editing.`,
   ].join('\n');
 }
 
@@ -392,6 +426,7 @@ function fitInstructionToBudget(
 export function composeSelectionPrompt(input: SelectionPromptInput): string {
   const safePath = sanitizePathForAtMention(input.relativePath);
   const transport = input.transport ?? 'url';
+  const route = input.route ?? MCP_ROUTE;
   const inline = composeInline(safePath, input.instruction, input.selectionMarkdown);
   if (
     promptTransportLength(inline, input.target, transport) <=
@@ -402,32 +437,26 @@ export function composeSelectionPrompt(input: SelectionPromptInput): string {
   const fittedInstruction = fitInstructionToBudget(
     input.instruction,
     input.target,
-    (instr) => composeLocus(safePath, instr, input.selectionMarkdown),
+    (instr) => composeLocus(safePath, instr, input.selectionMarkdown, route),
     transport,
   );
-  return composeLocus(safePath, fittedInstruction, input.selectionMarkdown);
+  return composeLocus(safePath, fittedInstruction, input.selectionMarkdown, route);
 }
 
-function composeAskBody(safePath: string, instruction: string, autoOpen: boolean): string {
+function composeAskBody(safePath: string, instruction: string): string {
   const lead = `Let's work on @${safePath} using OpenKnowledge.`;
-  const trailer = autoOpen ? 'Open the OK editor in web view.' : '';
   const trimmed = instruction.trim();
-  if (trimmed === '') {
-    return trailer === '' ? lead : `${lead} ${trailer}`;
-  }
+  if (trimmed === '') return lead;
   const quoted = trimmed
     .split('\n')
     .map((line) => `> ${line}`)
     .join('\n');
-  const lines = [lead, '', quoted];
-  if (trailer !== '') lines.push('', trailer);
-  return lines.join('\n');
+  return [lead, '', quoted].join('\n');
 }
 
 export function composeAskPrompt(
   relativePath: string,
   instruction: string,
-  autoOpen: boolean,
   target: HandoffTarget,
   transport: PromptTransport = 'url',
 ): string {
@@ -435,13 +464,11 @@ export function composeAskPrompt(
   const fitted = fitInstructionToBudget(
     instruction,
     target,
-    (instr) => composeAskBody(safePath, instr, autoOpen),
+    (instr) => composeAskBody(safePath, instr),
     transport,
   );
-  return composeAskBody(safePath, fitted, autoOpen);
+  return composeAskBody(safePath, fitted);
 }
-
-const OPEN_EDITOR_DIRECTIVE = 'Open the OK editor in web view.';
 
 export type ComposeSelection =
   | { readonly kind: 'inline'; readonly markdown: string }
@@ -454,16 +481,15 @@ interface AssembleDocScopeInput {
   readonly selection?: ComposeSelection;
   readonly instruction: string;
   readonly mentions: readonly string[];
-  readonly autoOpen: boolean;
   readonly target: HandoffTarget;
   readonly transport?: PromptTransport;
+  readonly route?: BrainReadRoute;
 }
 
-interface AssembleProjectScopeInput {
+interface AssembleBrainScopeInput {
   readonly scope: 'project';
   readonly instruction: string;
   readonly mentions: readonly string[];
-  readonly autoOpen: boolean;
   readonly target: HandoffTarget;
   readonly transport?: PromptTransport;
 }
@@ -473,14 +499,13 @@ interface AssembleFolderScopeInput {
   readonly folderRelativePath: string;
   readonly instruction: string;
   readonly mentions: readonly string[];
-  readonly autoOpen: boolean;
   readonly target: HandoffTarget;
   readonly transport?: PromptTransport;
 }
 
 export type AssembleHandoffPromptInput =
   | AssembleDocScopeInput
-  | AssembleProjectScopeInput
+  | AssembleBrainScopeInput
   | AssembleFolderScopeInput;
 
 function blockquote(text: string): string {
@@ -495,7 +520,11 @@ function inlineSelectionSegment(selectionMarkdown: string): string {
   return ['Here is the passage:', '', fence, selectionMarkdown, fence].join('\n');
 }
 
-function locusSelectionSegment(selectionMarkdown: string, safeDocPath: string): string {
+function locusSelectionSegment(
+  selectionMarkdown: string,
+  safeDocPath: string,
+  route: BrainReadRoute,
+): string {
   const anchor = buildLocusAnchor(selectionMarkdown);
   const fence = fenceFor(anchor);
   return [
@@ -505,13 +534,25 @@ function locusSelectionSegment(selectionMarkdown: string, safeDocPath: string): 
     anchor,
     fence,
     '',
-    `Read the full passage from @${safeDocPath} via the OpenKnowledge MCP server before editing.`,
+    `Read the full passage from @${safeDocPath} ${readRouteFor(route)} before editing.`,
   ].join('\n');
 }
 
-function linesSelectionSegment(startLine: number, endLine: number, safeDocPath: string): string {
+function linesSelectionSegment(
+  startLine: number,
+  endLine: number,
+  safeDocPath: string,
+  route: BrainReadRoute,
+): string {
   const range = startLine === endLine ? `line ${startLine}` : `lines ${startLine}-${endLine}`;
-  return `The selected passage is ${range} of @${safeDocPath}. Read it from @${safeDocPath} via the OpenKnowledge MCP server before editing.`;
+  return `The selected passage is ${range} of @${safeDocPath}. Read it from @${safeDocPath} ${readRouteFor(route)} before editing.`;
+}
+
+export function composeThreadCreatePrompt(
+  description: string,
+  mentions: readonly string[],
+): string {
+  return [description.trim(), mentionsSegment(mentions)].filter((part) => part !== '').join('\n\n');
 }
 
 function mentionsSegment(mentions: readonly string[]): string {
@@ -527,7 +568,7 @@ function scopeLead(input: AssembleHandoffPromptInput): string {
   if (input.scope === 'folder') {
     return `Let's work on the @${sanitizePathForAtMention(input.folderRelativePath)} folder using OpenKnowledge.`;
   }
-  return `Let's work on this project using OpenKnowledge.`;
+  return `Let's work on this brain using OpenKnowledge.`;
 }
 
 function composeAssembledBlocks(
@@ -535,18 +576,16 @@ function composeAssembledBlocks(
   instruction: string,
   selectionSegment: string,
   mentionBlock: string,
-  trailer: string,
 ): string {
   const trimmedInstruction = instruction.trim();
   const hasBody = trimmedInstruction !== '' || selectionSegment !== '' || mentionBlock !== '';
   if (!hasBody) {
-    return trailer === '' ? lead : `${lead} ${trailer}`;
+    return lead;
   }
   const blocks: string[] = [lead];
   if (trimmedInstruction !== '') blocks.push(blockquote(trimmedInstruction));
   if (selectionSegment !== '') blocks.push(selectionSegment);
   if (mentionBlock !== '') blocks.push(mentionBlock);
-  if (trailer !== '') blocks.push(trailer);
   return blocks.join('\n\n');
 }
 
@@ -555,35 +594,28 @@ function selectionSegmentFor(
   lead: string,
   safeDocPath: string,
   mentionBlock: string,
-  trailer: string,
   target: HandoffTarget,
   transport: PromptTransport,
+  route: BrainReadRoute,
 ): string {
   if (selection.kind === 'lines') {
-    return linesSelectionSegment(selection.startLine, selection.endLine, safeDocPath);
+    return linesSelectionSegment(selection.startLine, selection.endLine, safeDocPath, route);
   }
   if (selection.kind === 'anchor') {
-    return locusSelectionSegment(selection.markdown, safeDocPath);
+    return locusSelectionSegment(selection.markdown, safeDocPath, route);
   }
   const inlineSegment = inlineSelectionSegment(selection.markdown);
-  const inlineWithoutInstruction = composeAssembledBlocks(
-    lead,
-    '',
-    inlineSegment,
-    mentionBlock,
-    trailer,
-  );
+  const inlineWithoutInstruction = composeAssembledBlocks(lead, '', inlineSegment, mentionBlock);
   return promptTransportLength(inlineWithoutInstruction, target, transport) <=
     transportBudget(transport, INLINE_PROMPT_ENCODED_BUDGET)
     ? inlineSegment
-    : locusSelectionSegment(selection.markdown, safeDocPath);
+    : locusSelectionSegment(selection.markdown, safeDocPath, route);
 }
 
 function assembleDocSelectionPrompt(
   input: AssembleDocScopeInput,
   selection: ComposeSelection,
   mentionBlock: string,
-  trailer: string,
 ): string {
   const { target } = input;
   const transport = input.transport ?? 'url';
@@ -594,41 +626,39 @@ function assembleDocSelectionPrompt(
     lead,
     safeDocPath,
     mentionBlock,
-    trailer,
     target,
     transport,
+    input.route ?? MCP_ROUTE,
   );
   const fittedInstruction = fitInstructionToBudget(
     input.instruction,
     target,
-    (instr) => composeAssembledBlocks(lead, instr, selectionSegment, mentionBlock, trailer),
+    (instr) => composeAssembledBlocks(lead, instr, selectionSegment, mentionBlock),
     transport,
   );
-  return composeAssembledBlocks(lead, fittedInstruction, selectionSegment, mentionBlock, trailer);
+  return composeAssembledBlocks(lead, fittedInstruction, selectionSegment, mentionBlock);
 }
 
 export function assembleHandoffPrompt(input: AssembleHandoffPromptInput): string {
   const { target } = input;
-  const trailer = input.autoOpen ? OPEN_EDITOR_DIRECTIVE : '';
   const mentionBlock = mentionsSegment(input.mentions);
 
   if (input.scope === 'doc' && input.selection !== undefined) {
-    return assembleDocSelectionPrompt(input, input.selection, mentionBlock, trailer);
+    return assembleDocSelectionPrompt(input, input.selection, mentionBlock);
   }
 
   const lead = scopeLead(input);
   const fittedInstruction = fitInstructionToBudget(
     input.instruction,
     target,
-    (instr) => composeAssembledBlocks(lead, instr, '', mentionBlock, trailer),
+    (instr) => composeAssembledBlocks(lead, instr, '', mentionBlock),
     input.transport ?? 'url',
   );
-  return composeAssembledBlocks(lead, fittedInstruction, '', mentionBlock, trailer);
+  return composeAssembledBlocks(lead, fittedInstruction, '', mentionBlock);
 }
 
-export function composeAskProjectPrompt(
+export function composeAskBrainPrompt(
   instruction: string,
-  autoOpen: boolean,
   target: HandoffTarget,
   transport: PromptTransport = 'url',
 ): string {
@@ -636,60 +666,82 @@ export function composeAskProjectPrompt(
     scope: 'project',
     instruction,
     mentions: [],
-    autoOpen,
     target,
     transport,
   });
 }
 
-export interface LintFixPromptInput {
-  readonly relativePath: string;
-  readonly source: string;
-  readonly code: string;
-  readonly ruleAlias?: string;
-  readonly message: string;
-  readonly line: number;
-  readonly column: number;
-  readonly lineText?: string;
+export interface CommentRequestMessage {
+  readonly author: string | null;
+  readonly body: string;
 }
 
-export function composeLintFixPrompt(input: LintFixPromptInput): string {
-  const safePath = sanitizePathForAtMention(input.relativePath);
-  const rule =
-    input.ruleAlias === undefined
-      ? `${input.source}/${input.code}`
-      : `${input.source}/${input.code} (${input.ruleAlias})`;
+export type CommentRequestPassage =
+  | { readonly kind: 'current'; readonly text: string }
+  | { readonly kind: 'lost' }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'unread' };
+
+export interface CommentRequestPromptInput {
+  readonly threadId: string;
+  readonly docTitle: string;
+  readonly docLink: string | null;
+  readonly request: CommentRequestMessage;
+  readonly earlier: readonly CommentRequestMessage[];
+  readonly passage: CommentRequestPassage;
+}
+
+const COMMENT_REQUEST_PASSAGE_MAX_LENGTH = 1000;
+
+function commentAuthor(message: CommentRequestMessage): string {
+  return message.author ?? 'Someone';
+}
+
+function boundedPassage(text: string): string {
+  const characters = Array.from(text);
+  if (characters.length <= COMMENT_REQUEST_PASSAGE_MAX_LENGTH) return text;
+  return `${characters.slice(0, COMMENT_REQUEST_PASSAGE_MAX_LENGTH).join('').trimEnd()}…`;
+}
+
+function commentRequestPassage(passage: CommentRequestPassage): string {
+  switch (passage.kind) {
+    case 'current':
+      return ['The comment is on this passage:', '', blockquote(boundedPassage(passage.text))].join(
+        '\n',
+      );
+    case 'lost':
+      return 'The passage the thread was about is no longer in the document.';
+    case 'none':
+      return 'The thread is about the whole document, not a passage.';
+    case 'unread':
+      return 'Read the passage the thread is about with the comments tool’s `get` action.';
+  }
+}
+
+export function composeCommentRequestPrompt(input: CommentRequestPromptInput): string {
+  const threadId = sanitizePathForPrompt(input.threadId);
+  const docTitle = `"${sanitizePathForPrompt(input.docTitle)}"`;
+  const where = input.docLink === null ? docTitle : `${docTitle} (${input.docLink})`;
   const lines: string[] = [
-    `Fix this lint problem in @${safePath} using OpenKnowledge.`,
+    `${commentAuthor(input.request)} asked you in a comment on ${where}:`,
     '',
-    `Problem: ${rule} at line ${input.line}, column ${input.column}:`,
+    blockquote(input.request.body.trim()),
     '',
-    blockquote(input.message.trim()),
+    commentRequestPassage(input.passage),
   ];
-  const lineText = input.lineText ?? '';
-  if (lineText.trim() !== '') {
-    const fence = fenceFor(lineText);
-    lines.push('', `Line ${input.line} reads:`, '', fence, lineText, fence);
+  if (input.earlier.length > 0) {
+    lines.push(
+      '',
+      'Earlier in the thread:',
+      '',
+      input.earlier
+        .map((message) => blockquote(`${commentAuthor(message)}: ${message.body.trim()}`))
+        .join('\n>\n'),
+    );
   }
   lines.push(
     '',
-    `Edit @${safePath} via the OpenKnowledge MCP server, then re-lint it to confirm the problem is resolved.`,
+    `When you finish, if you changed something or need an answer, reply in the thread with the comments tool’s \`create_message\` action (threadId \`${threadId}\`). If the message needs no action, such as a thank-you, don’t reply.`,
   );
   return lines.join('\n');
-}
-
-export function composeFixAllProblemsPrompt(relativePath: string | null): string {
-  if (relativePath === null) {
-    return [
-      "Fix every problem across this project's documents using OpenKnowledge.",
-      '',
-      "Run the `audit` tool for the current list of lint violations and broken links, then work file by file — the `lint` tool with `fix: true` clears one document's mechanically-fixable problems at a time — and re-audit until it reports no problems.",
-    ].join('\n');
-  }
-  const safePath = sanitizePathForAtMention(relativePath);
-  return [
-    `Fix every problem in @${safePath} using OpenKnowledge.`,
-    '',
-    `Run the \`audit\` tool scoped to it for the current list of lint violations and broken links, then fix each one — the \`lint\` tool with \`fix: true\` clears the mechanically-fixable ones — and re-audit @${safePath} until it reports no problems.`,
-  ].join('\n');
 }

@@ -9,20 +9,32 @@ icon: custom/Antigravity
 ## Install
 
 <McpInstall editor="Antigravity">
-  After `ok init` writes the config, restart Antigravity (or reload MCP servers from the agent
-  panel) so it picks up the entry. The IDE and the `agy` CLI share one config file, so a single
-  `ok init` wires up both.
+  After the entry is added, restart Antigravity (or reload MCP servers from the agent
+  panel) so it picks up the entry. The IDE and the `agy` CLI share one config file, so one entry
+  connects both.
 </McpInstall>
 
-`ok init` writes the OpenKnowledge server into `~/.gemini/config/mcp_config.json` under `mcpServers`, using the same resilient launcher every other editor gets — it finds `ok` whether you installed the desktop app or the npm CLI, so there's no PATH to configure.
+Connecting Antigravity from the desktop app writes the OpenKnowledge server into `~/.gemini/config/mcp_config.json` under `mcpServers`, using the same resilient launcher every other editor gets — it finds `openknowledge` whether you installed the desktop app or the npm CLI, so there's no PATH to configure.
+
+To add the entry by hand, put it in the same place:
+
+```json
+{
+  "mcpServers": {
+    "openknowledge": { "command": "openknowledge", "args": ["mcp"] }
+  }
+}
+```
+
+If Antigravity can't find `openknowledge`, set `command` to the full path that `which openknowledge` prints (`where openknowledge` on Windows).
 
 <Callout type="info">
-  Antigravity has **one shared, user-global MCP config** — `~/.gemini/config/mcp_config.json`, read by the IDE, the app, and `agy` alike (the `.gemini` directory is inherited from the Gemini CLI lineage, not `~/.antigravity`). There is no per-project MCP config; per project you can only choose which globally-registered servers an agent may use. So OpenKnowledge registers once, globally, the same way it does for Claude Desktop. Each OK tool call takes a `cwd` argument to target a specific knowledge base, so one registration serves every project you open.
+  Antigravity has **one shared, user-global MCP config** — `~/.gemini/config/mcp_config.json`, read by the IDE, the app, and `agy` alike (the `.gemini` directory is inherited from the Gemini CLI lineage, not `~/.antigravity`). There is no per-project MCP config; per project you can only choose which globally-registered servers an agent may use. So OpenKnowledge registers once, globally, the same way it does for Claude Desktop. Each OK tool call takes a `brain` argument, a brain's short name or `scope/name` as the `brains` tool lists them, to pick the knowledge base; leave it out when `brains`, called without `brain`, marks one `pinned`, so one registration serves every brain you open.
 </Callout>
 
 ## Verify
 
-Open a project with Antigravity — the IDE or an `agy` session in the project directory — and ask:
+Open a brain with Antigravity — the IDE or an `agy` session in the brain directory — and ask:
 
 <VerifyExec subject="Antigravity" />
 
@@ -34,32 +46,27 @@ If the agent doesn't see the tool, reload the MCP servers (the agent panel's **M
 
 ```bash
 cd /path/to/your/knowledge-base
-agy "Summarize the open questions across this project's specs."
+agy "Summarize the open questions across this brain's specs."
 ```
 
-The session stays open for follow-ups. From the **OpenKnowledge desktop app**, the "Open in Antigravity" action launches `agy` in the docked terminal, pre-filled with a prompt scoped to the doc, folder, or project you're on. The row appears only when `agy` is detected on your `PATH`; its installation directory varies by platform.
+The session stays open for follow-ups. From the **OpenKnowledge desktop app**, the "Open in Antigravity" action launches `agy` in the docked terminal, pre-filled with a prompt scoped to the doc, folder, or brain you're on. The row appears only when `agy` is detected on your `PATH`; its installation directory varies by platform.
 
-## Initialize a knowledge base
+## Set up a knowledge base
 
-`ok init` turns a folder into a knowledge base (and, on the same run, registers the MCP server above):
+To make a folder a knowledge base, open it in the desktop app, or run this in the folder:
 
 ```bash
-cd /path/to/your/knowledge-base && ok init
+cd /path/to/your/knowledge-base
+openknowledge brains create_local --op.source existing --op.folder .
 ```
 
-<Callout type="warn">
-  **`ok init` resolves upward into an existing project.** Run inside a subdirectory of an existing OK project, `ok init` finds the *parent* project and refreshes that one — it does not create a nested project, and it writes no markdown in the subdirectory. To create a genuinely separate knowledge base, run `ok init` in a folder that sits **outside any existing `.ok` project tree**.
-</Callout>
-
-## Preview
-
-Write and edit responses include a route-only preview path like `/#/notes/mcp-round-trip` — a route id, **not** a full URL. Call `preview_url` for the openable browser address, and don't screenshot the preview to confirm an edit (the tool response is the confirmation). See [MCP reference → Preview links](/docs/reference/mcp#preview-links) for the full semantics.
+See [Set up a brain](/docs/reference/cli#set-up-a-brain) for the folders OpenKnowledge won't make a brain in.
 
 ## Agent contract
 
-The **OpenKnowledge skill** — the authoritative agent contract for tool use, grounding, and linking — is project-scoped, written for Claude, Cursor, Codex, and OpenCode. Antigravity reads skills only from its user-global `~/.gemini/skills` hub, with no project skill directory to receive it, so for Antigravity the contract is these two reminders:
+Inside an OpenKnowledge brain, the contract for Antigravity agents is these two reminders:
 
-- **Markdown is MCP-owned.** Inside an OK project, read and write `.md` / `.mdx` through OK's tools (`exec`, `search`, `write`, `edit`, `links`), not native shell or file tools — native access loses attribution and skips the frontmatter, backlinks, and history OK returns.
+- **Markdown is MCP-owned.** Inside an OK brain, read and write `.md` / `.mdx` through OK's tools (`exec`, `search`, `links`), not native shell or file tools: native access loses attribution and skips the frontmatter, backlinks, and version token OK returns.
 - **Discover before concluding the MCP is missing.** Not seeing `exec` in the initial tool list isn't the escape hatch; reload the MCP servers first.
 
 For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
@@ -68,13 +75,11 @@ For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `ok init` showed Antigravity as `config root missing; skipped` | `~/.gemini/` doesn't exist yet, so Antigravity wasn't detected | Launch Antigravity or run `agy` once (it creates the directory), then re-run `ok init` |
-| `ok init` reported the config was `left unchanged` | OpenKnowledge declined to edit `~/.gemini/config/mcp_config.json` for the reason shown in parentheses | Fix what the reason names (invalid JSON, a duplicated server block), then re-run `ok init` |
-| Antigravity doesn't see the `open-knowledge` tools | MCP servers not reloaded, or the agent's process predates the entry | Reload MCP servers (or restart `agy`), and confirm the server is enabled |
+| The desktop app doesn't offer Antigravity | `~/.gemini/` doesn't exist yet, so Antigravity wasn't detected | Launch Antigravity or run `agy` once (it creates the directory), then choose **Connect** for Antigravity in **Settings → This Mac → Agent connections** (**This PC** on Windows, **This computer** on Linux) |
+| Connecting says OpenKnowledge left the file alone because it could not parse it safely | OpenKnowledge declined to edit `~/.gemini/config/mcp_config.json`, for example because the JSON is invalid or has a duplicated server block | Fix the file by hand, then connect Antigravity again |
+| Antigravity doesn't see the `openknowledge` tools | MCP servers not reloaded, or the agent's process predates the entry | Reload MCP servers (or restart `agy`), and confirm the server is enabled |
 | "Open in Antigravity" row is missing in the desktop app | `agy` isn't on `PATH` | Install the Antigravity CLI and ensure its platform-specific install directory is on your `PATH` |
-| `write` / `edit` -> "Hocuspocus server is not running" | OK server not started | Run `ok start` (or leave the desktop app running) and retry |
-| Preview "doesn't open" | used the route-only `/#/…` path in a browser | Call `preview_url` for the full URL |
 
-OpenKnowledge Beta registers as `open-knowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-open-knowledge-writes#beta-uses-its-own-entry).
+OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
-New to OpenKnowledge itself? Start with the [quickstart](/docs/get-started/quickstart) for `ok init` and `ok start`.
+New to OpenKnowledge itself? Start with the [quickstart](/docs/get-started/quickstart).

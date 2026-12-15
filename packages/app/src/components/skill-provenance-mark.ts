@@ -5,16 +5,13 @@ const KEY_ATTR = 'data-ok-provenance-key';
 
 const failedAvatarLogins = new Set<string>();
 const PLUGIN_POOL_KEY = 'ok-provenance-plugin';
-const PIN_POOL_KEY = 'ok-provenance-pin';
 const LIBRARY_POOL_KEY = 'ok-provenance-library';
 
 export const PROVENANCE_POOL_KEY_ATTR = 'data-ok-provenance-pool-key';
 export const PROVENANCE_PLUGIN_POOL_KEY = PLUGIN_POOL_KEY;
-export const PROVENANCE_PIN_POOL_KEY = PIN_POOL_KEY;
 export const PROVENANCE_LIBRARY_POOL_KEY = LIBRARY_POOL_KEY;
 
 export const SKILL_PROVENANCE_MARK_CSS = `
-  [${MARK_ATTR}][data-ok-pin-mark] svg { color: var(--trees-fg-muted, var(--muted-foreground)); }
   [${MARK_ATTR}] {
     display: inline-flex;
     align-items: center;
@@ -62,7 +59,6 @@ export type RowProvenanceMark =
       readonly href?: string;
     }
   | { readonly kind: 'plugin'; readonly title: string; readonly href?: string }
-  | { readonly kind: 'pin'; readonly title: string }
   | { readonly kind: 'library'; readonly title: string; readonly href?: string }
   | null;
 
@@ -73,7 +69,7 @@ export interface ProvenanceMarkOptions {
 }
 
 function markKey(mark: NonNullable<RowProvenanceMark>, version: string): string {
-  const href = mark.kind === 'pin' ? '' : (mark.href ?? '');
+  const href = mark.href ?? '';
   if (mark.kind !== 'publisher') return `${mark.kind}|${href}|${version}`;
   const failed = failedAvatarLogins.has(mark.login) ? '|failed' : '';
   return `publisher|${mark.login}${failed}|${href}|${version}`;
@@ -104,15 +100,13 @@ function upsertMark(
   }
 
   const doc = row.ownerDocument;
-  const wantsLink = mark.kind !== 'pin' && mark.href !== undefined;
+  const wantsLink = mark.href !== undefined;
   const reusable = existing && existing.tagName === (wantsLink ? 'A' : 'SPAN') ? existing : null;
   if (existing && !reusable) existing.remove();
   const container = reusable ?? doc.createElement(wantsLink ? 'a' : 'span');
   container.setAttribute(MARK_ATTR, '');
   container.setAttribute(KEY_ATTR, key);
   container.setAttribute('title', mark.title);
-  if (mark.kind === 'pin') container.setAttribute('data-ok-pin-mark', '');
-  else container.removeAttribute('data-ok-pin-mark');
   if (wantsLink && container instanceof HTMLAnchorElement) {
     container.href = mark.href ?? '';
     container.target = '_blank';
@@ -144,12 +138,7 @@ function upsertMark(
       container.appendChild(img);
     }
   } else {
-    const poolKey =
-      mark.kind === 'pin'
-        ? PIN_POOL_KEY
-        : mark.kind === 'library'
-          ? LIBRARY_POOL_KEY
-          : PLUGIN_POOL_KEY;
+    const poolKey = mark.kind === 'library' ? LIBRARY_POOL_KEY : PLUGIN_POOL_KEY;
     const svg = opts.iconPool
       ?.querySelector(`[${PROVENANCE_POOL_KEY_ATTR}="${poolKey}"] svg`)
       ?.cloneNode(true);

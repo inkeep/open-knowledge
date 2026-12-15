@@ -51,7 +51,9 @@ async function settleFrames(page: Page): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/acp/catalog', (route) => route.fulfill({ json: acpCatalogBody([]) }));
+  await page.route('**/v1/local/agents/catalog', (route) =>
+    route.fulfill({ json: acpCatalogBody([]) }),
+  );
 });
 test.describe('document panel row flex distribution law', () => {
   test('rendered document row widths stay proportional to flex-grow across a viewport sweep', async ({
@@ -61,14 +63,24 @@ test.describe('document panel row flex distribution law', () => {
     const docName = `rail-flex-law-${test.info().workerIndex}`;
     await api.seedDocs([{ name: docName, markdown: DOC_MARKDOWN }]);
     await page.setViewportSize({ width: SWEEP_VIEWPORT_WIDTHS[0], height: VIEWPORT_HEIGHT });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     const filesToggle = page.locator('[data-sidebar="trigger"]').first();
     if ((await filesToggle.getAttribute('aria-expanded')) === 'true') await filesToggle.click();
     await expect(filesToggle).toHaveAttribute('aria-expanded', 'false');
+    const sidebarGap = page.locator('[data-slot="sidebar-gap"]');
+    await expect
+      .poll(() => sidebarGap.evaluate((gap) => gap.getBoundingClientRect().width), {
+        timeout: LAYOUT_SETTLE_TIMEOUT_MS,
+      })
+      .toBe(0);
+    await page.addStyleTag({
+      content: '[data-editor-inner-panels] { max-width: calc(100% - 0.5px); }',
+    });
 
     let previousSpacePx = 0;
     let subPixelSplitSamples = 0;
+    const sweepSamples: { viewportWidth: number; panels: RowPanelSample[] }[] = [];
 
     for (const viewportWidth of SWEEP_VIEWPORT_WIDTHS) {
       await page.setViewportSize({ width: viewportWidth, height: VIEWPORT_HEIGHT });
@@ -83,6 +95,7 @@ test.describe('document panel row flex distribution law', () => {
       await settleFrames(page);
 
       const panels = await readRowPanels(page);
+      sweepSamples.push({ viewportWidth, panels });
       const spacePx = panels.reduce((total, panel) => total + panel.widthPx, 0);
       previousSpacePx = spacePx;
       const totalGrow = panels.reduce((total, panel) => total + panel.flexGrow, 0);
@@ -115,7 +128,7 @@ test.describe('document panel row flex distribution law', () => {
 
     expect(
       subPixelSplitSamples,
-      'the sweep must land on at least one sub-pixel row split, otherwise the law is only pinned where every panel happens to fall on a whole pixel',
+      `the sweep must land on at least one sub-pixel row split, otherwise the law is only pinned where every panel happens to fall on a whole pixel. Samples: ${JSON.stringify(sweepSamples)}`,
     ).toBeGreaterThan(0);
   });
 });

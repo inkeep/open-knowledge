@@ -2,9 +2,15 @@ import { randomUUID } from 'node:crypto';
 import type {
   ThreadClientFrame,
   ThreadServerFrame,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import type { WebSocketRoute } from '@playwright/test';
-import { dockUnitRect, expect, test, waitForActiveProviderSynced } from './_helpers';
+import {
+  dockUnitRect,
+  expect,
+  NAMED_THREAD_SOCKET_URL,
+  test,
+  waitForActiveProviderSynced,
+} from './_helpers';
 import { startHiddenChatAgent } from './hidden-chat-transport.test-helper';
 
 // WARN: tracing perturbs the focus race this file's thread-tab toBeFocused assertion depends on.
@@ -23,7 +29,7 @@ test('a hidden Chat stays hidden through late thread restoration until its short
   const observedRosters: string[][] = [];
   const createRequests: ThreadClientFrame[] = [];
   const createdThreadIds = new Set<string>();
-  let threadSocket: WebSocketRoute | null = null;
+  const threadSocket: { current: WebSocketRoute | null } = { current: null };
   let holdInitialFrames = true;
   const { promise: heldHost, resolve: releaseHost } = Promise.withResolvers<void>();
 
@@ -36,8 +42,8 @@ test('a hidden Chat stays hidden through late thread restoration until its short
       }),
     );
   }, fixture.agentId);
-  await context.routeWebSocket(/\/collab\/thread$/, (socket) => {
-    threadSocket = socket;
+  await context.routeWebSocket(NAMED_THREAD_SOCKET_URL, (socket) => {
+    threadSocket.current = socket;
     const server = socket.connectToServer();
     socket.onMessage((message) => {
       if (typeof message === 'string') {
@@ -69,7 +75,7 @@ test('a hidden Chat stays hidden through late thread restoration until its short
 
   try {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
 
     const button = page.getByTestId('header-pane-button-agents');
@@ -89,7 +95,7 @@ test('a hidden Chat stays hidden through late thread restoration until its short
         }),
     );
     expect(createRequests).toEqual([]);
-    const initialSocket = threadSocket;
+    const initialSocket = threadSocket.current;
     if (initialSocket === null) throw new Error('thread route was not established');
     holdInitialFrames = false;
     for (const frame of heldServerFrames) initialSocket.send(frame);
@@ -165,6 +171,9 @@ test('a hidden Chat stays hidden through late thread restoration until its short
     await expect.poll(panelWidth).toBeGreaterThan(250);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(threadTab).toBeVisible();
+    await expect(
+      page.locator(`[data-session-id="${fixture.threadId}"] [data-testid="agent-thread-composer"]`),
+    ).toBeAttached();
     await threadTab.focus();
     await expect(threadTab).toBeFocused();
     await button.press('ControlOrMeta+Shift+j');

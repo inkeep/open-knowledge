@@ -1,12 +1,11 @@
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
-import type { SkillSearchResult } from '@inkeep/open-knowledge-core/skills-catalog/schema';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import type { SkillSearchResult } from '@inkeep/openknowledge-core/skills-catalog/schema';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Search } from 'lucide-react';
 import { type ComponentProps, useEffect, useState } from 'react';
 import { SkillDirectoryGrid } from '@/components/SkillDirectoryGrid';
-import { Button } from '@/components/ui/button';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { Button } from '@/components/ui/base-button';
 import {
   Select,
   SelectContent,
@@ -15,10 +14,13 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/base-select';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { useOpenKnowledgeSkills } from '@/hooks/use-openknowledge-skills';
 import { usePopularSkills } from '@/hooks/use-popular-skills';
+import { isCloudNetworkError } from '@/lib/cloud-network-error';
 import { searchSkills } from '@/lib/skills-api';
+import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
 
 const TOPICS: ReadonlyArray<{ label: ReturnType<typeof msg>; query: string }> = [
   { label: msg`Design`, query: 'design' },
@@ -45,16 +47,26 @@ export function ExploreSkills({
   const [results, setResults] = useState<SkillSearchResult[]>([]);
   const [degraded, setDegraded] = useState(false);
   const [state, setState] = useState<'idle' | 'searching' | 'error'>('idle');
+  const [offlineError, setOfflineError] = useState<string | null>(null);
+  const [retryGeneration, setRetryGeneration] = useState(0);
+  useCloudOfflineRetry(offlineError, () => setRetryGeneration((generation) => generation + 1));
   const [sortBy, setSortBy] = useState<'relevance' | 'installs'>('installs');
   const [showOurs, setShowOurs] = useState(false);
-  const { skills: popular } = usePopularSkills();
+  const {
+    skills: popular,
+    isPending: popularPending,
+    failed: popularFailed,
+    retry: retryPopular,
+  } = usePopularSkills();
   const {
     skills: ours,
     isPending: oursPending,
     failed: oursFailed,
   } = useOpenKnowledgeSkills(showOurs);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retryGeneration restarts the load after a connectivity retry.
   useEffect(() => {
+    setOfflineError(null);
     const q = query.trim();
     if (q.length < 2) {
       setResults([]);
@@ -67,12 +79,13 @@ export function ExploreSkills({
       void searchSkills(q).then((res) => {
         if (cancelled) return;
         if (!res.ok) {
+          setOfflineError(isCloudNetworkError(res.error) ? res.error : null);
           setState('error');
           setResults([]);
           setDegraded(false);
           return;
         }
-        setResults(res.results);
+        setResults(res.items);
         setDegraded(res.degraded);
         setState('idle');
       });
@@ -81,9 +94,13 @@ export function ExploreSkills({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, retryGeneration]);
 
   const q = query.trim();
+  const sortChoices = [
+    { value: 'relevance', label: t`Relevance` },
+    { value: 'installs', label: t`Most installed` },
+  ];
 
   const shown =
     sortBy === 'installs'
@@ -112,15 +129,24 @@ export function ExploreSkills({
           />
         </InputGroup>
         {q.length >= 2 && state === 'idle' && results.length > 0 ? (
-          <Select value={sortBy} onValueChange={(v) => setSortBy(v as 'relevance' | 'installs')}>
+          <Select
+            value={sortBy}
+            items={sortChoices}
+            onValueChange={(next) => {
+              if (next !== null) setSortBy(next);
+            }}
+          >
             <SelectTrigger className="h-9! w-40 shrink-0" aria-label={t`Sort skills`}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent align="start">
               <SelectGroup>
                 <SelectLabel>{t`Sort by`}</SelectLabel>
-                <SelectItem value="relevance">{t`Relevance`}</SelectItem>
-                <SelectItem value="installs">{t`Most installed`}</SelectItem>
+                {sortChoices.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -194,16 +220,28 @@ export function ExploreSkills({
             })
           )
         ) : q.length < 2 ? (
-          popular.length > 0 ? (
+          popularFailed ? (
+            <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+              <Trans>Couldn't load popular skills.</Trans>
+              <Button type="button" size="sm" variant="outline" onClick={retryPopular}>
+                <Trans>Retry</Trans>
+              </Button>
+            </div>
+          ) : popularPending || popular.length > 0 ? (
             grid({
               results: popular,
+              pending: popularPending,
               label: <Trans>Popular</Trans>,
               loadingLabel: t`Loading popular skills`,
             })
-          ) : null
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              <Trans>No skills found.</Trans>
+            </p>
+          )
         ) : state === 'error' ? (
           <p className="text-sm text-destructive">
-            <Trans>Search failed. Try again.</Trans>
+            {offlineError ?? <Trans>Search failed. Try again.</Trans>}
           </p>
         ) : state === 'idle' && results.length === 0 ? (
           <p className="text-sm text-muted-foreground">

@@ -14,8 +14,11 @@ import { useLingui } from '@lingui/react/macro';
 import {
   type CSSProperties,
   Fragment,
+  type DragEvent as ReactDragEvent,
   type ReactNode,
   type UIEvent,
+  use,
+  useDeferredValue,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -23,23 +26,28 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useGroupRef } from 'react-resizable-panels';
 import { docNameForNavigationTarget } from '@/components/navigation-targets';
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/base-select';
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import type { EditorPaneState, PaneSide } from '@/editor/editor-panes';
-import { openSidebarDropPayload } from '@/editor/sidebar-drop';
+import {
+  canInsertThisWindowSidebarDrag,
+  openSidebarDropPayload,
+  SIDEBAR_DROP_INSERT_ATTRIBUTE,
+} from '@/editor/sidebar-drop';
 import {
   getNoteWindowDeletedDoc,
   subscribeNoteWindowDeleted,
 } from '@/lib/note-window-deleted-store';
-import { isNoteWindow } from '@/lib/note-window-mode';
+import { isEditorWindow, isNoteWindow } from '@/lib/note-window-mode';
 import { paneVisibilityStore } from '@/lib/pane-visibility-store';
 import { hasSidebarDragType, parseSidebarDragPayload } from '@/lib/sidebar-drag';
 import { useFileSidebarSide } from '@/lib/sidebar-side-store';
@@ -55,25 +63,32 @@ import {
   TAB_KEYBOARD_DRAG_CODES,
   TAB_SELECTED_SURFACE_CLASS,
 } from './editor-tabs-chrome';
+import { MIN_EDITOR_PANE_WIDTH } from './editor-workspace-layout';
 import { FileListToggle } from './FileListToggle';
 import { NoteWindowDeletedState } from './NoteWindowDeletedState';
-
-const MIN_EDITOR_PANE_WIDTH = 300;
+import type { PageActionHost } from './page-action-fold';
+import { BeginPageActionContext } from './page-action-interaction';
+import { bindPaneActionSlot } from './pane-action-slot';
 
 export interface EditorWorkspaceActivityBindings {
   activityHosts: ReadonlyMap<string, HTMLElement>;
   parkingHost: HTMLElement | null;
   visibleDocNames: ReadonlySet<string>;
+  presentedDocNames?: ReadonlySet<string>;
+  actionHosts: ReadonlyMap<string, PageActionHost>;
 }
 
 export interface EditorWorkspacePaneRenderContext {
   pane: EditorPaneState;
   isFocused: boolean;
   activityDocName: string | null;
+  hostsPreviousDocument: boolean;
   activityMount: ReactNode;
 }
 
 interface EditorWorkspaceProps {
+  stackedPanel?: { side: 'start' | 'end'; toggle: ReactNode; tabless: boolean };
+  fileActionsHost?: HTMLDivElement | null;
   renderHeader: (tabs: ReactNode) => ReactNode;
   renderPane: (context: EditorWorkspacePaneRenderContext) => ReactNode;
   renderActivityPool?: (bindings: EditorWorkspaceActivityBindings) => ReactNode;
@@ -93,8 +108,21 @@ function activityDocNameForPane(pane: EditorPaneState): string | null {
   return pane.activeTarget ? docNameForNavigationTarget(pane.activeTarget) : null;
 }
 
+function hasSidebarDropEditor(element: Element): boolean {
+  return element.querySelector(`[${SIDEBAR_DROP_INSERT_ATTRIBUTE}]`) !== null;
+}
+
+function isInsertableSidebarDragOverEditor(event: DragEvent): boolean {
+  return (
+    event.target instanceof Element &&
+    event.target.closest(`[${SIDEBAR_DROP_INSERT_ATTRIBUTE}]`) !== null &&
+    canInsertThisWindowSidebarDrag()
+  );
+}
+
 function PaneStripDropTarget({
   children,
+  consumeActiveNewTab,
   index,
   isFocused,
   isLast,
@@ -104,6 +132,7 @@ function PaneStripDropTarget({
   size,
 }: {
   children: ReactNode;
+  consumeActiveNewTab: boolean;
   index: number;
   isFocused: boolean;
   isLast: boolean;
@@ -112,23 +141,66 @@ function PaneStripDropTarget({
   selected: boolean;
   size: number;
 }) {
+  const { openTargetInPane } = useDocumentContext();
+  const [sidebarDropActive, setSidebarDropActive] = useState(false);
   const { setNodeRef } = useDroppable({
     id: `editor-pane-strip:${paneId}`,
     data: { kind: 'pane-strip', paneId, index },
   });
+
+  useEffect(() => {
+    if (!sidebarDropActive) return;
+    const clearSidebarDropActive = () => setSidebarDropActive(false);
+    window.addEventListener('drop', clearSidebarDropActive, true);
+    window.addEventListener('dragend', clearSidebarDropActive, true);
+    return () => {
+      window.removeEventListener('drop', clearSidebarDropActive, true);
+      window.removeEventListener('dragend', clearSidebarDropActive, true);
+    };
+  }, [sidebarDropActive]);
+
+  const handleSidebarDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasSidebarDragType(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setSidebarDropActive(true);
+  };
+  const handleSidebarDragLeave = (event: ReactDragEvent<HTMLDivElement>) => {
+    const relatedTarget = event.relatedTarget;
+    if (relatedTarget instanceof Node && event.currentTarget.contains(relatedTarget)) return;
+    setSidebarDropActive(false);
+  };
+  const handleSidebarDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+    setSidebarDropActive(false);
+    const payload = parseSidebarDragPayload(event.dataTransfer);
+    if (!payload) return;
+    event.preventDefault();
+    openSidebarDropPayload(
+      payload,
+      (target, options) => openTargetInPane(paneId, target, options),
+      consumeActiveNewTab,
+    );
+  };
+
   return (
-    <div
+    <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- sidebar drag-and-drop target only; keyboard users open files from the sidebar directly.
       ref={setNodeRef}
       data-editor-pane-tab-group={paneId}
       data-editor-pane-focused={isFocused || undefined}
       data-editor-pane-selected={projected && selected ? '' : undefined}
+      data-sidebar-strip-drop-active={sidebarDropActive || undefined}
       aria-hidden={projected && !selected ? true : undefined}
       inert={projected && !selected}
       className={cn(
-        'relative h-full min-w-0 shrink basis-0',
+        'relative h-full min-w-0 shrink basis-0 @container/pane',
         isLast && '[&>*]:pe-[var(--editor-header-trailing-width,0px)]',
+        sidebarDropActive &&
+          'after:pointer-events-none after:absolute after:inset-0.5 after:z-10 after:rounded-md after:bg-primary/5 after:ring-2 after:ring-primary/70 after:ring-inset forced-colors:after:border-2 forced-colors:after:border-[Highlight]',
       )}
       style={{ flexGrow: size }}
+      onDragOver={handleSidebarDragOver}
+      onDragLeave={handleSidebarDragLeave}
+      onDrop={handleSidebarDrop}
     >
       {children}
     </div>
@@ -218,13 +290,104 @@ function PaneBoundaryDropTarget({
   );
 }
 
+function PaneActionMount({
+  paneId,
+  register,
+  stackedPanelSide,
+  tabless = false,
+}: {
+  paneId: string;
+  register: (paneId: string, host: PageActionHost | null) => void;
+  stackedPanelSide?: 'start' | 'end';
+  tabless?: boolean;
+}) {
+  const { focusPane } = useDocumentContext();
+  const begin = use(BeginPageActionContext);
+  const beginPress = useEffectEvent((host: HTMLElement) => begin?.(host));
+  const selectPane = useEffectEvent(() => focusPane(paneId));
+  const ref = useRef<HTMLDivElement>(null);
+  const registerHost = useEffectEvent(register);
+  useLayoutEffect(() => {
+    const host = ref.current;
+    const row = host?.parentElement;
+    if (!host || !row) return;
+    let press: { pointerId: number; release?: () => void } | null = null;
+    let releaseFrame = 0;
+    const finish = () => {
+      cancelAnimationFrame(releaseFrame);
+      press?.release?.();
+      press = null;
+    };
+    const down = (event: PointerEvent) => {
+      if (
+        event.button !== 0 ||
+        !event.isPrimary ||
+        !(event.target instanceof Element && event.target.closest('button, a[href]'))
+      )
+        return;
+      finish();
+      press = { pointerId: event.pointerId, release: beginPress(host) };
+    };
+    const up = (event: PointerEvent) => {
+      if (event.pointerId !== press?.pointerId) return;
+      if (
+        event.type === 'pointercancel' ||
+        !(event.target instanceof Node && host.contains(event.target))
+      )
+        finish();
+      else releaseFrame = requestAnimationFrame(finish);
+    };
+    const focus = (event: FocusEvent) => {
+      if (!press && event.target instanceof Element && event.target.matches(':focus-visible'))
+        selectPane();
+    };
+    const click = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('button, a[href]')) selectPane();
+    };
+    host.addEventListener('pointerdown', down, true);
+    host.ownerDocument.addEventListener('pointerup', up, true);
+    host.ownerDocument.addEventListener('pointercancel', up, true);
+    window.addEventListener('blur', finish);
+    host.addEventListener('focusin', focus, true);
+    host.addEventListener('click', click, true);
+    const slot = bindPaneActionSlot(host, row);
+    registerHost(paneId, { element: host, slot });
+    return () => {
+      finish();
+      host.removeEventListener('pointerdown', down, true);
+      host.ownerDocument.removeEventListener('pointerup', up, true);
+      host.ownerDocument.removeEventListener('pointercancel', up, true);
+      window.removeEventListener('blur', finish);
+      slot.dispose();
+      host.removeEventListener('focusin', focus, true);
+      host.removeEventListener('click', click, true);
+      registerHost(paneId, null);
+    };
+  }, [paneId]);
+  return (
+    <div
+      ref={ref}
+      data-pane-action-mount={paneId}
+      className={cn(
+        'flex items-center',
+        stackedPanelSide
+          ? ['min-w-0', !tabless && 'col-start-2 row-start-1']
+          : 'ms-4 min-w-(--pane-action-width) shrink-0 not-data-allocated:not-has-[button]:hidden @min-[30rem]/pane:ms-8',
+        stackedPanelSide === 'start' && '[&>[data-document-page-actions]]:ms-0',
+      )}
+    />
+  );
+}
+
 function PaneActivityMount({
   docName,
+  inert,
   onActivityMount,
   onPaneFocus,
   paneId,
 }: {
-  docName: string;
+  docName: string | null | undefined;
+  inert: boolean;
   onActivityMount: (paneId: string, element: HTMLElement | null) => void;
   onPaneFocus: (paneId: string) => void;
   paneId: string;
@@ -252,6 +415,7 @@ function PaneActivityMount({
       ref={activityMountRef}
       data-editor-activity-mount={paneId}
       data-doc-name={docName}
+      inert={inert}
       className="absolute inset-0"
     />
   );
@@ -259,6 +423,7 @@ function PaneActivityMount({
 
 function WorkspacePane({
   drag,
+  hostedDocName,
   isFocused,
   label,
   onActivityMount,
@@ -269,6 +434,7 @@ function WorkspacePane({
   showDropTargets = true,
 }: {
   drag: EditorTabDragData | null;
+  hostedDocName: string | null | undefined;
   isFocused: boolean;
   label: string;
   onActivityMount: (paneId: string, element: HTMLElement | null) => void;
@@ -282,6 +448,8 @@ function WorkspacePane({
   const [sidebarDropActive, setSidebarDropActive] = useState(false);
   const paneRef = useRef<HTMLElement | null>(null);
   const activityDocName = activityDocNameForPane(pane);
+  const hostsPreviousDocument =
+    activityDocName !== null && hostedDocName != null && hostedDocName !== activityDocName;
 
   useLayoutEffect(() => {
     const element = paneRef.current;
@@ -289,6 +457,14 @@ function WorkspacePane({
 
     const handleSidebarDragOver = (event: DragEvent) => {
       if (!hasSidebarDragType(event.dataTransfer)) return;
+      if (hasSidebarDropEditor(element)) {
+        setSidebarDropActive(false);
+        if (isInsertableSidebarDragOverEditor(event)) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+        event.stopPropagation();
+        return;
+      }
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
       setSidebarDropActive(true);
@@ -301,6 +477,7 @@ function WorkspacePane({
     const clearSidebarDropActive = () => setSidebarDropActive(false);
     const handleSidebarDrop = (event: DragEvent) => {
       setSidebarDropActive(false);
+      if (hasSidebarDropEditor(element)) return;
       const payload = parseSidebarDragPayload(event.dataTransfer);
       if (!payload) return;
       event.preventDefault();
@@ -329,6 +506,7 @@ function WorkspacePane({
   return (
     <section
       ref={paneRef}
+      id={`editor-pane-${pane.id}`}
       aria-current={isFocused ? 'true' : undefined}
       aria-label={label}
       data-editor-pane-id={pane.id}
@@ -337,7 +515,7 @@ function WorkspacePane({
       className={cn(
         'relative flex h-full min-h-0 min-w-0 flex-col bg-background',
         sidebarDropActive &&
-          'after:pointer-events-none after:absolute after:inset-2 after:z-20 after:rounded-lg after:bg-primary/5 after:ring-2 after:ring-primary/70 after:ring-inset',
+          'after:pointer-events-none after:absolute after:inset-2 after:z-20 after:rounded-lg after:bg-primary/5 after:ring-2 after:ring-primary/70 after:ring-inset forced-colors:after:border-2 forced-colors:after:border-[Highlight]',
       )}
       onPointerDownCapture={() => focusPane(pane.id)}
       onFocusCapture={() => focusPane(pane.id)}
@@ -347,9 +525,11 @@ function WorkspacePane({
           pane,
           isFocused,
           activityDocName,
+          hostsPreviousDocument,
           activityMount: activityDocName ? (
             <PaneActivityMount
-              docName={activityDocName}
+              docName={hostedDocName}
+              inert={hostsPreviousDocument}
               onActivityMount={onActivityMount}
               onPaneFocus={focusPane}
               paneId={pane.id}
@@ -368,6 +548,8 @@ function WorkspacePane({
 }
 
 export function EditorWorkspace({
+  stackedPanel,
+  fileActionsHost,
   renderActivityPool,
   renderHeader,
   renderPane,
@@ -392,11 +574,7 @@ export function EditorWorkspace({
     getNoteWindowDeletedDoc,
     () => null,
   );
-  const desktopSessionRestorePending =
-    !singleFile &&
-    !tabSessionLoaded &&
-    typeof window !== 'undefined' &&
-    window.okDesktop?.config.mode === 'editor';
+  const desktopSessionRestorePending = !singleFile && !tabSessionLoaded && isEditorWindow();
   const [drag, setDrag] = useState<EditorTabDragData | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     index: number;
@@ -405,10 +583,13 @@ export function EditorWorkspace({
   const [activityMounts, setActivityMounts] = useState<ReadonlyMap<string, HTMLElement>>(
     () => new Map(),
   );
+  const [paneActionHosts, setPaneActionHosts] = useState<ReadonlyMap<string, PageActionHost>>(
+    () => new Map(),
+  );
   const [parkingHost, setParkingHost] = useState<HTMLElement | null>(null);
   const [workspaceElement, setWorkspaceElement] = useState<HTMLDivElement | null>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
-  const pendingGroupTabFocusRef = useRef<{ paneId: string; tabId: string } | null>(null);
+  const groupTabFocusRequestedRef = useRef(false);
   const exclusive = useSyncExternalStore(
     paneVisibilityStore.subscribe,
     paneVisibilityStore.isExclusive,
@@ -424,13 +605,22 @@ export function EditorWorkspace({
   const savedLayout = Object.fromEntries(
     panes.map((pane) => [`editor-pane:${pane.id}`, pane.size]),
   );
+  const narrowForPanes = (width: number) =>
+    width > 0 && width < panes.length * MIN_EDITOR_PANE_WIDTH + panes.length - 1;
+  const projected =
+    !singleDocumentSurface && panes.length > 1 && (exclusive || narrowForPanes(workspaceWidth));
   const visibleDocNames = new Set<string>();
+  const presentedDocNames = new Set<string>();
   const activityHosts = new Map<string, HTMLElement>();
-  for (const pane of panes) {
-    const docName = activityDocNameForPane(pane);
+  const activityPanes = useDeferredValue(panes);
+  const activityDocNames = new Map<string, string | null>(
+    activityPanes.map((pane) => [pane.id, activityDocNameForPane(pane)]),
+  );
+  for (const [paneId, docName] of activityDocNames) {
     if (!docName) continue;
     visibleDocNames.add(docName);
-    const mount = activityMounts.get(pane.id);
+    if (!projected || paneId === focusedPaneId) presentedDocNames.add(docName);
+    const mount = activityMounts.get(paneId);
     if (mount) activityHosts.set(docName, mount);
   }
   const sensors = useSensors(
@@ -440,10 +630,22 @@ export function EditorWorkspace({
       keyboardCodes: TAB_KEYBOARD_DRAG_CODES,
     }),
   );
-  const narrowForPanes = (width: number) =>
-    width > 0 && width < panes.length * MIN_EDITOR_PANE_WIDTH + panes.length - 1;
-  const projected =
-    !singleDocumentSurface && panes.length > 1 && (exclusive || narrowForPanes(workspaceWidth));
+  const actionHosts = new Map<string, PageActionHost>();
+  for (const pane of panes) {
+    if ((projected || singleDocumentSurface) && pane.id !== focusedPaneId) continue;
+    const docName = activityDocNameForPane(pane);
+    const host = singleFile
+      ? fileActionsHost && { element: fileActionsHost }
+      : paneActionHosts.get(pane.id);
+    if (
+      host &&
+      docName !== null &&
+      activityMounts.has(pane.id) &&
+      activityDocNames.get(pane.id) === docName
+    ) {
+      actionHosts.set(docName, host);
+    }
+  }
   const canvasStyle = {
     '--editor-workspace-min-width':
       projected || panes.length === 1
@@ -452,6 +654,14 @@ export function EditorWorkspace({
   } as CSSProperties;
 
   const liveWorkspaceWidthRef = useRef(0);
+  const paneGroupRef = useGroupRef();
+  const restoreSavedPaneLayout = useEffectEvent((width: number) => {
+    if (singleDocumentSurface || panes.length < 2 || exclusive || narrowForPanes(width)) return;
+    paneGroupRef.current?.setLayout(savedLayout);
+  });
+  useLayoutEffect(() => {
+    if (!projected) restoreSavedPaneLayout(liveWorkspaceWidthRef.current);
+  }, [projected]);
   const syncWorkspaceWidth = useEffectEvent(() => {
     const liveWidth = liveWorkspaceWidthRef.current;
     if (Math.abs(liveWidth - workspaceWidth) <= 1) return;
@@ -471,6 +681,7 @@ export function EditorWorkspace({
           frame = null;
           liveWorkspaceWidthRef.current = nextWidth;
           syncWorkspaceWidth();
+          restoreSavedPaneLayout(nextWidth);
         });
       }
     });
@@ -514,6 +725,15 @@ export function EditorWorkspace({
         <div data-editor-workspace-pending="" className="min-h-0 flex-1 bg-background" />
       </>
     );
+  }
+
+  function registerPaneActions(paneId: string, host: PageActionHost | null) {
+    setPaneActionHosts((current) => {
+      const next = new Map(current);
+      if (host) next.set(paneId, host);
+      else next.delete(paneId);
+      return next;
+    });
   }
 
   function registerActivityMount(paneId: string, element: HTMLElement | null) {
@@ -654,7 +874,11 @@ export function EditorWorkspace({
     if (over.kind === 'pane-edge') {
       if (!active.splittable) return;
       const newPaneId = splitTab(active.tabId, over.paneId, over.side);
-      if (newPaneId) requestTabFocus(newPaneId, active.tabId);
+      if (newPaneId instanceof Promise) {
+        void newPaneId.then((paneId) => {
+          if (paneId) requestTabFocus(paneId, active.tabId);
+        });
+      } else if (newPaneId) requestTabFocus(newPaneId, active.tabId);
       return;
     }
   }
@@ -693,24 +917,25 @@ export function EditorWorkspace({
     return paneLabel(data.paneId);
   }
 
-  function holdsFileListToggle(pane: EditorPaneState, index: number): boolean {
+  function isOuterPane(pane: EditorPaneState, index: number, side: 'start' | 'end') {
     if (projected) return pane.id === focusedPaneId;
-    return index === (fileSidebarSide === 'start' ? 0 : panes.length - 1);
+    return index === (side === 'start' ? 0 : panes.length - 1);
   }
 
-  function paneLeadingControl(pane: EditorPaneState, index: number): ReactNode {
-    if (fileSidebarSide !== 'start' || !holdsFileListToggle(pane, index)) return undefined;
-    return <FileListToggle side="start" />;
-  }
-
-  function paneTrailingControl(pane: EditorPaneState, index: number): ReactNode {
-    if (fileSidebarSide !== 'end' || !holdsFileListToggle(pane, index)) return undefined;
-    return <FileListToggle side="end" />;
+  function sidebarControl(pane: EditorPaneState, index: number, side: 'start' | 'end') {
+    if (!isOuterPane(pane, index, side)) return null;
+    return (
+      <>
+        {fileSidebarSide === side && <FileListToggle side={side} divider={!stackedPanel} />}
+        {stackedPanel?.side === side && stackedPanel.toggle}
+      </>
+    );
   }
 
   const paneGroup = (
     <ResizablePanelGroup
       key={paneKey}
+      groupRef={paneGroupRef}
       id="editor-workspace-panes"
       orientation="horizontal"
       disabled={projected}
@@ -751,6 +976,7 @@ export function EditorWorkspace({
           >
             <WorkspacePane
               drag={drag}
+              hostedDocName={activityDocNames.get(pane.id)}
               isFocused={pane.id === focusedPaneId}
               label={paneLabel(pane.id)}
               onActivityMount={registerActivityMount}
@@ -764,6 +990,46 @@ export function EditorWorkspace({
       ))}
     </ResizablePanelGroup>
   );
+  const paneChoices = panes.map((pane) => ({ value: pane.id, label: groupOptionLabel(pane.id) }));
+  const panePicker = projected ? (
+    <Select
+      value={focusedPaneId}
+      items={paneChoices}
+      onValueChange={(paneId, details) => {
+        if (paneId === null || paneId === focusedPaneId) return;
+        focusPane(paneId);
+        if (details.reason !== 'item-press') return;
+        const pane = panes.find((candidate) => candidate.id === paneId);
+        const tabId = pane?.activeTabId ?? pane?.activeNewTabId;
+        if (!tabId) return;
+        groupTabFocusRequestedRef.current = true;
+        requestTabFocus(paneId, tabId);
+      }}
+    >
+      <SelectTrigger
+        aria-label={t`Editor pane`}
+        data-editor-group-selector=""
+        size="sm"
+        className="mx-1 my-auto w-24 shrink-0"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent
+        align="start"
+        finalFocus={() => {
+          const requested = groupTabFocusRequestedRef.current;
+          groupTabFocusRequestedRef.current = false;
+          return !requested;
+        }}
+      >
+        {paneChoices.map((choice) => (
+          <SelectItem key={choice.value} value={choice.value}>
+            {choice.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  ) : null;
   const headerTabs = (
     <div data-editor-header-tab-groups="" className="h-full min-w-0 flex-1 overflow-hidden">
       <div
@@ -783,10 +1049,11 @@ export function EditorWorkspace({
               />
             ) : null}
             <PaneStripDropTarget
+              consumeActiveNewTab={pane.activeNewTabId !== null}
               paneId={pane.id}
               index={visibleOrderForPane(pane).length}
               isFocused={pane.id === focusedPaneId}
-              isLast={projected ? pane.id === focusedPaneId : index === panes.length - 1}
+              isLast={!stackedPanel && isOuterPane(pane, index, 'end')}
               projected={projected}
               selected={pane.id === focusedPaneId}
               size={pane.size}
@@ -795,8 +1062,19 @@ export function EditorWorkspace({
                 dropIndicatorIndex={dropIndicator?.paneId === pane.id ? dropIndicator.index : null}
                 paneId={pane.id}
                 onSplitComplete={requestTabFocus}
-                leading={paneLeadingControl(pane, index)}
-                trailing={paneTrailingControl(pane, index)}
+                stacked={stackedPanel !== undefined}
+                tabless={stackedPanel?.tabless}
+                panePicker={stackedPanel && pane.id === focusedPaneId ? panePicker : undefined}
+                leading={sidebarControl(pane, index, 'start')}
+                actions={
+                  <PaneActionMount
+                    paneId={pane.id}
+                    register={registerPaneActions}
+                    stackedPanelSide={stackedPanel?.side}
+                    tabless={stackedPanel?.tabless}
+                  />
+                }
+                trailing={sidebarControl(pane, index, 'end')}
               />
             </PaneStripDropTarget>
           </Fragment>
@@ -824,6 +1102,7 @@ export function EditorWorkspace({
           {pane ? (
             <WorkspacePane
               drag={null}
+              hostedDocName={activityDocNames.get(pane.id)}
               isFocused
               label={paneLabel(pane.id)}
               onActivityMount={registerActivityMount}
@@ -834,7 +1113,12 @@ export function EditorWorkspace({
           ) : null}
           <div ref={setParkingHost} data-editor-activity-parking="" className="hidden" inert />
           {parkingHost !== null
-            ? renderActivityPool?.({ activityHosts, parkingHost, visibleDocNames })
+            ? renderActivityPool?.({
+                activityHosts,
+                parkingHost,
+                visibleDocNames,
+                actionHosts,
+              })
             : null}
         </div>
       </>
@@ -891,41 +1175,7 @@ export function EditorWorkspace({
     >
       {renderHeader(
         <>
-          {projected ? (
-            <Select
-              value={focusedPaneId}
-              onValueChange={(paneId) => {
-                focusPane(paneId);
-                const pane = panes.find((candidate) => candidate.id === paneId);
-                const tabId = pane?.activeTabId ?? pane?.activeNewTabId;
-                pendingGroupTabFocusRef.current = tabId ? { paneId, tabId } : null;
-              }}
-            >
-              <SelectTrigger
-                aria-label={t`Editor pane`}
-                data-editor-group-selector=""
-                size="sm"
-                className="mx-1 my-auto w-24 shrink-0"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent
-                onCloseAutoFocus={(event) => {
-                  const pending = pendingGroupTabFocusRef.current;
-                  pendingGroupTabFocusRef.current = null;
-                  if (!pending) return;
-                  event.preventDefault();
-                  requestTabFocus(pending.paneId, pending.tabId);
-                }}
-              >
-                {panes.map((pane) => (
-                  <SelectItem key={pane.id} value={pane.id}>
-                    {groupOptionLabel(pane.id)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null}
+          {!stackedPanel && panePicker}
           {headerTabs}
         </>,
       )}
@@ -945,7 +1195,13 @@ export function EditorWorkspace({
         </div>
         <div ref={setParkingHost} data-editor-activity-parking="" className="hidden" inert />
         {parkingHost !== null
-          ? renderActivityPool?.({ activityHosts, parkingHost, visibleDocNames })
+          ? renderActivityPool?.({
+              activityHosts,
+              parkingHost,
+              visibleDocNames,
+              presentedDocNames,
+              actionHosts,
+            })
           : null}
       </div>
       <DragOverlay dropAnimation={null}>

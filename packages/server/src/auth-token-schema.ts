@@ -1,16 +1,26 @@
-import { LINEAGE_EPOCH_KEY } from '@inkeep/open-knowledge-core';
+import {
+  CLOUD_AUTH_ERROR,
+  COLLABORATION_REJECTION,
+  LINEAGE_EPOCH_KEY,
+} from '@inkeep/openknowledge-core';
 import { z } from 'zod';
+
+export const CollaborationRoleHintSchema = z.enum(['page', 'live-embed']);
 
 export const HocuspocusAuthTokenSchema = z
   .object({
     principalId: z.string().optional(),
     tabSessionId: z.string().optional(),
+    expectedBrainId: z.string().optional(),
     expectedServerInstanceId: z.string().optional(),
-    expectedBranch: z.string().optional(),
     expectedDocLineageEpoch: z.string().optional(),
+    expectedDocumentId: z.string().optional(),
     clientProtocolVersion: z.number().optional(),
+    clientFragmentFormat: z.number().optional(),
     clientRuntimeVersion: z.string().optional(),
-    clientKind: z.string().optional(),
+    clientConnectionType: z.string().optional().catch('invalid'),
+    collaborationRoleHint: CollaborationRoleHintSchema.optional().catch(undefined),
+    understandsPageOpenLimit: z.boolean().optional(),
   })
   .loose();
 
@@ -19,11 +29,17 @@ export type HocuspocusAuthToken = z.infer<typeof HocuspocusAuthTokenSchema>;
 export { LINEAGE_EPOCH_KEY };
 
 export const HOCUSPOCUS_AUTH_REJECTION_REASONS = [
+  'brain-mismatch',
   'server-instance-mismatch',
-  'branch-mismatch',
   'rename-redirect',
   'doc-deleted',
   'doc-lineage-mismatch',
+  'client-outdated',
+  CLOUD_AUTH_ERROR.principalMismatch,
+  COLLABORATION_REJECTION.temporarilyUnavailable,
+  COLLABORATION_REJECTION.documentNotText,
+  COLLABORATION_REJECTION.editAccessRequired,
+  COLLABORATION_REJECTION.projectOpenFailed,
 ] as const;
 export type HocuspocusAuthRejectionReason = (typeof HOCUSPOCUS_AUTH_REJECTION_REASONS)[number];
 
@@ -61,6 +77,15 @@ export function parseAuthRejectionWire(wire: string): {
     kind: candidateKind,
     payload: rawPayload.length > 0 ? rawPayload : undefined,
   };
+}
+
+export class HocuspocusAuthCancellation extends Error {
+  readonly reason = 'cancelled';
+
+  constructor() {
+    super();
+    this.name = 'HocuspocusAuthCancellation';
+  }
 }
 
 export class HocuspocusAuthRejection extends Error {

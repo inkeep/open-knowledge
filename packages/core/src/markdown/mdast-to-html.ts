@@ -1,5 +1,6 @@
 import type { Element, Root as HastRoot, Text as HastText } from 'hast';
-import type { Root as MdastRoot, Text as MdastText } from 'mdast';
+import type { Root as MdastRoot, Text as MdastText, Nodes } from 'mdast';
+import type { InlineMath } from 'mdast-util-math';
 import type { Handler } from 'mdast-util-to-hast';
 import { normalizeUri } from 'micromark-util-sanitize-uri';
 import rehypeStringify from 'rehype-stringify';
@@ -13,8 +14,15 @@ import { protectFromMdx, restoreFromMdx } from './autolink-void-html-guard.ts';
 import { encodeBackslashEscapes, restoreBackslashEscapesPlugin } from './backslash-escape-guard.ts';
 import { decodeEntityRefs } from './entity-ref-guard.ts';
 import { customNodeHandlers } from './mdast-to-hast-handlers.ts';
+import { visitMdast } from './mdast-visit.ts';
+import {
+  makePosition,
+  sliceTextWithProvenance,
+  valueOffsetAtSourceOffset,
+} from './promoter-position.ts';
 import { remarkMdxAgnostic } from './remark-mdx-agnostic.ts';
 import { isSafeUrl } from './safe-url.ts';
+import { remarkUserMention } from './user-mention-micromark.ts';
 import { voidBrPromoterPlugin } from './void-br-promoter.ts';
 import { remarkWikiLink } from './wiki-link-micromark.ts';
 
@@ -194,17 +202,108 @@ const softBreakTextHandler: Handler = (state, node) => {
   return out;
 };
 
-export function markdownToHtml(md: string): string {
+const singleDollarMathHandler: Handler = (state, node) => {
+  const math = node as InlineMath;
+  const result: Element = {
+    type: 'element',
+    tagName: 'span',
+    properties: { dataMathInline: '', dataFormula: math.value, dataSourceDelimiter: '$' },
+    children: [{ type: 'text', value: `$${math.value}$` }],
+  };
+  state.patch(node, result);
+  return result;
+};
+
+interface SingleDollarMathSpan {
+  start: number;
+  end: number;
+  formula: string;
+}
+
+function singleDollarMathSpans(tree: MdastRoot): SingleDollarMathSpan[] {
+  const spans: SingleDollarMathSpan[] = [];
+  visitMdast(tree, 'inlineMath', (node: InlineMath) => {
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (node.data?.sourceDelimiter !== '$' || start === undefined || end === undefined) return;
+    spans.push({ start, end, formula: node.value });
+  });
+  return spans;
+}
+
+function childAt(children: readonly Nodes[], offset: number): number {
+  return children.findIndex((child) => {
+    const start = child.position?.start.offset;
+    const end = child.position?.end.offset;
+    return start !== undefined && end !== undefined && start <= offset && offset < end;
+  });
+}
+
+function spliceSingleDollarMath(
+  children: Nodes[],
+  span: SingleDollarMathSpan,
+  source: string,
+): void {
+  const openIndex = childAt(children, span.start);
+  const closeIndex = childAt(children, span.end - 1);
+  if (openIndex === -1 || closeIndex === -1) return;
+  const openNode = children[openIndex];
+  const closeNode = children[closeIndex];
+  if (openNode.type !== 'text' || closeNode.type !== 'text') return;
+  const open = valueOffsetAtSourceOffset(source, openNode, span.start);
+  const close = valueOffsetAtSourceOffset(source, closeNode, span.end - 1);
+  if (open === null || close === null) return;
+  if (openNode.value[open] !== '$' || closeNode.value[close] !== '$') return;
+  const replacement: Nodes[] = [];
+  if (open > 0) replacement.push(sliceTextWithProvenance(source, openNode, 0, open));
+  replacement.push({
+    type: 'inlineMath',
+    value: span.formula,
+    data: { sourceDelimiter: '$' },
+    position: makePosition(source, span.start, span.end),
+  });
+  if (close + 1 < closeNode.value.length) {
+    replacement.push(sliceTextWithProvenance(source, closeNode, close + 1, closeNode.value.length));
+  }
+  children.splice(openIndex, closeIndex - openIndex + 1, ...replacement);
+}
+
+function singleDollarMathPlugin(spans: readonly SingleDollarMathSpan[], source: string) {
+  return (tree: MdastRoot) => {
+    if (spans.length === 0) return;
+    visitMdast(tree, (node) => {
+      if (!('children' in node)) return;
+      for (const span of spans) spliceSingleDollarMath(node.children as Nodes[], span, source);
+    });
+  };
+}
+
+export interface MarkdownToHtmlOptions {
+  singleDollarMathFrom?: MdastRoot;
+}
+
+export function markdownToHtml(md: string, options: MarkdownToHtmlOptions = {}): string {
+  const mathSpans = options.singleDollarMathFrom
+    ? singleDollarMathSpans(options.singleDollarMathFrom)
+    : [];
   const processor = unified()
     .use(remarkParse)
     .use(remarkFrontmatter, ['yaml'])
     .use(remarkMdxAgnostic)
     .use(remarkGfm)
     .use(remarkWikiLink)
+    .use(remarkUserMention)
     .use(restoreFromMdx)
     .use(voidBrPromoterPlugin)
     .use(restoreBackslashEscapesPlugin)
-    .use(remarkRehype, { handlers: { ...customNodeHandlers, text: softBreakTextHandler } })
+    .use(() => singleDollarMathPlugin(mathSpans, md))
+    .use(remarkRehype, {
+      handlers: {
+        ...customNodeHandlers,
+        inlineMath: singleDollarMathHandler,
+        text: softBreakTextHandler,
+      },
+    })
     .use(rehypeDecodeSourcePreservedAttrs)
     .use(rehypeSanitizeUrls)
     .use(rehypeStringify);

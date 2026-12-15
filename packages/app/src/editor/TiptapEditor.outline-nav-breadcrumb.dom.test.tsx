@@ -49,7 +49,8 @@ vi.doMock('./mount-promise', () => ({
 }));
 vi.doMock('./editor-cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./editor-cache')>()),
-  parkTiptapEditor: () => {},
+  claimTiptapEditor: () => {},
+  releaseTiptapEditor: () => {},
   peekRenameSnapshot: () => null,
   clearRenameSnapshot: () => {},
 }));
@@ -95,6 +96,8 @@ describe('outline click breadcrumb', () => {
     scroller.setAttribute('data-testid', 'editor-scroll-container');
     document.body.appendChild(scroller);
     scroller.scrollTop = 250;
+    Object.defineProperty(scroller, 'clientHeight', { value: 800, configurable: true });
+    Object.defineProperty(scroller, 'scrollHeight', { value: 6000, configurable: true });
     host = document.createElement('div');
     scroller.appendChild(host);
     portalTarget = document.createElement('div');
@@ -115,6 +118,9 @@ describe('outline click breadcrumb', () => {
       },
     });
     editorEntry = { editor, ydoc, ytext, provider: makeProvider(ydoc) };
+    for (const heading of editor.view.dom.querySelectorAll<HTMLElement>('h1, h2, h3')) {
+      heading.getBoundingClientRect = () => ({ top: 0, height: 40 }) as DOMRect;
+    }
 
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       value: vi.fn(),
@@ -178,6 +184,7 @@ describe('outline click breadcrumb', () => {
       docName: DOC_NAME,
       index: 0,
       slug: 'alpha',
+      occurrence: 0,
       mode: 'wysiwyg',
       ...detail,
     };
@@ -185,14 +192,6 @@ describe('outline click breadcrumb', () => {
       window.dispatchEvent(new CustomEvent(OUTLINE_NAV_EVENT, { detail: full }));
     });
   }
-
-  test('HeadingAnchors assigns the slug ids the drift check reads', async () => {
-    await mountEditor();
-    const ids = Array.from(
-      editorEntry?.editor.view.dom.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? [],
-    ).map((h) => h.id);
-    expect(ids).toEqual(['alpha', 'beta', 'gamma']);
-  });
 
   test('a click that resolves the row it asked for reports no drift', async () => {
     await mountEditor();
@@ -202,12 +201,12 @@ describe('outline click breadcrumb', () => {
         docName: DOC_NAME,
         mode: 'wysiwyg',
         index: 2,
-        domHeadingCount: 3,
-        slugFoundAt: 2,
+        editorRowCount: 3,
+        editorRowAt: 2,
         outcome: 'scrolled',
         resolvedLevel: 2,
         scrollTopBefore: 250,
-        scrollHeightBefore: 0,
+        scrollHeightBefore: 6000,
       }),
     ]);
   });
@@ -218,11 +217,11 @@ describe('outline click breadcrumb', () => {
     const [line] = breadcrumbs();
     expect(line).toMatchObject({
       index: 1,
-      slugFoundAt: 2,
-      domHeadingCount: 3,
+      editorRowAt: 2,
+      editorRowCount: 3,
       outcome: 'scrolled',
     });
-    expect((line.slugFoundAt as number) - (line.index as number)).toBe(1);
+    expect((line.editorRowAt as number) - (line.index as number)).toBe(1);
   });
 
   test('an out-of-range ordinal reports the count that made it out of range', async () => {
@@ -231,8 +230,8 @@ describe('outline click breadcrumb', () => {
     expect(breadcrumbs()).toEqual([
       expect.objectContaining({
         index: 9,
-        domHeadingCount: 3,
-        slugFoundAt: -1,
+        editorRowCount: 3,
+        editorRowAt: -1,
         outcome: 'no-target',
       }),
     ]);
@@ -246,7 +245,7 @@ describe('outline click breadcrumb', () => {
     });
     await clickOutlineRow({ index: 0, slug: 'alpha' });
     expect(breadcrumbs()).toEqual([
-      expect.objectContaining({ index: 0, outcome: 'declined', slugFoundAt: 0 }),
+      expect.objectContaining({ index: 0, outcome: 'declined', editorRowAt: 0 }),
     ]);
   });
 
@@ -307,7 +306,7 @@ describe('outline click breadcrumb', () => {
           index: 0,
           scrollTopAfter: 40,
           targetTopAfter: 0,
-          scrollHeightAfter: 0,
+          scrollHeightAfter: 6000,
         }),
       ]);
     } finally {

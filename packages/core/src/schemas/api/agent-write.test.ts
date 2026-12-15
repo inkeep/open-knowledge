@@ -1,14 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import {
+  AdvisoryWarningSchema,
   AgentPatchRequestSchema,
   AgentPatchSuccessSchema,
   AgentUndoRequestSchema,
   AgentUndoSuccessSchema,
-  AgentWriteBatchResultSchema,
   AgentWriteMdRequestSchema,
   AgentWriteMdSuccessSchema,
-  AgentWriteRequestSchema,
-  AgentWriteSuccessSchema,
   BrokenLinkSuppressionSchema,
   FrontmatterPatchSuccessSchema,
   LintViolationWarningSchema,
@@ -19,27 +17,22 @@ import {
 
 describe('ProblemTypeSchema cluster A URN tokens', () => {
   test.each([
-    'urn:ok:error:reserved-doc-name',
-    'urn:ok:error:target-not-found',
-    'urn:ok:error:stale-target',
-    'urn:ok:error:concurrent-overwrite-refused',
-    'urn:ok:error:no-active-session',
+    'urn:openknowledge:error:reserved-doc-name',
+    'urn:openknowledge:error:target-not-found',
+    'urn:openknowledge:error:stale-target',
+    'urn:openknowledge:error:concurrent-overwrite-refused',
+    'urn:openknowledge:error:no-active-session',
   ])('%s parses', (token) => {
     const result = ProblemTypeSchema.safeParse(token);
     expect(result.success).toBe(true);
   });
 });
 
-describe('AgentWriteRequestSchema', () => {
-  test('parses minimal empty body', () => {
-    const result = AgentWriteRequestSchema.safeParse({});
-    expect(result.success).toBe(true);
-  });
-
-  test('parses full body with content + identity + summary', () => {
-    const result = AgentWriteRequestSchema.safeParse({
+describe('AgentWriteMdRequestSchema', () => {
+  test('parses full body with identity + summary', () => {
+    const result = AgentWriteMdRequestSchema.safeParse({
       docName: 'projects/notes',
-      content: 'Hello',
+      markdown: 'Hello',
       summary: 'Wrote hello',
       agentId: 'claude-1',
       agentName: 'Claude',
@@ -52,18 +45,24 @@ describe('AgentWriteRequestSchema', () => {
   });
 
   test('rejects unsafe docName with path traversal', () => {
-    const result = AgentWriteRequestSchema.safeParse({ docName: '../etc/passwd' });
+    const result = AgentWriteMdRequestSchema.safeParse({ docName: '../etc/passwd', markdown: '' });
     expect(result.success).toBe(false);
   });
 
   test('rejects unsafe docName starting with /', () => {
-    const result = AgentWriteRequestSchema.safeParse({ docName: '/abs/path' });
+    const result = AgentWriteMdRequestSchema.safeParse({ docName: '/abs/path', markdown: '' });
     expect(result.success).toBe(false);
   });
 
   test('surfaces the specific validateDocName reason, not one flat message (PRD-6837 #1)', () => {
-    const traversal = AgentWriteRequestSchema.safeParse({ docName: '../etc/passwd' });
-    const hiddenDot = AgentWriteRequestSchema.safeParse({ docName: 'notes/.secret' });
+    const traversal = AgentWriteMdRequestSchema.safeParse({
+      docName: '../etc/passwd',
+      markdown: '',
+    });
+    const hiddenDot = AgentWriteMdRequestSchema.safeParse({
+      docName: 'notes/.secret',
+      markdown: '',
+    });
     expect(traversal.success).toBe(false);
     expect(hiddenDot.success).toBe(false);
     if (traversal.success || hiddenDot.success) return;
@@ -76,12 +75,10 @@ describe('AgentWriteRequestSchema', () => {
   });
 
   test('rejects non-string summary', () => {
-    const result = AgentWriteRequestSchema.safeParse({ summary: 42 });
+    const result = AgentWriteMdRequestSchema.safeParse({ markdown: '', summary: 42 });
     expect(result.success).toBe(false);
   });
-});
 
-describe('AgentWriteMdRequestSchema', () => {
   test('parses minimal valid body (markdown only)', () => {
     const result = AgentWriteMdRequestSchema.safeParse({ markdown: '# Hello' });
     expect(result.success).toBe(true);
@@ -136,8 +133,8 @@ describe('AgentPatchRequestSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  test('parses with non-negative integer offset', () => {
-    const result = AgentPatchRequestSchema.safeParse({ find: 'a', replace: 'b', offset: 0 });
+  test('parses with a positive integer occurrence', () => {
+    const result = AgentPatchRequestSchema.safeParse({ find: 'a', replace: 'b', occurrence: 1 });
     expect(result.success).toBe(true);
   });
 
@@ -151,20 +148,20 @@ describe('AgentPatchRequestSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  test('rejects negative offset', () => {
+  test.each([0, -1])('rejects occurrence %s, since occurrences count from 1', (occurrence) => {
     const result = AgentPatchRequestSchema.safeParse({
       find: 'a',
       replace: 'b',
-      offset: -1,
+      occurrence,
     });
     expect(result.success).toBe(false);
   });
 
-  test('rejects non-integer offset', () => {
+  test('rejects non-integer occurrence', () => {
     const result = AgentPatchRequestSchema.safeParse({
       find: 'a',
       replace: 'b',
-      offset: 1.5,
+      occurrence: 1.5,
     });
     expect(result.success).toBe(false);
   });
@@ -172,6 +169,40 @@ describe('AgentPatchRequestSchema', () => {
   test('rejects when find is missing', () => {
     const result = AgentPatchRequestSchema.safeParse({ replace: 'x' });
     expect(result.success).toBe(false);
+  });
+
+  test.each([
+    ['a find ending in a high surrogate', { find: 'ab\ud83d', replace: 'x' }, 'find', 'D83D', 2],
+    [
+      'a replace starting with a low surrogate',
+      { find: 'a', replace: '\ude00b' },
+      'replace',
+      'DE00',
+      0,
+    ],
+    [
+      'a find whose lone surrogate follows a whole emoji',
+      { find: '😀\ud83d😀', replace: 'y' },
+      'find',
+      'D83D',
+      2,
+    ],
+  ])('rejects %s and names its offset', (_name, body, field, unit, offset) => {
+    const result = AgentPatchRequestSchema.safeParse(body);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({
+        path: [field],
+        message: expect.stringContaining(
+          `Lone UTF-16 surrogate U+${unit}; zero-based UTF-16 offset ${offset}.`,
+        ),
+      }),
+    ]);
+  });
+
+  test('accepts whole emoji in find and replace, and a find that is a control character', () => {
+    const result = AgentPatchRequestSchema.safeParse({ find: '😀\u0001', replace: '😁' });
+    expect(result.success).toBe(true);
   });
 });
 
@@ -229,7 +260,11 @@ describe('AgentUndoRequestSchema', () => {
 
 describe('SummaryResponseFieldSchema', () => {
   test('parses simple value-only summary', () => {
-    const result = SummaryResponseFieldSchema.safeParse({ value: 'Wrote a doc' });
+    const result = SummaryResponseFieldSchema.safeParse({
+      value: 'Wrote a doc',
+      truncatedFrom: null,
+      hint: null,
+    });
     expect(result.success).toBe(true);
   });
 
@@ -248,45 +283,25 @@ describe('SummaryResponseFieldSchema', () => {
   });
 });
 
-describe('AgentWriteSuccessSchema', () => {
-  test('parses with timestamp only', () => {
-    const result = AgentWriteSuccessSchema.safeParse({ timestamp: '2026-04-30T00:00:00.000Z' });
-    expect(result.success).toBe(true);
-  });
-
-  test('parses with summary present', () => {
-    const result = AgentWriteSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      summary: { value: 'Added section X' },
-    });
-    expect(result.success).toBe(true);
-  });
-
-  test('rejects when ok:true wrapper is present (D22)', () => {
-    const result = AgentWriteSuccessSchema.safeParse({
-      ok: true,
-      timestamp: '2026-04-30T00:00:00.000Z',
-    });
-    expect(result.success).toBe(true);
-  });
-});
-
 describe('AgentWriteMdSuccessSchema', () => {
-  test('parses with subscriber counts and no hints', () => {
+  test('parses with no hints', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks: [],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
   });
 
   test('parses with one orphan hint', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 1,
-      systemSubscriberCount: 1,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       hints: [
         {
           type: 'orphan',
@@ -295,30 +310,35 @@ describe('AgentWriteMdSuccessSchema', () => {
         },
       ],
       brokenLinks: [],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
   });
 
   test('parses populated brokenLinks across all three reason kinds', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks: [
-        { href: './wiki/x', resolvedTo: 'wiki/wiki/x', reason: 'no-such-doc' },
-        { href: '../src/foo.py', resolvedTo: 'src/foo.py', reason: 'no-such-file' },
+        { href: './wiki/x', resolvedTo: 'wiki/wiki/x', reason: 'no_such_document' },
+        { href: '../src/foo.py', resolvedTo: 'src/foo.py', reason: 'no_such_asset' },
         { href: '../../escape.md', resolvedTo: null, reason: 'unresolvable' },
       ],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
   });
 
   test('parses an excluded brokenLink reason (the target exists but ignore rules exclude it)', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks: [{ href: 'ignored/ig.png', resolvedTo: 'ignored/ig.png', reason: 'excluded' }],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
   });
@@ -328,28 +348,29 @@ describe('AgentWriteMdSuccessSchema', () => {
       {
         href: './diagram.png',
         resolvedTo: 'assets/diagram.png',
-        reason: 'no-such-file',
+        reason: 'no_such_asset',
         localTarget: {
           href: './diagram.png',
           targetKind: 'file',
           role: 'image',
           sourceForm: 'markdown-inline',
           resolvedTarget: 'assets/diagram.png',
-          reason: 'no-such-file',
+          reason: 'no_such_asset',
           resolutionMethod: 'source-relative',
+          fallbackTarget: null,
         },
       },
       {
         href: 'guide',
         resolvedTo: 'guide',
-        reason: 'no-such-doc',
+        reason: 'no_such_document',
         localTarget: {
           href: 'guide',
           targetKind: 'document',
           role: 'link',
           sourceForm: 'markdown-reference',
           resolvedTarget: 'guide',
-          reason: 'no-such-doc',
+          reason: 'no_such_document',
           resolutionMethod: 'tolerant',
           fallbackTarget: 'Guide',
           definition: { line: 12, label: 'guide' },
@@ -357,10 +378,12 @@ describe('AgentWriteMdSuccessSchema', () => {
       },
     ];
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks,
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
     expect(result.success && result.data.brokenLinks).toEqual(brokenLinks);
@@ -373,8 +396,9 @@ describe('AgentWriteMdSuccessSchema', () => {
       role: 'link',
       sourceForm: 'markdown-reference',
       resolvedTarget: 'guide',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
       resolutionMethod: 'source-relative',
+      fallbackTarget: null,
       futureEvidence: 'kept',
       definition: { line: 4, label: 'guide', futureDefinition: 'kept' },
     };
@@ -389,8 +413,9 @@ describe('AgentWriteMdSuccessSchema', () => {
       role: 'link',
       sourceForm: 'markdown-reference',
       resolvedTarget: 'guide',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
       resolutionMethod: 'source-relative',
+      fallbackTarget: null,
       definition: { line, label: 'guide' },
     });
 
@@ -399,10 +424,12 @@ describe('AgentWriteMdSuccessSchema', () => {
 
   test('a legacy brokenLink with no localTarget still parses (back-compat)', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
-      brokenLinks: [{ href: './old.md', resolvedTo: 'old', reason: 'no-such-doc' }],
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
+      brokenLinks: [{ href: './old.md', resolvedTo: 'old', reason: 'no_such_document' }],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
     expect(result.success && result.data.brokenLinks[0]?.localTarget).toBeUndefined();
@@ -410,40 +437,35 @@ describe('AgentWriteMdSuccessSchema', () => {
 
   test('requires brokenLinks (always-present confirmation field)', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
     });
     expect(result.success).toBe(false);
   });
 
   test('rejects an invalid brokenLinks reason', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks: [{ href: './x', resolvedTo: null, reason: 'broken-anchor' }],
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects negative subscriberCount', () => {
-    const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: -1,
-      systemSubscriberCount: 0,
-      brokenLinks: [],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(false);
   });
 
   test('rejects orphan hint with non-orphan type literal', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       hints: [{ type: 'something-else', parentCandidates: [], message: '' }],
       brokenLinks: [],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(false);
   });
@@ -501,57 +523,65 @@ describe('brokenLinkSuppression on write/edit success bodies', () => {
   test('every write/edit success family accepts the additive suppression field', () => {
     expect(
       AgentWriteMdSuccessSchema.safeParse({
-        timestamp: '2026-04-30T00:00:00.000Z',
-        subscriberCount: 0,
-        systemSubscriberCount: 0,
+        appliedAt: '2026-04-30T00:00:00.000Z',
+        detail: null,
+        summary: null,
+        warnings: [],
         brokenLinks: [],
         brokenLinkSuppression: suppression,
       }).success,
     ).toBe(true);
     expect(
       AgentPatchSuccessSchema.safeParse({
-        timestamp: '2026-04-30T00:00:00.000Z',
-        subscriberCount: 0,
-        systemSubscriberCount: 0,
+        appliedAt: '2026-04-30T00:00:00.000Z',
+        detail: null,
+        summary: null,
+        warnings: [],
         brokenLinks: [],
         brokenLinkSuppression: suppression,
       }).success,
     ).toBe(true);
     expect(
       FrontmatterPatchSuccessSchema.safeParse({
-        timestamp: '2026-04-30T00:00:00.000Z',
-        subscriberCount: 0,
-        systemSubscriberCount: 0,
-        appliedKeys: ['type'],
-        brokenLinks: [],
-        brokenLinkSuppression: suppression,
-      }).success,
-    ).toBe(true);
-    expect(
-      AgentWriteBatchResultSchema.safeParse({
-        status: 'written',
-        docName: 'notes/log',
+        appliedAt: '2026-04-30T00:00:00.000Z',
+        detail: null,
+        summary: null,
+        warnings: [],
+        changedKeys: ['type'],
+        properties: { type: 'note' },
         brokenLinks: [],
         brokenLinkSuppression: suppression,
       }).success,
     ).toBe(true);
   });
 
-  test('the field stays optional so a no-suppression response omits it', () => {
+  test('a no-suppression response sends the field as null', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks: [],
+      brokenLinkSuppression: null,
     });
-    expect(result.success && result.data.brokenLinkSuppression).toBeUndefined();
+    expect(result.success && result.data.brokenLinkSuppression).toBeNull();
+    expect(
+      AgentWriteMdSuccessSchema.safeParse({
+        appliedAt: '2026-04-30T00:00:00.000Z',
+        detail: null,
+        summary: null,
+        warnings: [],
+        brokenLinks: [],
+      }).success,
+    ).toBe(false);
   });
 
   test('a malformed suppression field is rejected rather than passed through', () => {
     const result = AgentWriteMdSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks: [],
       brokenLinkSuppression: { reason: 'reserved-log-policy', count: 0 },
     });
@@ -562,7 +592,7 @@ describe('brokenLinkSuppression on write/edit success bodies', () => {
 describe('LintViolationWarningSchema', () => {
   test('round-trips a links violation carrying local-target evidence', () => {
     const warning = {
-      kind: 'lint-violation',
+      kind: 'lint_violation',
       source: 'links',
       code: 'dead-link',
       message: 'Image target "./logo.png" does not resolve to an existing file.',
@@ -575,37 +605,26 @@ describe('LintViolationWarningSchema', () => {
         role: 'image',
         sourceForm: 'html-img',
         resolvedTarget: 'logo.png',
-        reason: 'no-such-file',
+        reason: 'no_such_asset',
         resolutionMethod: 'source-relative',
+        fallbackTarget: null,
       },
     };
     const result = LintViolationWarningSchema.safeParse(warning);
     expect(result.success).toBe(true);
     expect(result.success && result.data.localTarget).toEqual(warning.localTarget);
   });
-
-  test('a markdownlint violation with no localTarget still parses (back-compat)', () => {
-    const result = LintViolationWarningSchema.safeParse({
-      kind: 'lint-violation',
-      source: 'markdownlint',
-      code: 'MD010',
-      message: 'Hard tabs',
-      severity: 'warning',
-      line: 1,
-      column: 1,
-    });
-    expect(result.success).toBe(true);
-    expect(result.success && result.data.localTarget).toBeUndefined();
-  });
 });
 
 describe('AgentPatchSuccessSchema', () => {
   test('parses with required fields', () => {
     const result = AgentPatchSuccessSchema.safeParse({
-      timestamp: '2026-04-30T00:00:00.000Z',
-      subscriberCount: 0,
-      systemSubscriberCount: 0,
+      appliedAt: '2026-04-30T00:00:00.000Z',
+      detail: null,
+      summary: null,
+      warnings: [],
       brokenLinks: [],
+      brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
   });
@@ -617,6 +636,7 @@ describe('AgentUndoSuccessSchema', () => {
       docName: 'foo',
       scope: 'last',
       undone: true,
+      detail: null,
     });
     expect(result.success).toBe(true);
   });
@@ -626,6 +646,7 @@ describe('AgentUndoSuccessSchema', () => {
       docName: 'foo',
       scope: 'session',
       undone: false,
+      detail: null,
     });
     expect(result.success).toBe(true);
   });
@@ -645,6 +666,37 @@ describe('AgentUndoSuccessSchema', () => {
       scope: 'last',
       undone: false,
     });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('AdvisoryWarningSchema membership', () => {
+  test('the not_applicable_filter kind is a union member', () => {
+    const result = AdvisoryWarningSchema.safeParse({
+      kind: 'not_applicable_filter',
+      filter: 'branch',
+      message: 'this backend has no branch concept',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  test('every existing write-side kind still parses alongside it', () => {
+    const base = { intendedBytes: 10, actualBytes: 8, byteDelta: -2 };
+    for (const warning of [
+      {
+        ...base,
+        kind: 'content_divergence',
+        divergenceType: 'write-content-mismatch',
+        hint: 'Re-read the document.',
+      },
+      { ...base, kind: 'disk_edit_reconciled', mergeOutcome: 'clean', hint: 'Re-read it.' },
+    ]) {
+      expect(AdvisoryWarningSchema.safeParse(warning).success).toBe(true);
+    }
+  });
+
+  test('an unknown kind is still rejected by the closed discriminant', () => {
+    const result = AdvisoryWarningSchema.safeParse({ kind: 'not-a-real-kind' });
     expect(result.success).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Materializes `markIdentityPlugin`'s stable IDs as PM inline decorations carrying
  * `data-mark-id`, because the IDs are assigned in `appendTransaction` after `renderHTML` has run.
- * Precedent #9 add-only schema holds: the IDs live in PluginState, not in the schema.
+ * Precedent #schema-is-add-only add-only schema holds: the IDs live in PluginState, not in the schema.
  */
 
 import { Plugin, PluginKey } from '@tiptap/pm/state';

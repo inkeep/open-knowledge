@@ -13,14 +13,12 @@ describe('initWebVitals', () => {
   });
 
   test('is idempotent — multiple calls resolve without error', async () => {
-    await initWebVitals();
-    await initWebVitals();
-    await initWebVitals();
-    expect(true).toBe(true);
+    await expect(initWebVitals()).resolves.toBeUndefined();
+    await expect(initWebVitals()).resolves.toBeUndefined();
+    await expect(initWebVitals()).resolves.toBeUndefined();
   });
 
   test('is a no-op under a non-browser environment', async () => {
-    await initWebVitals();
-    expect(true).toBe(true);
+    await expect(initWebVitals()).resolves.toBeUndefined();
   });
 });

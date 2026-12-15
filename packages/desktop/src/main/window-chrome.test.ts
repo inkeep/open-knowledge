@@ -1,4 +1,9 @@
-import { APP_HEADER_HEIGHT, REDUCED_CHROME_HEADER_HEIGHT } from '@inkeep/open-knowledge-core';
+import {
+  APP_HEADER_HEIGHT,
+  CHROME_BG_DARK,
+  CHROME_BG_LIGHT,
+  REDUCED_CHROME_HEADER_HEIGHT,
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import type { OkChromeColors } from '../shared/bridge-contract.ts';
 import { noteWindowNativeChromeOptions } from './note-window.ts';
@@ -67,6 +72,7 @@ describe('computeTitleBarOverlay', () => {
   });
 
   test('chrome tokens stay in lockstep with the committed FOUC-guard values', () => {
+    expect(CHROME_BG).toEqual({ light: CHROME_BG_LIGHT, dark: CHROME_BG_DARK });
     expect(CHROME_BG.light).toBe('#f5f5f5');
     expect(CHROME_BG.dark).toBe('#0b0b0b');
   });

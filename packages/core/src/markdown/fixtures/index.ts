@@ -96,6 +96,18 @@ export function loadLargeRealistic(): string {
   return readFileSync(fixturePath('perf', 'large-realistic.md'), 'utf8');
 }
 
+export interface CanonicalPair {
+  source: string;
+  canonical: string;
+}
+
+export function loadCanonicalLogPage(): CanonicalPair {
+  return {
+    source: readFileSync(fixturePath('perf', 'log-page.md'), 'utf8'),
+    canonical: readFileSync(fixturePath('perf', 'log-page.canonical.md'), 'utf8'),
+  };
+}
+
 export const PERF_BLOCK_COUNTS = [100, 1000, 5000, 10000, 20000] as const;
 export type PerfBlockCount = (typeof PERF_BLOCK_COUNTS)[number];
 

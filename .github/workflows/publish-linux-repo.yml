@@ -1,6 +1,6 @@
 # Publish the Linux apt + rpm repository for one channel.
 #
-# Runs ON THE MIRROR (inkeep/open-knowledge) like the other release
+# Runs ON THE MIRROR (inkeep/openknowledge) like the other release
 # workflows — dispatch it there, not on agents-private. It downloads the
 # .deb/.rpm assets from the given GitHub Release, generates a signed
 # repository tree (scripts/linux-repo/publish-linux-repo.sh — stateless,

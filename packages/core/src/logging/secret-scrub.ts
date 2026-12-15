@@ -61,7 +61,8 @@ function redactJwts(line: string): string | null {
   return pieces.join('');
 }
 
-const KEY_START = /(?:\b|(?<=(?:\[|\u009b)[0-?]*[ -/]*[@-~]))/.source;
+const KEY_START = /(?:\b|(?<=(?:\[|\u009b)[0-?]*[ -/]*[@-~])|(?<=\\(?:[bfnrt]|u[0-9A-Fa-f]{4})))/
+  .source;
 
 function atKeyStart(key: RegExp): RegExp {
   return new RegExp(`${KEY_START}${key.source}`, 'g');
@@ -120,7 +121,7 @@ const SECRET_PATTERNS: readonly SecretPattern[] = [
   { name: 'gitlab-pat', regex: /glpat-[0-9A-Za-z_-]{20,}/g, replacement: '[REDACTED-GITLAB]' },
   {
     name: 'atlassian-api-token',
-    regex: /\b(?:ATATT|ATCTT|ATBB)[0-9A-Za-z_=-]{20,}/g,
+    regex: atKeyStart(/(?:ATATT|ATCTT|ATBB)[0-9A-Za-z_=-]{20,}/),
     replacement: '[REDACTED-ATLASSIAN]',
   },
   {
@@ -136,7 +137,7 @@ const SECRET_PATTERNS: readonly SecretPattern[] = [
   { name: 'linux-home-path', regex: /\/home\/[^/"\r]*[^/"\r\\]/g, replacement: '~' },
   {
     name: 'windows-home-path',
-    regex: /[A-Za-z]:\\{1,2}Users\\{1,2}(?:(?![A-Za-z]:\\)[^\\"\r])+/gi,
+    regex: /[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/)(?:(?![A-Za-z]:[\\/])[^\\/"\r])+/gi,
     replacement: '~',
   },
 ];

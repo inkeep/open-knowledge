@@ -1,21 +1,24 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type {
   ReportBundleLevel as CoreReportBundleLevel,
   ReportBundleSummary as CoreReportBundleSummary,
-} from '@inkeep/open-knowledge-core';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
-import { parse as parseYaml } from 'yaml';
+} from '@inkeep/openknowledge-core';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
+import type { DeviceSettingValue } from '@inkeep/openknowledge-core/settings';
 import {
   type BundleExtraFile,
   type BundleLogger,
+  type BundleStateFile,
   collectBugReportLedgerFiles,
   collectShipItLogFiles,
   collectStandardBundle,
-  collectUserLogFiles,
+  collectUserLogs,
+  getLogSelection,
   okBugReportsDir,
-  resolveProjectSlug,
+  renderBugReportReadme,
 } from './commands/bug-report-bundle.ts';
 import {
   collectBundle,
@@ -33,18 +36,21 @@ import {
   type OsTerminationEvidenceDeps,
 } from './diagnose/os-termination-evidence.ts';
 import { defaultReadLanguage, type LanguageMetadata } from './report-language.ts';
-import { isObject } from './utils/is-object.ts';
 
 export type ReportBundleLevel = CoreReportBundleLevel;
 export type ReportBundleSummary = CoreReportBundleSummary;
 
-export interface CollectReportBundleOptions {
-  level: ReportBundleLevel;
+export type CollectReportBundleOptions = (
+  | { level: 'standard' }
+  | { level: 'full'; diagnosticsRecord: DeviceSettingValue<'diagnostics.record'> }
+) & {
   projectDir?: string;
+  brainKey?: string | null;
   note?: string;
   redact: boolean;
   outputPath: string;
   extraFiles?: BundleExtraFile[];
+  stateFiles?: readonly BundleStateFile[];
   userLogsDir?: string;
   cachesDir?: string;
   diagnosticReportsDir?: string;
@@ -53,68 +59,87 @@ export interface CollectReportBundleOptions {
   logger?: BundleLogger;
   readDesktopEnv?: () => DesktopMetadata | null;
   readLanguage?: () => LanguageMetadata;
-}
+};
 
 export interface ReportBundleResult {
   zipPath: string;
   summary: ReportBundleSummary;
 }
 
-function resolveContentDir(projectDir: string, logger?: BundleLogger): string {
-  const configPath = join(projectDir, '.ok', 'config.yml');
-  if (existsSync(configPath)) {
-    try {
-      const parsed: unknown = parseYaml(readFileSync(configPath, 'utf-8'));
-      const content = isObject(parsed) ? parsed.content : undefined;
-      const dir = isObject(content) ? content.dir : undefined;
-      if (typeof dir === 'string' && dir.length > 0) {
-        return resolve(projectDir, dir);
-      }
-    } catch (err) {
-      logger?.warn(
-        { configPath, err },
-        'bug-report: failed to read .ok/config.yml; falling back to project root as content dir',
-      );
-    }
-  }
-  return resolve(projectDir);
-}
-
 async function collectFullBundle(
-  opts: CollectReportBundleOptions,
-  projectDir: string,
+  opts: Extract<CollectReportBundleOptions, { level: 'full' }>,
+  brainDir: string,
   readDesktopEnv: () => DesktopMetadata | null,
   readLanguage: () => LanguageMetadata,
   diagnosticReports: DiagnosticReportCollection,
   osTerminationEvidence: OsTerminationEvidence,
 ): Promise<ReportBundleResult> {
-  const projectSlug = resolveProjectSlug(projectDir, opts.logger);
+  const brainSlug = opts.brainKey ?? null;
+  const selectedLogs = collectUserLogs(
+    brainSlug,
+    opts.userLogsDir ?? join(openKnowledgeUserHomeDir(), 'logs'),
+  );
+  const userLogFiles = selectedLogs.files;
+  const shipItLogFiles = collectShipItLogFiles(
+    opts.cachesDir ?? join(homedir(), 'Library', 'Caches'),
+  );
+  const bugReportLedgerFiles = collectBugReportLedgerFiles(
+    opts.bugReportsDir ?? okBugReportsDir(),
+    opts.logger,
+  );
   const collected = await collectBundle({
-    contentDir: resolveContentDir(projectDir, opts.logger),
-    projectDir,
+    contentDir: resolve(brainDir),
+    diagnosticsRecord: opts.diagnosticsRecord,
+    brainDir,
     redact: opts.redact,
     scrubSecrets: opts.redact,
     note: opts.note,
     extraFiles: opts.extraFiles,
-    userLogFiles: [
-      ...collectUserLogFiles(projectSlug, opts.userLogsDir ?? join(okUserHomeDir(), 'logs')),
-      ...collectShipItLogFiles(opts.cachesDir ?? join(homedir(), 'Library', 'Caches')),
-    ],
-    userStateFiles: collectBugReportLedgerFiles(opts.bugReportsDir ?? okBugReportsDir()),
+    stateFiles: opts.stateFiles,
+    userLogFiles: [...userLogFiles, ...shipItLogFiles],
+    userStateFiles: bugReportLedgerFiles,
     diagnosticReports,
     osTerminationEvidence,
     deps: { readDesktopEnv, readLanguage, logger: opts.logger },
   });
+  const logSelection = getLogSelection(
+    brainSlug,
+    selectedLogs.matchingFiles,
+    userLogFiles.filter((file) =>
+      collected.manifest.files.some((entry) => entry.path === `logs/${basename(file)}`),
+    ),
+  );
   try {
-    mkdirSync(dirname(opts.outputPath), { recursive: true });
-    await writeBundle({ collected, outputPath: opts.outputPath });
+    mkdirSync(dirname(opts.outputPath), {
+      recursive: true,
+      mode: cloudStateDirectoryMode(dirname(opts.outputPath)),
+    });
     const scrub = collected.manifest.redaction.secretScrub;
+    const readme = renderBugReportReadme({
+      generatedAt: collected.manifest.createdAt,
+      brainSlug,
+      logSelection,
+      hasBrain: true,
+      versionLine: `Schema version: ${collected.manifest.schemaVersion}`,
+      manifestName: 'manifest.json',
+      files: collected.manifest.files.map((f) => f.path),
+      userLogFiles,
+      shipItLogFiles,
+      bugReportLedgerFiles,
+      diagnosticReportFiles: diagnosticReports.files,
+      osTerminationEvidence,
+      revealDocNames: true,
+      redact: opts.redact,
+      redactions: scrub?.redactions ?? [],
+    });
+    await writeBundle({ collected, outputPath: opts.outputPath, readme });
     return {
       zipPath: opts.outputPath,
       summary: {
         level: 'full',
         systemWide: false,
-        projectSlug,
+        projectSlug: brainSlug,
+        logSelection,
         files: collected.manifest.files.map((f) => f.path),
         redactions: scrub?.redactions ?? [],
         redactedLineCount: scrub?.redactedLineCount ?? 0,
@@ -129,18 +154,19 @@ async function collectFullBundle(
 export async function collectReportBundle(
   opts: CollectReportBundleOptions,
 ): Promise<ReportBundleResult> {
-  const { projectDir } = opts;
+  const { projectDir: brainDir } = opts;
   const readDesktopEnv = opts.readDesktopEnv ?? defaultReadDesktopEnv;
   const readLanguage = opts.readLanguage ?? defaultReadLanguage;
+  const stateFiles = opts.stateFiles ?? [];
   const resolveDiagnosticReports = (): DiagnosticReportCollection =>
     collectDiagnosticReports(
       opts.diagnosticReportsDir ?? join(homedir(), 'Library', 'Logs', 'DiagnosticReports'),
       new Date(),
     );
-  if (opts.level === 'full' && projectDir !== undefined) {
+  if (opts.level === 'full' && brainDir !== undefined) {
     return collectFullBundle(
-      opts,
-      projectDir,
+      { ...opts, stateFiles },
+      brainDir,
       readDesktopEnv,
       readLanguage,
       resolveDiagnosticReports(),
@@ -148,13 +174,17 @@ export async function collectReportBundle(
     );
   }
   const { zipPath, summary } = await collectStandardBundle({
-    projectDir,
+    brainDir,
+    brainKey: opts.brainKey,
     redact: opts.redact,
     revealDocNames: opts.level === 'full',
     outputPath: opts.outputPath,
     userLogsDir: opts.userLogsDir,
     shipItLogFiles: collectShipItLogFiles(opts.cachesDir ?? join(homedir(), 'Library', 'Caches')),
-    bugReportLedgerFiles: collectBugReportLedgerFiles(opts.bugReportsDir ?? okBugReportsDir()),
+    bugReportLedgerFiles: collectBugReportLedgerFiles(
+      opts.bugReportsDir ?? okBugReportsDir(),
+      opts.logger,
+    ),
     diagnosticReports: opts.level === 'full' ? resolveDiagnosticReports() : undefined,
     osTerminationEvidence:
       opts.level === 'full'
@@ -163,6 +193,7 @@ export async function collectReportBundle(
     logger: opts.logger,
     note: opts.note,
     extraFiles: opts.extraFiles,
+    stateFiles,
     desktop: readDesktopEnv(),
     language: readLanguage(),
   });
@@ -170,8 +201,9 @@ export async function collectReportBundle(
     zipPath,
     summary: {
       level: opts.level,
-      systemWide: projectDir === undefined,
+      systemWide: brainDir === undefined && summary.projectSlug === null,
       projectSlug: summary.projectSlug,
+      logSelection: summary.logSelection,
       files: summary.files,
       redactions: summary.redactions,
       redactedLineCount: summary.redactedLineCount,

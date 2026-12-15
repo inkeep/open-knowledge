@@ -1,11 +1,13 @@
-import { existsSync, lstatSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
+  AGENTS_SKILLS_ROOT,
   SKILL_IMPORT_MAX_BUNDLE_FILES,
   SKILL_IMPORT_MAX_FILE_BYTES,
   SKILL_IMPORT_MAX_TOTAL_BYTES,
   type SkillImportSuccessSchema,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   acquiredBundleTooLarge,
   findByContentHash,
@@ -14,27 +16,19 @@ import {
   parseSkillDir,
   SKILLS_LOCK_REL,
   upsertLockEntry,
-} from '@inkeep/open-knowledge-core/skills-catalog';
+} from '@inkeep/openknowledge-core/skills-catalog';
 import type { z } from 'zod';
+import { keepUpstreamSkillMd, keysNotKeptWarning } from '../content/skill-content.ts';
 import {
   applySkillBundleFileWrite,
   applySkillDelete,
   applySkillWrite,
-  skillMutationErrorStatus,
+  skillFilesOutsideBoundary,
 } from '../content/skills-write.ts';
 import type { extractActorIdentity } from '../extract-actor-identity.ts';
-import { sanitizeFilename } from '../filename-sanitize.ts';
-import { resolveDefaultSkillHomeRel, skillHomeCandidateFolders } from '../in-place-skills.ts';
-import { getLogger } from '../logger.ts';
-import {
-  projectInPlaceSkill,
-  resolveSkillTargets,
-  skillHostDir,
-  skillProjectionRoots,
-} from '../skill-projection.ts';
+import { resolveSkillPlacementPath } from '../skill-placements-store.ts';
 import { mutateSkillsLock, readSkillsLockFile } from '../skills-lock-store.ts';
-
-const log = getLogger('skill-import');
+import { sanitizeFilename } from '../storage/asset-naming-policy.ts';
 
 type ActorIdentity = ReturnType<typeof extractActorIdentity>;
 
@@ -63,11 +57,14 @@ export function importedBundleLimitError(
 }
 
 export type SkillImportOutcome =
-  | { ok: true; body: z.infer<typeof SkillImportSuccessSchema> }
+  | { ok: true; body: z.input<typeof SkillImportSuccessSchema> }
   | {
       ok: false;
-      status: 400 | 422 | 500;
-      urn: 'urn:ok:error:invalid-request' | 'urn:ok:error:internal-server-error';
+      status: 400 | 409 | 422 | 500;
+      urn:
+        | 'urn:openknowledge:error:invalid-request'
+        | 'urn:openknowledge:error:doc-already-exists'
+        | 'urn:openknowledge:error:internal';
       title: string;
       detail?: string;
       cause?: unknown;
@@ -83,11 +80,6 @@ export interface SkillImportDeps {
   commitOkArtifactWrite: (context: string) => Promise<unknown>;
   shadowHeadSha: (writerId?: string, verifyPathRel?: string) => Promise<string | undefined>;
   artifactWriterId: (actor: ActorIdentity) => string | undefined;
-  effectiveInstallMode: (
-    scope: 'project' | 'global',
-    name: string,
-    entry: { hosts: readonly string[]; linkedHosts: readonly string[] },
-  ) => 'copy' | 'link';
   signalFiles: () => void;
 }
 
@@ -101,7 +93,6 @@ export interface SkillImportService {
     upstreamSkill?: string;
     subpath?: string;
     actor: ActorIdentity;
-    skipProjection?: boolean;
   }): Promise<SkillImportOutcome>;
 }
 
@@ -114,11 +105,12 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
     async runSkillImport(params) {
       const { acquiredDir, scope, sourceLabel, ref, publisher, upstreamSkill, subpath, actor } =
         params;
-      if (!deps.projectDir) {
+      const lockBase = scope === 'project' ? deps.projectDir : deps.skillsHome;
+      if (!lockBase) {
         return {
           ok: false,
           status: 400,
-          urn: 'urn:ok:error:invalid-request',
+          urn: 'urn:openknowledge:error:invalid-request',
           title: 'No project root resolved.',
           detail: 'NO_PROJECT_ROOT',
         };
@@ -128,7 +120,7 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
         return {
           ok: false,
           status: 400,
-          urn: 'urn:ok:error:invalid-request',
+          urn: 'urn:openknowledge:error:invalid-request',
           title: 'Skill bundle exceeds import limits.',
           detail: oversize,
         };
@@ -138,7 +130,7 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
         return {
           ok: false,
           status: 422,
-          urn: 'urn:ok:error:invalid-request',
+          urn: 'urn:openknowledge:error:invalid-request',
           title: 'Source has no readable skill.',
         };
       }
@@ -147,29 +139,16 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
         return {
           ok: false,
           status: 400,
-          urn: 'urn:ok:error:invalid-request',
+          urn: 'urn:openknowledge:error:invalid-request',
           title: 'Skill bundle exceeds import limits.',
           detail: limitError,
         };
       }
 
-      const lockPath = join(
-        scope === 'project' ? deps.projectDir : deps.skillsHome,
-        ...SKILLS_LOCK_REL,
-      );
+      const lockPath = join(brainStateRoot(lockBase), ...SKILLS_LOCK_REL);
       const lock = readSkillsLockFile(lockPath);
       const importBase = scope === 'project' ? deps.contentDir : deps.skillsHome;
-      const importHomeRel = resolveDefaultSkillHomeRel(importBase, scope);
-      if (importHomeRel === null) {
-        return {
-          ok: false,
-          status: 400,
-          urn: 'urn:ok:error:invalid-request',
-          title: `Open Knowledge only writes skills into an agent folder that already exists (${skillHomeCandidateFolders(scope).join(', ')}) and never creates one for you. Create the folder your agent uses, then import again.`,
-          detail: 'NO_USABLE_SKILL_HOME',
-        };
-      }
-      const importRoot = resolve(importBase, importHomeRel);
+      const importRoot = resolve(importBase, AGENTS_SKILLS_ROOT);
       const dupName = findByContentHash(lock, acquired.contentHash);
       if (dupName && deps.resolveSkillDirForRead(scope, dupName) !== null) {
         return {
@@ -179,31 +158,61 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
             path: `${dupName}/SKILL.md`,
             created: false,
             alreadyImported: true,
-            provenance: { source: sourceLabel, ref, contentHash: acquired.contentHash, publisher },
+            collisionRenamedFrom: null,
+            provenance: {
+              source: sourceLabel,
+              ref: ref ?? null,
+              contentHash: acquired.contentHash,
+              publisher: publisher ?? null,
+            },
             warnings: [],
             warningCodes: [],
           },
         };
       }
 
-      const probeName = sanitizeFilename(acquired.name);
-      const nameTaken = (n: string) =>
-        deps.resolveSkillDirForRead(scope, n) !== null ||
-        existsSync(resolve(importRoot, n, 'SKILL.md'));
-      const collided = nameTaken(probeName);
-      let targetName = probeName;
-      if (collided) {
-        targetName = `${probeName}-imported`;
-        let n = 2;
-        while (nameTaken(targetName)) {
-          targetName = `${probeName}-imported-${n}`;
-          n += 1;
-        }
+      const targetName = sanitizeFilename(acquired.name);
+      if (
+        deps.resolveSkillDirForRead(scope, targetName) !== null ||
+        existsSync(resolve(importRoot, targetName, 'SKILL.md'))
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          urn: 'urn:openknowledge:error:doc-already-exists',
+          title: `A different skill named ${targetName} already exists. Nothing was written.`,
+        };
+      }
+
+      if (resolveSkillPlacementPath(importBase, join(AGENTS_SKILLS_ROOT, targetName)) === null) {
+        return {
+          ok: false,
+          status: 400,
+          urn: 'urn:openknowledge:error:invalid-request',
+          title: 'Invalid skill destination.',
+          detail: 'SKILL_PATH_OUTSIDE_HOME',
+        };
+      }
+      const outsideFile = skillFilesOutsideBoundary(
+        importBase,
+        join(importRoot, targetName),
+        targetName,
+        acquired.files.map((f) => f.relPath),
+      );
+      if (outsideFile !== null) {
+        return {
+          ok: false,
+          status: 400,
+          urn: 'urn:openknowledge:error:invalid-request',
+          title: outsideFile.message,
+          detail: outsideFile.code,
+        };
       }
 
       const acquiredDoc = deps.parseFrontmatterDoc(acquired.skillMd);
       const skillBody = acquiredDoc.body;
       const pack = packMarkerOf(acquiredDoc.frontmatter);
+      const upstream = keepUpstreamSkillMd(acquired.skillMd, targetName, acquired.description);
       const wr = applySkillWrite({
         boundary: importBase,
         skillsRoot: importRoot,
@@ -214,20 +223,24 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
           description: acquired.description,
           ...(pack !== undefined ? { metadata: { pack } } : {}),
         },
+        ...(upstream.kind === 'kept' ? { settledContent: upstream.text } : {}),
       });
       if (!wr.ok) {
-        const status = skillMutationErrorStatus(wr.error.code);
         return {
           ok: false,
-          status,
-          urn:
-            status === 500 ? 'urn:ok:error:internal-server-error' : 'urn:ok:error:invalid-request',
-          title: wr.error.message,
+          status: 400,
+          urn: 'urn:openknowledge:error:invalid-request',
+          title: 'Failed to write imported skill.',
           detail: wr.error.code,
-          cause: wr.error.cause ?? new Error(wr.error.message),
+          cause: new Error(wr.error.message),
         };
       }
-      const warnings = [...wr.warnings];
+      const warnings = [
+        ...wr.warnings,
+        ...(upstream.kind === 'unkeepable'
+          ? [keysNotKeptWarning(targetName, upstream.problem)]
+          : []),
+      ];
       for (const f of acquired.files) {
         const br = applySkillBundleFileWrite({
           boundary: importBase,
@@ -240,14 +253,12 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
         });
         if (!br.ok) {
           const rollback = applySkillDelete({ skillsRoot: importRoot, name: targetName });
-          const status = rollback.ok ? skillMutationErrorStatus(br.error.code) : 500;
           return {
             ok: false,
-            status,
-            urn:
-              status === 400
-                ? 'urn:ok:error:invalid-request'
-                : 'urn:ok:error:internal-server-error',
+            status: rollback.ok ? 400 : 500,
+            urn: rollback.ok
+              ? 'urn:openknowledge:error:invalid-request'
+              : 'urn:openknowledge:error:internal',
             title: 'Failed to write the complete imported skill bundle.',
             detail: `${f.relPath}: ${br.error.code}`,
             cause: new Error(
@@ -262,8 +273,8 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
       if (scope === 'project') {
         deps.attributeOkArtifactWrite(
           actor,
-          `${importHomeRel}/${targetName}/SKILL`,
-          `skill-import: ${sourceLabel} -> ${importHomeRel}/${targetName}/SKILL.md`,
+          `${AGENTS_SKILLS_ROOT}/${targetName}/SKILL`,
+          `skill-import: ${sourceLabel} -> ${AGENTS_SKILLS_ROOT}/${targetName}/SKILL.md`,
         );
         await deps.commitOkArtifactWrite('skill-import');
       }
@@ -272,7 +283,10 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
       const importedPlugin = inspectPluginSource(sourceLabel);
       const importedBaselineRef =
         scope === 'project'
-          ? await deps.shadowHeadSha(deps.artifactWriterId(actor), `${importHomeRel}/${targetName}`)
+          ? await deps.shadowHeadSha(
+              deps.artifactWriterId(actor),
+              `${AGENTS_SKILLS_ROOT}/${targetName}`,
+            )
           : undefined;
       await mutateSkillsLock(lockPath, (current) =>
         upsertLockEntry(current, targetName, {
@@ -290,53 +304,21 @@ export function createSkillImportService(deps: SkillImportDeps): SkillImportServ
         }),
       );
 
-      if (params.skipProjection !== true) {
-        try {
-          const targets = resolveSkillTargets(importBase);
-          if (targets.length > 0) {
-            const canonicalAbs = resolve(importRoot, targetName);
-            const projectionRoots = skillProjectionRoots(scope);
-            const occupied = targets.filter((editor) => {
-              const dest = skillHostDir(importBase, editor, targetName, projectionRoots);
-              return dest !== null && dest !== canonicalAbs && existsSync(dest);
-            });
-            const occupiedLinks = occupied.filter((editor) => {
-              const dest = skillHostDir(importBase, editor, targetName, projectionRoots);
-              try {
-                return dest !== null && lstatSync(dest).isSymbolicLink();
-              } catch {
-                return false;
-              }
-            });
-            projectInPlaceSkill({
-              canonicalAbs,
-              canonicalHash: parseSkillDir(canonicalAbs)?.contentHash ?? '',
-              canonicalRootRel: importHomeRel,
-              name: targetName,
-              cwd: importBase,
-              targets,
-              mode: deps.effectiveInstallMode(scope, targetName, {
-                hosts: ['<source>', ...occupied],
-                linkedHosts: occupiedLinks,
-              }),
-              roots: skillProjectionRoots(scope),
-            });
-          }
-        } catch (err) {
-          log.warn({ err, skill: targetName }, 'post-import editor fan-out failed (import kept)');
-        }
-      }
-
       deps.signalFiles();
       return {
         ok: true,
         body: {
           name: targetName,
-          path: `${importHomeRel}/${targetName}/SKILL.md`,
+          path: `${AGENTS_SKILLS_ROOT}/${targetName}/SKILL.md`,
           created: wr.created,
           alreadyImported: false,
-          ...(collided ? { collisionRenamedFrom: acquired.name } : {}),
-          provenance: { source: sourceLabel, ref, contentHash: acquired.contentHash, publisher },
+          collisionRenamedFrom: null,
+          provenance: {
+            source: sourceLabel,
+            ref: ref ?? null,
+            contentHash: acquired.contentHash,
+            publisher: publisher ?? null,
+          },
           warnings,
           warningCodes: wr.warningCodes,
         },

@@ -6,16 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { type Browser, type CDPSession, chromium, type Page } from '@playwright/test';
 import { computeLeakRateMbPerCycle, forceGc, readHeapMb } from '../lib/cell-measurement.ts';
 import { markerFor } from '../lib/doc-markers.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_TARGET = 'http://localhost:5173';
-const DEFAULT_DOC = 'perf-fixtures/big-doc';
+const DEFAULT_DOC = 'perf-fixtures/big-doc.md';
 const DEFAULT_CYCLES = 10;
 const DEFAULT_TOP_N = 20;
-const DEFAULT_OUT_DIR = resolve(
-  HERE,
-  '../../../../../specs/2026-05-10-cap-graduation-cache-regime/evidence',
-);
+const DEFAULT_OUT_DIR = resolve(HERE, '../results');
 const WAIT_CONTENT_MS = 60_000;
 const HEAP_SNAPSHOT_TIMEOUT_MS = 120_000;
 const PROBE_SCHEMA_VERSION = 1 as const;
@@ -36,14 +34,6 @@ export interface ConstructorBucket {
   readonly selfSizeBytes: number;
 }
 
-export interface MemlabFindings {
-  readonly available: boolean;
-  readonly reason?: string;
-  readonly hypothesizedLeakSource?: string;
-  readonly detachedDomCount?: number;
-  readonly unboundedGrowthClasses?: ReadonlyArray<string>;
-}
-
 export interface ProbeResult {
   readonly schemaVersion: typeof PROBE_SCHEMA_VERSION;
   readonly measuredAt: string;
@@ -53,7 +43,6 @@ export interface ProbeResult {
   readonly cycleHeapsMb: ReadonlyArray<number>;
   readonly leakRateMbPerCycle: number;
   readonly topRetainedConstructors: ReadonlyArray<ConstructorBucket>;
-  readonly memlabFindings: MemlabFindings;
   readonly errors: ReadonlyArray<string>;
   readonly hypothesizedFixPath: 'local' | 'fork-required' | 'undetermined';
   readonly hypothesizedFixNotes: string;
@@ -139,39 +128,6 @@ async function captureTopRetainedConstructors(
   return sorted.slice(0, topN);
 }
 
-async function tryMemlabEnrichment(): Promise<MemlabFindings> {
-  try {
-    const memlab = (await import('memlab').catch(() => null)) as {
-      readonly findLeaks?: (args: unknown) => Promise<unknown>;
-      readonly analyze?: (args: unknown) => Promise<unknown>;
-    } | null;
-    if (memlab === null) {
-      return {
-        available: false,
-        reason: 'memlab module not loadable (devDependency missing or Puppeteer Chromium absent)',
-      };
-    }
-    if (typeof memlab.analyze !== 'function' && typeof memlab.findLeaks !== 'function') {
-      return {
-        available: false,
-        reason: 'memlab loaded but analyze/findLeaks API not present',
-      };
-    }
-    return {
-      available: true,
-      hypothesizedLeakSource:
-        'memlab loadable; run `npx memlab` separately for DetachedDOMElementAnalysis pass',
-      detachedDomCount: undefined,
-      unboundedGrowthClasses: undefined,
-    };
-  } catch (err) {
-    return {
-      available: false,
-      reason: err instanceof Error ? err.message : String(err),
-    };
-  }
-}
-
 async function waitForVisibleProseMirror(
   page: Page,
   doc: string,
@@ -195,13 +151,13 @@ async function waitForVisibleProseMirror(
   );
 }
 
-async function mountAndDestroyOnce(page: Page, target: string, doc: string): Promise<void> {
+async function mountAndDestroyOnce(page: Page, target: string, docPath: string): Promise<void> {
   await page.goto(`${target}/#/`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-  await page.goto(`${target}/#/${encodeURIComponent(doc)}`, {
+  await page.goto(`${target}/${pageHash(docPath)}`, {
     waitUntil: 'domcontentloaded',
     timeout: 60_000,
   });
-  await waitForVisibleProseMirror(page, doc, WAIT_CONTENT_MS);
+  await waitForVisibleProseMirror(page, pageNameOf(docPath), WAIT_CONTENT_MS);
   await page.goto(`${target}/#/`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
 }
 
@@ -239,7 +195,7 @@ function classifyFixPath(topConstructors: ReadonlyArray<ConstructorBucket>): {
   if (tiptapShare > 0.5) {
     return {
       path: 'fork-required',
-      notes: `${(tiptapShare * 100).toFixed(0)}% of top-10 retained bytes are TipTap/ProseMirror-internal constructors (${tiptapMatches.map((b) => b.name).join(', ')}). The destroy path at editor-cache.ts:526 already null-restores undoManager.restore — remaining leak is inside @tiptap/core or @tiptap/y-tiptap. Per SPEC §15 STOP_IF, surface to user before forking; record findings.`,
+      notes: `${(tiptapShare * 100).toFixed(0)}% of top-10 retained bytes are TipTap/ProseMirror-internal constructors (${tiptapMatches.map((b) => b.name).join(', ')}). The destroy path at editor-cache.ts:526 already null-restores undoManager.restore — remaining leak is inside @tiptap/core or @tiptap/y-tiptap. Report the findings and ask for approval before forking.`,
     };
   }
 
@@ -304,7 +260,6 @@ export async function runProbe(options: ProbeOptions): Promise<ProbeResult> {
 
   const leakRateMbPerCycle = computeLeakRateMbPerCycle(cycleHeapsMb);
 
-  const memlabFindings = await tryMemlabEnrichment();
   const { path: hypothesizedFixPath, notes: hypothesizedFixNotes } =
     classifyFixPath(topRetainedConstructors);
 
@@ -317,7 +272,6 @@ export async function runProbe(options: ProbeOptions): Promise<ProbeResult> {
     cycleHeapsMb,
     leakRateMbPerCycle,
     topRetainedConstructors,
-    memlabFindings,
     errors,
     hypothesizedFixPath,
     hypothesizedFixNotes,
@@ -376,20 +330,19 @@ export function parseCliArgs(argv: ReadonlyArray<string>): CliArgs {
 function printUsage(): void {
   process.stdout.write(
     `\nTipTap destroy-leak probe — identifies post-destroy retention.\n\n` +
-      `Usage: bun run probe:tiptap-leak [flags]\n\n` +
+      `Usage: pnpm run probe:tiptap-leak [flags]\n\n` +
       `Flags:\n` +
       `  --target=<url>           Dev server URL (default: ${DEFAULT_TARGET})\n` +
-      `  --doc=<name>             Doc to mount/destroy (default: ${DEFAULT_DOC})\n` +
+      `  --doc=<path>             Page path to mount/destroy (default: ${DEFAULT_DOC})\n` +
       `  --cycles=<n>             Mount/destroy cycles, ≥2 (default: ${DEFAULT_CYCLES})\n` +
-      `  --out-dir=<path>         Where to write results JSON (default: spec evidence dir)\n` +
+      `  --out-dir=<path>         Where to write results JSON (default: tests/perf/results)\n` +
       `  --top-n=<n>              Top-N retained constructors (default: ${DEFAULT_TOP_N})\n` +
       `  --update-baseline        Overwrite tiptap-leak-probe-baseline.json on success\n` +
       `  --headed                 Launch with visible browser (default: headless)\n` +
       `  --help, -h               Show this message\n\n` +
-      `Prereq: dev server running at --target (cd packages/app && bun run dev).\n\n` +
-      `STOP_IF: per cap-graduation-cache-regime SPEC §15, do NOT autonomously fork\n` +
-      `@tiptap/core. Surface findings to the user when hypothesizedFixPath is\n` +
-      `'fork-required' before applying any patches/@tiptap__core+*.patch.\n\n`,
+      `Prereq: dev server running at --target (cd packages/app && pnpm run dev).\n\n` +
+      `If hypothesizedFixPath is 'fork-required', report the findings and ask for approval\n` +
+      `before forking or patching @tiptap/core.\n\n`,
   );
 }
 
@@ -439,7 +392,7 @@ export function writeProbeResults(
       hypothesizedFixNotes: result.hypothesizedFixNotes,
       topRetainedConstructorsTop5: result.topRetainedConstructors.slice(0, 5),
       notes:
-        'Updated by `bun run probe:tiptap-leak --update-baseline`. Source field controls regression-test threshold activation. Baselines are only written when observedCycles/cycles >= 0.5 — a degraded run would otherwise label the run as clean by writing leakRateMbPerCycle=0.',
+        'Updated by `pnpm run probe:tiptap-leak --update-baseline`. Baselines are only written when observedCycles/cycles >= 0.5 — a degraded run would otherwise label the run as clean by writing leakRateMbPerCycle=0.',
     };
     const baselinePath = resolve(outDir, 'tiptap-leak-probe-baseline.json');
     writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`, 'utf8');
@@ -488,15 +441,6 @@ if (import.meta.main) {
     );
   }
 
-  process.stdout.write(`\n--- memlab enrichment ---\n`);
-  process.stdout.write(`  available: ${result.memlabFindings.available}\n`);
-  if (result.memlabFindings.reason) {
-    process.stdout.write(`  reason:    ${result.memlabFindings.reason}\n`);
-  }
-  if (result.memlabFindings.hypothesizedLeakSource) {
-    process.stdout.write(`  hypothesis: ${result.memlabFindings.hypothesizedLeakSource}\n`);
-  }
-
   if (result.errors.length > 0) {
     process.stdout.write(`\n--- Errors (non-fatal) ---\n`);
     for (const e of result.errors) {
@@ -513,8 +457,8 @@ if (import.meta.main) {
   if (result.hypothesizedFixPath === 'fork-required') {
     process.stdout.write(
       `\n⚠ STOP_IF triggered: hypothesizedFixPath = 'fork-required'.\n` +
-        `Per cap-graduation-cache-regime SPEC §15, surface to user before\n` +
-        `forking @tiptap/core. Record findings in evidence/tiptap-leak-probe-findings.md.\n\n`,
+        `Report the findings and ask for approval before\n` +
+        `forking @tiptap/core.\n\n`,
     );
   }
 

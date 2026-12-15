@@ -1,22 +1,15 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useEffect, useState } from 'react';
+import { CheckIcon } from 'lucide-react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { OkBlob } from '@/components/OkBlob';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/base-button';
 import { Kbd } from '@/components/ui/kbd';
-import { useOnboardingCardVisible } from '@/hooks/use-onboarding-card-visible';
-import { useOnboardingFileCompletion } from '@/hooks/use-onboarding-file-completion';
+import { AGENT_SETUP_SHORTCUT } from '@/lib/acp/agent-setup';
 import { formatShortcut, type KeyboardShortcutId } from '@/lib/keyboard-shortcuts';
-import {
-  type OnboardingCardStore,
-  onboardingCardStore,
-  useOnboardingCardState,
-} from '@/lib/onboarding-card-store';
+import { type ChecklistSteps, checklistProgress } from '@/lib/onboarding-checklist-rules';
 import { cn } from '@/lib/utils';
-import { shouldShowV1CornerToast, useV1UpgradeState } from '@/lib/v1-upgrade-store';
 
-const TOTAL_STEPS = 3;
-const SUCCESS_LINGER_MS = 5200;
+const SUCCESS_LINGER_MS = 4000;
 const CELEBRATE_BURST_MS = 1500;
 const EXIT_MS = 220;
 
@@ -31,14 +24,20 @@ function StepRow({
 }) {
   return (
     <li className="flex items-center gap-2 py-0.5 text-sm">
-      <Checkbox
-        checked={complete}
-        disabled
-        aria-hidden
-        tabIndex={-1}
-        className="pointer-events-none opacity-100 disabled:opacity-100"
-      />
-      <span className={complete ? 'flex-1 text-muted-foreground/60' : 'flex-1'}>
+      {complete ? (
+        <span
+          aria-hidden
+          className="flex size-4.5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+        >
+          <CheckIcon className="size-2.75" />
+        </span>
+      ) : (
+        <span
+          aria-hidden
+          className="size-4.5 shrink-0 rounded-full border border-muted-foreground border-dashed"
+        />
+      )}
+      <span className={complete ? 'flex-1 text-muted-foreground line-through' : 'flex-1'}>
         {complete ? (
           <span className="sr-only">
             <Trans>Completed:</Trans>{' '}
@@ -52,20 +51,27 @@ function StepRow({
 }
 
 export function OnboardingCard({
-  store = onboardingCardStore,
+  brain,
+  file,
+  invited,
+  usedAgents,
+  shortcuts,
+  onDismiss,
+  onFinished,
   lingerMs = SUCCESS_LINGER_MS,
 }: {
-  store?: OnboardingCardStore;
+  shortcuts: { readonly file: boolean; readonly agents: boolean };
+  onDismiss: () => void;
+  onFinished: () => void;
   lingerMs?: number;
-}) {
+} & ChecklistSteps) {
   const { t } = useLingui();
-  const { steps } = useOnboardingCardState(store);
-  useOnboardingFileCompletion(store);
   const [celebrateSignal, setCelebrateSignal] = useState(0);
   const [exiting, setExiting] = useState(false);
 
-  const completedCount = 1 + (steps.file ? 1 : 0) + (steps.askedAi ? 1 : 0);
-  const allComplete = completedCount === TOTAL_STEPS;
+  const { done, total } = checklistProgress({ brain, file, invited, usedAgents });
+  const allComplete = done === total;
+  const finish = useEffectEvent(onFinished);
 
   useEffect(() => {
     if (!allComplete) return;
@@ -83,9 +89,9 @@ export function OnboardingCard({
 
   useEffect(() => {
     if (!exiting) return;
-    const done = setTimeout(() => store.markCompleted(), EXIT_MS);
+    const done = setTimeout(() => finish(), EXIT_MS);
     return () => clearTimeout(done);
-  }, [exiting, store]);
+  }, [exiting]);
 
   return (
     <>
@@ -97,7 +103,7 @@ export function OnboardingCard({
         <section
           aria-hidden
           className={cn(
-            'mx-2 mb-1 flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-card-foreground',
+            'flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-card-foreground',
             'motion-reduce:animate-none motion-reduce:duration-0',
             exiting
               ? 'animate-out fade-out-0 zoom-out-95 fill-mode-forwards duration-200'
@@ -112,28 +118,31 @@ export function OnboardingCard({
       ) : (
         <section
           aria-labelledby="onboarding-card-heading"
-          className="mx-2 mb-1 rounded-lg border bg-card px-4 py-3 text-card-foreground"
+          className="rounded-lg border bg-card px-4 py-3 text-card-foreground"
         >
           <header className="mb-3 flex items-center justify-between">
             <h2 id="onboarding-card-heading" className="font-medium text-sm">
               <Trans>Get set up</Trans>
             </h2>
-            <span className="text-muted-foreground/60 text-xs tabular-nums">
-              {`${completedCount} / ${TOTAL_STEPS}`}
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {`${done} / ${total}`}
             </span>
           </header>
 
           <ul className="flex flex-col gap-2">
-            <StepRow complete label={<Trans>Create your first project</Trans>} />
+            <StepRow complete={brain} label={<Trans>Create a brain</Trans>} />
             <StepRow
-              complete={steps.file}
-              label={<Trans>Create your first file</Trans>}
-              shortcutId="new-item"
+              complete={file}
+              label={<Trans>Create a file</Trans>}
+              shortcutId={shortcuts.file ? 'new-item' : undefined}
             />
+            {invited === null ? null : (
+              <StepRow complete={invited} label={<Trans>Invite someone</Trans>} />
+            )}
             <StepRow
-              complete={steps.askedAi}
-              label={<Trans>Ask AI</Trans>}
-              shortcutId="open-ask-ai"
+              complete={usedAgents}
+              label={<Trans>Use with agents</Trans>}
+              shortcutId={shortcuts.agents ? AGENT_SETUP_SHORTCUT : undefined}
             />
           </ul>
 
@@ -143,7 +152,7 @@ export function OnboardingCard({
               variant="ghost"
               size="sm"
               className="h-auto px-2 py-1 text-muted-foreground text-xs"
-              onClick={() => store.dismiss()}
+              onClick={onDismiss}
             >
               <Trans>Dismiss</Trans>
             </Button>
@@ -152,15 +161,4 @@ export function OnboardingCard({
       )}
     </>
   );
-}
-
-export function OnboardingCardMount({
-  store = onboardingCardStore,
-}: {
-  store?: OnboardingCardStore;
-}) {
-  const visible = useOnboardingCardVisible(store);
-  const { snapshot: v1Upgrade } = useV1UpgradeState();
-  if (!visible || shouldShowV1CornerToast(v1Upgrade)) return null;
-  return <OnboardingCard store={store} />;
 }

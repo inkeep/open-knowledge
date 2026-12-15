@@ -67,10 +67,11 @@ export interface SourceRoots {
   pathApi: PathApi;
 }
 
-const data = (text: string) =>
+export const workflowCommandData = (text: string) =>
   text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 
-const property = (text: string) => data(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+const property = (text: string) =>
+  workflowCommandData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
 const posix = (value: string, pathApi: PathApi) => value.split(pathApi.sep).join('/');
 
@@ -136,11 +137,11 @@ export default class FinalFailureAnnotations {
 
   async onEnd(result: RunResult): Promise<{ status: 'failed' } | undefined> {
     const tests = this.run.allTests();
-    const rejectedCases: string[] = [];
+    const rejectedCases: { id: string; title: string }[] = [];
     for (const test of tests) {
       const tries = this.metExpectationByTry(test);
       if (tries.length > 0 && !tries.includes(true)) {
-        rejectedCases.push(this.title(test));
+        rejectedCases.push({ id: test.id, title: this.title(test) });
         this.annotateFailure(
           test,
           test.outcome() === 'flaky'
@@ -152,16 +153,13 @@ export default class FinalFailureAnnotations {
       }
     }
     if (this.rejectedCasesRecord !== undefined) {
-      writeFileSync(
-        this.rejectedCasesRecord,
-        JSON.stringify({ rejectedCases: rejectedCases.map((title) => ({ title })) }),
-      );
+      writeFileSync(this.rejectedCasesRecord, JSON.stringify({ rejectedCases }));
     }
     if (result.status !== 'passed' && this.runErrors.length > 0) {
       const noTestRan = tests.every((test) => test.results.length === 0);
       const level =
         result.status === 'failed' && this.annotated.size === 0 && !noTestRan ? 'warning' : 'error';
-      stdout.write(`\n::${level}::${data(this.runErrors.join('\n\n'))}\n`);
+      stdout.write(`\n::${level}::${workflowCommandData(this.runErrors.join('\n\n'))}\n`);
     }
     return rejectedCases.length > 0 && result.status === 'passed'
       ? { status: 'failed' }
@@ -232,6 +230,6 @@ export default class FinalFailureAnnotations {
       `col=${at.column}`,
       `title=${property(annotationTitle(title))}`,
     ].join(',');
-    stdout.write(`\n::error ${properties}::${data(message)}\n`);
+    stdout.write(`\n::error ${properties}::${workflowCommandData(message)}\n`);
   }
 }

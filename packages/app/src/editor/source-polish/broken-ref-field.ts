@@ -1,107 +1,132 @@
 import { syntaxTree } from '@codemirror/language';
-import { type EditorState, type Extension, type Range, StateField } from '@codemirror/state';
+import {
+  type EditorState,
+  type Extension,
+  type Range,
+  RangeSet,
+  RangeValue,
+  StateField,
+  type Text,
+} from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';
 
 const brokenRefMark = Decoration.mark({ class: 'cm-link-ref-broken' });
-
 const LINK_DEF_RE = /^\s{0,3}\[([^\]]+)\]:\s/;
-
 const INLINE_REF_RE = /\[([^\]]*)\]\[([^\]]*)\]/g;
-
 const CODE_NODE_NAMES = new Set(['FencedCode', 'CodeBlock', 'InlineCode']);
 
-interface InlineRef {
-  from: number;
-  to: number;
-  label: string;
-}
+class Candidate extends RangeValue {
+  readonly kind: 'definition' | 'reference';
+  readonly label: string;
+  readonly column: number;
 
-interface PositionRange {
-  from: number;
-  to: number;
-}
-
-function inCodeRange(pos: number, codeRanges: PositionRange[]): boolean {
-  let lo = 0;
-  let hi = codeRanges.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const r = codeRanges[mid];
-    if (pos < r.from) hi = mid - 1;
-    else if (pos >= r.to) lo = mid + 1;
-    else return true;
+  constructor(kind: 'definition' | 'reference', label: string, column: number) {
+    super();
+    this.kind = kind;
+    this.label = label;
+    this.column = column;
   }
-  return false;
 }
 
-function collectCodeRanges(state: EditorState): PositionRange[] {
-  const ranges: PositionRange[] = [];
-  const tree = syntaxTree(state);
-  tree.iterate({
-    enter(node) {
-      if (CODE_NODE_NAMES.has(node.name)) {
-        ranges.push({ from: node.from, to: node.to });
-        return false;
+function scanLines(doc: Text, first: number, last: number, found: Range<Candidate>[]) {
+  let start = doc.line(first).from;
+  for (const line of doc.iterLines(first, last + 1)) {
+    if (line.includes('[')) {
+      const definition = LINK_DEF_RE.exec(line);
+      if (definition) {
+        found.push(
+          new Candidate('definition', definition[1].toLowerCase(), 0).range(
+            start,
+            start + line.length,
+          ),
+        );
+      } else {
+        for (const match of line.matchAll(INLINE_REF_RE)) {
+          const from = start + match.index;
+          const label = (match[2] || match[1]).toLowerCase();
+          found.push(
+            new Candidate('reference', label, match.index).range(from, from + match[0].length),
+          );
+        }
       }
-    },
-  });
-  ranges.sort((a, b) => a.from - b.from);
-  return ranges;
+    }
+    start += line.length + 1;
+  }
+}
+
+function referenceMarks(state: EditorState, candidates: RangeSet<Candidate>): DecorationSet {
+  if (!candidates.size) return Decoration.none;
+  const tree = syntaxTree(state);
+  function inCode(pos: number) {
+    const cursor = tree.resolve(pos, 1).cursor();
+    do {
+      if (CODE_NODE_NAMES.has(cursor.name) && pos < cursor.to) return true;
+    } while (cursor.parent());
+    return false;
+  }
+
+  const definitions = new Set<string>();
+  const references: Range<Candidate>[] = [];
+  for (const cursor = candidates.iter(); cursor.value; cursor.next()) {
+    const { value, from, to } = cursor;
+    if (inCode(from - value.column)) continue;
+    if (value.kind === 'definition') definitions.add(value.label);
+    else if (!value.column || !inCode(from)) references.push(value.range(from, to));
+  }
+  return Decoration.set(
+    references
+      .filter((ref) => !definitions.has(ref.value.label))
+      .map((ref) => brokenRefMark.range(ref.from, ref.to)),
+  );
+}
+
+function initialReferences(state: EditorState) {
+  const found: Range<Candidate>[] = [];
+  scanLines(state.doc, 1, state.doc.lines, found);
+  const candidates = RangeSet.of(found);
+  return { candidates, marks: referenceMarks(state, candidates) };
 }
 
 export function scanBrokenRefs(state: EditorState): DecorationSet {
-  const definitions = new Set<string>();
-  const references: InlineRef[] = [];
-  const doc = state.doc;
-  const codeRanges = collectCodeRanges(state);
-
-  for (let i = 1; i <= doc.lines; i++) {
-    const line = doc.line(i);
-    if (inCodeRange(line.from, codeRanges)) continue;
-    const match = LINK_DEF_RE.exec(line.text);
-    if (match) {
-      definitions.add(match[1].toLowerCase());
-    }
-  }
-
-  for (let i = 1; i <= doc.lines; i++) {
-    const line = doc.line(i);
-    if (inCodeRange(line.from, codeRanges)) continue;
-    if (LINK_DEF_RE.test(line.text)) continue;
-
-    INLINE_REF_RE.lastIndex = 0;
-    for (;;) {
-      const m = INLINE_REF_RE.exec(line.text);
-      if (!m) break;
-      const from = line.from + m.index;
-      if (inCodeRange(from, codeRanges)) continue;
-      const label = m[2] || m[1];
-      references.push({
-        from,
-        to: from + m[0].length,
-        label: label.toLowerCase(),
-      });
-    }
-  }
-
-  const decorations: Range<Decoration>[] = [];
-  for (const ref of references) {
-    if (!definitions.has(ref.label)) {
-      decorations.push(brokenRefMark.range(ref.from, ref.to));
-    }
-  }
-
-  decorations.sort((a, b) => a.from - b.from);
-  return Decoration.set(decorations);
+  return initialReferences(state).marks;
 }
 
-export const brokenRefField: Extension = StateField.define<DecorationSet>({
-  create(state) {
-    return scanBrokenRefs(state);
+function inChangedLines(starts: number[], ends: number[], pos: number) {
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (starts[mid] <= pos) low = mid + 1;
+    else high = mid;
+  }
+  return low > 0 && pos <= ends[low - 1];
+}
+
+export const brokenRefField: Extension = StateField.define({
+  create: initialReferences,
+  update(previous, tr) {
+    if (!tr.docChanged) return previous;
+    const starts: number[] = [];
+    const ends: number[] = [];
+    const found: Range<Candidate>[] = [];
+    let scannedThrough = 0;
+    tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+      starts.push(tr.startState.doc.lineAt(fromA).from);
+      ends.push(tr.startState.doc.lineAt(toA).to);
+      const first = Math.max(scannedThrough + 1, tr.newDoc.lineAt(fromB).number);
+      const last = tr.newDoc.lineAt(toB).number;
+      if (first <= last) scanLines(tr.newDoc, first, last, found);
+      scannedThrough = last;
+    });
+    const candidates = previous.candidates
+      .update({
+        filterFrom: starts[0],
+        filterTo: ends[ends.length - 1],
+        filter: (from) => !inChangedLines(starts, ends, from),
+      })
+      .map(tr.changes)
+      .update({ add: found });
+    return { candidates, marks: referenceMarks(tr.state, candidates) };
   },
-  update(decorations: DecorationSet, tr) {
-    if (!tr.docChanged) return decorations;
-    return scanBrokenRefs(tr.state);
-  },
-  provide: (f) => EditorView.decorations.from(f),
+  provide: (field) => EditorView.decorations.from(field, (value) => value.marks),
 });

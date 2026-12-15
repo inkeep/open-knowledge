@@ -3,12 +3,14 @@ import { type FileTreeProps, FileTree as PierreFileTree } from '@pierre/trees/re
 import {
   type CSSProperties,
   type MouseEventHandler,
+  type PointerEventHandler,
   type ReactNode,
   type RefObject,
   useEffect,
   useRef,
 } from 'react';
 import { applyExtensionBadges } from '@/components/file-tree-extension-badge';
+import { stampRowTitles } from '@/components/file-tree-shared';
 
 export interface OkFileTreeProps {
   readonly model: PierreFileTreeModel;
@@ -20,6 +22,8 @@ export interface OkFileTreeProps {
   readonly hostAttrs?: Record<string, string | undefined>;
   readonly renderContextMenu?: FileTreeProps['renderContextMenu'];
   readonly onClickCapture?: MouseEventHandler;
+  readonly onPointerOverCapture?: PointerEventHandler;
+  readonly onPointerDownCapture?: PointerEventHandler;
   readonly onMouseMove?: MouseEventHandler;
   readonly onMouseLeave?: MouseEventHandler;
   readonly onContentHeightChange?: (px: number) => void;
@@ -37,6 +41,8 @@ export function OkFileTree({
   hostAttrs,
   renderContextMenu,
   onClickCapture,
+  onPointerOverCapture,
+  onPointerDownCapture,
   onMouseMove,
   onMouseLeave,
   onContentHeightChange,
@@ -56,22 +62,7 @@ export function OkFileTree({
       if (override != null) return override;
       return treePath.endsWith('/') ? treePath.slice(0, -1) : treePath;
     };
-    const stampTitles = () => {
-      for (const row of shadow.querySelectorAll<HTMLElement>('[data-item-path]')) {
-        const treePath = row.dataset.itemPath;
-        if (!treePath) continue;
-        const title = toTitle(treePath);
-        if (row.title !== title) row.title = title;
-      }
-      const anchor = shadow.querySelector<HTMLElement>('[data-type="context-menu-anchor"]');
-      if (anchor) {
-        const hoveredPath = shadow.querySelector<HTMLElement>(
-          '[data-item-context-hover="true"][data-item-path]',
-        )?.dataset.itemPath;
-        const title = hoveredPath ? toTitle(hoveredPath) : '';
-        if (anchor.title !== title) anchor.title = title;
-      }
-    };
+    const stampTitles = () => stampRowTitles(shadow, toTitle);
     stampTitles();
     const observer = new MutationObserver(stampTitles);
     observer.observe(shadow, {
@@ -151,6 +142,8 @@ export function OkFileTree({
         style={style}
         {...hostAttrs}
         onClickCapture={onClickCapture}
+        onPointerOverCapture={onPointerOverCapture}
+        onPointerDownCapture={onPointerDownCapture}
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
         renderContextMenu={renderContextMenu}

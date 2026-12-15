@@ -2,7 +2,7 @@ import {
   type HandoffTarget,
   type InstallState,
   TERMINAL_CLI_IDS,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   IN_APP_THREAD_ID,
@@ -35,7 +35,6 @@ function states(
   overrides: Partial<Record<HandoffTarget, boolean | null>>,
 ): Record<HandoffTarget, InstallState> {
   const base: Record<HandoffTarget, boolean | null> = {
-    'claude-cowork': false,
     'claude-code': false,
     codex: false,
     cursor: false,

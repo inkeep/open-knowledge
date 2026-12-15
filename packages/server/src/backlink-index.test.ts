@@ -14,8 +14,9 @@ import {
   createTargetNamespace,
   encodeHrefPath,
   LOCAL_DIR,
+  OPENKNOWLEDGE_DIR,
   skillLiveDocName,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   BacklinkIndex,
@@ -27,7 +28,8 @@ import {
   extractWikiLinksFromMarkdown,
   resolveMarkdownHref,
 } from './backlink-index.ts';
-import { _resetDocExtensionsForTests } from './doc-extensions.ts';
+import { SNAPSHOT_VERSION } from './link-graph-index.ts';
+import { _resetDocExtensionsForTests, localDocExtensions } from './local-doc-extensions.ts';
 import { getLogger } from './logger.ts';
 
 beforeEach(() => {
@@ -222,11 +224,11 @@ describe('extractWikiLinksFromMarkdown', () => {
 
 describe('BacklinkIndex', () => {
   test('indexes full, collapsed, and shortcut reference links across graph queries', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reference-links-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reference-links-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown(
         'source',
         [
@@ -245,16 +247,16 @@ describe('BacklinkIndex', () => {
       }
       expect(index.getDeadLinks(['source']).map((entry) => entry.target)).toEqual(targets);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('deleteDocument removes outbound links and incoming backlinks', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-del-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-del-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', 'See [[beta]].\n');
       expect(index.getBacklinks('beta')).toEqual([
         { source: 'alpha', anchor: null, snippet: 'See beta.' },
@@ -263,55 +265,55 @@ describe('BacklinkIndex', () => {
       expect(index.getBacklinks('beta')).toEqual([]);
       expect(index.getForwardLinks('alpha')).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('skill and template file links resolve to their content docs, not synthetic names', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-artifact-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-artifact-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown(
         'work-log',
-        'Touched [the skill](.ok/skills/my-skill/SKILL.md) and [the tpl](notes/.ok/templates/daily.md).\n',
+        'Touched [the skill](.openknowledge/skills/my-skill/SKILL.md) and [the tpl](notes/.openknowledge/templates/daily.md).\n',
       );
-      expect(index.getBacklinks('.ok/skills/my-skill/SKILL')).toEqual([
+      expect(index.getBacklinks('.openknowledge/skills/my-skill/SKILL')).toEqual([
         expect.objectContaining({ source: 'work-log' }),
       ]);
-      expect(index.getBacklinks('notes/.ok/templates/daily')).toEqual([
+      expect(index.getBacklinks('notes/.openknowledge/templates/daily')).toEqual([
         expect.objectContaining({ source: 'work-log' }),
       ]);
       expect(index.getBacklinks('__skill__/project/my-skill')).toEqual([]);
       expect(index.getBacklinks('__template__/notes/daily')).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('indexes a managed-artifact doc (skill) own outgoing links', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('__skill__/project/my-skill', 'See [[architecture]].\n');
       expect(index.getForwardLinks('__skill__/project/my-skill')).toEqual(['architecture']);
       expect(index.getBacklinks('architecture')).toEqual([
         expect.objectContaining({ source: '__skill__/project/my-skill' }),
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('renameDocument moves edges from old doc name to new', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-rename-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-rename-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', 'See [[beta]].\n');
       expect(index.getBacklinks('beta')).toEqual([
         { source: 'alpha', anchor: null, snippet: 'See beta.' },
@@ -322,16 +324,16 @@ describe('BacklinkIndex', () => {
       ]);
       expect(index.getForwardLinks('alpha')).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('switchBranch isolates graph state per branch', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-branch-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-branch-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', '[[beta]]\n', 'main');
       expect(index.getBacklinks('beta', 'main')).toEqual([
         { source: 'alpha', anchor: null, snippet: 'beta' },
@@ -350,16 +352,16 @@ describe('BacklinkIndex', () => {
         { source: 'alpha', anchor: null, snippet: 'beta' },
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('updateDocument replaces forward links when content changes', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-update-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-update-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       const links1: ExtractedWikiLink[] = [{ target: 'beta', anchor: null, snippet: 'one' }];
       index.updateDocument('alpha', links1);
       expect(index.getBacklinks('beta')).toEqual([
@@ -373,13 +375,13 @@ describe('BacklinkIndex', () => {
         { source: 'alpha', anchor: null, snippet: 'two' },
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getDeadLinks returns missing targets ordered by source count then target', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(
@@ -391,7 +393,7 @@ describe('BacklinkIndex', () => {
       writeFileSync(join(contentDir, 'gamma.md'), '# Gamma\n\nSee [[other-missing]].\n', 'utf-8');
       writeFileSync(join(contentDir, 'existing.md'), '# Existing\n\nBody.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       const deadLinks = index.getDeadLinks(['alpha', 'beta', 'gamma', 'existing']);
@@ -407,13 +409,13 @@ describe('BacklinkIndex', () => {
         deadLinks.every((entry) => entry.sources.every((source) => source.snippet !== null)),
       ).toBe(true);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getDeadLinks never reports a link to an existing folder (PRD-7956)', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-folder-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-folder-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(join(contentDir, 'guides', 'deep'), { recursive: true });
     try {
       writeFileSync(
@@ -427,56 +429,56 @@ describe('BacklinkIndex', () => {
         'utf-8',
       );
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       const deadLinks = index.getDeadLinks(['alpha', 'guides/deep/guide-one']);
       expect(deadLinks.map((entry) => entry.target)).toEqual(['missing-folder']);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getDeadLinks accepts a watcher folder inventory for folders with no doc descendants', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-watcher-folder-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-watcher-folder-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), '# Alpha\n\nSee [[assets]].\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getDeadLinks(['alpha']).map((entry) => entry.target)).toEqual(['assets']);
       expect(index.getDeadLinks(['alpha'], undefined, undefined, ['assets'])).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getDeadLinks returns an empty array when every target exists', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-empty-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-empty-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), '# Alpha\n\nSee [[beta]].\n', 'utf-8');
       writeFileSync(join(contentDir, 'beta.md'), '# Beta\n\nReady.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getDeadLinks(['alpha', 'beta'])).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getDeadLinks does not flag a freshly-indexed target missing from the admitted set', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-fresh-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-links-fresh-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocument('report', [
         { target: 'evidence/new-target', anchor: null, snippet: 'see new target' },
       ]);
@@ -493,31 +495,31 @@ describe('BacklinkIndex', () => {
         'evidence/ghost',
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a wikilink to a dotted-filename document is recorded and is not reported dead', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dotted-doc-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dotted-doc-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(join(contentDir, 'notes'), { recursive: true });
     try {
       writeFileSync(join(contentDir, 'index.md'), '# Index\n\nSee [[acp.daemon]].\n', 'utf-8');
       writeFileSync(join(contentDir, 'notes', 'acp.daemon.md'), '# Daemon\n\nBody.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getForwardLinks('index')).toContain('notes/acp.daemon');
       expect(index.getDeadLinks(['index', 'notes/acp.daemon'])).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('an undecided raw target stays undecided across a cache save/load', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-raw-roundtrip-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-raw-roundtrip-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(join(contentDir, 'notes'), { recursive: true });
     try {
       writeFileSync(
@@ -527,57 +529,57 @@ describe('BacklinkIndex', () => {
       );
       writeFileSync(join(contentDir, 'notes', 'acp.daemon.md'), '# Daemon\n\nBody.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
       await index.saveToDisk();
 
-      const reloaded = new BacklinkIndex({ projectDir, contentDir });
+      const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await reloaded.loadFromDisk()).toBe(true);
       expect(reloaded.getDeadLinks(['index', 'notes/acp.daemon'])).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a bare wikilink the editor reaches by basename is not reported dead', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-bare-basename-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-bare-basename-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(join(contentDir, 'research'), { recursive: true });
     try {
       writeFileSync(join(contentDir, 'index.md'), '# Index\n\nSee [[analysis]].\n', 'utf-8');
       writeFileSync(join(contentDir, 'research', 'analysis.md'), '# A\n\nBody.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getDeadLinks(['index', 'research/analysis'])).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a bare wikilink naming no document is still reported dead', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-bare-missing-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-bare-missing-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(join(contentDir, 'research'), { recursive: true });
     try {
       writeFileSync(join(contentDir, 'index.md'), '# Index\n\nSee [[nowhere]].\n', 'utf-8');
       writeFileSync(join(contentDir, 'research', 'analysis.md'), '# A\n\nBody.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getDeadLinks(['index', 'research/analysis']).map((e) => e.target)).toEqual([
         'nowhere',
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('the neighborhood view admits the same documents as the whole graph', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-neighborhood-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-neighborhood-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(join(contentDir, 'notes'), { recursive: true });
     try {
       writeFileSync(
@@ -587,7 +589,7 @@ describe('BacklinkIndex', () => {
       );
       writeFileSync(join(contentDir, 'notes', 'acp.daemon.md'), '# Daemon\n\nBody.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       const neighborhood = index.getLinkGraphNeighborhood('index', 2).nodes.map((n) => n.id);
@@ -598,32 +600,32 @@ describe('BacklinkIndex', () => {
       expect(neighborhood).toContain('notes/acp.daemon');
       expect(whole).toContain('notes/acp.daemon');
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a markdown href is not basename-resolved by the dead-link audit', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-md-exact-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-md-exact-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(join(contentDir, 'research'), { recursive: true });
     try {
       writeFileSync(join(contentDir, 'index.md'), '# Index\n\n[A](./analysis.md)\n', 'utf-8');
       writeFileSync(join(contentDir, 'research', 'analysis.md'), '# A\n\nBody.\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getDeadLinks(['index', 'research/analysis']).map((e) => e.target)).toEqual([
         'analysis',
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a wiki asset embed is neither reported dead nor minted as a graph node', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-asset-embed-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-asset-embed-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(
@@ -632,7 +634,7 @@ describe('BacklinkIndex', () => {
         'utf-8',
       );
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getDeadLinks(['notes'])).toEqual([]);
@@ -641,16 +643,16 @@ describe('BacklinkIndex', () => {
       expect(graph.nodes.map((node) => node.id)).toEqual(['notes']);
       expect(graph.links).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a dotted target becomes a graph node once its document is indexed', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dotted-late-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dotted-late-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocument('index', [
         { target: 'acp.daemon', anchor: null, snippet: null, rawWikiTarget: true },
       ]);
@@ -661,16 +663,16 @@ describe('BacklinkIndex', () => {
 
       expect(index.getLinkGraph().nodes.map((node) => node.id)).toContain('notes/acp.daemon');
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getIndexedDocNames returns one entry per indexed doc and never a referenced-but-missing target', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-indexed-names-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-indexed-names-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocument('report', [
         { target: 'evidence/new-target', anchor: null, snippet: 'see new target' },
         { target: 'evidence/ghost', anchor: null, snippet: 'see ghost' },
@@ -685,16 +687,16 @@ describe('BacklinkIndex', () => {
       index.deleteDocument('evidence/new-target');
       expect(index.getIndexedDocNames()).toEqual(['report']);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getDeadLinks reports a target as dead again after deleteDocument removes its forward node', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-after-delete-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-after-delete-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocument('report', [
         { target: 'evidence/new-target', anchor: null, snippet: 'see new target' },
       ]);
@@ -706,16 +708,16 @@ describe('BacklinkIndex', () => {
         'evidence/new-target',
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getDeadLinks positions each broken link at its 0-based full-doc source line', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-lines-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-lines-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       const markdown = [
         '---',
         'title: Alpha',
@@ -742,16 +744,16 @@ describe('BacklinkIndex', () => {
       expect(typeof wikiSource?.column).toBe('number');
       expect(typeof mdSource?.column).toBe('number');
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a target broken from multiple source docs carries a per-source position', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-multi-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-multi-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', 'See [[ghost]].\n');
       index.updateDocumentFromMarkdown('beta', '# Beta\n\nAlso [[ghost]].\n');
 
@@ -762,45 +764,45 @@ describe('BacklinkIndex', () => {
         expect.objectContaining({ source: 'beta', line: 2 }),
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('dead-link positions survive a cache save/load round-trip', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-cache-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-cache-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', '# Alpha\n\nSee [[ghost]].\n');
       await index.saveToDisk();
       const raw = readFileSync(
-        join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
+        join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
         'utf-8',
       );
       expect(raw).toBe(JSON.stringify(JSON.parse(raw)));
 
-      const reloaded = new BacklinkIndex({ projectDir, contentDir });
+      const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await reloaded.loadFromDisk()).toBe(true);
       expect(reloaded.getDeadLinks(['alpha'])[0]?.sources[0]).toEqual(
         expect.objectContaining({ source: 'alpha', line: 2 }),
       );
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a current-version cache with corrupt positions degrades them to "position unknown"', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-legacy-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dead-link-legacy-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const cacheDir = join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
         JSON.stringify({
-          version: 4,
+          version: SNAPSHOT_VERSION,
           backward: {
             ghost: [{ source: 'alpha', anchor: null, snippet: 'See ghost.' }],
             wraith: [
@@ -834,7 +836,7 @@ describe('BacklinkIndex', () => {
         'utf-8',
       );
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await index.loadFromDisk()).toBe(true);
       expect(index.getBacklinks('ghost')).toEqual([
         { source: 'alpha', anchor: null, snippet: 'See ghost.' },
@@ -859,13 +861,13 @@ describe('BacklinkIndex', () => {
         expect.objectContaining({ source: 'alpha', line: 0 }),
       );
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a v1 cache is rejected so skill refs are recorded instead of silently missing', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skillrefs-guard-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skillrefs-guard-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       const analyze = '.agents/skills/analyze/SKILL';
@@ -878,7 +880,7 @@ describe('BacklinkIndex', () => {
       );
       writeFileSync(join(contentDir, '.agents', 'skills', 'research', 'SKILL.md'), '# Research\n');
 
-      const cacheDir = join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
@@ -892,7 +894,7 @@ describe('BacklinkIndex', () => {
         'utf-8',
       );
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await index.loadFromDisk()).toBe(false);
 
       await index.rebuildFromDisk();
@@ -901,14 +903,14 @@ describe('BacklinkIndex', () => {
         { source: analyze, anchor: null, snippet: null },
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test.each([
-    { version: 3, sourceLinks: undefined, expectedWarnings: [], kept: true },
+    { version: SNAPSHOT_VERSION - 1, sourceLinks: undefined, expectedWarnings: [], kept: true },
     {
-      version: 4,
+      version: SNAPSHOT_VERSION,
       sourceLinks: {},
       expectedWarnings: [
         [{ branch: 'main' }, 'Incomplete backlink cache snapshot for main; rebuilding from disk'],
@@ -916,7 +918,7 @@ describe('BacklinkIndex', () => {
       kept: false,
     },
     {
-      version: 4,
+      version: SNAPSHOT_VERSION,
       sourceLinks: { alpha: [], beta: [] },
       expectedWarnings: [
         [{ branch: 'main' }, 'Incomplete backlink cache snapshot for main; rebuilding from disk'],
@@ -924,13 +926,13 @@ describe('BacklinkIndex', () => {
       kept: false,
     },
   ])('rejects incomplete source-link snapshots and rebuilds from disk: $version', async (cache) => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-source-links-guard-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-source-links-guard-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), '[[beta]]');
       writeFileSync(join(contentDir, 'beta.md'), '# Beta');
-      const cacheDir = join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
@@ -942,7 +944,7 @@ describe('BacklinkIndex', () => {
         }),
       );
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       const warn = vi.spyOn(getLogger('backlinks'), 'warn');
       try {
         expect(await index.loadFromDisk()).toBe(false);
@@ -957,7 +959,7 @@ describe('BacklinkIndex', () => {
         expect.objectContaining({ wikiTargets: ['beta'] }),
       );
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
@@ -970,48 +972,58 @@ describe('BacklinkIndex', () => {
   ])(
     'a torn cache snapshot ($label) is discarded once and replaced on the next save',
     async ({ corrupt }) => {
-      const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-torn-cache-'));
-      const contentDir = join(projectDir, 'content');
-      const cachePath = join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main', 'backlinks.json');
+      const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-torn-cache-'));
+      const contentDir = join(brainDir, 'content');
+      const cachePath = join(
+        brainDir,
+        OPENKNOWLEDGE_DIR,
+        LOCAL_DIR,
+        'cache',
+        'main',
+        'backlinks.json',
+      );
       mkdirSync(contentDir, { recursive: true });
       try {
         writeFileSync(join(contentDir, 'alpha.md'), 'See [[beta]].\n');
         writeFileSync(join(contentDir, 'beta.md'), '# Beta\n');
-        const first = new BacklinkIndex({ projectDir, contentDir });
+        const first = new BacklinkIndex({ projectDir: brainDir, contentDir });
         await first.rebuildFromDisk();
         await first.saveToDisk();
         writeFileSync(cachePath, corrupt(readFileSync(cachePath, 'utf-8')));
 
-        const second = new BacklinkIndex({ projectDir, contentDir });
+        const second = new BacklinkIndex({ projectDir: brainDir, contentDir });
         expect(await second.loadFromDisk()).toBe(false);
         expect(existsSync(cachePath)).toBe(false);
         await second.rebuildFromDisk();
         expect(second.getBacklinks('beta').map((link) => link.source)).toEqual(['alpha']);
         await second.saveToDisk();
 
-        const third = new BacklinkIndex({ projectDir, contentDir });
+        const third = new BacklinkIndex({ projectDir: brainDir, contentDir });
         expect(await third.loadFromDisk()).toBe(true);
         expect(third.getBacklinks('beta').map((link) => link.source)).toEqual(['alpha']);
       } finally {
-        rmSync(projectDir, { recursive: true, force: true });
+        rmSync(brainDir, { recursive: true, force: true });
       }
     },
   );
 
   test('a versionless pre-upgrade cache is rejected so boot cold-rebuilds instead of serving stale keys', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-version-guard-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-version-guard-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const templateDoc = 'notes/.ok/templates/daily';
-      mkdirSync(join(contentDir, 'notes', '.ok', 'templates'), { recursive: true });
+      const templateDoc = 'notes/.openknowledge/templates/daily';
+      mkdirSync(join(contentDir, 'notes', '.openknowledge', 'templates'), { recursive: true });
       writeFileSync(
         join(contentDir, 'alpha.md'),
-        '# Alpha\n\nSee [[notes/.ok/templates/daily]].\n',
+        '# Alpha\n\nSee [[notes/.openknowledge/templates/daily]].\n',
       );
-      writeFileSync(join(contentDir, 'notes', '.ok', 'templates', 'daily.md'), '# Daily\n');
+      writeFileSync(
+        join(contentDir, 'notes', '.openknowledge', 'templates', 'daily.md'),
+        '# Daily\n',
+      );
 
-      const cacheDir = join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
@@ -1026,7 +1038,7 @@ describe('BacklinkIndex', () => {
         'utf-8',
       );
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await index.loadFromDisk()).toBe(false);
 
       await index.rebuildFromDisk();
@@ -1036,13 +1048,13 @@ describe('BacklinkIndex', () => {
       expect(index.getDeadLinks(['alpha', templateDoc])).toEqual([]);
       expect(index.getOrphans(['alpha', templateDoc])).not.toContain(templateDoc);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('rebuilds from disk and persists cache per branch', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-project-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-project-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
 
     try {
@@ -1053,7 +1065,7 @@ describe('BacklinkIndex', () => {
         'utf-8',
       );
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getBacklinks('beta')).toEqual([
@@ -1072,12 +1084,12 @@ describe('BacklinkIndex', () => {
 
       await index.saveToDisk();
       const cacheRaw = readFileSync(
-        join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
+        join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
         'utf-8',
       );
       expect(cacheRaw).toContain('"beta"');
 
-      const reloaded = new BacklinkIndex({ projectDir, contentDir });
+      const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await reloaded.loadFromDisk()).toBe(true);
       expect(reloaded.getBacklinks('beta')).toEqual([
         {
@@ -1087,13 +1099,13 @@ describe('BacklinkIndex', () => {
         },
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('rebuildFromDisk uses raw markdown scanning instead of the full parser', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-rebuild-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-rebuild-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
 
     try {
@@ -1104,7 +1116,7 @@ describe('BacklinkIndex', () => {
       );
       writeFileSync(join(contentDir, 'beta.md'), '# Beta\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getBacklinks('beta')).toEqual([
@@ -1115,13 +1127,13 @@ describe('BacklinkIndex', () => {
         },
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('rebuildFromDisk indexes .mdx files at cold-start (empty extension registry)', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-rebuild-mdx-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-rebuild-mdx-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
 
     try {
@@ -1129,7 +1141,7 @@ describe('BacklinkIndex', () => {
       writeFileSync(join(contentDir, 'beta.mdx'), '# Beta\n', 'utf-8');
       writeFileSync(join(contentDir, 'gamma.md'), '# Gamma\n\nSee [[beta]].\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       expect(index.getBacklinks('beta')).toEqual([
@@ -1137,13 +1149,13 @@ describe('BacklinkIndex', () => {
         { source: 'gamma', anchor: null, snippet: 'See beta.' },
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('rebuildFromDisk first-wins dedup when both .md and .mdx exist for the same docName', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dedup-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dedup-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
 
     try {
@@ -1152,23 +1164,23 @@ describe('BacklinkIndex', () => {
       writeFileSync(join(contentDir, 'beta.md'), '# Beta\n', 'utf-8');
       writeFileSync(join(contentDir, 'gamma.md'), '# Gamma\n', 'utf-8');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
       const fwd = index.getForwardLinks('alpha');
       expect(fwd).toHaveLength(1);
       expect(['beta', 'gamma']).toContain(fwd[0]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getOrphans supports incoming, outgoing, and both modes', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-orphan-modes-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-orphan-modes-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', '[[beta]]');
       index.updateDocumentFromMarkdown('beta', '# Beta');
       index.updateDocumentFromMarkdown('gamma', '# Gamma');
@@ -1180,16 +1192,34 @@ describe('BacklinkIndex', () => {
       expect(index.getOrphans(allDocs, 'both')).toEqual(['gamma']);
       expect(index.getOrphans(allDocs)).toEqual(['gamma']);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
+    }
+  });
+
+  test('getOrphans lists an unlinked folder template like any other document', () => {
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-orphan-templates-'));
+    const contentDir = join(brainDir, 'content');
+    mkdirSync(contentDir, { recursive: true });
+    try {
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
+      index.updateDocumentFromMarkdown('alpha', '[[beta]]');
+      index.updateDocumentFromMarkdown('beta', '# Beta');
+      index.updateDocumentFromMarkdown('notes/.openknowledge/templates/meeting', '# {Title}');
+
+      expect(
+        index.getOrphans(['alpha', 'beta', 'notes/.openknowledge/templates/meeting'], 'both'),
+      ).toEqual(['notes/.openknowledge/templates/meeting']);
+    } finally {
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getLinkGraph returns sorted nodes and directed edges', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-linkgraph-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-linkgraph-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', '[[beta]] and [[gamma]]');
       index.updateDocumentFromMarkdown('beta', '[[gamma]]');
 
@@ -1205,16 +1235,16 @@ describe('BacklinkIndex', () => {
       expect(links).toContainEqual({ source: 'beta', target: 'gamma' });
       expect(links).toHaveLength(3);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getLinkGraphNeighborhood returns an undirected degree-limited neighborhood', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-linkgraph-neighborhood-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-linkgraph-neighborhood-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', '[[beta]]');
       index.updateDocumentFromMarkdown('beta', '[[gamma]] [[delta]]');
       index.updateDocumentFromMarkdown('gamma', '[[epsilon]]');
@@ -1244,16 +1274,16 @@ describe('BacklinkIndex', () => {
       expect(twoHop.links).toContainEqual({ source: 'gamma', target: 'epsilon' });
       expect(twoHop.links).toHaveLength(4);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('getLinkGraphNeighborhood includes external neighbors with labels', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-linkgraph-neighborhood-external-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-linkgraph-neighborhood-external-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('alpha', 'See [Docs](https://example.com/docs).');
       index.updateDocumentFromMarkdown('beta', '[[alpha]]');
 
@@ -1274,21 +1304,21 @@ describe('BacklinkIndex', () => {
       });
       expect(neighborhood.links).toContainEqual({ source: 'beta', target: 'alpha' });
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 });
 
 describe('BacklinkIndex structural skill-bundle edges', () => {
-  const SKILL = '.ok/skills/demo/SKILL';
-  const REF = '.ok/skills/demo/references/notes';
+  const SKILL = '.openknowledge/skills/demo/SKILL';
+  const REF = '.openknowledge/skills/demo/references/notes';
 
   test('IN-PLACE bundles (editor-dir shapes) draw the same structural edges', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-inplace-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-inplace-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       const skill = '.agents/skills/demo/SKILL';
       const ref = '.agents/skills/demo/references/notes';
       index.updateDocumentFromMarkdown(skill, 'See `references/notes.md`.\n');
@@ -1300,16 +1330,16 @@ describe('BacklinkIndex structural skill-bundle edges', () => {
       expect(index.getForwardLinks(skill)).toEqual([ref]);
       expect(index.getForwardLinks(otherRef)).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('/skill-name refs draw same-scope edges to the referenced SKILL doc, both directions', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-refs-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-refs-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       const analyze = '.agents/skills/analyze/SKILL';
       const research = '.agents/skills/research/SKILL';
       index.updateDocumentFromMarkdown(analyze, 'For reports use `/research` or /research.\n');
@@ -1329,16 +1359,16 @@ describe('BacklinkIndex structural skill-bundle edges', () => {
       index.deleteDocument(research);
       expect(index.getForwardLinks(analyze)).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('connects a SKILL doc and its reference with NO authored link between them', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-struct-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-struct-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown(SKILL, 'See `references/notes.md` for detail.\n');
       index.updateDocumentFromMarkdown(REF, '# Notes\n\nStandalone body, no links.\n');
 
@@ -1355,16 +1385,16 @@ describe('BacklinkIndex structural skill-bundle edges', () => {
 
       expect(index.getOrphans([SKILL, REF])).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('a wiki-link reference still works (no regression, no duplicate edge)', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-wiki-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-wiki-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown(SKILL, 'See [[references/notes]].\n');
       index.updateDocumentFromMarkdown(REF, '# Notes\n');
 
@@ -1377,16 +1407,16 @@ describe('BacklinkIndex structural skill-bundle edges', () => {
       const neighborhood = index.getLinkGraphNeighborhood(SKILL, 1);
       expect(neighborhood.links).toEqual([{ source: SKILL, target: REF }]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('NON-skill docs sharing a normal folder are NOT auto-connected (scope control)', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-nonskill-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-nonskill-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown('notes/alpha', '# Alpha\n');
       index.updateDocumentFromMarkdown('notes/beta', '# Beta\n');
       index.updateDocumentFromMarkdown('notes/references/x', '# X\n');
@@ -1402,34 +1432,34 @@ describe('BacklinkIndex structural skill-bundle edges', () => {
       const neighborhood = index.getLinkGraphNeighborhood('notes/alpha', 2);
       expect(neighborhood.links).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('scripts/** and cross-skill refs do not draw structural edges', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-scope2-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-scope2-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown(SKILL, '# Demo\n');
-      index.updateDocumentFromMarkdown('.ok/skills/demo/scripts/run', '# run\n');
-      index.updateDocumentFromMarkdown('.ok/skills/other/references/notes', '# other\n');
+      index.updateDocumentFromMarkdown('.openknowledge/skills/demo/scripts/run', '# run\n');
+      index.updateDocumentFromMarkdown('.openknowledge/skills/other/references/notes', '# other\n');
 
       expect(index.getForwardLinks(SKILL)).toEqual([]);
       expect(index.getBacklinks(SKILL)).toEqual([]);
-      expect(index.getBacklinks('.ok/skills/other/references/notes')).toEqual([]);
+      expect(index.getBacklinks('.openknowledge/skills/other/references/notes')).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('deleting a reference removes the structural edge', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-del-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-del-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown(SKILL, '# Demo\n');
       index.updateDocumentFromMarkdown(REF, '# Notes\n');
       expect(index.getForwardLinks(SKILL)).toEqual([REF]);
@@ -1438,17 +1468,17 @@ describe('BacklinkIndex structural skill-bundle edges', () => {
       expect(index.getForwardLinks(SKILL)).toEqual([]);
       expect(index.getBacklinks(SKILL)).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('renaming a reference moves the structural edge to the new name', () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-ren-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-skill-ren-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
-    const REF2 = '.ok/skills/demo/references/renamed';
+    const REF2 = '.openknowledge/skills/demo/references/renamed';
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.updateDocumentFromMarkdown(SKILL, '# Demo\n');
       index.updateDocumentFromMarkdown(REF, '# Notes\n');
       expect(index.getForwardLinks(SKILL)).toEqual([REF]);
@@ -1458,7 +1488,7 @@ describe('BacklinkIndex structural skill-bundle edges', () => {
       expect(index.getBacklinks(REF2)).toEqual([{ source: SKILL, anchor: null, snippet: null }]);
       expect(index.getBacklinks(REF)).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 });
@@ -1468,14 +1498,14 @@ describe('BacklinkIndex GLOBAL structural skill-bundle edges', () => {
   const G_REF = '__skill__/global/demo/references/notes';
 
   function makeIndex(): { index: BacklinkIndex; projectDir: string } {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-gskill-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-gskill-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
-    return { index: new BacklinkIndex({ projectDir, contentDir }), projectDir };
+    return { index: new BacklinkIndex({ projectDir: brainDir, contentDir }), projectDir: brainDir };
   }
 
   test('connects a global SKILL doc and its reference via the structural edge', () => {
-    const { index, projectDir } = makeIndex();
+    const { index, projectDir: brainDir } = makeIndex();
     try {
       index.registerGlobalSkillBundleNode(G_SKILL);
       index.registerGlobalSkillBundleNode(G_REF);
@@ -1495,12 +1525,12 @@ describe('BacklinkIndex GLOBAL structural skill-bundle edges', () => {
       expect(neighborhood.links).toContainEqual({ source: G_SKILL, target: G_REF });
       expect(index.getOrphans([G_SKILL, G_REF])).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
-  test('NEGATIVE CONTROL: a global reference body NEVER links into the project KB', () => {
-    const { index, projectDir } = makeIndex();
+  test('NEGATIVE CONTROL: a global reference body NEVER links into the brain KB', () => {
+    const { index, projectDir: brainDir } = makeIndex();
     try {
       index.updateDocumentFromMarkdown('architecture', '# Architecture\n');
       index.registerGlobalSkillBundleNode(G_SKILL);
@@ -1513,12 +1543,12 @@ describe('BacklinkIndex GLOBAL structural skill-bundle edges', () => {
       expect(index.getForwardLinks(G_SKILL)).toEqual([G_REF]);
       expect(index.getBacklinks('architecture')).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('deleting / renaming a global reference moves the structural edge', () => {
-    const { index, projectDir } = makeIndex();
+    const { index, projectDir: brainDir } = makeIndex();
     const G_REF2 = '__skill__/global/demo/references/renamed';
     try {
       index.registerGlobalSkillBundleNode(G_SKILL);
@@ -1533,31 +1563,34 @@ describe('BacklinkIndex GLOBAL structural skill-bundle edges', () => {
       expect(index.getForwardLinks(G_SKILL)).toEqual([]);
       expect(index.getBacklinks(G_SKILL)).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
-  test('global and project bundles of the same name never cross-connect', () => {
-    const { index, projectDir } = makeIndex();
+  test('global and brain bundles of the same name never cross-connect', () => {
+    const { index, projectDir: brainDir } = makeIndex();
     try {
-      index.updateDocumentFromMarkdown('.ok/skills/demo/SKILL', '# Project demo\n');
-      index.updateDocumentFromMarkdown('.ok/skills/demo/references/notes', '# Project notes\n');
+      index.updateDocumentFromMarkdown('.openknowledge/skills/demo/SKILL', '# Project demo\n');
+      index.updateDocumentFromMarkdown(
+        '.openknowledge/skills/demo/references/notes',
+        '# Project notes\n',
+      );
       index.registerGlobalSkillBundleNode(G_SKILL);
       index.registerGlobalSkillBundleNode(G_REF);
 
-      expect(index.getForwardLinks('.ok/skills/demo/SKILL')).toEqual([
-        '.ok/skills/demo/references/notes',
+      expect(index.getForwardLinks('.openknowledge/skills/demo/SKILL')).toEqual([
+        '.openknowledge/skills/demo/references/notes',
       ]);
       expect(index.getForwardLinks(G_SKILL)).toEqual([G_REF]);
       expect(index.getBacklinks(G_REF)).toEqual([{ source: G_SKILL, anchor: null, snippet: null }]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('ingestGlobalSkillBundles registers SKILL + references from disk (idempotent)', async () => {
-    const { index, projectDir } = makeIndex();
-    const homeSkills = join(projectDir, 'home', '.ok', 'skills');
+    const { index, projectDir: brainDir } = makeIndex();
+    const homeSkills = join(brainDir, 'home', '.openknowledge', 'skills');
     const demoDir = join(homeSkills, 'demo');
     mkdirSync(join(demoDir, 'references', 'sub'), { recursive: true });
     writeFileSync(join(demoDir, 'SKILL.md'), '---\nname: demo\n---\n# Demo\n');
@@ -1581,21 +1614,21 @@ describe('BacklinkIndex GLOBAL structural skill-bundle edges', () => {
       expect(index.getForwardLinks(G_SKILL)).toEqual([G_REF_DEEP]);
       expect(index.getBacklinks(G_REF)).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('global nodes survive a content rebuild/reconcile (re-ingest restores them)', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-gskill-rebuild-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-gskill-rebuild-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
-    const homeSkills = join(projectDir, 'home', '.ok', 'skills');
+    const homeSkills = join(brainDir, 'home', '.openknowledge', 'skills');
     const demoDir = join(homeSkills, 'demo');
     mkdirSync(join(demoDir, 'references'), { recursive: true });
     writeFileSync(join(demoDir, 'SKILL.md'), '# Demo\n');
     writeFileSync(join(demoDir, 'references', 'notes.md'), '# Notes\n');
     try {
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       index.registerGlobalSkillBundleNode(G_SKILL);
       index.registerGlobalSkillBundleNode(G_REF);
       expect(index.getForwardLinks(G_SKILL)).toEqual([G_REF]);
@@ -1608,7 +1641,7 @@ describe('BacklinkIndex GLOBAL structural skill-bundle edges', () => {
       await index.reconcileWithDisk();
       expect(index.getForwardLinks(G_SKILL)).toEqual([G_REF]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 });
@@ -1929,22 +1962,113 @@ describe('BacklinkIndex with markdown links', () => {
       rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  test('separates the words around a hard break in an external link label and its snippet as a soft break does', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'backlinks-external-hard-break-'));
+    try {
+      const index = new BacklinkIndex({ projectDir: tmpDir, contentDir: tmpDir });
+      const definition = '\n\n[ref]: https://example.org/notes\n';
+      index.updateDocumentFromMarkdown('soft', `[Release\nnotes][ref]${definition}`);
+      index.updateDocumentFromMarkdown('backslash', `[Release\\\nnotes][ref]${definition}`);
+      index.updateDocumentFromMarkdown('spaces', `[Release  \nnotes][ref]${definition}`);
+
+      const soft = index.getForwardLinkEntries('soft');
+      expect(soft).toEqual([
+        {
+          kind: 'external',
+          url: 'https://example.org/notes',
+          label: expect.stringMatching(/^Release\s+notes$/),
+          snippet: expect.stringMatching(/Release\s+notes/),
+        },
+      ]);
+      expect(index.getForwardLinkEntries('backslash')).toEqual(soft);
+      expect(index.getForwardLinkEntries('spaces')).toEqual(soft);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('BacklinkIndex text documents', () => {
+  function withIndex(run: (index: BacklinkIndex) => void): void {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'backlinks-text-documents-'));
+    try {
+      run(new BacklinkIndex({ projectDir: tmpDir, contentDir: tmpDir }));
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
+  test('a Markdown link to a text-kind path resolves only to a text document at that path', () => {
+    withIndex((index) => {
+      localDocExtensions.registerDocExtension('test.py', '.md');
+      index.updateDocumentFromMarkdown('test.py', '# Page whose file is test.py.md\n');
+      index.setTextDocuments(['config.yaml', 'src/app.ts']);
+      index.updateDocumentFromMarkdown(
+        'source',
+        [
+          'See [the app](src/app.ts), [the script](test.py) and [gone](missing.ts).',
+          'Settings: [the config][cfg].',
+          '',
+          '[cfg]: config.yaml',
+        ].join('\n'),
+      );
+
+      expect(index.getForwardLinks('source')).toEqual(['config.yaml', 'src/app.ts']);
+      expect(index.getBacklinks('src/app.ts').map(({ source }) => source)).toEqual(['source']);
+      expect(index.getBacklinks('config.yaml').map(({ source }) => source)).toEqual(['source']);
+      expect(index.getBacklinks('test.py')).toEqual([]);
+      expect(index.getDeadLinks(['source', 'test.py'])).toEqual([]);
+    });
+  });
+
+  test('a page indexed before a text document arrives links to it on arrival and unlinks on removal', () => {
+    withIndex((index) => {
+      index.updateDocumentFromMarkdown('source', 'See [[config.yaml]] and [it](src/app.ts).\n');
+      expect(index.getBacklinks('src/app.ts')).toEqual([]);
+
+      index.setTextDocuments(['config.yaml', 'src/app.ts']);
+      expect(index.getForwardLinks('source')).toEqual(['config.yaml', 'src/app.ts']);
+      expect(index.getBacklinks('config.yaml').map(({ source }) => source)).toEqual(['source']);
+      expect(index.getBacklinks('src/app.ts').map(({ source }) => source)).toEqual(['source']);
+
+      index.setTextDocuments(['config.yaml']);
+      expect(index.getForwardLinks('source')).toEqual(['config.yaml']);
+      expect(index.getBacklinks('src/app.ts')).toEqual([]);
+    });
+  });
+
+  test('a text document is a graph node only while a page links to it', () => {
+    withIndex((index) => {
+      index.updateDocumentFromMarkdown('notes', '# Notes\n');
+      index.setTextDocuments(['config.yaml']);
+      expect(index.getLinkGraph().nodes.map(({ id }) => id)).toEqual(['notes']);
+
+      index.updateDocumentFromMarkdown('notes', 'See [[config.yaml]].\n');
+      expect(
+        index
+          .getLinkGraph()
+          .nodes.map(({ id }) => id)
+          .sort(),
+      ).toEqual(['config.yaml', 'notes']);
+    });
+  });
 });
 
 describe('reconcileWithDisk', () => {
   test('unchanged snapshot files reuse persisted source links without rereading', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reconcile-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reconcile-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), 'Links to [[beta]].');
       writeFileSync(join(contentDir, 'beta.md'), 'No links here.');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
       await index.saveToDisk();
 
-      const reloaded = new BacklinkIndex({ projectDir, contentDir });
+      const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await reloaded.loadFromDisk()).toBe(true);
       const diff = await reloaded.reconcileWithDisk();
       expect(diff).toEqual({
@@ -1962,19 +2086,19 @@ describe('reconcileWithDisk', () => {
         reloaded.getRenameSourceInventory().find((entry) => entry.docName === 'alpha'),
       ).toEqual(expect.objectContaining({ wikiTargets: ['beta'] }));
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('changed file is re-parsed on reconcile', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reconcile-changed-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reconcile-changed-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), 'Links to [[beta]].');
       writeFileSync(join(contentDir, 'beta.md'), 'No links here.');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
       await index.saveToDisk();
 
@@ -1983,7 +2107,7 @@ describe('reconcileWithDisk', () => {
       const bumped = new Date(statSync(alphaPath).mtimeMs + 2000);
       utimesSync(alphaPath, bumped, bumped);
 
-      const reloaded = new BacklinkIndex({ projectDir, contentDir });
+      const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await reloaded.loadFromDisk()).toBe(true);
       const diff = await reloaded.reconcileWithDisk();
       expect(diff.updated).toBe(1);
@@ -1994,26 +2118,26 @@ describe('reconcileWithDisk', () => {
       ]);
       expect(reloaded.getBacklinks('beta')).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('new file is added and deleted file is removed on reconcile', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reconcile-newdel-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-reconcile-newdel-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), 'Links to [[beta]].');
       writeFileSync(join(contentDir, 'beta.md'), 'No links here.');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
       await index.saveToDisk();
 
       writeFileSync(join(contentDir, 'gamma.md'), 'Links to [[alpha]].');
       rmSync(join(contentDir, 'beta.md'));
 
-      const reloaded = new BacklinkIndex({ projectDir, contentDir });
+      const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await reloaded.loadFromDisk()).toBe(true);
       const diff = await reloaded.reconcileWithDisk();
       expect(diff.added).toBe(1);
@@ -2025,18 +2149,18 @@ describe('reconcileWithDisk', () => {
       ]);
       expect(reloaded.getForwardLinks('beta')).toEqual([]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 
   test('cold start (no cache) falls back to full rebuild', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-coldstart-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-coldstart-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), 'Links to [[beta]].');
 
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       const cacheLoaded = await index.loadFromDisk();
       expect(cacheLoaded).toBe(false);
       await index.rebuildFromDisk();
@@ -2044,7 +2168,7 @@ describe('reconcileWithDisk', () => {
         { source: 'alpha', anchor: null, snippet: 'Links to beta.' },
       ]);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 });
@@ -2061,10 +2185,10 @@ describe('computeBrokenOutboundLinks', () => {
     const folderExists = (folderPath: string) => folderPath === 'assets';
     expect(computeBrokenOutboundLinks(md, 'notes', new Set(), undefined, folderExists)).toEqual<
       BrokenOutboundLink[]
-    >([{ href: '[[missing-folder]]', resolvedTo: 'missing-folder', reason: 'no-such-doc' }]);
+    >([{ href: '[[missing-folder]]', resolvedTo: 'missing-folder', reason: 'no_such_document' }]);
   });
 
-  test('flags the `./`-onto-content-root doubling footgun as no-such-doc (AC2.2)', () => {
+  test('flags the `./`-onto-content-root doubling footgun as no_such_document (AC2.2)', () => {
     const md = 'See [tasks](./wiki/modules/tasks).';
     expect(computeBrokenOutboundLinks(md, 'wiki/OVERVIEW', new Set())).toEqual<
       BrokenOutboundLink[]
@@ -2072,7 +2196,7 @@ describe('computeBrokenOutboundLinks', () => {
       {
         href: './wiki/modules/tasks',
         resolvedTo: 'wiki/wiki/modules/tasks',
-        reason: 'no-such-doc',
+        reason: 'no_such_document',
       },
     ]);
   });
@@ -2099,14 +2223,14 @@ describe('computeBrokenOutboundLinks', () => {
     const md = 'Missing [[Ghost Page]] reference, and an [[Existing]] one.';
     const admitted = new Set(['Existing']);
     expect(computeBrokenOutboundLinks(md, 'notes/a', admitted)).toEqual<BrokenOutboundLink[]>([
-      { href: '[[Ghost Page]]', resolvedTo: 'Ghost Page', reason: 'no-such-doc' },
+      { href: '[[Ghost Page]]', resolvedTo: 'Ghost Page', reason: 'no_such_document' },
     ]);
   });
 
   test('flags a broken `![[doc]]` embed (validated like the index does)', () => {
     const md = 'Embed: ![[missing-doc]] here.';
     expect(computeBrokenOutboundLinks(md, 'notes/a', new Set())).toEqual<BrokenOutboundLink[]>([
-      { href: '[[missing-doc]]', resolvedTo: 'missing-doc', reason: 'no-such-doc' },
+      { href: '[[missing-doc]]', resolvedTo: 'missing-doc', reason: 'no_such_document' },
     ]);
   });
 
@@ -2115,14 +2239,16 @@ describe('computeBrokenOutboundLinks', () => {
     const admitted = new Set(['people/alice-chen']);
     expect(computeBrokenOutboundLinks(md, 'meetings/2026-01-01', admitted)).toEqual<
       BrokenOutboundLink[]
-    >([{ href: '[[people/bob-jones]]', resolvedTo: 'people/bob-jones', reason: 'no-such-doc' }]);
+    >([
+      { href: '[[people/bob-jones]]', resolvedTo: 'people/bob-jones', reason: 'no_such_document' },
+    ]);
   });
 
   test('a bare-name wiki-link resolving to a subfolder doc is not broken; an unresolvable one is', () => {
     const md = 'See [[analysis]] and [[nowhere]].';
     const admitted = new Set(['research/analysis', 'notes/a']);
     expect(computeBrokenOutboundLinks(md, 'notes/a', admitted)).toEqual<BrokenOutboundLink[]>([
-      { href: '[[nowhere]]', resolvedTo: 'nowhere', reason: 'no-such-doc' },
+      { href: '[[nowhere]]', resolvedTo: 'nowhere', reason: 'no_such_document' },
     ]);
   });
 
@@ -2132,25 +2258,25 @@ describe('computeBrokenOutboundLinks', () => {
       const global = skillLiveDocName('global', 'guide');
       const admitted = new Set([global, `${global}/references/runbook`]);
       expect(computeBrokenOutboundLinks(`[[${target}]]`, 'notes/a', admitted)).toEqual([
-        { href: `[[${target}]]`, resolvedTo: target, reason: 'no-such-doc' },
+        { href: `[[${target}]]`, resolvedTo: target, reason: 'no_such_document' },
       ]);
     },
   );
 
-  test('keeps explicit global and fuzzy project skill references admitted', () => {
+  test('keeps explicit global and fuzzy brain skill references admitted', () => {
     const global = skillLiveDocName('global', 'guide');
     const globalReference = `${global}/references/runbook`;
-    const projectReference = '.agents/skills/project/references/project-guide';
+    const brainReference = '.agents/skills/project/references/project-guide';
     const markdown = `[[${global}]] [[${globalReference}]] [[Project Guide]]`;
     expect(
-      computeBrokenOutboundLinks(markdown, 'notes/a', [global, globalReference, projectReference]),
+      computeBrokenOutboundLinks(markdown, 'notes/a', [global, globalReference, brainReference]),
     ).toEqual([]);
   });
 
   test('markdown document links stay literal when the wiki target resolves fuzzily', () => {
     expect(
       computeBrokenOutboundLinks('[[guide]] [guide](./guide.md)', 'notes/a', ['archive/guide']),
-    ).toEqual([{ href: './guide.md', resolvedTo: 'notes/guide', reason: 'no-such-doc' }]);
+    ).toEqual([{ href: './guide.md', resolvedTo: 'notes/guide', reason: 'no_such_document' }]);
   });
 
   test('a dotted-filename document target is not reported broken', () => {
@@ -2217,15 +2343,15 @@ describe('computeBrokenOutboundLinks', () => {
   test('dedupes repeated identical broken hrefs', () => {
     const md = 'First [a](./missing.md), again [b](./missing.md).';
     expect(computeBrokenOutboundLinks(md, 'notes/a', new Set())).toEqual<BrokenOutboundLink[]>([
-      { href: './missing.md', resolvedTo: 'notes/missing', reason: 'no-such-doc' },
+      { href: './missing.md', resolvedTo: 'notes/missing', reason: 'no_such_document' },
     ]);
   });
 
   test('the markdown and JSX planes of one href each keep their own resolution', () => {
     const md = ['See [x](api-spec).', '<Mirror src="api-spec" anchor="dep" />', ''].join('\n');
     expect(computeBrokenOutboundLinks(md, 'notes/a', new Set())).toEqual<BrokenOutboundLink[]>([
-      { href: 'api-spec', resolvedTo: 'notes/api-spec', reason: 'no-such-doc' },
-      { href: 'api-spec', resolvedTo: 'api-spec', reason: 'no-such-doc', sourceForm: 'jsx' },
+      { href: 'api-spec', resolvedTo: 'notes/api-spec', reason: 'no_such_document' },
+      { href: 'api-spec', resolvedTo: 'api-spec', reason: 'no_such_document', sourceForm: 'jsx' },
     ]);
   });
 
@@ -2269,14 +2395,14 @@ describe('computeBrokenOutboundLinks', () => {
     ]);
   });
 
-  test('an in-root file link to a missing file is no-such-file (resolvedTo = the path)', () => {
+  test('an in-root file link to a missing file is no_such_asset (resolvedTo = the path)', () => {
     const md = 'See [data](../data/missing.json).';
     expect(
       computeBrokenOutboundLinks(md, 'wiki/OVERVIEW', new Set(), fileOracle([]))[0],
     ).toEqual<BrokenOutboundLink>({
       href: '../data/missing.json',
       resolvedTo: 'data/missing.json',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     });
   });
 
@@ -2285,7 +2411,7 @@ describe('computeBrokenOutboundLinks', () => {
     expect(
       computeBrokenOutboundLinks(md, 'wiki/modules/cli', new Set(), fileOracle(['package.json'])),
     ).toEqual<BrokenOutboundLink[]>([
-      { href: '/nope.json', resolvedTo: 'nope.json', reason: 'no-such-file' },
+      { href: '/nope.json', resolvedTo: 'nope.json', reason: 'no_such_asset' },
     ]);
   });
 
@@ -2303,7 +2429,7 @@ describe('computeBrokenOutboundLinks', () => {
       ),
     ).toEqual<BrokenOutboundLink[]>([
       { href: '../ignored/NOTICE', resolvedTo: 'ignored/NOTICE', reason: 'excluded' },
-      { href: '../Nope', resolvedTo: 'Nope', reason: 'no-such-doc' },
+      { href: '../Nope', resolvedTo: 'Nope', reason: 'no_such_document' },
     ]);
   });
 
@@ -2319,8 +2445,8 @@ describe('computeBrokenOutboundLinks', () => {
         () => false,
       ),
     ).toEqual<BrokenOutboundLink[]>([
-      { href: './Guide.md', resolvedTo: 'notes/Guide', reason: 'no-such-doc' },
-      { href: './Help.mdx', resolvedTo: 'notes/Help', reason: 'no-such-doc' },
+      { href: './Guide.md', resolvedTo: 'notes/Guide', reason: 'no_such_document' },
+      { href: './Help.mdx', resolvedTo: 'notes/Help', reason: 'no_such_document' },
     ]);
   });
 
@@ -2338,7 +2464,7 @@ describe('computeBrokenOutboundLinks', () => {
       ),
     ).toEqual<BrokenOutboundLink[]>([
       { href: './drafts/plan.md', resolvedTo: 'notes/drafts/plan.md', reason: 'excluded' },
-      { href: './Guide.md', resolvedTo: 'notes/Guide', reason: 'no-such-doc' },
+      { href: './Guide.md', resolvedTo: 'notes/Guide', reason: 'no_such_document' },
     ]);
   });
 
@@ -2500,13 +2626,13 @@ describe('computeBrokenOutboundLinks — JSX src refs', () => {
     return (p: string) => set.has(p);
   };
 
-  test('a missing board reports no-such-file; an existing board is clean', () => {
+  test('a missing board reports no_such_asset; an existing board is clean', () => {
     const md = '<Excalidraw src="board.excalidraw" />\n';
     expect(computeBrokenOutboundLinks(md, 'notes/index', new Set(), fileOracle([]))).toEqual([
       {
         href: 'board.excalidraw',
         resolvedTo: 'notes/board.excalidraw',
-        reason: 'no-such-file',
+        reason: 'no_such_asset',
         sourceForm: 'jsx',
       },
     ]);
@@ -2520,10 +2646,10 @@ describe('computeBrokenOutboundLinks — JSX src refs', () => {
     ).toEqual([]);
   });
 
-  test('a Mirror src naming a missing doc reports no-such-doc', () => {
+  test('a Mirror src naming a missing doc reports no_such_document', () => {
     const md = '<Mirror src="ghost-doc" anchor="x" />\n';
     expect(computeBrokenOutboundLinks(md, 'index', new Set(['api-spec']))).toEqual([
-      { href: 'ghost-doc', resolvedTo: 'ghost-doc', reason: 'no-such-doc', sourceForm: 'jsx' },
+      { href: 'ghost-doc', resolvedTo: 'ghost-doc', reason: 'no_such_document', sourceForm: 'jsx' },
     ]);
     expect(
       computeBrokenOutboundLinks(
@@ -2826,6 +2952,6 @@ describe('computeBrokenOutboundLinks across canonically equivalent spellings', (
     );
     expect(
       computeBrokenOutboundLinks('[x](/People/Nope.md)\n', 'Probe', new Set([RENE_NFD])),
-    ).toEqual([{ href: '/People/Nope.md', resolvedTo: 'People/Nope', reason: 'no-such-doc' }]);
+    ).toEqual([{ href: '/People/Nope.md', resolvedTo: 'People/Nope', reason: 'no_such_document' }]);
   });
 });

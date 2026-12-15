@@ -1,7 +1,7 @@
 import type { Nodes, Parent, Root } from 'mdast';
-import { SKIP, visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
 import { promoteInParent } from './autolink-promotion.ts';
+import { SKIP, visitMdast } from './mdast-visit.ts';
 import {
   applyPositionSliceToNode,
   needsNestedRawRelativization,
@@ -17,7 +17,7 @@ export function mergedPostParseWalkerPlugin() {
     const debug = typeof process !== 'undefined' && process.env?.OK_DEBUG_POSITION_SLICE === '1';
 
     let sawNestedRawSourceMdx = false;
-    visit(tree, (node, index, parent) => {
+    visitMdast(tree, (node, index, parent) => {
       if (
         parent !== undefined &&
         typeof index === 'number' &&

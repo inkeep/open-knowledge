@@ -1,0 +1,1 @@
+export const COMMENT_REVEAL_WAIT_MS = 10_000;

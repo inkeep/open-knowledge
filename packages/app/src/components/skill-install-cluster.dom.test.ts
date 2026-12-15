@@ -25,6 +25,7 @@ describe('install cluster hints', () => {
       decorFor: () => decor as never,
       iconPool: null,
       installLabel: 'Install',
+      unavailableLabel: 'Unavailable',
       version: 'light',
     });
     const cluster = shadow.querySelector<HTMLElement>('[data-ok-install-cluster]');
@@ -40,6 +41,7 @@ describe('install cluster hints', () => {
       decorFor: () => decor as never,
       iconPool: null,
       installLabel: 'Install',
+      unavailableLabel: 'Unavailable',
       version: 'light',
     });
     shadow

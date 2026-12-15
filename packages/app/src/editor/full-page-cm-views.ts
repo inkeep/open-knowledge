@@ -1,9 +1,18 @@
 import type { EditorView } from '@codemirror/view';
 import type { FullPageCmHost } from './document-scrollports';
+import type { HeldInput } from './rename-focus-held-input';
+
+export interface FullPageCmCommands {
+  replayHeldInput(view: EditorView, input: readonly HeldInput[]): void;
+  revealRange(view: EditorView, range: { from: number; to: number } | null): void;
+  formatJson(view: EditorView): 'formatted' | 'invalid';
+  openFind(view: EditorView): void;
+}
 
 export interface FullPageCmEntry {
   view: EditorView;
   host: FullPageCmHost;
+  commands: FullPageCmCommands | null;
 }
 
 const cmViewsByDoc = new Map<string, FullPageCmEntry>();
@@ -17,8 +26,9 @@ export function registerFullPageCmView(
   docName: string,
   view: EditorView,
   host: FullPageCmHost,
+  commands: FullPageCmCommands | null = null,
 ): void {
-  cmViewsByDoc.set(docName, { view, host });
+  cmViewsByDoc.set(docName, { view, host, commands });
   notifyListeners();
 }
 

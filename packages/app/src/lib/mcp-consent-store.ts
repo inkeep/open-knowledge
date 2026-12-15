@@ -8,6 +8,7 @@ import type {
 
 export interface McpConsentStore {
   install(opts: { bridge: OkDesktopBridge | undefined }): (() => void) | undefined;
+  signalReady(): void;
   getSnapshot(): OkMcpWiringShowPayload | null;
   subscribe(listener: () => void): () => void;
   confirm(request: OkMcpWiringConfirmRequest): Promise<OkMcpWiringResult>;
@@ -42,7 +43,6 @@ export function createMcpConsentStore(): McpConsentStore {
         currentRequest = payload;
         notify();
       });
-      b.mcpWiring.signalReady();
       return () => {
         unsubscribeFromBridge?.();
         unsubscribeFromBridge = null;
@@ -50,6 +50,10 @@ export function createMcpConsentStore(): McpConsentStore {
         bridge = null;
         clearCurrent();
       };
+    },
+
+    signalReady(): void {
+      bridge?.mcpWiring.signalReady();
     },
 
     getSnapshot(): OkMcpWiringShowPayload | null {

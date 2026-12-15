@@ -5,11 +5,11 @@ import {
   EMPTY_DETECTION_SNAPSHOT,
   EMPTY_PROBE_SNAPSHOT,
   type HostSnapshot,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
+import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger, type PinoLogger } from '../logger.ts';
-import { AcpPermissionStore } from './permissions.ts';
 import { AcpRegistry } from './registry.ts';
 import { AcpThreadManager, type AcpThreadManagerOptions } from './thread-manager.ts';
 
@@ -65,15 +65,17 @@ function makeManager(extra?: Partial<AcpThreadManagerOptions>): {
   } as unknown as PinoLogger;
 
   const manager = new AcpThreadManager({
+    attachmentSources: 'project',
+    docExtensions: localDocExtensions,
     contentDir: tmp(),
     localDir,
+    testAgentsFile: join(localDir, 'acp-agents.json'),
     globalDir: null,
     registry: new AcpRegistry({
       localDir,
       log: baseLog,
       fetchImpl: (async () => new Response(CATALOG, { status: 200 })) as typeof fetch,
     }),
-    permissions: new AcpPermissionStore(localDir, baseLog),
     sessionManager: fakeSessionManager,
     isExcludedPath: () => false,
     isIgnoredPath: () => false,

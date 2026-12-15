@@ -1,5 +1,5 @@
 import type { BrowserWindow, MessageBoxOptions, MessageBoxReturnValue } from 'electron';
-import { getLogger } from './desktop-logger.ts';
+import { flushDesktopLogger, getLogger } from './desktop-logger.ts';
 import { type RestoreFocusDeps, whenWindowRevealed } from './restore-focus.ts';
 
 export interface ErrorDialogHost {
@@ -16,6 +16,7 @@ export function showErrorDialog(
   parent: BrowserWindow | null,
   title: string,
   body: string,
+  { attachedType = 'error' }: { readonly attachedType?: 'info' | 'error' } = {},
 ): Promise<void> {
   const options: MessageBoxOptions = {
     type: 'error',
@@ -30,7 +31,7 @@ export function showErrorDialog(
   try {
     shown =
       parent !== null && !parent.isDestroyed()
-        ? host.showMessageBox(parent, options)
+        ? host.showMessageBox(parent, { ...options, type: attachedType })
         : host.showMessageBox(options);
   } catch (err) {
     logShowFailure(title, err);
@@ -42,6 +43,15 @@ export function showErrorDialog(
   );
 }
 
+async function revealedParent(
+  parent: BrowserWindow | null,
+  reveal: RestoreFocusDeps,
+): Promise<BrowserWindow | null> {
+  if (parent === null) return null;
+  await whenWindowRevealed(parent, reveal);
+  return !parent.isDestroyed() && parent.isVisible() ? parent : null;
+}
+
 export function showErrorDialogOnceVisible(
   host: ErrorDialogHost,
   parent: BrowserWindow | null,
@@ -49,8 +59,23 @@ export function showErrorDialogOnceVisible(
   body: string,
   reveal: RestoreFocusDeps,
 ): Promise<void> {
-  if (parent === null) return showErrorDialog(host, null, title, body);
-  return whenWindowRevealed(parent, reveal).then(() =>
-    showErrorDialog(host, !parent.isDestroyed() && parent.isVisible() ? parent : null, title, body),
+  return revealedParent(parent, reveal).then((target) =>
+    showErrorDialog(host, target, title, body),
   );
+}
+
+export function showMessageBoxOnceVisible(
+  host: ErrorDialogHost,
+  parent: BrowserWindow | null,
+  options: MessageBoxOptions,
+  reveal: RestoreFocusDeps,
+): Promise<MessageBoxReturnValue> {
+  return revealedParent(parent, reveal).then((target) => {
+    getLogger('dialog').info(
+      { event: 'desktop-prompt-shown', attached: target !== null, type: options.type },
+      'showing a prompt',
+    );
+    flushDesktopLogger();
+    return target === null ? host.showMessageBox(options) : host.showMessageBox(target, options);
+  });
 }

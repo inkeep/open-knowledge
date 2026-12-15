@@ -1,6 +1,15 @@
-import type { HeadingEntry } from '@inkeep/open-knowledge-core';
+import type { HeadingEntry } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { documentIndexOf } from '@/editor/document-index';
+import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf, listingUnreachable, symlinkRow } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
+import {
+  __resetServerCapabilitiesStoreForTests,
+  setAdvertisedServerCapabilities,
+} from '@/lib/server-capabilities-store';
 import {
   autocompleteBoost,
   buildAnchorItems,
@@ -15,6 +24,11 @@ import {
   type WikiLinkContext,
   wikiLinkMatcher,
 } from './wiki-link-suggestion';
+
+const listBrainEntries = vi.hoisted(() =>
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+);
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
 const pages: PageItem[] = [
   { docName: 'test-doc', title: 'Test Document' },
@@ -129,6 +143,23 @@ describe('buildSuggestionItems', () => {
         title: 'A Brand New Page',
         actionLabel: 'Insert unresolved link "A Brand New Page"',
       },
+    ]);
+  });
+
+  test('a single-file window offers to insert a link, naming no file, when there are no matches', () => {
+    expect(buildSuggestionItems(pages, ' Packing List ', undefined, 'link')).toEqual([
+      {
+        kind: 'link',
+        docName: 'packing-list',
+        title: 'Packing List',
+        actionLabel: 'Insert link to “Packing List”',
+      },
+    ]);
+  });
+
+  test('a single-file window still lists matching pages instead of the insert row', () => {
+    expect(buildSuggestionItems(pages, 'release', undefined, 'link')).toEqual([
+      { kind: 'page', docName: 'release-notes', title: 'Release Notes' },
     ]);
   });
 });
@@ -310,84 +341,122 @@ describe('wikiLinkMatcher', () => {
 });
 
 describe('fetchPages', () => {
-  const realFetch = globalThis.fetch;
-
   function pageEntry(docName: string, title: string) {
-    return { docName, title, docExt: '.md', size: 1, modified: '2026-06-24T00:00:00.000Z' };
+    return {
+      kind: 'document',
+      docName,
+      title,
+      docExt: '.md',
+      size: 1,
+      modified: '2026-06-24T00:00:00.000Z',
+    };
   }
 
-  function stubFetch(pagesBody: unknown, documentsBody: unknown) {
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      const body = url.startsWith('/api/pages') ? pagesBody : documentsBody;
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-    }) as typeof globalThis.fetch;
+  function stubListing(entries: unknown[]) {
+    listBrainEntries.mockResolvedValue(listingOf(entries));
   }
 
   beforeEach(() => {
-    stubFetch({ pages: [] }, { documents: [] });
+    stubListing([]);
   });
 
   afterEach(() => {
-    globalThis.fetch = realFetch;
+    listBrainEntries.mockReset();
     __resetDocumentListInflightForTests();
   });
 
   test('a folder row survives and maps to a kind:"folder" PageItem', async () => {
-    stubFetch(
-      { pages: [pageEntry('notes', 'Notes')] },
-      {
-        documents: [
-          { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
-        ],
-      },
-    );
+    stubListing([
+      pageEntry('notes', 'Notes'),
+      { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
+    ]);
 
     const result = await fetchPages({ includeFolders: true });
     const folder = result.find((item) => item.kind === 'folder');
     expect(folder).toEqual({ kind: 'folder', docName: 'specs/foo', title: 'foo' });
   });
 
+  test('a link is offered as no page, asset, file or folder', async () => {
+    stubListing([
+      pageEntry('docs/a', 'A'),
+      { kind: 'folder', path: 'docs', size: 0, modified: '2026-06-24T00:00:00.000Z' },
+      symlinkRow('notes', 'docs'),
+    ]);
+
+    expect((await fetchPages({ includeFolders: true })).map((item) => item.docName)).toEqual([
+      'docs/a',
+      'docs',
+    ]);
+  });
+
   test('folders are excluded by default — the wiki-link pickers must never see them', async () => {
-    stubFetch(
-      { pages: [pageEntry('notes', 'Notes')] },
-      {
-        documents: [
-          { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
-          { kind: 'folder', path: '.claude', size: 0, modified: '2026-06-24T00:00:00.000Z' },
-        ],
-      },
-    );
+    stubListing([
+      pageEntry('notes', 'Notes'),
+      { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
+      { kind: 'folder', path: '.claude', size: 0, modified: '2026-06-24T00:00:00.000Z' },
+    ]);
 
     const result = await fetchPages();
     expect(result.some((item) => item.kind === 'folder')).toBe(false);
     expect(result.map((item) => item.docName)).toEqual(['notes']);
   });
 
+  test('a document becomes a page carrying its title, extension and file path', async () => {
+    stubListing([{ ...pageEntry('guides/intro', 'Introduction'), docExt: '.mdx' }]);
+
+    expect(await fetchPages()).toEqual([
+      {
+        kind: 'page',
+        docName: 'guides/intro',
+        title: 'Introduction',
+        docExt: '.mdx',
+        path: 'guides/intro.mdx',
+      },
+    ]);
+  });
+
+  test('a document without a title is titled by its name', async () => {
+    stubListing([{ kind: 'document', docName: 'untitled', docExt: '.md' }]);
+
+    expect((await fetchPages())[0]?.title).toBe('untitled');
+  });
+
+  test('a symlink alias is not offered as a second page', async () => {
+    stubListing([
+      pageEntry('notes', 'Notes'),
+      {
+        kind: 'document',
+        docName: 'alias',
+        docExt: '.md',
+        isSymlink: true,
+        canonicalDocName: 'notes',
+        targetPath: 'notes.md',
+      },
+    ]);
+
+    expect((await fetchPages()).map((item) => item.docName)).toEqual(['notes']);
+  });
+
+  test('a listing that fails rejects, so the picker can offer a retry', async () => {
+    listBrainEntries.mockRejectedValue(listingUnreachable());
+
+    await expect(fetchPages()).rejects.toThrow('Failed to fetch');
+  });
+
   test('a top-level folder titles from its bare path', async () => {
-    stubFetch(
-      { pages: [] },
-      { documents: [{ kind: 'folder', path: 'specs', modified: '2026-06-24T00:00:00.000Z' }] },
-    );
+    stubListing([{ kind: 'folder', path: 'specs', modified: '2026-06-24T00:00:00.000Z' }]);
 
     const result = await fetchPages({ includeFolders: true });
     expect(result).toContainEqual({ kind: 'folder', docName: 'specs', title: 'specs' });
   });
 
   test('keeps pages, assets, files, and folders together', async () => {
-    stubFetch(
-      { pages: [pageEntry('notes', 'Notes')] },
-      {
-        documents: [
-          { kind: 'folder', path: 'guides', modified: '2026-06-24T00:00:00.000Z' },
-          { kind: 'asset', path: 'img/diagram.png' },
-          { kind: 'file', path: 'data/track.gpx' },
-        ],
-      },
-    );
+    stubListing([
+      { kind: 'folder', path: 'guides', modified: '2026-06-24T00:00:00.000Z' },
+      { kind: 'asset', path: 'img/diagram.png' },
+      { kind: 'file', path: 'data/track.gpx' },
+      pageEntry('notes', 'Notes'),
+    ]);
 
     const result = await fetchPages({ includeFolders: true });
     expect(result.map((item) => item.docName)).toEqual([
@@ -399,10 +468,7 @@ describe('fetchPages', () => {
   });
 
   test('an unreferenced file is surfaced as a suggestible asset', async () => {
-    stubFetch(
-      { pages: [] },
-      { documents: [{ kind: 'file', path: 'fishing-log/assets/2026-07-06-AM.gpx' }] },
-    );
+    stubListing([{ kind: 'file', path: 'fishing-log/assets/2026-07-06-AM.gpx' }]);
 
     const result = await fetchPages();
     expect(result).toContainEqual({
@@ -413,33 +479,23 @@ describe('fetchPages', () => {
   });
 
   test('hidden files are dropped: dot-segments and HIDDEN_CONFIG_BASENAMES', async () => {
-    stubFetch(
-      { pages: [] },
-      {
-        documents: [
-          { kind: 'file', path: 'assets/.DS_Store' },
-          { kind: 'file', path: '.okignore' },
-          { kind: 'file', path: '.ok/skills/x.md' },
-          { kind: 'file', path: '.vscode/mcp.json' },
-          { kind: 'file', path: 'opencode.json' },
-        ],
-      },
-    );
+    stubListing([
+      { kind: 'file', path: 'assets/.DS_Store' },
+      { kind: 'file', path: '.gitattributes' },
+      { kind: 'file', path: '.openknowledge/skills/x.md' },
+      { kind: 'file', path: '.vscode/mcp.json' },
+      { kind: 'file', path: 'opencode.json' },
+    ]);
 
     const result = await fetchPages();
     expect(result).toEqual([]);
   });
 
   test('a hidden path is kept as a referenced asset but dropped as an unreferenced file', async () => {
-    stubFetch(
-      { pages: [] },
-      {
-        documents: [
-          { kind: 'asset', path: '.obsidian/linked.png' },
-          { kind: 'file', path: '.obsidian/unlinked.txt' },
-        ],
-      },
-    );
+    stubListing([
+      { kind: 'asset', path: '.obsidian/linked.png' },
+      { kind: 'file', path: '.obsidian/unlinked.txt' },
+    ]);
 
     const result = await fetchPages();
     expect(result).toEqual([
@@ -448,17 +504,14 @@ describe('fetchPages', () => {
   });
 
   test('files with an empty path are dropped', async () => {
-    stubFetch({ pages: [] }, { documents: [{ kind: 'file', path: '' }] });
+    stubListing([{ kind: 'file', path: '' }]);
 
     const result = await fetchPages();
     expect(result.some((item) => item.kind === 'asset')).toBe(false);
   });
 
   test('folders with an empty path are dropped', async () => {
-    stubFetch(
-      { pages: [] },
-      { documents: [{ kind: 'folder', path: '', modified: '2026-06-24T00:00:00.000Z' }] },
-    );
+    stubListing([{ kind: 'folder', path: '', modified: '2026-06-24T00:00:00.000Z' }]);
 
     const result = await fetchPages();
     expect(result.some((item) => item.kind === 'folder')).toBe(false);
@@ -470,7 +523,7 @@ describe('isSkillFolderDoc', () => {
     expect(isSkillFolderDoc('.claude/skills/foo/SKILL')).toBe(true);
     expect(isSkillFolderDoc('.agents/rules/bar')).toBe(true);
     expect(isSkillFolderDoc('.cursor/rules/baz')).toBe(true);
-    expect(isSkillFolderDoc('public/open-knowledge/.claude/skills/x')).toBe(true);
+    expect(isSkillFolderDoc('public/openknowledge/.claude/skills/x')).toBe(true);
   });
 
   test('does not match ordinary docs or look-alike folder names', () => {
@@ -625,12 +678,15 @@ describe('loadWikiLinkContext', () => {
     back?: { status?: number; body: unknown };
   }) {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      const route = url.startsWith('/api/forward-links')
-        ? routes.forward
-        : url.startsWith('/api/backlinks')
-          ? routes.back
-          : undefined;
+      const url = new URL(String(input));
+      const route =
+        url.searchParams.get('path') !== 'me.md'
+          ? undefined
+          : url.pathname === '/v1/brains/local/links/forward'
+            ? routes.forward
+            : url.pathname === '/v1/brains/local/links/backlinks'
+              ? routes.back
+              : undefined;
       const status = route?.status ?? (route ? 200 : 404);
       return new Response(JSON.stringify(route?.body ?? {}), {
         status,
@@ -639,8 +695,20 @@ describe('loadWikiLinkContext', () => {
     }) as typeof globalThis.fetch;
   }
 
+  beforeEach(() => {
+    vi.stubGlobal('window', { location: new URL('http://local/') });
+    setPageListCache({
+      pages: new Set(['me']),
+      folderPaths: new Set(),
+      pagesBySlug: new Map(),
+      documentIndex: documentIndexOf(new Map([['me', storedDocumentPath('me.md')]]), true),
+    });
+  });
+
   afterEach(() => {
     globalThis.fetch = realFetch;
+    __resetPageListCacheForTests();
+    vi.unstubAllGlobals();
   });
 
   test('returns an empty context for a null docName without fetching', async () => {
@@ -658,17 +726,31 @@ describe('loadWikiLinkContext', () => {
     stubLinks({
       forward: {
         body: {
-          docName: 'me',
-          forwardLinks: [
-            { kind: 'doc', docName: 'out-a', anchor: null, title: 'A', snippet: null },
-            { kind: 'external', url: 'https://example.com', title: 'x', snippet: null },
+          items: [
+            {
+              kind: 'document',
+              target: 'out-a',
+              id: '00000000-0000-4000-8000-00000000000a',
+              path: 'out-a.md',
+              title: 'A',
+              anchor: null,
+            },
+            { kind: 'external', url: 'https://example.com', title: 'x' },
           ],
         },
       },
       back: {
         body: {
-          docName: 'me',
-          backlinks: [{ source: 'in-b', anchor: null, title: 'B', snippet: null }],
+          items: [
+            {
+              id: '00000000-0000-4000-8000-00000000000b',
+              path: 'in-b.md',
+              title: 'B',
+              anchor: null,
+            },
+          ],
+          unindexedDocuments: [],
+          unindexedDocumentCount: 0,
         },
       },
     });
@@ -681,14 +763,27 @@ describe('loadWikiLinkContext', () => {
     stubLinks({
       forward: {
         body: {
-          docName: 'me',
-          forwardLinks: [
-            { kind: 'doc', docName: 'me', anchor: null, title: 'self', snippet: null },
-            { kind: 'doc', docName: 'friend', anchor: null, title: 'F', snippet: null },
+          items: [
+            {
+              kind: 'document',
+              target: 'me',
+              id: '00000000-0000-4000-8000-00000000000c',
+              path: 'me.md',
+              title: 'self',
+              anchor: null,
+            },
+            {
+              kind: 'document',
+              target: 'friend',
+              id: '00000000-0000-4000-8000-00000000000f',
+              path: 'friend.md',
+              title: 'F',
+              anchor: null,
+            },
           ],
         },
       },
-      back: { body: { docName: 'me', backlinks: [] } },
+      back: { body: { items: [], unindexedDocuments: [], unindexedDocumentCount: 0 } },
     });
     const ctx = await loadWikiLinkContext('me');
     expect(ctx.connectedDocNames.has('me')).toBe(false);
@@ -698,11 +793,22 @@ describe('loadWikiLinkContext', () => {
 
   test('degrades to the still-successful side when one endpoint errors (HTTP 500)', async () => {
     stubLinks({
-      forward: { status: 500, body: {} },
+      forward: {
+        status: 500,
+        body: { defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' },
+      },
       back: {
         body: {
-          docName: 'me',
-          backlinks: [{ source: 'in-b', anchor: null, title: 'B', snippet: null }],
+          items: [
+            {
+              id: '00000000-0000-4000-8000-00000000000b',
+              path: 'in-b.md',
+              title: 'B',
+              anchor: null,
+            },
+          ],
+          unindexedDocuments: [],
+          unindexedDocumentCount: 0,
         },
       },
     });
@@ -717,4 +823,22 @@ describe('loadWikiLinkContext', () => {
     expect(ctx.currentDocName).toBe('me');
     expect(ctx.connectedDocNames.size).toBe(0);
   });
+});
+
+test('a server without a link graph is not asked for link graph enrichment', async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return Response.json({});
+  };
+  setAdvertisedServerCapabilities({ linkGraph: false });
+  try {
+    const context = await loadWikiLinkContext('notes');
+    expect(context.connectedDocNames.size).toBe(0);
+    expect(requests).toBe(0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    __resetServerCapabilitiesStoreForTests();
+  }
 });

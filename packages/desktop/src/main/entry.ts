@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/open-knowledge-core/util/windows-program-lookup';
-import { app } from 'electron';
+import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
+import { app, protocol } from 'electron';
+import { DESKTOP_VARIANT } from '../shared/desktop-variant.ts';
+import { startWithCloudServer } from './cloud-server-at-start.ts';
 import {
   parseDesktopUninstallResultArgs,
   UNINSTALL_PROGRESS_ARG,
@@ -9,6 +11,10 @@ import {
 import { applyUnpackagedDevChannel } from './dev-channel.ts';
 import { isExecutableFileSync } from './executable-file.ts';
 import { clearAmbientCapsBeforeBoot } from './linux-ambient-caps.ts';
+import { initializeLocalDesktopDev } from './local-dev.ts';
+import { registerPrivilegedSchemes } from './privileged-schemes.ts';
+
+const localDevRefusal = initializeLocalDesktopDev(app, DESKTOP_VARIANT.name);
 
 excludeWorkingDirectoryFromProgramLookup();
 clearAmbientCapsBeforeBoot({
@@ -23,7 +29,15 @@ clearAmbientCapsBeforeBoot({
   execve: process.execve?.bind(process),
 });
 
-if (process.argv.includes(UNINSTALL_RESULT_ARG) || process.argv.includes(UNINSTALL_PROGRESS_ARG)) {
+registerPrivilegedSchemes(protocol);
+
+if (localDevRefusal !== undefined) {
+  process.stderr.write(`${localDevRefusal}\n`);
+  app.exit(1);
+} else if (
+  process.argv.includes(UNINSTALL_RESULT_ARG) ||
+  process.argv.includes(UNINSTALL_PROGRESS_ARG)
+) {
   const options = parseDesktopUninstallResultArgs(process.argv);
   if (options === null) {
     process.stderr.write(
@@ -40,6 +54,25 @@ if (process.argv.includes(UNINSTALL_RESULT_ARG) || process.argv.includes(UNINSTA
     void runDesktopUninstallResultWindow(options);
   }
 } else {
-  applyUnpackagedDevChannel(process.env, app.isPackaged);
-  await import('./index.ts');
+  applyUnpackagedDevChannel(process.env, app.isPackaged, DESKTOP_VARIANT.name);
+  const { settleRetiredHomesBeforeStart } = await import('./retired-homes-at-start.ts');
+  if (await settleRetiredHomesBeforeStart()) await startApp();
+}
+
+async function startApp(): Promise<void> {
+  const { configuredCloudOrigin } = await import('./cloud/agent-sign-in.ts');
+  const { flushDesktopLogger, getLogger } = await import('./desktop-logger.ts');
+  await startWithCloudServer({
+    variant: DESKTOP_VARIANT.name,
+    configuredOrigin: () => configuredCloudOrigin(),
+    refuse: (message) => {
+      getLogger('startup').error({ event: 'startup.no-cloud-server' }, message);
+      flushDesktopLogger();
+      process.stderr.write(`${message}\n`);
+      app.exit(1);
+    },
+    start: async () => {
+      await import('./index.ts');
+    },
+  });
 }

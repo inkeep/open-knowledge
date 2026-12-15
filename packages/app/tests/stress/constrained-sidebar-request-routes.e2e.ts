@@ -23,7 +23,7 @@ test('header, shortcuts and palette switch constrained sidebars without changing
     );
   });
   await page.setViewportSize({ width: 1600, height: 800 });
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   const files = page.locator('[data-sidebar="trigger"]');
   const information = page.locator('[data-doc-panel-toggle]');

@@ -5,70 +5,71 @@ import {
   BacklinkEntrySchema,
   BacklinksSuccessSchema,
   DocumentListEntrySchema,
-  DocumentListSuccessSchema,
-  DocumentReadSuccessSchema,
-  ForwardLinkDocEntrySchema,
+  documentListEntryOf,
+  ForwardLinkAssetSchema,
   ForwardLinkEntrySchema,
-  ForwardLinkExternalEntrySchema,
-  ForwardLinkLocalTargetSchema,
+  ForwardLinkExternalSchema,
+  ForwardLinkResolvedDocumentSchema,
   ForwardLinksSuccessSchema,
-  LinkGraphDocNodeSchema,
   LinkGraphEdgeSchema,
   LinkGraphExternalNodeSchema,
   LinkGraphNodeSchema,
+  LinkGraphResolvedDocumentNodeSchema,
   LinkGraphSuccessSchema,
   ProblemTypeSchema,
+  publishedScanVerdict,
+  publishedStoredFileReason,
+  StoredFileReasonInputSchema,
+  StoredFileReasonSchema,
+  storedFileReasonSpelling,
 } from './index.ts';
 
 describe('ProblemTypeSchema cluster C URN tokens', () => {
   test('document-not-available is valid', () => {
-    expect(ProblemTypeSchema.safeParse('urn:ok:error:doc-not-available').success).toBe(true);
-  });
-  test('backlink-index-not-configured is valid', () => {
-    expect(ProblemTypeSchema.safeParse('urn:ok:error:backlink-index-not-configured').success).toBe(
+    expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:doc-not-available').success).toBe(
       true,
     );
   });
+  test('backlink-index-not-configured is valid', () => {
+    expect(
+      ProblemTypeSchema.safeParse('urn:openknowledge:error:backlink-index-not-configured').success,
+    ).toBe(true);
+  });
 });
 
-describe('DocumentReadSuccessSchema', () => {
-  test('parses a flat success body with lifecycle: null (no status set)', () => {
-    expect(
-      DocumentReadSuccessSchema.safeParse({
-        docName: 'foo',
-        content: '# hi\n\nbody',
-        lifecycle: null,
-      }).success,
-    ).toBe(true);
-  });
-  test('parses a body with populated lifecycle (FR8 / D12 — conflict state)', () => {
-    expect(
-      DocumentReadSuccessSchema.safeParse({
-        docName: 'foo',
-        content: '<<<<<<<\nours\n=======\ntheirs\n>>>>>>>\n',
-        lifecycle: { status: 'conflict', reason: 'conflict-markers' },
-      }).success,
-    ).toBe(true);
-  });
-  test('parses an empty content string', () => {
-    expect(
-      DocumentReadSuccessSchema.safeParse({ docName: 'foo', content: '', lifecycle: null }).success,
-    ).toBe(true);
-  });
-  test('rejects missing content', () => {
-    expect(DocumentReadSuccessSchema.safeParse({ docName: 'foo', lifecycle: null }).success).toBe(
-      false,
-    );
-  });
-  test('rejects empty docName', () => {
-    expect(
-      DocumentReadSuccessSchema.safeParse({ docName: '', content: 'x', lifecycle: null }).success,
-    ).toBe(false);
-  });
-  test('rejects missing lifecycle field (D12 — always-include for SDK type stability)', () => {
-    expect(DocumentReadSuccessSchema.safeParse({ docName: 'foo', content: 'x' }).success).toBe(
-      false,
-    );
+describe('the saved listing entry', () => {
+  const page = {
+    kind: 'document',
+    docName: 'notes/plan',
+    path: 'notes/plan.md',
+    docExt: '.md',
+    isSymlink: false,
+    canonicalDocName: null,
+    targetPath: null,
+    createdAt: '2026-11-01T08:00:00.000Z',
+  } as const;
+
+  test.each([
+    [
+      'a saved modified',
+      '2026-11-30T09:00:00.000Z',
+      () => DocumentListEntrySchema.parse({ ...page, modified: '2026-11-30T09:00:00.000Z' }),
+    ],
+    [
+      'a saved updatedAt',
+      '2026-11-29T08:00:00.000Z',
+      () => DocumentListEntrySchema.parse({ ...page, updatedAt: '2026-11-29T08:00:00.000Z' }),
+    ],
+    [
+      'a saved empty updatedAt',
+      undefined,
+      () => DocumentListEntrySchema.parse({ ...page, updatedAt: '' }),
+    ],
+  ])('a row carrying %s reads as an entry whose modified is %s', (_case, modified, readRow) => {
+    const entry = documentListEntryOf(readRow());
+    expect(entry.modified).toBe(modified);
+    expect(entry).not.toHaveProperty('updatedAt');
+    expect(DocumentListEntrySchema.safeParse(entry).success).toBe(true);
   });
 });
 
@@ -77,6 +78,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         docName: 'pages/foo',
+        path: 'pages/foo.md',
         docExt: '.md',
         size: 142,
         modified: '2026-04-30T00:00:00Z',
@@ -90,6 +92,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         docName: 'foo',
+        path: 'foo.md',
         docExt: '.md',
         size: 142,
         modified: '2026-04-30T00:00:00Z',
@@ -103,6 +106,7 @@ describe('DocumentListEntrySchema', () => {
     expect(
       DocumentListEntrySchema.safeParse({
         docName: 'foo',
+        path: 'foo.md',
         docExt: '.md',
         size: -1,
         modified: '2026-04-30T00:00:00Z',
@@ -201,6 +205,177 @@ describe('DocumentListEntrySchema', () => {
       }).success,
     ).toBe(true);
   });
+  test('an asset entry keeps a record identity and a lowercase 64-hex digest, and refuses any other digest', () => {
+    const row = {
+      kind: 'asset',
+      path: 'media/photo.png',
+      assetExt: 'png',
+      mediaKind: 'image',
+      referencedBy: [],
+      assetId: 'asset-photo',
+    };
+    const parsed = DocumentListEntrySchema.safeParse({ ...row, sha256: 'c'.repeat(64) });
+    expect(parsed.success && [parsed.data.assetId, parsed.data.sha256]).toEqual([
+      'asset-photo',
+      'c'.repeat(64),
+    ]);
+    expect(DocumentListEntrySchema.safeParse({ ...row, sha256: 'C'.repeat(64) }).success).toBe(
+      false,
+    );
+    expect(DocumentListEntrySchema.safeParse({ ...row, sha256: 'c'.repeat(63) }).success).toBe(
+      false,
+    );
+    expect(DocumentListEntrySchema.safeParse({ ...row, assetId: '' }).success).toBe(false);
+  });
+
+  test('a stored asset carries its class, executable bit and scan verdict, and an extensionless name lists with an empty extension', () => {
+    const row = {
+      kind: 'asset',
+      path: 'Makefile',
+      assetExt: '',
+      mediaKind: null,
+      referencedBy: [],
+      assetClass: 'text',
+      executable: true,
+      scanVerdict: 'flagged',
+    };
+    expect(DocumentListEntrySchema.parse(row)).toMatchObject(row);
+    expect(DocumentListEntrySchema.safeParse({ ...row, assetClass: '' }).success).toBe(false);
+  });
+
+  test('values a newer host may add parse as sent, while a known kind keeps its required fields', () => {
+    const asset = {
+      kind: 'asset',
+      path: 'models/cube.glb',
+      assetExt: 'glb',
+      mediaKind: 'model',
+      referencedBy: [],
+      assetClass: 'glb',
+      scanVerdict: 'clean',
+      assetReason: 'too-many-lines',
+    };
+    const link = {
+      kind: 'symlink',
+      path: 'shortcut',
+      symlinkTarget: 'models',
+      symlinkTargetKind: 'mount',
+      symlinkBroken: false,
+    };
+    const mount = { kind: 'mount', path: 'shared', assetClass: 'drive', symlinkTarget: 'x' };
+    const uploading = {
+      kind: 'asset',
+      path: 'clip.mov',
+      assetExt: 'mov',
+      referencedBy: [],
+      state: 'scanning',
+    };
+    for (const entry of [asset, link, mount, uploading])
+      expect(DocumentListEntrySchema.parse(entry)).toMatchObject(entry);
+    expect(DocumentListEntrySchema.safeParse({ ...asset, assetExt: undefined }).success).toBe(
+      false,
+    );
+    expect(DocumentListEntrySchema.safeParse({ ...link, symlinkBroken: undefined }).success).toBe(
+      false,
+    );
+  });
+
+  test('an intentionally retained text asset carries its reason in the closed reason enum', () => {
+    const row = {
+      kind: 'asset',
+      path: 'notes.txt',
+      assetExt: 'txt',
+      mediaKind: 'text',
+      referencedBy: [],
+      assetClass: 'text',
+      assetReason: 'retained_as_asset',
+    } as const;
+    expect(DocumentListEntrySchema.parse(row)).toMatchObject(row);
+    expect(StoredFileReasonSchema.safeParse('retained_as_asset').success).toBe(true);
+  });
+
+  test.each([
+    ['over-edit-limit', 'over_edit_limit'],
+    ['not-utf8', 'not_utf8'],
+    ['page-collision', 'page_collision'],
+    ['protected-location', 'protected_location'],
+    ['conversion-failed', 'conversion_failed'],
+    ['retained-as-file', 'retained_as_asset'],
+    ['retained_as_file', 'retained_as_asset'],
+    ['svg', 'svg'],
+  ])('a stored file reason an earlier server spelled %s reads as %s', (earlier, now) => {
+    expect(StoredFileReasonInputSchema.parse(earlier)).toBe(now);
+    expect(publishedStoredFileReason(earlier)).toBe(now);
+    expect(publishedStoredFileReason(now)).toBe(now);
+  });
+
+  test('retained assets keep the durable upload spelling and publish only the new reason', () => {
+    expect(storedFileReasonSpelling('retained_as_asset')).toBe('retained-as-file');
+    expect(StoredFileReasonSchema.safeParse('retained_as_file').success).toBe(false);
+    expect(StoredFileReasonInputSchema.safeParse('unknown').success).toBe(false);
+  });
+
+  test('a stored scan verdict is published in snake_case', () => {
+    expect(publishedScanVerdict('not-scanned')).toBe('not_scanned');
+    expect(publishedScanVerdict('flagged')).toBe('flagged');
+    expect(publishedScanVerdict('a-verdict-added-later')).toBe('flagged');
+  });
+
+  test('folder IDs must be nonempty when present in a saved listing', () => {
+    const folder = { kind: 'folder', path: 'notes' };
+    expect(DocumentListEntrySchema.safeParse({ ...folder, folderId: 'folder-1' }).success).toBe(
+      true,
+    );
+    expect(DocumentListEntrySchema.safeParse({ ...folder, folderId: '' }).success).toBe(false);
+    expect(DocumentListEntrySchema.safeParse({ ...folder, folderId: 1 }).success).toBe(false);
+  });
+
+  test('a class or scan verdict belongs only on a stored asset', () => {
+    const document = { kind: 'document', docName: 'guide', path: 'guide.md' };
+    const folder = { kind: 'folder', path: 'notes' };
+    const uploading = {
+      kind: 'asset',
+      path: 'clip.mov',
+      assetExt: 'mov',
+      referencedBy: [],
+      state: 'uploading',
+    };
+    for (const entry of [document, folder, uploading]) {
+      expect(DocumentListEntrySchema.safeParse(entry).success).toBe(true);
+      for (const field of [
+        { assetClass: 'text' },
+        { scanVerdict: 'not_scanned' },
+        { assetReason: 'svg' },
+      ])
+        expect(DocumentListEntrySchema.safeParse({ ...entry, ...field }).success).toBe(false);
+    }
+  });
+
+  test('an executable bit belongs on a stored asset or a document, never on a folder or an unfinished upload', () => {
+    const document = {
+      kind: 'document',
+      docName: 'scripts/run.sh',
+      path: 'scripts/run.sh',
+      docExt: '',
+    };
+    expect(DocumentListEntrySchema.parse({ ...document, executable: true })).toMatchObject({
+      kind: 'document',
+      docName: 'scripts/run.sh',
+      executable: true,
+    });
+    const folder = { kind: 'folder', path: 'notes' };
+    const uploading = {
+      kind: 'asset',
+      path: 'clip.mov',
+      assetExt: 'mov',
+      referencedBy: [],
+      state: 'uploading',
+    };
+    for (const entry of [folder, uploading])
+      expect(DocumentListEntrySchema.safeParse({ ...entry, executable: false }).success).toBe(
+        false,
+      );
+  });
+
   test('parses a folder entry with path only', () => {
     expect(
       DocumentListEntrySchema.safeParse({
@@ -306,117 +481,100 @@ describe('DocumentListEntrySchema', () => {
       }).success,
     ).toBe(false);
   });
+  test('keeps an empty docExt for a document whose name already carries its extension', () => {
+    const result = DocumentListEntrySchema.safeParse({
+      kind: 'document',
+      docName: 'notes.txt',
+      path: 'notes.txt',
+      docExt: '',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.docExt).toBe('');
+  });
+  test('rejects an entry of a kind a newer host may add when it has no path', () => {
+    expect(DocumentListEntrySchema.safeParse({ kind: 'mount', path: 'shared' }).success).toBe(true);
+    expect(DocumentListEntrySchema.safeParse({ kind: 'mount' }).success).toBe(false);
+  });
+  test('rejects a document entry without its path', () => {
+    expect(
+      DocumentListEntrySchema.safeParse({ kind: 'document', docName: 'notes', docExt: '.md' })
+        .success,
+    ).toBe(false);
+  });
+  test('defaults an absent docExt to .md', () => {
+    const result = DocumentListEntrySchema.safeParse({
+      kind: 'document',
+      docName: 'notes',
+      path: 'notes.md',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.docExt).toBe('.md');
+  });
+  test('rejects a null or non-string docExt', () => {
+    expect(
+      DocumentListEntrySchema.safeParse({ kind: 'document', docName: 'notes', docExt: null })
+        .success,
+    ).toBe(false);
+    expect(
+      DocumentListEntrySchema.safeParse({ kind: 'document', docName: 'notes', docExt: 7 }).success,
+    ).toBe(false);
+  });
 });
 
-describe('DocumentListSuccessSchema', () => {
-  test('parses an empty list', () => {
-    expect(DocumentListSuccessSchema.safeParse({ documents: [] }).success).toBe(true);
-  });
-  test('parses a populated list', () => {
-    expect(
-      DocumentListSuccessSchema.safeParse({
-        documents: [
-          {
-            docName: 'foo',
-            docExt: '.md',
-            size: 0,
-            modified: '2026-04-30T00:00:00Z',
-            isSymlink: false,
-            canonicalDocName: null,
-            targetPath: null,
-          },
-        ],
-      }).success,
-    ).toBe(true);
-  });
-  test('parses a mixed list with document + asset (mediaKind: null) variants', () => {
-    expect(
-      DocumentListSuccessSchema.safeParse({
-        documents: [
-          {
-            kind: 'document',
-            docName: 'guide',
-            docExt: '.md',
-            size: 32,
-            modified: '2026-04-30T00:00:00Z',
-            isSymlink: false,
-            canonicalDocName: null,
-            targetPath: null,
-          },
-          {
-            kind: 'asset',
-            docName: 'media/spec.pdf',
-            docExt: '.pdf',
-            size: 2048,
-            modified: '2026-04-30T00:00:00Z',
-            isSymlink: false,
-            canonicalDocName: null,
-            targetPath: null,
-            path: 'media/spec.pdf',
-            assetExt: '.pdf',
-            mediaKind: null,
-            referencedBy: ['guide'],
-          },
-        ],
-      }).success,
-    ).toBe(true);
-  });
-  test('round-trips all three truncated shapes: true / false / absent (QA-009 / AC4)', () => {
-    const truncatedTrue = DocumentListSuccessSchema.safeParse({ documents: [], truncated: true });
-    expect(truncatedTrue.success).toBe(true);
-    if (truncatedTrue.success) expect(truncatedTrue.data.truncated).toBe(true);
-
-    const truncatedFalse = DocumentListSuccessSchema.safeParse({ documents: [], truncated: false });
-    expect(truncatedFalse.success).toBe(true);
-    if (truncatedFalse.success) expect(truncatedFalse.data.truncated).toBe(false);
-
-    const absent = DocumentListSuccessSchema.safeParse({ documents: [] });
-    expect(absent.success).toBe(true);
-    if (absent.success) expect(absent.data.truncated).toBeUndefined();
-  });
-  test('rejects a non-boolean truncated value', () => {
-    expect(DocumentListSuccessSchema.safeParse({ documents: [], truncated: 'yes' }).success).toBe(
-      false,
-    );
-  });
-});
+const DOC_ID = 'doc_01m7p56r9wf3jtg6dpvx1etd73';
 
 describe('BacklinkEntrySchema', () => {
-  test('parses with anchor + snippet present', () => {
+  test('parses with an anchor present', () => {
     expect(
       BacklinkEntrySchema.safeParse({
-        source: 'alpha',
+        id: DOC_ID,
+        path: 'alpha.md',
+        title: 'Alpha',
         anchor: 'intro',
-        title: 'Alpha',
-        snippet: 'Refers to beta.',
       }).success,
     ).toBe(true);
   });
-  test('parses with null anchor + snippet', () => {
+  test('parses with a null anchor', () => {
     expect(
       BacklinkEntrySchema.safeParse({
-        source: 'alpha',
-        anchor: null,
+        id: DOC_ID,
+        path: 'alpha.md',
         title: 'Alpha',
-        snippet: null,
+        anchor: null,
       }).success,
     ).toBe(true);
   });
-  test('rejects empty source', () => {
+  test('rejects an empty path', () => {
     expect(
       BacklinkEntrySchema.safeParse({
-        source: '',
-        anchor: null,
+        id: DOC_ID,
+        path: '',
         title: 'Alpha',
-        snippet: null,
+        anchor: null,
       }).success,
     ).toBe(false);
   });
 });
 
 describe('BacklinksSuccessSchema', () => {
-  test('parses success body with empty backlinks', () => {
-    expect(BacklinksSuccessSchema.safeParse({ docName: 'beta', backlinks: [] }).success).toBe(true);
+  test('parses success body with empty items', () => {
+    expect(
+      BacklinksSuccessSchema.safeParse({
+        items: [],
+        nextCursor: null,
+        unindexedDocuments: [],
+        unindexedDocumentCount: 0,
+      }).success,
+    ).toBe(true);
+  });
+  test('rejects a body that names its backlinks under the old key', () => {
+    expect(
+      BacklinksSuccessSchema.safeParse({
+        backlinks: [],
+        unindexedDocuments: [],
+        unindexedDocumentCount: 0,
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -426,192 +584,198 @@ describe('BacklinkCountsSuccessSchema', () => {
   });
   test('parses populated counts', () => {
     expect(
-      BacklinkCountsSuccessSchema.safeParse({ counts: { alpha: 3, beta: 0, gamma: 12 } }).success,
+      BacklinkCountsSuccessSchema.safeParse({
+        counts: { 'alpha.md': 3, 'beta.md': 0, 'guides/gamma.md': 12 },
+      }).success,
     ).toBe(true);
   });
   test('rejects negative counts', () => {
-    expect(BacklinkCountsSuccessSchema.safeParse({ counts: { alpha: -1 } }).success).toBe(false);
+    expect(BacklinkCountsSuccessSchema.safeParse({ counts: { 'alpha.md': -1 } }).success).toBe(
+      false,
+    );
   });
 });
 
 describe('ForwardLinkEntrySchema', () => {
-  test('parses doc kind', () => {
+  test('parses a resolved document row', () => {
     expect(
-      ForwardLinkDocEntrySchema.safeParse({
-        kind: 'doc',
-        docName: 'beta',
-        anchor: null,
+      ForwardLinkResolvedDocumentSchema.safeParse({
+        kind: 'document',
+        target: 'beta',
+        id: DOC_ID,
+        path: 'beta.md',
         title: 'Beta',
-        snippet: null,
+        anchor: null,
       }).success,
     ).toBe(true);
   });
   test('parses external kind', () => {
     expect(
-      ForwardLinkExternalEntrySchema.safeParse({
+      ForwardLinkExternalSchema.safeParse({
         kind: 'external',
         url: 'https://example.com/x',
         title: 'X',
-        snippet: null,
       }).success,
     ).toBe(true);
   });
-  test('discriminated union routes by kind', () => {
-    const docResult = ForwardLinkEntrySchema.safeParse({
-      kind: 'doc',
-      docName: 'beta',
-      anchor: 'h1',
+  test('discriminated union routes by kind and document status', () => {
+    const resolved = ForwardLinkEntrySchema.safeParse({
+      kind: 'document',
+      target: 'beta',
+      id: DOC_ID,
+      path: 'beta.md',
       title: 'Beta',
-      snippet: 'snippet',
+      anchor: 'h1',
     });
-    expect(docResult.success).toBe(true);
-    if (docResult.success) {
-      expect(docResult.data.kind).toBe('doc');
+    expect(resolved.success).toBe(true);
+    if (resolved.success) {
+      expect(resolved.data).toMatchObject({ kind: 'document' });
     }
 
-    const extResult = ForwardLinkEntrySchema.safeParse({
+    const missing = ForwardLinkEntrySchema.safeParse({
+      kind: 'missing_document',
+      target: 'guides/unwritten',
+      anchor: null,
+    });
+    expect(missing.success).toBe(true);
+    if (missing.success) {
+      expect(missing.data).toMatchObject({ kind: 'missing_document' });
+    }
+
+    const folder = ForwardLinkEntrySchema.safeParse({
+      kind: 'folder',
+      target: 'guides',
+      path: 'guides',
+    });
+    expect(folder.success).toBe(true);
+    if (folder.success) {
+      expect(folder.data.kind).toBe('folder');
+    }
+
+    const ext = ForwardLinkEntrySchema.safeParse({
       kind: 'external',
       url: 'https://example.com',
       title: 'Example',
-      snippet: null,
     });
-    expect(extResult.success).toBe(true);
-    if (extResult.success) {
-      expect(extResult.data.kind).toBe('external');
+    expect(ext.success).toBe(true);
+    if (ext.success) {
+      expect(ext.data.kind).toBe('external');
     }
+  });
+  test('rejects a resolved document row without its id', () => {
+    expect(
+      ForwardLinkEntrySchema.safeParse({
+        kind: 'document',
+        target: 'beta',
+        path: 'beta.md',
+        title: 'Beta',
+        anchor: null,
+      }).success,
+    ).toBe(false);
   });
   test('rejects unknown kind', () => {
     expect(ForwardLinkEntrySchema.safeParse({ kind: 'mystery' }).success).toBe(false);
   });
 });
 
-describe('ForwardLinkLocalTargetSchema', () => {
+describe('ForwardLinkAssetSchema', () => {
   test('parses a missing-file row (link to an absent local file)', () => {
     expect(
-      ForwardLinkLocalTargetSchema.safeParse({
-        role: 'link',
-        sourceForm: 'markdown-inline',
-        targetKind: 'file',
-        href: './report.pdf',
-        resolvedTarget: 'report.pdf',
-        status: 'missing',
-        reason: 'no-such-file',
-        resolutionMethod: 'source-relative',
-        fallbackTarget: null,
-        range: { start: 10, end: 32 },
-        line: 2,
-        column: 4,
-        definition: null,
+      ForwardLinkAssetSchema.safeParse({
+        kind: 'missing',
+        target: 'report.pdf',
+        reason: 'no_such_asset',
+        references: [{ role: 'link', line: 2, column: 4 }],
       }).success,
     ).toBe(true);
   });
   test('parses a missing-image row (HTML img to an absent local image)', () => {
     expect(
-      ForwardLinkLocalTargetSchema.safeParse({
-        role: 'image',
-        sourceForm: 'html-img',
-        targetKind: 'file',
-        href: './pic.png',
-        resolvedTarget: 'pic.png',
-        status: 'missing',
-        reason: 'no-such-file',
-        resolutionMethod: 'source-relative',
-        fallbackTarget: null,
-        range: { start: 0, end: 24 },
-        line: 0,
-        column: 0,
-        definition: null,
+      ForwardLinkAssetSchema.safeParse({
+        kind: 'missing',
+        target: 'pic.png',
+        reason: 'no_such_asset',
+        references: [{ role: 'image', line: 0, column: 0 }],
       }).success,
     ).toBe(true);
   });
-  test('parses an exact (resolved) image row with a null reason', () => {
-    const result = ForwardLinkLocalTargetSchema.safeParse({
-      role: 'image',
-      sourceForm: 'markdown-inline',
-      targetKind: 'file',
-      href: './logo.svg',
-      resolvedTarget: 'logo.svg',
-      status: 'exact',
-      reason: null,
-      resolutionMethod: 'source-relative',
-      fallbackTarget: null,
-      range: { start: 5, end: 20 },
-      line: 1,
-      column: 5,
-      definition: null,
+  test('parses a resolved image row with its asset id and path', () => {
+    const result = ForwardLinkAssetSchema.safeParse({
+      kind: 'resolved',
+      target: 'logo.svg',
+      id: 'ast_01jcx3r7m8e9fq2v5w6yz0abcd',
+      path: 'logo.svg',
+      references: [{ role: 'image', line: 1, column: 5 }],
     });
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.reason).toBeNull();
+    if (result.success)
+      expect(result.data).toMatchObject({
+        id: 'ast_01jcx3r7m8e9fq2v5w6yz0abcd',
+        path: 'logo.svg',
+      });
   });
-  test('parses a reference-style row carrying the shared definition pointer', () => {
-    const result = ForwardLinkLocalTargetSchema.safeParse({
-      role: 'link',
-      sourceForm: 'markdown-reference',
-      targetKind: 'file',
-      href: './data.csv',
-      resolvedTarget: 'data.csv',
-      status: 'missing',
-      reason: 'no-such-file',
-      resolutionMethod: 'source-relative',
-      fallbackTarget: null,
-      range: { start: 40, end: 49 },
-      line: 3,
-      column: 0,
-      definition: { label: 'data', line: 9 },
+
+  test('refuses a resolved row without an id', () => {
+    const result = ForwardLinkAssetSchema.safeParse({
+      kind: 'resolved',
+      target: 'logo.svg',
+      id: null,
+      path: 'logo.svg',
+      references: [{ role: 'image', line: 1, column: 5 }],
+    });
+    expect(result.success).toBe(false);
+  });
+  test('parses an untracked row as a path with no id', () => {
+    const result = ForwardLinkAssetSchema.safeParse({
+      kind: 'untracked',
+      target: 'dist/logo.svg',
+      path: 'dist/logo.svg',
+      references: [{ role: 'image', line: 1, column: 5 }],
     });
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.definition).toEqual({ label: 'data', line: 9 });
+    if (result.success)
+      expect(result.data).toEqual({
+        kind: 'untracked',
+        target: 'dist/logo.svg',
+        path: 'dist/logo.svg',
+        references: [{ role: 'image', line: 1, column: 5 }],
+      });
   });
-  test('defaults fallbackTarget and definition to null when omitted', () => {
-    const result = ForwardLinkLocalTargetSchema.safeParse({
-      role: 'link',
-      sourceForm: 'markdown-inline',
-      targetKind: 'file',
-      href: './a.pdf',
-      resolvedTarget: 'a.pdf',
-      status: 'missing',
-      reason: 'no-such-file',
-      resolutionMethod: 'source-relative',
-      range: { start: 0, end: 8 },
-      line: 0,
-      column: 0,
+  test('parses one row carrying every reference to the same asset', () => {
+    const result = ForwardLinkAssetSchema.safeParse({
+      kind: 'missing',
+      target: 'data.csv',
+      reason: 'no_such_asset',
+      references: [
+        { role: 'link', line: 3, column: 0 },
+        { role: 'image', line: 9, column: 2 },
+      ],
     });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.fallbackTarget).toBeNull();
-      expect(result.data.definition).toBeNull();
+      expect(result.data.references).toEqual([
+        { role: 'link', line: 3, column: 0 },
+        { role: 'image', line: 9, column: 2 },
+      ]);
     }
   });
-  test('tolerates an unknown status/targetKind value (open enums — forward-compat)', () => {
+  test('tolerates an unknown reason or reference role (open enums — forward-compat)', () => {
     expect(
-      ForwardLinkLocalTargetSchema.safeParse({
-        role: 'link',
-        sourceForm: 'markdown-inline',
-        targetKind: 'future-kind',
-        href: './x',
-        resolvedTarget: null,
-        status: 'future-status',
-        reason: null,
-        resolutionMethod: 'none',
-        range: { start: 0, end: 2 },
-        line: 0,
-        column: 0,
+      ForwardLinkAssetSchema.safeParse({
+        kind: 'unresolvable',
+        target: 'x',
+        reason: 'future-reason',
+        references: [{ role: 'future-role', line: 0, column: 0 }],
       }).success,
     ).toBe(true);
   });
-  test('rejects a row missing its source range', () => {
+  test('rejects a row with no references', () => {
     expect(
-      ForwardLinkLocalTargetSchema.safeParse({
-        role: 'link',
-        sourceForm: 'markdown-inline',
-        targetKind: 'file',
-        href: './x.pdf',
-        resolvedTarget: 'x.pdf',
-        status: 'missing',
-        reason: 'no-such-file',
-        resolutionMethod: 'source-relative',
-        line: 0,
-        column: 0,
+      ForwardLinkAssetSchema.safeParse({
+        kind: 'missing',
+        target: 'x.pdf',
+        reason: 'no_such_asset',
+        references: [],
       }).success,
     ).toBe(false);
   });
@@ -621,46 +785,48 @@ describe('ForwardLinksSuccessSchema', () => {
   test('parses success body', () => {
     expect(
       ForwardLinksSuccessSchema.safeParse({
-        docName: 'alpha',
-        forwardLinks: [
-          { kind: 'doc', docName: 'beta', anchor: null, title: 'Beta', snippet: null },
+        nextCursor: null,
+        items: [
           {
-            kind: 'external',
-            url: 'https://example.com',
-            title: 'Example',
-            snippet: null,
+            kind: 'document',
+            target: 'beta',
+            id: DOC_ID,
+            path: 'beta.md',
+            title: 'Beta',
+            anchor: null,
           },
+          { kind: 'external', url: 'https://example.com', title: 'Example' },
         ],
       }).success,
     ).toBe(true);
   });
-  test('a legacy response without localTargets stays valid; the field is undefined', () => {
+  test('a response without assets stays valid; the field is undefined', () => {
     const result = ForwardLinksSuccessSchema.safeParse({
-      docName: 'alpha',
-      forwardLinks: [{ kind: 'doc', docName: 'beta', anchor: null, title: 'Beta', snippet: null }],
+      nextCursor: null,
+      items: [{ kind: 'missing_document', target: 'beta', anchor: null }],
     });
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.localTargets).toBeUndefined();
+    if (result.success) expect(result.data.assets).toBeUndefined();
   });
-  test('a current response carries localTargets alongside the forwardLinks union', () => {
+  test('a current response carries assets alongside the items union', () => {
     const body = {
-      docName: 'alpha',
-      forwardLinks: [{ kind: 'doc', docName: 'beta', anchor: null, title: 'Beta', snippet: null }],
-      localTargets: [
+      nextCursor: null,
+      items: [
         {
-          role: 'image',
-          sourceForm: 'markdown-inline',
-          targetKind: 'file',
-          href: './missing.png',
-          resolvedTarget: 'missing.png',
-          status: 'missing',
-          reason: 'no-such-file',
-          resolutionMethod: 'source-relative',
-          fallbackTarget: null,
-          range: { start: 12, end: 40 },
-          line: 2,
-          column: 0,
-          definition: null,
+          kind: 'document',
+          target: 'beta',
+          id: DOC_ID,
+          path: 'beta.md',
+          title: 'Beta',
+          anchor: null,
+        },
+      ],
+      assets: [
+        {
+          kind: 'missing',
+          target: 'missing.png',
+          reason: 'no_such_asset',
+          references: [{ role: 'image', line: 2, column: 0 }],
         },
       ],
     };
@@ -673,94 +839,129 @@ describe('ForwardLinksSuccessSchema', () => {
 });
 
 describe('LinkGraphNodeSchema', () => {
-  test('parses doc node with metadata', () => {
+  test('parses a resolved document node with metadata', () => {
     expect(
-      LinkGraphDocNodeSchema.safeParse({
-        id: 'doc:foo',
-        kind: 'doc',
-        docName: 'foo',
+      LinkGraphResolvedDocumentNodeSchema.safeParse({
+        key: 'doc:foo',
+        kind: 'document',
+        target: 'foo',
+        id: DOC_ID,
+        path: 'foo.md',
+        title: 'Foo',
         anchor: null,
-        label: 'Foo',
         cluster: 'retrieval',
         category: 'concept',
         tags: ['search', 'vectors'],
+        managed: false,
       }).success,
     ).toBe(true);
   });
-  test('parses doc node with all metadata null', () => {
+  test('parses a resolved document node with no metadata', () => {
     expect(
-      LinkGraphDocNodeSchema.safeParse({
-        id: 'doc:foo',
-        kind: 'doc',
-        docName: 'foo',
+      LinkGraphResolvedDocumentNodeSchema.safeParse({
+        key: 'doc:foo',
+        kind: 'document',
+        target: 'foo',
+        id: DOC_ID,
+        path: 'foo.md',
+        title: 'Foo',
         anchor: null,
-        label: 'Foo',
+        cluster: null,
+        category: null,
+        tags: [],
+        managed: false,
+      }).success,
+    ).toBe(true);
+  });
+  test('rejects null tags on a resolved document node', () => {
+    expect(
+      LinkGraphResolvedDocumentNodeSchema.safeParse({
+        key: 'doc:foo',
+        kind: 'document',
+        target: 'foo',
+        id: DOC_ID,
+        path: 'foo.md',
+        title: 'Foo',
+        anchor: null,
         cluster: null,
         category: null,
         tags: null,
+        managed: false,
       }).success,
-    ).toBe(true);
+    ).toBe(false);
   });
   test('parses external node', () => {
     expect(
       LinkGraphExternalNodeSchema.safeParse({
-        id: 'ext:https://example.com',
+        key: 'ext:https://example.com',
         kind: 'external',
         url: 'https://example.com',
-        label: 'Example',
+        title: 'Example',
       }).success,
     ).toBe(true);
   });
   test('discriminated union rejects unknown kind', () => {
-    expect(LinkGraphNodeSchema.safeParse({ id: 'a', kind: 'mystery' }).success).toBe(false);
+    expect(LinkGraphNodeSchema.safeParse({ key: 'a', kind: 'mystery' }).success).toBe(false);
   });
 });
 
 describe('LinkGraphEdgeSchema', () => {
   test('parses an edge', () => {
-    expect(LinkGraphEdgeSchema.safeParse({ source: 'doc:a', target: 'doc:b' }).success).toBe(true);
+    expect(LinkGraphEdgeSchema.safeParse({ from: 'doc:a', to: 'doc:b' }).success).toBe(true);
   });
-  test('rejects empty source', () => {
-    expect(LinkGraphEdgeSchema.safeParse({ source: '', target: 'doc:b' }).success).toBe(false);
+  test('rejects an empty from key', () => {
+    expect(LinkGraphEdgeSchema.safeParse({ from: '', to: 'doc:b' }).success).toBe(false);
   });
 });
 
 describe('LinkGraphSuccessSchema', () => {
   test('parses an empty graph', () => {
-    expect(LinkGraphSuccessSchema.safeParse({ nodes: [], links: [] }).success).toBe(true);
+    expect(
+      LinkGraphSuccessSchema.safeParse({ nodes: [], links: [], truncated: false }).success,
+    ).toBe(true);
   });
   test('parses a populated graph', () => {
     expect(
       LinkGraphSuccessSchema.safeParse({
         nodes: [
           {
-            id: 'doc:a',
-            kind: 'doc',
-            docName: 'a',
+            key: 'doc:a',
+            kind: 'document',
+            target: 'a',
+            id: DOC_ID,
+            path: 'a.md',
+            title: 'A',
             anchor: null,
-            label: 'A',
             cluster: null,
             category: null,
-            tags: null,
+            tags: [],
+            managed: false,
           },
+          { key: 'doc:b', kind: 'missing_document', target: 'b' },
+          { key: 'folder:guides', kind: 'folder', target: 'guides', path: 'guides' },
           {
-            id: 'ext:https://example.com',
+            key: 'ext:https://example.com',
             kind: 'external',
             url: 'https://example.com',
-            label: 'Example',
+            title: 'Example',
           },
         ],
-        links: [{ source: 'doc:a', target: 'ext:https://example.com' }],
+        links: [
+          { from: 'doc:a', to: 'doc:b' },
+          { from: 'doc:a', to: 'folder:guides' },
+          { from: 'doc:a', to: 'ext:https://example.com' },
+        ],
+        truncated: false,
       }).success,
     ).toBe(true);
   });
 });
 
 describe('hot list schemas under zod/compile', () => {
-  test.each([
-    ['DocumentListSuccessSchema', DocumentListSuccessSchema],
-    ['LinkGraphSuccessSchema', LinkGraphSuccessSchema],
-  ])('%s compiles as a whole schema in strict mode', (_name, schema) => {
-    expect(() => z.compile(schema, { strict: true })).not.toThrow();
-  });
+  test.each([['LinkGraphSuccessSchema', LinkGraphSuccessSchema]])(
+    '%s compiles as a whole schema in strict mode',
+    (_name, schema) => {
+      expect(() => z.compile(schema, { strict: true })).not.toThrow();
+    },
+  );
 });

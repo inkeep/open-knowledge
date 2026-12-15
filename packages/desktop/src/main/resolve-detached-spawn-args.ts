@@ -1,7 +1,10 @@
 import type { SpawnOptions } from 'node:child_process';
-import { posix as pathPosix, win32 as pathWin32 } from 'node:path';
-import { resolveHelperBundleBinary } from '@inkeep/open-knowledge-core/helper-bundle';
-import { fallbackPaths } from '@inkeep/open-knowledge-server';
+import { join, win32 } from 'node:path';
+import { resolveHelperBundleBinary } from '@inkeep/openknowledge-core/helper-bundle';
+import { KEEPALIVE_MAX_RECONNECT_BACKOFF_MS } from '@inkeep/openknowledge-core/keepalive';
+import { enrichedSpawnEnv } from '@inkeep/openknowledge-server';
+import { withoutAppCrashHandler } from './app-crash-handler-env.ts';
+import type { SpawnedServerStopMode } from './spawned-server-stop.ts';
 
 export interface ResolveDetachedSpawnArgsInput {
   readonly platform: NodeJS.Platform;
@@ -14,56 +17,45 @@ export interface ResolveDetachedSpawnArgsInput {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly singleFile?: string;
   readonly projectDir?: string;
+  readonly sqliteNativeRoot?: string;
   readonly terminalAuthAvailable?: boolean;
+  readonly devPageOrigin?: string;
+  readonly reimportMissingDatabase?: boolean;
 }
 
 export const TERMINAL_AUTH_ARG = '--terminal-auth';
 
+export const REIMPORT_ARG = '--reimport';
+
+const SINGLE_FILE_IDLE_SHUTDOWN_MS = 2 * KEEPALIVE_MAX_RECONNECT_BACKOFF_MS;
+
+export const DEV_PAGE_ORIGIN_ARG = '--dev-page-origin';
+
+export function resolveDetachedNodeExecutable(
+  platform: NodeJS.Platform,
+  isPackaged: boolean,
+  parentExecPath: string,
+): string {
+  return platform === 'darwin' && isPackaged
+    ? resolveHelperBundleBinary(parentExecPath)
+    : parentExecPath;
+}
+
+export function resolveDetachedSqliteNativeRoot(input: {
+  readonly isPackaged: boolean;
+  readonly resourcesPath: string;
+  readonly mainDir: string;
+}): string {
+  return input.isPackaged
+    ? join(input.resourcesPath, 'cli', 'dist', 'sqlite-native')
+    : join(input.mainDir, '..', '..', '..', 'sqlite-storage', 'native');
+}
+
 export interface ResolvedDetachedSpawnArgs {
+  readonly stopMode: SpawnedServerStopMode;
   readonly file: string;
   readonly args: readonly string[];
   readonly opts: SpawnOptions;
-}
-
-function platformPathDelimiter(platform: NodeJS.Platform): string {
-  return platform === 'win32' ? ';' : ':';
-}
-
-function gitEnrichmentDirs(platform: NodeJS.Platform): readonly string[] {
-  const dn = platform === 'win32' ? pathWin32.dirname : pathPosix.dirname;
-  return fallbackPaths(platform).map((p) => dn(p));
-}
-
-function isPathKey(key: string): boolean {
-  return /^path$/i.test(key);
-}
-
-function readEnvPath(env: Readonly<Record<string, string | undefined>>): string | undefined {
-  for (const key of Object.keys(env)) {
-    if (isPathKey(key)) return env[key];
-  }
-  return undefined;
-}
-
-function buildEnrichedPath(platform: NodeJS.Platform, currentPath: string | undefined): string {
-  const delimiter = platformPathDelimiter(platform);
-  const dirs = gitEnrichmentDirs(platform);
-  const currentSegments = (currentPath ?? '').split(delimiter).filter(Boolean);
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const seg of dirs) {
-    if (!seen.has(seg)) {
-      seen.add(seg);
-      result.push(seg);
-    }
-  }
-  for (const seg of currentSegments) {
-    if (!seen.has(seg)) {
-      seen.add(seg);
-      result.push(seg);
-    }
-  }
-  return result.join(delimiter);
 }
 
 export function resolveDetachedSpawnArgs(
@@ -79,16 +71,18 @@ export function resolveDetachedSpawnArgs(
     spawnErrorLogFd,
     env,
     singleFile,
-    projectDir,
+    projectDir: brainDir,
+    sqliteNativeRoot,
     terminalAuthAvailable,
+    devPageOrigin,
+    reimportMissingDatabase,
   } = input;
 
-  const file =
-    platform === 'darwin' && isPackaged
-      ? resolveHelperBundleBinary(parentExecPath)
-      : parentExecPath;
+  const stopMode: SpawnedServerStopMode =
+    platform === 'win32' && singleFile !== undefined ? 'parent-ipc' : 'signal';
+  const file = resolveDetachedNodeExecutable(platform, isPackaged, parentExecPath);
 
-  const projectRoot = projectDir ?? contentDir;
+  const brainRoot = brainDir ?? contentDir;
   const args = [
     '--max-old-space-size=16384',
     bundleCliMjsPath,
@@ -96,27 +90,34 @@ export function resolveDetachedSpawnArgs(
     '--react-shell-dist-dir',
     reactShellDistDir,
     ...(singleFile !== undefined
-      ? ['--single-file', singleFile, '--project-dir', projectRoot]
+      ? [
+          '--single-file',
+          singleFile,
+          '--brain-dir',
+          brainRoot,
+          '--owns-brain-dir',
+          '--idle-shutdown',
+          `${SINGLE_FILE_IDLE_SHUTDOWN_MS / 1000}s`,
+        ]
       : []),
     ...(terminalAuthAvailable === true ? [TERMINAL_AUTH_ARG] : []),
+    ...(devPageOrigin === undefined ? [] : [DEV_PAGE_ORIGIN_ARG, devPageOrigin]),
+    ...(reimportMissingDatabase === true ? [REIMPORT_ARG] : []),
   ];
-
-  const inheritedPath = readEnvPath(env);
-  const envWithoutPath: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (!isPathKey(key)) envWithoutPath[key] = value;
-  }
 
   const opts: SpawnOptions = {
     env: {
-      ...envWithoutPath,
-      PATH: buildEnrichedPath(platform, inheritedPath),
+      ...enrichedSpawnEnv(platform, withoutAppCrashHandler(env)),
       ELECTRON_RUN_AS_NODE: '1',
       OK_LOCK_KIND: 'interactive',
+      ...(sqliteNativeRoot === undefined ? {} : { OK_SQLITE_NATIVE_ROOT: sqliteNativeRoot }),
     },
     detached: true,
-    stdio: ['ignore', 'ignore', spawnErrorLogFd],
-    cwd: projectRoot,
+    stdio:
+      stopMode === 'parent-ipc'
+        ? ['ignore', 'ignore', spawnErrorLogFd, 'ipc']
+        : ['ignore', 'ignore', spawnErrorLogFd],
+    cwd: stopMode === 'parent-ipc' ? win32.dirname(brainRoot) : brainRoot,
     /*
      * UPSTREAM(nodejs/node#21825): Node ignores `windowsHide` under
      * `detached: true`. Kept for every-spawn consistency; the spawned binary is
@@ -125,5 +126,5 @@ export function resolveDetachedSpawnArgs(
     windowsHide: true,
   };
 
-  return { file, args, opts };
+  return { file, args, opts, stopMode };
 }

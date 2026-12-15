@@ -2,7 +2,7 @@ import {
   mapConsoleLevel,
   parseStructuredConsoleMessage,
   prepareCapturedConsoleMessage,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getLogger } from './desktop-logger.ts';
 
 interface ConsoleMessageEvent {
@@ -38,8 +38,10 @@ export function attachRendererConsoleCapture(
       if (!level) return;
       const message = prepareCapturedConsoleMessage(event.message ?? '');
       const structured = parseStructuredConsoleMessage(message);
+      const { source: eventSource, ...fields } = structured?.fields ?? {};
       const data: Record<string, unknown> = {
-        ...structured?.fields,
+        ...fields,
+        ...(eventSource !== undefined ? { eventSource } : {}),
         source: 'renderer-console',
         transport: 'electron',
         ...(event.sourceId ? { sourceId: event.sourceId } : {}),

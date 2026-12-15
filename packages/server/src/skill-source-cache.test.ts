@@ -6,7 +6,7 @@ import {
   discoverSkillDirs,
   parseSkillDir,
   type SourceSpec,
-} from '@inkeep/open-knowledge-core/skills-catalog';
+} from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import { clearSourceCache, fetchCachedSource } from './skill-source-cache.ts';

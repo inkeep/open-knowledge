@@ -5,13 +5,13 @@
 import type {
   FrontmatterType,
   FrontmatterValue,
-} from '@inkeep/open-knowledge-core/frontmatter/schema';
+} from '@inkeep/openknowledge-core/frontmatter/schema';
 import {
   FRONTMATTER_TAG_GRAMMAR_HINT,
   FRONTMATTER_TAG_VALUE_RE,
   isValidFrontmatterTagValue,
-} from '@inkeep/open-knowledge-core/frontmatter/tags';
-import { localIsoDate } from '@inkeep/open-knowledge-core/utils/local-iso-date';
+} from '@inkeep/openknowledge-core/frontmatter/tags';
+import { localIsoDate } from '@inkeep/openknowledge-core/utils/local-iso-date';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -26,38 +26,61 @@ import {
   Type,
   X,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { type ComponentProps, Suspense, useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/base-button';
+import { Checkbox } from '@/components/ui/base-checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/base-dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { dispatchTagClickEvent } from '@/editor/extensions/tag-click-plugin';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
+import { isImeCompositionKey } from '@/lib/ime-composition';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
 import { cn } from '@/lib/utils';
 import { PropertyInlineLinks } from './PropertyInlineLinks';
 import { hasInlineLinks } from './property-inline-link-tokens';
 
+export type CommitOutcome = 'refused' | undefined;
+
+export type CommitHandler<T> = ((next: T) => void) | ((next: T) => CommitOutcome);
+
 export interface CommonWidgetProps<T extends FrontmatterValue> {
   keyName: string;
   value: T;
-  onCommit: (next: T) => void;
-  onSubmit?: (next: T) => void;
+  onCommit: CommitHandler<T>;
+  onSubmit?: (next: T | null) => void;
+  readOnly?: boolean;
+  invalid?: boolean;
+  describedBy?: string;
 }
 
-export function TextWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetProps<string>) {
+interface ClearableWidgetProps {
+  onClear?: () => void;
+}
+
+export function TextWidget({
+  keyName,
+  value,
+  onCommit,
+  onSubmit,
+  readOnly = false,
+  invalid,
+  describedBy,
+}: CommonWidgetProps<string>) {
   const { t } = useLingui();
   const [draft, setDraft] = useState(value);
+  const editedRef = useRef(false);
   const focusedRef = useRef(false);
   const revertingRef = useRef(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!focusedRef.current) setDraft(value);
@@ -71,8 +94,10 @@ export function TextWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
   }, [isEditing]);
 
   const trimmedValue = value.trim();
-  const isPureUrl = !isEditing && trimmedValue.length > 0 && /^https?:\/\/\S+$/i.test(trimmedValue);
-  const hasMixedLinks = !isEditing && !isPureUrl && hasInlineLinks(value);
+  const showsEditor = isEditing || hasFocus;
+  const isPureUrl =
+    !showsEditor && trimmedValue.length > 0 && /^https?:\/\/\S+$/i.test(trimmedValue);
+  const hasMixedLinks = !showsEditor && !isPureUrl && hasInlineLinks(value);
   if (isPureUrl) {
     return (
       <div data-testid="link-widget" data-key={keyName} className="group flex items-center gap-1">
@@ -90,17 +115,19 @@ export function TextWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
         >
           {value}
         </a>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t`Edit ${keyName}`}
-          onClick={() => setIsEditing(true)}
-          data-testid="link-widget-edit"
-          className="text-muted-foreground/0 hover:text-foreground focus-visible:text-muted-foreground group-hover:text-muted-foreground/60"
-        >
-          <Pencil className="size-3.5" aria-hidden />
-        </Button>
+        {readOnly ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t`Edit ${keyName}`}
+            onClick={() => setIsEditing(true)}
+            data-testid="link-widget-edit"
+            className="text-muted-foreground/0 hover:text-foreground focus-visible:text-muted-foreground group-hover:text-muted-foreground/60"
+          >
+            <Pencil className="size-3.5" aria-hidden />
+          </Button>
+        )}
       </div>
     );
   }
@@ -119,17 +146,19 @@ export function TextWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
         >
           <PropertyInlineLinks text={value} />
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t`Edit ${keyName}`}
-          onClick={() => setIsEditing(true)}
-          data-testid="mixed-link-widget-edit"
-          className="text-muted-foreground/0 hover:text-foreground focus-visible:text-muted-foreground group-hover:text-muted-foreground/60"
-        >
-          <Pencil className="size-3.5" aria-hidden />
-        </Button>
+        {readOnly ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t`Edit ${keyName}`}
+            onClick={() => setIsEditing(true)}
+            data-testid="mixed-link-widget-edit"
+            className="text-muted-foreground/0 hover:text-foreground focus-visible:text-muted-foreground group-hover:text-muted-foreground/60"
+          >
+            <Pencil className="size-3.5" aria-hidden />
+          </Button>
+        )}
       </div>
     );
   }
@@ -141,27 +170,41 @@ export function TextWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
       data-key={keyName}
       rows={1}
       value={draft}
+      readOnly={readOnly}
       placeholder={t`Empty`}
       aria-label={t`${keyName} value`}
-      onChange={(e) => setDraft(e.target.value)}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={describedBy}
+      onChange={(e) => {
+        editedRef.current = true;
+        setDraft(e.target.value);
+      }}
       onFocus={() => {
         focusedRef.current = true;
+        editedRef.current = false;
+        setHasFocus(true);
       }}
       onBlur={() => {
         focusedRef.current = false;
+        setHasFocus(false);
         setIsEditing(false);
         if (revertingRef.current) {
           revertingRef.current = false;
           return;
         }
-        if (draft !== value) onCommit(draft);
+        if (!editedRef.current) setDraft(value);
+        else if (draft !== value) onCommit(draft);
       }}
       onKeyDown={(e) => {
+        if (isImeCompositionKey(e)) return;
         if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
           e.preventDefault();
-          if (draft !== value) onCommit(draft);
-          if (onSubmit) onSubmit(draft);
-          else (e.currentTarget as HTMLTextAreaElement).blur();
+          if (onSubmit) {
+            if (draft !== value) onCommit(draft);
+            onSubmit(draft);
+          } else {
+            (e.currentTarget as HTMLTextAreaElement).blur();
+          }
         } else if (e.key === 'Escape') {
           e.preventDefault();
           revertingRef.current = true;
@@ -174,41 +217,67 @@ export function TextWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
   );
 }
 
-export function NumberWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetProps<number>) {
+export function NumberWidget({
+  keyName,
+  value,
+  onCommit,
+  onSubmit,
+  onClear,
+  readOnly = false,
+  invalid,
+  describedBy,
+}: Omit<CommonWidgetProps<number>, 'value'> & ClearableWidgetProps & { value: number | null }) {
   const { t } = useLingui();
-  const [draft, setDraft] = useState<string>(String(value));
+  const shown = value === null ? '' : String(value);
+  const [draft, setDraft] = useState<string>(shown);
+  const editedRef = useRef(false);
   const focusedRef = useRef(false);
   const revertingRef = useRef(false);
   useEffect(() => {
-    if (!focusedRef.current) setDraft(String(value));
-  }, [value]);
+    if (!focusedRef.current) setDraft(shown);
+  }, [shown]);
   return (
     <Input
       data-testid="number-widget"
       data-key={keyName}
       type="number"
       value={draft}
+      readOnly={readOnly}
       aria-label={t`${keyName} value`}
-      onChange={(e) => setDraft(e.target.value)}
+      aria-invalid={invalid ? true : undefined}
+      aria-describedby={describedBy}
+      onChange={(e) => {
+        editedRef.current = true;
+        setDraft(e.target.value);
+      }}
       onFocus={() => {
         focusedRef.current = true;
+        editedRef.current = false;
       }}
       onBlur={() => {
         focusedRef.current = false;
-        if (revertingRef.current) {
+        if (revertingRef.current || !editedRef.current) {
           revertingRef.current = false;
-          setDraft(String(value));
+          setDraft(shown);
+          return;
+        }
+        if (draft.trim() === '' && onClear) {
+          onClear();
           return;
         }
         const parsed = Number.parseFloat(draft);
         const next = Number.isFinite(parsed) ? parsed : 0;
         if (next !== value) onCommit(next);
-        else setDraft(String(value));
+        else setDraft(shown);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
           if (onSubmit) {
+            if (draft.trim() === '') {
+              onSubmit(null);
+              return;
+            }
             const parsed = Number.parseFloat(draft);
             const next = Number.isFinite(parsed) ? parsed : 0;
             if (next !== value) onCommit(next);
@@ -219,7 +288,7 @@ export function NumberWidget({ keyName, value, onCommit, onSubmit }: CommonWidge
         } else if (e.key === 'Escape') {
           e.preventDefault();
           revertingRef.current = true;
-          setDraft(String(value));
+          setDraft(shown);
           (e.currentTarget as HTMLInputElement).blur();
         }
       }}
@@ -228,7 +297,12 @@ export function NumberWidget({ keyName, value, onCommit, onSubmit }: CommonWidge
   );
 }
 
-export function BooleanWidget({ keyName, value, onCommit }: CommonWidgetProps<boolean>) {
+export function BooleanWidget({
+  keyName,
+  value,
+  onCommit,
+  readOnly = false,
+}: CommonWidgetProps<boolean>) {
   const { t } = useLingui();
   return (
     <div className="flex h-7 items-center px-2">
@@ -236,6 +310,7 @@ export function BooleanWidget({ keyName, value, onCommit }: CommonWidgetProps<bo
         data-testid="boolean-widget"
         data-key={keyName}
         checked={value}
+        disabled={readOnly}
         onCheckedChange={(next) => onCommit(next === true)}
         aria-label={t`${keyName} value`}
         className="size-5 rounded-full"
@@ -244,14 +319,24 @@ export function BooleanWidget({ keyName, value, onCommit }: CommonWidgetProps<bo
   );
 }
 
-const Calendar = lazy(() =>
+const Calendar = lazyWithPreload(() =>
   import('@/components/ui/calendar').then((m) => ({ default: m.Calendar })),
 );
 
-export function DateWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetProps<string>) {
+export function DateWidget({
+  keyName,
+  value,
+  onCommit,
+  onSubmit,
+  onClear,
+  readOnly = false,
+  invalid,
+  describedBy,
+}: CommonWidgetProps<string> & ClearableWidgetProps) {
   const { t } = useLingui();
   const date = parseDate(value);
   const [inputValue, setInputValue] = useState(formatDateForInput(date));
+  const editedRef = useRef(false);
   const [month, setMonth] = useState<Date | undefined>(date);
   const [open, setOpen] = useState(false);
   const focusedRef = useRef(false);
@@ -265,6 +350,11 @@ export function DateWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
     }
   }, [value]);
 
+  function showValue() {
+    setInputValue(formatDateForInput(date));
+    setMonth(date);
+  }
+
   function commitInput(): string | undefined {
     const parsed = parseFromInput(inputValue);
     if (parsed) {
@@ -274,8 +364,7 @@ export function DateWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
       setMonth(parsed);
       return iso;
     }
-    setInputValue(formatDateForInput(date));
-    setMonth(date);
+    showValue();
     return undefined;
   }
 
@@ -293,15 +382,20 @@ export function DateWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
       <Input
         type="text"
         value={inputValue}
+        readOnly={readOnly}
         placeholder={t`Empty`}
         aria-label={t`${keyName} value`}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={describedBy}
         onChange={(e) => {
+          editedRef.current = true;
           setInputValue(e.target.value);
           const parsed = parseFromInput(e.target.value);
           if (parsed) setMonth(parsed);
         }}
         onFocus={() => {
           focusedRef.current = true;
+          editedRef.current = false;
         }}
         onBlur={() => {
           focusedRef.current = false;
@@ -309,13 +403,20 @@ export function DateWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
             revertingRef.current = false;
             return;
           }
-          commitInput();
+          if (!editedRef.current) showValue();
+          else if (inputValue.trim() === '' && onClear) onClear();
+          else commitInput();
         }}
         onKeyDown={(e) => {
+          if (isImeCompositionKey(e)) return;
           if (e.key === 'Enter') {
             e.preventDefault();
-            const committed = commitInput();
             if (onSubmit) {
+              if (inputValue.trim() === '') {
+                onSubmit(null);
+                return;
+              }
+              const committed = commitInput();
               if (committed !== undefined) onSubmit(committed);
             } else {
               (e.currentTarget as HTMLInputElement).blur();
@@ -325,38 +426,42 @@ export function DateWidget({ keyName, value, onCommit, onSubmit }: CommonWidgetP
             revertingRef.current = true;
             setInputValue(formatDateForInput(date));
             (e.currentTarget as HTMLInputElement).blur();
-          } else if (e.key === 'ArrowDown') {
+          } else if (e.key === 'ArrowDown' && !readOnly) {
             e.preventDefault();
             setOpen(true);
           }
         }}
         className="h-7 border-transparent bg-transparent dark:bg-transparent pr-7 pl-2 text-sm shadow-none placeholder:text-muted-foreground/60 focus-visible:border-transparent focus-visible:bg-muted focus-visible:ring-0 rounded-sm dark:focus-visible:bg-muted"
       />
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={t`Open date picker for ${keyName}`}
-            className="absolute right-0 size-6 p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+      {readOnly ? null : (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={t`Open date picker for ${keyName}`}
+                className="absolute right-0 size-6 p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+              />
+            }
           >
             <CalendarIcon className="size-3.5" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-auto overflow-hidden p-0" align="end">
-          <Suspense fallback={<div className="h-[19rem] w-[17rem]" />}>
-            <Calendar
-              mode="single"
-              selected={date}
-              month={month}
-              onMonthChange={setMonth}
-              onSelect={handleCalendarSelect}
-              captionLayout="dropdown"
-            />
-          </Suspense>
-        </PopoverContent>
-      </Popover>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto overflow-hidden p-0" align="end">
+            <Suspense fallback={<div className="h-[19rem] w-[17rem]" />}>
+              <Calendar
+                mode="single"
+                selected={date}
+                month={month}
+                onMonthChange={setMonth}
+                onSelect={handleCalendarSelect}
+                captionLayout="dropdown"
+              />
+            </Suspense>
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }
@@ -392,7 +497,14 @@ export function parseFromInput(input: string): Date | undefined {
   return undefined;
 }
 
-export function ListWidget({ keyName, value, onCommit }: CommonWidgetProps<string[]>) {
+export function ListWidget({
+  keyName,
+  value,
+  onCommit,
+  readOnly = false,
+  invalid,
+  describedBy,
+}: CommonWidgetProps<string[]>) {
   const { t } = useLingui();
   const [draft, setDraft] = useState('');
   const [draftRejected, setDraftRejected] = useState(false);
@@ -406,7 +518,7 @@ export function ListWidget({ keyName, value, onCommit }: CommonWidgetProps<strin
     }
     const normalized = isTagsField && trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
     setDraftRejected(false);
-    onCommit([...value, normalized]);
+    if (onCommit([...value, normalized]) === 'refused') return;
     setDraft('');
   }
   function removeChip(index: number) {
@@ -453,22 +565,24 @@ export function ListWidget({ keyName, value, onCommit }: CommonWidgetProps<strin
             ) : (
               <PropertyInlineLinks text={chip} />
             )}
-            <button
-              type="button"
-              aria-label={t`Remove ${chip}`}
-              onClick={() => removeChip(i)}
-              className={cn(
-                'inline-flex items-center justify-center rounded-sm p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                renderAsTag && 'text-primary opacity-70 hover:text-primary hover:opacity-100',
-                renderAsInvalidTag &&
-                  'text-destructive opacity-70 hover:text-destructive hover:opacity-100',
-                !renderAsTag &&
-                  !renderAsInvalidTag &&
-                  'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <X className="size-3" aria-hidden="true" />
-            </button>
+            {readOnly ? null : (
+              <button
+                type="button"
+                aria-label={t`Remove ${chip}`}
+                onClick={() => removeChip(i)}
+                className={cn(
+                  'inline-flex items-center justify-center rounded-sm p-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  renderAsTag && 'text-primary opacity-70 hover:text-primary hover:opacity-100',
+                  renderAsInvalidTag &&
+                    'text-destructive opacity-70 hover:text-destructive hover:opacity-100',
+                  !renderAsTag &&
+                    !renderAsInvalidTag &&
+                    'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            )}
           </span>
         );
         if (!renderAsInvalidTag) return chipBody;
@@ -477,46 +591,52 @@ export function ListWidget({ keyName, value, onCommit }: CommonWidgetProps<strin
             // biome-ignore lint/suspicious/noArrayIndexKey: chips are positional; user reorders via add/remove
             key={`${i}-${chip}`}
           >
-            <TooltipTrigger asChild>{chipBody}</TooltipTrigger>
+            <TooltipTrigger render={chipBody} />
             <TooltipContent>{FRONTMATTER_TAG_GRAMMAR_HINT}</TooltipContent>
           </Tooltip>
         );
       })}
-      <input
-        data-testid="list-chip-input"
-        data-tag-invalid={draftRejected ? 'true' : undefined}
-        type="text"
-        value={draft}
-        placeholder={value.length === 0 ? t`Empty` : ''}
-        aria-label={t`${keyName} value`}
-        aria-invalid={draftRejected ? 'true' : undefined}
-        aria-describedby={draftRejected ? `${keyName}-tag-grammar` : undefined}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          if (draftRejected) setDraftRejected(false);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            addChip(draft);
-          } else if (e.key === 'Backspace' && draft === '' && value.length > 0) {
-            e.preventDefault();
-            removeChip(value.length - 1);
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            setDraft('');
-            setDraftRejected(false);
-            (e.currentTarget as HTMLInputElement).blur();
+      {readOnly ? null : (
+        <input
+          data-testid="list-chip-input"
+          data-tag-invalid={draftRejected ? 'true' : undefined}
+          type="text"
+          value={draft}
+          placeholder={value.length === 0 ? t`Empty` : ''}
+          aria-label={t`${keyName} value`}
+          aria-invalid={draftRejected || invalid ? 'true' : undefined}
+          aria-describedby={
+            [draftRejected ? `${keyName}-tag-grammar` : null, describedBy ?? null]
+              .filter((id) => id !== null)
+              .join(' ') || undefined
           }
-        }}
-        onBlur={() => {
-          if (draft) addChip(draft);
-        }}
-        className={cn(
-          'min-w-16 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60',
-          draftRejected && 'text-destructive placeholder:text-destructive/60',
-        )}
-      />
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (draftRejected) setDraftRejected(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addChip(draft);
+            } else if (e.key === 'Backspace' && draft === '' && value.length > 0) {
+              e.preventDefault();
+              removeChip(value.length - 1);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setDraft('');
+              setDraftRejected(false);
+              (e.currentTarget as HTMLInputElement).blur();
+            }
+          }}
+          onBlur={() => {
+            if (draft) addChip(draft);
+          }}
+          className={cn(
+            'min-w-16 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60',
+            draftRejected && 'text-destructive placeholder:text-destructive/60',
+          )}
+        />
+      )}
       {draftRejected && (
         <span
           id={`${keyName}-tag-grammar`}
@@ -549,7 +669,7 @@ const TYPE_LABEL: Record<FrontmatterType, MessageDescriptor> = {
   object: msg`Object`,
 };
 
-export const DEFAULT_VALUE_FOR_TYPE: Record<FrontmatterType, FrontmatterValue> = {
+const DEFAULT_VALUE_FOR_TYPE: Record<FrontmatterType, FrontmatterValue> = {
   text: '',
   number: 0,
   boolean: false,
@@ -567,7 +687,7 @@ interface TypeIconButtonProps {
   type: FrontmatterType;
   onChangeType: (next: FrontmatterType) => void;
   disabled?: boolean;
-  onCloseAutoFocus?: (event: Event) => void;
+  finalFocus?: ComponentProps<typeof DropdownMenuContent>['finalFocus'];
 }
 
 export function TypeIconButton({
@@ -575,7 +695,7 @@ export function TypeIconButton({
   type,
   onChangeType,
   disabled = false,
-  onCloseAutoFocus,
+  finalFocus,
 }: TypeIconButtonProps) {
   const { t } = useLingui();
   const Icon = TYPE_ICON[type];
@@ -583,24 +703,26 @@ export function TypeIconButton({
   if (disabled) {
     return (
       <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- shadcn's tooltip-on-disabled-button pattern requires a focusable <span> wrapper so keyboard users can reach the tooltip — the inner <button disabled> is removed from tab order. https://ui.shadcn.com/docs/components/radix/tooltip#disabled-button
-            tabIndex={0}
-            className="inline-flex"
+        <TooltipTrigger
+          render={
+            <span
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- shadcn's tooltip-on-disabled-button pattern requires a focusable <span> wrapper so keyboard users can reach the tooltip — the inner <button disabled> is removed from tab order. https://ui.shadcn.com/docs/components/radix/tooltip#disabled-button
+              tabIndex={0}
+              className="inline-flex"
+            />
+          }
+        >
+          <button
+            type="button"
+            disabled
+            data-testid="type-icon-button"
+            data-key={keyName}
+            data-type={type}
+            aria-label={t`${keyName} type: ${typeLabel} (inherited from folder properties; not editable here)`}
+            className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground disabled:cursor-default"
           >
-            <button
-              type="button"
-              disabled
-              data-testid="type-icon-button"
-              data-key={keyName}
-              data-type={type}
-              aria-label={t`${keyName} type: ${typeLabel} (inherited from folder properties; not editable here)`}
-              className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground disabled:cursor-default"
-            >
-              <Icon className="size-3.5" />
-            </button>
-          </span>
+            <Icon className="size-3.5" />
+          </button>
         </TooltipTrigger>
         <TooltipContent>
           <Trans>Inherited — set a value here to replace it.</Trans>
@@ -621,8 +743,9 @@ export function TypeIconButton({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
+        className="w-(--anchor-width)"
         data-testid="type-picker-menu"
-        onCloseAutoFocus={onCloseAutoFocus}
+        finalFocus={finalFocus}
       >
         <DropdownMenuRadioGroup
           value={type}
@@ -636,6 +759,7 @@ export function TypeIconButton({
                 <DropdownMenuRadioItem
                   key={typeKey}
                   value={typeKey}
+                  closeOnClick
                   data-testid="type-picker-item"
                   data-type={typeKey}
                 >
@@ -688,18 +812,6 @@ export function coerceValue(value: FrontmatterValue, target: FrontmatterType): F
       return {};
     }
   }
-}
-
-export function resolveWidgetType(
-  value: FrontmatterValue,
-  declared: FrontmatterType,
-): FrontmatterType {
-  if (Array.isArray(value)) return 'list';
-  if (typeof value === 'object' && value !== null) return 'object';
-  if (typeof value === 'boolean') return 'boolean';
-  if (typeof value === 'number') return 'number';
-  if (declared === 'list' || declared === 'object') return 'text';
-  return declared;
 }
 
 export function isComplexValue(value: FrontmatterValue): boolean {

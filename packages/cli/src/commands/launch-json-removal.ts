@@ -1,19 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { atomicWriteFileSync } from '@inkeep/open-knowledge-core/server';
+import { atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
 import {
   getNodeValue,
   type Node as JsoncNode,
   type ParseError as JsoncParseError,
   parseTree,
 } from 'jsonc-parser';
+import { PRE_RENAME_NPM_PACKAGE } from '../npm-package.ts';
 import {
   type ConfigFileDeclineReason,
   configFileDeclineReason,
 } from '../utils/config-file-error.ts';
 import { isObject } from '../utils/is-object.ts';
-import { LAUNCH_CONFIG_NAME } from './init.ts';
 import { existingFileMode, surgicalJsonDelete } from './jsonc-surgical.ts';
+import { LAUNCH_CONFIG_NAME } from './mcp-config-write.ts';
 import { resolveRemovalFilePath } from './removal-file-path.ts';
 
 export type LaunchRemoveOutcome =
@@ -30,8 +31,8 @@ function isBenignBomError(error: JsoncParseError, raw: string): boolean {
   );
 }
 
-export function removeOwnLaunchEntry(projectRoot: string): LaunchRemoveOutcome {
-  const resolved = resolveRemovalFilePath(join(projectRoot, '.claude', 'launch.json'));
+export function removeOwnLaunchEntry(brainRoot: string): LaunchRemoveOutcome {
+  const resolved = resolveRemovalFilePath(join(brainRoot, '.claude', 'launch.json'));
   if (resolved.kind !== 'ready') return resolved;
   const configPath = resolved.path;
 
@@ -90,9 +91,9 @@ function isOwnLaunchEntry(value: unknown): boolean {
 }
 
 const LEGACY_NPX_UI_FORMS: ReadonlyArray<readonly string[]> = [
-  ['@inkeep/open-knowledge', 'ui'],
-  ['-y', '@inkeep/open-knowledge', 'ui'],
-  ['-y', '@inkeep/open-knowledge@latest', 'ui'],
+  [PRE_RENAME_NPM_PACKAGE, 'ui'],
+  ['-y', PRE_RENAME_NPM_PACKAGE, 'ui'],
+  ['-y', `${PRE_RENAME_NPM_PACKAGE}@latest`, 'ui'],
 ];
 
 function argsExactlyMatch(actual: readonly unknown[], expected: readonly string[]): boolean {

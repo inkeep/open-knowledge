@@ -182,6 +182,33 @@ describe('withFileLockSync — stale-lock recovery', () => {
     expect(warnings[0]?.context.lockPath).toBe(lockPath);
   });
 
+  test('staleThresholdMs clears a lock younger than 2 * timeoutMs before the wait runs out', () => {
+    writeFileSync(lockPath, '', { mode: 0o600 });
+    const recent = new Date(Date.now() - 1_000);
+    utimesSync(lockPath, recent, recent);
+
+    const result = withFileLockSync(lockPath, () => 'acquired', {
+      timeoutMs: 5_000,
+      staleThresholdMs: 500,
+    });
+
+    expect(result).toBe('acquired');
+    expect(existsSync(lockPath)).toBe(false);
+  });
+
+  test('a lock younger than staleThresholdMs is waited on, not cleared', () => {
+    writeFileSync(lockPath, '', { mode: 0o600 });
+
+    expect(() =>
+      withFileLockSync(lockPath, () => 'never', {
+        timeoutMs: 100,
+        retryIntervalMs: 10,
+        staleThresholdMs: 60_000,
+      }),
+    ).toThrow(FileLockTimeoutError);
+    expect(existsSync(lockPath)).toBe(true);
+  });
+
   test('onWarn that throws propagates the exception (no silent swallow)', () => {
     writeFileSync(lockPath, '', { mode: 0o600 });
     const ancient = new Date('2000-01-01T00:00:00Z');

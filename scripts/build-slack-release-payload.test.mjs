@@ -6,7 +6,7 @@ import {
   truncateOnLineBoundary,
 } from './build-slack-release-payload.mjs';
 
-const RELEASE_URL = 'https://github.com/inkeep/open-knowledge/releases/tag/v0.38.4';
+const RELEASE_URL = 'https://github.com/inkeep/openknowledge/releases/tag/v0.38.4';
 
 const SLACK_SECTION_CAP = 3000;
 
@@ -167,7 +167,11 @@ describe('buildSlackReleasePayload', () => {
 
   test('degrades to the header + link message when notes are unavailable', () => {
     for (const notes of ['', undefined]) {
-      const payload = buildSlackReleasePayload({ version: '0.38.4', releaseUrl: RELEASE_URL, notes });
+      const payload = buildSlackReleasePayload({
+        version: '0.38.4',
+        releaseUrl: RELEASE_URL,
+        notes,
+      });
       expect(payload.blocks).toHaveLength(2);
       expect(payload.blocks[0].type).toBe('header');
       expect(payload.blocks[1].text.text).toBe(`*<${RELEASE_URL}|Release notes & downloads>*`);

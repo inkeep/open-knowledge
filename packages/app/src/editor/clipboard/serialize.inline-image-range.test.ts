@@ -65,10 +65,9 @@ function buildInlineZoomTopology() {
   const inlineLeafWrapper = el({
     attrs: ['data-node-view-wrapper', 'data-clipboard-inline-leaf'],
   });
-  const rmiz = el({ attrs: ['data-rmiz'] });
-  const rmizContent = el({ attrs: ['data-rmiz-content'] });
+  const imageSlot = el({ classes: ['ok-image-slot'] });
   const img = el();
-  chain(proseMirror, para, reactRenderer, inlineLeafWrapper, rmiz, rmizContent, img);
+  chain(proseMirror, para, reactRenderer, inlineLeafWrapper, imageSlot, img);
   para.children = [reactRenderer];
   para.childNodes = [fakeTextNode(), reactRenderer, fakeTextNode()];
   return { para, reactRenderer, img };

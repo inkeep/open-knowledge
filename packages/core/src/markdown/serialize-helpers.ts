@@ -5,6 +5,7 @@ import type {
   MdxJsxFlowElement,
   MdxJsxTextElement,
 } from 'mdast-util-mdx';
+import { jsxAttributeValue } from '../registry/jsx-attribute-value.ts';
 import type { PropDef, SerializeContext } from '../registry/types.ts';
 
 function reconstructAttrs(
@@ -73,9 +74,10 @@ function reconstructAttrs(
 
 function expressionMatchesValue(exprText: string, value: unknown): boolean {
   try {
-    return JSON.stringify(JSON.parse(exprText)) === JSON.stringify(value);
-  } catch {
-    return false;
+    return JSON.stringify(jsxAttributeValue({ value: exprText })) === JSON.stringify(value);
+  } catch (error) {
+    if (error instanceof TypeError) return false;
+    throw error;
   }
 }
 

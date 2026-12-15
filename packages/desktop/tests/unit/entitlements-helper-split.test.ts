@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { activeAssociatedDomains } from '../support/entitlements-plist.test-helper';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(__dirname, '../..');
@@ -87,6 +88,12 @@ describe('macOS helper-process entitlements (Tahoe AMFI compliance)', () => {
     for (const required of HELPER_FORBIDDEN_KEYS) {
       expect(keys, `${required} must appear in main-app entitlements`).toContain(required);
     }
+  });
+
+  test('main-app plist declares the Cloud site as its only associated domain', () => {
+    expect(activeAssociatedDomains(readFileSync(mainPlist, 'utf8'))).toEqual([
+      'applinks:app.openknowledge.com',
+    ]);
   });
 
   test('helper plist contains no keys beyond the required set (allowlist)', () => {

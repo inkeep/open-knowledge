@@ -4,6 +4,6 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "*.ts"],
+  "include": ["src", "*.ts", "scripts/write-*.ts"],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.test-helper.ts"]
 }

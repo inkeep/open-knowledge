@@ -5,7 +5,7 @@
  *   bun run packages/core/scripts/regen-schema-snapshot.ts
  *
  * After running, diff the snapshot file — landing it requires the diff to
- * be purely additive (precedent #9).
+ * be purely additive (precedent #schema-is-add-only).
  *
  * Output shape MUST stay byte-aligned with `captureSchemaShape` — including
  * `marks` (which the schema-invariant tests read to verify

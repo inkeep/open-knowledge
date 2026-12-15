@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { currentDesktopProduct } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { makeConfigYamlCheck } from './config-yaml.ts';
 
@@ -11,56 +12,56 @@ afterEach(() => {
     if (existsSync(d)) rmSync(d, { recursive: true, force: true });
   }
   tmpDirs = [];
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
-function makeProject(): string {
+function makeBrain(): string {
   const dir = mkdtempSync(join(tmpdir(), 'ok-health-config-'));
   tmpDirs.push(dir);
   return dir;
 }
 
 describe('config-yaml check', () => {
-  test('emits warn when .ok/config.yml is missing (project not initialized)', async () => {
-    const cwd = makeProject();
+  test('emits warn when .openknowledge/config.yml is missing (brain not initialized)', async () => {
+    const cwd = makeBrain();
     const def = makeConfigYamlCheck();
     const result = await def.run({ cwd });
     expect(result.status).toBe('warn');
     expect(result.summary).toContain('not found');
     expect(result.summary).toContain('not initialized');
-    expect(result.remediation).toContain('ok init');
+    expect(result.remediation).toContain(
+      'openknowledge brains create_local --op.source existing --op.folder .',
+    );
   });
 
-  test('passes when config parses; summary surfaces content.dir', async () => {
-    const cwd = makeProject();
-    mkdirSync(join(cwd, '.ok'), { recursive: true });
-    writeFileSync(join(cwd, '.ok', 'config.yml'), 'content:\n  dir: ./content\n');
-
-    const def = makeConfigYamlCheck({
-      loader: () => ({
-        sources: [join(cwd, '.ok/config.yml')],
-        config: { content: { dir: './content' } },
-      }),
+  test('Cloud diagnoses the shared setting that came with the folder before a server starts', async () => {
+    const cwd = makeBrain();
+    const home = makeBrain();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    expect(currentDesktopProduct().mcpServerName).toBe('openknowledge-cloud');
+    mkdirSync(join(cwd, '.openknowledge'));
+    const file = join(cwd, '.openknowledge', 'config.yml');
+    writeFileSync(file, 'validation:\n  links: loud\n');
+    const check = makeConfigYamlCheck();
+    expect(await check.run({ cwd })).toMatchObject({
+      status: 'warn',
+      summary: expect.stringContaining(`${file}: the value of validation.links`),
     });
+    writeFileSync(file, 'validation:\n  links: off\n');
+    expect(await check.run({ cwd })).toMatchObject({ status: 'pass', summary: 'parses' });
+  });
+
+  test('passes when config parses', async () => {
+    const cwd = makeBrain();
+    mkdirSync(join(cwd, '.openknowledge'), { recursive: true });
+    writeFileSync(join(cwd, '.openknowledge', 'config.yml'), 'validation:\n  links: error\n');
+
+    const def = makeConfigYamlCheck();
     const result = await def.run({ cwd });
     expect(result.status).toBe('pass');
-    expect(result.summary).toContain('./content');
-    expect(result.detail).toContain('config.yml');
-  });
-
-  test('fails when loader throws (schema invalid)', async () => {
-    const cwd = makeProject();
-    mkdirSync(join(cwd, '.ok'), { recursive: true });
-    writeFileSync(join(cwd, '.ok', 'config.yml'), 'content:\n  dir: 42\n');
-
-    const def = makeConfigYamlCheck({
-      loader: () => {
-        throw new Error('Invalid YAML: content.dir must be a string');
-      },
-    });
-    const result = await def.run({ cwd });
-    expect(result.status).toBe('fail');
-    expect(result.summary).toContain('failed to parse');
-    expect(result.detail).toContain('content.dir must be a string');
   });
 });
 
@@ -68,11 +69,13 @@ describe('config-yaml remediation names the running channel CLI', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   test.each([
-    ['stable', 'ok'],
-    ['beta', 'ok-beta'],
-  ])('%s: an uninitialized project names %s init', async (channel, command) => {
-    vi.stubEnv('OK_CHANNEL', channel);
-    const result = await makeConfigYamlCheck().run({ cwd: makeProject() });
-    expect(result.remediation).toBe(`Run \`${command} init\` to scaffold the project.`);
+    ['stable', 'openknowledge'],
+    ['beta', 'openknowledge-beta'],
+  ])('%s: an uninitialized brain names %s brains create_local', async (channel, command) => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+    const result = await makeConfigYamlCheck().run({ cwd: makeBrain() });
+    expect(result.remediation).toBe(
+      `Run \`${command} brains create_local --op.source existing --op.folder .\` to scaffold the brain.`,
+    );
   });
 });

@@ -1,5 +1,6 @@
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 /**
- * Verbatim fidelity (precedent #38, Y.Text-is-truth): the store serializes the body from
+ * Verbatim fidelity (precedent #ytext-is-truth, Y.Text-is-truth): the store serializes the body from
  * `Y.Text('source')` — the raw source bytes — NEVER from the XmlFragment (which would
  * re-canonicalize the markdown that gets projected verbatim into an agent's context).
  */
@@ -8,42 +9,43 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, relative, resolve, sep } from 'node:path';
 import {
+  AGENTS_SKILLS_ROOT,
+  isManagedArtifactDocName,
   LEGACY_SKILL_STORE_ROOT,
+  LIFECYCLE_ROOT,
   LINEAGE_EPOCH_KEY,
   MANAGED_ARTIFACT_PREFIX_SKILL,
   MANAGED_ARTIFACT_PREFIX_TEMPLATE,
   type ManagedArtifactScope,
+  OPENKNOWLEDGE_DIR,
   parseExternalSkillDocName,
   parseManagedArtifactName,
   SKILL_NAME_REGEX,
   skillRootActivationPath,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   atomicWriteFile,
   FileLockTimeoutError,
-  okUserHomeDir,
+  openKnowledgeUserHomeDir,
   withFileLock,
-} from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core/server';
 import type * as Y from 'yjs';
 import type { DeriveLossDetectOptions } from './bridge-loss-detector.ts';
+import type { DocumentKindFacts } from './cc1-broadcast.ts';
 import { applyDiskContentToDoc, FILE_WATCHER_ORIGIN } from './disk-content-intake.ts';
-import type { FileObservation } from './disk-receipts.ts';
+import { type MergeNoticeRecorder, moveReasonOfRefusal } from './doc-notices.ts';
 import { backUpDisplacedVersion } from './edit-backups.ts';
-import {
-  reportReconcileBothKept,
-  reportReconcileCheckFailed,
-  reportReconcileKeptLive,
-} from './external-change.ts';
+import { reportReconcileBothKept, reportReconcileCheckFailed } from './external-change.ts';
 import { externalSkillAbsPath } from './external-skill-registry.ts';
+import type { FileObservation } from './file-observation.ts';
 import { tracedAtomicFs, tracedMkdir } from './fs-traced.ts';
 import {
   globalSkillGraphRoots,
   knownSkillRootsFor,
-  resolveDefaultSkillHomeRel,
   resolveGlobalNativeSkillDir,
 } from './in-place-skills.ts';
 import { getLogger } from './logger.ts';
-import type { MergeHistoryRecorder } from './merge-history.ts';
 import {
   incrementManagedArtifactMerge,
   incrementManagedArtifactReconcile,
@@ -62,7 +64,13 @@ import {
 
 const log = getLogger('managed-artifact-persistence');
 
+export const managedArtifactDocumentKinds: DocumentKindFacts = Object.freeze({
+  isRegisteredMarkdownDocName: isManagedArtifactDocName,
+  namesEditableTextDocument: () => false,
+});
+
 export interface ManagedArtifactCtx {
+  readonly documentKinds: DocumentKindFacts;
   projectDir: string;
   homedirOverride?: string;
   lkgCache: Map<string, string>;
@@ -74,12 +82,12 @@ export interface ManagedArtifactCtx {
     liveContent: string,
     diskContent: string,
   ) => DeriveLossDetectOptions | undefined;
-  history: Pick<MergeHistoryRecorder, 'bothKept' | 'keptLive' | 'noticeBackup'> | null;
+  notices: Pick<MergeNoticeRecorder, 'bothKept' | 'noticeBackup'> | null;
 }
 
 type SettledMergeOutcome = Exclude<ManagedArtifactMergeOutcome, 'held'>;
 
-export type ManagedArtifactDrop =
+type ManagedArtifactDrop =
   | 'dropped-legacy-name'
   | 'dropped-unresolvable'
   | 'dropped-container-gone'
@@ -93,38 +101,9 @@ export type StoreManagedArtifactOutcome =
   | ManagedArtifactDrop
   | SettledMergeOutcome
   | SaveHold;
-
-export function storeManagedArtifactWroteFile(outcome: StoreManagedArtifactOutcome): boolean {
-  if (typeof outcome === 'object') return false;
-  switch (outcome) {
-    case 'persisted':
-    case 'merged':
-    case 'both-kept':
-    case 'kept-live':
-    case 'stash-fallback':
-      return true;
-    case 'no-op':
-    case 'write-failed':
-    case 'applied':
-    case 'unchanged':
-    case 'outside-taken-in':
-    case 'dropped-legacy-name':
-    case 'dropped-unresolvable':
-    case 'dropped-container-gone':
-    case 'dropped-intake-landed':
-      return false;
-    default:
-      return assertNeverStoreOutcome(outcome);
-  }
-}
-
-function assertNeverStoreOutcome(outcome: never): never {
-  throw new Error(`unhandled skill store outcome: ${String(outcome)}`);
-}
-
 type ManagedArtifactLocation = Pick<ManagedArtifactCtx, 'projectDir' | 'homedirOverride'>;
 
-export function homeFor(ctx: Pick<ManagedArtifactCtx, 'homedirOverride'>): string {
+function homeFor(ctx: Pick<ManagedArtifactCtx, 'homedirOverride'>): string {
   return ctx.homedirOverride ?? homedir();
 }
 
@@ -157,7 +136,7 @@ export function managedArtifactTimelinePaths(
   };
 }
 
-export function managedArtifactSkillsRoots(ctx: ManagedArtifactCtx): string[] {
+export function managedArtifactSkillsRoots(ctx: ManagedArtifactLocation): string[] {
   const home = homeFor(ctx);
   return globalSkillGraphRoots(home).filter((abs) =>
     existsSync(resolve(home, skillRootActivationPath(relative(home, abs).split(sep).join('/')))),
@@ -186,18 +165,17 @@ function managedSkillBundleDir(
   }
   const base = scope === 'global' ? homeFor(ctx) : ctx.projectDir;
   if (scope !== 'global') {
-    return resolve(base, '.ok', 'skills', name);
+    return resolve(brainStateRoot(base), OPENKNOWLEDGE_DIR, 'skills', name);
   }
   if (host !== null) {
     const root = knownSkillRootsFor(base, 'global').find((r) => r.editor === host);
     return root === undefined ? null : resolve(base, root.root, name);
   }
   const native = resolveGlobalNativeSkillDir(base, name);
-  const storeDir = resolve(base, '.ok', 'skills', name);
+  const storeDir = resolve(base, OPENKNOWLEDGE_DIR, 'skills', name);
   if (native !== null) return native;
   if (existsSync(resolve(storeDir, 'SKILL.md'))) return storeDir;
-  const homeRel = resolveDefaultSkillHomeRel(base, 'global');
-  return homeRel === null ? null : resolve(base, homeRel, name);
+  return resolve(base, AGENTS_SKILLS_ROOT, name);
 }
 
 function managedArtifactContainerDir(
@@ -311,7 +289,7 @@ export function loadManagedArtifactDoc(
 
   document.transact(() => {
     applyDiskContentToDoc(document, raw, undefined, documentName);
-    document.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, crypto.randomUUID());
+    document.getMap(LIFECYCLE_ROOT).set(LINEAGE_EPOCH_KEY, crypto.randomUUID());
   }, FILE_WATCHER_ORIGIN);
 
   ctx.setReconciledBase(documentName, raw);
@@ -326,10 +304,13 @@ async function backupExternalSkillOnce(
   if (ext.rel !== null) return;
   try {
     if (!existsSync(filePath)) return;
-    const backupDir = resolve(okUserHomeDir(homeFor(ctx)), 'edit-backups', ext.name);
+    const backupDir = resolve(openKnowledgeUserHomeDir(homeFor(ctx)), 'edit-backups', ext.name);
     const backupPath = resolve(backupDir, 'SKILL.md.bak');
     if (existsSync(backupPath)) return;
-    await tracedMkdir(backupDir, { recursive: true });
+    await tracedMkdir(backupDir, {
+      recursive: true,
+      mode: cloudStateDirectoryMode(backupDir, { home: homeFor(ctx) }),
+    });
     await atomicWriteFile(backupPath, readFileSync(filePath, 'utf-8'), { fs: tracedAtomicFs });
   } catch (e) {
     log.warn({ name: ext.name, err: e }, 'external-skill backup failed');
@@ -427,7 +408,12 @@ async function takeOutsideVersion(
     agree(documentName, disk.text, ctx);
     return settle('applied');
   }
-  const merge = reconcile({ docName: documentName, base, ours, theirs: disk.text });
+  const merge = reconcile(ctx.documentKinds, {
+    docName: documentName,
+    base,
+    ours,
+    theirs: disk.text,
+  });
   switch (merge.kind) {
     case 'noop':
       return settle('unchanged');
@@ -452,48 +438,37 @@ async function takeOutsideVersion(
       if (written === 'unreadable') return hold(heldFor('unreadable'));
       agree(documentName, merge.newContent, ctx);
       if (merge.kind === 'merged') return settle('merged');
-      ctx.history?.bothKept(documentName, { ours, theirs: disk.text }, merge.kept);
+      ctx.notices?.bothKept(documentName, merge.kept);
       reportReconcileBothKept(documentName, merge.kept, reportSite);
       return settle('both-kept');
     }
     case 'refused': {
       reportReconcileCheckFailed(documentName, merge, reportSite);
-      const saved =
-        ctx.history !== null &&
-        (await ctx.history.keptLive(
-          documentName,
-          { side: 'theirs', bytes: disk.text },
-          merge.reason,
-        ));
-      const backup = saved
-        ? null
-        : await backUpDisplacedVersion(homeFor(ctx), null, documentName, disk.text, 'SKILL.md');
-      if (!saved && backup === null) {
+      const backup = await backUpDisplacedVersion(
+        homeFor(ctx),
+        null,
+        documentName,
+        disk.text,
+        'SKILL.md',
+      );
+      if (backup === null) {
         log.warn(
           { documentName, reason: merge.reason },
-          'the outside version could not be merged or kept in history or the backup folder; nothing was written so it stays on disk',
+          'the outside version could not be merged or kept in the backup folder; nothing was written so it stays on disk',
         );
         return hold(heldFor('no-history-or-backup'));
       }
-      if (backup !== null) ctx.history?.noticeBackup(documentName, 'theirs', merge.reason, backup);
       const reread = readObservedText(filePath);
       if (reread.kind !== 'read' || reread.text !== disk.text) return 'retry';
-      const written = await writeChecked(
-        filePath,
-        documentName,
-        document.getText('source').toString(),
-        reread.observation,
-      );
+      const text = document.getText('source').toString();
+      const written = await writeChecked(filePath, documentName, text, reread.observation);
       if (written === 'moved') return 'retry';
       if (written === 'unreadable') return hold(heldFor('unreadable'));
-      agree(documentName, document.getText('source').toString(), ctx);
-      if (saved) {
-        reportReconcileKeptLive(documentName, merge.reason, reportSite);
-        return settle('kept-live');
-      }
+      ctx.notices?.noticeBackup(documentName, 'theirs', moveReasonOfRefusal(merge.reason), backup);
+      agree(documentName, text, ctx);
       log.warn(
-        { documentName, reason: merge.reason, backup: backup?.display },
-        'the outside version could not be merged or saved to history; it was kept in the backup folder and the version here stays',
+        { documentName, reason: merge.reason, backup: backup.display },
+        'the outside version could not be merged; it was kept in the backup folder and the version here stays',
       );
       return settle('stash-fallback');
     }
@@ -506,7 +481,7 @@ async function takeOutsideVersion(
 
 const MAX_OUTSIDE_VERSIONS_PER_STORE = 3;
 
-/** Serializes from `Y.Text('source')` (verbatim — precedent #38). */
+/** Serializes from `Y.Text('source')` (verbatim — precedent #ytext-is-truth). */
 export async function storeManagedArtifactDoc(
   document: Y.Doc,
   documentName: string,

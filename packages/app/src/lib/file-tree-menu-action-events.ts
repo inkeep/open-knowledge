@@ -1,10 +1,8 @@
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
 
-const FILE_TREE_MENU_ACTION_DELETE_EVENT = 'open-knowledge:file-tree-menu-action-delete';
-const FILE_TREE_MENU_ACTION_RENAME_EVENT = 'open-knowledge:file-tree-menu-action-rename';
-const FILE_TREE_MENU_ACTION_DUPLICATE_EVENT = 'open-knowledge:file-tree-menu-action-duplicate';
-const FILE_TREE_MENU_ACTION_IMPORT_TEMPLATE_EVENT =
-  'open-knowledge:file-tree-menu-action-import-template';
+const FILE_TREE_MENU_ACTION_DELETE_EVENT = 'openknowledge:file-tree-menu-action-delete';
+const FILE_TREE_MENU_ACTION_RENAME_EVENT = 'openknowledge:file-tree-menu-action-rename';
+const FILE_TREE_MENU_ACTION_DUPLICATE_EVENT = 'openknowledge:file-tree-menu-action-duplicate';
 
 interface MenuActionEventDetail {
   readonly target: ResolvedNavigationTarget;
@@ -12,10 +10,6 @@ interface MenuActionEventDetail {
 
 interface RenameMenuActionEventDetail extends MenuActionEventDetail {
   readonly nextName?: string;
-}
-
-interface ImportTemplateMenuActionEventDetail extends MenuActionEventDetail {
-  readonly deleteSource: boolean;
 }
 
 function emitMenuAction<T>(type: string, detail: T): void {
@@ -71,21 +65,5 @@ export function subscribeToFileTreeMenuActionDuplicate(
 ): () => void {
   return subscribeToMenuAction(FILE_TREE_MENU_ACTION_DUPLICATE_EVENT, ({ target }) =>
     onRequest(target),
-  );
-}
-
-export function emitFileTreeMenuActionImportTemplate(
-  target: ResolvedNavigationTarget,
-  deleteSource: boolean,
-): void {
-  emitMenuAction(FILE_TREE_MENU_ACTION_IMPORT_TEMPLATE_EVENT, { target, deleteSource });
-}
-
-export function subscribeToFileTreeMenuActionImportTemplate(
-  onRequest: (target: ResolvedNavigationTarget, deleteSource: boolean) => void,
-): () => void {
-  return subscribeToMenuAction<ImportTemplateMenuActionEventDetail>(
-    FILE_TREE_MENU_ACTION_IMPORT_TEMPLATE_EVENT,
-    ({ target, deleteSource }) => onRequest(target, deleteSource),
   );
 }

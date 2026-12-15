@@ -5,10 +5,12 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 import {
+  ASSET_PUBLISH_TEMP_STEM,
   ATOMIC_TEMP_GLOB,
   ATOMIC_TEMP_INFIX,
   ATOMIC_TEMP_PATH_RE,
   atomicTempPath,
+  isAssetPublishTemp,
 } from './atomic-temp-path.ts';
 
 const UUID = '0123abcd-0123-0123-0123-0123456789ab';
@@ -170,5 +172,25 @@ describe('ATOMIC_TEMP_GLOB and ATOMIC_TEMP_PATH_RE describe the same shape', () 
     expect(globVerdicts([UPPERCASE_HEX], true).get(UPPERCASE_HEX)).toBe(true);
     expect(globVerdicts([UPPERCASE_HEX], false).get(UPPERCASE_HEX)).toBe(false);
     expect(ATOMIC_TEMP_PATH_RE.test(UPPERCASE_HEX)).toBe(false);
+  });
+});
+
+describe('isAssetPublishTemp', () => {
+  test('names the temp file a publish step stages under its stem, and nothing else', () => {
+    const produced = atomicTempPath(ASSET_PUBLISH_TEMP_STEM);
+
+    expect(isAssetPublishTemp(produced)).toBe(true);
+    expect(isAssetPublishTemp(`.ok-upload.tmp.${UUID}`)).toBe(true);
+    for (const name of [
+      ASSET_PUBLISH_TEMP_STEM,
+      `photo.png.tmp.${UUID}`,
+      `x.ok-upload.tmp.${UUID}`,
+      `.ok-upload.tmp.${UUID}.png`,
+      `.ok-upload.tmp.${UUID.toUpperCase()}`,
+      `dir/.ok-upload.tmp.${UUID}`,
+      `.ok-upload${ATOMIC_TEMP_INFIX}12345.1699999999999`,
+    ]) {
+      expect(isAssetPublishTemp(name), name).toBe(false);
+    }
   });
 });

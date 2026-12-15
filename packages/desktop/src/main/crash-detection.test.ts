@@ -10,11 +10,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import type { ProcessTerminationLookup, ProcessTerminationQuery } from '@inkeep/open-knowledge';
-import type { OkBugReportCrashDetectedEvent } from '@inkeep/open-knowledge-core';
+import type { ProcessTerminationLookup, ProcessTerminationQuery } from '@inkeep/openknowledge';
+import type { OkBugReportCrashDetectedEvent } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { installWasInFlightDuring } from './auto-updater.ts';
 import {
+  type CrashDetection,
   type CrashDetectionDeps,
   createCrashDetection,
   GPU_CRASH_INVITE_THRESHOLD,
@@ -36,9 +37,28 @@ import type { StallRead, StallSnapshot, WatchdogRead } from './main-thread-watch
 import { buildMinidump } from './minidump.test-helper.ts';
 import { type AppState, emptyState } from './state-store.ts';
 
+const fullDisk = vi.hoisted(() => ({ paths: new Set<string>() }));
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...actual,
+    writeFileSync: (...args: Parameters<typeof actual.writeFileSync>) => {
+      const [target] = args;
+      if (typeof target === 'string' && fullDisk.paths.has(target)) {
+        throw Object.assign(new Error(`ENOSPC: no space left on device, open '${target}'`), {
+          code: 'ENOSPC',
+        });
+      }
+      actual.writeFileSync(...args);
+    },
+  };
+});
+
 const tmpDirs: string[] = [];
 
 afterEach(() => {
+  fullDisk.paths.clear();
   for (const dir of tmpDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -59,6 +79,7 @@ interface Rig {
   deps: CrashDetectionDeps;
   emitted: OkBugReportCrashDetectedEvent[];
   warnings: Record<string, unknown>[];
+  errors: Record<string, unknown>[];
   infos: Record<string, unknown>[];
   ownDump: Buffer;
   ownDumpStamped(version: string): Buffer;
@@ -92,6 +113,7 @@ function makeRig(): Rig {
   tmpDirs.push(dir);
   const emitted: OkBugReportCrashDetectedEvent[] = [];
   const warnings: Record<string, unknown>[] = [];
+  const errors: Record<string, unknown>[] = [];
   const infos: Record<string, unknown>[] = [];
   let rendererAvailable = true;
   let bootSessionUuid: string | null = 'boot-epoch-a';
@@ -129,6 +151,7 @@ function makeRig(): Rig {
     dir,
     emitted,
     warnings,
+    errors,
     infos,
     ownDump: buildMinidump(ownModules),
     ownDumpSimulated: buildMinidump(ownModules, { exceptionCode: 0x4350_7378 }),
@@ -245,6 +268,9 @@ function makeRig(): Rig {
         },
         warn: (payload) => {
           warnings.push(payload);
+        },
+        error: (payload) => {
+          errors.push(payload);
         },
       },
     },
@@ -548,6 +574,44 @@ describe('recoverable GPU crashes', () => {
     expect(rig.emitted).toHaveLength(0);
   });
 
+  test('each GPU crash death logs the GPU mode read at that death', () => {
+    const rig = makeRig();
+    const statuses = [
+      { gpu_compositing: 'enabled', rasterization: 'enabled' },
+      { gpu_compositing: 'disabled_software', rasterization: 'disabled_software' },
+    ];
+    let reads = 0;
+    const detection = createCrashDetection({
+      ...rig.deps,
+      gpuFeatureStatus: () => statuses[Math.min(reads++, statuses.length - 1)] ?? {},
+    });
+
+    detection.handleChildProcessGone({ type: 'GPU', reason: 'crashed' });
+    detection.handleChildProcessGone({ type: 'GPU', reason: 'crashed' });
+    detection.handleChildProcessGone({ type: 'GPU', reason: 'clean-exit' });
+
+    const gpuDeaths = rig.warnings.filter((w) => w.event === 'crash-detection.child-process-gone');
+    expect(gpuDeaths.map((w) => w.gpuFeatureStatus)).toEqual(statuses);
+    expect(reads).toBe(2);
+  });
+
+  test('a non-GPU death does not read the GPU mode', () => {
+    const rig = makeRig();
+    let reads = 0;
+    const detection = createCrashDetection({
+      ...rig.deps,
+      gpuFeatureStatus: () => {
+        reads += 1;
+        return { gpu_compositing: 'enabled' };
+      },
+    });
+
+    detection.handleChildProcessGone({ type: 'Utility', reason: 'crashed' });
+
+    expect(reads).toBe(0);
+    expect(childGoneLog(rig)).not.toHaveProperty('gpuFeatureStatus');
+  });
+
   test('every other child process still invites on its first death', () => {
     const rig = makeRig();
     const detection = createCrashDetection(rig.deps);
@@ -711,6 +775,7 @@ describe('machine-level death suppression', () => {
     const rig = makeRig();
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -750,6 +815,7 @@ describe('machine-level death suppression', () => {
     const rig = makeRig();
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -805,6 +871,7 @@ describe('machine-level death suppression', () => {
     const rig = makeRig();
     const warnLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: () => {},
       warn: (payload: Record<string, unknown>) => {
         warnLines.push(payload);
@@ -828,6 +895,7 @@ describe('machine-level death suppression', () => {
     const rig = makeRig();
     const warnLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: () => {},
       warn: (payload: Record<string, unknown>) => {
         warnLines.push(payload);
@@ -850,6 +918,7 @@ describe('machine-level death suppression', () => {
     const rig = makeRig();
     const warnLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: () => {},
       warn: (payload: Record<string, unknown>) => {
         warnLines.push(payload);
@@ -900,6 +969,7 @@ describe('machine-level death suppression', () => {
     const rig = makeRig();
     const warnLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: () => {},
       warn: (payload: Record<string, unknown>) => {
         warnLines.push(payload);
@@ -1196,6 +1266,7 @@ describe('crash-dump ownership filtering', () => {
     const rig = makeRig();
     const warnLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: () => {},
       warn: (payload: Record<string, unknown>) => {
         warnLines.push(payload);
@@ -1216,6 +1287,7 @@ describe('crash-dump ownership filtering', () => {
     const rig = makeRig();
     const warnLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: () => {},
       warn: (payload: Record<string, unknown>) => {
         warnLines.push(payload);
@@ -1236,6 +1308,7 @@ describe('crash-dump ownership filtering', () => {
     const rig = makeRig();
     const warnLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: () => {},
       warn: (payload: Record<string, unknown>) => {
         warnLines.push(payload);
@@ -1255,6 +1328,7 @@ describe('crash-dump ownership filtering', () => {
     const rig = makeRig();
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1373,7 +1447,7 @@ describe('the version a boot invitation attributes the crash to', () => {
     expect(armed.crashedAppVersion).toBe(CRASHED_VERSION);
   });
 
-  test('an unreadable dump ahead of an owned one leaves the version unknown', () => {
+  test('an unreadable event dump leaves the version unknown and the dump unavailable', () => {
     const rig = makeRig();
     const sessionA = createCrashDetection(rig.deps);
     sessionA.detectBootCrash();
@@ -1387,7 +1461,7 @@ describe('the version a boot invitation attributes the crash to', () => {
 
     expect(armed.eventId).toBe(`boot:dump:${tornAt.getTime()}`);
     expect(armed.crashedAppVersion).toBeUndefined();
-    expect(armed.minidumpAvailable).toBe(true);
+    expect(armed.minidumpAvailable).toBe(false);
   });
 
   test('an unchanged version is still reported, so agreement is legible', () => {
@@ -1484,6 +1558,7 @@ describe('the version a boot invitation attributes the crash to', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1506,6 +1581,7 @@ describe('the version a boot invitation attributes the crash to', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1533,6 +1609,7 @@ describe('the version a boot invitation attributes the crash to', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1552,6 +1629,7 @@ describe('the version a boot invitation attributes the crash to', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1574,6 +1652,7 @@ describe('the version a boot invitation attributes the crash to', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1619,6 +1698,7 @@ describe('when a boot invitation says the dead session stopped', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1644,6 +1724,7 @@ describe('when a boot invitation says the dead session stopped', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1672,6 +1753,7 @@ describe('when a boot invitation says the dead session stopped', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1699,6 +1781,7 @@ describe('when a boot invitation says the dead session stopped', () => {
 
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -1818,6 +1901,7 @@ describe('auto-update install kill suppression', () => {
     const rig = makeRig();
     const infoLines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         infoLines.push(payload);
       },
@@ -2168,6 +2252,7 @@ describe('the instant the install-kill question is asked in', () => {
   function captureInfo(rig: Rig): Array<Record<string, unknown>> {
     const lines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         lines.push(payload);
       },
@@ -2474,7 +2559,7 @@ describe('dumps of deaths the app declined to prompt for', () => {
     expect(sessionB.newestMinidumpForReport().path).not.toBeNull();
   });
 
-  test('a boot that arms for another reason still offers the retired dump', () => {
+  test('a boot invitation omits a dump retired for another event', () => {
     const rig = makeRig();
     const sessionA = createCrashDetection(rig.deps);
     expect(sessionA.detectBootCrash()).toBeNull();
@@ -2489,7 +2574,7 @@ describe('dumps of deaths the app declined to prompt for', () => {
     const armed = bootInvite(createCrashDetection(rig.deps).detectBootCrash());
     expect(armed.context.dirtyShutdown).toBe(true);
     expect(armed.context.newMinidumps).toBe(0);
-    expect(armed.minidumpAvailable).toBe(true);
+    expect(armed.minidumpAvailable).toBe(false);
   });
 
   test('a threshold death that lost the invite slot still prompts at the next boot', () => {
@@ -3120,6 +3205,7 @@ describe('whether the previous session died or hung', () => {
   function captureLines(rig: Rig): Array<Record<string, unknown>> {
     const lines: Array<Record<string, unknown>> = [];
     rig.deps.logger = {
+      error: () => {},
       info: (payload: Record<string, unknown>) => {
         lines.push(payload);
       },
@@ -3597,6 +3683,106 @@ describe('the dump a report invitation is bound to', () => {
       status: 'bound',
       path: armingPath,
     });
+  });
+
+  test('a dirty shutdown binds no dump its session outlived', () => {
+    const rig = makeRig();
+    const sessionA = createCrashDetection(rig.deps);
+    sessionA.detectBootCrash();
+    seedMinidump(rig, 'pending/recovered-renderer.dmp', rig.tick());
+    sessionA.noteAlive();
+
+    const session = createCrashDetection(rig.deps);
+    const armed = bootInvite(session.detectBootCrash());
+
+    expect(armed.context.dirtyShutdown).toBe(true);
+    expect(armed.context.newMinidumps).toBe(1);
+    expect(armed.minidumpAvailable).toBe(false);
+    expect(session.minidumpForCrashEvent(armed.eventId)).toEqual({ status: 'none-bound' });
+    expect(rig.infos.find((line) => line.event === 'crash-detection.boot')).toMatchObject({
+      boundDump: null,
+      boundDumpReason: 'none-after-last-alive',
+    });
+  });
+
+  test('a dirty shutdown binds the dump written after its session was last alive', () => {
+    const rig = makeRig();
+    const sessionA = createCrashDetection(rig.deps);
+    sessionA.detectBootCrash();
+    seedMinidump(rig, 'pending/recovered-renderer.dmp', rig.tick());
+    sessionA.noteAlive();
+    const deathPath = seedMinidump(rig, 'pending/death.dmp', rig.tick());
+
+    const session = createCrashDetection(rig.deps);
+    const armed = bootInvite(session.detectBootCrash());
+
+    expect(armed.context.dirtyShutdown).toBe(true);
+    expect(armed.minidumpAvailable).toBe(true);
+    expect(session.minidumpForCrashEvent(armed.eventId)).toEqual({
+      status: 'bound',
+      path: deathPath,
+    });
+    expect(rig.infos.find((line) => line.event === 'crash-detection.boot')).toMatchObject({
+      boundDump: 'death.dmp',
+      boundDumpReason: 'written-after-last-alive',
+    });
+  });
+
+  test('a dirty shutdown with no readable heartbeat binds no dump, even one of ours', () => {
+    const rig = makeRig();
+    createCrashDetection(rig.deps).detectBootCrash();
+    writeFileSync(rig.deps.sentinelPath, '{"bootId":"17');
+    seedMinidump(rig, 'pending/unattributed.dmp', rig.tick());
+
+    const session = createCrashDetection(rig.deps);
+    const armed = bootInvite(session.detectBootCrash());
+
+    expect(armed.context.dirtyShutdown).toBe(true);
+    expect(armed.context.newMinidumps).toBe(1);
+    expect(armed.minidumpAvailable).toBe(false);
+    expect(session.minidumpForCrashEvent(armed.eventId)).toEqual({ status: 'none-bound' });
+  });
+
+  test.each([
+    { unknownDir: 'completed', ownedDir: 'pending' },
+    { unknownDir: 'pending', ownedDir: 'completed' },
+  ])(
+    'a dump of ours that shares the event time with an unidentifiable one is offered whatever the folder order (unidentifiable one in $unknownDir)',
+    ({ unknownDir, ownedDir }) => {
+      const rig = makeRig();
+      afterCleanQuit(rig);
+      const crashAt = rig.tick();
+      seedMinidump(rig, `${unknownDir}/unidentifiable.dmp`, crashAt, UNPARSEABLE_DUMP);
+      const ownedPath = seedMinidump(rig, `${ownedDir}/ours.dmp`, crashAt);
+
+      const session = createCrashDetection(rig.deps);
+      const armed = bootInvite(session.detectBootCrash());
+
+      expect(armed.eventId).toBe(`boot:dump:${crashAt.getTime()}`);
+      expect(armed.minidumpAvailable).toBe(true);
+      expect(session.minidumpForCrashEvent(armed.eventId)).toEqual({
+        status: 'bound',
+        path: ownedPath,
+      });
+    },
+  );
+
+  test('a dump of ours retired for a declined death is not offered for an unidentifiable dump at the same time', () => {
+    const rig = makeRig();
+    const sessionA = createCrashDetection(rig.deps);
+    sessionA.detectBootCrash();
+    sessionA.handleChildProcessGone({ type: 'GPU', reason: 'crashed' });
+    const crashAt = new Date(rig.nowMs() + 5_000);
+    seedMinidump(rig, 'completed/gpu.dmp', crashAt, rig.ownDumpWithProcessType('gpu-process'));
+    seedMinidump(rig, 'pending/unidentifiable.dmp', crashAt, UNPARSEABLE_DUMP);
+    sessionA.markCleanQuit();
+
+    const session = createCrashDetection(rig.deps);
+    const armed = bootInvite(session.detectBootCrash());
+
+    expect(armed.eventId).toBe(`boot:dump:${crashAt.getTime()}`);
+    expect(armed.minidumpAvailable).toBe(false);
+    expect(session.minidumpForCrashEvent(armed.eventId)).toEqual({ status: 'none-bound' });
   });
 
   test('Crashpad moving the bound dump between its database folders keeps the binding', () => {
@@ -4286,7 +4472,12 @@ describe('a session the OS ended to relieve memory pressure', () => {
     expect(rig.emitted).toHaveLength(0);
 
     expect(rig.processTerminationQueries).toEqual([
-      { pid: 20480, fromMs: Date.parse(lastAliveAt), toMs: rig.nowMs() },
+      {
+        pid: 20480,
+        fromMs: Date.parse(lastAliveAt),
+        lastWitnessedMs: Date.parse(lastAliveAt),
+        toMs: rig.nowMs(),
+      },
     ]);
     expect(machineDeathLine(rig)).toMatchObject({
       reason: 'os-memory-pressure',
@@ -4320,6 +4511,84 @@ describe('a session the OS ended to relieve memory pressure', () => {
     );
     expect(bootLine(rig)).toMatchObject({ previousPid: 20480, processTermination: kill });
     expect(machineDeathLine(rig)).toBeUndefined();
+  });
+
+  test('a kill the Linux journal recorded still prompts, and the boot line names it', () => {
+    const rig = makeRig();
+    createCrashDetection(rig.deps).detectBootCrash();
+
+    const kill: ProcessTerminationLookup = {
+      outcome: 'killed',
+      source: 'linux-journal',
+      searched: { since: '2026-07-10T00:00:00.000Z', until: '2026-07-10T00:05:01.000Z' },
+      at: '2026-07-10T00:00:30.000000+00:00',
+      action: 'oom-kill',
+      trigger: null,
+    };
+    rig.setProcessTermination(kill);
+    expect(bootInvite(createCrashDetection(rig.deps).detectBootCrash()).context.dirtyShutdown).toBe(
+      true,
+    );
+    expect(bootLine(rig)).toMatchObject({ previousPid: 20480, processTermination: kill });
+    expect(machineDeathLine(rig)).toBeUndefined();
+  });
+
+  test.each([
+    { mainThread: 'heard', mainTicksObserved: 4 },
+    { mainThread: 'never heard', mainTicksObserved: 0 },
+  ])(
+    'the OS is asked about the time after the last liveness witness, not only the last heartbeat, when the witness $mainThread the main thread',
+    ({ mainTicksObserved }) => {
+      const rig = makeRig();
+      createCrashDetection(rig.deps).detectBootCrash();
+      const sentinel = readSentinel(rig);
+      const lastAliveMs = Date.parse(sentinel.lastAliveAt ?? '');
+      const witnessedMs = lastAliveMs + 5_000;
+      rig.setWatchdogRead({
+        kind: 'record',
+        record: {
+          schemaVersion: 1,
+          bootId: sentinel.bootId ?? '',
+          writtenAt: new Date(witnessedMs).toISOString(),
+          tickMs: 5_000,
+          blockedForMs: 0,
+          mainTicksObserved,
+        },
+      });
+
+      bootInvite(createCrashDetection(rig.deps).detectBootCrash());
+      expect(rig.processTerminationQueries).toMatchObject([
+        { pid: 20480, fromMs: lastAliveMs, lastWitnessedMs: witnessedMs },
+      ]);
+    },
+  );
+
+  test('the OS is asked about the time after the last heartbeat when the liveness witness stopped before it', () => {
+    const rig = makeRig();
+    const dying = createCrashDetection(rig.deps);
+    dying.detectBootCrash();
+    const bootId = readSentinel(rig).bootId ?? '';
+    const witnessedMs = rig.nowMs();
+    rig.advance(60 * 60_000);
+    dying.noteAlive();
+    const lastAliveMs = Date.parse(readSentinel(rig).lastAliveAt ?? '');
+    expect(lastAliveMs).toBeGreaterThan(witnessedMs);
+    rig.setWatchdogRead({
+      kind: 'record',
+      record: {
+        schemaVersion: 1,
+        bootId,
+        writtenAt: new Date(witnessedMs).toISOString(),
+        tickMs: 5_000,
+        blockedForMs: 0,
+        mainTicksObserved: 4,
+      },
+    });
+
+    bootInvite(createCrashDetection(rig.deps).detectBootCrash());
+    expect(rig.processTerminationQueries).toMatchObject([
+      { pid: 20480, fromMs: lastAliveMs, lastWitnessedMs: lastAliveMs },
+    ]);
   });
 
   test('a death the OS has no record of still prompts, and says the OS was asked', () => {
@@ -4577,5 +4846,220 @@ describe('when the installed app last changed on disk', () => {
       kind: 'unreadable',
       error: 'ENOENT',
     });
+  });
+});
+
+describe('when the sentinel cannot be written', () => {
+  function fillDisk(rig: Rig): void {
+    fullDisk.paths.add(rig.deps.sentinelPath);
+  }
+
+  function freeDisk(rig: Rig): void {
+    fullDisk.paths.delete(rig.deps.sentinelPath);
+  }
+
+  function writeFailedLines(lines: Record<string, unknown>[]): Record<string, unknown>[] {
+    return lines.filter((line) => line.event === 'crash-detection.sentinel-write-failed');
+  }
+
+  test('a failed arm is one error, and the heartbeat that lands the sentinel logs that it armed late', () => {
+    const rig = makeRig();
+    fillDisk(rig);
+    const detection = createCrashDetection(rig.deps);
+
+    detection.detectBootCrash();
+    const armFailedAt = new Date(rig.nowMs()).toISOString();
+
+    expect(existsSync(rig.deps.sentinelPath)).toBe(false);
+    expect(writeFailedLines(rig.errors)).toEqual([
+      expect.objectContaining({ context: 'arm', sentinelArmed: false, failureCount: 1 }),
+    ]);
+    expect(writeFailedLines(rig.warnings)).toEqual([]);
+
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    detection.noteAlive();
+    expect(writeFailedLines(rig.warnings)).toEqual([
+      expect.objectContaining({ context: 'alive', sentinelArmed: false, failureCount: 2 }),
+    ]);
+
+    freeDisk(rig);
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    detection.noteAlive();
+
+    expect(existsSync(rig.deps.sentinelPath)).toBe(true);
+    expect(
+      rig.infos.filter((line) => line.event === 'crash-detection.sentinel-armed-late'),
+    ).toEqual([expect.objectContaining({ context: 'alive', armFailedAt, failureCount: 2 })]);
+    expect(writeFailedLines(rig.errors)).toHaveLength(1);
+  });
+
+  test('a crash after a failed arm is still reported, and its breadcrumb names the failed arm', () => {
+    const rig = makeRig();
+    fillDisk(rig);
+    const dying = createCrashDetection(rig.deps);
+    dying.detectBootCrash();
+    const armFailedAt = new Date(rig.nowMs()).toISOString();
+    freeDisk(rig);
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    dying.noteAlive();
+
+    rig.advance(5 * 60_000);
+    bootInvite(createCrashDetection(rig.deps).detectBootCrash());
+
+    const breadcrumb = rig.infos.find((line) => line.event === 'crash-detection.boot');
+    expect(breadcrumb?.previousSentinelWriteFailures).toEqual({
+      count: 1,
+      firstFailedAt: armFailedAt,
+      lastFailedAt: armFailedAt,
+      contexts: ['arm'],
+    });
+  });
+
+  test('repeated heartbeat failures stay one warning each and never escalate', () => {
+    const rig = makeRig();
+    const detection = createCrashDetection(rig.deps);
+    detection.detectBootCrash();
+    fillDisk(rig);
+
+    for (let i = 0; i < 7; i++) {
+      rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+      detection.noteAlive();
+    }
+
+    expect(writeFailedLines(rig.warnings).map((line) => line.failureCount)).toEqual([
+      1, 2, 3, 4, 5, 6, 7,
+    ]);
+    expect(writeFailedLines(rig.warnings).every((line) => line.sentinelArmed === true)).toBe(true);
+    expect(rig.errors).toEqual([]);
+
+    freeDisk(rig);
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    detection.noteAlive();
+    expect(rig.infos.some((line) => line.event === 'crash-detection.sentinel-armed-late')).toBe(
+      false,
+    );
+    expect(readSentinel(rig).writeFailures).toEqual(
+      expect.objectContaining({ count: 7, contexts: ['alive'] }),
+    );
+  });
+
+  test.each([
+    ['os-shutdown', (detection: CrashDetection) => detection.noteOsShutdown(['restart'])],
+    ['suspend', (detection: CrashDetection) => detection.noteSuspend()],
+    ['resume', (detection: CrashDetection) => detection.noteResume()],
+  ] as const)(
+    'a failed %s write stays a warning and is recorded by the next write that lands',
+    (context, note) => {
+      const rig = makeRig();
+      const detection = createCrashDetection(rig.deps);
+      detection.detectBootCrash();
+      fillDisk(rig);
+
+      note(detection);
+
+      expect(writeFailedLines(rig.warnings)).toEqual([
+        expect.objectContaining({ context, sentinelArmed: true, failureCount: 1 }),
+      ]);
+      expect(rig.errors).toEqual([]);
+
+      freeDisk(rig);
+      rig.advance(10_000);
+      detection.noteAlive();
+      expect(readSentinel(rig).writeFailures).toEqual(
+        expect.objectContaining({ count: 1, contexts: [context] }),
+      );
+    },
+  );
+
+  test('a shutdown marker whose write failed lands with the next heartbeat and still suppresses', () => {
+    const rig = makeRig();
+    const detection = createCrashDetection(rig.deps);
+    detection.detectBootCrash();
+    fillDisk(rig);
+    detection.noteOsShutdown(['restart']);
+    freeDisk(rig);
+    rig.advance(10_000);
+    detection.noteAlive();
+
+    expect(createCrashDetection(rig.deps).detectBootCrash()).toBeNull();
+
+    const breadcrumb = rig.warnings.find(
+      (line) => line.event === 'crash-detection.machine-level-death',
+    );
+    expect(breadcrumb?.reason).toBe('os-shutdown');
+    expect(breadcrumb?.previousSentinelWriteFailures).toEqual(
+      expect.objectContaining({ count: 1, contexts: ['os-shutdown'] }),
+    );
+  });
+
+  test('a crash after an earlier run of failed writes names the run a later write carried, not the shutdown write that never landed', () => {
+    const rig = makeRig();
+    const dying = createCrashDetection(rig.deps);
+    dying.detectBootCrash();
+    fillDisk(rig);
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    dying.noteAlive();
+    const firstFailedAt = new Date(rig.nowMs()).toISOString();
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    dying.noteAlive();
+    const lastFailedAt = new Date(rig.nowMs()).toISOString();
+    freeDisk(rig);
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    dying.noteAlive();
+    fillDisk(rig);
+    dying.noteOsShutdown(['restart']);
+    freeDisk(rig);
+
+    expect(writeFailedLines(rig.warnings).at(-1)).toEqual(
+      expect.objectContaining({ context: 'os-shutdown', failureCount: 3 }),
+    );
+    expect(readSentinel(rig).pendingOsShutdownAt).toBeUndefined();
+
+    bootInvite(createCrashDetection(rig.deps).detectBootCrash());
+
+    const breadcrumb = rig.infos.find((line) => line.event === 'crash-detection.boot');
+    expect(breadcrumb?.previousSentinelWriteFailures).toEqual({
+      count: 2,
+      firstFailedAt,
+      lastFailedAt,
+      contexts: ['alive'],
+    });
+  });
+
+  test('a failed arm and a failed heartbeat both survive later landed writes into the next boot', () => {
+    const rig = makeRig();
+    fillDisk(rig);
+    const dying = createCrashDetection(rig.deps);
+    dying.detectBootCrash();
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    dying.noteAlive();
+    freeDisk(rig);
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    dying.noteAlive();
+    rig.advance(SENTINEL_HEARTBEAT_INTERVAL_MS);
+    dying.noteAlive();
+
+    bootInvite(createCrashDetection(rig.deps).detectBootCrash());
+
+    const breadcrumb = rig.infos.find((line) => line.event === 'crash-detection.boot');
+    expect(breadcrumb?.previousSentinelWriteFailures).toEqual(
+      expect.objectContaining({ count: 2, contexts: ['arm', 'alive'] }),
+    );
+  });
+
+  test('a previous sentinel that carried no write failures, or a malformed record of them, logs null', () => {
+    const rig = makeRig();
+    createCrashDetection(rig.deps).detectBootCrash();
+    bootInvite(createCrashDetection(rig.deps).detectBootCrash());
+
+    const sentinel = readSentinel(rig);
+    writeFileSync(
+      rig.deps.sentinelPath,
+      `${JSON.stringify({ ...sentinel, writeFailures: { count: 'many', contexts: 'arm' } })}\n`,
+    );
+    bootInvite(createCrashDetection(rig.deps).detectBootCrash());
+
+    const breadcrumbs = rig.infos.filter((line) => line.event === 'crash-detection.boot');
+    expect(breadcrumbs.map((line) => line.previousSentinelWriteFailures)).toEqual([null, null]);
   });
 });

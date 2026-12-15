@@ -4,10 +4,13 @@ import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
+  assertAllConverged,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
   pollUntil,
+  readTestDoc,
   type TestClient,
   type TestServer,
 } from './test-harness';
@@ -140,4 +143,45 @@ describe('map-driven Observer A — cross-CRDT integration', () => {
       for (const c of clients) await c.cleanup();
     }
   }, 30_000);
+});
+
+test('a Source paste continues after its first chunk when Visual closes the fence', async () => {
+  const clients = await createTestClients(server.port, {
+    count: 2,
+    perClientOptions: { syncControl: true },
+  });
+  const [source, visual] = clients;
+  const beforePaste = 'Untouched paragraph\n\n```html\n<div></div>\n```';
+  const suffix = '\n\nExisting paragraph\n';
+  const firstChunk = 'Paste header\n\nFirst chunk';
+  const continuation = ' and its continuation';
+  const following = 'Following paragraph';
+  try {
+    await agentWriteMd(server.port, beforePaste + suffix, {
+      docName: source.docName,
+      position: 'replace',
+    });
+    await pollUntil(() => clients.every((c) => c.ytext.toString() === beforePaste + suffix));
+    source.ytext.insert(beforePaste.length, firstChunk);
+    await pollUntil(() => visual.fragment.toString().includes(firstChunk));
+    source.pauseSync();
+    appendParagraph(visual, following);
+    const closedSuffix = `\n\nExisting paragraph\n\`\`\`\n\n${following}\n`;
+    await pollUntil(() => visual.ytext.toString().endsWith(closedSuffix));
+    expect(source.ytext.toString()).toBe(beforePaste + firstChunk + suffix);
+    source.ytext.insert(beforePaste.length + firstChunk.length, continuation);
+    source.resumeSync();
+    for (const client of clients) await awaitConvergedServerText(server, client);
+    await assertAllConverged(clients);
+    await server.settleLocalFiles();
+    await pollUntil(() => readTestDoc(server.contentDir, source.docName).includes(continuation));
+    const expected = beforePaste + firstChunk + continuation + closedSuffix;
+    expect({
+      source: source.ytext.toString(),
+      visual: visual.ytext.toString(),
+      saved: readTestDoc(server.contentDir, source.docName),
+    }).toEqual({ source: expected, visual: expected, saved: expected });
+  } finally {
+    for (const client of clients) await client.cleanup();
+  }
 });

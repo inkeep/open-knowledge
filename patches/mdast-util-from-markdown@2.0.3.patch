@@ -1,0 +1,212 @@
+diff --git a/dev/lib/index.js b/dev/lib/index.js
+index 51b7144c862faaa6997d9a87c6fb9717ed09f59c..4712b971ed9f5929b7072512ded3bd253384ee26 100644
+--- a/dev/lib/index.js
++++ b/dev/lib/index.js
+@@ -226,25 +226,29 @@ function compiler(options) {
+     }
+     /** @type {Array<number>} */
+     const listStack = []
++    /** @type {Array<Event>} */
++    const prepared = []
+     let index = -1
+ 
+     while (++index < events.length) {
+-      // We preprocess lists to add `listItem` tokens, and to infer whether
+-      // items the list itself are spread out.
++      prepared.push(events[index])
++
+       if (
+         events[index][1].type === types.listOrdered ||
+         events[index][1].type === types.listUnordered
+       ) {
+         if (events[index][0] === 'enter') {
+-          listStack.push(index)
++          listStack.push(prepared.length - 1)
+         } else {
+           const tail = listStack.pop()
+           assert(typeof tail === 'number', 'expected list to be open')
+-          index = prepareList(events, tail, index)
++          prepareList(prepared, tail)
+         }
+       }
+     }
+ 
++    events = prepared
++
+     index = -1
+ 
+     while (++index < events.length) {
+@@ -292,10 +296,10 @@ function compiler(options) {
+   /**
+    * @param {Array<Event>} events
+    * @param {number} start
+-   * @param {number} length
+-   * @returns {number}
++   * @returns {undefined}
+    */
+-  function prepareList(events, start, length) {
++  function prepareList(events, start) {
++    const end = events.length - 1
+     let index = start - 1
+     let containerBalance = -1
+     let listSpread = false
+@@ -307,8 +311,10 @@ function compiler(options) {
+     let firstBlankLineIndex
+     /** @type {boolean | undefined} */
+     let atMarker
++    /** @type {Array<{at: number, event: Event}>} */
++    const insertions = []
+ 
+-    while (++index <= length) {
++    while (++index <= end) {
+       const event = events[index]
+ 
+       switch (event[1].type) {
+@@ -413,9 +419,10 @@ function compiler(options) {
+             lineIndex ? events[lineIndex][1].start : event[1].end
+           )
+ 
+-          events.splice(lineIndex || index, 0, ['exit', listItem, event[2]])
+-          index++
+-          length++
++          insertions.push({
++            at: lineIndex || index,
++            event: ['exit', listItem, event[2]]
++          })
+         }
+ 
+         // Create a new list item.
+@@ -429,17 +436,31 @@ function compiler(options) {
+             end: undefined
+           }
+           listItem = item
+-          events.splice(index, 0, ['enter', item, event[2]])
+-          index++
+-          length++
++          insertions.push({at: index, event: ['enter', item, event[2]]})
+           firstBlankLineIndex = undefined
+           atMarker = true
+         }
+       }
+     }
+ 
++    const listEvents = events.splice(start)
++    let insertion = 0
++    index = -1
++
++    while (++index < listEvents.length) {
++      while (
++        insertion < insertions.length &&
++        insertions[insertion].at === start + index
++      ) {
++        events.push(insertions[insertion++].event)
++      }
++
++      events.push(listEvents[index])
++    }
++
++    assert(insertion === insertions.length, 'expected insertions to be merged')
++
+     events[start][1]._spread = listSpread
+-    return length
+   }
+ 
+   /**
+diff --git a/lib/index.js b/lib/index.js
+index 90e17befb5712e97284e97cd6689bc14ac42c1ba..c65103d967edd3ae2977703bdc86f144c20a33a1 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -217,19 +217,21 @@ function compiler(options) {
+     };
+     /** @type {Array<number>} */
+     const listStack = [];
++    /** @type {Array<Event>} */
++    const prepared = [];
+     let index = -1;
+     while (++index < events.length) {
+-      // We preprocess lists to add `listItem` tokens, and to infer whether
+-      // items the list itself are spread out.
++      prepared.push(events[index]);
+       if (events[index][1].type === "listOrdered" || events[index][1].type === "listUnordered") {
+         if (events[index][0] === 'enter') {
+-          listStack.push(index);
++          listStack.push(prepared.length - 1);
+         } else {
+           const tail = listStack.pop();
+-          index = prepareList(events, tail, index);
++          prepareList(prepared, tail);
+         }
+       }
+     }
++    events = prepared;
+     index = -1;
+     while (++index < events.length) {
+       const handler = config[events[index][0]];
+@@ -272,10 +274,10 @@ function compiler(options) {
+   /**
+    * @param {Array<Event>} events
+    * @param {number} start
+-   * @param {number} length
+-   * @returns {number}
++   * @returns {undefined}
+    */
+-  function prepareList(events, start, length) {
++  function prepareList(events, start) {
++    const end = events.length - 1;
+     let index = start - 1;
+     let containerBalance = -1;
+     let listSpread = false;
+@@ -287,7 +289,8 @@ function compiler(options) {
+     let firstBlankLineIndex;
+     /** @type {boolean | undefined} */
+     let atMarker;
+-    while (++index <= length) {
++    const insertions = [];
++    while (++index <= end) {
+       const event = events[index];
+       switch (event[1].type) {
+         case "listUnordered":
+@@ -353,9 +356,10 @@ function compiler(options) {
+ 
+           // Fix position.
+           listItem.end = Object.assign({}, lineIndex ? events[lineIndex][1].start : event[1].end);
+-          events.splice(lineIndex || index, 0, ['exit', listItem, event[2]]);
+-          index++;
+-          length++;
++          insertions.push({
++            at: lineIndex || index,
++            event: ['exit', listItem, event[2]]
++          });
+         }
+ 
+         // Create a new list item.
+@@ -369,16 +373,25 @@ function compiler(options) {
+             end: undefined
+           };
+           listItem = item;
+-          events.splice(index, 0, ['enter', item, event[2]]);
+-          index++;
+-          length++;
++          insertions.push({
++            at: index,
++            event: ['enter', item, event[2]]
++          });
+           firstBlankLineIndex = undefined;
+           atMarker = true;
+         }
+       }
+     }
++    const listEvents = events.splice(start);
++    let insertion = 0;
++    index = -1;
++    while (++index < listEvents.length) {
++      while (insertion < insertions.length && insertions[insertion].at === start + index) {
++        events.push(insertions[insertion++].event);
++      }
++      events.push(listEvents[index]);
++    }
+     events[start][1]._spread = listSpread;
+-    return length;
+   }
+ 
+   /**

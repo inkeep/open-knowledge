@@ -1,25 +1,28 @@
-import { IMAGE_EXTENSIONS } from '@inkeep/open-knowledge-core/constants/upload';
-import { parseWikiLink } from '@inkeep/open-knowledge-core/extensions/wiki-link';
-import { isSafeUrl } from '@inkeep/open-knowledge-core/markdown/safe-url';
-import { toDesktopAssetHref } from '@inkeep/open-knowledge-core/utils/asset-href';
+import { IMAGE_EXTENSIONS } from '@inkeep/openknowledge-core/constants/upload';
+import { parseWikiLink } from '@inkeep/openknowledge-core/extensions/wiki-link';
+import { isSafeUrl } from '@inkeep/openknowledge-core/markdown/safe-url';
+import { assetHref } from '@inkeep/openknowledge-core/utils/asset-href';
+import { resolveAssetBrainPath } from '@inkeep/openknowledge-core/utils/link-targets';
+import { type AssetVersion, assetRequestHref } from '@/editor/components/asset-upload-view';
 
 const MAX_VALUE_LENGTH = 2048;
 
 const MAX_EMOJI_CODE_POINTS = 24;
 
-type PageIconKind = 'emoji' | 'url' | 'path' | 'unsupported';
+export type ResolvedPageIcon =
+  | { kind: 'emoji' | 'url' | 'unsupported'; value: string }
+  | { kind: 'path'; value: string | undefined };
 
-export interface ResolvedPageIcon {
-  kind: PageIconKind;
-  value: string;
+function pageIconTarget(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed.length > MAX_VALUE_LENGTH) return null;
+  return trimmed;
 }
 
-export function resolvePageIcon(raw: unknown): ResolvedPageIcon {
-  if (typeof raw !== 'string') return { kind: 'unsupported', value: '' };
-  const trimmed = raw.trim();
-  if (trimmed === '' || trimmed.length > MAX_VALUE_LENGTH) {
-    return { kind: 'unsupported', value: '' };
-  }
+export function resolvePageIcon(raw: unknown, version?: AssetVersion): ResolvedPageIcon {
+  const trimmed = pageIconTarget(raw);
+  if (trimmed === null) return { kind: 'unsupported', value: '' };
 
   if (isLikelyEmoji(trimmed)) {
     return { kind: 'emoji', value: trimmed };
@@ -32,23 +35,39 @@ export function resolvePageIcon(raw: unknown): ResolvedPageIcon {
   if (imageKind === 'path') {
     return {
       kind: 'path',
-      value: toDesktopAssetHref(
-        `/api/asset?path=${encodeURIComponent(toContentDirRelative(trimmed))}`,
-      ),
+      value: assetRequestHref(assetHref(toContentDirRelative(trimmed)), version),
     };
   }
   return { kind: 'unsupported', value: '' };
 }
 
-export interface ResolvedPageCover {
-  kind: 'url' | 'path' | 'unsupported';
-  value: string;
+export function pageIconAssetPath(raw: unknown): string | null {
+  const trimmed = pageIconTarget(raw);
+  if (trimmed === null || classifyImageRef(trimmed) !== 'path') return null;
+  return resolveAssetBrainPath(trimmed, '', { literal: true });
 }
 
-export function pickCoverKey(map: Record<string, unknown>): 'banner' | 'cover' | null {
+export type ResolvedPageCover =
+  | { kind: 'url' | 'unsupported'; value: string }
+  | { kind: 'path'; value: string | undefined };
+
+export type PageCoverKey = 'banner' | 'cover';
+
+const BANNER_ONLY: readonly PageCoverKey[] = ['banner'];
+const EITHER_COVER_KEY: readonly PageCoverKey[] = ['banner', 'cover'];
+
+export function isPageCoverKey(key: string): key is PageCoverKey {
+  return key === 'banner' || key === 'cover';
+}
+
+export function pickCoverKey(map: Record<string, unknown>): PageCoverKey | null {
   if (resolvePageCover(map.banner).kind !== 'unsupported') return 'banner';
   if (resolvePageCover(map.cover).kind !== 'unsupported') return 'cover';
   return null;
+}
+
+export function coverKeysShownOver(map: Record<string, unknown>): readonly PageCoverKey[] {
+  return pickCoverKey(map) === 'banner' ? BANNER_ONLY : EITHER_COVER_KEY;
 }
 
 export function parseFocalY(raw: unknown): number | null {
@@ -65,14 +84,18 @@ export function focalYToObjectPosition(y: number | null): string {
   return `center ${Math.round(y * 100)}%`;
 }
 
-export function resolvePageCover(raw: unknown): ResolvedPageCover {
-  if (typeof raw !== 'string') return { kind: 'unsupported', value: '' };
+function pageCoverTarget(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
   const rawTrim = raw.trim();
   const wiki = parseWikiLink(rawTrim);
   const trimmed = wiki ? wiki.target : rawTrim;
-  if (trimmed === '' || trimmed.length > MAX_VALUE_LENGTH) {
-    return { kind: 'unsupported', value: '' };
-  }
+  if (trimmed === '' || trimmed.length > MAX_VALUE_LENGTH) return null;
+  return trimmed;
+}
+
+export function resolvePageCover(raw: unknown, version?: AssetVersion): ResolvedPageCover {
+  const trimmed = pageCoverTarget(raw);
+  if (trimmed === null) return { kind: 'unsupported', value: '' };
   const imageKind = classifyImageRef(trimmed);
   if (imageKind === 'url') {
     return { kind: 'url', value: trimmed };
@@ -80,12 +103,16 @@ export function resolvePageCover(raw: unknown): ResolvedPageCover {
   if (imageKind === 'path') {
     return {
       kind: 'path',
-      value: toDesktopAssetHref(
-        `/api/asset?path=${encodeURIComponent(toContentDirRelative(trimmed))}`,
-      ),
+      value: assetRequestHref(assetHref(toContentDirRelative(trimmed)), version),
     };
   }
   return { kind: 'unsupported', value: '' };
+}
+
+export function pageCoverAssetPath(raw: unknown): string | null {
+  const trimmed = pageCoverTarget(raw);
+  if (trimmed === null || classifyImageRef(trimmed) !== 'path') return null;
+  return resolveAssetBrainPath(trimmed, '', { literal: true });
 }
 
 function toContentDirRelative(value: string): string {

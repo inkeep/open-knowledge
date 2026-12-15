@@ -1,7 +1,7 @@
 import { trace } from '@opentelemetry/api';
 import type { ColorThemeSelection } from './color-themes';
 
-const TRACER_NAME = 'open-knowledge-app';
+const TRACER_NAME = 'openknowledge-app';
 
 export type SavedThemePairState = 'different' | 'incomplete' | 'same';
 

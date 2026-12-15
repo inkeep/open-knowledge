@@ -12,8 +12,10 @@ import {
   agentWriteMd,
   awaitDocQuiescence,
   awaitWipCommits,
+  cliFetch,
   createTestClient,
   createTestServer,
+  fetchDocumentVersions,
   pollUntil,
   type TestServer,
 } from './test-harness';
@@ -60,17 +62,15 @@ const TYPED = 'USER TYPED AFTER RESTORE POINT';
 
 describe('rollback on the shipped path leaves the client undo stack invariant', () => {
   test('a real POST /api/rollback is not undoable, does not pop the user stack, and a stale item cannot resurrect the discarded content', async () => {
-    server = await createTestServer({ gitEnabled: true, commitDebounceMs: 100 });
+    server = await createTestServer({});
     const docName = `qa050-${randomUUID().slice(0, 8)}`;
 
     await agentWriteMd(server.port, ORIGINAL, { docName, position: 'replace' });
-    await awaitWipCommits(server, docName, 1);
-    const histRes = await fetch(
-      `http://127.0.0.1:${server.port}/api/history?docName=${encodeURIComponent(docName)}&limit=100`,
-    );
+    await awaitWipCommits(server, `${docName}.md`, 1);
+    const histRes = await fetchDocumentVersions(server.port, `${docName}.md`, { limit: 100 });
     expect(histRes.status).toBe(200);
-    const hist = (await histRes.json()) as { entries: Array<{ sha: string }> };
-    const restoreSha = hist.entries[0]?.sha;
+    const hist = (await histRes.json()) as { items: Array<{ version: string }> };
+    const restoreSha = hist.items[0]?.version;
     expect(restoreSha).toBeTruthy();
 
     await agentWriteMd(server.port, SUPERSEDING, { docName, position: 'replace' });
@@ -89,10 +89,10 @@ describe('rollback on the shipped path leaves the client undo stack invariant', 
         const stackBefore = um.undoStack.length;
         expect(stackBefore).toBeGreaterThan(0);
 
-        const rbRes = await fetch(`http://127.0.0.1:${server.port}/api/rollback`, {
+        const rbRes = await cliFetch(`http://127.0.0.1:${server.port}/api/rollback`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ docName, commitSha: restoreSha }),
+          body: JSON.stringify({ docName, version: restoreSha }),
         });
         expect(rbRes.status).toBe(200);
 

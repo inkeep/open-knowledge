@@ -2,7 +2,14 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { mkdtemp, rm } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { LOCAL_DIR } from '@inkeep/open-knowledge-core';
+import { Worker } from 'node:worker_threads';
+import { DESKTOP_PRODUCTS, LOCAL_DIR } from '@inkeep/openknowledge-core';
+import {
+  backgroundHostPaths,
+  ensurePrivateRunDir,
+  GATEWAY_DISCOVERY_VERSION,
+  readGatewayDiscovery,
+} from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { processStartTokenFromOs } from '../../../test-support/os-process-start.test-helper.ts';
 import {
@@ -55,7 +62,7 @@ let lockPath: string;
 
 beforeEach(async () => {
   tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-process-lock-test-'));
-  lockDir = resolve(tmpDir, '.ok', LOCAL_DIR);
+  lockDir = resolve(tmpDir, '.openknowledge', LOCAL_DIR);
   lockPath = lockFilePath(lockDir, LOCK_NAME);
 });
 
@@ -81,6 +88,27 @@ describe('acquireProcessLock', () => {
     expect(md.port).toBe(3000);
     expect(md.worktreeRoot).toBe('/my/wt');
     expect(Number.isNaN(Date.parse(md.startedAt))).toBe(false);
+  });
+
+  test('the server lock records its brain through port publication and draining', () => {
+    const brainId = '3664f6e5-dcc3-4455-aee0-bca1646c56ab';
+    const options = { lockName: LOCK_NAME, lockDir };
+    const handle = acquireProcessLock({
+      ...options,
+      metadata: { port: 0, worktreeRoot: tmpDir, brainId },
+    });
+    try {
+      expect(JSON.parse(readFileSync(lockPath, 'utf8')).brainId).toBe(brainId);
+      handle.updatePort(4219);
+      expect(readProcessLock(options)).toMatchObject({ brainId, port: 4219 });
+      markProcessLockDraining(options);
+      expect(readProcessLockDetailed(options)).toMatchObject({
+        status: 'live',
+        lock: { brainId, draining: true },
+      });
+    } finally {
+      handle.release();
+    }
   });
 
   test('creates lockDir when missing', () => {
@@ -330,6 +358,47 @@ describe('acquireProcessLock', () => {
     expect(after.startedAt).toBe(before.startedAt);
     expect(after.worktreeRoot).toBe(before.worktreeRoot);
   });
+});
+
+describe('gateway lock as the background host discovery file', () => {
+  test.runIf(process.platform !== 'win32')(
+    'a gateway lock carries the host fields and clients trust it once its URL is set',
+    async () => {
+      const home = resolve(tmpDir, 'home');
+      mkdirSync(home, { mode: 0o700 });
+      const paths = backgroundHostPaths(DESKTOP_PRODUCTS.cloud, home);
+      ensurePrivateRunDir(paths);
+      const handle = acquireProcessLock({
+        lockName: 'gateway',
+        lockDir: paths.runDir,
+        metadata: {
+          port: 0,
+          worktreeRoot: paths.stateRoot,
+          host: 'cli',
+          tokenPath: paths.tokenPath,
+          controlSocket: paths.controlSocketPath,
+          discoveryVersion: GATEWAY_DISCOVERY_VERSION,
+        },
+      });
+      try {
+        expect(handle.lockPath).toBe(paths.discoveryPath);
+        expect(JSON.parse(readFileSync(handle.lockPath, 'utf8'))).not.toHaveProperty('brainId');
+        expect(readGatewayDiscovery(paths)).toBeNull();
+        handle.updatePort(24819, 'http://127.0.0.1:24819');
+        expect(readGatewayDiscovery(paths)).toMatchObject({
+          pid: process.pid,
+          port: 24819,
+          url: 'http://127.0.0.1:24819',
+          host: 'cli',
+          tokenPath: paths.tokenPath,
+          controlSocket: paths.controlSocketPath,
+        });
+      } finally {
+        handle.release();
+      }
+      expect(readGatewayDiscovery(paths)).toBeNull();
+    },
+  );
 });
 
 describe('a lock that cannot be removed from a read-only lock directory', () => {
@@ -636,14 +705,16 @@ describe('readProcessLock', () => {
     expect(md?.port).toBe(3000);
   });
 
-  test('returns null + unlinks stale lock (dead pid)', () => {
+  test('reports no live holder and keeps the exited holder record', async () => {
+    const holder = await startOwnedProcess();
+    await stopOwnedProcess(holder);
     acquireProcessLock({
       lockName: LOCK_NAME,
       lockDir,
       metadata: { port: 0, worktreeRoot: '/wt' },
     });
     const stale: ProcessLockMetadata = {
-      pid: 99999999,
+      pid: holder.pid,
       hostname: hostname(),
       port: 3000,
       startedAt: new Date().toISOString(),
@@ -652,7 +723,7 @@ describe('readProcessLock', () => {
     writeFileSync(lockPath, JSON.stringify(stale), 'utf-8');
 
     expect(readProcessLock({ lockName: LOCK_NAME, lockDir })).toBeNull();
-    expect(existsSync(lockPath)).toBe(false);
+    expect(readFileSync(lockPath, 'utf8')).toBe(JSON.stringify(stale));
   });
 
   test('returns null for cross-host lock (does not unlink)', () => {
@@ -862,13 +933,13 @@ describe('version metadata (protocolVersion + runtimeVersion)', () => {
   });
 });
 
-describe('channel metadata (one writer per project across channels)', () => {
+describe('channel metadata (one writer per brain across channels)', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   test('the lock names the channel that wrote it, and both readers return it', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     acquireProcessLock({
       lockName: LOCK_NAME,
       lockDir,
@@ -882,7 +953,7 @@ describe('channel metadata (one writer per project across channels)', () => {
   });
 
   test('a dev build records the dev channel, not Stable', () => {
-    vi.stubEnv('OK_CHANNEL', 'dev');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'dev');
     acquireProcessLock({
       lockName: LOCK_NAME,
       lockDir,
@@ -894,7 +965,7 @@ describe('channel metadata (one writer per project across channels)', () => {
 
   test('a lock with no channel reads back without one, and a channel this build does not know is kept', () => {
     mkdirSync(lockDir, { recursive: true });
-    for (const channel of [undefined, 'cloud']) {
+    for (const channel of [undefined, 'nightly']) {
       writeFileSync(
         lockPath,
         JSON.stringify({
@@ -941,8 +1012,8 @@ describe('channel metadata (one writer per project across channels)', () => {
     }
   });
 
-  test('an unsupported OK_CHANNEL still acquires the lock, without a channel', () => {
-    vi.stubEnv('OK_CHANNEL', 'cloud');
+  test('an unsupported OPENKNOWLEDGE_CHANNEL still acquires the lock, without a channel', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'nightly');
     acquireProcessLock({
       lockName: LOCK_NAME,
       lockDir,
@@ -1025,9 +1096,11 @@ describe('readProcessLockDetailed', () => {
     expect(result.reason).toBe('corrupt');
   });
 
-  test('returns stale + cleans up on dead pid', () => {
+  test('reports stale and keeps the exited holder record', async () => {
+    const holder = await startOwnedProcess();
+    await stopOwnedProcess(holder);
     const stale: ProcessLockMetadata = {
-      pid: 99999999,
+      pid: holder.pid,
       hostname: hostname(),
       port: 7000,
       startedAt: new Date().toISOString(),
@@ -1040,7 +1113,7 @@ describe('readProcessLockDetailed', () => {
 
     const result = readProcessLockDetailed({ lockName: LOCK_NAME, lockDir });
     expect(result.status).toBe('stale');
-    expect(existsSync(lockPath)).toBe(false);
+    expect(readFileSync(lockPath, 'utf8')).toBe(JSON.stringify(stale));
   });
 
   test('returns stale (without cleanup) on cross-host lock', () => {
@@ -1241,6 +1314,44 @@ describe('machine identity + fail-closed liveness (duplicate-server regression)'
 });
 
 describe('draining lifecycle (lock held until process exit)', () => {
+  test('a reader never sees a torn or missing lock while the owner rewrites it', async () => {
+    acquireProcessLock({
+      lockName: LOCK_NAME,
+      lockDir,
+      metadata: { port: 5000, worktreeRoot: '/wt'.repeat(2000) },
+    });
+    const stop = new Int32Array(new SharedArrayBuffer(4));
+    const reader = new Worker(
+      `const { readFileSync } = require('node:fs');
+      const { workerData, parentPort } = require('node:worker_threads');
+      let reads = 0;
+      let torn = 0;
+      while (Atomics.load(workerData.stop, 0) === 0) {
+        reads++;
+        try {
+          JSON.parse(readFileSync(workerData.lockPath, 'utf-8'));
+        } catch {
+          torn++;
+        }
+      }
+      parentPort.postMessage({ reads, torn });`,
+      { eval: true, workerData: { lockPath, stop } },
+    );
+    const result = new Promise<{ reads: number; torn: number }>((done) =>
+      reader.once('message', done),
+    );
+    await new Promise((started) => setTimeout(started, 50));
+    for (let port = 5001; port < 7001; port++)
+      updateProcessLockPort({ lockName: LOCK_NAME, lockDir, port });
+    markProcessLockDraining({ lockName: LOCK_NAME, lockDir });
+    Atomics.store(stop, 0, 1);
+    const { reads, torn } = await result;
+    await reader.terminate();
+    expect(reads).toBeGreaterThan(0);
+    expect(torn).toBe(0);
+    expect(JSON.parse(readFileSync(lockPath, 'utf-8')).draining).toBe(true);
+  });
+
   test('markProcessLockDraining sets the flag and preserves every other field', () => {
     acquireProcessLock({
       lockName: LOCK_NAME,

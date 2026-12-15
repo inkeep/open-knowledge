@@ -4,6 +4,7 @@ import {
   ALLOWED_SCHEMES,
   checkOutboundUrl,
   handleShellOpenExternal,
+  openExternalFailureReason,
 } from '../../src/main/shell-allowlist.ts';
 
 describe('checkOutboundUrl (D47 outbound scheme allowlist)', () => {
@@ -135,15 +136,37 @@ describe('ALLOWED_SCHEMES exact-set contract (D47 + handoff extension)', () => {
 
 describe('checkOutboundUrl — handoff scheme coverage (specs/2026-04-21-open-in-agent-desktop §6.6)', () => {
   test.each([
-    ['claude://cowork/new?q=x&folder=y&file=z', true],
     ['claude://code/new?q=x&folder=y&file=z', true],
     ['codex://new?prompt=x&path=y', true],
-    ['cursor://anysphere.cursor-deeplink/prompt?text=x&workspace=y&mode=agent', true],
+    ['cursor://anysphere.cursor-deeplink/prompt?text=x&project=y&mode=agent', true],
     ['file:///etc/passwd', false],
     ['ms-msdt:/id/PCWDiagnostic', false],
     ['javascript:alert(1)', false],
   ] as const)('checkOutboundUrl(%s).ok === %s', (url, expected) => {
     expect(checkOutboundUrl(url).ok).toBe(expected);
+  });
+});
+
+describe('checkOutboundUrl — links that open a file in a JetBrains IDE', () => {
+  test.each([
+    'jetbrains://php-storm/navigate/reference?project=example-project&path=src%2FExample.php',
+    'jetbrains://idea/navigate/reference?project=handbook&path=src/main/App.kt:42',
+  ])('%s is handed to the system', (url) => {
+    expect(checkOutboundUrl(url)).toEqual({ ok: true });
+  });
+
+  test.each([
+    'jetbrains://idea/plugin?id=com.example.plugin',
+    'jetbrains://idea/checkout/git?checkout.repo=https://example.com/repo.git',
+    'jetbrains://idea/settings?name=Plugins',
+    'jetbrains://idea/plugin/../navigate/reference?project=handbook',
+    'jetbrains://idea/navigate/../plugin?id=com.example.plugin',
+    'jetbrains://idea/navigate/%2e%2e/plugin?id=com.example.plugin',
+    'jetbrains://idea/navigate/reference/../../plugin?id=com.example.plugin',
+    'jetbrains:///navigate/reference?project=handbook',
+    'jetbrains:navigate/reference?project=handbook',
+  ])('%s is refused', (url) => {
+    expect(checkOutboundUrl(url).ok).toBe(false);
   });
 });
 
@@ -154,5 +177,20 @@ describe('drift detector — KNOWN_TARGETS schemes ⊆ ALLOWED_SCHEMES', () => {
     for (const scheme of knownSchemes) {
       expect(ALLOWED_SCHEMES.has(scheme)).toBe(true);
     }
+  });
+});
+
+describe('openExternalFailureReason', () => {
+  test('names the refusal of a blocked address without the address', async () => {
+    const open = handleShellOpenExternal({ openExternal: async () => {} });
+    const refusal = await open('ms-msdt:/id PCWDiagnostic').catch((err: unknown) => err);
+
+    expect(openExternalFailureReason(refusal)).toBe('blocked: scheme-not-allowed');
+  });
+
+  test('gives one bounded reason for a failure of the system itself', () => {
+    expect(openExternalFailureReason(new Error('Failed to open https://example.com/private'))).toBe(
+      'not-opened',
+    );
   });
 });

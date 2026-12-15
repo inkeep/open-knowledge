@@ -1,9 +1,8 @@
-import type { OkBugReportListRow, OkBugReportSendResult } from '@inkeep/open-knowledge-core';
+import type { OkBugReportListRow, OkBugReportSendResult } from '@inkeep/openknowledge-core';
 import * as actualLinguiMacro from '@lingui/react/macro';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import * as actualSonner from 'sonner';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { bugReportSendManager } from '@/lib/bug-report-send-manager';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
@@ -30,27 +29,7 @@ if (globalWithDomShims.ResizeObserver === undefined) {
   globalWithDomShims.ResizeObserver = NoopResizeObserver;
 }
 
-const toast = {
-  custom: vi.fn((_render: (id: string | number) => unknown, _options?: unknown) => 'toast-id'),
-  dismiss: vi.fn((_id?: unknown) => {}),
-};
-vi.doMock('sonner', () => ({ ...actualSonner, toast }));
-
 const { BugReportHistoryList, BugReportPreviousReports } = await import('./BugReportHistory');
-const { installBugReportSendToasts } = await import('@/lib/install-bug-report-send-toasts');
-
-function mintsFor(operationId: string): unknown[] {
-  return toast.custom.mock.calls.filter(
-    (call) => (call[1] as { id?: unknown } | undefined)?.id === operationId,
-  );
-}
-
-function latestActionsFor(operationId: string): { dismiss: () => void } {
-  const mints = mintsFor(operationId);
-  const render = mints[mints.length - 1]?.[0] as ((id: string) => unknown) | undefined;
-  if (render === undefined) throw new Error(`no toast minted for ${operationId}`);
-  return (render('unused') as { props: { actions: { dismiss: () => void } } }).props.actions;
-}
 
 interface BridgeLog {
   listCalls: number;
@@ -128,7 +107,7 @@ function makeRow(overrides: Partial<OkBugReportListRow> & { id: string }): OkBug
     systemWide: false,
     projectSlug: 'demo',
     attemptsCount: 0,
-    zipPath: `/Users/tester/.ok/bug-reports/${overrides.id}`,
+    zipPath: `/Users/tester/.openknowledge/bug-reports/${overrides.id}`,
     retryable: true,
     degraded: false,
     ...overrides,
@@ -194,23 +173,6 @@ describe('BugReportHistoryList', () => {
     expect(cta).toBe(1);
   });
 
-  test('a degraded row renders as Unknown without breaking the list', async () => {
-    installBridge({
-      reports: [
-        makeRow({
-          id: 'c-bugreport.zip',
-          state: 'unknown',
-          degraded: true,
-          bundleLevel: 'unknown',
-        }),
-      ],
-    });
-
-    render(<BugReportHistoryList />);
-    expect(await screen.findByText('Unknown')).toBeDefined();
-    expect(screen.getByText('Report from demo')).toBeDefined();
-  });
-
   test('Retry resends the existing bundle with reconstructed send metadata', async () => {
     const log = installBridge({
       reports: [
@@ -230,7 +192,7 @@ describe('BugReportHistoryList', () => {
 
     expect(log.sendCalls).toHaveLength(1);
     expect(log.sendCalls[0]).toEqual({
-      zipPath: '/Users/tester/.ok/bug-reports/d-bugreport.zip',
+      zipPath: '/Users/tester/.openknowledge/bug-reports/d-bugreport.zip',
       metadata: { level: 'full', systemWide: true, projectSlug: null },
     });
   });
@@ -261,7 +223,7 @@ describe('BugReportHistoryList', () => {
 
     render(<BugReportHistoryList />);
     await userEvent.click(await screen.findByLabelText('Reveal in Finder'));
-    expect(log.revealed).toEqual(['/Users/tester/.ok/bug-reports/f-bugreport.zip']);
+    expect(log.revealed).toEqual(['/Users/tester/.openknowledge/bug-reports/f-bugreport.zip']);
 
     await userEvent.click(screen.getByLabelText('Delete report'));
     expect(log.deleteCalls).toEqual(['f-bugreport.zip']);
@@ -366,41 +328,6 @@ describe('BugReportHistoryList', () => {
     expect(screen.queryByText('Sending')).toBeNull();
   });
 
-  test('Retry re-surfaces the toast for a send already in flight, even after Dismiss', async () => {
-    const pending = deferredSend();
-    installBridge({
-      reports: [makeRow({ id: 'm-bugreport.zip', state: 'upload-failed' })],
-      send: pending.send,
-    });
-    const uninstallToasts = installBugReportSendToasts();
-
-    try {
-      render(<BugReportHistoryList />);
-      const retry = await screen.findByRole('button', { name: 'Try again' });
-
-      bugReportSendManager.startBugReportSend({
-        kind: 'history-row',
-        row: makeRow({ id: 'm-bugreport.zip', state: 'upload-failed' }),
-      });
-      await vi.waitFor(() => {
-        expect(mintsFor('m-bugreport.zip')).toHaveLength(1);
-      });
-      latestActionsFor('m-bugreport.zip').dismiss();
-      expect(toast.dismiss).toHaveBeenCalledWith('m-bugreport.zip');
-
-      await userEvent.click(retry);
-
-      expect(mintsFor('m-bugreport.zip')).toHaveLength(2);
-
-      pending.finish({ ok: true, reference: 'OK-8' });
-      await vi.waitFor(() => {
-        expect(bugReportSendManager.get('m-bugreport.zip')?.status).toBe('sent');
-      });
-    } finally {
-      uninstallToasts();
-    }
-  });
-
   test('a sent row offers the support follow-up only when it carries a reference', async () => {
     const log = installBridge({
       reports: [
@@ -497,14 +424,6 @@ describe('report row list semantics', () => {
 });
 
 describe('report row title fallbacks', () => {
-  test('a note-less row from a project is titled by the project', async () => {
-    installBridge({ reports: [makeRow({ id: 'f1-bugreport.zip' })] });
-
-    render(<BugReportHistoryList />);
-
-    expect(await screen.findByText('Report from demo')).toBeDefined();
-  });
-
   test('a row with no project and no note is untitled, before and after a retry synthesizes a sidecar', async () => {
     installBridge({
       reports: [
@@ -539,16 +458,6 @@ describe('report row title fallbacks', () => {
     expect(await screen.findByText('Untitled report')).toBeDefined();
   });
 
-  test('a project slug outranks a system-wide claim on the same row', async () => {
-    installBridge({
-      reports: [makeRow({ id: 'f6-bugreport.zip', projectSlug: 'demo', systemWide: true })],
-    });
-
-    render(<BugReportHistoryList />);
-
-    expect(await screen.findByText('Report from demo')).toBeDefined();
-  });
-
   test('a row whose send is in flight is still titled by its own note', async () => {
     installBridge({
       reports: [
@@ -577,16 +486,6 @@ describe('report row title fallbacks', () => {
     const title = await screen.findByText(note);
     expect(title.getAttribute('title')).toBe(note);
     expect(title.getAttribute('dir')).toBe('auto');
-  });
-
-  test('a fallback title carries a tooltip too', async () => {
-    installBridge({ reports: [makeRow({ id: 'f5-bugreport.zip' })] });
-
-    render(<BugReportHistoryList />);
-
-    expect((await screen.findByText('Report from demo')).getAttribute('title')).toBe(
-      'Report from demo',
-    );
   });
 });
 
@@ -626,17 +525,6 @@ describe('report row metadata line', () => {
 
     expect(await screen.findByText('4 KB')).toBeDefined();
     expect(screen.getByText('complete-rejected: 503')).toBeDefined();
-  });
-
-  test('a row with no bundle size on record shows no size segment', async () => {
-    installBridge({
-      reports: [makeRow({ id: 'm3-bugreport.zip', zipBytes: 0, zipExists: false })],
-    });
-
-    render(<BugReportHistoryList />);
-
-    await screen.findByText('Report from demo');
-    expect(screen.queryByText('0 B')).toBeNull();
   });
 });
 

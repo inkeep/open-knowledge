@@ -54,7 +54,7 @@ test('a single client duplicating a paragraph forward-propagates both copies int
 
 test('pasting a duplicate of a SERVER-DERIVED component block forward-propagates (shape agrees)', async () => {
   const client3 = await createTestClient(server.port, undefined, { skipInvariantWatcher: true });
-  const steps = '<Steps>\n\n<Step>\n\nCloned step body content.\n\n</Step>\n\n</Steps>\n';
+  const steps = '<Tabs>\n\n<Tab>\n\nCloned step body content.\n\n</Tab>\n\n</Tabs>\n';
   try {
     client3.doc.transact(() => client3.ytext.insert(0, steps));
     await awaitDocQuiescence(client3.doc, { timeoutMs: 10_000, idleTicks: 5 });
@@ -74,7 +74,7 @@ test('pasting a duplicate of a SERVER-DERIVED component block forward-propagates
     const post = getServerState(server, client3.docName);
     const bytes = post?.ytext.toString() ?? '';
     expect(bytes.match(/Cloned step body content\./g)?.length ?? 0).toBe(2);
-    expect(bytes.match(/<Steps>/g)?.length ?? 0).toBe(2);
+    expect(bytes.match(/<Tabs>/g)?.length ?? 0).toBe(2);
   } finally {
     await client3.cleanup();
   }

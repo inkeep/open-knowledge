@@ -1,14 +1,11 @@
 /**
- * `link-syntax.ts` cites precedent #56 and is pinned by divergence tests for *recognition*; this is
+ * `link-syntax.ts` cites precedent #internal-link-forms and is pinned by divergence tests for *recognition*; this is
  * the equivalent pin for *classification*.
  */
 
-import { createTargetNamespace } from '@inkeep/open-knowledge-core';
+import { createTargetNamespace } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import {
-  extractMarkdownLinksFromMarkdown,
-  extractWikiLinksFromMarkdown,
-} from './backlink-index.ts';
+import { classifyRawLinks, extractLocatedLinksFromBody } from './link-resolution.ts';
 import {
   assessLocalTargets,
   createTolerantDocumentResolver,
@@ -103,11 +100,14 @@ function planeADocumentTargets(markdown: string): Set<string> {
   const files = new Set<string>(FILES);
   const fileOracle = { hasFile: (path: string) => files.has(path) };
   const targets = new Set<string>();
-  for (const edge of [
-    ...extractMarkdownLinksFromMarkdown(markdown, SOURCE_DOC, 0, fileOracle),
-    ...extractWikiLinksFromMarkdown(markdown, SOURCE_DOC),
-  ]) {
-    if (typeof edge.target === 'string' && edge.target.length > 0) targets.add(edge.target);
+  const { links } = classifyRawLinks(
+    extractLocatedLinksFromBody(markdown, 0),
+    SOURCE_DOC,
+    fileOracle,
+  );
+  for (const edge of links) {
+    if (edge.textDocumentTarget === true) continue;
+    if (edge.sourceForm !== 'jsx' && edge.target.length > 0) targets.add(edge.target);
   }
   return targets;
 }
@@ -192,7 +192,9 @@ describe('link classification uniformity across the document-graph and local-tar
     const inventory = buildInventory();
 
     const planeA = new Set(
-      extractWikiLinksFromMarkdown(markdown, nestedSource).map((edge) => edge.target),
+      classifyRawLinks(extractLocatedLinksFromBody(markdown, 0), nestedSource, {
+        hasFile: () => false,
+      }).links.map((edge) => edge.target),
     );
     const planeB = assessLocalTargets(markdown, nestedSource, inventory);
 

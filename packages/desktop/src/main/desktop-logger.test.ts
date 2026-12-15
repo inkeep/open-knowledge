@@ -12,7 +12,7 @@ describe('a process that exits in the same tick it first logs', () => {
   test('exits cleanly and the line reaches the log file', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-desktop-logs-exit-'));
     const loggerUrl = pathToFileURL(join(import.meta.dirname, 'desktop-logger.ts')).href;
-    const { OK_CHANNEL: _channel, ...inheritedEnv } = process.env;
+    const { OPENKNOWLEDGE_CHANNEL: _channel, ...inheritedEnv } = process.env;
     try {
       const child = spawnSync(
         process.execPath,
@@ -86,16 +86,17 @@ describe('logs dir per channel', () => {
     vi.resetModules();
   });
 
-  test('importing under an unsupported OK_CHANNEL does not throw', async () => {
-    vi.stubEnv('OK_CHANNEL', 'bogus');
+  test('importing under an unsupported OPENKNOWLEDGE_CHANNEL does not throw', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'bogus');
     vi.resetModules();
     await expect(import('./desktop-logger.ts')).resolves.toBeDefined();
   });
 
-  test('Beta writes logs under ~/.ok-beta/logs, not ~/.ok/logs', async () => {
+  test('Beta writes logs under ~/.openknowledge-beta/logs, not ~/.openknowledge/logs', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-desktop-logs-'));
     vi.stubEnv('HOME', home);
-    vi.stubEnv('OK_CHANNEL', 'beta');
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     vi.resetModules();
     try {
       const { getRootDesktopLogger } = await import('./desktop-logger.ts');
@@ -105,8 +106,8 @@ describe('logs dir per channel', () => {
       const closed = once(stream, 'close');
       stream.end();
       await closed;
-      expect(existsSync(join(home, '.ok-beta', 'logs'))).toBe(true);
-      expect(existsSync(join(home, '.ok', 'logs'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge-beta', 'logs'))).toBe(true);
+      expect(existsSync(join(home, '.openknowledge', 'logs'))).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   classifyMcpLauncherEntry,
-  DEFAULT_MCP_LAUNCHER_REVISION_CATALOG,
   type McpLauncherFamily,
   type McpLauncherRevisionCatalog,
 } from './mcp-launcher.ts';
@@ -44,14 +43,13 @@ foreach ($d in $dirs) {
 [Console]::Error.WriteLine('OpenKnowledge: install Node.js 24+ (npm i -g @inkeep/open-knowledge), then restart your editor')
 exit 127`;
 
-const TEST_CATALOG_WITH_WINDOWS_V2 = {
+const TEST_CATALOG_BEFORE_WINDOWS_V2 = {
   'unix-chain': {
     1: ['macos-bundle', 'npx-fallback'],
     2: ['macos-bundle', 'linux-deb-bundle', 'npx-fallback'],
   },
   'windows-chain': {
     1: ['windows-global-cli', 'npx-fallback'],
-    2: ['windows-global-cli', 'npx-fallback'],
   },
 } as const satisfies McpLauncherRevisionCatalog;
 
@@ -95,7 +93,7 @@ const SHAPES = [
 
 describe('classifyMcpLauncherEntry', () => {
   beforeEach(() => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
   });
 
   afterEach(() => {
@@ -106,7 +104,7 @@ describe('classifyMcpLauncherEntry', () => {
     expect(
       classifyMcpLauncherEntry({
         command: '/bin/sh',
-        args: ['-l', '-c', '# ok-mcp-v2\nexec npx -y @inkeep/open-knowledge@latest mcp'],
+        args: ['-l', '-c', '# ok-mcp-v7\nexit 127'],
       }),
     ).toEqual({
       kind: 'recognized',
@@ -114,15 +112,15 @@ describe('classifyMcpLauncherEntry', () => {
       descriptor: {
         envelope: 'split-command-args',
         family: 'unix-chain',
-        revision: 2,
+        revision: 7,
         knowledge: 'known',
-        capabilities: ['macos-bundle', 'linux-deb-bundle', 'npx-fallback'],
+        capabilities: ['macos-bundle', 'linux-deb-bundle'],
       },
     });
   });
 
   test.each(SHAPES)('$name keeps its family-local current revision', ({ family, wrap }) => {
-    const currentRevision = family === 'unix-chain' ? 2 : 1;
+    const currentRevision = family === 'unix-chain' ? 7 : 6;
     const result = classifyMcpLauncherEntry(wrap(`${marker(family, currentRevision)}\nexit 127`));
     expect(result).toMatchObject({
       kind: 'recognized',
@@ -132,7 +130,7 @@ describe('classifyMcpLauncherEntry', () => {
   });
 
   test.each(SHAPES)('$name preserves a strictly recognized future revision', ({ family, wrap }) => {
-    const futureRevision = family === 'unix-chain' ? 3 : 2;
+    const futureRevision = family === 'unix-chain' ? 8 : 7;
     expect(
       classifyMcpLauncherEntry(wrap(`${marker(family, futureRevision)}\nexit 127`)),
     ).toMatchObject({
@@ -166,13 +164,10 @@ describe('classifyMcpLauncherEntry', () => {
     });
 
     expect(
-      classifyMcpLauncherEntry(
-        {
-          command: 'powershell',
-          args: ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_V1_HISTORICAL_CHAIN],
-        },
-        TEST_CATALOG_WITH_WINDOWS_V2,
-      ),
+      classifyMcpLauncherEntry({
+        command: 'powershell',
+        args: ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_V1_HISTORICAL_CHAIN],
+      }),
     ).toMatchObject({
       kind: 'recognized',
       disposition: 'upgrade',
@@ -203,10 +198,13 @@ describe('classifyMcpLauncherEntry', () => {
       }),
     ).toMatchObject({ kind: 'recognized', disposition: 'upgrade' });
     expect(
-      classifyMcpLauncherEntry({
-        command: 'powershell',
-        args: ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_V1_HISTORICAL_CHAIN],
-      }),
+      classifyMcpLauncherEntry(
+        {
+          command: 'powershell',
+          args: ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_V1_HISTORICAL_CHAIN],
+        },
+        TEST_CATALOG_BEFORE_WINDOWS_V2,
+      ),
     ).toMatchObject({
       kind: 'recognized',
       disposition: 'keep',
@@ -229,32 +227,280 @@ describe('classifyMcpLauncherEntry', () => {
 });
 
 describe('channel-tagged launcher markers', () => {
-  const unixEntry = (marker: string) => ({
+  const unixEntry = (body: string) => ({
     command: '/bin/sh',
-    args: ['-l', '-c', `${marker}\nexit 127`],
+    args: ['-l', '-c', `${body}\nexit 127`],
   });
 
-  test('beta recognizes its own marker and declines the stable one', () => {
-    const catalog = DEFAULT_MCP_LAUNCHER_REVISION_CATALOG;
-    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-beta-v2'), catalog, '-beta')).toMatchObject(
-      {
-        kind: 'recognized',
-        disposition: 'keep',
+  test('beta keeps its current marker and declines the stable one', () => {
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-beta-v7'), undefined, '-beta')).toEqual({
+      kind: 'recognized',
+      disposition: 'keep',
+      descriptor: {
+        envelope: 'split-command-args',
+        family: 'unix-chain',
+        revision: 7,
+        knowledge: 'known',
+        capabilities: ['macos-bundle', 'linux-deb-bundle'],
       },
-    );
-    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v2'), catalog, '-beta')).toEqual({
+    });
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v4'), undefined, '-beta')).toEqual({
       kind: 'declined',
       reason: 'malformed-marker',
     });
   });
 
-  test('stable declines the beta marker', () => {
+  test('beta upgrades the Unix launcher Beta 0.80.0-beta.3 wrote, which exports OK_CHANNEL', () => {
     expect(
       classifyMcpLauncherEntry(
-        unixEntry('# ok-mcp-beta-v2'),
-        DEFAULT_MCP_LAUNCHER_REVISION_CATALOG,
-        '',
+        unixEntry('# ok-mcp-beta-v2\nexport OK_CHANNEL=beta'),
+        undefined,
+        '-beta',
       ),
-    ).toEqual({ kind: 'declined', reason: 'malformed-marker' });
+    ).toMatchObject({
+      kind: 'recognized',
+      disposition: 'upgrade',
+      descriptor: { family: 'unix-chain', revision: 2, knowledge: 'known' },
+    });
+  });
+
+  test('beta upgrades the third Unix and second Windows revisions, which skip the readiness check', () => {
+    expect(
+      classifyMcpLauncherEntry(unixEntry('# ok-mcp-beta-v3'), undefined, '-beta'),
+    ).toMatchObject({
+      kind: 'recognized',
+      disposition: 'upgrade',
+      descriptor: { family: 'unix-chain', revision: 3, knowledge: 'known' },
+    });
+    expect(
+      classifyMcpLauncherEntry(
+        {
+          command: 'powershell',
+          args: ['-NoProfile', '-NonInteractive', '-Command', '# ok-mcp-beta-win-v2\nexit 127'],
+        },
+        undefined,
+        '-beta',
+      ),
+    ).toMatchObject({
+      kind: 'recognized',
+      disposition: 'upgrade',
+      descriptor: { family: 'windows-chain', revision: 2, knowledge: 'known' },
+    });
+  });
+
+  test('stable upgrades the v4 Unix launcher that ran the Cloud app first, the v5 one with the npx fallback and the v6 one that looked for the open-knowledge command, keeps v7, and treats an eighth revision as future', () => {
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v4'), undefined, '')).toMatchObject({
+      kind: 'recognized',
+      disposition: 'upgrade',
+      descriptor: { family: 'unix-chain', revision: 4, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v5'), undefined, '')).toMatchObject({
+      kind: 'recognized',
+      disposition: 'upgrade',
+      descriptor: { family: 'unix-chain', revision: 5, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v6'), undefined, '')).toMatchObject({
+      kind: 'recognized',
+      disposition: 'upgrade',
+      descriptor: { family: 'unix-chain', revision: 6, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v7'), undefined, '')).toMatchObject({
+      kind: 'recognized',
+      disposition: 'keep',
+      descriptor: { family: 'unix-chain', revision: 7, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v8'), undefined, '')).toMatchObject({
+      kind: 'recognized',
+      disposition: 'keep',
+      descriptor: { revision: 8, knowledge: 'future' },
+    });
+  });
+
+  test('cloud keeps its own marker, which only other channels read as the retired early Cloud chain', () => {
+    expect(
+      classifyMcpLauncherEntry(unixEntry('# ok-mcp-cloud-v7'), undefined, '-cloud'),
+    ).toMatchObject({
+      kind: 'recognized',
+      disposition: 'keep',
+      descriptor: { family: 'unix-chain', revision: 7, knowledge: 'known' },
+    });
+    for (const revision of [5, 6]) {
+      expect(
+        classifyMcpLauncherEntry(unixEntry(`# ok-mcp-cloud-v${revision}`), undefined, '-cloud'),
+      ).toMatchObject({
+        kind: 'recognized',
+        disposition: 'upgrade',
+        descriptor: { family: 'unix-chain', revision, knowledge: 'known' },
+      });
+    }
+    for (const revision of [5, 6, 7]) {
+      expect(
+        classifyMcpLauncherEntry(unixEntry(`# ok-mcp-cloud-v${revision}`), undefined, ''),
+      ).toMatchObject({
+        disposition: 'upgrade',
+        descriptor: { family: 'cloud-chain' },
+      });
+    }
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-v5'), undefined, '-cloud')).toEqual({
+      kind: 'declined',
+      reason: 'malformed-marker',
+    });
+  });
+
+  test('every product moves to the launcher without the ready-check or the npx fallback', () => {
+    const windows = (body: string) => ({
+      command: 'powershell',
+      args: ['-NoProfile', '-NonInteractive', '-Command', body],
+    });
+    expect(
+      classifyMcpLauncherEntry(windows('# ok-mcp-cloud-win-v4\n'), undefined, '-cloud'),
+    ).toMatchObject({ disposition: 'upgrade', descriptor: { revision: 4 } });
+    expect(
+      classifyMcpLauncherEntry(windows('# ok-mcp-cloud-win-v5\n'), undefined, '-cloud'),
+    ).toMatchObject({ disposition: 'upgrade', descriptor: { revision: 5 } });
+    expect(
+      classifyMcpLauncherEntry(windows('# ok-mcp-cloud-win-v6\n'), undefined, '-cloud'),
+    ).toMatchObject({
+      disposition: 'keep',
+      descriptor: { revision: 6, capabilities: ['windows-global-cli'] },
+    });
+    for (const [tag, prefix] of [
+      ['', '# ok-mcp'],
+      ['-beta', '# ok-mcp-beta'],
+    ] as const) {
+      expect(classifyMcpLauncherEntry(unixEntry(`${prefix}-v5`), undefined, tag)).toMatchObject({
+        disposition: 'upgrade',
+        descriptor: { family: 'unix-chain', revision: 5 },
+      });
+      expect(classifyMcpLauncherEntry(unixEntry(`${prefix}-v6`), undefined, tag)).toMatchObject({
+        disposition: 'upgrade',
+        descriptor: { family: 'unix-chain', revision: 6 },
+      });
+      expect(classifyMcpLauncherEntry(unixEntry(`${prefix}-v7`), undefined, tag)).toMatchObject({
+        disposition: 'keep',
+        descriptor: {
+          family: 'unix-chain',
+          revision: 7,
+          capabilities: ['macos-bundle', 'linux-deb-bundle'],
+        },
+      });
+      expect(classifyMcpLauncherEntry(windows(`${prefix}-win-v4\n`), undefined, tag)).toMatchObject(
+        { disposition: 'upgrade', descriptor: { revision: 4 } },
+      );
+      expect(classifyMcpLauncherEntry(windows(`${prefix}-win-v5\n`), undefined, tag)).toMatchObject(
+        { disposition: 'upgrade', descriptor: { revision: 5 } },
+      );
+      expect(classifyMcpLauncherEntry(windows(`${prefix}-win-v6\n`), undefined, tag)).toMatchObject(
+        {
+          disposition: 'keep',
+          descriptor: { revision: 6, capabilities: ['windows-global-cli'] },
+        },
+      );
+    }
+  });
+
+  test('stable declines the beta marker', () => {
+    expect(classifyMcpLauncherEntry(unixEntry('# ok-mcp-beta-v2'), undefined, '')).toEqual({
+      kind: 'declined',
+      reason: 'malformed-marker',
+    });
+  });
+});
+
+describe('the early OpenKnowledge Cloud launcher family', () => {
+  const cloud = (body: string) => ({ command: '/bin/sh', args: ['-l', '-c', body] });
+
+  test('the standard unix chain stays in its own family', () => {
+    expect(classifyMcpLauncherEntry(cloud('# ok-mcp-v2\n'))).toMatchObject({
+      descriptor: { family: 'unix-chain', revision: 2 },
+    });
+  });
+
+  test('an OpenCode argv carrying a cloud chain is recognized the same way', () => {
+    expect(
+      classifyMcpLauncherEntry({
+        type: 'local',
+        command: ['/bin/sh', '-l', '-c', '# ok-mcp-cloud-v1\n'],
+      }),
+    ).toMatchObject({ descriptor: { envelope: 'opencode-argv', family: 'cloud-chain' } });
+  });
+
+  test('a Beta build folds the early Cloud launcher into its own family too', () => {
+    expect(
+      classifyMcpLauncherEntry(cloud('# ok-mcp-cloud-v1\n'), undefined, '-beta'),
+    ).toMatchObject({
+      disposition: 'upgrade',
+      descriptor: { family: 'cloud-chain', knowledge: 'known' },
+    });
+  });
+});
+
+describe('the unified launcher revisions', () => {
+  const unix = (body: string) => ({ command: '/bin/sh', args: ['-l', '-c', body] });
+  const windows = (body: string) => ({
+    command: 'powershell',
+    args: ['-NoProfile', '-NonInteractive', '-Command', body],
+  });
+
+  test('upgrades the older standard launchers to their current revisions', () => {
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-v2\n'))).toMatchObject({
+      disposition: 'upgrade',
+    });
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-v3\n'))).toMatchObject({
+      disposition: 'upgrade',
+      descriptor: { revision: 3, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-v4\n'))).toMatchObject({
+      disposition: 'upgrade',
+      descriptor: { revision: 4, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-v5\n'))).toMatchObject({
+      disposition: 'upgrade',
+      descriptor: { revision: 5, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-v6\n'))).toMatchObject({
+      disposition: 'upgrade',
+      descriptor: { revision: 6, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-v7\n'))).toMatchObject({
+      disposition: 'keep',
+      descriptor: { revision: 7, knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(windows('# ok-mcp-win-v1\n'))).toMatchObject({
+      disposition: 'upgrade',
+    });
+    expect(classifyMcpLauncherEntry(windows('# ok-mcp-win-v2\n'))).toMatchObject({
+      disposition: 'upgrade',
+    });
+    expect(classifyMcpLauncherEntry(windows('# ok-mcp-win-v3\n'))).toMatchObject({
+      disposition: 'upgrade',
+    });
+    expect(classifyMcpLauncherEntry(windows('# ok-mcp-win-v4\n'))).toMatchObject({
+      disposition: 'upgrade',
+    });
+    expect(classifyMcpLauncherEntry(windows('# ok-mcp-win-v5\n'))).toMatchObject({
+      disposition: 'upgrade',
+    });
+    expect(classifyMcpLauncherEntry(windows('# ok-mcp-win-v6\n'))).toMatchObject({
+      disposition: 'keep',
+    });
+  });
+
+  test('folds the early Cloud launcher into the standard family, at any revision', () => {
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-cloud-v1\n'))).toMatchObject({
+      disposition: 'upgrade',
+      descriptor: { family: 'cloud-chain', knowledge: 'known' },
+    });
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-cloud-v4\n'))).toMatchObject({
+      disposition: 'upgrade',
+      descriptor: { family: 'cloud-chain', knowledge: 'future' },
+    });
+  });
+
+  test('still keeps a revision newer than it knows', () => {
+    expect(classifyMcpLauncherEntry(unix('# ok-mcp-v9\n'))).toMatchObject({
+      disposition: 'keep',
+      descriptor: { knowledge: 'future' },
+    });
   });
 });

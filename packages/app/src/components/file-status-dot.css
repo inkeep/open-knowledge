@@ -1,0 +1,20 @@
+[data-ok-status-mark="gray"] > span,
+[data-ok-status-mark="red"] > span {
+  width: var(--ok-sync-dot-size);
+  height: var(--ok-sync-dot-size);
+  border-radius: 50%;
+  background-color: var(--color-muted-foreground);
+}
+
+[data-ok-status-mark="red"] > span {
+  background-color: var(--color-destructive);
+  outline: var(--ok-sync-dot-ring-width) solid var(--ok-sync-dot-ring-color);
+  outline-offset: var(--ok-sync-dot-ring-offset);
+}
+
+@media (forced-colors: active) {
+  [data-ok-status-mark="gray"] > span {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}

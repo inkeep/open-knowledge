@@ -1,7 +1,7 @@
-import { graphemePrefix } from '@inkeep/open-knowledge-core/utils/grapheme-clip';
+import { graphemePrefix } from '@inkeep/openknowledge-core/utils/grapheme-clip';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { getSharedMarkdownManager } from '../utils/md-singleton.ts';
-import { useLiveDocText } from './live-doc-pool.ts';
+import { useLiveDoc } from './live-doc-pool.ts';
 import {
   type MdastNodeLike,
   type MdxJsxFlowElementLike,
@@ -15,10 +15,12 @@ export interface MirrorSourceEntry {
 
 export type MirrorSourceNames =
   | { readonly kind: 'unavailable' }
+  | { readonly kind: 'loading' }
   | { readonly kind: 'ready'; readonly entries: readonly MirrorSourceEntry[] };
 
 const PREVIEW_LENGTH = 80;
 const UNAVAILABLE_SOURCE_NAMES: MirrorSourceNames = { kind: 'unavailable' };
+const LOADING_SOURCE_NAMES: MirrorSourceNames = { kind: 'loading' };
 const EMPTY_SOURCE_NAMES: MirrorSourceNames = { kind: 'ready', entries: [] };
 const PHRASING_PARENTS: ReadonlySet<string> = new Set([
   'paragraph',
@@ -76,14 +78,20 @@ function mirrorSourcesIn(docName: string, markdown: string): MirrorSourceNames {
 export function useMirrorSourceNames(docName: string): MirrorSourceNames {
   const pageList = useOptionalPageList();
   const isKnownDoc = docName !== '' && pageList?.pages.has(docName) === true;
-  const status = useLiveDocText(isKnownDoc ? docName : null);
-  if (!isKnownDoc) return UNAVAILABLE_SOURCE_NAMES;
+  const { status, statusDocName } = useLiveDoc(isKnownDoc ? docName : null);
+  if (!isKnownDoc) {
+    return docName !== '' && pageList?.loading === true
+      ? LOADING_SOURCE_NAMES
+      : UNAVAILABLE_SOURCE_NAMES;
+  }
+  if (statusDocName !== docName) return LOADING_SOURCE_NAMES;
   switch (status.kind) {
     case 'empty':
       return EMPTY_SOURCE_NAMES;
     case 'ready':
       return mirrorSourcesIn(docName, status.text);
     case 'loading':
+      return LOADING_SOURCE_NAMES;
     case 'unreachable':
     case 'at-capacity':
       return UNAVAILABLE_SOURCE_NAMES;

@@ -1,4 +1,4 @@
-import type { LanguagePreference } from '@inkeep/open-knowledge-core';
+import type { LanguagePreference } from '@inkeep/openknowledge-core';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { dynamicActivate } from './activate-locale';

@@ -60,7 +60,7 @@ const BOTTOM_TERMINAL: Box = { left: 0, top: 568, width: 1400, height: 292 };
 const LIVE_SESSION: SessionSpec = { shown: true, rows: '% echo ready' };
 const DECLARED_BOUND_MS = 300;
 const MOVED_ARRANGEMENT: StoredDockArrangement = {
-  key: 'ok-dock-arrangement-v1:3f2a',
+  key: 'ok@local/11111111-2222-4333-8444-555555555555:dock-arrangement-v1',
   value: '{"moved":true}',
 };
 const RESIZED_ARRANGEMENT: StoredDockArrangement = {
@@ -317,12 +317,12 @@ describe('terminal home read', () => {
 });
 
 describe('stored dock arrangements probe', () => {
-  test('lists every project arrangement in storage order and nothing else', () => {
+  test('lists every brain arrangement in storage order and nothing else', () => {
     const entries: ReadonlyArray<readonly [string, string]> = [
-      ['ok-dock-arrangement-v1:3f2a', '{"pane":"editor"}'],
+      ['ok@local/11111111-2222-4333-8444-555555555555:dock-arrangement-v1', '{"pane":"editor"}'],
       ['ok-terminal-placement-v1', 'right'],
-      ['ok-dock-arrangement-v1:91c0', 'not a tree'],
-      ['ok-dock-arrangement-v2:91c0', 'another version'],
+      ['ok@local/66666666-7777-4888-9999-aaaaaaaaaaaa:dock-arrangement-v1', 'not a tree'],
+      ['ok@local/66666666-7777-4888-9999-aaaaaaaaaaaa:dock-arrangement-v2', 'another version'],
     ];
     vi.stubGlobal('localStorage', {
       get length() {
@@ -333,14 +333,20 @@ describe('stored dock arrangements probe', () => {
     });
 
     expect(storedDockArrangementsProbe()).toEqual([
-      { key: 'ok-dock-arrangement-v1:3f2a', value: '{"pane":"editor"}' },
-      { key: 'ok-dock-arrangement-v1:91c0', value: 'not a tree' },
+      {
+        key: 'ok@local/11111111-2222-4333-8444-555555555555:dock-arrangement-v1',
+        value: '{"pane":"editor"}',
+      },
+      {
+        key: 'ok@local/66666666-7777-4888-9999-aaaaaaaaaaaa:dock-arrangement-v1',
+        value: 'not a tree',
+      },
     ]);
   });
 });
 
-describe('stored dock arrangement of the open project', () => {
-  test('resolves the one stored arrangement once the project writes it', async () => {
+describe('stored dock arrangement of the open brain', () => {
+  test('resolves the one stored arrangement once the brain writes it', async () => {
     await expect(
       storedDockArrangement(pageStoring([], [MOVED_ARRANGEMENT]), {
         timeout: DECLARED_BOUND_MS * 10,
@@ -351,7 +357,10 @@ describe('stored dock arrangement of the open project', () => {
   test('refuses a project that keeps two stored arrangements, naming the count it read', async () => {
     const message = await rejectionOf(
       storedDockArrangement(
-        pageStoring([MOVED_ARRANGEMENT, { key: 'ok-dock-arrangement-v1:91c0', value: '{}' }]),
+        pageStoring([
+          MOVED_ARRANGEMENT,
+          { key: 'ok@local/66666666-7777-4888-9999-aaaaaaaaaaaa:dock-arrangement-v1', value: '{}' },
+        ]),
         {
           timeout: DECLARED_BOUND_MS,
         },
@@ -381,19 +390,26 @@ describe('stored dock arrangement of the open project', () => {
       ),
     );
 
-    expect(message).toMatch(/stored arrangement of ok-dock-arrangement-v1:3f2a never settled/u);
+    expect(message).toContain(
+      'stored arrangement of ok@local/11111111-2222-4333-8444-555555555555:dock-arrangement-v1 never settled',
+    );
   });
 
-  test('refuses a change that lands under another project key', async () => {
+  test('refuses a change that lands under another brain key', async () => {
     const message = await rejectionOf(
       expectStoredDockArrangementChanged(
-        pageStoring([{ key: 'ok-dock-arrangement-v1:91c0', value: RESIZED_ARRANGEMENT.value }]),
+        pageStoring([
+          {
+            key: 'ok@local/66666666-7777-4888-9999-aaaaaaaaaaaa:dock-arrangement-v1',
+            value: RESIZED_ARRANGEMENT.value,
+          },
+        ]),
         MOVED_ARRANGEMENT,
         settleBudget('stored arrangement change', { timeout: DECLARED_BOUND_MS }),
       ),
     );
 
     expect(message).toMatch(/never settled/u);
-    expect(message).toContain('ok-dock-arrangement-v1:91c0');
+    expect(message).toContain('ok@local/66666666-7777-4888-9999-aaaaaaaaaaaa:dock-arrangement-v1');
   });
 });

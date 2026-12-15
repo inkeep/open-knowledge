@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type ElectronApplication, _electron as electron } from '@playwright/test';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import { bootLogDirFor } from './_helpers/launch-readiness.ts';
 import {
   homeEnv,
   PLATFORM_SKIP_REASON,
@@ -27,7 +28,7 @@ interface WitnessRecord {
 }
 
 function readBootBreadcrumbs(tmpHome: string): BootBreadcrumb[] {
-  const logsDir = join(tmpHome, '.ok', 'logs');
+  const logsDir = bootLogDirFor(tmpHome);
   if (!existsSync(logsDir)) return [];
   const lines = readdirSync(logsDir)
     .filter((name) => name.startsWith('desktop.') && name.endsWith('.log'))
@@ -44,7 +45,7 @@ function readBootBreadcrumbs(tmpHome: string): BootBreadcrumb[] {
 }
 
 function readDesktopEvents(tmpHome: string): Array<Record<string, unknown>> {
-  const logsDir = join(tmpHome, '.ok', 'logs');
+  const logsDir = bootLogDirFor(tmpHome);
   if (!existsSync(logsDir)) return [];
   const lines = readdirSync(logsDir)
     .filter((name) => name.startsWith('desktop.') && name.endsWith('.log'))

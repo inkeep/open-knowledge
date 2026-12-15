@@ -8,6 +8,7 @@ import {
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REFUSED_LOOPBACK_ORIGIN } from '../../../test-support/refused-loopback.test-helper.ts';
 import {
   getMeter,
   getTracer,
@@ -19,12 +20,31 @@ import { spansCurrentPath } from './telemetry-file-sink.ts';
 
 const DEFAULT_DENYLIST = ['authorization', 'cookie'] as const;
 
-function makeLocalSinkOpts(projectDir: string): LocalSinkOptions {
+function makeLocalSinkOpts(brainDir: string): LocalSinkOptions {
   return {
-    projectDir,
+    projectDir: brainDir,
     spansMaxBytes: 1_048_576,
     attributeDenylist: DEFAULT_DENYLIST,
   };
+}
+
+interface ExportedSpanLine {
+  resourceSpans: Array<{ scopeSpans: Array<{ spans: Array<{ name: string }> }> }>;
+}
+
+function readSpanLines(brainDir: string): { lines: number; names: string[] } {
+  const body = readFileSync(spansCurrentPath(brainDir), 'utf-8');
+  const lines = body.split('\n').filter((line) => line.length > 0);
+  const names = lines.flatMap((line) =>
+    (JSON.parse(line) as ExportedSpanLine).resourceSpans.flatMap((resource) =>
+      resource.scopeSpans.flatMap((scope) => scope.spans.map((span) => span.name)),
+    ),
+  );
+  return { lines: lines.length, names };
+}
+
+function spanNames(prefix: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `${prefix}-${String(index).padStart(5, '0')}`);
 }
 
 describe('Telemetry', () => {
@@ -117,6 +137,27 @@ describe('Telemetry', () => {
       } finally {
         process.env.OTEL_SDK_DISABLED = saved;
       }
+    });
+
+    it('keeps local timing traces only for spans completed within one recording period', async () => {
+      vi.stubEnv('OTEL_SDK_DISABLED', 'true');
+      let period: number | undefined;
+      const { tracer } = initTelemetry({
+        localSink: makeLocalSinkOpts(tmp),
+        recordingSession: () => period,
+      });
+      const offAtStart = tracer.startSpan('started-while-off');
+      period = 1;
+      offAtStart.end();
+      tracer.startSpan('first-period').end();
+      const interrupted = tracer.startSpan('interrupted');
+      period = undefined;
+      tracer.startSpan('while-off').end();
+      period = 2;
+      interrupted.end();
+      tracer.startSpan('second-period').end();
+      await shutdownTelemetry();
+      expect(readSpanLines(tmp).names).toEqual(['first-period', 'second-period']);
     });
 
     it('strips credential attributes via the ScrubbingSpanProcessor before writing', async () => {
@@ -230,6 +271,94 @@ describe('Telemetry', () => {
         await shutdownTelemetry();
         const body = readFileSync(spansCurrentPath(tmp), 'utf-8');
         expect(body).toContain('both-pipelines');
+      } finally {
+        process.env.OTEL_SDK_DISABLED = saved;
+      }
+    });
+
+    it('puts every span ended just before shutdown on disk while the collector refuses connections', async () => {
+      const saved = process.env.OTEL_SDK_DISABLED;
+      const savedEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+      const savedTimeout = process.env.OTEL_EXPORTER_OTLP_TIMEOUT;
+      process.env.OTEL_SDK_DISABLED = 'false';
+      process.env.OTEL_EXPORTER_OTLP_ENDPOINT = REFUSED_LOOPBACK_ORIGIN;
+      process.env.OTEL_EXPORTER_OTLP_TIMEOUT = '2000';
+      try {
+        initTelemetry({ localSink: makeLocalSinkOpts(tmp) });
+        const expected = spanNames('before-shutdown', 1_000);
+        for (const name of expected) getTracer().startSpan(name).end();
+
+        await shutdownTelemetry();
+
+        const written = readSpanLines(tmp);
+        expect(written.lines).toBeLessThan(expected.length);
+        expect([...written.names].sort()).toEqual(expected);
+      } finally {
+        if (saved === undefined) delete process.env.OTEL_SDK_DISABLED;
+        else process.env.OTEL_SDK_DISABLED = saved;
+        if (savedEndpoint === undefined) delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+        else process.env.OTEL_EXPORTER_OTLP_ENDPOINT = savedEndpoint;
+        if (savedTimeout === undefined) delete process.env.OTEL_EXPORTER_OTLP_TIMEOUT;
+        else process.env.OTEL_EXPORTER_OTLP_TIMEOUT = savedTimeout;
+      }
+    });
+  });
+
+  describe('File sink batching', () => {
+    it('writes 1,000 ended spans in far fewer lines, each span exactly once, by the time shutdown resolves', async () => {
+      const saved = process.env.OTEL_SDK_DISABLED;
+      delete process.env.OTEL_SDK_DISABLED;
+      try {
+        initTelemetry({ localSink: makeLocalSinkOpts(tmp) });
+        const expected = spanNames('batched', 1_000);
+        for (const name of expected) getTracer().startSpan(name).end();
+
+        await shutdownTelemetry();
+
+        const written = readSpanLines(tmp);
+        expect([...written.names].sort()).toEqual(expected);
+        expect(written.lines).toBeLessThan(expected.length / 10);
+      } finally {
+        process.env.OTEL_SDK_DISABLED = saved;
+      }
+    });
+
+    it('writes a lone span to disk once the one-second flush delay passes, without a shutdown', async () => {
+      const saved = process.env.OTEL_SDK_DISABLED;
+      delete process.env.OTEL_SDK_DISABLED;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        initTelemetry({ localSink: makeLocalSinkOpts(tmp) });
+        getTracer().startSpan('lone-span').end();
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        vi.useRealTimers();
+
+        await vi.waitFor(() => expect(readSpanLines(tmp).names).toEqual(['lone-span']), {
+          timeout: 5_000,
+          interval: 10,
+        });
+      } finally {
+        vi.useRealTimers();
+        process.env.OTEL_SDK_DISABLED = saved;
+      }
+    });
+
+    it('loses no spans when one synchronous burst is several times the SDK default queue size', async () => {
+      const saved = process.env.OTEL_SDK_DISABLED;
+      delete process.env.OTEL_SDK_DISABLED;
+      try {
+        initTelemetry({ localSink: { ...makeLocalSinkOpts(tmp), spansMaxBytes: 64 * 1_048_576 } });
+        const expected = spanNames('burst', 10_000);
+        for (const name of expected) getTracer().startSpan(name).end();
+
+        await shutdownTelemetry();
+
+        const written = readSpanLines(tmp);
+        expect(written.lines).toBeLessThan(expected.length);
+        expect(written.names.length).toBe(expected.length);
+        expect([...written.names].sort()).toEqual(expected);
       } finally {
         process.env.OTEL_SDK_DISABLED = saved;
       }

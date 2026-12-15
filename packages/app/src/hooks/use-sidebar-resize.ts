@@ -13,6 +13,7 @@ interface UseSidebarResizeProps {
   expandThreshold?: number;
   enableDrag?: boolean;
   setIsDraggingRail?: (isDragging: boolean) => void;
+  onCollapseProgress?: (progress: number) => void;
   widthCookieName?: string;
   widthCookieMaxAge?: number;
   isNested?: boolean;
@@ -39,6 +40,12 @@ function formatWidth(value: number, unit: 'rem' | 'px'): string {
   return `${unit === 'rem' ? value.toFixed(1) : Math.round(value)}${unit}`;
 }
 
+function collapseProgress(dragWidthPx: number, minWidthPx: number, collapseWidthPx: number) {
+  if (dragWidthPx >= minWidthPx) return 0;
+  const span = minWidthPx - collapseWidthPx;
+  return span > 0 ? Math.min(1, (minWidthPx - dragWidthPx) / span) : 1;
+}
+
 const WIDTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
 export function useSidebarResize({
@@ -55,6 +62,7 @@ export function useSidebarResize({
   expandThreshold = 0.2,
   enableDrag = true,
   setIsDraggingRail = () => {},
+  onCollapseProgress,
   widthCookieName,
   widthCookieMaxAge = WIDTH_COOKIE_MAX_AGE,
   isNested = false,
@@ -70,6 +78,7 @@ export function useSidebarResize({
   const lastToggleTime = useRef(0);
   const dragDistanceFromToggle = useRef(0);
   const railRect = useRef<DOMRect | null>(null);
+  const reportedCollapseProgress = useRef(0);
   const currentWidthRef = useRef(currentWidth);
   const isCollapsedRef = useRef(isCollapsed);
   useEffect(() => {
@@ -81,6 +90,8 @@ export function useSidebarResize({
 
   const minWidthPx = toPx(minResizeWidth);
   const maxWidthPx = toPx(maxResizeWidth);
+  const collapseWidthPx =
+    minWidthPx * (autoCollapseThreshold <= 1 ? autoCollapseThreshold : 2 - autoCollapseThreshold);
 
   function handleMouseDown(e: ReactMouseEvent) {
     if (!enableDrag) {
@@ -108,6 +119,11 @@ export function useSidebarResize({
         // biome-ignore lint/suspicious/noDocumentCookie: shadcn sidebar pattern
         document.cookie = `${widthCookieName}=${width}; path=/; max-age=${widthCookieMaxAge}`;
       }
+    }
+    function reportCollapseProgress(progress: number) {
+      if (reportedCollapseProgress.current === progress) return;
+      reportedCollapseProgress.current = progress;
+      onCollapseProgress?.(progress);
     }
     function isIncreasingWidth(currentX: number, referenceX: number): boolean {
       return direction === 'left' ? currentX < referenceX : currentX > referenceX;
@@ -163,30 +179,18 @@ export function useSidebarResize({
           toggleCooldown.current = false;
         }
 
+        const dragWidthPx = calculateWidth(e, startX.current, startWidth.current, currentRailRect);
+        const canAutoCollapse = enableAutoCollapse && onToggle && !isCollapsedRef.current;
+        reportCollapseProgress(
+          canAutoCollapse ? collapseProgress(dragWidthPx, minWidthPx, collapseWidthPx) : 0,
+        );
+
         if (!toggleCooldown.current) {
-          if (enableAutoCollapse && onToggle && !isCollapsedRef.current) {
-            const currentDragWidth = calculateWidth(
-              e,
-              startX.current,
-              startWidth.current,
-              currentRailRect,
-            );
-
-            let shouldCollapse = false;
-
-            if (autoCollapseThreshold <= 1.0) {
-              shouldCollapse = currentDragWidth <= minWidthPx * autoCollapseThreshold;
-            } else {
-              if (currentDragWidth <= minWidthPx) {
-                const extraDragNeeded = minWidthPx * (autoCollapseThreshold - 1.0);
-
-                const distanceBeyondMin = minWidthPx - currentDragWidth;
-
-                shouldCollapse = distanceBeyondMin >= extraDragNeeded;
-              }
-            }
+          if (canAutoCollapse) {
+            const shouldCollapse = dragWidthPx <= collapseWidthPx;
 
             if (currentDragDirection === 'collapse' && shouldCollapse) {
+              reportCollapseProgress(0);
               onToggle();
               lastTogglePoint.current = e.clientX;
               toggleCooldown.current = true;
@@ -203,14 +207,7 @@ export function useSidebarResize({
           ) {
             onToggle();
 
-            const initialWidth = calculateWidth(
-              e,
-              startX.current,
-              startWidth.current,
-              currentRailRect,
-            );
-
-            const clampedWidth = Math.max(minWidthPx, Math.min(maxWidthPx, initialWidth));
+            const clampedWidth = Math.max(minWidthPx, Math.min(maxWidthPx, dragWidthPx));
 
             const formattedWidth = formatWidth(
               unit === 'rem' ? clampedWidth / 16 : clampedWidth,
@@ -230,9 +227,7 @@ export function useSidebarResize({
           return;
         }
 
-        const newWidthPx = calculateWidth(e, startX.current, startWidth.current, currentRailRect);
-
-        const clampedWidthPx = Math.max(minWidthPx, Math.min(maxWidthPx, newWidthPx));
+        const clampedWidthPx = Math.max(minWidthPx, Math.min(maxWidthPx, dragWidthPx));
 
         const newWidth = unit === 'rem' ? clampedWidthPx / 16 : clampedWidthPx;
 
@@ -257,6 +252,7 @@ export function useSidebarResize({
       lastToggleTime.current = 0;
       dragDistanceFromToggle.current = 0;
       railRect.current = null;
+      reportCollapseProgress(0);
       setIsDraggingRail(false);
     }
 
@@ -271,11 +267,12 @@ export function useSidebarResize({
     onResize,
     onToggle,
     setIsDraggingRail,
+    onCollapseProgress,
     minWidthPx,
+    collapseWidthPx,
     maxWidthPx,
     isNested,
     enableAutoCollapse,
-    autoCollapseThreshold,
     expandThreshold,
     enableToggle,
     widthCookieName,

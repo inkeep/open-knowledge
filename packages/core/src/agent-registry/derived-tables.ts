@@ -47,6 +47,10 @@ export function agentIdForAcpAgent(acpAgentId: string): AgentId | undefined {
   return ACP_AGENTS.find(({ acp }) => acp.acpAgentId === acpAgentId)?.record.id;
 }
 
+export function acpRegistryAgentName(id: string, name: string): string {
+  return agentIdForAcpAgent(id) === 'claude' ? 'Claude' : name;
+}
+
 export const ACP_VERIFIED_POSTURE_MAP: {
   readonly [agentId: string]: VerifiedPosture | undefined;
 } = Object.fromEntries(

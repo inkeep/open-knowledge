@@ -361,15 +361,18 @@ describe('registry launch probe scope', () => {
     });
   }, 30_000);
 
-  test('an open that joins a probe already running for its pin is reported as joined', async () => {
+  test('an open that joins a probe already running for its pin is reported as joined, with its own wait', async () => {
     await withAcquisitionHome(async (home) => {
       const { bin, probeLog, entered, release } = gatedNpmBin(home, 'admit');
       const env = { PATH: bin };
       const descriptor = 'joined-probe-fixture@7.0.0';
+      const probeRanAloneForMs = 200;
       const sources: string[] = [];
+      const resolutions: { source: string; elapsedMs: number; waitedMs: number }[] = [];
       const acquisition = {
-        onResolved: (resolution: { source: string }) => {
+        onResolved: (resolution: { source: string; elapsedMs: number; waitedMs: number }) => {
           sources.push(resolution.source);
+          resolutions.push(resolution);
         },
       };
       const open = (): Promise<ResolvedLaunch | null> =>
@@ -384,6 +387,10 @@ describe('registry launch probe scope', () => {
 
       const first = open();
       await awaitGate(entered);
+      const probeEnteredAt = performance.now();
+      await expect
+        .poll(() => performance.now() - probeEnteredAt)
+        .toBeGreaterThanOrEqual(probeRanAloneForMs);
       const second = open();
       writeFileSync(release, '');
       const [opened, alsoOpened] = await Promise.all([first, second]);
@@ -395,6 +402,10 @@ describe('registry launch probe scope', () => {
         sources,
         'a caller that joined an open probe must not be reported as having originated it',
       ).toEqual(['probe', 'joined']);
+      const [probe, joined] = resolutions;
+      if (probe === undefined || joined === undefined) throw new Error('two opens resolved');
+      expect(joined.elapsedMs).toBe(probe.elapsedMs);
+      expect(joined.waitedMs).toBeLessThanOrEqual(probe.waitedMs - probeRanAloneForMs / 2);
     });
   }, 30_000);
 

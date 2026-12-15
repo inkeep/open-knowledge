@@ -1,61 +1,48 @@
+import { type HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
+import { DerivedViewChannelSchema } from '@inkeep/openknowledge-core';
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as Y from 'yjs';
+import { CollaborationLifecycle } from '@/lib/collaboration-lifecycle';
+import { CollaborationSession } from '@/lib/collaboration-session';
 
-type ProviderHandler = () => void;
-
-let provider: { emitSynced(): void } | null = null;
+let principal: { id: string } | null = null;
+let restoreSession: (() => void) | null = null;
+let providerConfig: {
+  token?: string;
+  onAuthenticationFailed?: (event: { reason: string }) => void;
+} | null = null;
+const reportAccountChanged = vi.fn();
+let collaborationSession: CollaborationSession;
+let provider: HocuspocusProvider | null = null;
 const emittedChannels: string[][] = [];
 const setSystemProvider = vi.fn();
 
-vi.doMock('@hocuspocus/provider', () => {
-  class FakeHocuspocusProvider {
-    private readonly handlers = new Map<string, ProviderHandler[]>();
-    awareness = {
-      getStates: () => new Map(),
-      on: () => {},
-      off: () => {},
+vi.doMock('@/lib/brain-capabilities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-capabilities')>()),
+  getBrowserBrainPrincipal: () => principal,
+}));
+vi.doMock('@/lib/brain-session-ended', () => ({
+  reportBrainAccountChanged: reportAccountChanged,
+  registerBrainSessionRestore: (callback: () => void) => {
+    restoreSession = callback;
+    return () => {
+      restoreSession = null;
     };
-
-    constructor() {
-      provider = this;
-    }
-
-    on(event: string, handler: ProviderHandler) {
-      const handlers = this.handlers.get(event) ?? [];
-      handlers.push(handler);
-      this.handlers.set(event, handlers);
-    }
-
-    emitSynced() {
-      for (const handler of this.handlers.get('synced') ?? []) handler();
-    }
-
-    destroy() {}
-  }
-
-  return { HocuspocusProvider: FakeHocuspocusProvider };
-});
-
-vi.doMock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: () => Promise.resolve() }),
+  },
 }));
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({
     collabUrl: 'ws://localhost:1/collab',
+    collaborationSession,
     setSystemProvider,
     updateServerInstanceId: () => {},
-    onBranchSwitched: async () => {},
-    observeBranch: async () => {},
     observeDiskAck: () => {},
     refreshServerInfo: async () => {},
   }),
 }));
 
-vi.doMock('@/editor/lint-config-client', () => ({ emitLintConfigChanged: () => {} }));
-vi.doMock('@/lib/config-ignore-nested-error-events', () => ({
-  emitConfigIgnoreNestedError: () => {},
-}));
 vi.doMock('@/lib/config-validation-events', () => ({
   emitConfigValidationRejected: () => {},
 }));
@@ -67,24 +54,154 @@ vi.doMock('@/lib/documents-events', () => ({
 
 const { SystemDocSubscriber } = await import('./SystemDocSubscriber');
 
+beforeEach(() => {
+  vi.spyOn(HocuspocusProviderWebsocket.prototype, 'connect').mockResolvedValue(undefined);
+  collaborationSession = new CollaborationSession(
+    'ws://localhost:1/collab',
+    new CollaborationLifecycle(),
+  );
+  const createProvider = collaborationSession.createProvider.bind(collaborationSession);
+  vi.spyOn(collaborationSession, 'createProvider').mockImplementation((configuration) => {
+    providerConfig = configuration as NonNullable<typeof providerConfig>;
+    provider = createProvider(configuration);
+    return provider;
+  });
+});
+
 afterEach(() => {
   cleanup();
+  collaborationSession.dispose();
+  vi.restoreAllMocks();
   emittedChannels.length = 0;
   provider = null;
   setSystemProvider.mockClear();
+  principal = null;
+  providerConfig = null;
+  reportAccountChanged.mockClear();
 });
 
-test('first system sync recovers local-target invalidations emitted during connection', () => {
+test('every system sync refreshes every derived view', () => {
   render(<SystemDocSubscriber />);
   expect(provider).not.toBeNull();
 
-  act(() => provider?.emitSynced());
+  act(() => provider?.emit('synced', { state: true }));
+  act(() => provider?.emit('synced', { state: true }));
 
-  expect(emittedChannels).toContainEqual([
-    'files',
-    'backlinks',
-    'graph',
-    'local-targets',
-    'sync-status',
-  ]);
+  const everyChannel = [...DerivedViewChannelSchema.options];
+  expect(emittedChannels).toEqual([everyChannel, everyChannel]);
+});
+
+test('cloud system channel binds the account without an ephemeral server claim', () => {
+  principal = { id: 'account-a' };
+  render(<SystemDocSubscriber />);
+  const token = JSON.parse(providerConfig?.token ?? '{}');
+  expect(token.principalId).toBe('account-a');
+  expect(token).not.toHaveProperty('expectedServerInstanceId');
+  expect(token).not.toHaveProperty('expectedDocLineageEpoch');
+});
+
+test('system channel resumes the original identity without detaching a sibling subscription', async () => {
+  principal = { id: 'account-a' };
+  const siblingDocument = new Y.Doc();
+  const sibling = collaborationSession.createProvider({
+    name: 'Sibling.md',
+    document: siblingDocument,
+  });
+  try {
+    render(<SystemDocSubscriber />);
+    await act(async () => {});
+    const systemProvider = provider;
+    if (!systemProvider) throw new Error('system provider missing');
+    expect(systemProvider.isAttached).toBe(true);
+    expect(sibling.isAttached).toBe(true);
+    const attach = vi.spyOn(collaborationSession, 'attach');
+    const detach = vi.spyOn(collaborationSession, 'detach');
+
+    act(() => providerConfig?.onAuthenticationFailed?.({ reason: 'principal_mismatch' }));
+
+    expect(detach).toHaveBeenCalledExactlyOnceWith(systemProvider);
+    expect(systemProvider.isAttached).toBe(false);
+    expect(sibling.isAttached).toBe(true);
+    expect(reportAccountChanged).toHaveBeenCalledOnce();
+    act(() => restoreSession?.());
+    act(() => restoreSession?.());
+    expect(attach).toHaveBeenCalledExactlyOnceWith(systemProvider);
+    expect(systemProvider.isAttached).toBe(true);
+    expect(sibling.isAttached).toBe(true);
+    expect(JSON.parse(providerConfig?.token ?? '{}').principalId).toBe('account-a');
+  } finally {
+    sibling.destroy();
+    siblingDocument.destroy();
+  }
+});
+
+test('a burst of server change signals refreshes derived views once per interval, not once per signal', async () => {
+  const { DERIVED_VIEW_SIGNAL_INTERVAL_MS } = await import('@/lib/derived-view-signal-throttle');
+  vi.useFakeTimers();
+  try {
+    render(<SystemDocSubscriber />);
+    const onStateless = (providerConfig as { onStateless?: (event: { payload: string }) => void })
+      .onStateless;
+    if (!onStateless) throw new Error('system provider has no stateless handler');
+
+    for (let seq = 1; seq <= 20; seq += 1) {
+      act(() => {
+        onStateless({ payload: JSON.stringify({ v: 1, ch: 'files', seq }) });
+        onStateless({ payload: JSON.stringify({ v: 1, ch: 'comments', seq }) });
+        vi.advanceTimersByTime(100);
+      });
+    }
+    act(() => {
+      vi.advanceTimersByTime(DERIVED_VIEW_SIGNAL_INTERVAL_MS);
+    });
+
+    const files = emittedChannels.filter((channels) => channels.includes('files'));
+    const comments = emittedChannels.filter((channels) => channels.includes('comments'));
+    expect(files).toHaveLength(2);
+    expect(comments).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('an agent reply raises a desktop banner only while the window is unfocused', () => {
+  const show = vi.fn(async () => {});
+  window.okDesktop = { notifications: { show, withdraw: async () => {} } } as never;
+  const hasFocus = vi.spyOn(document, 'hasFocus');
+  try {
+    render(<SystemDocSubscriber />);
+    const onStateless = (providerConfig as { onStateless?: (event: { payload: string }) => void })
+      .onStateless;
+    if (!onStateless) throw new Error('system provider has no stateless handler');
+    const reply = (seq: number) =>
+      JSON.stringify({
+        v: 1,
+        ch: 'agent-reply',
+        seq,
+        threadId: 'thread-7',
+        title: 'q3',
+        agentName: "Sam's agent",
+      });
+
+    hasFocus.mockReturnValue(true);
+    onStateless({ payload: reply(1) });
+    hasFocus.mockReturnValue(false);
+    onStateless({ payload: reply(2) });
+
+    expect(show.mock.calls).toEqual([
+      [
+        {
+          subject: 'agent-reply:thread-7',
+          content: {
+            kind: 'agent-reply',
+            agentName: "Sam's agent",
+            title: 'q3',
+            thread: 'thread-7',
+          },
+        },
+      ],
+    ]);
+  } finally {
+    delete (window as { okDesktop?: unknown }).okDesktop;
+  }
 });

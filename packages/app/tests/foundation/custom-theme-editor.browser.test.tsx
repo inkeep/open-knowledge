@@ -1,15 +1,16 @@
-import {
-  bindConfigDoc,
-  type ConfigBinding,
-} from '@inkeep/open-knowledge-core/config/bind-config-doc';
-import { type RenderResult, waitFor } from '@testing-library/react';
+import { parseBase16Scheme } from '@inkeep/openknowledge-core/theme/base16';
+import { DEFAULT_CUSTOM_SCHEME } from '@inkeep/openknowledge-core/theme/custom-theme';
+import type { SettingsTheme } from '@inkeep/openknowledge-core/user-settings-api';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import * as Y from 'yjs';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { userEvent as driver } from 'vitest/browser';
+import { ShellAccountSettings } from '@/cloud-web/ShellAccountSettings';
 import { CustomThemeEditor } from '@/components/settings/CustomThemeEditor';
-import { SavedThemesProvider } from '@/lib/saved-themes-client';
-import { stubApiRoutes } from './api-routes.test-helper';
-import { renderWithI18n } from './render-with-i18n.test-helper';
+import { Button } from '@/components/ui/base-button';
+import type { SettingsApiFake } from '@/lib/data/settings-api.test-helper';
+import { mountSettingsSection } from '@/lib/data/settings-section-harness.test-helper';
+import { useSavedThemes } from '@/lib/saved-themes-client';
 
 const PASTED_SCHEME = `system: "base16"
 name: "Ayu Dark"
@@ -34,81 +35,154 @@ palette:
   base0F: "#e6b673"
 `;
 
-function inMemoryUserConfig(): ConfigBinding {
-  return bindConfigDoc(
-    { document: new Y.Doc(), on: (_event, synced) => synced(), off: () => {} },
-    'user',
+const HARBOR_ID = 'saved-harbor';
+const HARBOR_SCHEME: SettingsTheme['scheme'] = {
+  ...DEFAULT_CUSTOM_SCHEME,
+  name: 'Harbor',
+};
+
+let fake: SettingsApiFake;
+
+function themeUpdates() {
+  return fake.requests.filter(({ operation }) => operation === 'me.settings.themes.update');
+}
+
+function EditorWithThemeChooser() {
+  const { themes, selectThemeToEdit } = useSavedThemes();
+  const loaded = themes.some((theme) => theme.id === HARBOR_ID);
+  return (
+    <>
+      {loaded ? <Button onClick={() => selectThemeToEdit(HARBOR_ID)}>Edit Harbor</Button> : null}
+      <CustomThemeEditor />
+    </>
   );
 }
 
-async function renderEditor(binding: ConfigBinding): Promise<RenderResult> {
-  const view = renderWithI18n(
-    <SavedThemesProvider>
-      <CustomThemeEditor userBinding={binding} />
-    </SavedThemesProvider>,
-  );
+function renderCloudEditorChooser(): typeof screen {
+  fake = mountSettingsSection(
+    () => (
+      <ShellAccountSettings>
+        <EditorWithThemeChooser />
+      </ShellAccountSettings>
+    ),
+    { themes: [{ id: HARBOR_ID, scheme: HARBOR_SCHEME }] },
+  ).fake;
+  return screen;
+}
+
+async function renderEditor(): Promise<typeof screen> {
+  const view = renderCloudEditorChooser();
+  await driver.click(await view.findByRole('button', { name: 'Edit Harbor' }));
   await waitFor(() => {
     expect(view.getByTestId('custom-theme-import')).toBeTruthy();
   });
   return view;
 }
 
-async function pasteIntoImport(view: RenderResult, text: string): Promise<void> {
+const MANUAL_COPY_INSTRUCTION = /^Couldn't copy\. Select the text and press .+ to copy it\.$/;
+
+function clipboardAccepts() {
+  return vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+}
+
+function clipboardRefuses() {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(document, 'execCommand').mockReturnValue(false);
+  return vi
+    .spyOn(navigator.clipboard, 'writeText')
+    .mockRejectedValue(new DOMException('Write permission denied.', 'NotAllowedError'));
+}
+
+function statusTexts(view: typeof screen): (string | null)[] {
+  return view.getAllByRole('status').map((status) => status.textContent);
+}
+
+function recordStatusTexts(): readonly string[] {
+  const seen: string[] = [];
+  const observer = new MutationObserver(() => {
+    for (const status of screen.queryAllByRole('status')) seen.push(status.textContent ?? '');
+  });
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  onTestFinished(() => observer.disconnect());
+  return seen;
+}
+
+function failureLine(): Element | null {
+  return document.querySelector('p[aria-hidden="true"]');
+}
+
+function pastedPalette(text: string) {
+  const parsed = parseBase16Scheme(text);
+  if (!parsed.ok) throw new Error('the text is not a base16 theme');
+  return { name: parsed.scheme.name, base00: parsed.scheme.palette.base00 };
+}
+
+async function pasteIntoImport(view: typeof screen, text: string): Promise<void> {
   await userEvent.click(view.getByTestId('custom-theme-import'));
   await userEvent.paste(text);
 }
 
 describe('CustomThemeEditor under the real Lingui runtime', () => {
-  beforeEach(() => {
-    stubApiRoutes({
-      '/api/saved-themes': () => Response.json({ themes: [], truncated: false }),
-    });
-  });
-
   afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  test('importing a valid pasted scheme writes all sixteen slots and its metadata, and announces the import', async () => {
-    const binding = inMemoryUserConfig();
-    const view = await renderEditor(binding);
+  test('shows no editor until a saved theme is chosen for editing, then edits that theme', async () => {
+    const view = renderCloudEditorChooser();
+    const chooser = await view.findByRole('button', { name: 'Edit Harbor' });
+
+    expect(view.queryByRole('heading', { name: /^Editing / })).toBeNull();
+    expect(view.queryByTestId('custom-theme-import')).toBeNull();
+
+    await driver.click(chooser);
+
+    expect(await view.findByRole('heading', { name: 'Editing Harbor' })).toBeVisible();
+  });
+
+  test('importing a valid pasted scheme saves all sixteen slots and its metadata to the saved theme being edited, and announces the import', async () => {
+    const view = await renderEditor();
 
     await pasteIntoImport(view, PASTED_SCHEME);
 
-    expect(binding.current().appearance?.customTheme).toEqual({
+    await vi.waitFor(() => expect(themeUpdates()).toHaveLength(1));
+    const update = themeUpdates()[0];
+    expect(update && new URL(update.url).pathname).toBe(`/v1/me/settings/themes/${HARBOR_ID}`);
+    expect(update?.body).toHaveProperty('scheme', {
       name: 'Ayu Dark',
       author: 'A. Scheme Author',
       variant: 'dark',
-      base00: '#0f1419',
-      base01: '#131721',
-      base02: '#272d38',
-      base03: '#3e4b59',
-      base04: '#bfbdb6',
-      base05: '#e6e1cf',
-      base06: '#e6e1cf',
-      base07: '#f3f4f5',
-      base08: '#f07178',
-      base09: '#ff8f40',
-      base0A: '#ffb454',
-      base0B: '#b8cc52',
-      base0C: '#95e6cb',
-      base0D: '#59c2ff',
-      base0E: '#d2a6ff',
-      base0F: '#e6b673',
+      palette: {
+        base00: '#0f1419',
+        base01: '#131721',
+        base02: '#272d38',
+        base03: '#3e4b59',
+        base04: '#bfbdb6',
+        base05: '#e6e1cf',
+        base06: '#e6e1cf',
+        base07: '#f3f4f5',
+        base08: '#f07178',
+        base09: '#ff8f40',
+        base0A: '#ffb454',
+        base0B: '#b8cc52',
+        base0C: '#95e6cb',
+        base0D: '#59c2ff',
+        base0E: '#d2a6ff',
+        base0F: '#e6b673',
+      },
     });
-    expect(view.getByRole('status').textContent).toBe('Theme imported.');
+    expect(statusTexts(view)).toContain('Theme imported.');
+    await vi.waitFor(() => expect(statusTexts(view)).toContain('Changes saved automatically.'));
   });
 
   test('an unparseable paste shows a translated inline error and writes nothing', async () => {
-    const binding = inMemoryUserConfig();
-    const view = await renderEditor(binding);
+    const view = await renderEditor();
 
     await pasteIntoImport(view, 'not a scheme');
 
     expect(view.queryByTestId('custom-theme-import-error')?.textContent).toBe(
       'That parsed, but it isn’t a base16 theme.',
     );
-    expect(binding.current().appearance?.customTheme).toBeUndefined();
+    expect(themeUpdates()).toEqual([]);
   });
 
   test.each([
@@ -135,13 +209,74 @@ describe('CustomThemeEditor under the real Lingui runtime', () => {
   ])(
     'a paste with $problem shows a translated inline error and writes nothing',
     async ({ text, message }) => {
-      const binding = inMemoryUserConfig();
-      const view = await renderEditor(binding);
+      const view = await renderEditor();
 
       await pasteIntoImport(view, text);
 
-      expect(binding.current().appearance?.customTheme).toBeUndefined();
       expect(view.queryByTestId('custom-theme-import-error')?.textContent).toBe(message);
+      expect(themeUpdates()).toEqual([]);
     },
   );
+
+  test('copying as YAML writes the current theme and says "Copied" at the button', async () => {
+    const write = clipboardAccepts();
+    const view = await renderEditor();
+    await pasteIntoImport(view, PASTED_SCHEME);
+
+    const announced = recordStatusTexts();
+    await driver.click(view.getByRole('button', { name: 'Copy as YAML' }));
+
+    await vi.waitFor(() => expect(announced).toContain('Copied'));
+    expect(pastedPalette(String(write.mock.calls[0]?.[0]))).toEqual({
+      name: 'Ayu Dark',
+      base00: '#0f1419',
+    });
+    expect(view.getByTestId('custom-theme-import')).toHaveValue('');
+  });
+
+  test('a refused copy as YAML puts the theme in the paste box, selects it, and says how to copy it by hand', async () => {
+    clipboardRefuses();
+    const view = await renderEditor();
+    await pasteIntoImport(view, PASTED_SCHEME);
+    const box = view.getByRole<HTMLTextAreaElement>('textbox', { name: 'Paste a base16 theme' });
+    expect(box.value).toBe('');
+
+    await driver.click(view.getByRole('button', { name: 'Copy as YAML' }));
+
+    await vi.waitFor(() => expect(failureLine()).toMatchTextContent(MANUAL_COPY_INSTRUCTION));
+    expect(pastedPalette(box.value)).toEqual({ name: 'Ayu Dark', base00: '#0f1419' });
+    expect(document.activeElement).toBe(box);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, box.value.length]);
+    expect(
+      within(view.getByRole('button', { name: 'Copy as YAML' })).getByText("Couldn't copy"),
+    ).toBeVisible();
+  });
+
+  test('copying a color writes its hex value and says "Copied" at its button', async () => {
+    const write = clipboardAccepts();
+    const view = await renderEditor();
+    await pasteIntoImport(view, PASTED_SCHEME);
+    await driver.click(view.getByRole('button', { name: /^Select base0A / }));
+
+    const announced = recordStatusTexts();
+    await driver.click(view.getByRole('button', { name: 'Copy', exact: true }));
+
+    await vi.waitFor(() => expect(announced).toContain('Copied'));
+    expect(write).toHaveBeenCalledWith('#ffb454');
+  });
+
+  test('a refused color copy selects its hex value and says how to copy it by hand', async () => {
+    clipboardRefuses();
+    const view = await renderEditor();
+    await pasteIntoImport(view, PASTED_SCHEME);
+    await driver.click(view.getByRole('button', { name: /^Select base0A / }));
+    const hex = view.getByRole<HTMLInputElement>('textbox', { name: 'base0A hex value' });
+
+    await driver.click(view.getByRole('button', { name: 'Copy', exact: true }));
+
+    await vi.waitFor(() => expect(failureLine()).toMatchTextContent(MANUAL_COPY_INSTRUCTION));
+    expect(document.activeElement).toBe(hex);
+    expect(hex.value).toBe('#ffb454');
+    expect([hex.selectionStart, hex.selectionEnd]).toEqual([0, hex.value.length]);
+  });
 });

@@ -1,10 +1,10 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Browser, WorkerInfo } from '@playwright/test';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { seedRequiredFixtureFiles } from '../stress/_helpers/fixtures.ts';
 import { E2E_SERVING_ENV } from '../stress/_helpers/prebuilt/prebuilt-serving.ts';
 import { leaseWorkerServer, type ServerLease } from '../stress/_helpers/reuse/lease-fixture.ts';
@@ -27,16 +27,17 @@ import {
 } from './contract-dev-server.test-helper.ts';
 
 const CONFIG_FILE = '/worktree/packages/app/playwright.config.ts';
-const PROJECT = 'chromium';
+const BRAIN = 'chromium';
 const WORKTREE = realpathSync(join(APP_PACKAGE_ROOT, '..', '..'));
 const CALL_MS = 30_000;
 const LEASE_ENV_NAMES = [REUSE_SOCKET_ENV, REUSE_RUN_ENV, E2E_SERVING_ENV] as const;
+const HOST_EXPECTATION_ENV_NAMES = ['OK_TEST_SINGLE_DOC_REL_PATH', 'OK_TEST_BRAIN_DIR'] as const;
 
 const WORKER_INFO = {
   parallelIndex: 0,
   workerIndex: 0,
   config: { configFile: CONFIG_FILE },
-  project: { name: PROJECT },
+  project: { name: BRAIN },
 } as WorkerInfo;
 
 const BROWSER_THE_REUSED_PATH_NEVER_OPENS = {} as Browser;
@@ -52,9 +53,24 @@ interface Rig {
 const openRigs: Rig[] = [];
 const openEndpoints: SupervisorEndpoint[] = [];
 const openProxies: Server[] = [];
-const savedEnv = new Map(LEASE_ENV_NAMES.map((name) => [name, process.env[name]]));
+const savedEnv = new Map(
+  [...LEASE_ENV_NAMES, ...HOST_EXPECTATION_ENV_NAMES].map((name) => [name, process.env[name]]),
+);
+
+beforeEach(() => {
+  for (const name of HOST_EXPECTATION_ENV_NAMES) delete process.env[name];
+});
 
 const RELEASE_FAILURE = 'the server stopped, but its release reported a failure';
+
+function seedSlotLock(contentDir: string, capabilities: string[]): void {
+  mkdirSync(join(contentDir, '.openknowledge', 'local'), { recursive: true });
+  writeFileSync(
+    join(contentDir, '.openknowledge', 'local', 'server.lock'),
+    `${JSON.stringify({ pid: process.pid, port: 0, capabilities })}\n`,
+    'utf8',
+  );
+}
 
 function makeRig({ releaseFails = false }: { releaseFails?: boolean } = {}): Rig {
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ok-lease-safety-scratch-')));
@@ -82,7 +98,7 @@ function makeRig({ releaseFails = false }: { releaseFails?: boolean } = {}): Rig
     scratch,
     request: (overrides) => ({
       worktree: WORKTREE,
-      config: `${CONFIG_FILE}#${PROJECT}`,
+      config: `${CONFIG_FILE}#${BRAIN}`,
       run: 'run-a',
       slot: 0,
       workerServerEnv: {},
@@ -151,6 +167,7 @@ async function idleSeededSlot(options: { releaseFails?: boolean } = {}): Promise
   try {
     const slot = granted(await client.acquire(rig.request({ run: 'run-a' }), CALL_MS));
     seedRequiredFixtureFiles(slot.contentDir);
+    seedSlotLock(slot.contentDir, ['v1-brain-families']);
     await client.release(slot.token, false, CALL_MS);
     return { rig, endpoint, slot };
   } finally {
@@ -292,6 +309,22 @@ describe('a discarded slot whose lease connection fails as the worker releases i
     expect(next.relaunchedBecause).toBe('its holder disconnected without releasing it');
     expect(await identityNonce(next.baseURL)).not.toBe(servedNonce);
   }, 60_000);
+});
+
+describe('a leased server that fails its host check', () => {
+  test('its lease is discarded and the worker fails with the reason', async () => {
+    const { rig, endpoint, slot } = await idleSeededSlot();
+    seedSlotLock(slot.contentDir, []);
+
+    await expect(leaseThroughWorkerFixture(endpoint.socketPath, 'run-b')).rejects.toThrow(
+      /the leased server failed its host check, so it was discarded: this worker expected the store-backed host.*says the node-server host is serving/,
+    );
+
+    const next = granted(await rig.supervisor.acquire(rig.request({ run: 'run-c' })));
+    expect(next.launched).toBe(true);
+    expect(next.relaunchedBecause).toBe('its last holder discarded it');
+    await expect.poll(() => serving(slot.baseURL), { timeout: 15_000 }).toBe(false);
+  });
 });
 
 describe('a worker environment change on a held slot', () => {

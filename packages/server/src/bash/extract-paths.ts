@@ -2,11 +2,14 @@ import { classifyArgs, isRecursiveGrepFlag, type Stage } from './parse-command.t
 
 const PRODUCER_COMMANDS: ReadonlySet<string> = new Set(['cat', 'ls', 'find']);
 
-const OPERAND_COMMANDS: ReadonlySet<string> = new Set(['sort', 'uniq', 'cut', 'wc']);
-
-function operandCommandActsAsProducer(stage: Stage): boolean {
-  return OPERAND_COMMANDS.has(stage.command) && pathArgs(stage).some(isWikiPath);
-}
+const OPERAND_COMMANDS: ReadonlySet<string> = new Set([
+  'sort',
+  'uniq',
+  'cut',
+  'wc',
+  'head',
+  'tail',
+]);
 
 const PATH_FALLBACK_RE = /\b[\w./-]+\.(md|mdx)\b/gi;
 
@@ -23,18 +26,10 @@ function normalize(p: string): string {
   return out;
 }
 
-export function argsOf(stage: Stage): string[] {
-  return stage.args.slice(1);
-}
-
 export function pathArgs(stage: Stage): string[] {
   return classifyArgs(stage)
     .filter((a) => a.role === 'path')
     .map((a) => a.value);
-}
-
-function extractFromCat(stage: Stage): string[] {
-  return pathArgs(stage).filter(isWikiPath);
 }
 
 const LS_LONG_RE = /^[bcdlprsw-][rwxsStT-]{9}[.+@]?\s+(?:\S+\s+){7}(.+)$/;
@@ -49,7 +44,7 @@ function extractFromLs(stdout: string, stage: Stage): string[] {
   const operands = pathArgs(stage);
   const fileArgs = operands.filter(isWikiPath);
   if (operands.length > 0 && fileArgs.length === operands.length) {
-    return fileArgs.map((p) => normalize(p));
+    return fileArgs.map(normalize);
   }
   const only = operands.length === 1 ? operands[0] : '';
   let prefix = only && only !== '.' ? normalize(only) : '';
@@ -101,10 +96,6 @@ function grepPrefixesFilenames(stage: Stage): boolean {
   return searchOperands(stage).length > 1 || grepIsRecursive(stage);
 }
 
-function grepActsAsProducer(stage: Stage): boolean {
-  return searchOperands(stage).length > 0;
-}
-
 function extractFromGrep(stdout: string, stage: Stage): string[] {
   const filenamesOnly = grepPrintsFilenamesOnly(stage);
   if (!filenamesOnly && !grepPrefixesFilenames(stage)) {
@@ -122,92 +113,35 @@ function extractFromGrep(stdout: string, stage: Stage): string[] {
 }
 
 function extractFromFind(stdout: string): string[] {
-  const out: string[] = [];
-  for (const line of stdout.split('\n')) {
-    const path = normalize(line);
-    if (!path) continue;
-    if (isWikiPath(path)) out.push(path);
-  }
-  return out;
-}
-
-function extractFromHeadTail(stage: Stage): string[] {
-  return pathArgs(stage).filter(isWikiPath);
-}
-
-function headTailActsAsProducer(stage: Stage): boolean {
-  return pathArgs(stage).some(isWikiPath);
+  return stdout.split('\n').map(normalize).filter(isWikiPath);
 }
 
 function fallback(stdout: string): string[] {
-  const out: string[] = [];
-  const matches = stdout.matchAll(PATH_FALLBACK_RE);
-  for (const m of matches) out.push(normalize(m[0]));
-  return out;
+  return Array.from(stdout.matchAll(PATH_FALLBACK_RE), (m) => normalize(m[0]));
+}
+
+function isProducer(stage: Stage): boolean {
+  if (PRODUCER_COMMANDS.has(stage.command)) return true;
+  if (stage.command === 'grep') return searchOperands(stage).length > 0;
+  return OPERAND_COMMANDS.has(stage.command) && pathArgs(stage).some(isWikiPath);
+}
+
+function producedPaths(producer: Stage, stdout: string): string[] {
+  switch (producer.command) {
+    case 'ls':
+      return extractFromLs(stdout, producer);
+    case 'grep':
+      return extractFromGrep(stdout, producer);
+    case 'find':
+      return extractFromFind(stdout);
+    default:
+      return pathArgs(producer).filter(isWikiPath);
+  }
 }
 
 export function extractReferencedPaths(stdout: string, stages: Stage[]): string[] {
-  let producer: Stage | null = null;
-  for (let i = stages.length - 1; i >= 0; i--) {
-    const s = stages[i];
-    if (PRODUCER_COMMANDS.has(s.command)) {
-      producer = s;
-      break;
-    }
-    if (s.command === 'grep' && grepActsAsProducer(s)) {
-      producer = s;
-      break;
-    }
-    if ((s.command === 'head' || s.command === 'tail') && headTailActsAsProducer(s)) {
-      producer = s;
-      break;
-    }
-    if (operandCommandActsAsProducer(s)) {
-      producer = s;
-      break;
-    }
-  }
-
-  let raw: string[];
-  if (!producer) {
-    raw = fallback(stdout);
-  } else {
-    switch (producer.command) {
-      case 'cat':
-      case 'sort':
-      case 'uniq':
-      case 'cut':
-      case 'wc':
-        raw = extractFromCat(producer);
-        break;
-      case 'ls':
-        raw = extractFromLs(stdout, producer);
-        break;
-      case 'grep':
-        raw = extractFromGrep(stdout, producer);
-        break;
-      case 'find':
-        raw = extractFromFind(stdout);
-        break;
-      case 'head':
-      case 'tail':
-        raw = extractFromHeadTail(producer);
-        break;
-      default:
-        raw = fallback(stdout);
-    }
-    if (raw.length === 0) {
-      raw = fallback(stdout);
-    }
-  }
-
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const p of raw) {
-    const n = normalize(p);
-    if (!n || seen.has(n)) continue;
-    seen.add(n);
-    out.push(n);
-  }
-  return out;
+  const producer = stages.findLast(isProducer);
+  const produced = producer === undefined ? [] : producedPaths(producer, stdout);
+  const raw = produced.length > 0 ? produced : fallback(stdout);
+  return [...new Set(raw.map(normalize).filter((path) => path !== ''))];
 }

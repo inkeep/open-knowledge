@@ -8,15 +8,9 @@ const SCROLL_CONTAINER_SELECTOR = '[data-testid="editor-scroll-container"]';
 const WYSIWYG_SELECTOR = '.ProseMirror:not(.composer-prosemirror)';
 const SOURCE_SELECTOR = '.cm-editor';
 export const CHUNK_WRAPPER_SELECTOR = `${WYSIWYG_SELECTOR} .ok-chunk-wrapper`;
-export const TOOLBAR_OVERLAP_PX = 56;
-
-const MODE_RADIO_NAME: Record<LandingMode, string> = {
-  wysiwyg: 'Visual editor',
-  source: 'Markdown source',
-};
 
 export async function toggleMode(page: Page, to: LandingMode): Promise<void> {
-  await page.getByRole('radio', { name: MODE_RADIO_NAME[to] }).click();
+  await page.getByRole('button', { name: 'Markdown editor', pressed: to === 'wysiwyg' }).click();
   const mounted = to === 'source' ? SOURCE_SELECTOR : WYSIWYG_SELECTOR;
   await expect(page.locator(mounted).first()).toBeVisible();
 }
@@ -65,10 +59,10 @@ export async function waitForLandingSettled(
   const { since } = opts;
   await expect
     .poll(() => landingMarkCount(page), {
-      message: `waitForLandingSettled: no terminal landing mark past ${since}; the mode switch either never started a landing or it was cancelled without one`,
+      message: `waitForLandingSettled: no terminal landing mark since the count read ${since}; the mode switch either never started a landing or it was cancelled without one`,
       timeout: opts.timeout ?? 10_000,
     })
-    .toBeGreaterThan(since);
+    .not.toBe(since);
 
   const raw = await page.evaluate(
     ([land, abandon]) => {
@@ -92,7 +86,12 @@ export async function waitForLandingSettled(
 
 export async function injectForcedEstimateError(page: Page, cvHeightPx = 400): Promise<void> {
   const value = `${cvHeightPx}px`;
-  await page.addStyleTag({ content: `:root{--ok-cv-h:${value};}` });
+  await page.addStyleTag({
+    content: `
+      :root { --ok-cv-h: ${value}; --test-landing-estimate: var(--ok-cv-h); }
+      ${CHUNK_WRAPPER_SELECTOR} { --ok-cv-h: var(--test-landing-estimate) !important; }
+    `,
+  });
   const applied = await page.evaluate(
     ([wrapperSelector]) => {
       const root = getComputedStyle(document.documentElement).getPropertyValue('--ok-cv-h').trim();
@@ -132,7 +131,6 @@ interface AssertLandedSourceOptions {
   mode: 'source';
   targetText: string;
   placement?: LandingPlacement;
-  toolbarPx?: number;
 }
 
 interface AssertLandedWysiwygOptions {
@@ -140,24 +138,16 @@ interface AssertLandedWysiwygOptions {
   targetMarker: string;
   decoyMarker?: string;
   placement?: LandingPlacement;
-  toolbarPx?: number;
 }
 
 type AssertLandedOptions = AssertLandedSourceOptions | AssertLandedWysiwygOptions;
 
 export async function assertLanded(page: Page, options: AssertLandedOptions): Promise<void> {
   const { placement } = options;
-  const toolbarPx = options.toolbarPx ?? TOOLBAR_OVERLAP_PX;
   if (options.mode === 'source') {
-    await assertLandedSource(page, options.targetText, placement, toolbarPx);
+    await assertLandedSource(page, options.targetText, placement);
   } else {
-    await assertLandedWysiwyg(
-      page,
-      options.targetMarker,
-      options.decoyMarker,
-      placement,
-      toolbarPx,
-    );
+    await assertLandedWysiwyg(page, options.targetMarker, options.decoyMarker, placement);
   }
 }
 
@@ -165,10 +155,9 @@ async function assertLandedSource(
   page: Page,
   targetText: string,
   placement: LandingPlacement | undefined,
-  toolbarPx: number,
 ): Promise<void> {
   const probe = await page.evaluate(
-    ({ targetText, toolbarPx, scrollSelector, sourceSelector }): SourceLandingProbe => {
+    ({ targetText, scrollSelector, sourceSelector }): SourceLandingProbe => {
       const scroller = Array.from(document.querySelectorAll<HTMLElement>(scrollSelector)).find(
         (el) => el.getClientRects().length > 0,
       );
@@ -204,7 +193,7 @@ async function assertLandedSource(
       }
 
       const scrollRect = scroller.getBoundingClientRect();
-      const readableTop = scrollRect.top + toolbarPx;
+      const readableTop = scrollRect.top;
       const readableHeight = scrollRect.bottom - readableTop;
       const inViewport = idx >= view.viewport.from && idx <= view.viewport.to;
       const coords = view.coordsAtPos(idx);
@@ -230,7 +219,6 @@ async function assertLandedSource(
     },
     {
       targetText,
-      toolbarPx,
       scrollSelector: SCROLL_CONTAINER_SELECTOR,
       sourceSelector: SOURCE_SELECTOR,
     },
@@ -244,16 +232,9 @@ async function assertLandedWysiwyg(
   targetMarker: string,
   decoyMarker: string | undefined,
   placement: LandingPlacement | undefined,
-  toolbarPx: number,
 ): Promise<void> {
   const probe = await page.evaluate(
-    ({
-      targetMarker,
-      decoyMarker,
-      toolbarPx,
-      scrollSelector,
-      wrapperSelector,
-    }): WysiwygLandingProbe => {
+    ({ targetMarker, decoyMarker, scrollSelector, wrapperSelector }): WysiwygLandingProbe => {
       const scroller = Array.from(document.querySelectorAll<HTMLElement>(scrollSelector)).find(
         (el) => el.getClientRects().length > 0,
       );
@@ -276,7 +257,7 @@ async function assertLandedWysiwyg(
       const materialized = targetProbe.getBoundingClientRect().height > 0;
 
       const scrollRect = scroller.getBoundingClientRect();
-      const readableTop = scrollRect.top + toolbarPx;
+      const readableTop = scrollRect.top;
       const readableHeight = scrollRect.bottom - readableTop;
       const inBand = (r: DOMRect): boolean => r.top < scrollRect.bottom && r.bottom > readableTop;
 
@@ -303,7 +284,6 @@ async function assertLandedWysiwyg(
     {
       targetMarker,
       decoyMarker: decoyMarker ?? undefined,
-      toolbarPx,
       scrollSelector: SCROLL_CONTAINER_SELECTOR,
       wrapperSelector: CHUNK_WRAPPER_SELECTOR,
     },
@@ -350,7 +330,7 @@ function assertPlacement(
 
 export async function scrollWysiwygBlockToTop(page: Page, marker: string): Promise<number> {
   return page.evaluate(
-    async ({ marker, wrapperSelector, scrollSelector, toolbarPx }) => {
+    async ({ marker, wrapperSelector, scrollSelector }) => {
       const scroller = Array.from(document.querySelectorAll<HTMLElement>(scrollSelector)).find(
         (el) => el.getClientRects().length > 0,
       );
@@ -373,7 +353,7 @@ export async function scrollWysiwygBlockToTop(page: Page, marker: string): Promi
       for (let i = 0; i < MAX_FRAMES; i++) {
         const wrapper = findWrapper();
         if (!wrapper) break;
-        const readableTop = scroller.getBoundingClientRect().top + toolbarPx;
+        const readableTop = scroller.getBoundingClientRect().top;
         delta = wrapper.getBoundingClientRect().top - readableTop;
         const painted = (wrapper.firstElementChild?.getBoundingClientRect().height ?? 0) > 0;
         if (Math.abs(delta) <= 2 && painted) {
@@ -391,7 +371,6 @@ export async function scrollWysiwygBlockToTop(page: Page, marker: string): Promi
       marker,
       wrapperSelector: CHUNK_WRAPPER_SELECTOR,
       scrollSelector: SCROLL_CONTAINER_SELECTOR,
-      toolbarPx: TOOLBAR_OVERLAP_PX,
     },
   );
 }

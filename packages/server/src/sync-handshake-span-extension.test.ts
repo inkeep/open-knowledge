@@ -133,14 +133,6 @@ describe('sync.handshake span — basic emission', () => {
     expect(spansByName('sync.handshake').length).toBe(0);
   });
 
-  test('skips config docs (__config__/project)', async () => {
-    const extension = createSyncHandshakeSpanExtension();
-    await extension.afterLoadDocument?.(
-      makePayload({ documentName: '__config__/project', mountId: UUID_C }),
-    );
-    expect(spansByName('sync.handshake').length).toBe(0);
-  });
-
   test('emits a distinct span per afterLoadDocument call (per-cycle correlation)', async () => {
     const extension = createSyncHandshakeSpanExtension();
     await extension.afterLoadDocument?.(makePayload({ documentName: 'A', mountId: UUID_A }));

@@ -12,6 +12,7 @@ import {
   loggerFactory,
   PinoLogger,
 } from './logger';
+import { getLogger as getRuntimeLogger } from './runtime-logger.ts';
 import { logsCurrentPath, logsPreviousPath } from './telemetry-file-sink';
 
 describe('Logger', () => {
@@ -88,6 +89,40 @@ describe('Logger', () => {
   });
 
   describe('Test helpers', () => {
+    it('a JSON console format writes one parseable record per line to stdout', () => {
+      const written: string[] = [];
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+        written.push(String(chunk));
+        return true;
+      });
+      try {
+        const logger = new PinoLogger('agent-host', {
+          options: { level: 'info' },
+          consoleFormat: 'json',
+        });
+        logger.info(
+          { threadId: 't1', msPreparing: 9100 },
+          '[acp-threads] thread workspace prepared',
+        );
+      } finally {
+        write.mockRestore();
+      }
+      const records = written
+        .join('')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+      expect(records).toEqual([
+        expect.objectContaining({
+          level: 30,
+          name: 'agent-host',
+          threadId: 't1',
+          msPreparing: 9100,
+          msg: '[acp-threads] thread workspace prepared',
+        }),
+      ]);
+    });
+
     it('createTestLogger returns a silent PinoLogger', () => {
       const logger = createTestLogger();
       expect(logger).toBeInstanceOf(PinoLogger);
@@ -171,6 +206,36 @@ describe('Logger', () => {
       expect(record.msg).toBe('hello-from-file-sink');
       expect(record.ctx).toBe('a');
       expect(record.level).toBe(30);
+    });
+
+    it('flushFileSink returns only after a burst of back-to-back records is on disk', async () => {
+      const logger = new PinoLogger('test', {
+        options: { level: 'info' },
+        fileSink: { projectDir: tmp, maxBytes: 1_000_000 },
+      });
+      const expected = Array.from({ length: 25 }, (_, index) => `burst-record-${index}`);
+      for (const msg of expected) logger.info({}, msg);
+
+      await logger.flushFileSink();
+
+      expect(readLogLines(logsCurrentPath(tmp)).map((record) => record.msg)).toEqual(expected);
+    });
+
+    it('routes portable loggers through the configured local file sink', async () => {
+      const logger = getRuntimeLogger('portable-local');
+      loggerFactory.configure({
+        pinoConfig: {
+          options: { level: 'info' },
+          fileSink: { projectDir: tmp, maxBytes: 1_000_000 },
+        },
+      });
+      logger.info({ ctx: 'portable' }, 'portable-record');
+      await loggerFactory.flushAllFileSinks();
+      const records = readLogLines(logsCurrentPath(tmp));
+      expect(records).toHaveLength(1);
+      expect(records[0]?.msg).toBe('portable-record');
+      expect(records[0]?.ctx).toBe('portable');
+      expect(records[0]?.name).toBe('portable-local');
     });
 
     it('creates parent directory lazily on first record', async () => {

@@ -1,5 +1,15 @@
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
-import { hashFromDocName, hashFromSkillPreview } from '@/lib/doc-hash';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  type DocumentView,
+  docNavigationTarget,
+  hashFromDocNavigationTarget,
+} from '@/components/navigation-targets';
+import {
+  getBrainScopeGeneration,
+  getBrainScopeSignal,
+  registerBrainScopeReset,
+} from '@/lib/brain-scope';
+import { hashFromSkillPreview } from '@/lib/doc-hash';
 import { subscribeToSkillsChanged } from '@/lib/documents-events';
 import { skillEntryLiveDocName } from '@/lib/managed-artifact-doc-name';
 import { listSkills } from '@/lib/skills-api';
@@ -14,11 +24,22 @@ interface SkillNameInfo {
 let merged: Map<string, SkillNameInfo> | null = null;
 let byScope: Record<SkillScope, Map<string, SkillNameInfo>> | null = null;
 let fetching = false;
+let refreshPending = false;
 let subscribed = false;
+
+registerBrainScopeReset(() => {
+  merged = null;
+  byScope = null;
+  fetching = false;
+  refreshPending = false;
+});
 
 async function refresh(): Promise<void> {
   if (fetching) return;
   fetching = true;
+  refreshPending = false;
+  const generation = getBrainScopeGeneration();
+  const signal = getBrainScopeSignal();
   try {
     const scoped: Record<SkillScope, Map<string, SkillNameInfo>> = {
       project: new Map(),
@@ -26,7 +47,8 @@ async function refresh(): Promise<void> {
     };
     const out = new Map<string, SkillNameInfo>();
     for (const scope of ['project', 'global'] as const) {
-      const res = await listSkills(scope);
+      const res = await listSkills(scope, signal);
+      if (generation !== getBrainScopeGeneration()) return;
       if (!res.ok) continue;
       for (const sk of res.skills) {
         const info: SkillNameInfo = {
@@ -46,18 +68,28 @@ async function refresh(): Promise<void> {
     byScope = scoped;
   } catch {
   } finally {
-    fetching = false;
+    if (!signal.aborted) {
+      fetching = false;
+      if (refreshPending) void refresh();
+    }
   }
 }
 
 function ensureSubscribed(): void {
   if (!subscribed) {
     subscribed = true;
-    subscribeToSkillsChanged(() => void refresh());
+    subscribeToSkillsChanged(() => {
+      refreshPending = true;
+      void refresh();
+    });
   }
 }
 
-export function skillRefNavHashForHit(name: string, hit: SkillNameInfo): string {
+export function skillRefNavHashForHit(
+  name: string,
+  hit: SkillNameInfo,
+  view: DocumentView,
+): string | null {
   if (hit.managed === true && hit.absolutePath !== undefined) {
     const cut = Math.max(hit.absolutePath.lastIndexOf('/'), hit.absolutePath.lastIndexOf('\\'));
     return hashFromSkillPreview({
@@ -68,7 +100,9 @@ export function skillRefNavHashForHit(name: string, hit: SkillNameInfo): string 
       level: hit.scope,
     });
   }
-  return hashFromDocName(skillEntryLiveDocName({ scope: hit.scope, name, path: hit.path }));
+  return hashFromDocNavigationTarget(
+    docNavigationTarget(skillEntryLiveDocName({ scope: hit.scope, name, path: hit.path }), view),
+  );
 }
 
 export function getSkillNameSnapshot(): Map<string, SkillNameInfo> | null {

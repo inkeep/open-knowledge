@@ -1,5 +1,5 @@
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
-import { appVitestConfig } from './vitest.config';
+import { appVitestConfig } from './vitest.config.ts';
 
 // Fidelity PBTs (property-based invariants I1-I21 + handler PBTs + corpus) run
 // many fast-check iterations per test and are minutes-slow as a tier; keep the

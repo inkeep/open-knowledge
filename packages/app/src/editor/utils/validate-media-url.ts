@@ -2,10 +2,10 @@ import {
   AUDIO_EXTENSIONS,
   IMAGE_EXTENSIONS,
   VIDEO_EXTENSIONS,
-} from '@inkeep/open-knowledge-core/constants/upload';
-import { isLoomUrl } from '@inkeep/open-knowledge-core/utils/loom-embed';
-import { isVimeoUrl } from '@inkeep/open-knowledge-core/utils/vimeo-embed';
-import { parseYouTubeUrl } from '@inkeep/open-knowledge-core/utils/youtube-embed';
+} from '@inkeep/openknowledge-core/constants/upload';
+import { isLoomUrl } from '@inkeep/openknowledge-core/utils/loom-embed';
+import { isVimeoUrl } from '@inkeep/openknowledge-core/utils/vimeo-embed';
+import { parseYouTubeUrl } from '@inkeep/openknowledge-core/utils/youtube-embed';
 
 type MediaKind = 'video' | 'audio' | 'image';
 
@@ -106,13 +106,6 @@ export function mediaKindForAccept(accept: readonly string[]): MediaKind | undef
   if (first.startsWith('audio/')) return 'audio';
   if (first.startsWith('image/')) return 'image';
   return undefined;
-}
-
-export function mediaUrlPlaceholder(kind: MediaKind): string {
-  const sample = Array.from(EXTENSIONS_BY_KIND[kind])
-    .map((e) => `.${e}`)
-    .join(', ');
-  return `Direct ${kind} file URL — ${sample}`;
 }
 
 const PROVIDER_DISPLAY_NAMES: Record<EmbedProvider, string> = {

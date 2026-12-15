@@ -1,3 +1,4 @@
+export { WebsiteSkillPolicyError } from './acquire/errors.ts';
 export {
   ALLOWED_GIT_TRANSPORTS,
   type Fetched,
@@ -6,7 +7,6 @@ export {
   fetchSourceListing,
   parseSkillsShSource,
   parseSource,
-  SkillDestinationPolicyError,
   SkillFetchError,
   SkillSubpathNotFoundError,
   type SkillsShSourceRef,
@@ -38,11 +38,13 @@ export {
   readSkillDirMeta,
 } from './acquire/parse.ts';
 export {
-  parseSkillsShWebsiteSource,
   type ResolvedSkillsShImportSource,
   resolveSkillsShImportSource,
-  type SkillsShWebsiteSource,
 } from './acquire/skills-sh.ts';
+export {
+  parseSkillsShWebsiteSource,
+  type SkillsShWebsiteSource,
+} from './acquire/source-spec.ts';
 export {
   discoverWellKnownSkills,
   type FetchedWellKnownSkill,
@@ -53,12 +55,21 @@ export {
   type WellKnownSkillSummary,
   type WellKnownSourceSpec,
 } from './acquire/well-known.ts';
+export { skillBundleContentHash } from './bundle-hash.ts';
+export {
+  decodeSkillCompanions,
+  encodeSkillCompanion,
+  SKILL_INLINE_IMPORT_MAX_BODY_BYTES,
+  type SkillCompanionBytes,
+  SkillCompanionBytesSchema,
+} from './companion-bytes.ts';
 export {
   groupSkillsByIdentity,
   SKILL_CANONICAL_PRECEDENCE,
   type SkillHostId,
   type SkillIdentityGroup,
   type SkillOccurrence,
+  skillHostPrecedenceRank,
 } from './dedup.ts';
 export {
   type EnumerateOptions,

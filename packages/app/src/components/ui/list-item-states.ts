@@ -1,0 +1,5 @@
+export const LIST_ITEM_CURRENT_CLASSES =
+  'data-current:bg-popover-current data-current:font-medium data-current:text-popover-current-foreground data-current:[--foreground:var(--popover-current-foreground)] data-current:[--muted-foreground:var(--popover-current-muted-foreground)] data-current:[--accent-foreground:var(--popover-current-foreground)] data-current:item-highlighted:bg-popover-current-highlight data-current:item-highlighted:text-popover-current-foreground data-current:item-highlighted:[--foreground:var(--popover-current-foreground)] data-current:item-highlighted:[--muted-foreground:var(--popover-current-muted-foreground)] data-current:before:absolute data-current:before:inset-y-1.5 data-current:before:start-0 data-current:before:rounded-e-full data-current:before:border-s-3 data-current:before:border-current';
+
+export const LIST_ITEM_HIGHLIGHT_CLASSES =
+  'forced-colors:item-highlighted:forced-color-adjust-none forced-colors:item-highlighted:bg-[Highlight]! forced-colors:item-highlighted:text-[HighlightText]! forced-colors:item-highlighted:**:text-[HighlightText]! forced-colors:item-highlighted:**:bg-transparent!';

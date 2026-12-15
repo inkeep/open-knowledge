@@ -34,6 +34,7 @@ export const KNOWN_MDAST_TYPES: ReadonlySet<string> = new Set([
   'mdxJsxTextElement',
   'mdxTextExpression',
   'wikiLink',
+  'userMention',
   'wikiLinkEmbed',
   'tag',
   'math',

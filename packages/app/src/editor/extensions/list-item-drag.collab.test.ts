@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createRequire } from 'node:module';
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { Editor, Extension } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import { TextSelection } from '@tiptap/pm/state';
@@ -86,6 +86,7 @@ function setup(input: string) {
     vi.spyOn(local.view, 'posAtCoords').mockReturnValue({
       pos: position(local, text, type),
       inside: -1,
+      affinity: 1,
     });
     const event = new MouseEvent('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: transfer });

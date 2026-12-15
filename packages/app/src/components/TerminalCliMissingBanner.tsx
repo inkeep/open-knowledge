@@ -1,6 +1,6 @@
-import { TERMINAL_CLIS, type TerminalCli } from '@inkeep/open-knowledge-core/handoff';
+import { TERMINAL_CLIS, type TerminalCli } from '@inkeep/openknowledge-core/handoff';
 import { useLingui } from '@lingui/react/macro';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import { TerminalNoticeBanner } from './TerminalNoticeBanner';
 

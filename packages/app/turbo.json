@@ -1,0 +1,63 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!tests/**/*.test.ts",
+        "!tests/**/*.test.tsx",
+        "!tests/**/*.e2e.ts",
+        "!README.md",
+        "!CHANGELOG.md",
+        ".env",
+        ".env.local",
+        ".env.production",
+        ".env.production.local",
+        "$TURBO_ROOT$/test-support/*.ts",
+        "$TURBO_ROOT$/test-support/*.mts",
+        "!$TURBO_ROOT$/test-support/*.test.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/about-info.ts",
+        "$TURBO_ROOT$/packages/desktop/src/shared/desktop-variant.ts",
+        "$TURBO_ROOT$/packages/desktop/src/shared/release-links.ts",
+        "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/.ignore",
+        "$TURBO_ROOT$/packages/.gitignore",
+        "$TURBO_ROOT$/packages/.ignore",
+        "$TURBO_ROOT$/../.gitignore",
+        "$TURBO_ROOT$/../.ignore",
+        "$TURBO_ROOT$/../../.gitignore",
+        "$TURBO_ROOT$/../../.ignore"
+      ]
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/desktop/src/main/native-menu-window-state.test-helper.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/window-min-size.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/chat-attachments.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/chat-attachment-source.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/opened-file-real-path.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/cloud/asset-status-relay.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/cloud/quarantine.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/errno-code.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/plain-absolute-path.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/about-info.ts",
+        "$TURBO_ROOT$/packages/desktop/src/shared/desktop-variant.ts",
+        "$TURBO_ROOT$/packages/desktop/src/shared/release-links.ts"
+      ]
+    },
+    "test": {
+      "passThroughEnv": ["OK_TEST_WATCHDOG_FILE_EVENTS"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/packages/cli/src/commands/init-folder.test-helper.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/about-info.ts",
+        "$TURBO_ROOT$/packages/desktop/src/main/cloud/asset-status-relay.ts",
+        "$TURBO_ROOT$/packages/desktop/src/shared/desktop-variant.ts",
+        "$TURBO_ROOT$/packages/desktop/src/shared/release-links.ts",
+        "$TURBO_ROOT$/test-support/**"
+      ]
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { ProblemDetailsSchema, TestResetSuccessSchema } from '@inkeep/open-knowledge-core';
+import { ProblemDetailsSchema, TestResetSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import { createTestServer, type TestServer } from '../test-harness';
@@ -27,28 +27,7 @@ describe('test-reset envelope (RFC 9457)', () => {
     expect((body as Record<string, unknown>).ok).toBeUndefined();
   });
 
-  test('clears stale-write durability and its reconcile conflict', async () => {
-    const docName = `test-reset-stale-${crypto.randomUUID().slice(0, 8)}`;
-    const state = server.instance.durabilityState;
-    state.setReconciledBase(docName, 'current\n');
-    state.recordDisplacedVersion(docName, 'seed\n');
-    state.recordStaleExternalWrite(docName, 'seed\n', 'current\n');
-
-    expect(server.instance.conflicts.findByDocName(docName)?.reason).toBe('stale-external-write');
-
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/test-reset?docName=${encodeURIComponent(docName)}`,
-      { method: 'POST' },
-    );
-
-    expect(res.status).toBe(200);
-    expect(state.getReconciledBase(docName)).toBeUndefined();
-    expect(state.isDisplacedVersion(docName, 'seed\n')).toBe(false);
-    expect(state.getStaleExternalWrite(docName)).toBeUndefined();
-    expect(server.instance.conflicts.findByDocName(docName)).toBeUndefined();
-  });
-
-  test('path-traversal docName emits 400 urn:ok:error:invalid-request', async () => {
+  test('path-traversal docName emits 400 urn:openknowledge:error:invalid-request', async () => {
     const res = await fetch(
       `http://127.0.0.1:${server.port}/api/test-reset?docName=${encodeURIComponent('../escape')}`,
       { method: 'POST' },
@@ -59,7 +38,7 @@ describe('test-reset envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:invalid-request');
     }
   });
 
@@ -71,7 +50,7 @@ describe('test-reset envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:method-not-allowed');
     }
   });
 });

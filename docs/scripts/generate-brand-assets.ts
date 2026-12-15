@@ -21,14 +21,12 @@ function extractPaths(src: string): SvgPath[] {
   return paths;
 }
 
-const read = (rel: string) => readFileSync(path.join(root, rel), 'utf8');
-const iconPaths = extractPaths(read('src/components/ok-icon.tsx'));
-const wordmarkPath = extractPaths(read('src/components/ok-wordmark.tsx')).find(
-  (p) => p.fill === 'currentColor',
-);
+const paths = extractPaths(readFileSync(path.join(root, 'src/components/ok-wordmark.tsx'), 'utf8'));
+const iconPaths = paths.filter((p) => p.fill !== 'currentColor');
+const wordmarkPath = paths.find((p) => p.fill === 'currentColor');
 
 if (iconPaths.length !== 4) {
-  throw new Error(`Expected 4 icon paths, extracted ${iconPaths.length} — check ok-icon.tsx`);
+  throw new Error(`Expected 4 icon paths, extracted ${iconPaths.length} — check ok-wordmark.tsx`);
 }
 if (!wordmarkPath) {
   throw new Error('Could not find the currentColor wordmark path in ok-wordmark.tsx');

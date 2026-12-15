@@ -1,14 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
   agentPatch,
   agentWriteMd,
+  agentWriteMdRequest,
+  cliFetch,
   createTestClients,
   createTestServer,
+  frontmatterPatchRequest,
   pollUntil,
   readTestDoc,
+  recheckLocalFiles,
   type TestClient,
   type TestServer,
 } from './test-harness.ts';
@@ -22,54 +27,184 @@ afterEach(async () => {
   }
 });
 
-async function frontmatterPatch(port: number, docName: string, patch: Record<string, unknown>) {
-  return fetch(`http://127.0.0.1:${port}/api/frontmatter-patch`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ docName, patch }),
-  });
-}
-
 async function renamePath(port: number, fromPath: string, toPath: string) {
-  return fetch(`http://127.0.0.1:${port}/api/rename-path`, {
+  return cliFetch(`http://127.0.0.1:${port}/api/rename-path`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind: 'file', fromPath, toPath }),
   });
 }
 
-describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit', () => {
-  test('write_document append: the native edit is NOT clobbered + FR3 warning fires', async () => {
-    server = await createTestServer({ debounce: 50, maxDebounce: 200 });
-    const { port, contentDir } = server;
-    const docName = `reconcile-append-${randomUUID()}`;
-    const filePath = join(contentDir, `${docName}.md`);
+const APPEND_KEEPS_BOTH = 'write_document append: the native edit is NOT clobbered';
+const UNFLUSHED_KEEPS_ALL =
+  'concurrent un-flushed CRDT edit survives: the disk, CRDT and agent edits all land (agent write first)';
+const OVERLAP_KEEPS_BOTH =
+  'overlapping-block edit: the store-backed host keeps both versions and lands the agent write';
 
-    await agentWriteMd(port, '# V1 from agent\n\nbody-v1\n', { docName, position: 'replace' });
-    await pollUntil(() => readTestDoc(contentDir, docName).includes('body-v1'));
+async function appendAfterOutOfBandEdit(): Promise<{
+  res: Response;
+  contentDir: string;
+  docName: string;
+}> {
+  server = await createTestServer({ debounce: 50, maxDebounce: 200 });
+  const { port, contentDir } = server;
+  const docName = `reconcile-append-${randomUUID()}`;
+  await agentWriteMd(port, '# V1 from agent\n\nbody-v1\n', { docName, position: 'replace' });
+  await pollUntil(() => readTestDoc(contentDir, docName).includes('body-v1'));
+  writeFileSync(
+    join(contentDir, `${docName}.md`),
+    '# V2 NATIVE OUT-OF-BAND EDIT\n\nbody-v2-native\n',
+    'utf-8',
+  );
+  const res = await agentWriteMdRequest(port, {
+    docName,
+    markdown: 'appended-by-agent-still-on-v1\n',
+    position: 'append',
+  });
+  return { res, contentDir, docName };
+}
 
-    writeFileSync(filePath, '# V2 NATIVE OUT-OF-BAND EDIT\n\nbody-v2-native\n', 'utf-8');
+interface AgentAppendScene {
+  readonly res: Response;
+  readonly contentDir: string;
+  readonly docName: string;
+  readonly serverYtext: () => string;
+}
 
-    const res = await fetch(`http://127.0.0.1:${port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: 'appended-by-agent-still-on-v1\n',
-        position: 'append',
-      }),
+function publicationBarrier() {
+  let path: string | undefined;
+  let held = 0;
+  return {
+    options: {
+      holdPublication: (relPath: string) => {
+        if (relPath !== path) return false;
+        held++;
+        return true;
+      },
+    },
+    hold(docName: string) {
+      path = `${docName}.md`;
+      held = 0;
+    },
+    release() {
+      path = undefined;
+    },
+    settle: recheckLocalFiles,
+    expectHeld() {
+      expect(held).toBeGreaterThan(0);
+    },
+  };
+}
+
+async function expectStoreReopens(server: TestServer, docName: string): Promise<void> {
+  const settled = readTestDoc(server.contentDir, docName);
+  await server.close();
+  const reopened = await createTestServer({ contentDir: server.contentDir });
+  let clients: TestClient[] = [];
+  try {
+    clients = await createTestClients(reopened.port, { count: 1, docName });
+    await pollUntil(() => clients[0]?.ytext.toString() === settled);
+    expect(readTestDoc(reopened.contentDir, docName)).toBe(settled);
+  } finally {
+    for (const client of clients) await client.cleanup();
+    await reopened.cleanup();
+  }
+}
+
+async function agentAppendOverClientAndDiskEdits(
+  scene: {
+    readonly prefix: string;
+    readonly seed: string;
+    readonly seedMark: string;
+    readonly edit: (client: TestClient) => void;
+    readonly editMark: string;
+    readonly disk: string;
+  },
+  check: (scene: AgentAppendScene) => Promise<void>,
+): Promise<void> {
+  const barrier = publicationBarrier();
+  server = await createTestServer({
+    debounce: 300_000,
+    maxDebounce: 600_000,
+    ...barrier.options,
+  });
+  const { port, contentDir } = server;
+  const docName = `${scene.prefix}-${randomUUID()}`;
+  const filePath = join(contentDir, `${docName}.md`);
+  writeFileSync(filePath, scene.seed, 'utf-8');
+  let clients: TestClient[] = [];
+  try {
+    clients = await createTestClients(port, { count: 1, docName });
+    const client = clients[0];
+    if (!client) throw new Error('client setup failed');
+    await pollUntil(() => client.ytext.toString().includes(scene.seedMark));
+    barrier.hold(docName);
+    client.doc.transact(() => scene.edit(client));
+    const serverYtext = () =>
+      server?.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+    await pollUntil(() => serverYtext().includes(scene.editMark));
+    await barrier.settle(server);
+    expect(readTestDoc(contentDir, docName)).not.toContain(scene.editMark);
+    barrier.expectHeld();
+    writeFileSync(filePath, scene.disk, 'utf-8');
+    const res = await agentWriteMdRequest(port, {
+      docName,
+      markdown: 'agent-line\n',
+      position: 'append',
     });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      warning?: unknown;
-      warnings?: Array<{ kind?: string }>;
-    };
-    expect(body.warnings?.map((w) => w.kind)).toEqual(['disk-edit-reconciled']);
-    expect(body.warning).toBeUndefined();
+    barrier.release();
+    await barrier.settle(server);
+    await check({ res, contentDir, docName, serverYtext });
+    for (const client of clients) await client.cleanup();
+    clients = [];
+    await expectStoreReopens(server, docName);
+  } finally {
+    barrier.release();
+    for (const c of clients) {
+      await c.cleanup();
+    }
+  }
+}
 
-    const after = readTestDoc(contentDir, docName);
-    expect(after).toContain('body-v2-native');
-    expect(after).toContain('appended-by-agent-still-on-v1');
+const UNFLUSHED = {
+  prefix: 'reconcile-concurrent',
+  seed: '# Doc\n\nseed-body\n',
+  seedMark: 'seed-body',
+  edit: (client: TestClient) => client.ytext.insert(client.ytext.length, '\ncrdt-unflushed-line\n'),
+  editMark: 'crdt-unflushed-line',
+  disk: '# Doc\n\nseed-body\n\ndisk-oob-line\n',
+};
+
+const MARKER_BLOCK = '<<<<<<< HEAD\nseed-body\n=======\nother-side\n>>>>>>> theirs\n';
+const MARKERS_DISCARDED =
+  'conflict markers in a file outside a Git operation leave the document with the unflushed CRDT edit and the agent write, and raise no notice';
+
+const MARKED = {
+  ...UNFLUSHED,
+  prefix: 'reconcile-markers',
+  disk: `# Doc\n\n${MARKER_BLOCK}`,
+};
+
+const OVERLAPPING = {
+  prefix: 'reconcile-conflict',
+  seed: '# Doc\n\nshared-line\n',
+  seedMark: 'shared-line',
+  edit: (client: TestClient) => {
+    const text = client.ytext.toString();
+    client.ytext.insert(text.indexOf('shared-line') + 'shared-line'.length, ' crdt-version');
+  },
+  editMark: 'crdt-version',
+  disk: '# Doc\n\nshared-line disk-version\n',
+};
+
+describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit', () => {
+  test(APPEND_KEEPS_BOTH, async () => {
+    const { res, contentDir, docName } = await appendAfterOutOfBandEdit();
+    expect(res.status).toBe(200);
+    await pollUntil(() => {
+      const after = readTestDoc(contentDir, docName);
+      return after.includes('body-v2-native') && after.includes('appended-by-agent-still-on-v1');
+    });
   });
 
   test('edit_document find/replace: runs against the live (disk-reflecting) content', async () => {
@@ -102,7 +237,7 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
 
     writeFileSync(filePath, '# Doc\n\nbody-original\n\nnative-body-line\n', 'utf-8');
 
-    const res = await frontmatterPatch(port, docName, { title: 'New Title' });
+    const res = await frontmatterPatchRequest(server, docName, { set: { title: 'New Title' } });
     expect(res.status).toBe(200);
 
     const after = readTestDoc(contentDir, docName);
@@ -110,66 +245,33 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
     expect(after).toContain('native-body-line');
   });
 
-  test('concurrent un-flushed CRDT edit survives: L1 three-way merges disk + CRDT, agent edit lands on top (agent write first)', async () => {
-    server = await createTestServer({ debounce: 300_000, maxDebounce: 600_000 });
-    const { port, contentDir } = server;
-    const docName = `reconcile-concurrent-${randomUUID()}`;
-    const filePath = join(contentDir, `${docName}.md`);
-
-    writeFileSync(filePath, '# Doc\n\nseed-body\n', 'utf-8');
-
-    let clients: TestClient[] = [];
-    try {
-      clients = await createTestClients(port, { count: 1, docName });
-      const client = clients[0];
-      if (!client) throw new Error('client setup failed');
-      await pollUntil(() => client.ytext.toString().includes('seed-body'));
-
-      client.doc.transact(() => {
-        client.ytext.insert(client.ytext.length, '\ncrdt-unflushed-line\n');
-      });
-      const serverYtext = () =>
-        server?.instance.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
-      await pollUntil(() => serverYtext().includes('crdt-unflushed-line'));
-      expect(readTestDoc(contentDir, docName)).not.toContain('crdt-unflushed-line');
-
-      writeFileSync(filePath, '# Doc\n\nseed-body\n\ndisk-oob-line\n', 'utf-8');
-
-      const res = await fetch(`http://127.0.0.1:${port}/api/agent-write-md`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, markdown: 'agent-line\n', position: 'append' }),
-      });
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as {
-        warning?: unknown;
-        warnings?: Array<{ kind?: string; mergeOutcome?: string }>;
-      };
-      const reconciled = body.warnings?.find((w) => w.kind === 'disk-edit-reconciled');
-      expect(reconciled?.mergeOutcome).toBe('merged');
-      expect(body.warning).toBeUndefined();
-
-      await pollUntil(() => serverYtext().includes('agent-line'));
-      expect(serverYtext()).toContain('disk-oob-line');
-      expect(serverYtext()).toContain('crdt-unflushed-line');
-
-      await pollUntil(() => {
-        const d = readTestDoc(contentDir, docName);
-        return (
-          d.includes('agent-line') &&
-          d.includes('crdt-unflushed-line') &&
-          d.includes('disk-oob-line')
-        );
-      });
-    } finally {
-      for (const c of clients) {
-        await c.cleanup();
-      }
-    }
+  test(UNFLUSHED_KEEPS_ALL, async () => {
+    await agentAppendOverClientAndDiskEdits(
+      UNFLUSHED,
+      async ({ res, contentDir, docName, serverYtext }) => {
+        expect(res.status).toBe(200);
+        await pollUntil(() => serverYtext().includes('agent-line'));
+        expect(serverYtext()).toContain('disk-oob-line');
+        expect(serverYtext()).toContain('crdt-unflushed-line');
+        await pollUntil(() => {
+          const d = readTestDoc(contentDir, docName);
+          return (
+            d.includes('agent-line') &&
+            d.includes('crdt-unflushed-line') &&
+            d.includes('disk-oob-line')
+          );
+        });
+      },
+    );
   });
 
   test('arrival-order independence: file-watcher merges first, agent write does not re-ingest and revert it', async () => {
-    server = await createTestServer({ debounce: 300_000, maxDebounce: 600_000 });
+    const barrier = publicationBarrier();
+    server = await createTestServer({
+      debounce: 300_000,
+      maxDebounce: 600_000,
+      ...barrier.options,
+    });
     const { port, contentDir } = server;
     const docName = `reconcile-watcher-first-${randomUUID()}`;
     const filePath = join(contentDir, `${docName}.md`);
@@ -183,29 +285,40 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
       if (!client) throw new Error('client setup failed');
       await pollUntil(() => client.ytext.toString().includes('seed-body'));
 
+      barrier.hold(docName);
+
       client.doc.transact(() => {
         client.ytext.insert(client.ytext.length, '\ncrdt-unflushed-line\n');
       });
       const serverYtext = () =>
-        server?.instance.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+        server?.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
       await pollUntil(() => serverYtext().includes('crdt-unflushed-line'));
+      await barrier.settle(server);
+      expect(readTestDoc(contentDir, docName)).not.toContain('crdt-unflushed-line');
+      barrier.expectHeld();
 
       writeFileSync(filePath, '# Doc\n\nseed-body\n\ndisk-oob-line\n', 'utf-8');
       await pollUntil(() => serverYtext().includes('disk-oob-line'), 10_000);
       expect(serverYtext()).toContain('crdt-unflushed-line');
+      await barrier.settle(server);
+      expect(readTestDoc(contentDir, docName)).not.toContain('crdt-unflushed-line');
 
-      const res = await fetch(`http://127.0.0.1:${port}/api/agent-write-md`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, markdown: 'agent-line\n', position: 'append' }),
+      const res = await agentWriteMdRequest(port, {
+        docName,
+        markdown: 'agent-line\n',
+        position: 'append',
       });
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
         warning?: unknown;
-        warnings?: Array<{ kind?: string }>;
+        warnings?: Array<{ code?: string }>;
       };
-      expect(body.warnings?.some((w) => w.kind === 'disk-edit-reconciled')).not.toBe(true);
+      expect(body.warnings?.some((w) => w.code === 'disk_edit_reconciled')).not.toBe(true);
       expect(body.warning).toBeUndefined();
+      await barrier.settle(server);
+      expect(readTestDoc(contentDir, docName)).not.toContain('crdt-unflushed-line');
+      barrier.release();
+      await barrier.settle(server);
 
       await pollUntil(() => serverYtext().includes('agent-line'));
       expect(serverYtext()).toContain('disk-oob-line');
@@ -219,118 +332,50 @@ describe('PRD-6832 β L1: agent write reconciles a newer out-of-band disk edit',
           d.includes('disk-oob-line')
         );
       });
+      for (const client of clients) await client.cleanup();
+      clients = [];
+      await expectStoreReopens(server, docName);
     } finally {
+      barrier.release();
       for (const c of clients) {
         await c.cleanup();
       }
     }
   });
 
-  test('overlapping-block edit: both versions are kept and the agent write lands on them', async () => {
-    server = await createTestServer({ debounce: 300_000, maxDebounce: 600_000 });
-    const { port, contentDir } = server;
-    const docName = `reconcile-both-kept-${randomUUID()}`;
-    const filePath = join(contentDir, `${docName}.md`);
-
-    writeFileSync(filePath, '# Doc\n\nshared-line\n', 'utf-8');
-
-    let clients: TestClient[] = [];
-    try {
-      clients = await createTestClients(port, { count: 1, docName });
-      const client = clients[0];
-      if (!client) throw new Error('client setup failed');
-      await pollUntil(() => client.ytext.toString().includes('shared-line'));
-
-      client.doc.transact(() => {
-        const text = client.ytext.toString();
-        const at = text.indexOf('shared-line') + 'shared-line'.length;
-        client.ytext.insert(at, ' crdt-version');
-      });
-      const serverYtext = () =>
-        server?.instance.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
-      await pollUntil(() => serverYtext().includes('crdt-version'));
-
-      writeFileSync(filePath, '# Doc\n\nshared-line disk-version\n', 'utf-8');
-
-      const res = await fetch(`http://127.0.0.1:${port}/api/agent-write-md`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, markdown: 'agent-line\n', position: 'append' }),
-      });
-      expect(res.status).toBe(409);
-      const body = (await res.json()) as {
-        type?: string;
-        outcome?: string;
-        saved?: boolean;
-        nextStep?: string;
-        warnings?: Array<{ kind?: string; mergeOutcome?: string }>;
-      };
-      expect(body).toMatchObject({
-        type: 'urn:ok:error:both-kept',
-        outcome: 'both-kept',
-        saved: true,
-        nextStep: 're-read',
-      });
-      const reconciled = body.warnings?.find((w) => w.kind === 'disk-edit-reconciled');
-      expect(reconciled?.mergeOutcome).toBe('both-kept');
-
-      expect(serverYtext()).toContain(
-        'shared-line crdt-version\n\nshared-line disk-version\n\nagent-line',
-      );
-      expect(server.instance.conflicts.findByDocName(docName)).toBeUndefined();
-      await pollUntil(() => readTestDoc(contentDir, docName) === serverYtext());
-    } finally {
-      for (const c of clients) {
-        await c.cleanup();
-      }
-    }
+  test(OVERLAP_KEEPS_BOTH, async () => {
+    await agentAppendOverClientAndDiskEdits(
+      OVERLAPPING,
+      async ({ res, contentDir, docName, serverYtext }) => {
+        expect(res.status).toBe(200);
+        const kept = (text: string) =>
+          text.includes('shared-line crdt-version') &&
+          text.includes('shared-line disk-version') &&
+          text.includes('agent-line');
+        await pollUntil(() => kept(serverYtext()));
+        await pollUntil(() => kept(readTestDoc(contentDir, docName)));
+      },
+    );
   });
 
-  test('conflict markers on disk: L1 refuses to ingest them and the agent write is refused 409', async () => {
-    server = await createTestServer({ debounce: 300_000, maxDebounce: 600_000 });
-    const { port, contentDir } = server;
-    const docName = `reconcile-markers-${randomUUID()}`;
-    const filePath = join(contentDir, `${docName}.md`);
-
-    writeFileSync(filePath, '# Doc\n\nseed-body\n', 'utf-8');
-
-    let clients: TestClient[] = [];
-    try {
-      clients = await createTestClients(port, { count: 1, docName });
-      const client = clients[0];
-      if (!client) throw new Error('client setup failed');
-      await pollUntil(() => client.ytext.toString().includes('seed-body'));
-
-      client.doc.transact(() => {
-        client.ytext.insert(client.ytext.length, '\ncrdt-unflushed-line\n');
-      });
-      const serverYtext = () =>
-        server?.instance.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
-      await pollUntil(() => serverYtext().includes('crdt-unflushed-line'));
-
-      writeFileSync(
-        filePath,
-        '# Doc\n\n<<<<<<< HEAD\nseed-body\n=======\nother-side\n>>>>>>> theirs\n',
-        'utf-8',
-      );
-
-      const res = await fetch(`http://127.0.0.1:${port}/api/agent-write-md`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, markdown: 'agent-line\n', position: 'append' }),
-      });
-      expect(res.status).toBe(409);
-      const body = (await res.json()) as { type?: string };
-      expect(body.type).toBe('urn:ok:error:doc-in-conflict');
-
-      expect(serverYtext()).not.toContain('<<<<<<<');
-      expect(serverYtext()).toContain('crdt-unflushed-line');
-      expect(serverYtext()).not.toContain('agent-line');
-    } finally {
-      for (const c of clients) {
-        await c.cleanup();
-      }
-    }
+  test(MARKERS_DISCARDED, async () => {
+    await agentAppendOverClientAndDiskEdits(
+      MARKED,
+      async ({ res, contentDir, docName, serverYtext }) => {
+        expect(res.status).toBe(200);
+        const kept = (text: string) =>
+          !text.includes('<<<<<<<') &&
+          text.includes('crdt-unflushed-line') &&
+          text.includes('agent-line');
+        await pollUntil(() => kept(serverYtext()));
+        await pollUntil(() => kept(readTestDoc(contentDir, docName)));
+        const s = server;
+        if (s === undefined) throw new Error('the server is gone');
+        const api = createLocalApiClient({ validation: 'except-outputs', origin: s.baseUrl });
+        const { items: notices } = await api.docNotices.list({});
+        expect(notices.filter((notice) => notice.docName === docName)).toEqual([]);
+      },
+    );
   });
 
   test('rename: the renamed doc carries the newer out-of-band disk content', async () => {

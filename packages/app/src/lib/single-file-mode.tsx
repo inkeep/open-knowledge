@@ -1,28 +1,29 @@
-import { createContext, type ReactNode, use, useEffect, useState } from 'react';
-import { fetchApiConfig } from '@/lib/api-config';
+import { createContext, type ReactNode, use, useEffect, useLayoutEffect } from 'react';
+import { useFileAccess } from '@/cloud-web/file-access';
+import { readSharedApiConfig } from '@/lib/api-config';
+import { setBrowserSingleFileSession, useServedSingleFile } from '@/lib/local-single-file-host';
+import { desktopWindowKind } from '@/lib/note-window-mode';
 import '@/lib/desktop-bridge-types';
 
 const SingleFileModeContext = createContext<boolean>(false);
 
 export function SingleFileModeProvider({ children }: { children: ReactNode }) {
-  const [singleFile, setSingleFile] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? (window.okDesktop?.config.singleFile ?? false) : false,
-  );
+  const servedSingleFile = useServedSingleFile();
+  const fileLayout = useFileAccess() !== null;
+  const browserSession = servedSingleFile && !fileLayout && !window.okDesktop;
+  const singleFile = desktopWindowKind() === 'lone-file' || browserSession;
 
   useEffect(() => {
-    if (window.okDesktop) return;
+    if (window.okDesktop || fileLayout) return;
+    void readSharedApiConfig().catch(() => {});
+  }, [fileLayout]);
 
-    const controller = new AbortController();
-    void fetchApiConfig(controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted || result.status !== 'ok') return;
-        setSingleFile(result.config.singleFile);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
+  useLayoutEffect(() => {
+    setBrowserSingleFileSession(browserSession);
+    return () => setBrowserSingleFileSession(false);
+  }, [browserSession]);
 
-  return <SingleFileModeContext value={singleFile}>{children}</SingleFileModeContext>;
+  return <SingleFileModeContext value={singleFile || fileLayout}>{children}</SingleFileModeContext>;
 }
 
 export function useSingleFileMode(): boolean {

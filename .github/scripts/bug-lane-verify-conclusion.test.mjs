@@ -202,6 +202,7 @@ const STUBS = {
   pnpm: [
     '#!/bin/sh',
     '[ "$1" = install ] && exit "$PNPM_INSTALL_STATUS"',
+    '[ "$1 $2 $3 $4 $5" = "exec --filter @inkeep/openknowledge-app playwright install" ] && exit "$PLAYWRIGHT_INSTALL_STATUS"',
     'echo "$*" >> "$PNPM_TIER_CALLS"',
     'set -- $PNPM_TIER_STATUSES',
     'shift "$(($(wc -l < "$PNPM_TIER_CALLS") - 1))"',
@@ -246,7 +247,7 @@ function stableWithCandidates(repo) {
   return candidates;
 }
 
-function runVerify({ refs, install = 0, toolchain = 0, tiers = [] }) {
+function runVerify({ refs, install = 0, toolchain = 0, browser = 0, tiers = [] }) {
   const steps = parse(workflowSource).jobs?.[JOB]?.steps ?? [];
   const step = steps.find((candidate) => candidate.id === 'verify');
   if (!step) throw new Error(`${JOB} has no step with id verify`);
@@ -279,6 +280,7 @@ function runVerify({ refs, install = 0, toolchain = 0, tiers = [] }) {
       GITHUB_STEP_SUMMARY: join(dir, 'step-summary'),
       PNPM_INSTALL_STATUS: String(install),
       RUSTUP_INSTALL_STATUS: String(toolchain),
+      PLAYWRIGHT_INSTALL_STATUS: String(browser),
       PNPM_TIER_STATUSES: tiers.join(' '),
       PNPM_TIER_CALLS: join(dir, 'tier-calls'),
     },
@@ -297,6 +299,11 @@ const VERIFY_SCENARIOS = [
     'could-not-verify',
     'a clean batch whose declared Rust toolchain cannot be installed',
     { refs: ['clean'], toolchain: 1 },
+  ],
+  [
+    'could-not-verify',
+    'a clean batch whose test browser cannot be installed',
+    { refs: ['clean'], browser: 1 },
   ],
   ['fail', 'a clean batch whose tiers fail twice', { refs: ['clean'], tiers: [1, 1] }],
   [

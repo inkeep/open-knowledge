@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const FIXED_GROUP_ANCHOR = '@inkeep/open-knowledge';
+export const FIXED_GROUP_ANCHOR = '@inkeep/openknowledge';
 const BUMP_RANK = { patch: 1, minor: 2, major: 3 };
 const OK_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -14,6 +14,15 @@ export function bumpSemver(version, type) {
   if (type === 'minor') return `${major}.${minor + 1}.0`;
   if (type === 'patch') return `${major}.${minor}.${patch + 1}`;
   throw new Error(`Invalid bump type: ${type}`);
+}
+
+export function isReleaseChangeset(name) {
+  return (
+    !name.startsWith('.') &&
+    name.endsWith('.md') &&
+    !name.endsWith('.private.md') &&
+    !/^README\.md$/i.test(name)
+  );
 }
 
 export function maxBumpType(bumpTypes) {

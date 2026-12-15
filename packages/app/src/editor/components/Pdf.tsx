@@ -1,16 +1,49 @@
-import { toDesktopAssetHref } from '@inkeep/open-knowledge-core/utils/asset-href';
-import { parsePdfAnchor } from '@inkeep/open-knowledge-core/utils/pdf-anchor';
+import type { UploadListingState } from '@inkeep/openknowledge-core/uploads';
+import { parsePdfAnchor } from '@inkeep/openknowledge-core/utils/pdf-anchor';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, ChevronDown, PanelLeft, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useFileAccess } from '@/cloud-web/file-access';
+import { AssetUploadPlaceholder, PendingLocalAsset } from '@/components/AssetUploadPlaceholder';
+import { MediaNotShared, MediaUnavailable } from '@/components/MediaUnavailable';
+import { Button } from '@/components/ui/base-button';
+import { smoothScrollBehavior } from '@/hooks/use-reduced-motion';
+import { OUT_OF_SCOPE_FILE_MESSAGE } from '@/lib/asset-read-refusal-copy';
+import { forbiddenRefusal } from '@/lib/asset-text-client';
+import { readOfflineAssetForUrl } from '@/lib/offline-assets';
+import { assetNotReadyState } from './asset-not-ready.ts';
+import {
+  type LocalCopy,
+  useFramedAssetRender,
+  useLocalCopyAttempt,
+} from './asset-render-source.ts';
+import {
+  type AssetVersion,
+  assetRequestHref,
+  useAssetFileName,
+  useAssetReadKey,
+  useAssetRenderPath,
+  useAssetRequest,
+  useAssetVersion,
+} from './asset-upload-view.ts';
+import { InlinePropText } from './InlineTextEdit.tsx';
 import { computeBaseScale, type PdfLayoutMode } from './pdf-layout.ts';
 
-interface PdfProps {
-  src?: string;
+interface PdfViewerProps {
+  url?: string;
+  local?: LocalCopy;
+  version?: AssetVersion;
   title?: string;
   anchor?: string;
   fillContainer?: boolean;
+  onLinkLoaded?: (url: string) => void;
+  onLinkFailed?: (url: string) => void;
 }
+
+type PdfProps = Omit<
+  PdfViewerProps,
+  'url' | 'local' | 'version' | 'onLinkLoaded' | 'onLinkFailed'
+> & { src?: string };
 
 const DEFAULT_HEIGHT_PX = 600;
 
@@ -48,11 +81,221 @@ interface PageInfo {
 type PdfDoc = import('pdfjs-dist').PDFDocumentProxy;
 type PdfLoadingTask = import('pdfjs-dist').PDFDocumentLoadingTask;
 
+type OutrightRefusal = 'refused' | 'out_of_scope';
+
+class PdfAccessRefusedError extends Error {
+  readonly refusal: OutrightRefusal;
+  constructor(refusal: OutrightRefusal) {
+    super('The server refused access to this PDF');
+    this.name = 'PdfAccessRefusedError';
+    this.refusal = refusal;
+  }
+}
+
+async function refusedOutright(
+  url: string,
+  signal: AbortSignal,
+): Promise<OutrightRefusal | undefined> {
+  let response: Response;
+  try {
+    response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal });
+  } catch {
+    return undefined;
+  }
+  if (response.status !== 403) {
+    await response.body?.cancel().catch(() => {});
+    return undefined;
+  }
+  const refusal = await forbiddenRefusal(response);
+  if (refusal === 'link_expired') return undefined;
+  return refusal ?? 'refused';
+}
+
+async function openSavedCopy(
+  pdfjs: PdfJsModule,
+  url: string,
+  task: PdfLoadingTask,
+  onTask: (task: PdfLoadingTask) => void,
+  error: unknown,
+  signal: AbortSignal,
+): Promise<PdfDoc> {
+  const saved = await readOfflineAssetForUrl(url);
+  if (saved === null) throw error;
+  void task.destroy().catch(() => {});
+  const data = new Uint8Array(await saved.arrayBuffer());
+  signal.throwIfAborted();
+  const fallback = pdfjs.getDocument({ data });
+  onTask(fallback);
+  return fallback.promise;
+}
+
+async function openPdfDocument(
+  pdfjs: PdfJsModule,
+  url: string,
+  onTask: (task: PdfLoadingTask) => void,
+  signal: AbortSignal,
+): Promise<PdfDoc> {
+  const task = pdfjs.getDocument({ url });
+  onTask(task);
+  try {
+    return await task.promise;
+  } catch (error) {
+    if (task.destroyed) throw error;
+    if (isRefusedLink(error)) {
+      void task.destroy().catch(() => {});
+      const refusal = await refusedOutright(url, signal);
+      signal.throwIfAborted();
+      if (refusal !== undefined) throw new PdfAccessRefusedError(refusal);
+      const again = pdfjs.getDocument({ url });
+      onTask(again);
+      try {
+        return await again.promise;
+      } catch (retryError) {
+        if (again.destroyed || isPdfAnswer(retryError)) throw retryError;
+        return openSavedCopy(pdfjs, url, again, onTask, retryError, signal);
+      }
+    }
+    if (isPdfAnswer(error)) throw error;
+    return openSavedCopy(pdfjs, url, task, onTask, error, signal);
+  }
+}
+
+const PDF_ANSWERS = new Set([
+  'ResponseException',
+  'PasswordException',
+  'InvalidPDFException',
+  'AbortException',
+]);
+
+function isPdfAnswer(err: unknown): boolean {
+  return err instanceof Error && PDF_ANSWERS.has(err.name);
+}
+
+const LINK_PDF_ANSWERS = new Set(['PasswordException', 'InvalidPDFException', 'AbortException']);
+
+function isLinkLoadFailure(err: unknown): boolean {
+  return !(err instanceof Error && LINK_PDF_ANSWERS.has(err.name));
+}
+
+async function openLinkedPdfDocument(
+  pdfjs: PdfJsModule,
+  url: string,
+  onTask: (task: PdfLoadingTask) => void,
+): Promise<PdfDoc> {
+  const task = pdfjs.getDocument({ url });
+  onTask(task);
+  return task.promise;
+}
+
 function isRenderingCancelledError(err: unknown): boolean {
   return err instanceof Error && err.name === 'RenderingCancelledException';
 }
 
-export function Pdf(props: PdfProps) {
+function isRefusedLink(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    err.name === 'ResponseException' &&
+    'status' in err &&
+    err.status === 403
+  );
+}
+
+function isConflictResponse(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    err.name === 'ResponseException' &&
+    'status' in err &&
+    err.status === 409
+  );
+}
+
+function focusedWithin(container: HTMLElement | null): Element | null {
+  const focused = document.activeElement;
+  return focused !== null && container?.contains(focused) ? focused : null;
+}
+
+async function notReadyStateOf(
+  url: string,
+  signal: AbortSignal,
+): Promise<UploadListingState | undefined> {
+  try {
+    return await assetNotReadyState(await fetch(url, { credentials: 'same-origin', signal }));
+  } catch {
+    return undefined;
+  }
+}
+
+export function Pdf({ src, ...rest }: PdfProps) {
+  const { href, local: localUrl, frame } = useFramedAssetRender(src);
+  const path = useAssetRenderPath(src);
+  const readKey = useAssetReadKey(path);
+  const version = useAssetVersion(path);
+  const fileName = useAssetFileName(src);
+  if (frame.kind === 'refused') return null;
+  if (frame.kind === 'not-shared') return <MediaNotShared className="my-2" />;
+  const viewer = (
+    <PdfSource
+      key={readKey}
+      {...rest}
+      src={src}
+      fileName={fileName}
+      url={href}
+      localUrl={localUrl}
+      version={version}
+    />
+  );
+  if (frame.kind === 'bare') return viewer;
+  if (frame.kind === 'placeholder')
+    return <AssetUploadPlaceholder view={frame.view} fileName={fileName} />;
+  return (
+    <PendingLocalAsset view={frame.view} fileName={fileName} block>
+      {viewer}
+    </PendingLocalAsset>
+  );
+}
+
+function PdfSource({
+  src,
+  localUrl,
+  ...props
+}: Omit<PdfViewerProps, 'local'> & { src?: string; localUrl?: string; fileName: string }) {
+  const access = useFileAccess();
+  const request = useAssetRequest(src);
+  const localCopy = useLocalCopyAttempt(localUrl);
+  const local =
+    localCopy.local === undefined ? undefined : { url: localCopy.local, fail: localCopy.fail };
+  if (request.failed && local === undefined)
+    return <MediaUnavailable className="my-2" onRetry={request.retry} />;
+  const link = request.link;
+  if (link !== null) {
+    return (
+      <PdfViewer
+        key={link.attempt}
+        {...props}
+        local={local}
+        url={request.href}
+        version={undefined}
+        onLinkLoaded={link.loaded}
+        onLinkFailed={link.loadFailed}
+      />
+    );
+  }
+  if (access === null) return <PdfViewer {...props} local={local} />;
+  return <PdfViewer {...props} local={local} url={request.href} />;
+}
+
+function linkLoadFailureOf(err: unknown): string {
+  if (typeof err !== 'object' || err === null) return typeof err;
+  const name = 'name' in err && typeof err.name === 'string' ? err.name : 'unknown error';
+  const status = 'status' in err && typeof err.status === 'number' ? ` (status ${err.status})` : '';
+  return `${name}${status}`;
+}
+
+export function PdfViewer(props: PdfViewerProps & { fileName: string }) {
+  const localUrl = props.local?.url;
+  const awaitingListing = props.version?.kind === 'awaiting-listing';
+  const requestUrl =
+    localUrl ?? (props.url === undefined ? undefined : assetRequestHref(props.url, props.version));
   const { height: anchorHeight, viewerFragment } = parsePdfAnchor(props.anchor);
   const heightStyle: string =
     anchorHeight !== null
@@ -67,10 +310,17 @@ export function Pdf(props: PdfProps) {
   const pageRefs = useRef<Array<HTMLCanvasElement | null>>([]);
   const thumbRefs = useRef<Array<HTMLCanvasElement | null>>([]);
   const docRef = useRef<PdfDoc | null>(null);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const failureRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const focusBeforeFailure = useRef<Element | null>(null);
 
   const [pages, setPages] = useState<PageInfo[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorIsFinal, setErrorIsFinal] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [notReady, setNotReady] = useState<UploadListingState | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(targetPage ?? 1);
   const [pageInputValue, setPageInputValue] = useState<string>(String(targetPage ?? 1));
   const [zoomScale, setZoomScale] = useState<number>(1);
@@ -80,33 +330,47 @@ export function Pdf(props: PdfProps) {
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const [containerHeight, setContainerHeight] = useState<number>(0);
   const { t } = useLingui();
+  const linked = props.onLinkFailed !== undefined;
+  const localFailed = useEffectEvent((url: string) => props.local?.fail(url));
+  const linkLoaded = useEffectEvent((url: string) => props.onLinkLoaded?.(url));
+  const linkFailed = useEffectEvent((url: string) => props.onLinkFailed?.(url));
 
   const totalPages = pages.length;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loadAttempt restarts the load when the member retries.
   useEffect(() => {
-    if (!props.src) {
-      setLoading(false);
+    const docUrl = requestUrl;
+    if (!docUrl) {
+      setLoading(awaitingListing || linked);
       return;
     }
-    const docUrl = toDesktopAssetHref(props.src);
     let cancelled = false;
     let loadingTask: PdfLoadingTask | null = null;
+    const lifetime = new AbortController();
+    const focusedAtStart = focusedWithin(viewerRef.current);
     setLoading(true);
     setError(null);
+    setErrorIsFinal(false);
+    setNotReady(null);
 
     (async () => {
       try {
         const pdfjs = await loadPdfjs();
+        if (cancelled) return;
         /*
          * UPSTREAM(mozilla/pdf.js#18015): the `new Function` font/operator
          * compilation path and its `isEvalSupported` opt-out are both gone, so
          * there is no eval left here to harden.
          */
-        const task = pdfjs.getDocument({ url: docUrl });
-        loadingTask = task;
-        const doc = await task.promise;
+        const onTask = (task: PdfLoadingTask) => {
+          loadingTask = task;
+        };
+        const doc =
+          linked && localUrl === undefined
+            ? await openLinkedPdfDocument(pdfjs, docUrl, onTask)
+            : await openPdfDocument(pdfjs, docUrl, onTask, lifetime.signal);
         if (cancelled) {
-          await task.destroy();
+          await doc.loadingTask.destroy();
           return;
         }
         docRef.current = doc;
@@ -120,20 +384,55 @@ export function Pdf(props: PdfProps) {
         }
         if (cancelled) return;
         setPages(meta);
+        if (localUrl === undefined) linkLoaded(docUrl);
       } catch (err) {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : t`Failed to load PDF`);
+        if (localUrl !== undefined) {
+          localFailed(localUrl);
+          return;
+        }
+        if (linked && isLinkLoadFailure(err)) {
+          console.warn(`[Pdf] linked document load failed: ${linkLoadFailureOf(err)}`);
+          linkFailed(docUrl);
+          return;
+        }
+        const uploadState = isConflictResponse(err)
+          ? await notReadyStateOf(docUrl, lifetime.signal)
+          : undefined;
+        if (cancelled) return;
+        const focused =
+          focusedWithin(viewerRef.current) ??
+          (document.activeElement === document.body ? focusedAtStart : null);
+        if (focused !== null) focusBeforeFailure.current = focused;
+        setPages([]);
+        if (uploadState !== undefined) setNotReady(uploadState);
+        else if (err instanceof PdfAccessRefusedError && err.refusal === 'out_of_scope') {
+          setError(t(OUT_OF_SCOPE_FILE_MESSAGE));
+          setErrorIsFinal(true);
+        } else if (err instanceof PdfAccessRefusedError)
+          setError(t`This file could not be opened because access to it was refused.`);
+        else if (isRefusedLink(err))
+          setError(t`The link to this file expired before it finished loading.`);
+        else setError(err instanceof Error ? err.message : t`Failed to load PDF`);
         setLoading(false);
       }
     })();
 
     return () => {
       cancelled = true;
+      lifetime.abort();
       void loadingTask?.destroy().catch(() => {});
       loadingTask = null;
       docRef.current = null;
     };
-  }, [props.src, t]);
+  }, [requestUrl, localUrl, awaitingListing, linked, t, loadAttempt]);
+
+  useLayoutEffect(() => {
+    const focused = focusBeforeFailure.current;
+    if (focused === null) return;
+    focusBeforeFailure.current = null;
+    if (!focused.isConnected) (retryRef.current ?? failureRef.current)?.focus();
+  });
 
   useEffect(() => {
     const el = containerRef.current;
@@ -180,7 +479,7 @@ export function Pdf(props: PdfProps) {
         }
         if (!cancelled) setLoading(false);
       } catch (err) {
-        if (cancelled || isRenderingCancelledError(err)) return;
+        if (cancelled || isRenderingCancelledError(err) || docRef.current !== doc) return;
         console.warn('[Pdf] page render failed:', err);
         setError(err instanceof Error ? err.message : t`Failed to render PDF`);
         setLoading(false);
@@ -303,7 +602,7 @@ export function Pdf(props: PdfProps) {
     if (container && canvas) {
       container.scrollTo({
         top: canvas.offsetTop - container.offsetTop,
-        behavior: 'smooth',
+        behavior: smoothScrollBehavior(),
       });
     }
   };
@@ -326,7 +625,7 @@ export function Pdf(props: PdfProps) {
   };
 
   return (
-    <div className="ok-pdf" style={{ height: heightStyle }}>
+    <div className="ok-pdf" ref={viewerRef} style={{ height: heightStyle }}>
       <div className="ok-pdf-toolbar" contentEditable={false}>
         <button
           type="button"
@@ -338,7 +637,13 @@ export function Pdf(props: PdfProps) {
         >
           <PanelLeft size={14} aria-hidden="true" />
         </button>
-        <span className="ok-pdf-title">{props.title ?? 'PDF'}</span>
+        <InlinePropText
+          propName="title"
+          value={props.title}
+          fallback="PDF"
+          className="ok-pdf-title"
+          ariaLabel={t`Title`}
+        />
         {totalPages > 0 && (
           <div className="ok-pdf-controls">
             <form
@@ -470,9 +775,28 @@ export function Pdf(props: PdfProps) {
               <Trans>Loading PDF</Trans>
             </div>
           )}
+          {notReady && (
+            <div ref={failureRef} tabIndex={-1}>
+              <AssetUploadPlaceholder
+                view={notReady === 'incomplete' ? { kind: 'unfinished' } : { kind: 'uploading' }}
+                fileName={props.fileName}
+              />
+            </div>
+          )}
           {error && (
-            <div className="ok-pdf-error">
+            <div className="ok-pdf-error" role="alert" ref={failureRef} tabIndex={-1}>
               <Trans>Failed to load PDF: {error}</Trans>
+              {!errorIsFinal && (
+                <Button
+                  ref={retryRef}
+                  variant="outline"
+                  size="sm"
+                  className="ml-2"
+                  onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+                >
+                  <Trans>Retry</Trans>
+                </Button>
+              )}
             </div>
           )}
           {Array.from({ length: totalPages }, (_, i) => {

@@ -10,47 +10,47 @@
 
 // === Positive cases — must fire ===
 
-import { sharedExtensions } from '@inkeep/open-knowledge-core'; // p value
-import type { LinterConfig } from '@inkeep/open-knowledge-core'; // p whole-declaration type
-import { THEME_PLUGINS, type ThemePlugin } from '@inkeep/open-knowledge-core'; // p mixed
-import * as coreNamespace from '@inkeep/open-knowledge-core'; // p namespace
-import '@inkeep/open-knowledge-core'; // p side-effect
-import coreDefault from '@inkeep/open-knowledge-core'; // p default
-import coreRequired = require('@inkeep/open-knowledge-core'); // p TS import-equals
-export { FORM_WRITE_ORIGIN } from '@inkeep/open-knowledge-core'; // p named re-export
-export type { ConfigSchema } from '@inkeep/open-knowledge-core'; // p type re-export
-export * from '@inkeep/open-knowledge-core'; // p star re-export
-export * as coreStar from '@inkeep/open-knowledge-core'; // p star-as re-export
-export type CoreModule = typeof import('@inkeep/open-knowledge-core'); // p typeof import type
-export type CoreLinter = import('@inkeep/open-knowledge-core').LinterConfig; // p import type
-export const pDynamic = () => import('@inkeep/open-knowledge-core'); // p literal dynamic import
-export const pTemplate = () => import(`@inkeep/open-knowledge-core`); // p template, no expressions
-export const pRequire = () => require('@inkeep/open-knowledge-core'); // p literal require
-import coreRaw from '@inkeep/open-knowledge-core?raw'; // p query suffix
-import '@inkeep/open-knowledge-core?v=1'; // p cache-busting query on a side-effect import
-export const pHash = () => import('@inkeep/open-knowledge-core#entry'); // p hash suffix
+import { sharedExtensions } from '@inkeep/openknowledge-core'; // p value
+import type { LinterConfig } from '@inkeep/openknowledge-core'; // p whole-declaration type
+import { THEME_PLUGINS, type ThemePlugin } from '@inkeep/openknowledge-core'; // p mixed
+import * as coreNamespace from '@inkeep/openknowledge-core'; // p namespace
+import '@inkeep/openknowledge-core'; // p side-effect
+import coreDefault from '@inkeep/openknowledge-core'; // p default
+import coreRequired = require('@inkeep/openknowledge-core'); // p TS import-equals
+export { FORM_WRITE_ORIGIN } from '@inkeep/openknowledge-core'; // p named re-export
+export type { ConfigSchema } from '@inkeep/openknowledge-core'; // p type re-export
+export * from '@inkeep/openknowledge-core'; // p star re-export
+export * as coreStar from '@inkeep/openknowledge-core'; // p star-as re-export
+export type CoreModule = typeof import('@inkeep/openknowledge-core'); // p typeof import type
+export type CoreLinter = import('@inkeep/openknowledge-core').LinterConfig; // p import type
+export const pDynamic = () => import('@inkeep/openknowledge-core'); // p literal dynamic import
+export const pTemplate = () => import(`@inkeep/openknowledge-core`); // p template, no expressions
+export const pRequire = () => require('@inkeep/openknowledge-core'); // p literal require
+import coreRaw from '@inkeep/openknowledge-core?raw'; // p query suffix
+import '@inkeep/openknowledge-core?v=1'; // p cache-busting query on a side-effect import
+export const pHash = () => import('@inkeep/openknowledge-core#entry'); // p hash suffix
 
 // === Negative cases — must NOT fire ===
 
-import { getGitHubStars } from '@inkeep/open-knowledge-core/utils/github-stars'; // n subpath
-import type { CheckpointKind } from '@inkeep/open-knowledge-core/constants/checkpoint-kinds'; // n type subpath
-import { startServer } from '@inkeep/open-knowledge-core/server'; // n pre-existing subpath
-import { bootServer } from '@inkeep/open-knowledge-server'; // n sibling package
-import { cliMain } from '@inkeep/open-knowledge'; // n prefix of the barrel name
-import { extra } from '@inkeep/open-knowledge-core-extra'; // n longer package sharing the prefix
-export { SHOW_INSTALL_SKILL } from '@inkeep/open-knowledge-core/constants/feature-flags'; // n subpath re-export
-export * from '@inkeep/open-knowledge-core/bridge'; // n subpath star re-export
-export type BridgeModule = typeof import('@inkeep/open-knowledge-core/bridge'); // n subpath import type
-export const nDynamic = () => import('@inkeep/open-knowledge-core/markdown/lint'); // n subpath dynamic import
-export const nRequire = () => require('@inkeep/open-knowledge-core/bridge'); // n subpath require
-import bridgeRaw from '@inkeep/open-knowledge-core/bridge?raw'; // n subpath with a query suffix
-import extraVersioned from '@inkeep/open-knowledge-core-extra?v=1'; // n longer package with a query suffix
-export const nString = '@inkeep/open-knowledge-core'; // n ordinary string literal
-export const nMessage = `install @inkeep/open-knowledge-core`; // n template containing the name
-// n the comment names '@inkeep/open-knowledge-core' and must not fire
-export const nComputed = (suffix: string) => import(`@inkeep/open-knowledge-core${suffix}`); // n computed
+import { getGitHubStars } from '@inkeep/openknowledge-core/utils/github-stars'; // n subpath
+import type { CheckpointKind } from '@inkeep/openknowledge-core/constants/checkpoint-kinds'; // n type subpath
+import { startServer } from '@inkeep/openknowledge-core/server'; // n pre-existing subpath
+import { getLocalDir } from '@inkeep/openknowledge-server'; // n sibling package
+import { cliMain } from '@inkeep/openknowledge'; // n prefix of the barrel name
+import { extra } from '@inkeep/openknowledge-core-extra'; // n longer package sharing the prefix
+export { UA_PATTERNS } from '@inkeep/openknowledge-core/constants/embedded-host'; // n subpath re-export
+export * from '@inkeep/openknowledge-core/bridge'; // n subpath star re-export
+export type BridgeModule = typeof import('@inkeep/openknowledge-core/bridge'); // n subpath import type
+export const nDynamic = () => import('@inkeep/openknowledge-core/config-api'); // n subpath dynamic import
+export const nRequire = () => require('@inkeep/openknowledge-core/bridge'); // n subpath require
+import bridgeRaw from '@inkeep/openknowledge-core/bridge?raw'; // n subpath with a query suffix
+import extraVersioned from '@inkeep/openknowledge-core-extra?v=1'; // n longer package with a query suffix
+export const nString = '@inkeep/openknowledge-core'; // n ordinary string literal
+export const nMessage = `install @inkeep/openknowledge-core`; // n template containing the name
+// n the comment names '@inkeep/openknowledge-core' and must not fire
+export const nComputed = (suffix: string) => import(`@inkeep/openknowledge-core${suffix}`); // n computed
 export const nMember = (loader: { require(id: string): unknown }) =>
-  loader.require('@inkeep/open-knowledge-core'); // n member call, not the require builtin
+  loader.require('@inkeep/openknowledge-core'); // n member call, not the require builtin
 
 export const used = [
   sharedExtensions,
@@ -63,7 +63,7 @@ export const used = [
   extraVersioned,
   getGitHubStars,
   startServer,
-  bootServer,
+  getLocalDir,
   cliMain,
   extra,
 ];

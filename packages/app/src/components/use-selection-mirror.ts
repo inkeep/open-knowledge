@@ -1,5 +1,5 @@
 import type { FileTreeDirectoryHandle, FileTree as PierreFileTreeModel } from '@pierre/trees';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import { revealActiveRow } from './file-tree-reveal';
 
 export function asDirectoryHandle(
@@ -7,20 +7,6 @@ export function asDirectoryHandle(
 ): FileTreeDirectoryHandle | null {
   if (!item?.isDirectory()) return null;
   return item as FileTreeDirectoryHandle;
-}
-
-function selectOnlyTreeItem(
-  model: PierreFileTreeModel,
-  item: NonNullable<ReturnType<PierreFileTreeModel['getItem']>>,
-): void {
-  const targetPath = item.getPath();
-  for (const selectedPath of model.getSelectedPaths()) {
-    if (selectedPath === targetPath) continue;
-    model.getItem(selectedPath)?.deselect();
-  }
-  if (!item.isSelected()) {
-    item.select();
-  }
 }
 
 function keyboardFocusIsHeldByAnotherRow(
@@ -31,9 +17,7 @@ function keyboardFocusIsHeldByAnotherRow(
   return focusedPath !== null && focusedPath !== activeTreePath;
 }
 
-function fileTreeHasDOMFocus(model: PierreFileTreeModel): boolean {
-  const container = model.getFileTreeContainer();
-  if (!container) return false;
+function fileTreeHasDOMFocus(container: HTMLElement): boolean {
   let activeElement = container.ownerDocument.activeElement;
   while (activeElement) {
     if (container.contains(activeElement)) return true;
@@ -48,19 +32,69 @@ function deselectAllTreeItems(model: PierreFileTreeModel): void {
   }
 }
 
+function selectOnlyMirroredItem(
+  model: PierreFileTreeModel,
+  item: NonNullable<ReturnType<PierreFileTreeModel['getItem']>>,
+  mirroredSelectionPathRef: RefObject<string | null> | undefined,
+): void {
+  deselectAllTreeItems(model);
+  item.select();
+  if (mirroredSelectionPathRef) mirroredSelectionPathRef.current = item.getPath();
+}
+
+export function restoreMirroredSelection(
+  model: PierreFileTreeModel,
+  activeTreePath: string | null,
+  suppressSelectionRef: RefObject<boolean>,
+  mirroredSelectionPathRef: RefObject<string | null>,
+): void {
+  suppressSelectionRef.current = true;
+  const item = activeTreePath === null ? null : model.getItem(activeTreePath);
+  if (item) {
+    selectOnlyMirroredItem(model, item, mirroredSelectionPathRef);
+  } else {
+    deselectAllTreeItems(model);
+  }
+  queueMicrotask(() => {
+    suppressSelectionRef.current = false;
+  });
+}
+
 export function useSelectionMirror(
   model: PierreFileTreeModel,
   activeTreePath: string | null,
   activeAncestorTreePathsSignature: string,
   suppressSelectionRef: RefObject<boolean>,
   treePathsSignature: string,
-  { activeSelectionId, ready }: { activeSelectionId: string | null; ready: boolean },
+  {
+    activeSelectionId,
+    mirroredSelectionPathRef,
+    isAutomaticSidebarActivation = false,
+    trashConfirmationOpen = false,
+    ready,
+    collapsedAncestorsRef,
+  }: {
+    activeSelectionId: string | null;
+    mirroredSelectionPathRef?: RefObject<string | null>;
+    isAutomaticSidebarActivation?: boolean;
+    trashConfirmationOpen?: boolean;
+    ready: boolean;
+    collapsedAncestorsRef?: RefObject<Set<string>>;
+  },
 ): void {
   const lastActiveSelectionIdRef = useRef<string | null>(null);
   const lastReadyTreePathRef = useRef<string | null>(null);
+  const isTrashConfirmationOpen = useEffectEvent(() => trashConfirmationOpen);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: treePathsSignature reasserts selection after model.resetPaths rebuilds the tree.
   useEffect(() => {
+    const activeSelectionChanged = lastActiveSelectionIdRef.current !== activeSelectionId;
+    lastActiveSelectionIdRef.current = activeSelectionId;
+    if (activeSelectionChanged) collapsedAncestorsRef?.current.clear();
+
+    const preserveTrashSelection =
+      isTrashConfirmationOpen() && (isAutomaticSidebarActivation || !activeSelectionChanged);
+
     const releaseSelectionSuppression = () => {
       queueMicrotask(() => {
         suppressSelectionRef.current = false;
@@ -68,22 +102,29 @@ export function useSelectionMirror(
     };
     suppressSelectionRef.current = true;
     if (!activeTreePath) {
-      lastActiveSelectionIdRef.current = null;
       lastReadyTreePathRef.current = null;
-      deselectAllTreeItems(model);
+      if (!preserveTrashSelection) deselectAllTreeItems(model);
       releaseSelectionSuppression();
       return;
     }
-    const activeSelectionChanged = lastActiveSelectionIdRef.current !== activeSelectionId;
-    lastActiveSelectionIdRef.current = activeSelectionId;
+    const collapsedAncestors = collapsedAncestorsRef?.current;
     const ancestorPaths = activeAncestorTreePathsSignature
       ? activeAncestorTreePathsSignature.split('\0')
       : [];
+    let hasCollapsedAncestor = false;
     for (const ancestor of ancestorPaths) {
+      if (collapsedAncestors?.has(ancestor)) {
+        hasCollapsedAncestor = true;
+        break;
+      }
       const item = asDirectoryHandle(model.getItem(ancestor));
       if (item && !item.isExpanded()) {
         item.expand();
       }
+    }
+    if (preserveTrashSelection) {
+      releaseSelectionSuppression();
+      return;
     }
     const item = model.getItem(activeTreePath);
     if (!item) {
@@ -92,9 +133,7 @@ export function useSelectionMirror(
       releaseSelectionSuppression();
       return;
     }
-    if (!(model.getSelectedPaths().length > 1 && item.isSelected())) {
-      selectOnlyTreeItem(model, item);
-    }
+    if (!item.isSelected()) selectOnlyMirroredItem(model, item, mirroredSelectionPathRef);
     if (!ready) {
       lastReadyTreePathRef.current = null;
       releaseSelectionSuppression();
@@ -102,12 +141,14 @@ export function useSelectionMirror(
     }
     const rowBecameReady = lastReadyTreePathRef.current !== activeTreePath;
     lastReadyTreePathRef.current = activeTreePath;
-    const treeHasDOMFocus = fileTreeHasDOMFocus(model);
-    if (
-      activeSelectionChanged ||
-      (!treeHasDOMFocus &&
-        (rowBecameReady || !keyboardFocusIsHeldByAnotherRow(model, activeTreePath)))
-    ) {
+    const container = model.getFileTreeContainer();
+    const treeHasDOMFocus = container != null && fileTreeHasDOMFocus(container);
+    const shouldFocusActiveRow = treeHasDOMFocus
+      ? activeSelectionChanged && !isAutomaticSidebarActivation
+      : activeSelectionChanged ||
+        rowBecameReady ||
+        !keyboardFocusIsHeldByAnotherRow(model, activeTreePath);
+    if (!hasCollapsedAncestor && shouldFocusActiveRow) {
       item.focus();
       if (!treeHasDOMFocus) revealActiveRow(model, activeTreePath);
     }
@@ -116,8 +157,11 @@ export function useSelectionMirror(
     activeAncestorTreePathsSignature,
     activeTreePath,
     activeSelectionId,
+    collapsedAncestorsRef,
+    isAutomaticSidebarActivation,
     ready,
     model,
+    mirroredSelectionPathRef,
     suppressSelectionRef,
     treePathsSignature,
   ]);

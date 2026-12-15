@@ -1,8 +1,8 @@
-import type { AttachmentPart } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import type { JSONContent } from '@tiptap/core';
 
 export interface ThreadDraftContent {
-  readonly doc: JSONContent;
+  readonly doc?: JSONContent;
   readonly attachments: readonly AttachmentPart[];
 }
 
@@ -48,7 +48,16 @@ export function subscribeStagedThreadDraft(
 }
 
 export function stageThreadDraftContent(threadId: string, content: ThreadDraftContent): void {
-  pendingContent.set(threadId, content);
+  const held = pendingContent.get(threadId);
+  if (held === undefined) {
+    pendingContent.set(threadId, content);
+  } else {
+    const doc = content.doc ?? held.doc;
+    pendingContent.set(threadId, {
+      ...(doc === undefined ? {} : { doc }),
+      attachments: [...held.attachments, ...content.attachments],
+    });
+  }
   flushStagedThreadDraftContent(threadId);
 }
 

@@ -77,17 +77,13 @@ function makeState(doc: ReturnType<typeof buildDoc>): EditorState {
 }
 
 describe('markIdentityDecorationPlugin — exports', () => {
-  test('markIdentityDecorationKey is a stable PluginKey', () => {
-    expect(markIdentityDecorationKey).toBeDefined();
-    expect(markIdentityDecorationKey).toBe(markIdentityDecorationKey);
-  });
-
   test('MARK_ID_DATA_ATTR exports the canonical attribute name', () => {
     expect(MARK_ID_DATA_ATTR).toBe('data-mark-id');
   });
 
   test('factory returns a Plugin keyed by markIdentityDecorationKey', () => {
     const plugin = markIdentityDecorationPlugin();
+    expect(plugin.spec.key).toBeDefined();
     expect(plugin.spec.key).toBe(markIdentityDecorationKey);
   });
 });

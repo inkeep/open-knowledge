@@ -1,11 +1,8 @@
-import type {
-  UninstallFeedbackAnswers,
-  UninstallFeedbackResult,
-} from '@inkeep/open-knowledge-core';
+import type { UninstallFeedbackAnswers, UninstallFeedbackResult } from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
 import {
   confirmDesktopUninstall,
-  type DesktopUninstallProjectCandidate,
+  type DesktopUninstallBrainCandidate,
   runDesktopUninstallFeedbackStep,
 } from '../../src/main/desktop-uninstall.ts';
 
@@ -99,18 +96,18 @@ describe('desktop uninstall feedback step', () => {
 });
 
 describe('desktop uninstall confirm step', () => {
-  const candidate = (path: string): DesktopUninstallProjectCandidate => ({
+  const candidate = (path: string): DesktopUninstallBrainCandidate => ({
     path,
     open: false,
     recent: true,
     running: false,
   });
 
-  test('carries the picked projects through when confirmed via the picker', async () => {
+  test('carries the picked brains through when confirmed via the picker', async () => {
     const picked = [candidate('/Users/me/notes'), candidate('/Users/me/specs')];
     const outcome = await confirmDesktopUninstall({
       candidates: picked,
-      showProjectPicker: async () => picked,
+      showBrainPicker: async () => picked,
       showConfirmNotice: async () => true,
     });
     expect(outcome).toEqual({
@@ -119,10 +116,10 @@ describe('desktop uninstall confirm step', () => {
     });
   });
 
-  test('proceeds after the plain confirm notice when no projects were found', async () => {
+  test('proceeds after the plain confirm notice when no brains were found', async () => {
     const outcome = await confirmDesktopUninstall({
       candidates: [],
-      showProjectPicker: async () => [],
+      showBrainPicker: async () => [],
       showConfirmNotice: async () => true,
     });
     expect(outcome).toEqual({ proceed: true, projectPaths: [] });
@@ -132,7 +129,7 @@ describe('desktop uninstall confirm step', () => {
     expect(
       await confirmDesktopUninstall({
         candidates: [candidate('/Users/me/notes')],
-        showProjectPicker: async () => null,
+        showBrainPicker: async () => null,
         showConfirmNotice: async () => true,
       }),
     ).toEqual({ proceed: false });
@@ -140,7 +137,7 @@ describe('desktop uninstall confirm step', () => {
     expect(
       await confirmDesktopUninstall({
         candidates: [],
-        showProjectPicker: async () => [],
+        showBrainPicker: async () => [],
         showConfirmNotice: async () => false,
       }),
     ).toEqual({ proceed: false });

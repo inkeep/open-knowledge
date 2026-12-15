@@ -2,7 +2,7 @@ import type {
   OkUninstallBridge,
   UninstallDispatchResult,
   UninstallIntent,
-} from '@inkeep/open-knowledge-core/uninstall-bridge';
+} from '@inkeep/openknowledge-core/uninstall-bridge';
 
 declare global {
   interface Window {

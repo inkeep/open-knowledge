@@ -51,36 +51,23 @@ describe('FileTargetMenuItems', () => {
       <div role="menu">
         <FileTargetMenuItems
           primitives={primitives}
-          workspaceReady
           openWithAi={<Item>Open with AI</Item>}
-          share={{ onSelect: () => {} }}
-          onCopyFullPath={() => {}}
+          copyFullPath={{ disabled: false, onSelect: () => {} }}
           onCopyRelativePath={() => {}}
-          onImportTemplate={() => {}}
-          onDuplicate={onDuplicate}
-          onRename={onRename}
-          hide={{ label: 'Hide this file', onSelect: () => {} }}
-          onDelete={onDelete}
+          duplicate={{ onSelect: onDuplicate }}
+          rename={{ onSelect: onRename }}
+          delete={{ onSelect: onDelete, label: 'Move to Trash' }}
         />
       </div>,
     );
 
-    for (const label of [
-      'Open with AI',
-      'Share',
-      'Copy path',
-      'Import as template',
-      'Duplicate',
-      'Rename',
-      'Hide this file',
-      'Delete',
-    ]) {
+    for (const label of ['Open with AI', 'Copy path', 'Duplicate', 'Rename', 'Move to Trash']) {
       expect(screen.getByRole('menuitem', { name: label })).toBeTruthy();
     }
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to Trash' }));
     expect(onDuplicate).toHaveBeenCalledTimes(1);
     expect(onRename).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledTimes(1);
@@ -91,27 +78,64 @@ describe('FileTargetMenuItems', () => {
       <div role="menu">
         <FileTargetMenuItems
           primitives={primitives}
-          workspaceReady
           folderCreate={{
             onNewFile: () => {},
             onNewFolder: () => {},
-            templateItems: <Item>Starter template</Item>,
           }}
           folderTree={{ onExpandAll: () => {}, onCollapseAll: () => {} }}
-          onCopyFullPath={() => {}}
+          copyFullPath={{ disabled: false, onSelect: () => {} }}
           onCopyRelativePath={() => {}}
         />
       </div>,
     );
 
-    for (const label of [
-      'New file',
-      'New from template',
-      'New folder',
-      'Expand all',
-      'Collapse all',
-    ]) {
+    for (const label of ['New file', 'New folder', 'Expand all', 'Collapse all']) {
       expect(screen.getByRole('menuitem', { name: label })).toBeTruthy();
     }
+  });
+
+  test('offers Full path beside Relative path when the caller supplies a full-path action', () => {
+    const onCopyFullPath = vi.fn();
+    const onCopyRelativePath = vi.fn();
+    render(
+      <div role="menu">
+        <FileTargetMenuItems
+          primitives={primitives}
+          copyFullPath={{ disabled: false, onSelect: onCopyFullPath }}
+          onCopyRelativePath={onCopyRelativePath}
+        />
+      </div>,
+    );
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Full path' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Relative path' }));
+    expect(onCopyFullPath).toHaveBeenCalledTimes(1);
+    expect(onCopyRelativePath).toHaveBeenCalledTimes(1);
+  });
+
+  test('renders Full path disabled while the caller reports no workspace', () => {
+    render(
+      <div role="menu">
+        <FileTargetMenuItems
+          primitives={primitives}
+          copyFullPath={{ disabled: true, onSelect: () => {} }}
+          onCopyRelativePath={() => {}}
+        />
+      </div>,
+    );
+
+    expect(screen.getByRole('menuitem', { name: 'Full path' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  test('omits Full path and keeps Relative path when the caller supplies no full-path action', () => {
+    render(
+      <div role="menu">
+        <FileTargetMenuItems primitives={primitives} onCopyRelativePath={() => {}} />
+      </div>,
+    );
+
+    expect(screen.queryByRole('menuitem', { name: 'Copy path' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Copy relative path' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Full path' })).toBeNull();
   });
 });

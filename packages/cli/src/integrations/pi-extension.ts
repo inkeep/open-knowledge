@@ -1,8 +1,4 @@
-import {
-  currentCliCommandName,
-  currentDesktopProduct,
-  piToolNamespace,
-} from '@inkeep/open-knowledge-core';
+import { currentDesktopProduct, piToolNamespace } from '@inkeep/openknowledge-core';
 import {
   buildManagedServerEntry,
   type McpInstallOptions,
@@ -37,9 +33,8 @@ export function makePiManagedFileEntry(text: string): Record<string, unknown> {
 }
 
 export function buildPiExtensionSource(options: McpInstallOptions = {}): string {
-  const dev = options.mode === 'dev';
   const product = currentDesktopProduct();
-  const header = dev ? piExtensionDevHeader(product) : piExtensionVersionSentinel(product);
+  const header = piExtensionVersionSentinel(product);
   const toolPrefix = `${piToolNamespace(product)}_`;
   const launchers = {
     unix: buildManagedServerEntry({ ...options, platformName: 'darwin' }),
@@ -47,14 +42,14 @@ export function buildPiExtensionSource(options: McpInstallOptions = {}): string 
   };
   return `${header}
 /**
- * Open Knowledge bridge for Pi — MANAGED FILE, written by \`${currentCliCommandName()} init\`.
- * Hand edits are overwritten whenever OK re-syncs this project; remove it
- * with \`${currentCliCommandName()} deinit\` (or delete the file) to disconnect Pi from OK.
+ * OpenKnowledge bridge for Pi — MANAGED FILE, written by OpenKnowledge.
+ * Hand edits are overwritten whenever OpenKnowledge refreshes this file. Delete the
+ * file to remove OpenKnowledge's tools from Pi.
  *
- * On session start it spawns Open Knowledge's MCP stdio server via OK's
- * resilient launcher (bundle, then npx, then version-manager probes), performs
+ * On session start it spawns OpenKnowledge's MCP stdio server via its
+ * launcher (the installed app, then the command on PATH), performs
  * the MCP handshake, and registers each MCP tool as a Pi tool under an
- * \`${toolPrefix}\` prefix (Pi has no MCP namespacing; the prefix keeps OK's \`edit\` /
+ * \`${toolPrefix}\` prefix (Pi has no MCP namespacing; the prefix keeps OpenKnowledge's \`edit\` /
  * \`write\` from shadowing Pi's built-in tools).
  */
 import { spawn } from "node:child_process";
@@ -63,7 +58,6 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 const LAUNCHERS = ${JSON.stringify(launchers, null, 2)} as const;
 
 const TOOL_PREFIX = ${JSON.stringify(toolPrefix)};
-// First contact may cold-install the CLI through npx — allow a generous window.
 const INIT_TIMEOUT_MS = 120000;
 const STDERR_TAIL_LIMIT = 2000;
 
@@ -119,7 +113,7 @@ class OkMcpClient {
       if (!this.alive) return;
       this.alive = false;
       const err = new Error(
-        "Open Knowledge MCP server exited" +
+        "OpenKnowledge MCP server exited" +
           (this.stderrTail ? ": " + this.stderrTail.trim() : ""),
       );
       for (const p of this.pending.values()) p.reject(err);
@@ -156,7 +150,7 @@ class OkMcpClient {
         this.send({
           jsonrpc: "2.0",
           id,
-          error: { code: -32601, message: "Method not supported by the OK Pi bridge" },
+          error: { code: -32601, message: "Method not supported by the OpenKnowledge Pi bridge" },
         });
       }
       return;
@@ -167,7 +161,7 @@ class OkMcpClient {
     this.pending.delete(id);
     const error = msg.error as { message?: string } | undefined;
     if (error) {
-      pending.reject(new Error(error.message || "Open Knowledge MCP error"));
+      pending.reject(new Error(error.message || "OpenKnowledge MCP error"));
       return;
     }
     pending.resolve((msg.result ?? {}) as Record<string, unknown>);
@@ -185,7 +179,7 @@ class OkMcpClient {
     params: Record<string, unknown>,
     opts: { timeoutMs?: number; signal?: AbortSignal } = {},
   ): Promise<Record<string, unknown>> {
-    if (!this.alive) return Promise.reject(new Error("Open Knowledge MCP server is not running"));
+    if (!this.alive) return Promise.reject(new Error("OpenKnowledge MCP server is not running"));
     const id = this.nextId++;
     return new Promise<Record<string, unknown>>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -234,10 +228,10 @@ class OkMcpClient {
   close(): void {
     this.alive = false;
     for (const p of this.pending.values()) {
-      p.reject(new Error("Open Knowledge MCP client closed"));
+      p.reject(new Error("OpenKnowledge MCP client closed"));
     }
     this.pending.clear();
-    // ok mcp exits on stdin EOF; the delayed kill is a backstop.
+    // openknowledge mcp exits on stdin EOF; the delayed kill is a backstop.
     try {
       this.child.stdin.end();
     } catch {
@@ -325,8 +319,8 @@ export default function okBridge(pi: {
       registeredTools.add(name);
       pi.registerTool({
         name,
-        label: "OK " + tool.name,
-        description: tool.description || "Open Knowledge " + tool.name + " tool.",
+        label: "OpenKnowledge " + tool.name,
+        description: tool.description || "OpenKnowledge " + tool.name + " tool.",
         parameters: toParameters(tool.inputSchema),
         execute: async (
           _toolCallId: string,
@@ -341,7 +335,7 @@ export default function okBridge(pi: {
           );
           const text = contentText(result.content);
           if (result.isError) {
-            throw new Error(text || "Open Knowledge tool " + tool.name + " failed");
+            throw new Error(text || "OpenKnowledge tool " + tool.name + " failed");
           }
           return {
             content: [{ type: "text", text }],
@@ -362,7 +356,7 @@ export default function okBridge(pi: {
       const ui = (ctx as { ui?: { notify?: (m: string, level: string) => void } } | undefined)?.ui;
       try {
         ui?.notify?.(
-          "Open Knowledge tools unavailable: " + (err instanceof Error ? err.message : String(err)),
+          "OpenKnowledge tools unavailable: " + (err instanceof Error ? err.message : String(err)),
           "warning",
         );
       } catch {

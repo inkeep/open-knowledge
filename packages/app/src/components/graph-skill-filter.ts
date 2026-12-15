@@ -1,14 +1,14 @@
 import {
+  parseBrainSkillBundleDoc,
   parseGlobalSkillBundleDoc,
-  parseProjectSkillBundleDoc,
-} from '@inkeep/open-knowledge-core/constants/cc1';
+} from '@inkeep/openknowledge-core/constants/cc1';
 import { type GraphData, getGraphLinkEndpointId } from './graph-view-utils';
 
 export type GraphSkillVisibility = 'all' | 'hide-builtins' | 'none';
 
 function bundleKeyForDocName(docName: string): string | null {
-  const project = parseProjectSkillBundleDoc(docName);
-  if (project) return `project:${project.name}`;
+  const brain = parseBrainSkillBundleDoc(docName);
+  if (brain) return `project:${brain.name}`;
   const global = parseGlobalSkillBundleDoc(docName);
   if (global) return `global:${global.name}`;
   return null;
@@ -17,6 +17,7 @@ function bundleKeyForDocName(docName: string): string | null {
 export function filterGraphSkillNodes(
   data: GraphData,
   visibility: GraphSkillVisibility,
+  selectedNodeId: string | null = null,
 ): GraphData {
   if (visibility === 'all') return data;
 
@@ -46,7 +47,7 @@ export function filterGraphSkillNodes(
     const hidden =
       visibility === 'none' ||
       (managedBundleKeys.has(bundleKey) && !referencedBundles.has(bundleKey));
-    if (hidden) hiddenNodeIds.add(nodeId);
+    if (hidden && nodeId !== selectedNodeId) hiddenNodeIds.add(nodeId);
   }
   if (hiddenNodeIds.size === 0) return data;
 

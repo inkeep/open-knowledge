@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { AGENT_PRESENCE_STALE_MS } from '../../src/lib/agent-presence';
 import { type ApiHelpers, expect, test, waitForActiveProviderSynced } from './_helpers';
 
-const NARROW_VIEWPORT = { width: 320, height: 720 };
-const FOLDED_WITHOUT_PRESENCE_VIEWPORT = { width: 240, height: 720 };
+const NARROW_VIEWPORT = { width: 276, height: 720 };
+const FOLDED_WITHOUT_PRESENCE_VIEWPORT = { width: 200, height: 720 };
 
 test.use({ locale: 'en-US' });
 
@@ -27,7 +27,8 @@ async function recordInsertions(page: Page, selectors: readonly string[]) {
 async function collapseWithPresence(page: Page, api: ApiHelpers) {
   const docName = `header-presence-${crypto.randomUUID()}`;
   await api.seedDocs([{ name: docName, markdown: '# Header presence\n' }]);
-  await page.goto(`/#/${docName}`);
+  await page.setViewportSize(NARROW_VIEWPORT);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   await page.evaluate(() => document.fonts.ready);
 
@@ -36,10 +37,8 @@ async function collapseWithPresence(page: Page, api: ApiHelpers) {
   const trigger = header.getByTestId('header-overflow-actions-trigger');
   const menu = page.locator('[data-header-overflow-actions]');
   const badge = page.locator('[data-presence-badge="agent"]');
-  const share = header.getByRole('button', { name: 'Share doc', exact: true });
   const presenceBar = header.locator('[data-slot="presence-bar"]');
 
-  await page.setViewportSize(NARROW_VIEWPORT);
   await expect(settings).toBeVisible();
   await expect(trigger).toHaveCount(0);
   await expect(badge).toHaveCount(0);
@@ -49,13 +48,12 @@ async function collapseWithPresence(page: Page, api: ApiHelpers) {
   await api.writeAsAgent(docName, '# Header presence\n\nAgent update.\n', {
     agentId: `header-agent-${crypto.randomUUID()}`,
     agentName: 'Header agent',
-    clientName: 'codex',
   });
   await expect(badge).toBeVisible();
   await page.setViewportSize(NARROW_VIEWPORT);
   await expect(trigger).toBeVisible();
   await expect(settings).toHaveCount(0);
-  return { header, settings, trigger, menu, badge, share, presenceBar };
+  return { header, settings, trigger, menu, badge, presenceBar };
 }
 
 test('expired presence restores inline header actions with the menu closed', async ({
@@ -109,7 +107,7 @@ test('unchanged fresh presence keeps header actions folded across menu and resiz
   await trigger.click();
   await expect(menu).toHaveCount(0);
 
-  for (const width of [319, 320]) {
+  for (const width of [NARROW_VIEWPORT.width - 1, NARROW_VIEWPORT.width]) {
     await page.setViewportSize({ width, height: NARROW_VIEWPORT.height });
     await expect(trigger).toBeVisible();
     await expect(settings).toHaveCount(0);
@@ -156,35 +154,37 @@ test('dismissing the header menu after presence expiry moves focus to the first 
   page,
   api,
 }) => {
-  const { settings, trigger, menu, badge, share, presenceBar } = await collapseWithPresence(
-    page,
-    api,
-  );
-  await trigger.click();
+  const { settings, trigger, menu, badge, presenceBar } = await collapseWithPresence(page, api);
+  await trigger.press('Enter');
   await expect(menu).toBeVisible();
   await expect(badge).toBeVisible();
-  const menuShare = menu.getByRole('button', { name: 'Share doc', exact: true });
-  await menuShare.focus();
-  await expect(menuShare).toBeFocused();
+  const menuSettings = menu.getByRole('button', { name: 'Settings', exact: true });
+  const settingsTooltip = page.getByRole('tooltip', { name: 'Settings', exact: true });
+  await menuSettings.focus();
+  await expect(menuSettings).toBeFocused();
+  await expect(settingsTooltip).toHaveCount(1);
 
   await page.clock.setFixedTime(Date.now() + AGENT_PRESENCE_STALE_MS);
   await expect(badge).toHaveCount(0);
   await expect(menu).toBeVisible();
-  await expect(menuShare).toBeFocused();
+  await expect(menuSettings).toBeFocused();
 
+  await page.keyboard.press('Escape');
+  await expect(settingsTooltip).toHaveCount(0);
+  await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(settings).toBeVisible();
   await expect(trigger).toHaveCount(0);
   await expect(presenceBar).toHaveCount(0);
-  await expect(share).toBeFocused();
+  await expect(settings).toBeFocused();
 });
 
 test('expired presence that unfolds the header moves trigger focus to the first restored header action', async ({
   page,
   api,
 }) => {
-  const { settings, trigger, share, presenceBar } = await collapseWithPresence(page, api);
+  const { settings, trigger, presenceBar } = await collapseWithPresence(page, api);
   await trigger.focus();
   await expect(trigger).toBeFocused();
 
@@ -192,7 +192,7 @@ test('expired presence that unfolds the header moves trigger focus to the first 
   await expect(settings).toBeVisible();
   await expect(trigger).toHaveCount(0);
   await expect(presenceBar).toHaveCount(0);
-  await expect(share).toBeFocused();
+  await expect(settings).toBeFocused();
 });
 
 test('expired presence leaves focus outside the header where it was', async ({ page, api }) => {

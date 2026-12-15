@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LOCAL_DIR } from '@inkeep/open-knowledge-core';
+import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { BacklinkIndex } from './backlink-index.ts';
 
@@ -29,14 +29,21 @@ afterEach(() => {
 
 describe('BacklinkIndex cache save interrupted mid-write', () => {
   test('leaves the previous good snapshot intact and loadable', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-interrupted-'));
-    const contentDir = join(projectDir, 'content');
-    const cachePath = join(projectDir, '.ok', LOCAL_DIR, 'cache', 'main', 'backlinks.json');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-interrupted-'));
+    const contentDir = join(brainDir, 'content');
+    const cachePath = join(
+      brainDir,
+      OPENKNOWLEDGE_DIR,
+      LOCAL_DIR,
+      'cache',
+      'main',
+      'backlinks.json',
+    );
     mkdirSync(contentDir, { recursive: true });
     try {
       writeFileSync(join(contentDir, 'alpha.md'), 'See [[beta]].\n');
       writeFileSync(join(contentDir, 'beta.md'), '# Beta\n');
-      const first = new BacklinkIndex({ projectDir, contentDir });
+      const first = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await first.rebuildFromDisk();
       await first.saveToDisk();
       const good = readFileSync(cachePath, 'utf-8');
@@ -48,11 +55,11 @@ describe('BacklinkIndex cache save interrupted mid-write', () => {
       crash.armed = false;
 
       expect(readFileSync(cachePath, 'utf-8')).toBe(good);
-      const second = new BacklinkIndex({ projectDir, contentDir });
+      const second = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await second.loadFromDisk()).toBe(true);
       expect(second.getBacklinks('beta').map((link) => link.source)).toEqual(['alpha']);
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 });

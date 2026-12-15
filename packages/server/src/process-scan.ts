@@ -1,8 +1,17 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
+import {
+  CLI_NAME,
+  LOCAL_DIR,
+  OPENKNOWLEDGE_DIR,
+  RETIRED_CLI_NAME,
+  RETIRED_SERVER_PROCESS_TITLE,
+  SERVER_PROCESS_TITLE,
+} from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   LOCAL_OP_PIPE_STDIO_OPTIONS,
   withHiddenWindowsConsole,
@@ -13,15 +22,14 @@ const SPAWN_TIMEOUT_MS = 2000;
 const LOCK_SCAN_MAX_DEPTH = 3;
 const LOCK_SCAN_MAX_ENTRIES = 2000;
 const OK_LOCK_DIR_ARG_PREFIX = '--ok-lock-dir-b64=';
-const OK_PROJECT_PATH_ARG_PREFIX = '--ok-project-path=';
+const OK_BRAIN_PATH_ARG_PREFIX = '--ok-project-path=';
 const LISTENER_QUERY_ARGS = ['-iTCP', '-sTCP:LISTEN', '-nP'];
-const OK_PROCESS_PGREP_QUERY =
-  'cli\\.mjs|open-knowledge|Open ?Knowledge(\\.app| Helper)|--ok-lock-dir-b64=|--ok-project-path=|(^|[ /])ok[ ]+(start|mcp|ui)([ ]|$)|packages/(cli|app)|hocuspocus|vite';
+const OK_PROCESS_PGREP_QUERY = `cli\\.mjs|${CLI_NAME}|${RETIRED_CLI_NAME}|Open ?Knowledge(\\.app| Helper)|--ok-lock-dir-b64=|--ok-project-path=|packages/(cli|app)|hocuspocus|vite`;
 
 const OK_PROCESS_PATTERNS: RegExp[] = [
-  /^open-knowledge-server(?:\s|$)/,
+  new RegExp(`^(?:${SERVER_PROCESS_TITLE}|${RETIRED_SERVER_PROCESS_TITLE})(?:\\s|$)`),
   /cli\.mjs/,
-  /(^|[\s/])(open-knowledge|ok)\s+(start|mcp|ui)(\s|$)/,
+  new RegExp(`(^|[\\s/])(?:${CLI_NAME}|${RETIRED_CLI_NAME})\\s+(start|mcp|ui)(\\s|$)`),
   /Open ?Knowledge(?:\.app| Helper)/,
   /(^|[\s/])bun([\s/]).*?(run dev|packages\/app|vite|hocuspocus)/,
   /(^|[\s/])node([\s/]).*?(packages\/(cli|app)|vite|hocuspocus)/,
@@ -49,10 +57,10 @@ function extractMarkedLockDir(command: string): string | null {
   }
 }
 
-function extractProjectPathArg(command: string): string | null {
-  const markerIdx = command.indexOf(OK_PROJECT_PATH_ARG_PREFIX);
+function extractBrainPathArg(command: string): string | null {
+  const markerIdx = command.indexOf(OK_BRAIN_PATH_ARG_PREFIX);
   if (markerIdx === -1) return null;
-  const valueStart = markerIdx + OK_PROJECT_PATH_ARG_PREFIX.length;
+  const valueStart = markerIdx + OK_BRAIN_PATH_ARG_PREFIX.length;
   const rest = command.slice(valueStart);
   const nextArgIdx = rest.search(/\s--/);
   const raw = (nextArgIdx === -1 ? rest : rest.slice(0, nextArgIdx)).trim();
@@ -243,25 +251,41 @@ async function findOkProcessEntries(strict = false): Promise<OkProcessEntry[]> {
   return [];
 }
 
-export async function findOkProcessPids(): Promise<number[]> {
-  return (await findOkProcessEntries()).map((e) => e.pid);
+export interface ProcessTableRow {
+  readonly pid: number;
+  readonly ppid: number;
+  readonly uid: number;
+  readonly command: string;
 }
 
-export function extractOkBinaryPath(command: string): string | null {
-  const tokens = command.trim().split(/\s+/).filter(Boolean);
-  for (const token of tokens) {
-    if (token.startsWith('@')) continue;
-    const base = basename(token);
-    if (base === 'open-knowledge' || base === 'ok') return token;
-    if (
-      token.endsWith('/packages/cli/src/cli.ts') ||
-      token.endsWith('/packages/cli/dist/cli.mjs')
-    ) {
-      return token;
-    }
-    if (base === 'cli.mjs' || base === 'cli.ts') return token;
-  }
-  return null;
+export function parseProcessTableLine(line: string): ProcessTableRow | null {
+  const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+  if (!match) return null;
+  return {
+    pid: Number.parseInt(match[1] ?? '', 10),
+    ppid: Number.parseInt(match[2] ?? '', 10),
+    uid: Number.parseInt(match[3] ?? '', 10),
+    command: (match[4] ?? '').trim(),
+  };
+}
+
+export async function readProcessTable(): Promise<ProcessTableRow[] | null> {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return null;
+  const rows: ProcessTableRow[] = [];
+  const result = await readCommandLines(
+    'ps',
+    ['-ww', '-A', '-o', 'pid=,ppid=,uid=,args='],
+    (line) => {
+      const row = parseProcessTableLine(line);
+      if (row) rows.push(row);
+    },
+  );
+  if (result.code !== 0 || result.signal) throw new PsListingError(result);
+  return rows;
+}
+
+export async function findOkProcessPids(): Promise<number[]> {
+  return (await findOkProcessEntries()).map((e) => e.pid);
 }
 
 export function processCommand(pid: number): string | null {
@@ -451,10 +475,10 @@ function hasLockFile(lockDir: string): boolean {
 }
 
 function addLockDirsForCwd(candidateDirs: Set<string>, cwd: string): void {
-  for (const lockDir of [join(cwd, '.ok', 'local'), join(cwd, '.ok')]) {
-    if (existsSync(lockDir) && hasLockFile(lockDir)) {
-      candidateDirs.add(lockDir);
-    }
+  if (hasLockFile(cwd)) candidateDirs.add(cwd);
+  const lockDir = join(brainStateRoot(cwd), OPENKNOWLEDGE_DIR, LOCAL_DIR);
+  if (existsSync(lockDir) && hasLockFile(lockDir)) {
+    candidateDirs.add(lockDir);
   }
 }
 
@@ -478,7 +502,7 @@ function addLockDirsUnderCwd(candidateDirs: Set<string>, cwd: string): void {
     for (const entry of entries) {
       if (visited >= LOCK_SCAN_MAX_ENTRIES) return;
       if (entry === 'node_modules' || entry === '.git' || entry === 'Library') continue;
-      if (entry.startsWith('.') && entry !== '.ok') continue;
+      if (entry.startsWith('.') && entry !== OPENKNOWLEDGE_DIR) continue;
 
       const child = join(dir, entry);
       let isDirectory = false;
@@ -507,9 +531,9 @@ export async function discoverLockDirs(): Promise<string[]> {
       candidateDirs.add(markedLockDir);
     }
 
-    const projectPath = extractProjectPathArg(entry.command);
-    if (projectPath != null) {
-      addLockDirsForCwd(candidateDirs, projectPath);
+    const brainPath = extractBrainPathArg(entry.command);
+    if (brainPath != null) {
+      addLockDirsForCwd(candidateDirs, brainPath);
     }
   }
 
@@ -587,21 +611,21 @@ export async function scanLockProcesses(
     const canonical = await realpath(lockDir).catch(() => resolve(lockDir));
     scan.candidates.push({ lockDir: canonical, pid, source });
   };
-  const addProject = async (
+  const addBrain = async (
     project: string,
     pid: number,
     source: LockProcessScan['candidates'][number]['source'],
   ) => {
-    await add(join(project, '.ok', 'local'), pid, source);
-    await add(join(project, '.ok'), pid, source);
+    if (hasLockFile(project)) await add(project, pid, source);
+    await add(join(brainStateRoot(project), OPENKNOWLEDGE_DIR, LOCAL_DIR), pid, source);
   };
   const pendingCwd: Array<{ pid: number; source: 'process-cwd' | 'listener-cwd' }> = [];
   for (const entry of entries) {
     if (!isValidLockPid(entry.pid)) continue;
     const marked = extractMarkedLockDir(entry.command);
-    const project = extractProjectPathArg(entry.command);
+    const project = extractBrainPathArg(entry.command);
     if (marked) await add(marked, entry.pid, 'lock-dir-argument');
-    else if (project) await addProject(project, entry.pid, 'project-argument');
+    else if (project) await addBrain(project, entry.pid, 'project-argument');
     else pendingCwd.push({ pid: entry.pid, source: 'process-cwd' });
   }
   let listeners: number[] = [];
@@ -618,7 +642,7 @@ export async function scanLockProcesses(
   const cwds = readPidCwds(pendingCwd.map(({ pid }) => pid));
   for (const { pid, source } of pendingCwd) {
     const cwd = cwds.get(pid);
-    if (cwd) await addProject(cwd, pid, source);
+    if (cwd) await addBrain(cwd, pid, source);
     else if (isLockProcessRunning(pid, probeOptions(pid)))
       scan.unavailable.push(`Could not read the working directory of process ${pid}`);
   }

@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   __resetServerInstanceStoreForTests,
   getServerInstanceId,
   setServerInstanceId,
   subscribeServerInstanceId,
 } from './server-instance-store';
+
+beforeEach(() => {
+  __resetServerInstanceStoreForTests();
+});
 
 afterEach(() => {
   __resetServerInstanceStoreForTests();

@@ -1,4 +1,4 @@
-/** Error-path pins for `applySlashCommandItem` (precedent #58 boundary). */
+/** Error-path pins for `applySlashCommandItem` (precedent #one-transaction-menu-insert boundary). */
 
 import { cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';

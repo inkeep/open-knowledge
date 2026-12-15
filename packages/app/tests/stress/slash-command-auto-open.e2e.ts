@@ -1,11 +1,83 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DocumentContentSchema } from '@inkeep/openknowledge-core/schemas/api';
+import type { Page, TestInfo } from '@playwright/test';
 import {
+  assetSrcPattern,
+  test as base,
+  createPngBuffer,
+  documentContentUrl,
   expect,
   focusEditor,
   settleFrames,
-  test,
   waitForActiveProviderSynced,
   waitForSlashMenuFirstOption,
 } from './_helpers';
+
+const test = base.extend<{ suggestionDocument: string }>({
+  suggestionDocument: async ({ api, workerServer }, use) => {
+    const docName = `placeholder-close-${randomUUID()}`;
+    await api.seedDocs([{ name: docName, markdown: '' }]);
+    const assetDir = mkdtempSync(join(workerServer.contentDir, `${docName}-assets-`));
+    try {
+      writeFileSync(join(assetDir, 'test.png'), createPngBuffer(docName));
+      await use(docName);
+    } finally {
+      rmSync(assetDir, { recursive: true, force: true });
+    }
+  },
+});
+
+async function closeSrcSuggestions(page: Page, testInfo: TestInfo, finishExit: boolean) {
+  const srcInput = page.locator('[data-prop-panel] input#prop-src');
+  const listbox = page.getByRole('listbox', { name: 'Asset suggestions', includeHidden: true });
+  await expect(listbox).toBeVisible();
+  await expect(srcInput).toHaveAttribute('aria-expanded', 'true');
+  const popup = page.locator('[data-slot="popover-content"]').filter({ has: listbox });
+  await expect(popup).toHaveCount(1);
+  await popup.evaluate((element) => element.setAttribute('data-test-held-src-exit', ''));
+  const heldPopup = page.locator('[data-test-held-src-exit]');
+  const hold = await page.addStyleTag({
+    content:
+      '[data-test-held-src-exit]:is([data-state="closed"], [data-closed]) { animation-play-state: paused !important; }',
+  });
+  await srcInput.press('Tab');
+  await expect(srcInput).toHaveAttribute('aria-expanded', 'false');
+  const readExitState = () =>
+    heldPopup.evaluateAll((elements) =>
+      elements.map((element) => ({
+        state: element.hasAttribute('data-closed') ? 'closed' : element.getAttribute('data-state'),
+        animation: getComputedStyle(element).animationName,
+        playState: getComputedStyle(element).animationPlayState,
+      })),
+    );
+  await expect
+    .poll(async () => {
+      const elements = await readExitState();
+      return (
+        elements.length === 1 &&
+        elements.every(
+          (element) =>
+            element.state === 'closed' &&
+            element.animation === 'exit' &&
+            element.playState === 'paused',
+        )
+      );
+    })
+    .toBe(true);
+  const heldExit = await readExitState();
+  if (finishExit) {
+    await hold.evaluate((element) => {
+      element.textContent = '';
+    });
+    await expect(heldPopup).toHaveCount(0);
+  }
+  await testInfo.attach('src-suggestion-exit', {
+    body: JSON.stringify({ finishExit, heldExit, beforeEscape: await readExitState() }),
+    contentType: 'application/json',
+  });
+}
 
 test('SLASH-AUTOOPEN-IMG: slash-inserting Image auto-opens its PropPanel', async ({
   page,
@@ -13,10 +85,10 @@ test('SLASH-AUTOOPEN-IMG: slash-inserting Image auto-opens its PropPanel', async
 }) => {
   const docName = `slash-autoopen-img-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/image');
   await waitForSlashMenuFirstOption(page, 'image');
@@ -31,10 +103,10 @@ test('SLASH-AUTOOPEN-VIDEO: slash-inserting Video auto-opens its PropPanel', asy
 }) => {
   const docName = `slash-autoopen-video-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/video');
   await waitForSlashMenuFirstOption(page, 'video');
@@ -49,10 +121,10 @@ test('SLASH-AUTOOPEN-CALLOUT: slash-inserting Callout auto-opens its PropPanel',
 }) => {
   const docName = `slash-autoopen-callout-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/callout');
   await waitForSlashMenuFirstOption(page, 'callout');
@@ -67,7 +139,7 @@ test('SLASH-AUTOOPEN-IMG-MULTI: slash-inserting Image with a prior Image auto-op
 }) => {
   const docName = `slash-autoopen-img-multi-${Math.random().toString(36).slice(2, 10)}`;
   await api.seedDocs([{ name: docName, markdown: '<img src="prior-marker.png" />\n\n\n' }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -156,10 +228,10 @@ test('PLACEHOLDER-RENDERS-FRESH: slash-inserted img shows placeholder + auto-ope
 }) => {
   const docName = `placeholder-renders-fresh-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/image');
   await waitForSlashMenuFirstOption(page, 'image');
@@ -175,10 +247,10 @@ test('PLACEHOLDER-CLICK-OPENS-PANEL: clicking placeholder NodeSelects + reopens 
 }) => {
   const docName = `placeholder-click-opens-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/image');
   await waitForSlashMenuFirstOption(page, 'image');
@@ -214,10 +286,10 @@ test('PLACEHOLDER-FILL-DISMISSES: filling src dismisses placeholder, real img re
 }) => {
   const docName = `placeholder-fill-dismisses-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/image');
   await waitForSlashMenuFirstOption(page, 'image');
@@ -233,7 +305,7 @@ test('PLACEHOLDER-FILL-DISMISSES: filling src dismisses placeholder, real img re
   await expect(page.locator('[data-descriptor-placeholder]')).toHaveCount(0);
   await expect(
     page.locator('.jsx-component-wrapper[data-component-type="img"] img'),
-  ).toHaveAttribute('src', '/test.png');
+  ).toHaveAttribute('src', assetSrcPattern('/test.png'));
 });
 
 test('PLACEHOLDER-CONTAINER-EXCLUDED: slash-inserting /callout does NOT show placeholder', async ({
@@ -242,10 +314,10 @@ test('PLACEHOLDER-CONTAINER-EXCLUDED: slash-inserting /callout does NOT show pla
 }) => {
   const docName = `placeholder-container-excluded-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/callout');
   await waitForSlashMenuFirstOption(page, 'callout');
@@ -261,10 +333,10 @@ test('PLACEHOLDER-CHROME-VISIBLE: chrome bar (gear, delete) renders alongside th
 }) => {
   const docName = `placeholder-chrome-visible-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/image');
   await waitForSlashMenuFirstOption(page, 'image');
@@ -286,10 +358,10 @@ test('PLACEHOLDER-DOM-SHAPE: placeholder is a div (not button) and is full-width
 }) => {
   const docName = `placeholder-dom-shape-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/image');
   await waitForSlashMenuFirstOption(page, 'image');
@@ -313,138 +385,149 @@ test('PLACEHOLDER-DOM-SHAPE: placeholder is a div (not button) and is full-width
   expect(shape.placeholderWidth).toBeGreaterThanOrEqual(shape.editorWidth - 2);
 });
 
-test('PLACEHOLDER-CLOSE-ADVANCES-CARET: PM selection lands past the image after panel close', async ({
-  page,
-  api,
-}) => {
-  const docName = `placeholder-close-caret-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
-  await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-  await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+for (const { suffix, finishExit } of [
+  { suffix: '', finishExit: false },
+  { suffix: ' (settled Src suggestion exit)', finishExit: true },
+]) {
+  test(`PLACEHOLDER-CLOSE-ADVANCES-CARET: PM selection lands past the image after panel close${suffix}`, async ({
+    page,
+    suggestionDocument: docName,
+  }, testInfo) => {
+    await page.goto(`/#/${docName}.md`);
+    await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
+    await waitForActiveProviderSynced(page);
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
-  await page.keyboard.type('/image');
-  await waitForSlashMenuFirstOption(page, 'image');
-  await page.keyboard.press('Enter');
+    await page.keyboard.type('/image');
+    await waitForSlashMenuFirstOption(page, 'image');
+    await page.keyboard.press('Enter');
 
-  await expect(page.locator('[data-prop-panel]')).toBeVisible();
+    await expect(page.locator('[data-prop-panel]')).toBeVisible();
 
-  const srcInput = page.locator('[data-prop-panel] input#prop-src');
-  await srcInput.fill('https://example.com/test.png');
+    const srcInput = page.locator('[data-prop-panel] input#prop-src');
+    await srcInput.fill('/test.png');
+    await closeSrcSuggestions(page, testInfo, finishExit);
 
-  await page.keyboard.press('Escape');
-  await expect(page.locator('[data-prop-panel]')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-prop-panel]')).toBeHidden();
 
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        interface PmNode {
-          type: { name: string };
-          nodeSize: number;
-          attrs: { componentName?: string };
-        }
-        interface WindowEditor {
-          state: {
-            selection: { from: number };
-            doc: PmNode & {
-              descendants: (cb: (n: PmNode, p: number) => boolean | undefined) => void;
-            };
-          };
-        }
-        const ed = (window as unknown as { __activeEditor?: WindowEditor }).__activeEditor;
-        if (!ed) return null;
-        let imgPos = -1;
-        let imgSize = 0;
-        ed.state.doc.descendants((n, p) => {
-          if (n.type.name === 'jsxComponent' && n.attrs.componentName === 'img' && imgPos === -1) {
-            imgPos = p;
-            imgSize = n.nodeSize;
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          interface PmNode {
+            type: { name: string };
+            nodeSize: number;
+            attrs: { componentName?: string };
           }
-          return true;
-        });
-        return {
-          imgFound: imgPos >= 0,
-          caretPastImgEnd: imgPos >= 0 && ed.state.selection.from >= imgPos + imgSize,
-        };
-      }),
-    )
-    .toEqual({ imgFound: true, caretPastImgEnd: true });
-});
-
-test('PLACEHOLDER-CLOSE-RETURNS-DOM-FOCUS: typing after Escape lands keystrokes in the editor', async ({
-  page,
-  api,
-}) => {
-  const docName = `placeholder-close-focus-${Math.random().toString(36).slice(2, 10)}`;
-  await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
-  await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-  await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
-
-  await page.keyboard.type('/image');
-  await waitForSlashMenuFirstOption(page, 'image');
-  await page.keyboard.press('Enter');
-
-  await expect(page.locator('[data-prop-panel]')).toBeVisible();
-
-  const srcInput = page.locator('[data-prop-panel] input#prop-src');
-  await srcInput.fill('https://example.com/test.png');
-
-  await page.keyboard.press('Escape');
-  await expect(page.locator('[data-prop-panel]')).toBeHidden();
-
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const ed = (window as unknown as { __activeEditor?: { view: { dom: HTMLElement } } })
-          .__activeEditor;
-        return ed ? ed.view.dom.contains(document.activeElement) : false;
-      }),
-    )
-    .toBe(true);
-
-  const SENTINEL = 'keep-typing-canary';
-  await page.keyboard.type(SENTINEL);
-
-  await expect
-    .poll(() =>
-      page.evaluate((sentinel) => {
-        interface PmNode {
-          type: { name: string };
-          nodeSize: number;
-          attrs: { componentName?: string };
-        }
-        interface WindowEditor {
-          state: {
-            doc: PmNode & {
-              textContent: string;
-              descendants: (cb: (n: PmNode, p: number) => boolean | undefined) => void;
+          interface WindowEditor {
+            state: {
+              selection: { from: number };
+              doc: PmNode & {
+                descendants: (cb: (n: PmNode, p: number) => boolean | undefined) => void;
+              };
             };
-          };
-          view: { dom: HTMLElement };
-        }
-        const ed = (window as unknown as { __activeEditor?: WindowEditor }).__activeEditor;
-        if (!ed) return null;
-        const focusInEditor = ed.view.dom.contains(document.activeElement);
-        const docText = ed.state.doc.textContent;
-        let imgPos = -1;
-        ed.state.doc.descendants((n, p) => {
-          if (n.type.name === 'jsxComponent' && n.attrs.componentName === 'img' && imgPos === -1) {
-            imgPos = p;
           }
-          return true;
-        });
-        return {
-          focusInEditor,
-          sentinelInDoc: docText.includes(sentinel),
-          imgFound: imgPos >= 0,
-        };
-      }, SENTINEL),
-    )
-    .toEqual({ focusInEditor: true, sentinelInDoc: true, imgFound: true });
-});
+          const ed = (window as unknown as { __activeEditor?: WindowEditor }).__activeEditor;
+          if (!ed) return null;
+          let imgPos = -1;
+          let imgSize = 0;
+          ed.state.doc.descendants((n, p) => {
+            if (
+              n.type.name === 'jsxComponent' &&
+              n.attrs.componentName === 'img' &&
+              imgPos === -1
+            ) {
+              imgPos = p;
+              imgSize = n.nodeSize;
+            }
+            return true;
+          });
+          return {
+            imgFound: imgPos >= 0,
+            caretPastImgEnd: imgPos >= 0 && ed.state.selection.from >= imgPos + imgSize,
+          };
+        }),
+      )
+      .toEqual({ imgFound: true, caretPastImgEnd: true });
+  });
+
+  test(`PLACEHOLDER-CLOSE-RETURNS-DOM-FOCUS: typing after Escape lands keystrokes in the editor${suffix}`, async ({
+    page,
+    suggestionDocument: docName,
+  }, testInfo) => {
+    await page.goto(`/#/${docName}.md`);
+    await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
+    await waitForActiveProviderSynced(page);
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
+
+    await page.keyboard.type('/image');
+    await waitForSlashMenuFirstOption(page, 'image');
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('[data-prop-panel]')).toBeVisible();
+
+    const srcInput = page.locator('[data-prop-panel] input#prop-src');
+    await srcInput.fill('/test.png');
+    await closeSrcSuggestions(page, testInfo, finishExit);
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-prop-panel]')).toBeHidden();
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const ed = (window as unknown as { __activeEditor?: { view: { dom: HTMLElement } } })
+            .__activeEditor;
+          return ed ? ed.view.dom.contains(document.activeElement) : false;
+        }),
+      )
+      .toBe(true);
+
+    const SENTINEL = 'keep-typing-canary';
+    await page.keyboard.type(SENTINEL);
+
+    await expect
+      .poll(() =>
+        page.evaluate((sentinel) => {
+          interface PmNode {
+            type: { name: string };
+            nodeSize: number;
+            attrs: { componentName?: string };
+          }
+          interface WindowEditor {
+            state: {
+              doc: PmNode & {
+                textContent: string;
+                descendants: (cb: (n: PmNode, p: number) => boolean | undefined) => void;
+              };
+            };
+            view: { dom: HTMLElement };
+          }
+          const ed = (window as unknown as { __activeEditor?: WindowEditor }).__activeEditor;
+          if (!ed) return null;
+          const focusInEditor = ed.view.dom.contains(document.activeElement);
+          const docText = ed.state.doc.textContent;
+          let imgPos = -1;
+          ed.state.doc.descendants((n, p) => {
+            if (
+              n.type.name === 'jsxComponent' &&
+              n.attrs.componentName === 'img' &&
+              imgPos === -1
+            ) {
+              imgPos = p;
+            }
+            return true;
+          });
+          return {
+            focusInEditor,
+            sentinelInDoc: docText.includes(sentinel),
+            imgFound: imgPos >= 0,
+          };
+        }, SENTINEL),
+      )
+      .toEqual({ focusInEditor: true, sentinelInDoc: true, imgFound: true });
+  });
+}
 
 test('CONTAINER-CLOSE-RETURNS-DOM-FOCUS: Escape after inserting a Callout leaves it selected in the focused editor', async ({
   page,
@@ -452,10 +535,10 @@ test('CONTAINER-CLOSE-RETURNS-DOM-FOCUS: Escape after inserting a Callout leaves
 }) => {
   const docName = `container-close-focus-${Math.random().toString(36).slice(2, 10)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
 
   await page.keyboard.type('/callout');
   await waitForSlashMenuFirstOption(page, 'callout');
@@ -506,4 +589,185 @@ test('CONTAINER-CLOSE-RETURNS-DOM-FOCUS: Escape after inserting a Callout leaves
   await expect
     .poll(() => page.evaluate(() => window.__activeEditor?.state.doc.textContent ?? ''))
     .toContain(SENTINEL);
+});
+
+test('PROPERTY-PANEL-NAVIGATION: parking an image document closes its panel without moving focus back', async ({
+  page,
+  api,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const suffix = randomUUID();
+  const imageDoc = `panel-image-${suffix}`;
+  const mirrorDoc = `panel-mirror-${suffix}`;
+  const sourceDoc = `panel-source-${suffix}`;
+  const documents = [
+    { name: imageDoc, markdown: '# Image document\n\n<img src="" alt="Image" />\n' },
+    {
+      name: mirrorDoc,
+      markdown: `# Mirror document\n\n<Mirror src="${sourceDoc}" name="plans" />\n`,
+    },
+    {
+      name: sourceDoc,
+      markdown: '<MirrorSource name="plans">\n\nPlan details.\n\n</MirrorSource>\n',
+    },
+  ];
+  await api.seedDocs(documents);
+  await page.goto(`/#/${imageDoc}.md`);
+  await waitForActiveProviderSynced(page);
+  const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
+  await expect(editor).toContainText('Image document');
+  const imageEditor = await editor.evaluateHandle((element) => element);
+  const component = page.locator('[data-jsx-component]').first();
+  await component.hover();
+  await component.getByRole('button', { name: /properties$/ }).click();
+  const imagePanel = page
+    .locator('[data-slot="popover-content"]')
+    .filter({ hasText: 'Image Properties' });
+  await expect(imagePanel).toBeVisible();
+  await imagePanel.evaluate((element) => element.setAttribute('data-test-held-panel-exit', ''));
+  const heldExitStyle =
+    '[data-test-held-panel-exit][data-closed] { animation-play-state: paused !important; }';
+  const hold = await page.addStyleTag({ content: heldExitStyle });
+  await imagePanel.getByRole('button', { name: 'Done', exact: true }).click();
+  const readHeldExit = () =>
+    imagePanel.evaluateAll((elements) =>
+      elements.map((element) => ({
+        state: element.hasAttribute('data-closed') ? 'closed' : element.getAttribute('data-state'),
+        animation: getComputedStyle(element).animationName,
+        playState: getComputedStyle(element).animationPlayState,
+      })),
+    );
+  await expect
+    .poll(async () => {
+      const elements = await readHeldExit();
+      return (
+        elements.length === 1 &&
+        elements.every(
+          (element) =>
+            element.state === 'closed' &&
+            element.animation === 'exit' &&
+            element.playState === 'paused',
+        )
+      );
+    })
+    .toBe(true);
+  await testInfo.attach('image-panel-held-exit-control', {
+    body: JSON.stringify(await readHeldExit()),
+    contentType: 'application/json',
+  });
+  await hold.evaluate((element) => {
+    element.textContent = '';
+  });
+  await expect(imagePanel).toHaveCount(0);
+  await component.hover();
+  await component.getByRole('button', { name: /properties$/ }).click();
+  await expect(imagePanel).toBeVisible();
+  await imagePanel.evaluate((element) => element.setAttribute('data-test-held-panel-exit', ''));
+  await hold.evaluate((element, content) => {
+    element.textContent = content;
+  }, heldExitStyle);
+
+  await page.goto(`/#/${mirrorDoc}.md`);
+  await expect(editor).toContainText('Mirror document');
+  await expect(imagePanel).toHaveCount(0);
+  await expect
+    .poll(() => imageEditor.evaluate((element) => element === document.activeElement))
+    .toBe(false);
+  await component.hover();
+  await component.getByRole('button', { name: /properties$/ }).click();
+  const panel = page.locator('[data-prop-panel]');
+  await expect(panel).toBeVisible();
+  const src = panel.getByRole('combobox', { name: 'Src', exact: true });
+  await expect(src).toHaveValue(sourceDoc);
+  await src.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(editor).toBeFocused();
+
+  await page.goto(`/#/${imageDoc}.md`);
+  await expect(editor).toContainText('Image document');
+  await expect(page.locator('[data-prop-panel]')).toHaveCount(0);
+  await component.hover();
+  await component.getByRole('button', { name: /properties$/ }).click();
+  await expect(page.locator('[data-prop-panel]')).toBeVisible();
+});
+
+test('TWO-ESCAPE-SUGGESTION-EXIT: child closes before parent during held suggestion exit', async ({
+  page,
+  workerServer,
+  suggestionDocument: docName,
+}) => {
+  await page.goto(`/#/${docName}.md`);
+  await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
+  await waitForActiveProviderSynced(page);
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
+  await page.keyboard.type('/image');
+  await waitForSlashMenuFirstOption(page, 'image');
+  await page.keyboard.press('Enter');
+
+  const panel = page.locator('[data-prop-panel]');
+  const input = panel.locator('input#prop-src');
+  await expect(panel).toBeVisible();
+  await input.fill('/test');
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  await expect(input).toBeFocused();
+  const listbox = page.getByRole('listbox', { name: 'Asset suggestions', includeHidden: true });
+  await expect(listbox).toBeVisible();
+  await input.evaluate((element) => {
+    element.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        isComposing: true,
+        key: 'Escape',
+      }),
+    );
+  });
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toBeVisible();
+  const popup = page.locator('[data-slot="popover-content"]').filter({ has: listbox });
+  await expect(popup).toHaveCount(1);
+  await popup.evaluate((element) => element.setAttribute('data-test-held-two-escape-exit', ''));
+  const hold = await page.addStyleTag({
+    content:
+      '[data-test-held-two-escape-exit]:is([data-state="closed"], [data-closed]) { animation-play-state: paused !important; }',
+  });
+  try {
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveAttribute('aria-expanded', 'false');
+    await expect(input).toBeFocused();
+    await expect(panel).toBeVisible();
+    const heldPopup = page.locator('[data-test-held-two-escape-exit]');
+    await expect
+      .poll(() =>
+        heldPopup.evaluate((element) => ({
+          connected: element.isConnected,
+          state: element.hasAttribute('data-closed')
+            ? 'closed'
+            : element.getAttribute('data-state'),
+          animation: getComputedStyle(element).animationName,
+          playState: getComputedStyle(element).animationPlayState,
+        })),
+      )
+      .toEqual({ connected: true, state: 'closed', animation: 'exit', playState: 'paused' });
+
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
+    await expect(editor).toBeFocused();
+    const sentinel = 'TWO_ESCAPE_SENTINEL';
+    await page.keyboard.type(sentinel);
+    await expect(editor).toContainText(sentinel);
+    await expect
+      .poll(async () => {
+        const response = await page.request.get(
+          documentContentUrl(`${docName}.md`, workerServer.baseURL),
+          { headers: { 'openknowledge-connection-type': 'browser' } },
+        );
+        expect(response.ok()).toBe(true);
+        return DocumentContentSchema.parse(await response.json()).content;
+      })
+      .toContain(sentinel);
+  } finally {
+    await hold.evaluate((element) => element.remove());
+  }
 });

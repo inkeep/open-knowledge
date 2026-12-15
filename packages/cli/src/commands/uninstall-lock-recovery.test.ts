@@ -16,7 +16,7 @@ import {
   isProcessAlive,
   type LockProcessScan,
   scanLockProcesses,
-} from '@inkeep/open-knowledge-server';
+} from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { hasLsof } from '../../../../test-support/capabilities.test-helper.ts';
 import {
@@ -63,14 +63,14 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
     };
     return { candidates, unavailable: [] };
   }
-  async function childServer(project: string) {
+  async function childServer(brain: string) {
     const child = spawn(
       process.execPath,
       [
         '-e',
         "process.title = 'open-knowledge-server fixture'; process.send('ready'); setInterval(() => {}, 1000)",
       ],
-      { cwd: project, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
+      { cwd: brain, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
     );
     children.push(child);
     await once(child, 'message');
@@ -82,29 +82,29 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
     async (deinit) => {
       const home = join(root, 'home');
       const settings = join(home, 'Library', 'Application Support', 'OpenKnowledge', 'state.json');
-      const skill = join(home, '.ok', 'skills', 'mine', 'SKILL.md');
+      const skill = join(home, '.openknowledge', 'skills', 'mine', 'SKILL.md');
       write(settings, '{"recentProjects":[]}');
-      write(join(home, '.ok', 'auth.yml'), 'fixture auth');
+      write(join(home, '.openknowledge', 'auth.yml'), 'fixture auth');
       write(skill, '# My skill');
       write(
         join(home, '.zshrc'),
         'export EDITOR=vim\n# >>> open-knowledge cli >>>\nmanaged\n# <<< open-knowledge cli <<<\n',
       );
       const kinds = ['valid', 'absent', 'stale', 'pid-only', 'malformed', 'zero', 'one'];
-      const projects = kinds.map((kind) => join(root, kind));
+      const brains = kinds.map((kind) => join(root, kind));
       const locks: string[] = [];
       let livePid: number | undefined;
-      for (const [index, project] of projects.entries()) {
+      for (const [index, brain] of brains.entries()) {
         const kind = kinds[index];
-        write(join(project, 'notes.md'), '# Keep my notes');
-        write(join(project, '.ok', 'config.yml'), '{}');
-        const lockDir = join(project, '.ok', 'local');
+        write(join(brain, 'notes.md'), '# Keep my notes');
+        write(join(brain, '.openknowledge', 'config.yml'), '{}');
+        const lockDir = join(brain, '.openknowledge', 'local');
         mkdirSync(lockDir);
         locks.push(lockDir);
         if (kind === 'absent') continue;
         let raw = 'not json';
         if (kind === 'valid' || kind === 'stale' || kind === 'pid-only') {
-          const child = await childServer(project);
+          const child = await childServer(brain);
           if (kind === 'stale' || kind === 'pid-only') {
             const exited = once(child, 'exit');
             child.kill('SIGTERM');
@@ -133,11 +133,11 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
         json: true,
         deps: {
           discoverLockDirs: async () => locks,
-          resolveRecentProjects: async () => (deinit ? projects : []),
+          resolveRecentBrains: async () => (deinit ? brains : []),
           detectInstallMethods: () => [],
           runRemovalDeps: {
             clearToken: async () => ({ touched: [] }),
-            clearEmbeddingsKey: async () => ({ touched: [] }),
+            clearHostSignIn: async () => ({ removed: 0 }),
             scanProcesses: scanCandidatesWithoutHostUncertainty,
           },
         },
@@ -152,27 +152,27 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
         json.removed.filter((item: { kind: string }) => item.kind === 'stop-server'),
       ).toHaveLength(deinit ? 2 : 1);
       expect(existsSync(settings)).toBe(false);
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
       expect(readFileSync(skill, 'utf8')).toBe('# My skill');
       expect(readFileSync(join(home, '.zshrc'), 'utf8')).toBe('export EDITOR=vim\n');
       if (livePid === undefined) throw new Error('Missing live fixture PID');
       expect(isProcessAlive(livePid)).toBe(false);
-      for (const project of projects) {
-        expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep my notes');
-        expect(existsSync(join(project, '.ok', 'config.yml'))).toBe(!deinit);
+      for (const brain of brains) {
+        expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep my notes');
+        expect(existsSync(join(brain, '.openknowledge', 'config.yml'))).toBe(!deinit);
       }
       if (!deinit)
-        expect(readFileSync(join(root, 'malformed', '.ok', 'local', 'server.lock'), 'utf8')).toBe(
-          'not json',
-        );
+        expect(
+          readFileSync(join(root, 'malformed', '.openknowledge', 'local', 'server.lock'), 'utf8'),
+        ).toBe('not json');
     },
   );
 
-  test('shared deinit removes selected project state after harmless invalid residue', async () => {
-    const project = join(root, 'project');
-    write(join(project, '.ok', 'local', 'server.lock'), 'not json');
-    write(join(project, 'notes.md'), '# Keep');
-    const outcome = await runRemoval(buildDeinitPlan(project, join(root, 'home')), {
+  test('shared deinit removes selected brain state after harmless invalid residue', async () => {
+    const brain = join(root, 'project');
+    write(join(brain, '.openknowledge', 'local', 'server.lock'), 'not json');
+    write(join(brain, 'notes.md'), '# Keep');
+    const outcome = await runRemoval(buildDeinitPlan(brain, join(root, 'home')), {
       scanProcesses: scanCandidatesWithoutHostUncertainty,
     });
     expect(outcome.failed).toEqual([]);
@@ -180,65 +180,59 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
       status: 'skipped',
       detail: expect.stringContaining('No server was stopped'),
     });
-    expect(existsSync(join(project, '.ok'))).toBe(false);
-    expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep');
+    expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
+    expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep');
   });
 
   test('refuses a dep set that supplies both stopServer and scanProcesses', async () => {
-    const project = join(root, 'project');
-    const lockPath = join(project, '.ok', 'local', 'server.lock');
+    const brain = join(root, 'project');
+    const lockPath = join(brain, '.openknowledge', 'local', 'server.lock');
     write(lockPath, 'not json');
-    write(join(project, 'notes.md'), '# Keep');
+    write(join(brain, 'notes.md'), '# Keep');
     const contradictory = {
       stopServer: async () => ({ stopped: 0, failed: [] }),
       scanProcesses: scanCandidatesWithoutHostUncertainty,
     } as unknown as RunRemovalDeps;
     await expect(
-      runRemoval(buildDeinitPlan(project, join(root, 'home')), contradictory),
+      runRemoval(buildDeinitPlan(brain, join(root, 'home')), contradictory),
     ).rejects.toThrow(/scanProcesses only parameterizes the default stopServer/);
     expect(observedScan).toBeUndefined();
     expect(readFileSync(lockPath, 'utf8')).toBe('not json');
-    expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep');
+    expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep');
   });
 
   test.each(
-    (
-      [
-        'global',
-        'selected',
-        'selected-reversed',
-        'deinit',
-        'global-legacy',
-        'selected-legacy',
-        'deinit-legacy',
-      ] as const
-    ).flatMap((scope) => [0, 99999999].map((pid) => ({ scope, pid }))),
-  )('retains foreign project state while applying $scope with PID $pid', async ({ scope, pid }) => {
+    (['global', 'selected', 'selected-reversed', 'deinit', 'global-legacy'] as const).flatMap(
+      (scope) => [0, 99999999].map((pid) => ({ scope, pid })),
+    ),
+  )('retains foreign brain state while applying $scope with PID $pid', async ({ scope, pid }) => {
     const home = join(root, 'home');
-    const settings = join(home, '.ok', 'config.yml');
-    const project = join(root, 'foreign-project');
-    const lockDir = scope.endsWith('legacy') ? join(project, '.ok') : join(project, '.ok', 'local');
+    const settings = join(home, '.openknowledge', 'config.yml');
+    const brain = join(root, 'foreign-project');
+    const lockDir = scope.endsWith('legacy')
+      ? join(brain, '.openknowledge')
+      : join(brain, '.openknowledge', 'local');
     const lockPath = join(lockDir, 'server.lock');
     const raw = JSON.stringify({ pid, hostname: 'remote-host', port: 5173 });
     write(lockPath, raw);
-    write(join(project, 'notes.md'), '# Keep');
+    write(join(brain, 'notes.md'), '# Keep');
     write(settings, '{}');
     const plan = scope.startsWith('deinit')
-      ? buildDeinitPlan(project, home)
+      ? buildDeinitPlan(brain, home)
       : buildUninstallPlan({
           home,
           platform: 'darwin',
           env: {},
           host: 'github.com',
           lockDirs: [lockDir],
-          marker: null,
-          recentDeinitProjectRoots: scope.startsWith('global') ? [] : [project],
+          markers: [],
+          recentDeinitBrainRoots: scope.startsWith('global') ? [] : [brain],
           purgeContent: false,
         });
     if (scope === 'selected-reversed') plan.ops.reverse();
     const outcome = await runRemoval(plan, {
       clearToken: async () => ({ touched: [] }),
-      clearEmbeddingsKey: async () => ({ touched: [] }),
+      clearHostSignIn: async () => ({ removed: 0 }),
       scanProcesses: scanCandidatesWithoutHostUncertainty,
     });
     if (scope.startsWith('global')) {
@@ -253,7 +247,7 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
       expect(existsSync(settings)).toBe(true);
     }
     expect(readFileSync(lockPath, 'utf8')).toBe(raw);
-    expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep');
+    expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep');
   });
 
   test.for([
@@ -266,14 +260,14 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
     async ({ associated, unrecorded }, ctx) => {
       ctx.skip(!hasLsof, 'the product inspects processes with lsof');
       const home = join(root, 'home');
-      const settings = join(home, '.ok', 'config.yml');
-      const project = join(root, 'foreign-project');
-      const otherProject = join(root, 'other-project');
-      write(join(project, 'notes.md'), '# Keep');
-      mkdirSync(otherProject);
+      const settings = join(home, '.openknowledge', 'config.yml');
+      const brain = join(root, 'foreign-project');
+      const otherBrain = join(root, 'other-project');
+      write(join(brain, 'notes.md'), '# Keep');
+      mkdirSync(otherBrain);
       write(settings, '{}');
-      const child = await childServer(associated ? project : otherProject);
-      const lockDir = join(project, '.ok', 'local');
+      const child = await childServer(associated ? brain : otherBrain);
+      const lockDir = join(brain, '.openknowledge', 'local');
       const raw = JSON.stringify({
         pid: child.pid,
         ...(unrecorded ? {} : { hostname: 'remote-host' }),
@@ -285,13 +279,13 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
         env: {},
         host: 'github.com',
         lockDirs: [lockDir],
-        marker: null,
-        recentDeinitProjectRoots: [],
+        markers: [],
+        recentDeinitBrainRoots: [],
         purgeContent: false,
       });
       const outcome = await runRemoval(plan, {
         clearToken: async () => ({ touched: [] }),
-        clearEmbeddingsKey: async () => ({ touched: [] }),
+        clearHostSignIn: async () => ({ removed: 0 }),
         scanProcesses: scanCandidatesWithoutHostUncertainty,
       });
       const scanned = observedScan;

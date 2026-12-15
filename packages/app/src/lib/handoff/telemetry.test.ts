@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { type HandoffStatsLine, recordHandoff } from './telemetry.ts';
 
 const sampleLine: HandoffStatsLine = {
-  target: 'claude-cowork',
+  target: 'claude-code',
   host: 'electron',
   outcome: 'ok',
   ts: '2026-04-22T01:55:00.000Z',

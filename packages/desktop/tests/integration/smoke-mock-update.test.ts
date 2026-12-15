@@ -40,7 +40,7 @@ describe('smoke-mock-update.mjs — self-test round-trip', () => {
     expect(result.stdout).toMatch(/\[mock-updater\] port=\d+/);
     expect(result.stdout).toContain('[mock-updater] event=served path=/latest-mac.yml status=200');
     expect(result.stdout).toContain(
-      '[mock-updater] event=served path=/open-knowledge-mock.zip status=200',
+      '[mock-updater] event=served path=/openknowledge-mock.zip status=200',
     );
     expect(result.stdout).toContain('[mock-updater] event=self-test-ok');
     expect(result.stdout).toContain('[mock-updater] event=shutdown reason=done');
@@ -56,6 +56,20 @@ describe('smoke-mock-update.mjs — self-test round-trip', () => {
     expect(result.stdout).toContain('[mock-updater] event=self-test-ok');
     expect(result.stdout).toContain('[mock-updater] event=shutdown reason=done');
     expect(result.stdout).not.toContain('event=served path=/latest-mac.yml');
+    expect(result.stderr).toBe('');
+  }, 15000);
+
+  test('cloud channel: serves only /cloud-mac.yml with a cloud version', async () => {
+    const result = await runSmoke({ OK_UPDATER_MOCK_CHANNEL: 'cloud' });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      '[mock-updater] event=start channel=cloud version=0.4.0-cloud.0',
+    );
+    expect(result.stdout).toContain('[mock-updater] event=served path=/cloud-mac.yml status=200');
+    expect(result.stdout).not.toContain('event=served path=/latest-mac.yml');
+    expect(result.stdout).not.toContain('event=served path=/beta-mac.yml');
+    expect(result.stdout).toContain('[mock-updater] event=self-test-ok');
     expect(result.stderr).toBe('');
   }, 15000);
 

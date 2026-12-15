@@ -2,6 +2,17 @@ import { execFileSync } from 'node:child_process';
 
 const GIT_CONFIG_SPAWN_BUDGET_MS = 60_000;
 
+function runFixtureGit(args: readonly string[]): Buffer {
+  return execFileSync('git', args, {
+    env: Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+    ),
+    stdio: 'pipe',
+    timeout: GIT_CONFIG_SPAWN_BUDGET_MS,
+    killSignal: 'SIGKILL',
+  });
+}
+
 export function configureTestGitRepository(repositoryPath: string): void;
 export function configureTestGitRepository<T>(
   repositoryPath: string,
@@ -11,22 +22,46 @@ export function configureTestGitRepository<T>(
   repositoryPath: string,
   executeGit?: (args: readonly string[]) => T,
 ): T | undefined {
-  const args = ['-C', repositoryPath, 'config', '--local'];
   let result: T | undefined;
   for (const setting of ['receive.autoGC', 'maintenance.auto']) {
-    const command = [...args, setting, 'false'];
+    const command = ['-C', repositoryPath, 'config', '--local', setting, 'false'];
     if (executeGit) {
       result = executeGit(command);
     } else {
-      execFileSync('git', command, {
-        env: Object.fromEntries(
-          Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
-        ),
-        stdio: 'pipe',
-        timeout: GIT_CONFIG_SPAWN_BUDGET_MS,
-        killSignal: 'SIGKILL',
-      });
+      runFixtureGit(command);
     }
   }
   return result;
+}
+
+function succeeds(args: readonly string[]): boolean {
+  try {
+    runFixtureGit(args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function initTestGitRepository(repositoryPath: string): void {
+  if (!succeeds(['-C', repositoryPath, 'rev-parse', '--is-inside-work-tree'])) {
+    runFixtureGit(['init', '-q', '--initial-branch=main', repositoryPath]);
+  }
+  configureTestGitRepository(repositoryPath, runFixtureGit);
+  if (succeeds(['-C', repositoryPath, 'rev-parse', '--verify', '-q', 'HEAD'])) return;
+  runFixtureGit([
+    '-C',
+    repositoryPath,
+    '-c',
+    'user.name=Open Knowledge Test',
+    '-c',
+    'user.email=test@openknowledge.local',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '--no-verify',
+    '--no-gpg-sign',
+    '-m',
+    'Initial commit',
+  ]);
 }

@@ -9,7 +9,6 @@ import type { WatcherClock, WatcherTimer } from './watcher-clock.ts';
 
 const log = getLogger('watcher-freshness');
 
-export const FRESHNESS_BASE_INTERVAL_MS = 5_000;
 export const FRESHNESS_MAX_INTERVAL_MS = 60_000;
 const FRESHNESS_DUTY_CYCLE_FACTOR = 20;
 
@@ -26,10 +25,18 @@ type ResubscribeReason = 'error' | 'root-delete';
 
 export type RecoveryMode = 'metadata' | 'full';
 
-export function nextFreshnessDelayMs(lastPassMs: number, baseMs: number): number {
-  const ceiling = Math.max(baseMs, FRESHNESS_MAX_INTERVAL_MS);
+export function nextFreshnessDelayMs(
+  lastPassMs: number,
+  baseMs: number,
+  maxMs: number = FRESHNESS_MAX_INTERVAL_MS,
+): number {
+  const ceiling = Math.max(baseMs, maxMs);
   const proportional = Math.ceil(Math.max(0, lastPassMs) * FRESHNESS_DUTY_CYCLE_FACTOR);
   return Math.min(ceiling, Math.max(baseMs, proportional));
+}
+
+export function timedPassCoverage(pass: string, floorMs: number, ceilingMs: number): string {
+  return `${pass} still finds changes made outside the app, every ${floorMs / 1000} to ${Math.max(floorMs, ceilingMs) / 1000} seconds`;
 }
 
 function resubscribeDelayMs(attempt: number): number {

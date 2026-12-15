@@ -1,4 +1,7 @@
-import { describe, expect, test, vi } from 'vitest';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { documentIndexOf } from '@/editor/document-index';
+import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
 import { PALETTE_COMMANDS, type PaletteCommandContext } from './command-palette-commands';
 
 const openDocInNoteWindow = vi.hoisted(() => vi.fn(async () => {}));
@@ -39,11 +42,31 @@ describe('open-in-new-window palette command', () => {
     expect(cmd?.available(ctx({ singleFile: true }))).toBe(false);
   });
 
-  test('closes the palette and pops the active document out, tagged as palette', () => {
+  afterEach(() => {
+    __resetPageListCacheForTests();
+    openDocInNoteWindow.mockClear();
+  });
+
+  test('closes the palette and pops the active document out by its file path, tagged as palette', () => {
+    setPageListCache({
+      pages: new Set(['notes/alpha']),
+      folderPaths: new Set(),
+      pagesBySlug: new Map(),
+      documentIndex: documentIndexOf(
+        new Map([['notes/alpha', storedDocumentPath('notes/alpha.md')]]),
+        true,
+      ),
+    });
     const closePalette = vi.fn();
     cmd?.dispatch(ctx({ closePalette }));
 
     expect(closePalette).toHaveBeenCalledOnce();
-    expect(openDocInNoteWindow).toHaveBeenCalledWith('notes/alpha', 'palette');
+    expect(openDocInNoteWindow).toHaveBeenCalledWith('notes/alpha.md', 'palette');
+  });
+
+  test('opens no window for an active document the listing does not hold', () => {
+    cmd?.dispatch(ctx({ closePalette: vi.fn() }));
+
+    expect(openDocInNoteWindow).not.toHaveBeenCalled();
   });
 });

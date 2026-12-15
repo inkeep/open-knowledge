@@ -1,10 +1,11 @@
 import { Schema } from '@tiptap/pm/model';
-import { EditorState } from '@tiptap/pm/state';
+import { EditorState, TextSelection } from '@tiptap/pm/state';
 import type { DecorationSet } from '@tiptap/pm/view';
 import { describe, expect, test } from 'vitest';
 import {
   createReplaceAllFindMatchesTransaction,
   findNextActiveIndexAfterReplacement,
+  findOwnsSelection,
   findReplacePlugin,
   findReplacePluginKey,
   getFindReplaceState,
@@ -64,8 +65,8 @@ describe('findReplacePlugin', () => {
   test('creates decorations for all matches', () => {
     const state = setQuery(stateForText('alpha beta alpha'), 'alpha');
     expect(getFindReplaceState(state).matches).toEqual([
-      { from: 1, to: 6, text: 'alpha' },
-      { from: 12, to: 17, text: 'alpha' },
+      { from: 1, to: 6, text: 'alpha', target: 'text' },
+      { from: 12, to: 17, text: 'alpha', target: 'text' },
     ]);
     expect(decorationAttrs(state)).toEqual([
       { class: 'ok-find-match ok-find-match-active' },
@@ -97,7 +98,9 @@ describe('findReplacePlugin', () => {
       }),
     );
     const replaced = activeSecond.apply(activeSecond.tr.insertText('omega', 12, 17));
-    expect(getFindReplaceState(replaced).matches).toEqual([{ from: 1, to: 6, text: 'alpha' }]);
+    expect(getFindReplaceState(replaced).matches).toEqual([
+      { from: 1, to: 6, text: 'alpha', target: 'text' },
+    ]);
     expect(getFindReplaceState(replaced).activeIndex).toBe(0);
   });
 
@@ -115,7 +118,9 @@ describe('findReplacePlugin', () => {
     const state = setOptions(initial, { caseSensitive: true });
     expect(getFindReplaceState(state).query).toBe('alpha');
     expect(getFindReplaceState(state).options.caseSensitive).toBe(true);
-    expect(getFindReplaceState(state).matches).toEqual([{ from: 7, to: 12, text: 'alpha' }]);
+    expect(getFindReplaceState(state).matches).toEqual([
+      { from: 7, to: 12, text: 'alpha', target: 'text' },
+    ]);
   });
 
   test('setOptions preserves the active index when it remains valid', () => {
@@ -130,6 +135,39 @@ describe('findReplacePlugin', () => {
     const state = setOptions(activeSecond, { wholeWord: true });
     expect(getFindReplaceState(state).activeIndex).toBe(1);
   });
+
+  test('keeps the same state when a transaction changes nothing find reads', () => {
+    const initial = setQuery(stateForText('alpha beta alpha'), 'alpha');
+    const state = initial.apply(initial.tr.setMeta('otherPlugin', true));
+    expect(getFindReplaceState(state)).toBe(getFindReplaceState(initial));
+  });
+
+  test('keeps owning the page selection after a step to a comment match', () => {
+    const initial = stateForText('alpha beta');
+    const withComment = initial.apply(
+      initial.tr.setMeta(findReplacePluginKey, {
+        type: 'setQuery',
+        query: 'alpha',
+        comments: [{ threadId: 'thread-1', messageId: 'message-1', text: 'alpha note' }],
+      }),
+    );
+    const onPageMatch = withComment.apply(
+      withComment.tr
+        .setMeta(findReplacePluginKey, { type: 'setActiveIndex', activeIndex: 0 })
+        .setSelection(TextSelection.create(withComment.doc, 1, 6)),
+    );
+    const onCommentMatch = onPageMatch.apply(
+      onPageMatch.tr.setMeta(findReplacePluginKey, { type: 'setActiveIndex', activeIndex: 1 }),
+    );
+    const afterRefresh = onCommentMatch.apply(onCommentMatch.tr.setMeta('otherPlugin', true));
+
+    expect(findOwnsSelection(afterRefresh)).toBe(true);
+
+    const moved = afterRefresh.apply(
+      afterRefresh.tr.setSelection(TextSelection.create(afterRefresh.doc, 7, 11)),
+    );
+    expect(findOwnsSelection(moved)).toBe(false);
+  });
 });
 
 describe('findNextActiveIndexAfterReplacement', () => {
@@ -137,8 +175,8 @@ describe('findNextActiveIndexAfterReplacement', () => {
     expect(
       findNextActiveIndexAfterReplacement(
         [
-          { from: 1, to: 4, text: 'foo' },
-          { from: 6, to: 9, text: 'foo' },
+          { from: 1, to: 4, text: 'foo', target: 'text' },
+          { from: 6, to: 9, text: 'foo', target: 'text' },
         ],
         1,
         'fooX'.length,
@@ -150,8 +188,8 @@ describe('findNextActiveIndexAfterReplacement', () => {
     expect(
       findNextActiveIndexAfterReplacement(
         [
-          { from: 1, to: 4, text: 'foo' },
-          { from: 10, to: 13, text: 'foo' },
+          { from: 1, to: 4, text: 'foo', target: 'text' },
+          { from: 10, to: 13, text: 'foo', target: 'text' },
         ],
         10,
         'bar'.length,

@@ -1,17 +1,16 @@
+import { isOkDesktopHost } from '@/lib/ok-desktop-host';
+
 const DRAG_BAND_HEIGHT = 'h-12';
 
-const DRAG_BAND_CLEARANCE = 'max-h-[calc(100dvh-6rem)]';
-
-function isElectronHost() {
-  return typeof window !== 'undefined' && window.okDesktop != null;
-}
+const DRAG_BAND_CLEARANCE =
+  'max-h-[min(var(--ok-dialog-max-height,100dvh),calc(100dvh_-_6rem_-_var(--ok-toast-room,0px)))]';
 
 export function electronDragBandClearance(): string | undefined {
-  return isElectronHost() ? DRAG_BAND_CLEARANCE : undefined;
+  return isOkDesktopHost() ? DRAG_BAND_CLEARANCE : undefined;
 }
 
 export function ElectronDragStrip({ testId }: { testId: string }) {
-  if (!isElectronHost()) return null;
+  if (!isOkDesktopHost()) return null;
 
   return (
     <div

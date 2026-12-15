@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   __resetPaneVisibilityStoreForTests,
   type PaneVisibility,
@@ -16,6 +16,7 @@ function recordRequests(): PaneVisibilityRequest[] {
   return requests;
 }
 
+beforeEach(() => __resetPaneVisibilityStoreForTests());
 afterEach(() => __resetPaneVisibilityStoreForTests());
 
 describe('revealing the editor', () => {

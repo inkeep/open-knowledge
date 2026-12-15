@@ -20,6 +20,7 @@ const STATIC_DIRECTIONS: Record<SupportedLocale, TextDirection> = {
   ur: 'rtl',
   ko: 'ltr',
   pl: 'ltr',
+  ru: 'ltr',
 };
 
 export function localeDirection(locale: SupportedLocale): TextDirection {

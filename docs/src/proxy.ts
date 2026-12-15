@@ -1,14 +1,12 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { markdownRewrite } from './lib/accept-negotiation';
 import { markdownHandlerForPage } from './lib/markdown-routes';
+import { applyPublicHtmlPolicy } from './lib/static-script-policy';
 
-const BASELINE_CSP =
-  "base-uri 'none'; object-src 'none'; script-src-attr 'none'; frame-ancestors 'none'";
-const CONNECT_CSP = "connect-src 'self' https://api.inkeep.com https://api.io.inkeep.com";
 const APEX_HOST = 'openknowledge.ai';
 const WWW_HOST = `www.${APEX_HOST}`;
 const RESOURCE_PATH =
-  /^\/(?:\.well-known|api|d|download|html-preview|ingest|llms\.mdx|og|updates|_next|_vercel)(?:\/|$)/;
+  /^\/(?:\.well-known|api|download|html-preview|ingest|llms\.mdx|og|updates|_next|_vercel)(?:\/|$)/;
 const RESOURCE_FILE =
   /\.(?:mdx?|xml|txt|json|svg|png|jpe?g|gif|webp|avif|ico|pdf|woff2?|css|m?js|map|mp4|webm)\/?$/i;
 
@@ -17,14 +15,12 @@ function publicHtmlResponse(request: NextRequest, response: NextResponse): NextR
     (request.method === 'GET' || request.method === 'HEAD') &&
     request.headers.get('rsc') !== '1'
   ) {
-    const enforceConnections = process.env.OK_PUBLIC_CONNECT_CSP_MODE === 'enforce';
-    response.headers.append(
-      'Content-Security-Policy',
-      enforceConnections ? `${BASELINE_CSP}; ${CONNECT_CSP}` : BASELINE_CSP,
+    applyPublicHtmlPolicy(
+      response.headers,
+      request.headers,
+      request.nextUrl.pathname,
+      "connect-src 'self' https://api.inkeep.com https://api.io.inkeep.com",
     );
-    if (!enforceConnections) {
-      response.headers.append('Content-Security-Policy-Report-Only', CONNECT_CSP);
-    }
   }
   return response;
 }

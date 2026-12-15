@@ -2,7 +2,7 @@ import { decodeNamedCharacterReference } from 'decode-named-character-reference'
 import type { Nodes, Root } from 'mdast';
 import { decodeNumericCharacterReference } from 'micromark-util-decode-numeric-character-reference';
 import type { Plugin } from 'unified';
-import { visit } from 'unist-util-visit';
+import { visitMdastNodes } from './mdast-visit.ts';
 
 const ENTITY_REF_PUA_OPEN = '';
 const ENTITY_REF_PUA_CLOSE = '';
@@ -91,9 +91,13 @@ function restoreEntityRefsInString(s: string): {
   return { value: result, spans };
 }
 
+export function restoreEntityRefs(s: string): string {
+  return restoreEntityRefsInString(s).value;
+}
+
 export function restoreEntityRefsPlugin(): ReturnType<Plugin<[], Root>> {
   return (tree: Root) => {
-    visit(tree, (node: Nodes) => {
+    visitMdastNodes(tree, (node: Nodes) => {
       const rec = node as unknown as Record<string, unknown>;
       if (typeof rec.value === 'string' && rec.value.includes(ENTITY_REF_PUA_OPEN)) {
         const { value, spans } = restoreEntityRefsInString(rec.value);

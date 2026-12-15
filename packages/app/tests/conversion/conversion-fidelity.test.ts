@@ -13,6 +13,7 @@ import {
   mdManager,
   pollUntil,
   readTestDoc,
+  recheckLocalFiles,
   schema,
   serializeFragment,
   stripTrailingWhitespace,
@@ -370,6 +371,7 @@ describe('disk round-trip: XmlFragment → persistence → disk → onLoadDocume
       await testReset(server.port);
       await wait(300);
       writeFileSync(join(server.contentDir, 'test-doc.md'), input, 'utf-8');
+      await recheckLocalFiles(server);
 
       const client2 = await createTestClient(server.port, 'test-doc');
       try {
@@ -434,8 +436,7 @@ describe('agent-as-file-editor fidelity', () => {
     await wait(300);
 
     writeFileSync(join(server.contentDir, 'test-doc.md'), complexMd, 'utf-8');
-
-    await wait(500);
+    await recheckLocalFiles(server);
     const client = await createTestClient(server.port, 'test-doc');
     try {
       await pollUntil(() => client.ytext.toString().includes('Agent File Edit'), 10_000);

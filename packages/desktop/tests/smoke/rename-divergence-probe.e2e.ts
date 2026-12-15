@@ -1,19 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { type ElectronApplication, _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { openFolderInWindow } from './_helpers/brain-window';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import { launchDesktopInHome } from './_helpers/launch-in-home';
+import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
+import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import { PLATFORM_SKIP_REASON, PLATFORM_SUPPORTED, SMOKE_ENABLED } from './_helpers/platform-gate';
-import { expect, test } from './_helpers/smoke-test';
+import { expect, type SmokeFixtures, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
 
 const MARKER_PREFIX = 'rename-divergence-PROBE';
 const YDOC_REHYDRATE_BUDGET_MS = 15_000;
 const YDOC_POLL_INTERVAL_MS = 250;
+const DISK_PROJECTION_BUDGET_MS = 5_000;
 
 interface ProbeOutcome {
   variant: 'with-ext' | 'no-ext';
@@ -30,7 +35,7 @@ interface ProbeOutcome {
 
 async function runProbe(
   variant: 'with-ext' | 'no-ext',
-  captureStderrFor: (app: ElectronApplication) => void,
+  captureStderrFor: SmokeFixtures['captureStderrFor'],
 ): Promise<ProbeOutcome> {
   test.skip(!SMOKE_ENABLED, 'Set OK_DESKTOP_E2E_SMOKE=1 to run Electron smoke tests.');
   test.skip(!PLATFORM_SUPPORTED, PLATFORM_SKIP_REASON);
@@ -38,56 +43,36 @@ async function runProbe(
 
   const contentDir = mkdtempSync(join(tmpdir(), `ok-rename-probe-${variant}-`));
   const userDataDir = mkdtempSync(join(tmpdir(), `ok-pw-userdata-${variant}-`));
+  const tmpHome = mkdtempSync(join(tmpdir(), `ok-rename-probe-home-${variant}-`));
   const sourceDocName = `probe-${variant}-${randomUUID().slice(0, 8)}`;
+  const sourcePath = storedDocumentPath(`${sourceDocName}.md`);
   const marker = `${MARKER_PREFIX}-${variant}-${randomUUID().slice(0, 8)}`;
   const sourceContent = `# Probe doc\n\nMarker: ${marker}.\n\nParagraph two — non-trivial content for rename.\n\nParagraph three.\n`;
 
-  mkdirSync(join(contentDir, '.ok'), { recursive: true });
-  writeFileSync(join(contentDir, '.ok', 'config.yml'), 'content:\n  dir: .\n');
-  writeFileSync(join(contentDir, `${sourceDocName}.md`), sourceContent);
+  writeFileSync(join(contentDir, sourcePath), sourceContent);
 
-  const deepLink = `openknowledge://open?project=${encodeURIComponent(
-    contentDir,
-  )}&doc=${encodeURIComponent(sourceDocName)}`;
-
-  const app = await electron.launch(
+  const app = await launchDesktopInHome(
+    tmpHome,
     desktopLaunchOptions({
       target: TARGET,
-      args: [`--user-data-dir=${userDataDir}`, deepLink],
-      env: { ...process.env, NODE_ENV: 'production' },
+      args: [`--user-data-dir=${userDataDir}`],
+      env: { NODE_ENV: 'production', ...pickedFoldersEnv(contentDir) },
       timeout: 30_000,
     }),
   );
-  captureStderrFor(app);
+  captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome] });
 
   try {
-    const expectedHashSuffix = `#/${sourceDocName}`;
-    let page: import('@playwright/test').Page | undefined;
-    await expect(async () => {
-      for (const w of app.windows()) {
-        const hash = await w.evaluate(() => window.location.hash).catch(() => '');
-        if (hash.endsWith(expectedHashSuffix)) {
-          page = w;
-          return;
-        }
-      }
-      throw new Error('editor window not yet open');
-    }).toPass({ timeout: 30_000 });
-    if (!page) throw new Error('editor page not found');
-    await page.waitForLoadState('domcontentloaded');
+    const page = await waitForWindowByMode(app, 'main');
+    const { origin } = await openFolderInWindow(page, contentDir, sourcePath);
     await expect(
       page.locator('.ProseMirror[contenteditable="true"]:not(.composer-prosemirror)'),
     ).toContainText(marker, { timeout: 30_000 });
-    await configureDesktopGitRepositories(page, contentDir);
+    console.log(`[PROBE ${variant}] server origin: ${origin}`);
 
-    const apiOrigin = await page.evaluate(() => window.okDesktop?.config?.apiOrigin);
-    if (!apiOrigin) {
-      throw new Error(`window.okDesktop.config.apiOrigin was empty (got: ${apiOrigin})`);
-    }
-    const port = Number(new URL(apiOrigin).port);
-    console.log(`[PROBE ${variant}] API port: ${port}`);
-
-    const r = await fetch(`http://localhost:${port}/api/document?docName=${sourceDocName}`);
+    const r = await fetch(`${origin}/v1/brains/local/documents/content?path=${sourceDocName}.md`, {
+      headers: { 'openknowledge-connection-type': 'cli' },
+    });
     const j = (await r.json()) as { content?: string };
     const len = j.content?.length ?? 0;
     console.log(`[PROBE ${variant}] BEFORE rename — server Y.Doc len=${len}`);
@@ -109,7 +94,8 @@ async function runProbe(
     const deadline = Date.now() + YDOC_REHYDRATE_BUDGET_MS;
     while (Date.now() < deadline) {
       const r = await fetch(
-        `http://localhost:${port}/api/document?docName=${expectedDocName}`,
+        `${origin}/v1/brains/local/documents/content?path=${expectedDocName}.md`,
+        { headers: { 'openknowledge-connection-type': 'cli' } },
       ).catch(() => null);
       if (r) {
         const j = (await r.json().catch(() => ({}))) as { content?: string };
@@ -122,11 +108,21 @@ async function runProbe(
 
     const newDiskPath = join(contentDir, `${expectedDocName}.md`);
     const oldDiskPath = join(contentDir, `${sourceDocName}.md`);
-    const diskExists = existsSync(newDiskPath);
-    const diskContent = diskExists ? readFileSync(newDiskPath, 'utf-8') : '';
-    const diskBytes = diskContent.length;
-    const diskHasMarker = diskContent.includes(marker);
-    const oldFileExists = existsSync(oldDiskPath);
+    const readDisk = () => {
+      const exists = existsSync(newDiskPath);
+      const content = exists ? readFileSync(newDiskPath, 'utf-8') : '';
+      return { exists, content, oldExists: existsSync(oldDiskPath) };
+    };
+    let disk = readDisk();
+    const diskDeadline = Date.now() + DISK_PROJECTION_BUDGET_MS;
+    while ((!disk.content.includes(marker) || disk.oldExists) && Date.now() < diskDeadline) {
+      await wait(YDOC_POLL_INTERVAL_MS);
+      disk = readDisk();
+    }
+    const diskExists = disk.exists;
+    const diskBytes = disk.content.length;
+    const diskHasMarker = disk.content.includes(marker);
+    const oldFileExists = disk.oldExists;
 
     const raceFired = diskHasMarker && !yDocHasMarker;
 
@@ -156,6 +152,7 @@ async function runProbe(
 
 test.describe('Production-built Electron — rename divergence probe', () => {
   test('with .md extension typed', async ({ captureStderrFor }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const outcome = await runProbe('with-ext', captureStderrFor);
     expect(outcome.diskHasMarker).toBe(true);
     expect(outcome.oldFileExists).toBe(false);
@@ -164,6 +161,7 @@ test.describe('Production-built Electron — rename divergence probe', () => {
   });
 
   test('without .md extension typed (user gesture)', async ({ captureStderrFor }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const outcome = await runProbe('no-ext', captureStderrFor);
     expect(outcome.diskHasMarker).toBe(true);
     expect(outcome.oldFileExists).toBe(false);

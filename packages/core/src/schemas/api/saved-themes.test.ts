@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { BASE16_SLOTS } from '../../theme/base16.ts';
-import { SavedThemeSchemeSchema } from './saved-themes.ts';
+import {
+  SavedThemeSchemeAnswerReader,
+  SavedThemeSchemeAnswerSchema,
+  SavedThemeSchemeRecordSchema,
+  SavedThemeSchemeSchema,
+  SavedThemeSchemeWriteSchema,
+  savedThemeSchemeToSave,
+} from './saved-themes.ts';
 
 function scheme(name: string, author?: string) {
   return {
@@ -27,5 +34,34 @@ describe('SavedThemeSchemeSchema metadata', () => {
     if (!parsed.success) return;
     expect(parsed.data.name).toBe(input.name);
     expect(parsed.data.author).toBe(input.author);
+  });
+});
+
+describe('a saved theme with no author', () => {
+  test('answers its author as null', () => {
+    const answered = SavedThemeSchemeRecordSchema.parse(scheme('Ocean'));
+    expect(answered.author).toBeNull();
+    expect(SavedThemeSchemeAnswerSchema.safeParse(answered).success).toBe(true);
+  });
+
+  test('is read as having no author from a server that leaves author out', () => {
+    expect(SavedThemeSchemeAnswerReader.parse(scheme('Ocean')).author).toBeNull();
+  });
+
+  test('is still accepted without an author in a theme to save', () => {
+    expect(SavedThemeSchemeSchema.safeParse(scheme('Ocean')).success).toBe(true);
+  });
+
+  test('can be sent back to a theme write exactly as it was answered', () => {
+    const answered = SavedThemeSchemeRecordSchema.parse(scheme('Ocean'));
+    expect(SavedThemeSchemeWriteSchema.parse(answered)).toEqual(scheme('Ocean'));
+    expect(SavedThemeSchemeWriteSchema.parse(scheme('Ocean', 'Ada'))).toEqual(
+      scheme('Ocean', 'Ada'),
+    );
+  });
+
+  test('can be saved back as it was answered once its null author is dropped', () => {
+    const answered = SavedThemeSchemeRecordSchema.parse(scheme('Ocean'));
+    expect(SavedThemeSchemeSchema.safeParse(savedThemeSchemeToSave(answered)).success).toBe(true);
   });
 });

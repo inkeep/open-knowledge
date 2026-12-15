@@ -1,9 +1,11 @@
+import { AsyncResource } from 'node:async_hooks';
 import { statSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
-import { PROJECT_DIAGNOSTIC_FILES } from '@inkeep/open-knowledge-core';
-import { okProjectLogsDir } from '@inkeep/open-knowledge-core/server';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
+import { BRAIN_DIAGNOSTIC_FILES } from '@inkeep/openknowledge-core/brain-discovery';
+import { okBrainLogsDir } from '@inkeep/openknowledge-core/server';
 import type { Context } from '@opentelemetry/api';
 import type { ExportResult } from '@opentelemetry/core';
 import { ExportResultCode } from '@opentelemetry/core';
@@ -15,14 +17,26 @@ import type {
   SpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
 
+const pinoFileSinkContext = new AsyncResource('PinoFileSink');
+
 export interface RotatingAppenderOpts {
   currentPath: string;
   previousPath: string;
   maxBytes: number;
 }
 
+type AppendChunk = string | Uint8Array;
+
+interface AppendBatch {
+  readonly chunks: AppendChunk[];
+  byteLength: number;
+  readonly byteCap: number;
+  readonly written: Promise<void>;
+}
+
 interface PathWriteState {
-  chain: Promise<unknown>;
+  tail: Promise<void>;
+  open: AppendBatch | undefined;
   parentDirEnsured: boolean;
 }
 
@@ -31,40 +45,80 @@ const pathWriteState = new Map<string, PathWriteState>();
 function getPathWriteState(currentPath: string): PathWriteState {
   let state = pathWriteState.get(currentPath);
   if (!state) {
-    state = { chain: Promise.resolve(), parentDirEnsured: false };
+    state = { tail: Promise.resolve(), open: undefined, parentDirEnsured: false };
     pathWriteState.set(currentPath, state);
   }
   return state;
+}
+
+const MAX_BATCH_BYTES = 256 * 1024;
+const MAX_BATCH_SHARE_OF_FILE = 1 / 16;
+
+function batchByteCap(maxBytes: number): number {
+  return Math.min(MAX_BATCH_BYTES, Math.max(1, Math.floor(maxBytes * MAX_BATCH_SHARE_OF_FILE)));
+}
+
+function chunkByteLength(chunk: AppendChunk): number {
+  return typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.byteLength;
+}
+
+function joinChunks(chunks: readonly AppendChunk[]): AppendChunk {
+  if (chunks.every((chunk) => typeof chunk === 'string')) return chunks.join('');
+  return Buffer.concat(
+    chunks.map((chunk) => (typeof chunk === 'string' ? Buffer.from(chunk) : chunk)),
+  );
 }
 
 export class RotatingAppender {
   readonly #currentPath: string;
   readonly #previousPath: string;
   readonly #maxBytes: number;
+  readonly #byteCap: number;
   readonly #state: PathWriteState;
 
   constructor(opts: RotatingAppenderOpts) {
     this.#currentPath = opts.currentPath;
     this.#previousPath = opts.previousPath;
     this.#maxBytes = opts.maxBytes;
+    this.#byteCap = batchByteCap(opts.maxBytes);
     this.#state = getPathWriteState(opts.currentPath);
   }
 
-  append(data: string | Uint8Array): Promise<void> {
-    const next = this.#state.chain.catch(() => undefined).then(() => this.#doAppend(data));
-    this.#state.chain = next;
-    return next;
+  append(data: AppendChunk): Promise<void> {
+    const byteLength = chunkByteLength(data);
+    const open = this.#state.open;
+    if (open !== undefined && open.byteLength + byteLength <= open.byteCap) {
+      open.chunks.push(data);
+      open.byteLength += byteLength;
+      return open.written;
+    }
+    const state = this.#state;
+    const batch: AppendBatch = {
+      chunks: [data],
+      byteLength,
+      byteCap: this.#byteCap,
+      written: state.tail.catch(() => undefined).then(() => this.#writeBatch(batch)),
+    };
+    state.open = batch;
+    state.tail = batch.written;
+    return batch.written;
   }
 
-  async drain(): Promise<void> {
-    await this.#state.chain.catch(() => undefined);
+  static async drainPath(currentPath: string): Promise<void> {
+    await pathWriteState.get(currentPath)?.tail.catch(() => undefined);
   }
 
-  async #doAppend(data: string | Uint8Array): Promise<void> {
+  drain(): Promise<void> {
+    return RotatingAppender.drainPath(this.#currentPath);
+  }
+
+  async #writeBatch(batch: AppendBatch): Promise<void> {
+    if (this.#state.open === batch) this.#state.open = undefined;
     if (!this.#state.parentDirEnsured) {
       await mkdir(dirname(this.#currentPath), { recursive: true, mode: 0o700 });
       this.#state.parentDirEnsured = true;
     }
+    const data = joinChunks(batch.chunks);
     try {
       await writeFile(this.#currentPath, data, { flag: 'a' });
     } catch (err) {
@@ -93,15 +147,16 @@ export class RotatingAppender {
 
 export interface FileSpanExporterOpts {
   projectDir: string;
+  home?: string;
   maxBytes: number;
 }
 
-export function spansCurrentPath(projectDir: string): string {
-  return join(okProjectLogsDir(projectDir), PROJECT_DIAGNOSTIC_FILES.spansCurrent);
+export function spansCurrentPath(brainDir: string, home?: string): string {
+  return join(okBrainLogsDir(brainDir, home), BRAIN_DIAGNOSTIC_FILES.spansCurrent);
 }
 
-export function spansPreviousPath(projectDir: string): string {
-  return join(okProjectLogsDir(projectDir), PROJECT_DIAGNOSTIC_FILES.spansPrevious);
+export function spansPreviousPath(brainDir: string, home?: string): string {
+  return join(okBrainLogsDir(brainDir, home), BRAIN_DIAGNOSTIC_FILES.spansPrevious);
 }
 
 export class FileSpanExporter implements SpanExporter {
@@ -110,8 +165,8 @@ export class FileSpanExporter implements SpanExporter {
 
   constructor(opts: FileSpanExporterOpts) {
     this.#appender = new RotatingAppender({
-      currentPath: spansCurrentPath(opts.projectDir),
-      previousPath: spansPreviousPath(opts.projectDir),
+      currentPath: spansCurrentPath(opts.projectDir, opts.home),
+      previousPath: spansPreviousPath(opts.projectDir, opts.home),
       maxBytes: opts.maxBytes,
     });
   }
@@ -241,17 +296,26 @@ export class ScrubbingSpanProcessor implements SpanProcessor {
   async shutdown(): Promise<void> {}
 }
 
-export function logsCurrentPath(projectDir: string): string {
-  return join(okProjectLogsDir(projectDir), PROJECT_DIAGNOSTIC_FILES.logsCurrent);
+export function logsCurrentPath(brainDir: string, home?: string): string {
+  return join(okBrainLogsDir(brainDir, home), BRAIN_DIAGNOSTIC_FILES.logsCurrent);
 }
 
-export function logsPreviousPath(projectDir: string): string {
-  return join(okProjectLogsDir(projectDir), PROJECT_DIAGNOSTIC_FILES.logsPrevious);
+export function logsPreviousPath(brainDir: string, home?: string): string {
+  return join(okBrainLogsDir(brainDir, home), BRAIN_DIAGNOSTIC_FILES.logsPrevious);
 }
 
 export interface PinoFileSinkOpts {
   projectDir: string;
+  home?: string;
   maxBytes: number;
+}
+
+export function logAppenderOptions(opts: PinoFileSinkOpts): RotatingAppenderOpts {
+  return {
+    currentPath: logsCurrentPath(opts.projectDir, opts.home),
+    previousPath: logsPreviousPath(opts.projectDir, opts.home),
+    maxBytes: opts.maxBytes,
+  };
 }
 
 export class PinoFileSink extends Writable {
@@ -259,27 +323,25 @@ export class PinoFileSink extends Writable {
   #lastFailureLogAt = 0;
   #suppressedFailures = 0;
 
-  constructor(opts: PinoFileSinkOpts) {
+  constructor(opts: RotatingAppenderOpts) {
     super({ decodeStrings: false });
-    this.#appender = new RotatingAppender({
-      currentPath: logsCurrentPath(opts.projectDir),
-      previousPath: logsPreviousPath(opts.projectDir),
-      maxBytes: opts.maxBytes,
-    });
+    this.#appender = new RotatingAppender(opts);
   }
 
-  _write(
-    chunk: Buffer | string,
-    _encoding: BufferEncoding,
+  _writev(
+    chunks: Array<{ chunk: Buffer | string; encoding: BufferEncoding }>,
     callback: (err?: Error | null) => void,
   ): void {
-    this.#appender.append(chunk).then(
-      () => callback(),
-      (err: unknown) => {
-        this.#reportWriteFailure(err);
-        callback();
-      },
-    );
+    pinoFileSinkContext.runInAsyncScope((): void => {
+      Promise.allSettled(chunks.map(({ chunk }) => this.#appender.append(chunk))).then(
+        (results) => {
+          for (const result of results) {
+            if (result.status === 'rejected') this.#reportWriteFailure(result.reason);
+          }
+          callback();
+        },
+      );
+    });
   }
 
   #reportWriteFailure(err: unknown): void {
@@ -299,7 +361,10 @@ export class PinoFileSink extends Writable {
   }
 
   async drain(): Promise<void> {
-    await this.#appender.drain();
+    do {
+      await this.#appender.drain();
+      if (this.writableLength > 0) await yieldToEventLoop();
+    } while (this.writableLength > 0);
     if (this.#suppressedFailures > 0) {
       this.#emitWriteFailure('flushed at drain', Date.now());
     }

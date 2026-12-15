@@ -48,6 +48,51 @@ const flush = async () => {
 };
 
 describe('createSelfSchedulingPoll (PRD-6972 FR1)', () => {
+  test('delayed start parks while hidden and reads immediately on resume', async () => {
+    const timer = makeTimerHarness();
+    const ctrl = makePollController();
+    let paused = true;
+    const loop = createSelfSchedulingPoll({
+      poll: ctrl.poll,
+      baseMs: 1000,
+      maxBackoffMs: 60_000,
+      isPaused: () => paused,
+      setTimer: timer.setTimer,
+      clearTimer: timer.clearTimer,
+    });
+
+    loop.start(1000);
+    expect(ctrl.calls).toBe(0);
+    expect(timer.timers).toHaveLength(0);
+    paused = false;
+    loop.resume();
+    expect(ctrl.calls).toBe(1);
+    ctrl.resolve('ok');
+    await flush();
+    expect(timer.timers[0]?.ms).toBe(1000);
+    loop.stop();
+  });
+
+  test('delayed start waits for the initial interval when visible', async () => {
+    const timer = makeTimerHarness();
+    const ctrl = makePollController();
+    const loop = createSelfSchedulingPoll({
+      poll: ctrl.poll,
+      baseMs: 1000,
+      maxBackoffMs: 60_000,
+      isPaused: () => false,
+      setTimer: timer.setTimer,
+      clearTimer: timer.clearTimer,
+    });
+
+    loop.start(1000);
+    expect(ctrl.calls).toBe(0);
+    expect(timer.timers[0]?.ms).toBe(1000);
+    timer.runPending();
+    expect(ctrl.calls).toBe(1);
+    loop.stop();
+  });
+
   test('never stacks: next poll is armed only after the previous settles', async () => {
     const timer = makeTimerHarness();
     const ctrl = makePollController();

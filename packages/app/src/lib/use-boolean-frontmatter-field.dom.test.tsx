@@ -1,5 +1,5 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { bindFrontmatterDoc } from '@inkeep/open-knowledge-core';
+import { bindFrontmatterDoc } from '@inkeep/openknowledge-core';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -96,6 +96,22 @@ describe('useBooleanFrontmatterField — live updates', () => {
 });
 
 describe('useBooleanFrontmatterField — teardown', () => {
+  test('an inactive field owns no subscription and adopts the current flag when enabled', () => {
+    const provider = makeProvider('---\nslides: true\n---\nbody\n');
+    const { result, rerender } = renderHook(
+      ({ active }) =>
+        useBooleanFrontmatterField(provider as unknown as HocuspocusProvider, 'slides', active),
+      { initialProps: { active: false } },
+    );
+    expect(result.current).toBe(false);
+    expect(provider.syncedListenerCount()).toBe(0);
+    rerender({ active: true });
+    expect(result.current).toBe(true);
+    expect(provider.syncedListenerCount()).toBe(1);
+    rerender({ active: false });
+    expect(result.current).toBe(false);
+    expect(provider.syncedListenerCount()).toBe(0);
+  });
   test('unmount disposes the binding so no observer remains', () => {
     const provider = makeProvider('---\nslides: true\n---\nbody\n');
     const { result, unmount } = renderFlag(provider);

@@ -1,9 +1,16 @@
-import { incrementJsxArrowNodeSelectFailed } from '@inkeep/open-knowledge-core/metrics/parse-health';
+import { incrementJsxArrowNodeSelectFailed } from '@inkeep/openknowledge-core/metrics/parse-health';
 import type { Editor } from '@tiptap/core';
 import { Extension } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
+import { isSelfClosingComponent } from '../extensions/self-closing-component-selection.ts';
 
 type ArrowDirection = 'up' | 'down' | 'left' | 'right';
+
+function isSelectableNodeAt(doc: PMNode, pos: number): boolean {
+  const node = doc.nodeAt(pos);
+  return node !== null && NodeSelection.isSelectable(node);
+}
 
 function tryL0NodeSelect(editor: Editor, dir: ArrowDirection): boolean {
   const { state, view } = editor;
@@ -150,6 +157,18 @@ function tryEnterCompoundJsx(editor: Editor, dir: ArrowDirection): boolean {
   }
 }
 
+function tryLeaveSelfClosingComponentUp(editor: Editor): boolean {
+  const { state } = editor;
+  const { selection } = state;
+  if (!(selection instanceof NodeSelection) || !isSelfClosingComponent(selection.node)) {
+    return false;
+  }
+  const above = Selection.findFrom(state.doc.resolve(selection.from), -1);
+  if (!above) return false;
+  editor.view.dispatch(state.tr.setSelection(above).scrollIntoView());
+  return true;
+}
+
 export const KeyboardNav = Extension.create({
   name: 'keyboardNav',
   priority: 50,
@@ -182,6 +201,7 @@ export const KeyboardNav = Extension.create({
         if (tryL0NodeSelect(editor, 'up')) return true;
         if (tryExitCompoundJsxUp(editor)) return true;
         if (tryEnterCompoundJsx(editor, 'up')) return true;
+        if (tryLeaveSelfClosingComponentUp(editor)) return true;
 
         const { state } = editor;
         if (!(state.selection instanceof NodeSelection)) return false;
@@ -199,9 +219,10 @@ export const KeyboardNav = Extension.create({
 
         const prevNodePos = prevPos - 1 - prevNode.nodeSize + 1;
         if (prevNodePos < 0) return false;
+        if (!isSelectableNodeAt(state.doc, prevNodePos)) return false;
 
         try {
-          const sel = NodeSelection.create(state.doc, prevPos - prevNode.nodeSize);
+          const sel = NodeSelection.create(state.doc, prevNodePos);
           editor.view.dispatch(state.tr.setSelection(sel).scrollIntoView());
           return true;
         } catch (err) {
@@ -231,10 +252,9 @@ export const KeyboardNav = Extension.create({
         const nextPos = pos + nodeSize;
 
         if (nextPos >= state.doc.content.size) return false;
+        if (!isSelectableNodeAt(state.doc, nextPos)) return false;
 
         try {
-          const nextNode = state.doc.nodeAt(nextPos);
-          if (!nextNode) return false;
           const sel = NodeSelection.create(state.doc, nextPos);
           editor.view.dispatch(state.tr.setSelection(sel).scrollIntoView());
           return true;

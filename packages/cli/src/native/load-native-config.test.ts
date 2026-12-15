@@ -58,7 +58,7 @@ describe('requireNativeConfigModule resolution order', () => {
     const mod = requireNativeConfigModule({
       moduleUrl: BUNDLED_MODULE_URL,
       requireModule: (id) => {
-        if (id === '@inkeep/open-knowledge-native-config') return SENTINEL_WORKSPACE;
+        if (id === '@inkeep/openknowledge-native-config') return SENTINEL_WORKSPACE;
         throw new Error(`MODULE_NOT_FOUND: ${id}`);
       },
     });
@@ -90,6 +90,20 @@ describe('requireNativeConfigModule resolution order', () => {
     });
 
     expect(requested).toContain('/somewhere/else/dist/native/index.js');
+  });
+
+  test('a module in the brain command line folder loads the addon the package ships in dist', () => {
+    const mod = requireNativeConfigModule({
+      moduleUrl: 'file:///pkg/project/native-config-static.mjs',
+      requireModule: (id) => {
+        if (id === '/pkg/dist/native/index.js') return SENTINEL_BUNDLED;
+        throw Object.assign(new Error(`Cannot find module '${id}'`), {
+          code: 'MODULE_NOT_FOUND',
+        });
+      },
+    });
+
+    expect(mod).toBe(SENTINEL_BUNDLED);
   });
 });
 

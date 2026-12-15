@@ -1,21 +1,26 @@
 export * from './_envelope.ts';
+export * from './acp-catalog.ts';
 export * from './agent-integrations.ts';
 export * from './agent-write.ts';
 export * from './agent-write-outcome.ts';
+export * from './asset-text.ts';
 export * from './client-logs.ts';
-export * from './comments.ts';
 export * from './doc-notices.ts';
 export * from './document-read.ts';
-export * from './embed-detect.ts';
-export * from './git-worktree-status.ts';
-export * from './github-reference.ts';
-export * from './history.ts';
-export * from './link-preview.ts';
+export {
+  type Hyphenated,
+  hyphenated,
+  readingHyphenatedSpellings,
+} from './earlier-spellings.ts';
+export * from './file-actions.ts';
+export * from './file-item-fields.ts';
+export * from './file-items.ts';
+export * from './git.ts';
 export * from './links-orphans.ts';
-export * from './local-op.ts';
 export * from './metrics.ts';
 export * from './pages.ts';
 export * from './saved-themes.ts';
-export * from './share.ts';
-export * from './sync-seed.ts';
+export * from './sync-conflicts.ts';
 export * from './tags-search.ts';
+export * from './uploads.ts';
+export * from './version-id.ts';

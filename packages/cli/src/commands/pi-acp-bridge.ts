@@ -13,8 +13,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type {
   PiBridgeWriteAction,
   PiTrustWriteAction,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { atomicWriteFileSync, okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { atomicWriteFileSync, openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { buildPiExtensionSource, isOwnPiManagedFileEntry } from '../integrations/pi-extension.ts';
 import {
   type ConfigFileDeclineReason,
@@ -29,8 +29,9 @@ import {
   type McpInstallOptions,
   resolvePiAgentDirPath,
 } from './editors.ts';
-import { classifyExistingMcpEntry, writeEditorMcpConfig } from './init.ts';
 import { existingFileMode } from './jsonc-surgical.ts';
+import { writeEditorMcpConfig } from './mcp-config-write.ts';
+import { classifyExistingMcpEntry } from './mcp-entry-classification.ts';
 import {
   commitPiTrustGrant,
   forgetPiTrustGrant,
@@ -644,7 +645,7 @@ function accessPiTrustReceipts<T>(home: string, operation: () => T): T {
   } catch (error) {
     if (error instanceof PiTrustReceiptError) throw error;
     throw new Error(
-      `Could not access OpenKnowledge's Pi trust ownership records at ${escapeDisplayPath(join(okUserHomeDir(home), 'pi-trust'))}: ${escapeDisplayPath(error instanceof Error ? error.message : String(error))}. Check the records and their permissions, then retry.`,
+      `Could not access OpenKnowledge's Pi trust ownership records at ${escapeDisplayPath(join(openKnowledgeUserHomeDir(home), 'pi-trust'))}: ${escapeDisplayPath(error instanceof Error ? error.message : String(error))}. Check the records and their permissions, then retry.`,
       { cause: error },
     );
   }

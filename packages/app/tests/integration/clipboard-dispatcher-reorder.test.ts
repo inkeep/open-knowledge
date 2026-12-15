@@ -1,8 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { mdManager, schema } from './test-harness.ts';
-
-vi.doMock('sonner', () => ({ toast: { error: vi.fn(() => {}) } }));
 
 let createHandlePaste: typeof import('../../src/editor/clipboard/handle-paste.ts').createHandlePaste;
 beforeEach(async () => {
@@ -82,7 +80,7 @@ function findFirstNode(node: JSONContent | undefined, type: string): JSONContent
   return undefined;
 }
 
-describe('WYSIWYG dispatcher reorder — OK→OK <img/> JSX preserves descriptor identity', () => {
+describe('WYSIWYG dispatcher reorder — OpenKnowledge→OpenKnowledge <img/> JSX preserves descriptor identity', () => {
   test('text/plain `<img src="x.png" />` + data-pm-slice html → markdown path produces jsxComponent(img)', () => {
     const paste = createHandlePaste({ mdManager });
     const { view, captured } = fakeView();
@@ -100,7 +98,7 @@ describe('WYSIWYG dispatcher reorder — OK→OK <img/> JSX preserves descriptor
   });
 });
 
-describe('WYSIWYG dispatcher reorder — OK→OK <Callout> JSX preserves source bytes', () => {
+describe('WYSIWYG dispatcher reorder — OpenKnowledge→OpenKnowledge <Callout> JSX preserves source bytes', () => {
   test('single-line text/plain `<Callout type="note">body</Callout>` + data-pm-slice html → jsxInline preserves source', () => {
     const paste = createHandlePaste({ mdManager });
     const { view, captured } = fakeView();

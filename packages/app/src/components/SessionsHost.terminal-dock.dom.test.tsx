@@ -1,8 +1,8 @@
-import type { TerminalCli } from '@inkeep/open-knowledge-core';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import type { TerminalCli } from '@inkeep/openknowledge-core';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { OkDesktopBridge, OkMenuAction } from '@/lib/desktop-bridge-types';
 import {
@@ -11,14 +11,16 @@ import {
 } from '@/lib/local-menu-action-bus';
 import { writePreferBareTerminal } from '@/lib/terminal-new-tab-store';
 import { saveStickyAgent, terminalCliId } from '@/lib/unified-agent-store';
+import { render } from '@/test-utils/render-with-queries.test-helper';
 import { composeTerminalSelectionPaste } from './handoff/compose-terminal-selection';
 import { requestPreferredSession } from './handoff/preferred-session-events';
 import { requestActiveTerminalInput } from './handoff/terminal-input-events';
 import { subscribeToTerminalLaunchRequests } from './handoff/terminal-launch-events';
 import { registerBracketedPasteProbe } from './handoff/terminal-paste-mode';
 
-vi.doMock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: undefined, isLoading: false, isError: false }),
+vi.doMock('@/lib/acp/catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/acp/catalog')>()),
+  useAgentCatalogQuery: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 const titleEmitters = new Map<string, (title: string) => void>();
@@ -200,9 +202,7 @@ function sessionPanels(): HTMLElement[] {
 }
 
 function activePanelId(): string | null {
-  const active = document.querySelector<HTMLElement>(
-    '[data-terminal-session][data-state="active"]',
-  );
+  const active = document.querySelector<HTMLElement>('[data-terminal-session]:not([inert])');
   return active?.getAttribute('data-terminal-session') ?? null;
 }
 
@@ -427,9 +427,7 @@ describe('SessionsHost terminal dock sessions', () => {
     expect(screen.getAllByTestId('terminal-session')).toHaveLength(3);
     const tabpanels = screen.getAllByRole('tabpanel', { hidden: true });
     expect(tabpanels).toHaveLength(3);
-    expect(document.querySelectorAll('[data-terminal-session][data-state="active"]')).toHaveLength(
-      1,
-    );
+    expect(document.querySelectorAll('[data-terminal-session]:not([inert])')).toHaveLength(1);
   });
 
   test('switching tabs changes the active session without unmounting the others', async () => {
@@ -450,9 +448,7 @@ describe('SessionsHost terminal dock sessions', () => {
     await addTerminalTab(user);
 
     expect(sessionPanels()).toHaveLength(2);
-    const activeCount = document.querySelectorAll(
-      '[data-terminal-session][data-state="active"]',
-    ).length;
+    const activeCount = document.querySelectorAll('[data-terminal-session]:not([inert])').length;
     expect(activeCount).toBe(1);
   });
 
@@ -946,6 +942,10 @@ describe('SessionsHost terminal dock sessions', () => {
   });
 
   test('a stagePaste launch opens its own tab; the HOST never types the passage (staging is TerminalPanel-owned, bake-gated)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const view = renderDock(false);
     act(() =>
       view.rerender(true, {
@@ -957,7 +957,9 @@ describe('SessionsHost terminal dock sessions', () => {
     );
 
     expect(screen.getAllByTestId('terminal-session')).toHaveLength(1);
-    await new Promise((resolve) => setTimeout(resolve, STAGE_PASTE_SETTLE_MS + 200));
+    for (let elapsed = 0; elapsed < STAGE_PASTE_SETTLE_MS + 200; elapsed += 50) {
+      await act(() => vi.advanceTimersByTimeAsync(50));
+    }
     expect(view.input).not.toHaveBeenCalled();
   });
 
@@ -1062,8 +1064,11 @@ describe('SessionsHost terminal dock sessions', () => {
     renderDock(true);
     await addTerminalTab(user);
     const panels = sessionPanels();
-    act(() => panels[1]?.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus());
+    const shellInput = panels[1]?.querySelector<HTMLElement>('.xterm-helper-textarea');
+    act(() => shellInput?.focus());
     const before = activePanelId();
+    const keysReachingShell: string[] = [];
+    shellInput?.addEventListener('keydown', (event) => keysReachingShell.push(event.key));
 
     const event = new KeyboardEvent('keydown', {
       key: '5',
@@ -1072,9 +1077,10 @@ describe('SessionsHost terminal dock sessions', () => {
       bubbles: true,
     });
     act(() => {
-      window.dispatchEvent(event);
+      shellInput?.dispatchEvent(event);
     });
 
+    expect(keysReachingShell).toEqual(['5']);
     expect(event.defaultPrevented).toBe(false);
     expect(activePanelId()).toBe(before);
   });

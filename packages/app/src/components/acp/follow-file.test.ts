@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { RenderedToolCall } from '@/lib/acp/thread-event-model';
-import type { Workspace } from '@/lib/workspace-paths';
+import type { Brain } from '@/lib/brain-paths';
 import {
   decideFollowNavigation,
   docNameFromAbsolutePath,
@@ -10,8 +10,14 @@ import {
   latestFollowTarget,
 } from './follow-file';
 
-const posix: Workspace = { contentDir: '/home/me/notes', pathSeparator: '/' };
-const windows: Workspace = { contentDir: 'C:\\Users\\me\\notes', pathSeparator: '\\' };
+const ok = (tool: string) => ({
+  name: `mcp__open-knowledge__${tool}`,
+  server: 'open-knowledge',
+  tool,
+});
+
+const posix: Brain = { contentDir: '/home/me/notes', pathSeparator: '/' };
+const windows: Brain = { contentDir: 'C:\\Users\\me\\notes', pathSeparator: '\\' };
 
 function call(overrides: Partial<RenderedToolCall>): RenderedToolCall {
   return {
@@ -25,6 +31,7 @@ function call(overrides: Partial<RenderedToolCall>): RenderedToolCall {
     content: [],
     locations: [],
     rawInput: undefined,
+    identity: null,
     ...overrides,
   };
 }
@@ -50,6 +57,7 @@ describe('followTargetFromToolCall', () => {
   test('OK MCP write (real Codex rawInput shape: arguments.document.path) resolves', () => {
     const target = followTargetFromToolCall(
       call({
+        identity: ok('write'),
         toolKind: 'execute',
         rawInput: {
           server: 'open-knowledge',
@@ -68,6 +76,7 @@ describe('followTargetFromToolCall', () => {
   test('an .md-suffixed MCP doc path normalizes to the extension-less docName', () => {
     const target = followTargetFromToolCall(
       call({
+        identity: ok('edit'),
         rawInput: {
           server: 'open-knowledge',
           tool: 'edit',
@@ -82,6 +91,7 @@ describe('followTargetFromToolCall', () => {
   test('batch write (documents[]) follows the LAST entry — the most recent write', () => {
     const target = followTargetFromToolCall(
       call({
+        identity: ok('write'),
         toolKind: 'execute',
         rawInput: {
           server: 'open-knowledge',
@@ -105,6 +115,7 @@ describe('followTargetFromToolCall', () => {
     expect(
       followTargetFromToolCall(
         call({
+          identity: ok('write'),
           rawInput: {
             server: 'open-knowledge',
             tool: 'write',
@@ -119,6 +130,7 @@ describe('followTargetFromToolCall', () => {
     expect(
       followTargetFromToolCall(
         call({
+          identity: ok('write'),
           rawInput: {
             server: 'open-knowledge',
             tool: 'write',
@@ -134,6 +146,7 @@ describe('followTargetFromToolCall', () => {
     expect(
       followTargetFromToolCall(
         call({
+          identity: ok('write'),
           rawInput: {
             server: 'open-knowledge',
             tool: 'write',
@@ -154,6 +167,7 @@ describe('followTargetFromToolCall', () => {
       expect(
         followTargetFromToolCall(
           call({
+            identity: ok('history'),
             toolKind: kind,
             rawInput: {
               server: 'open-knowledge',
@@ -176,6 +190,7 @@ describe('followTargetFromToolCall', () => {
   test('flat docName argument shape also resolves', () => {
     const target = followTargetFromToolCall(
       call({
+        identity: ok('write'),
         toolKind: 'other',
         rawInput: {
           server: 'open-knowledge',
@@ -189,15 +204,21 @@ describe('followTargetFromToolCall', () => {
   });
 
   test('arguments-direct rawInput shape also resolves', () => {
-    expect(followTargetFromToolCall(call({ rawInput: { docName: 'notes/today' } }), null)).toBe(
-      'notes/today',
-    );
+    expect(
+      followTargetFromToolCall(
+        call({ identity: ok('write'), rawInput: { docName: 'notes/today' } }),
+        null,
+      ),
+    ).toBe('notes/today');
   });
 
   test('move follows the destination', () => {
     expect(
       followTargetFromToolCall(
-        call({ rawInput: { tool: 'move', arguments: { from: 'a', to: 'b' } } }),
+        call({
+          identity: ok('move'),
+          rawInput: { tool: 'move', arguments: { from: 'a', to: 'b' } },
+        }),
         posix,
       ),
     ).toBe('b');
@@ -206,7 +227,10 @@ describe('followTargetFromToolCall', () => {
   test('deletions never navigate', () => {
     expect(
       followTargetFromToolCall(
-        call({ rawInput: { tool: 'delete', arguments: { docName: 'gone' } } }),
+        call({
+          identity: ok('delete'),
+          rawInput: { tool: 'delete', arguments: { docName: 'gone' } },
+        }),
         posix,
       ),
     ).toBeNull();
@@ -234,13 +258,23 @@ describe('followTargetFromToolCall', () => {
 
   test('sanitizes hostile docNames', () => {
     expect(
-      followTargetFromToolCall(call({ rawInput: { docName: '../escape' } }), posix),
+      followTargetFromToolCall(
+        call({ identity: ok('write'), rawInput: { docName: '../escape' } }),
+        posix,
+      ),
     ).toBeNull();
-    expect(followTargetFromToolCall(call({ rawInput: { docName: '/abs' } }), posix)).toBeNull();
-    expect(followTargetFromToolCall(call({ rawInput: { docName: '' } }), posix)).toBeNull();
+    expect(
+      followTargetFromToolCall(
+        call({ identity: ok('write'), rawInput: { docName: '/abs' } }),
+        posix,
+      ),
+    ).toBeNull();
+    expect(
+      followTargetFromToolCall(call({ identity: ok('write'), rawInput: { docName: '' } }), posix),
+    ).toBeNull();
   });
 
-  test('skips dot-segment plumbing docs (agent skills, .ok config)', () => {
+  test('skips dot-segment plumbing docs (agent skills, .openknowledge config)', () => {
     expect(
       followTargetFromToolCall(
         call({
@@ -251,13 +285,17 @@ describe('followTargetFromToolCall', () => {
       ),
     ).toBeNull();
     expect(
-      followTargetFromToolCall(call({ rawInput: { docName: '.ok/config' } }), posix),
+      followTargetFromToolCall(
+        call({ identity: ok('write'), rawInput: { docName: '.openknowledge/config' } }),
+        posix,
+      ),
     ).toBeNull();
   });
 
   test('JSON-string arguments (adapter-serialized) resolve like object arguments', () => {
     const target = followTargetFromToolCall(
       call({
+        identity: ok('write'),
         rawInput: {
           tool: 'write',
           arguments: JSON.stringify({ document: { path: 'wiki/tea', content: '# Tea' } }),
@@ -271,29 +309,50 @@ describe('followTargetFromToolCall', () => {
   test('tool name at `name` (adapter-dependent) still gates deletions', () => {
     expect(
       followTargetFromToolCall(
-        call({ rawInput: { name: 'delete', arguments: { document: { path: 'wiki/tea' } } } }),
-        posix,
-      ),
-    ).toBeNull();
-  });
-
-  test('bare-arguments delete is guarded by the call title', () => {
-    expect(
-      followTargetFromToolCall(
         call({
-          title: 'open-knowledge - delete',
-          rawInput: { document: { path: 'wiki/tea' } },
+          identity: ok('delete'),
+          rawInput: { name: 'delete', arguments: { document: { path: 'wiki/tea' } } },
         }),
         posix,
       ),
     ).toBeNull();
   });
 
-  test('template move (nested from/to) is not a document target', () => {
+  test('the call title never decides whether it follows', () => {
+    const rawInput = { document: { path: 'wiki/tea' } };
+    expect(
+      followTargetFromToolCall(
+        call({ title: 'open-knowledge - delete', identity: ok('write'), rawInput }),
+        posix,
+      ),
+    ).toBe('wiki/tea');
+    expect(
+      followTargetFromToolCall(call({ title: 'write', identity: ok('delete'), rawInput }), posix),
+    ).toBeNull();
+  });
+
+  test('arguments shaped like an OK write do not follow without an OK identity', () => {
+    const rawInput = {
+      server: 'open-knowledge',
+      tool: 'write',
+      arguments: { docName: 'wiki/tea' },
+    };
+    for (const identity of [
+      null,
+      { name: 'mcp__github__write', server: 'github', tool: 'write' },
+    ]) {
+      expect(
+        followTargetFromToolCall(call({ toolKind: 'edit', identity, rawInput }), posix),
+      ).toBeNull();
+    }
+  });
+
+  test('skill move (nested from/to) is not a document target', () => {
     expect(
       followTargetFromToolCall(
         call({
-          rawInput: { tool: 'move', arguments: { template: { from: 'log/a', to: 'log/b' } } },
+          identity: ok('move'),
+          rawInput: { tool: 'move', arguments: { skill: { from: 'log/a', to: 'log/b' } } },
         }),
         posix,
       ),
@@ -330,7 +389,10 @@ describe('followTargetFromToolCall — exec commands never follow', () => {
     ['piped md operand', { tool: 'exec', arguments: { command: 'cat notes.md | head -5' } }],
     ['bare command field (native terminal)', { command: 'cat wiki/tea.md' }],
   ])('%s never follows', (_label, rawInput) => {
-    expect(followTargetFromToolCall(call({ toolKind: 'execute', rawInput }), posix)).toBeNull();
+    const identity = 'tool' in rawInput ? ok('exec') : null;
+    expect(
+      followTargetFromToolCall(call({ toolKind: 'execute', identity, rawInput }), posix),
+    ).toBeNull();
   });
 
   test('latestFollowTarget picks up the most recent write while ignoring intervening reads', () => {
@@ -340,6 +402,7 @@ describe('followTargetFromToolCall — exec commands never follow', () => {
         toolKind: 'edit',
         title: 'write',
         locations: [],
+        identity: ok('write'),
         rawInput: { tool: 'write', arguments: { documents: [{ path: 'articles/caffeine' }] } },
       },
       {
@@ -347,6 +410,7 @@ describe('followTargetFromToolCall — exec commands never follow', () => {
         toolKind: 'execute',
         title: 'exec',
         locations: [],
+        identity: ok('exec'),
         rawInput: { tool: 'exec', arguments: { command: 'cat log.md' } },
       },
     ];
@@ -413,9 +477,9 @@ describe('latestFollowTarget', () => {
   test('the last tool call with a resolvable target wins', () => {
     const items = [
       { kind: 'message' },
-      call({ rawInput: { docName: 'one' } }),
-      call({ rawInput: { tool: 'exec', arguments: { command: 'ls' } } }),
-      call({ rawInput: { docName: 'two' } }),
+      call({ identity: ok('write'), rawInput: { docName: 'one' } }),
+      call({ identity: ok('exec'), rawInput: { tool: 'exec', arguments: { command: 'ls' } } }),
+      call({ identity: ok('write'), rawInput: { docName: 'two' } }),
       { kind: 'notice' },
     ];
     expect(latestFollowTarget(items, posix)).toBe('two');
@@ -423,6 +487,17 @@ describe('latestFollowTarget', () => {
 
   test('null when nothing followable happened', () => {
     expect(latestFollowTarget([{ kind: 'message' }], posix)).toBeNull();
+  });
+
+  test("a write from an earlier turn is not the current turn's target", () => {
+    const items = [
+      { kind: 'message', role: 'user' },
+      call({ identity: ok('write'), rawInput: { docName: 'one' } }),
+      { kind: 'message', role: 'agent' },
+      { kind: 'message', role: 'user' },
+      call({ identity: ok('exec'), rawInput: { tool: 'exec', arguments: { command: 'ls' } } }),
+    ];
+    expect(latestFollowTarget(items, posix)).toBeNull();
   });
 });
 
@@ -437,7 +512,7 @@ describe('decideFollowNavigation', () => {
   });
 
   test('first follow of a turn navigates and records the target', () => {
-    expect(decideFollowNavigation('serafin', 'shagun-show-and-tell', initial)).toEqual({
+    expect(decideFollowNavigation('serafin', 'sheila-show-and-tell', initial)).toEqual({
       navigateTo: 'serafin',
       state: { lastFollowed: 'serafin', yielded: false, reArmed: false },
     });
@@ -461,12 +536,12 @@ describe('decideFollowNavigation', () => {
 
   test('reader navigated off-track → yields, and stays yielded for later targets', () => {
     const state: FollowNavState = { lastFollowed: 'serafin', yielded: false, reArmed: false };
-    const first = decideFollowNavigation('orbit/plan', 'shagun-show-and-tell', state);
+    const first = decideFollowNavigation('orbit/plan', 'sheila-show-and-tell', state);
     expect(first).toEqual({
       navigateTo: null,
       state: { lastFollowed: 'serafin', yielded: true, reArmed: false },
     });
-    const second = decideFollowNavigation('orbit/deep', 'shagun-show-and-tell', first.state);
+    const second = decideFollowNavigation('orbit/deep', 'sheila-show-and-tell', first.state);
     expect(second).toEqual({
       navigateTo: null,
       state: { lastFollowed: 'serafin', yielded: true, reArmed: false },
@@ -518,7 +593,7 @@ describe('decideFollowNavigation', () => {
   });
 
   test('re-armed state (fresh cold turn) follows a new target from a parked reader', () => {
-    expect(decideFollowNavigation('orbit/plan', 'shagun-show-and-tell', initial)).toEqual({
+    expect(decideFollowNavigation('orbit/plan', 'sheila-show-and-tell', initial)).toEqual({
       navigateTo: 'orbit/plan',
       state: { lastFollowed: 'orbit/plan', yielded: false, reArmed: false },
     });
@@ -527,14 +602,14 @@ describe('decideFollowNavigation', () => {
   test('turn boundary re-arm dedupes the stale followTarget (no yank to yesterday`s work)', () => {
     const yielded: FollowNavState = { lastFollowed: 'serafin', yielded: true, reArmed: false };
     const rearmed: FollowNavState = { ...yielded, yielded: false, reArmed: true };
-    const staleTick = decideFollowNavigation('serafin', 'shagun-show-and-tell', rearmed);
+    const staleTick = decideFollowNavigation('serafin', 'sheila-show-and-tell', rearmed);
     expect(staleTick).toEqual({ navigateTo: null, state: rearmed });
-    const fresh = decideFollowNavigation('orbit/plan', 'shagun-show-and-tell', staleTick.state);
+    const fresh = decideFollowNavigation('orbit/plan', 'sheila-show-and-tell', staleTick.state);
     expect(fresh).toEqual({
       navigateTo: 'orbit/plan',
       state: { lastFollowed: 'orbit/plan', yielded: false, reArmed: false },
     });
-    const later = decideFollowNavigation('orbit/deep', 'shagun-show-and-tell', fresh.state);
+    const later = decideFollowNavigation('orbit/deep', 'sheila-show-and-tell', fresh.state);
     expect(later).toEqual({
       navigateTo: null,
       state: { lastFollowed: 'orbit/plan', yielded: true, reArmed: false },

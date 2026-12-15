@@ -10,8 +10,8 @@ declare module '@tiptap/core' {
 
 /**
  * Block-level PM node for MDX JSX flow elements. Descriptor dispatch at render time picks the
- * NodeView branch: registered renders live React, wildcard and render errors auto-convert to the
- * `rawMdxFallback` source editor (precedent #28 / #30). Attrs are add-only per precedent #9.
+ * NodeView branch: registered renders live React, and a render error auto-converts to the
+ * `rawMdxFallback` source editor (precedent #no-hidden-content). Attrs are add-only per precedent #schema-is-add-only.
  */
 export const JsxComponent = Node.create({
   name: 'jsxComponent',

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import { DEV_HARNESS_SENTINEL } from '../../scripts/check-dev-harness-absent.mjs';
 
 const APP_ROOT = join(import.meta.dirname, '..', '..');
@@ -47,7 +48,7 @@ describe('the emitted-artifact scanner', () => {
 
     expect(status).toBe(1);
     expect(stderr).toContain('AgentThreadClientBinder-d4e5f6.js');
-    expect(stderr).not.toContain('index-a1b2c3.js');
+    expect(outsideTempDir(stderr)).not.toContain('index-a1b2c3.js');
   });
 
   test('passes the same build once the leak is gone', () => {

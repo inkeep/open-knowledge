@@ -74,7 +74,7 @@ export function storedDockArrangementsProbe(): StoredDockArrangement[] {
   const arrangements: StoredDockArrangement[] = [];
   for (let index = 0; index < localStorage.length; index += 1) {
     const key = localStorage.key(index);
-    if (key?.startsWith('ok-dock-arrangement-v1:')) {
+    if (key?.startsWith('ok@') && key.endsWith(':dock-arrangement-v1')) {
       arrangements.push({ key, value: localStorage.getItem(key) });
     }
   }

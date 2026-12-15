@@ -72,6 +72,7 @@ export function buildSlashMenuItems(options: {
 
 export const SlashCommand = Extension.create<SlashCommandOptions>({
   name: 'slashCommand',
+  priority: 150,
 
   addOptions() {
     return {

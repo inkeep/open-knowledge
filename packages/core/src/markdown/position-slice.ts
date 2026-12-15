@@ -12,8 +12,9 @@ export function splitGfmCellSegments(rowSrc: string): string[] {
   let cur = '';
   for (let i = 0; i < rowSrc.length; i++) {
     const c = rowSrc[i];
-    if (c === '\\' && i + 1 < rowSrc.length && rowSrc[i + 1] === '|') {
-      cur += `${c}|`;
+    const next = rowSrc[i + 1];
+    if (c === '\\' && (next === '|' || next === '\\')) {
+      cur += c + next;
       i++;
       continue;
     }
@@ -26,6 +27,10 @@ export function splitGfmCellSegments(rowSrc: string): string[] {
   }
   segments.push(cur);
   return segments;
+}
+
+function withoutQuoteMarkersAndIndent(line: string): string {
+  return line.replace(/^[ \t>]+/, '');
 }
 
 export function applyPositionSliceToNode(
@@ -132,8 +137,8 @@ export function applyPositionSliceToNode(
           node.data.sourceTrailingHashes = trailing[1].length;
         }
       } else {
-        const setextH1 = /\n(=+)[ \t]*$/.exec(segment);
-        const setextH2 = /\n(-+)[ \t]*$/.exec(segment);
+        const setextH1 = /\n[ \t>]*(=+)[ \t]*$/.exec(segment);
+        const setextH2 = /\n[ \t>]*(-+)[ \t]*$/.exec(segment);
         const setextMatch = setextH1 ?? setextH2;
         if (setextMatch) {
           node.data.sourceStyle = 'setext';
@@ -371,8 +376,9 @@ export function applyPositionSliceToNode(
       if (newlineIdx === -1) break;
       const afterHeader = tableSrc.slice(newlineIdx + 1);
       const nextNewlineIdx = afterHeader.indexOf('\n');
-      const alignmentLine =
-        nextNewlineIdx === -1 ? afterHeader : afterHeader.slice(0, nextNewlineIdx);
+      const alignmentLine = withoutQuoteMarkersAndIndent(
+        nextNewlineIdx === -1 ? afterHeader : afterHeader.slice(0, nextNewlineIdx),
+      );
 
       const inner = alignmentLine.trim().replace(/^\|/, '').replace(/\|$/, '');
       const cells = inner.split('|');
@@ -413,10 +419,13 @@ export function applyPositionSliceToNode(
       }
 
       {
-        const tableLines = tableSrc.split('\n').filter((l) => l.trim().length > 0);
+        const tableLines = tableSrc
+          .split('\n')
+          .map(withoutQuoteMarkersAndIndent)
+          .filter((l) => l.trim().length > 0);
         if (tableLines.length >= 2) {
           const leadingStates = tableLines.map((l) => l.trimStart().startsWith('|'));
-          const trailingStates = tableLines.map((l) => /(^|[^\\])\|$/.test(l.trimEnd()));
+          const trailingStates = tableLines.map((l) => /(^|[^\\])(\\\\)*\|$/.test(l.trimEnd()));
           const uniformLeading = leadingStates.every((s) => s === leadingStates[0]);
           const uniformTrailing = trailingStates.every((s) => s === trailingStates[0]);
           if (uniformLeading && uniformTrailing) {

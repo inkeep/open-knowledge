@@ -1,4 +1,4 @@
-/** Schema widening per precedent #9 (add-only forever — widening is allowed, narrowing is not). */
+/** Schema widening per precedent #schema-is-add-only (add-only forever — widening is allowed, narrowing is not). */
 
 import Code from '@tiptap/extension-code';
 

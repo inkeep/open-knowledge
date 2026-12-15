@@ -1,4 +1,4 @@
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import type { FileTreeSortComparator } from '@pierre/trees';
 import { SKILL_SCOPE_ORDER } from '@/lib/skill-scope';
 
@@ -9,7 +9,6 @@ export function createSkillSortComparator(
   detectedPrefixes: { has(prefix: string): boolean },
   groupPrefixes: { has(prefix: string): boolean } = { has: () => false },
   skillPrefixes: { has(prefix: string): boolean } = { has: () => false },
-  pinnedPrefixes: { has(prefix: string): boolean } = { has: () => false },
 ): FileTreeSortComparator {
   return (a, b) => {
     const aScope = a.segments[0] ?? '';
@@ -21,12 +20,6 @@ export function createSkillSortComparator(
     }
     const aPath = a.segments.join('/');
     const bPath = b.segments.join('/');
-
-    const inPinned = (segs: readonly string[]) =>
-      segs.length >= 2 && pinnedPrefixes.has(`${segs[0]}/${segs[1]}`);
-    const aPinned = inPinned(a.segments);
-    const bPinned = inPinned(b.segments);
-    if (aPinned !== bPinned) return aPinned ? -1 : 1;
 
     const inGroup = (segs: readonly string[]) =>
       segs.length >= 2 && groupPrefixes.has(`${segs[0]}/${segs[1]}`);

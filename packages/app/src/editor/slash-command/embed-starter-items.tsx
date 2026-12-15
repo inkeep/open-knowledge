@@ -1,10 +1,10 @@
 import {
   PREVIEW_EMBED_STARTERS,
   type PreviewEmbedStarter,
-} from '@inkeep/open-knowledge-core/constants/preview-embed-starters';
+} from '@inkeep/openknowledge-core/constants/preview-embed-starters';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { BarChart3, Code, LayoutGrid, Shapes, SlidersHorizontal } from 'lucide-react';
+import { BarChart3, Code, LayoutGrid, Shapes } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { SlashCommandContext, SlashCommandItem } from './items';
 
@@ -92,20 +92,6 @@ const STARTER_UI: Record<PreviewEmbedStarter['id'], StarterUi> = {
       </div>
     ),
   },
-  'interactive-control': {
-    icon: SlidersHorizontal,
-    aliases: ['interactive', 'slider', 'control', 'widget', 'input', 'embed', 'preview'],
-    render: () => (
-      <div className="space-y-2">
-        <div className="text-lg font-bold text-chart-1">$2,500</div>
-        <div className="relative h-1.5 rounded-full bg-muted">
-          <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
-          <div className="-translate-x-1/2 -translate-y-1/2 absolute top-1/2 left-1/3 size-3 rounded-full bg-primary" />
-        </div>
-        <div className="text-[10px] text-muted-foreground">Drag to adjust</div>
-      </div>
-    ),
-  },
 };
 
 function getBlankHtmlEmbedItem(): SlashCommandItem {
@@ -115,10 +101,10 @@ function getBlankHtmlEmbedItem(): SlashCommandItem {
     icon: Code,
     category: 'embed',
     aliases: ['html', 'embed', 'preview', 'iframe', 'sandbox', 'web', 'snippet'],
-    description: t`Sandboxed HTML embed — write HTML, see the rendered preview live.`,
+    description: t`Write your own HTML and see it rendered live.`,
     command: ({ chain }) => insertHtmlPreview(chain, BLANK_HTML_BODY),
     preview: {
-      description: t`Custom HTML with a live preview pane (sandboxed iframe).`,
+      description: t`Your own HTML, with a live preview of the result.`,
       render: () => (
         <div className="flex h-full w-full flex-col overflow-hidden rounded-md border border-border bg-background">
           <div className="flex items-center gap-1.5 border-b border-border bg-muted/40 px-2 py-1.5">

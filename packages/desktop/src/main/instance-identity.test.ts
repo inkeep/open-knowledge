@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { DESKTOP_VARIANTS } from '../shared/desktop-variant.ts';
 import {
   combineInstanceLabels,
   formatInstanceAppName,
@@ -13,12 +14,15 @@ describe('resolveInstanceLabel', () => {
     expect(
       resolveInstanceLabel('/Users/me/Library/Application Support/OpenKnowledge Beta'),
     ).toBeNull();
+    expect(
+      resolveInstanceLabel('/Users/me/Library/Application Support/OpenKnowledge Cloud'),
+    ).toBeNull();
     expect(resolveInstanceLabel('/tmp/Electron')).toBeNull();
   });
 
   test('uses the userData basename for launcher-style instance dirs', () => {
-    expect(resolveInstanceLabel('/Users/me/.ok/instances/work')).toBe('work');
-    expect(resolveInstanceLabel('/Users/me/.ok/instances/review-2')).toBe('review-2');
+    expect(resolveInstanceLabel('/Users/me/.openknowledge/instances/work')).toBe('work');
+    expect(resolveInstanceLabel('/Users/me/.openknowledge/instances/review-2')).toBe('review-2');
   });
 
   test('unwraps the dev OK_INSTANCE sibling-dir form to the bare name', () => {
@@ -28,8 +32,15 @@ describe('resolveInstanceLabel', () => {
     expect(resolveInstanceLabel('/data/Open Knowledge (feature-x)')).toBe('feature-x');
   });
 
+  test.each(['OpenKnowledge Beta', 'OpenKnowledge Cloud'])(
+    'unwraps the %s sibling-dir form to the bare name',
+    (productName) => {
+      expect(resolveInstanceLabel(`/profile/${productName} (worktree)`)).toBe('worktree');
+    },
+  );
+
   test('returns null when the basename trims to empty', () => {
-    expect(resolveInstanceLabel('/Users/me/.ok/instances/   ')).toBeNull();
+    expect(resolveInstanceLabel('/Users/me/.openknowledge/instances/   ')).toBeNull();
   });
 });
 
@@ -43,6 +54,7 @@ describe('combineInstanceLabels', () => {
   test('reuses one label surface for product and dev identities', () => {
     expect(combineInstanceLabels('Beta', 'work')).toBe('Beta · work');
     expect(combineInstanceLabels('Beta', null)).toBe('Beta');
+    expect(combineInstanceLabels('Cloud', null)).toBe('Cloud');
     expect(combineInstanceLabels(null, null)).toBeNull();
   });
 });
@@ -62,5 +74,20 @@ describe('resolveWindowInstanceLabels', () => {
 
   test('a default install carries no label anywhere', () => {
     expect(resolveWindowInstanceLabels(null, null)).toEqual({ title: null, renderer: null });
+  });
+
+  test('each desktop variant names itself in the window title and not in the header', () => {
+    const labels = Object.fromEntries(
+      Object.entries(DESKTOP_VARIANTS).map(([name, variant]) => [
+        name,
+        resolveWindowInstanceLabels(variant.instanceLabel, null),
+      ]),
+    );
+    expect(labels).toEqual({
+      stable: { title: null, renderer: null },
+      beta: { title: 'Beta', renderer: null },
+      'legacy-beta': { title: null, renderer: null },
+      cloud: { title: 'Cloud', renderer: null },
+    });
   });
 });

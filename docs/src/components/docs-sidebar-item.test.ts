@@ -43,8 +43,8 @@ vi.doMock('../../.source/server', () => ({
   },
 }));
 
-vi.doMock('@inkeep/open-knowledge-core', () => ({
-  getGitHubStars: async () => 0,
+vi.doMock('../lib/github-stars', () => ({
+  getDocsBuildGitHubStars: async () => ({ stars: 0 }),
 }));
 
 const { source } = await import('../lib/source.ts');

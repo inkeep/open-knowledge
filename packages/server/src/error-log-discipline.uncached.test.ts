@@ -4,13 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { isTestOnlySourceFile } from '../../../test-support/test-only-source-file.mjs';
 
+import { DAEMON_SCAN_ROOT, REQUIRED_SCAN_ROOTS } from './error-log-discipline.reads';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../..');
+const DAEMON_SRC = resolve(WORKSPACE_ROOT, DAEMON_SCAN_ROOT);
 const SCAN_ROOTS = [
-  resolve(__dirname),
-  resolve(__dirname, '../../cli/src'),
-  resolve(__dirname, '../../desktop/src/main'),
+  ...REQUIRED_SCAN_ROOTS.map((root) => resolve(WORKSPACE_ROOT, root)),
+  ...(existsSync(DAEMON_SRC) ? [DAEMON_SRC] : []),
 ];
 
 const SELF_BASENAME = basename(fileURLToPath(import.meta.url));

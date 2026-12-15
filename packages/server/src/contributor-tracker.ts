@@ -64,15 +64,6 @@ export function recordContributor(
   }
 }
 
-export function dropPendingDocs(docNames: Iterable<string>): void {
-  const names = docNames instanceof Set ? docNames : new Set(docNames);
-  if (names.size === 0) return;
-  for (const [writerId, entry] of pendingContributors) {
-    for (const name of names) entry.docs.delete(name);
-    if (entry.docs.size === 0) pendingContributors.delete(writerId);
-  }
-}
-
 export function swapContributors(): Map<string, ContributorEntry> {
   const snapshot = pendingContributors;
   pendingContributors = new Map();
@@ -139,33 +130,6 @@ export function __formatContributorsForTests(): string {
   return formatted;
 }
 
-export function restoreContributorEntry(writerId: string, entry: ContributorEntry): void {
-  let live = pendingContributors.get(writerId);
-  if (!live) {
-    live = {
-      writerId,
-      displayName: entry.displayName,
-      colorSeed: entry.colorSeed,
-      docs: new Set(),
-      actor: entry.actor,
-      summaries: [],
-      previousPaths: [],
-    };
-    pendingContributors.set(writerId, live);
-  }
-  for (const doc of entry.docs) live.docs.add(doc);
-  if (entry.summaries.length > 0) {
-    live.summaries = [...entry.summaries, ...live.summaries];
-  }
-  if (entry.previousPaths.length > 0) {
-    live.previousPaths = [...entry.previousPaths, ...live.previousPaths];
-  }
-}
-
 export function contributorCount(): number {
   return pendingContributors.size;
-}
-
-export function hasContributor(writerId: string): boolean {
-  return pendingContributors.has(writerId);
 }

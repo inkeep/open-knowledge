@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/base-badge';
 
 export function PluginBetaBadge() {
   return (

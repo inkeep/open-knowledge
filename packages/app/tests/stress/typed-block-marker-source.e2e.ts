@@ -42,7 +42,7 @@ test.describe('a block marker typed into a new paragraph', () => {
     }) => {
       const docName = `typed-block-marker-${randomUUID()}`;
       await api.seedDocs([{ name: docName, markdown: `${FIRST_LINE}\n` }]);
-      await page.goto(`/#/${docName}`);
+      await page.goto(`/#/${docName}.md`);
       await waitForActiveProviderSynced(page);
       await expect(page.locator(EDITOR)).toContainText(FIRST_LINE);
       await placeCaretAtEndOfText(page, FIRST_LINE);

@@ -1,5 +1,10 @@
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { deriveInstanceUserDataDir, sanitizeInstanceName } from './instance-isolation.ts';
+import {
+  deriveInstanceUserDataDir,
+  sanitizeInstanceName,
+  updaterFeedOverrideUserDataDir,
+} from './instance-isolation.ts';
 
 describe('sanitizeInstanceName', () => {
   test('passes simple alphanumeric names through unchanged', () => {
@@ -36,23 +41,66 @@ describe('sanitizeInstanceName', () => {
 describe('deriveInstanceUserDataDir', () => {
   test('appends the sanitized name as a sibling directory suffix', () => {
     expect(
-      deriveInstanceUserDataDir('/Users/me/Library/Application Support/OpenKnowledge', 'b'),
-    ).toBe('/Users/me/Library/Application Support/OpenKnowledge (b)');
+      deriveInstanceUserDataDir(
+        resolve('/Users/me/Library/Application Support/OpenKnowledge'),
+        'b',
+      ),
+    ).toBe(resolve('/Users/me/Library/Application Support/OpenKnowledge (b)'));
   });
 
   test('uses the sanitized form of the name', () => {
-    expect(deriveInstanceUserDataDir('/data/OpenKnowledge', 'my work/2')).toBe(
-      '/data/OpenKnowledge (my-work-2)',
+    expect(deriveInstanceUserDataDir(resolve('/data/OpenKnowledge'), 'my work/2')).toBe(
+      resolve('/data/OpenKnowledge (my-work-2)'),
     );
   });
 
   test('returns null when the name sanitizes to empty (leave userData untouched)', () => {
-    expect(deriveInstanceUserDataDir('/data/OpenKnowledge', '..')).toBeNull();
-    expect(deriveInstanceUserDataDir('/data/OpenKnowledge', '   ')).toBeNull();
+    expect(deriveInstanceUserDataDir(resolve('/data/OpenKnowledge'), '..')).toBeNull();
+    expect(deriveInstanceUserDataDir(resolve('/data/OpenKnowledge'), '   ')).toBeNull();
   });
 
   test('keeps the relocated dir a sibling of the base (no escape above its parent)', () => {
-    const out = deriveInstanceUserDataDir('/data/OpenKnowledge', '../../etc');
-    expect(out).toBe('/data/OpenKnowledge (etc)');
+    const out = deriveInstanceUserDataDir(resolve('/data/OpenKnowledge'), '../../etc');
+    expect(out).toBe(resolve('/data/OpenKnowledge (etc)'));
+  });
+});
+
+describe('updaterFeedOverrideUserDataDir', () => {
+  test('moves a build pointed at a test feed off the installed app state', () => {
+    expect(
+      updaterFeedOverrideUserDataDir(
+        resolve('/Users/me/Library/Application Support/OpenKnowledge Cloud'),
+        {
+          feedOverride: 'http://127.0.0.1:63484',
+          userDataDirChosen: false,
+        },
+      ),
+    ).toBe(
+      resolve('/Users/me/Library/Application Support/OpenKnowledge Cloud (updater-feed-override)'),
+    );
+  });
+
+  test('leaves userData alone when no feed override is set', () => {
+    expect(
+      updaterFeedOverrideUserDataDir(resolve('/data/OpenKnowledge Cloud'), {
+        feedOverride: undefined,
+        userDataDirChosen: false,
+      }),
+    ).toBeNull();
+    expect(
+      updaterFeedOverrideUserDataDir(resolve('/data/OpenKnowledge Cloud'), {
+        feedOverride: '',
+        userDataDirChosen: false,
+      }),
+    ).toBeNull();
+  });
+
+  test('keeps the userData a launch chose with --user-data-dir, which is already apart from the installed app', () => {
+    expect(
+      updaterFeedOverrideUserDataDir('/tmp/smoke-home/electron-userdata', {
+        feedOverride: 'http://127.0.0.1:9/',
+        userDataDirChosen: true,
+      }),
+    ).toBeNull();
   });
 });

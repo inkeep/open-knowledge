@@ -5,11 +5,12 @@ import { basename, dirname, join } from 'node:path';
 import {
   type BundleExtraFile,
   type BundleLogger,
+  type BundleStateFile,
   collectReportBundle,
   defaultBugReportZipPath,
   type LanguageMetadata,
   redactContent,
-} from '@inkeep/open-knowledge';
+} from '@inkeep/openknowledge';
 import {
   BUG_REPORT_ATTACHMENT_CONTENT_TYPES,
   BUG_REPORT_ATTACHMENT_EXTENSIONS,
@@ -29,11 +30,22 @@ import {
   type OkBugReportSendResult,
   type OkImageAttachmentContentType,
   type ReportBundleLevel,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import type { CloudRelease } from '@inkeep/openknowledge-core/cloud-constants';
 import type {
   OkBugReportAttachmentInput,
   OkBugReportSendInput,
-} from '@inkeep/open-knowledge-core/desktop-bridge';
+} from '@inkeep/openknowledge-core/desktop-bridge';
+import {
+  BUG_REPORT_LOCAL_DIAGNOSTICS_ZIP_NAME,
+  bugReportRecordingBaseType,
+  bugReportRecordingZipName,
+  MAX_BUG_REPORT_LOCAL_DIAGNOSTICS_BYTES,
+  MAX_BUG_REPORT_RECORDING_BYTES,
+  type OkBugReportRecordingContentType,
+  type OkBugReportRecordingInput,
+} from '@inkeep/openknowledge-core/logger-types';
+import type { DeviceSettingValue } from '@inkeep/openknowledge-core/settings';
 import {
   type AgentChatMetadataOutcome,
   type AgentChatStageOutcome,
@@ -47,12 +59,13 @@ import type {
   CrashEventMinidumpLookup,
   MinidumpReportLookup,
 } from '../crash-detection.ts';
-import { logIpcError } from '../ipc-log.ts';
+import { boundedCauseFacts, logIpcError } from '../ipc-log.ts';
 import {
   readMinidumpAccessibilityMode,
   readMinidumpDisplayLockState,
 } from '../minidump-ownership.ts';
-import { isPathWithinProject } from '../path-containment.ts';
+import { isPathWithinBrain } from '../path-containment.ts';
+import type { createMainPersonalSettings } from '../personal-settings.ts';
 import type { UpdateChannel } from '../state-store.ts';
 
 export interface OkBugReportCreateRequest {
@@ -62,6 +75,8 @@ export interface OkBugReportCreateRequest {
   includeCrashDump?: boolean;
   includeScreenshot?: boolean;
   attachments?: OkBugReportAttachmentInput[];
+  recording?: OkBugReportRecordingInput;
+  localDiagnostics?: Uint8Array;
   agentChatThreadId?: string;
   crashEventId?: string;
 }
@@ -111,10 +126,14 @@ interface BugReportDesktopMeta {
   version: string;
   packaged: boolean;
   channel: UpdateChannel;
+  buildSha: string | null;
+  cloudRelease: CloudRelease | null;
 }
 
 export interface BugReportCreateDeps {
+  readDiagnosticsRecord: () => DeviceSettingValue<'diagnostics.record'>;
   projectDir: string | null;
+  brainKey?: string | null;
   desktopMeta: BugReportDesktopMeta;
   readLanguage?: () => LanguageMetadata;
   outputPath?: string;
@@ -128,12 +147,19 @@ export interface BugReportCreateDeps {
   onReportGenerated?: (meta: GeneratedReportMeta) => Promise<void>;
   onScreenshotStaged?: (reportId: string, png: Buffer) => void;
   onAttachmentsStaged?: (reportId: string, attachments: readonly StagedAttachment[]) => void;
+  onRecordingStaged?: (reportId: string, recording: StagedRecording) => void;
   agentChatThreadDirs?: readonly string[];
   agentChatTranscriptMaxBytes?: number;
+  readStateFiles?: () => Promise<readonly BundleStateFile[]>;
 }
 
 export interface StagedAttachment {
   contentType: OkImageAttachmentContentType;
+  bytes: Buffer;
+}
+
+export interface StagedRecording {
+  contentType: OkBugReportRecordingContentType;
   bytes: Buffer;
 }
 
@@ -180,7 +206,42 @@ function isValidAttachments(value: unknown): value is OkBugReportAttachmentInput
   return total <= MAX_BUG_REPORT_ATTACHMENTS_TOTAL_BYTES;
 }
 
-function isCreateRequest(request: unknown): request is OkBugReportCreateRequest {
+function parseRecording(value: unknown): OkBugReportRecordingInput | undefined | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null) return null;
+  const r = value as Record<string, unknown>;
+  const contentType = bugReportRecordingBaseType(r.contentType);
+  if (
+    contentType === null ||
+    !isAttachmentBytes(r.bytes) ||
+    r.bytes.byteLength === 0 ||
+    r.bytes.byteLength > MAX_BUG_REPORT_RECORDING_BYTES
+  )
+    return null;
+  return { contentType, bytes: r.bytes };
+}
+
+function isLocalDiagnostics(value: unknown, level: unknown): boolean {
+  return (
+    value === undefined ||
+    (level === 'full' &&
+      isAttachmentBytes(value) &&
+      value.byteLength > 0 &&
+      value.byteLength <= MAX_BUG_REPORT_LOCAL_DIAGNOSTICS_BYTES)
+  );
+}
+
+type CreateRequestWire = Omit<OkBugReportCreateRequest, 'recording'> & { recording?: unknown };
+
+function parseCreateRequest(request: unknown): OkBugReportCreateRequest | null {
+  if (!isCreateRequest(request)) return null;
+  const { recording: wireRecording, ...rest } = request;
+  const recording = parseRecording(wireRecording);
+  if (recording === null) return null;
+  return recording === undefined ? rest : { ...rest, recording };
+}
+
+function isCreateRequest(request: unknown): request is CreateRequestWire {
   if (typeof request !== 'object' || request === null) return false;
   const r = request as Record<string, unknown>;
   return (
@@ -190,6 +251,7 @@ function isCreateRequest(request: unknown): request is OkBugReportCreateRequest 
     (r.includeCrashDump === undefined || typeof r.includeCrashDump === 'boolean') &&
     (r.includeScreenshot === undefined || typeof r.includeScreenshot === 'boolean') &&
     isValidAttachments(r.attachments) &&
+    isLocalDiagnostics(r.localDiagnostics, r.level) &&
     (r.agentChatThreadId === undefined || isAgentChatThreadId(r.agentChatThreadId)) &&
     (r.crashEventId === undefined || isCrashEventId(r.crashEventId))
   );
@@ -386,11 +448,37 @@ async function stageAgentChat(
   }
 }
 
+async function readHostStateFiles(
+  deps: BugReportCreateDeps,
+): Promise<readonly BundleStateFile[] | undefined> {
+  if (deps.readStateFiles === undefined) return undefined;
+  try {
+    return await deps.readStateFiles();
+  } catch (err) {
+    deps.logger?.warn(
+      { err, event: 'bug-report.host-state', attached: false },
+      'bug-report: host state could not be read; the report goes without it',
+    );
+    return undefined;
+  }
+}
+
+export function followReportRecording(
+  settings: Pick<ReturnType<typeof createMainPersonalSettings>, 'read' | 'subscribe'>,
+) {
+  let record = settings.read('diagnostics.record').value;
+  settings.subscribe('diagnostics.record', ({ answeredEntry }) => {
+    if (answeredEntry) record = answeredEntry.value;
+  });
+  return () => record;
+}
+
 export async function handleBugReportCreate(
   deps: BugReportCreateDeps,
-  request: OkBugReportCreateRequest,
+  input: OkBugReportCreateRequest,
 ): Promise<OkBugReportCreateResult> {
-  if (!isCreateRequest(request)) {
+  const request = parseCreateRequest(input);
+  if (request === null) {
     logIpcError({
       event: 'ipc.error',
       channel: 'ok:bug-report:dispatch',
@@ -465,7 +553,21 @@ export async function handleBugReportCreate(
     ),
   }));
 
+  const stagedRecording: StagedRecording | null =
+    request.recording === undefined
+      ? null
+      : {
+          contentType: request.recording.contentType,
+          bytes: Buffer.from(
+            request.recording.bytes.buffer,
+            request.recording.bytes.byteOffset,
+            request.recording.bytes.byteLength,
+          ),
+        };
+
   let screenshotTmpPath: string | null = null;
+  let recordingTmpPath: string | null = null;
+  let localDiagnosticsTmpPath: string | null = null;
   const attachmentTmpPaths: string[] = [];
   const agentChatTmpPaths: string[] = [];
   try {
@@ -484,15 +586,36 @@ export async function handleBugReportCreate(
         zipName: `${BUG_REPORT_ATTACHMENTS_ZIP_DIR}/${index + 1}.${extension}`,
       });
     }
+    if (stagedRecording !== null) {
+      const zipName = bugReportRecordingZipName(stagedRecording.contentType);
+      recordingTmpPath = join(tmpdir(), `ok-bugreport-${randomUUID()}-${zipName}`);
+      await writeFile(recordingTmpPath, stagedRecording.bytes, { mode: 0o600 });
+      extraFiles.push({ sourcePath: recordingTmpPath, zipName });
+    }
+    if (request.localDiagnostics !== undefined) {
+      localDiagnosticsTmpPath = join(
+        tmpdir(),
+        `ok-bugreport-${randomUUID()}-${BUG_REPORT_LOCAL_DIAGNOSTICS_ZIP_NAME}`,
+      );
+      await writeFile(localDiagnosticsTmpPath, request.localDiagnostics, { mode: 0o600 });
+      extraFiles.push({
+        sourcePath: localDiagnosticsTmpPath,
+        zipName: BUG_REPORT_LOCAL_DIAGNOSTICS_ZIP_NAME,
+      });
+    }
     if (request.agentChatThreadId !== undefined) {
       extraFiles.push(
         ...(await stageAgentChat(deps, request.agentChatThreadId, agentChatTmpPaths)),
       );
     }
     const outputPath = deps.outputPath ?? defaultBugReportZipPath();
+    const stateFiles = await readHostStateFiles(deps);
     const { zipPath, summary } = await collectReportBundle({
-      level: request.level,
+      ...(request.level === 'full'
+        ? { level: request.level, diagnosticsRecord: deps.readDiagnosticsRecord() }
+        : { level: request.level }),
       projectDir: deps.projectDir ?? undefined,
+      brainKey: deps.brainKey,
       note: request.note,
       redact: true,
       outputPath,
@@ -500,11 +623,14 @@ export async function handleBugReportCreate(
       userLogsDir: deps.userLogsDir,
       cachesDir: deps.cachesDir,
       extraFiles: extraFiles.length === 0 ? undefined : extraFiles,
+      stateFiles,
       logger: deps.logger,
       readDesktopEnv: () => ({
         electronVersion: deps.desktopMeta.version,
         packaged: deps.desktopMeta.packaged,
         channel: deps.desktopMeta.channel,
+        buildSha: deps.desktopMeta.buildSha,
+        cloudRelease: deps.desktopMeta.cloudRelease,
       }),
       readLanguage: deps.readLanguage,
     });
@@ -524,6 +650,15 @@ export async function handleBugReportCreate(
       } catch (err) {
         try {
           deps.logger?.warn({ zipPath, err }, 'bug-report: failed to retain attachments for send');
+        } catch {}
+      }
+    }
+    if (stagedRecording !== null) {
+      try {
+        deps.onRecordingStaged?.(basename(zipPath), stagedRecording);
+      } catch (err) {
+        try {
+          deps.logger?.warn({ zipPath, err }, 'bug-report: failed to retain recording for send');
         } catch {}
       }
     }
@@ -575,6 +710,22 @@ export async function handleBugReportCreate(
         deps.logger?.warn(
           { screenshotTmpPath, err },
           'bug-report: failed to remove temp screenshot file',
+        );
+      });
+    }
+    if (recordingTmpPath !== null) {
+      await unlink(recordingTmpPath).catch((err: unknown) => {
+        deps.logger?.warn(
+          { recordingTmpPath, err },
+          'bug-report: failed to remove temp recording file',
+        );
+      });
+    }
+    if (localDiagnosticsTmpPath !== null) {
+      await unlink(localDiagnosticsTmpPath).catch((err: unknown) => {
+        deps.logger?.warn(
+          { localDiagnosticsTmpPath, err },
+          'bug-report: failed to remove temp local diagnostics file',
         );
       });
     }
@@ -655,45 +806,57 @@ export async function handleBugReportCaptureScreenshot(
   }
 }
 
-const MAX_PENDING_REPORT_SCREENSHOTS = 4;
+const MAX_PENDING_REPORT_MEDIA = 4;
 
-export interface BugReportScreenshotHold {
+export interface BugReportMediaHold {
   remember(reportId: string, png: Buffer, owner: number): void;
   rememberAttachments(
     reportId: string,
     attachments: readonly StagedAttachment[],
     owner: number,
   ): void;
+  rememberRecording(reportId: string, recording: StagedRecording, owner: number): void;
   read(reportId: string): Buffer | null;
   readAttachments(reportId: string): readonly StagedAttachment[];
+  readRecording(reportId: string): StagedRecording | null;
   forget(reportId: string): void;
   forgetOwner(owner: number): void;
 }
 
-export interface BugReportScreenshotHoldOptions {
+export interface BugReportMediaHoldOptions {
   maxReports?: number;
   onEvict?: (reportId: string) => void;
 }
 
-export function createBugReportScreenshotHold(
-  options: BugReportScreenshotHoldOptions = {},
-): BugReportScreenshotHold {
-  const maxReports = options.maxReports ?? MAX_PENDING_REPORT_SCREENSHOTS;
+export function createBugReportMediaHold(
+  options: BugReportMediaHoldOptions = {},
+): BugReportMediaHold {
+  const maxReports = options.maxReports ?? MAX_PENDING_REPORT_MEDIA;
   const byReport = new Map<
     string,
-    { png: Buffer | null; attachments: readonly StagedAttachment[]; owner: number }
+    {
+      png: Buffer | null;
+      attachments: readonly StagedAttachment[];
+      recording: StagedRecording | null;
+      owner: number;
+    }
   >();
 
   function upsert(
     reportId: string,
     owner: number,
-    patch: Partial<{ png: Buffer | null; attachments: readonly StagedAttachment[] }>,
+    patch: Partial<{
+      png: Buffer | null;
+      attachments: readonly StagedAttachment[];
+      recording: StagedRecording | null;
+    }>,
   ): void {
     const previous = byReport.get(reportId);
     byReport.delete(reportId);
     byReport.set(reportId, {
       png: patch.png ?? previous?.png ?? null,
       attachments: patch.attachments ?? previous?.attachments ?? [],
+      recording: patch.recording ?? previous?.recording ?? null,
       owner,
     });
     while (byReport.size > maxReports) {
@@ -711,11 +874,17 @@ export function createBugReportScreenshotHold(
     rememberAttachments(reportId, attachments, owner) {
       upsert(reportId, owner, { attachments });
     },
+    rememberRecording(reportId, recording, owner) {
+      upsert(reportId, owner, { recording });
+    },
     read(reportId) {
       return byReport.get(reportId)?.png ?? null;
     },
     readAttachments(reportId) {
       return byReport.get(reportId)?.attachments ?? [];
+    },
+    readRecording(reportId) {
+      return byReport.get(reportId)?.recording ?? null;
     },
     forget(reportId) {
       byReport.delete(reportId);
@@ -746,6 +915,7 @@ export interface BugReportSendDeps {
   sidecar?: BugReportSendSidecarHooks;
   screenshotPngBytes?: (reportId: string) => Buffer | null;
   attachmentBytes?: (reportId: string) => readonly StagedAttachment[];
+  recordingBytes?: (reportId: string) => StagedRecording | null;
 }
 
 interface BugReportUploadTimeouts {
@@ -758,8 +928,9 @@ const MINT_TIMEOUT_MS = 30_000;
 const PUT_TIMEOUT_MS = 120_000;
 const COMPLETE_TIMEOUT_MS = 30_000;
 
-const SCREENSHOT_MINT_TIMEOUT_MS = 10_000;
-const SCREENSHOT_PUT_TIMEOUT_MS = 20_000;
+const ASSET_MINT_TIMEOUT_MS = 10_000;
+const IMAGE_PUT_TIMEOUT_MS = 20_000;
+const RECORDING_PUT_TIMEOUT_MS = 120_000;
 
 export const MAX_UPLOAD_ZIP_BYTES = 256 * 1024 * 1024;
 
@@ -816,6 +987,7 @@ function isSendRequest(request: unknown): request is OkBugReportSendRequest {
   if (r.kind !== 'send' || typeof r.zipPath !== 'string') return false;
   if (r.includeScreenshot !== undefined && typeof r.includeScreenshot !== 'boolean') return false;
   if (r.includeAttachments !== undefined && typeof r.includeAttachments !== 'boolean') return false;
+  if (r.includeRecording !== undefined && typeof r.includeRecording !== 'boolean') return false;
   if (r.traceparent !== undefined && typeof r.traceparent !== 'string') return false;
   if (typeof r.metadata !== 'object' || r.metadata === null) return false;
   const m = r.metadata as Record<string, unknown>;
@@ -840,10 +1012,10 @@ function buildBugReportMailto(args: {
   if (args.zipPath) lines.push('Please attach the report file saved at:', args.zipPath, '');
   lines.push(`App version: ${args.appVersion}`, `Platform: ${args.platform}`);
   if (args.metadata) {
-    const project =
+    const brain =
       args.metadata.projectSlug ??
       (args.metadata.systemWide ? 'none (system-wide report)' : '(unnamed project)');
-    lines.push(`Project: ${project}`, `Detail level: ${args.metadata.level}`);
+    lines.push(`Project: ${brain}`, `Detail level: ${args.metadata.level}`);
   }
   const body = lines.join('\n');
   return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
@@ -890,19 +1062,6 @@ type BugReportUploadOutcome =
 
 type BugReportSendStep = 'mint' | 'upload' | 'complete';
 
-function transportErrorCode(err: unknown): string | undefined {
-  const seen = new Set<unknown>();
-  let cursor: unknown = err;
-  for (let depth = 0; depth < 5 && cursor !== null && cursor !== undefined; depth += 1) {
-    if (seen.has(cursor)) return undefined;
-    seen.add(cursor);
-    const code = (cursor as { code?: unknown }).code;
-    if (typeof code === 'string' && code !== '') return code;
-    cursor = (cursor as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
-
 function hostOf(target: URL | string | undefined): string | undefined {
   if (target === undefined) return undefined;
   try {
@@ -921,13 +1080,10 @@ function describeTransportFailure(
   const host = hostOf(target);
   if (host !== undefined) details.host = host;
   if (extras.status !== undefined) details.status = extras.status;
-  if (extras.err instanceof Error) details.errName = extras.err.name;
-  const code = transportErrorCode(extras.err);
-  if (code !== undefined) details.errCode = code;
-  return details;
+  return { ...details, ...boundedCauseFacts(extras.err) };
 }
 
-function logImageUploadSkip(handler: string, prefix: string) {
+function logAssetUploadSkip(handler: string, prefix: string) {
   return (reason: string, cause?: unknown): null => {
     logIpcError({
       event: 'ipc.error',
@@ -940,34 +1096,42 @@ function logImageUploadSkip(handler: string, prefix: string) {
   };
 }
 
-const logScreenshotSkip = logImageUploadSkip('uploadScreenshotAsset', 'screenshot-upload-skipped');
-const logAttachmentSkip = logImageUploadSkip('uploadImageAsset', 'attachment-upload-skipped');
+const logScreenshotSkip = logAssetUploadSkip('uploadScreenshotAsset', 'screenshot-upload-skipped');
+const logAttachmentSkip = logAssetUploadSkip('uploadImageAsset', 'attachment-upload-skipped');
+const logRecordingSkip = logAssetUploadSkip('uploadRecordingAsset', 'recording-upload-skipped');
 
-export interface ImageAssetUpload {
+interface MediaAssetUpload<ContentType extends string> {
   bytes: Uint8Array;
-  contentType: OkImageAttachmentContentType;
+  contentType: ContentType;
   filename: string;
 }
 
-interface ImageMintEndpoint {
+export type ImageAssetUpload = MediaAssetUpload<OkImageAttachmentContentType>;
+
+type BugReportAssetUpload = MediaAssetUpload<
+  OkImageAttachmentContentType | OkBugReportRecordingContentType
+>;
+
+interface MintEndpoint {
   url: URL;
   body: Record<string, unknown>;
 }
 
-async function uploadImageAsset(
-  mintEndpoint: (image: ImageAssetUpload) => ImageMintEndpoint,
-  image: ImageAssetUpload,
+async function uploadMediaAsset<Upload extends MediaAssetUpload<string>>(
+  mintEndpoint: (asset: Upload) => MintEndpoint,
+  asset: Upload,
   skip: (reason: string, cause?: unknown) => null,
   timeouts?: Partial<BugReportUploadTimeouts>,
+  defaultPutMs: number = IMAGE_PUT_TIMEOUT_MS,
 ): Promise<string | null> {
   try {
-    const endpoint = mintEndpoint(image);
+    const endpoint = mintEndpoint(asset);
     const mintRes = await fetch(endpoint.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(endpoint.body),
       redirect: 'manual',
-      signal: AbortSignal.timeout(timeouts?.mintMs ?? SCREENSHOT_MINT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeouts?.mintMs ?? ASSET_MINT_TIMEOUT_MS),
     });
     if (!mintRes.ok) return skip(`mint responded ${mintRes.status}`);
     const mint = parseMintResponse(await mintRes.json().catch(() => null));
@@ -976,14 +1140,14 @@ async function uploadImageAsset(
       return skip('mint named a non-https upload URL');
     }
 
-    const body = new Uint8Array(image.bytes.byteLength);
-    body.set(image.bytes);
+    const body = new Uint8Array(asset.bytes.byteLength);
+    body.set(asset.bytes);
     const putRes = await fetch(mint.uploadUrl, {
       method: 'PUT',
-      headers: { 'content-type': image.contentType, ...mint.headers },
+      headers: { 'content-type': asset.contentType, ...mint.headers },
       body,
       redirect: 'manual',
-      signal: AbortSignal.timeout(timeouts?.putMs ?? SCREENSHOT_PUT_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeouts?.putMs ?? defaultPutMs),
     });
     if (
       putRes.type === 'opaqueredirect' ||
@@ -1000,24 +1164,24 @@ async function uploadImageAsset(
 }
 
 function bugReportMintEndpoint(base: URL, metadata: BugReportWireMetadata) {
-  return (image: ImageAssetUpload): ImageMintEndpoint => ({
+  return (asset: BugReportAssetUpload): MintEndpoint => ({
     url: new URL('/api/bug-report', base),
     body: {
-      filename: image.filename,
-      sizeBytes: image.bytes.byteLength,
-      contentType: image.contentType,
+      filename: asset.filename,
+      sizeBytes: asset.bytes.byteLength,
+      contentType: asset.contentType,
       metadata,
     },
   });
 }
 
 function feedbackAttachmentMintEndpoint(base: URL) {
-  return (image: ImageAssetUpload): ImageMintEndpoint => ({
+  return (asset: ImageAssetUpload): MintEndpoint => ({
     url: new URL('/api/feedback/attachment', base),
     body: {
-      filename: image.filename,
-      sizeBytes: image.bytes.byteLength,
-      contentType: image.contentType,
+      filename: asset.filename,
+      sizeBytes: asset.bytes.byteLength,
+      contentType: asset.contentType,
     },
   });
 }
@@ -1027,10 +1191,10 @@ export async function uploadFeedbackImageAsset(
   image: ImageAssetUpload,
   timeouts?: Partial<BugReportUploadTimeouts>,
 ): Promise<string | null> {
-  return uploadImageAsset(
+  return uploadMediaAsset(
     feedbackAttachmentMintEndpoint(base),
     image,
-    logImageUploadSkip('handleAssetUpload', 'feedback-image-upload-skipped'),
+    logAssetUploadSkip('handleAssetUpload', 'feedback-image-upload-skipped'),
     timeouts,
   );
 }
@@ -1043,6 +1207,7 @@ async function uploadBugReport(
   screenshotBytes?: Uint8Array | null,
   sendTrace?: BugReportSendTrace,
   attachments: readonly StagedAttachment[] = [],
+  recording: StagedRecording | null = null,
 ): Promise<BugReportUploadOutcome> {
   const base = parseTransportSafeUrl(baseUrl);
   if (base === null) {
@@ -1148,7 +1313,7 @@ async function uploadBugReport(
     const screenshotAssetUrl =
       screenshotBytes === undefined || screenshotBytes === null
         ? null
-        : await uploadImageAsset(
+        : await uploadMediaAsset(
             mintEndpoint,
             {
               bytes: screenshotBytes,
@@ -1162,7 +1327,7 @@ async function uploadBugReport(
     const attachmentAssetUrls: string[] = [];
     for (const [index, attachment] of attachments.entries()) {
       const extension = BUG_REPORT_ATTACHMENT_EXTENSIONS[attachment.contentType];
-      const assetUrl = await uploadImageAsset(
+      const assetUrl = await uploadMediaAsset(
         mintEndpoint,
         {
           bytes: attachment.bytes,
@@ -1175,6 +1340,21 @@ async function uploadBugReport(
       if (assetUrl !== null) attachmentAssetUrls.push(assetUrl);
     }
 
+    const recordingAssetUrl =
+      recording === null
+        ? null
+        : await uploadMediaAsset(
+            mintEndpoint,
+            {
+              bytes: recording.bytes,
+              contentType: recording.contentType,
+              filename: bugReportRecordingZipName(recording.contentType),
+            },
+            logRecordingSkip,
+            timeouts,
+            RECORDING_PUT_TIMEOUT_MS,
+          );
+
     step = 'complete';
     stepTarget = new URL('/api/bug-report/complete', base);
     stepStartedAt = Date.now();
@@ -1185,6 +1365,7 @@ async function uploadBugReport(
         assetUrl: mint.assetUrl,
         ...(screenshotAssetUrl === null ? {} : { screenshotAssetUrl }),
         ...(attachmentAssetUrls.length === 0 ? {} : { attachmentAssetUrls }),
+        ...(recordingAssetUrl === null ? {} : { recordingAssetUrl }),
         metadata,
       }),
       redirect: 'manual',
@@ -1268,7 +1449,7 @@ export async function handleBugReportSend(
       fallback: { mailtoUrl: buildBugReportMailto(hostFacts) },
     };
   }
-  if (!isPathWithinProject(request.zipPath, deps.bugReportsRoot, process.platform)) {
+  if (!isPathWithinBrain(request.zipPath, deps.bugReportsRoot, process.platform)) {
     logIpcError({
       event: 'ipc.error',
       channel: 'ok:bug-report:dispatch',
@@ -1285,7 +1466,7 @@ export async function handleBugReportSend(
   try {
     const canonicalRoot = await realpath(deps.bugReportsRoot);
     canonicalZipPath = await realpath(request.zipPath);
-    if (!isPathWithinProject(canonicalZipPath, canonicalRoot, process.platform)) {
+    if (!isPathWithinBrain(canonicalZipPath, canonicalRoot, process.platform)) {
       logIpcError({
         event: 'ipc.error',
         channel: 'ok:bug-report:dispatch',
@@ -1330,7 +1511,10 @@ export async function handleBugReportSend(
   };
   const reportId = basename(request.zipPath);
   const sendTrace = beginSendTrace(
-    { 'ok.bug_report.include_screenshot': request.includeScreenshot === true },
+    {
+      'ok.bug_report.include_screenshot': request.includeScreenshot === true,
+      'ok.bug_report.include_recording': request.includeRecording === true,
+    },
     request.traceparent,
   );
   if (!deps.intakeBaseUrl) {
@@ -1378,6 +1562,11 @@ export async function handleBugReportSend(
   if (request.includeAttachments === true && attachments.length === 0) {
     logAttachmentSkip('attachments unavailable at send time');
   }
+  const recording =
+    request.includeRecording === true ? (deps.recordingBytes?.(reportId) ?? null) : null;
+  if (request.includeRecording === true && recording === null) {
+    logRecordingSkip('recording unavailable at send time');
+  }
 
   const wireMetadata: BugReportWireMetadata = { ...metadata, ...hostFacts };
   const outcome = await uploadBugReport(
@@ -1388,6 +1577,7 @@ export async function handleBugReportSend(
     screenshotBytes,
     sendTrace,
     attachments,
+    recording,
   );
   if (outcome.ok) {
     await runSidecarHook(

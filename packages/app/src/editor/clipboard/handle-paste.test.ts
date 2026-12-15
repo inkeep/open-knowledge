@@ -1,8 +1,7 @@
-import { LinkFidelity, MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
-import * as actualHtmlToMdast from '@inkeep/open-knowledge-core/markdown/html-to-mdast';
+import { LinkFidelity, MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
+import * as actualHtmlToMdast from '@inkeep/openknowledge-core/markdown/html-to-mdast';
 import { Editor, type Extensions } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import * as actualSonner from 'sonner';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createServedBindingLog } from '@/test-utils/served-binding.test-helper';
 import { GfmAutolink } from '../gfm-autolink-plugin.ts';
@@ -10,15 +9,13 @@ import { flushMicrotasksAndTimers, installDomGlobals } from '../walk-currency-te
 
 const servedCore = createServedBindingLog();
 
-vi.doMock('@inkeep/open-knowledge-core/markdown/html-to-mdast', () => {
-  return servedCore.serve('@inkeep/open-knowledge-core/markdown/html-to-mdast', {
+vi.doMock('@inkeep/openknowledge-core/markdown/html-to-mdast', () => {
+  return servedCore.serve('@inkeep/openknowledge-core/markdown/html-to-mdast', {
     ...actualHtmlToMdast,
     htmlToMdast: vi.fn((_html: string) => ({ type: 'root', children: [] })),
     mdastToMarkdown: vi.fn((_tree: unknown) => '**bold**'),
   });
 });
-
-vi.doMock('sonner', () => ({ ...actualSonner, toast: { error: vi.fn(() => {}) } }));
 
 let createHandlePaste: typeof import('./handle-paste.ts').createHandlePaste;
 beforeAll(async () => {
@@ -74,6 +71,7 @@ function fakeView(opts: { inCodeBlock?: boolean } = {}): any {
         }),
       },
       tr: {
+        doc: { childCount: 0, forEach: () => {} },
         replaceSelectionWith: vi.fn(function (this: unknown, _node: unknown) {
           return this;
         }),
@@ -316,7 +314,7 @@ describe('WYSIWYG paste dispatcher — core replacement liveness', () => {
     expect(md.parse).toHaveBeenCalledWith('**bold**');
     for (const member of ['htmlToMdast', 'mdastToMarkdown']) {
       expect(
-        servedCore.readersOf('@inkeep/open-knowledge-core/markdown/html-to-mdast', member, since),
+        servedCore.readersOf('@inkeep/openknowledge-core/markdown/html-to-mdast', member, since),
       ).toEqual(['editor/clipboard/handle-paste.ts']);
     }
   });
@@ -561,7 +559,7 @@ describe('WYSIWYG paste dispatcher — lone-URL linkification (real editor)', ()
   test.each([
     ['example.com', 'https://example.com'],
     ['www.example.com', 'https://www.example.com'],
-    ['nick@inkeep.com', 'mailto:nick@inkeep.com'],
+    ['alex@example.com', 'mailto:alex@example.com'],
   ])('paste of %s over a selection links to %s', (payload, expectedHref) => {
     const editor = makeRealEditor('<p>read the docs today</p>');
     try {

@@ -1,270 +1,257 @@
-// oxlint-disable ok/no-raw-html-interactive-element -- pre-rule backlog — file uses raw <button>/<input>/<textarea> awaiting shadcn migration; tracked at https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-html-interactive-element
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import { isSurfacedCheckpointKind } from '@inkeep/open-knowledge-core/checkpoint-kinds';
-import { ProblemDetailsSchema } from '@inkeep/open-knowledge-core/schemas/api';
-import type { TimelineEntry } from '@inkeep/open-knowledge-core/types/timeline';
+import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
+import type { WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
+import type { TimelineEntry } from '@inkeep/openknowledge-core/types/timeline';
 import {
   AGENT_ICON_COLORS,
   AGENT_ICON_COLORS_DARK,
   colorFromSeed,
+  GENERIC_AGENT_NAME,
   iconFromClientName,
+  type PresenceIcon,
+  SERVICE_ACTOR_NAME,
   SYSTEM_WRITER_DISPLAY_NAMES,
-} from '@inkeep/open-knowledge-core/utils/identity';
-import { plural, t } from '@lingui/core/macro';
-import { Plural, Trans, useLingui } from '@lingui/react/macro';
-import {
-  ArrowDownToLine,
-  ArrowLeftRight,
-  ChevronDown,
-  ChevronRight,
-  GitBranch,
-  HardDrive,
-  History,
-  RotateCcw,
-  Sparkles,
-  Undo2,
-  User,
-} from 'lucide-react';
+} from '@inkeep/openknowledge-core/utils/identity';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg, plural } from '@lingui/core/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeftRight, ChevronDown, ChevronRight, Undo2 } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ContributorKind, ContributorKindIcon } from '@/components/ContributorKindIcon';
 import { AgentIcon } from '@/components/icons/AgentIcon';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { PanelHeader, PanelTitle } from '@/components/ui/panel';
-import { Skeleton } from '@/components/ui/skeleton';
+import { TimelineLoadingRows } from '@/components/TimelineLoadingRows';
+import { TimelineRestoreConfirmation } from '@/components/TimelineRestoreConfirmation';
+import { TimelineTime } from '@/components/TimelineTime';
+import { timelineHistory, withOlderPage } from '@/components/timeline-older-versions';
+import { UnsettledRestoreNotice } from '@/components/UnsettledRestoreNotice';
+import { Button } from '@/components/ui/base-button';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/base-dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
+import { PanelEmpty, PanelError, PanelHeader, PanelTitle } from '@/components/ui/panel';
 import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { closeAgentDiff } from '@/lib/agent-diff-store';
-import { createSelfSchedulingPoll, type PollOutcome } from '@/lib/self-scheduling-poll';
+import { useDocumentAccess } from '@/editor/document-access';
+import { useDeferredAnnouncement } from '@/hooks/use-deferred-announcement';
+import { cloudUnavailableOfflineCopy } from '@/lib/cloud-connection-copy';
+import { isCloudNetworkError } from '@/lib/cloud-network-error';
+import { useBrainReadScope } from '@/lib/data/brain-read-scope';
+import { queryClient } from '@/lib/data/query-client';
+import {
+  documentVersionsOptions,
+  isUnreadableHistoryAnswer,
+  listOlderDocumentVersions,
+  type VersionListing,
+} from '@/lib/document-versions-client';
+import { historyRefusalMessage } from '@/lib/history-refusal';
+import {
+  assertNeverRestoreOutcome,
+  cancelRestore,
+  restoreVersion,
+  showRestoreFailure,
+  useRestoreBlockedReason,
+} from '@/lib/history-restore';
+import { messageContent, messageText, type ProseMessage } from '@/lib/named-message';
+import { takeBrainRequestScope } from '@/lib/public-api-client';
+import {
+  clientOutdatedGuidance,
+  gatewayFailureGuidance,
+  unreadableAnswerGuidance,
+} from '@/lib/public-api-guidance';
 import {
   closeTimelineDiff,
   openTimelineDiff,
   useTimelineDiffView,
 } from '@/lib/timeline-diff-store';
-
-const TIMELINE_POLL_BASE_MS = 10_000;
-const TIMELINE_POLL_MAX_BACKOFF_MS = 60_000;
-
-async function pollHistoryOnce(
-  docName: string,
-  signal: AbortSignal,
-  handlers: {
-    setEntries: (entries: TimelineEntry[]) => void;
-    setError: (message: string | null) => void;
-    setLoading: (value: boolean) => void;
-    unavailableMessage: string;
-  },
-): Promise<PollOutcome> {
-  try {
-    const res = await fetch(`/api/history?docName=${encodeURIComponent(docName)}&limit=100`, {
-      signal,
-    });
-    if (!res.ok) {
-      handlers.setError(handlers.unavailableMessage);
-      let type = '';
-      let detail = `HTTP ${res.status}`;
-      try {
-        const problem = ProblemDetailsSchema.safeParse(await res.json());
-        if (problem.success) {
-          type = problem.data.type;
-          detail = problem.data.title;
-        }
-      } catch {}
-      console.error('[timeline] history request failed', {
-        docName,
-        status: res.status,
-        type,
-        detail,
-      });
-      return 'error';
-    }
-    const data = (await res.json()) as { entries: TimelineEntry[] };
-    handlers.setEntries((data.entries ?? []).filter(showsInTimeline));
-    handlers.setError(null);
-    return 'ok';
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    handlers.setError(handlers.unavailableMessage);
-    console.error('[timeline]', e);
-    return 'error';
-  } finally {
-    if (!signal.aborted) handlers.setLoading(false);
-  }
-}
+import {
+  markVersionUnreadable,
+  useFocusLeavesWhenUnreadable,
+  useVersionUnreadable,
+} from '@/lib/unreadable-versions-store';
+import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
+import { cn } from '@/lib/utils';
+import { writerCreditLabel } from '@/lib/writer-credit-label';
 
 interface TimelineContentProps {
   docName: string;
+  onScreen: boolean;
 }
 
-function showsInTimeline(entry: TimelineEntry): boolean {
-  if (entry.type !== 'checkpoint') return true;
-  return entry.checkpoint !== null && isSurfacedCheckpointKind(entry.checkpoint.kind);
+interface HistoryFailure {
+  readonly docName: string;
+  readonly error: unknown;
 }
 
-function formatRelativeTime(isoString: string): string {
-  const date = new Date(isoString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffSec = Math.floor(diffMs / 1000);
+const OLDER_LOADING_ANNOUNCEMENT_DELAY_MS = 100;
 
-  if (diffSec < 60) return t`just now`;
-  if (diffSec < 3600) {
-    const mins = Math.floor(diffSec / 60);
-    return plural(mins, { one: '# min ago', other: '# min ago' });
+type Translate = (descriptor: MessageDescriptor) => string;
+
+type OlderRequest =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed'; readonly failure: unknown };
+
+interface OlderVersions {
+  readonly identity: string;
+  readonly loaded: VersionListing | null;
+  readonly request: OlderRequest | null;
+  readonly added: number | null;
+}
+
+type TimelineFocus =
+  | { readonly kind: 'row'; readonly version: string }
+  | { readonly kind: 'title' };
+
+function noOlderVersions(identity: string): OlderVersions {
+  return { identity, loaded: null, request: null, added: null };
+}
+
+function focusAfterOlderPage(before: VersionListing, after: VersionListing): TimelineFocus | null {
+  const beforeVersions = new Set(before.entries.map((entry) => entry.version));
+  const added = after.entries.find((entry) => !beforeVersions.has(entry.version));
+  if (added !== undefined) return { kind: 'row', version: added.version };
+  if (after.nextCursor !== null) return null;
+  const last = after.entries.at(-1);
+  return last === undefined ? { kind: 'title' } : { kind: 'row', version: last.version };
+}
+
+type TimelineHistoryFailure =
+  | 'offline'
+  | 'gateway'
+  | 'outdated'
+  | 'unreadable'
+  | 'refused'
+  | 'retry';
+
+function historyFailureOf(error: unknown): TimelineHistoryFailure {
+  if (isUnreadableHistoryAnswer(error)) return 'unreadable';
+  if (isCloudNetworkError(error)) return 'offline';
+  const failure = classifyPublicApiError(error);
+  if (failure.source === 'gateway') return 'gateway';
+  switch (failure.kind) {
+    case 'unauthorized':
+    case 'forbidden':
+      return 'refused';
+    case 'client-outdated':
+      return 'outdated';
+    case 'malformed-response':
+      return 'unreadable';
+    default:
+      return 'retry';
   }
-  if (diffSec < 86400) {
-    const hrs = Math.floor(diffSec / 3600);
-    return t`${hrs}h ago`;
+}
+
+function historyFailureCopy(failure: TimelineHistoryFailure, translate: Translate): string {
+  switch (failure) {
+    case 'offline':
+      return cloudUnavailableOfflineCopy();
+    case 'gateway':
+      return gatewayFailureGuidance();
+    case 'outdated':
+      return clientOutdatedGuidance();
+    case 'unreadable':
+      return unreadableAnswerGuidance();
+    case 'refused':
+      return translate(msg`Access was refused. Check your sign-in and brain permissions.`);
+    case 'retry':
+      return translate(historyRefusalMessage('unavailable'));
   }
-  if (diffSec < 86400 * 2) return t`yesterday`;
-  const days = Math.floor(diffSec / 86400);
-  if (days < 7) return plural(days, { one: '# day ago', other: '# days ago' });
-  return date.toLocaleDateString();
 }
 
-function formatAbsoluteTime(isoString: string): string {
-  const date = new Date(isoString);
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function OlderVersionsLoadingAnnouncement() {
+  const { t } = useLingui();
+  const announced = useDeferredAnnouncement(OLDER_LOADING_ANNOUNCEMENT_DELAY_MS);
+  return announced ? t`Loading` : null;
 }
 
-type EntryDescriptor =
-  | { kind: 'restore'; targetSha7: string }
-  | { kind: 'rename'; from: string; to: string }
-  | { kind: 'reconcile' }
-  | { kind: 'upstream' }
-  | { kind: 'recovered' }
-  | { kind: 'merge-version'; side: 'ours' | 'theirs' }
-  | { kind: 'edit' };
+type EntryDescriptor = { kind: 'rename'; from: string; to: string } | { kind: 'edit' };
 
 function classifyEntry(entry: TimelineEntry): EntryDescriptor {
-  if (entry.type === 'checkpoint') {
-    const checkpoint = entry.checkpoint;
-    if (
-      checkpoint?.kind === 'external-change-both-kept' ||
-      checkpoint?.kind === 'external-change-kept-live' ||
-      checkpoint?.kind === 'external-change-no-engine'
-    ) {
-      return { kind: 'merge-version', side: checkpoint.metadata.side };
-    }
-    return { kind: 'recovered' };
-  }
-  if (entry.type === 'upstream') return { kind: 'upstream' };
-  const msg = entry.message;
-  const rollback = /^rollback: .+ to ([0-9a-f]{7,40})$/.exec(msg);
-  if (rollback) return { kind: 'restore', targetSha7: rollback[1].slice(0, 7) };
-  const rename = /^rename: (.+) -> (.+)$/.exec(msg);
-  if (rename) return { kind: 'rename', from: rename[1], to: rename[2] };
-  if (msg.startsWith('reconcile: ')) return { kind: 'reconcile' };
-  if (msg.startsWith('import: ')) return { kind: 'upstream' };
-  return { kind: 'edit' };
+  return entry.rename === null ? { kind: 'edit' } : { kind: 'rename', ...entry.rename };
 }
 
 function docLeaf(path: string): string {
   return path.split('/').pop() ?? path;
 }
 
-function displayAuthor(entry: TimelineEntry): string {
-  if (entry.type === 'checkpoint') {
-    if (entry.checkpoint?.kind === 'external-change-both-kept') {
-      return t`Before an outside change was merged`;
-    }
-    if (
-      entry.checkpoint?.kind === 'external-change-kept-live' ||
-      entry.checkpoint?.kind === 'external-change-no-engine'
-    ) {
-      return t`Not merged`;
-    }
-    return t`Recovered content`;
-  }
-  if (entry.type === 'upstream') return t`Upstream sync`;
-  if (entry.contributors.length === 1) return entry.contributors[0].name;
-  if (entry.contributors.length > 1) return entry.contributors.map((c) => c.name).join(', ');
-  if (entry.author === 'openknowledge-server' || entry.author === 'server') return t`Auto-save`;
-  return entry.author;
+function shownCredit(credit: WriterCredit): WriterCredit {
+  const { createdBy } = credit;
+  if (createdBy === null || createdBy.name !== '' || createdBy.email === '') return credit;
+  return { ...credit, createdBy: { ...createdBy, name: createdBy.email } };
 }
 
-export function contributorIconKind(
-  name: string,
-): 'file-system' | 'upstream' | 'generated' | 'person' {
-  const names = SYSTEM_WRITER_DISPLAY_NAMES;
-  if (name === names.fileSystem) return 'file-system';
-  if (name === names.service || name === names.gitUpstream) return 'upstream';
-  if (name === names.generator) return 'generated';
-  return 'person';
+function contributorLabel(credit: WriterCredit, translate: Translate): ProseMessage {
+  if (contributorIconKind(credit) === 'file-system') return translate(msg`Outside change`);
+  return writerCreditLabel(shownCredit(credit), 'history');
 }
 
-function ContributorIcon({ entry, isDark }: { entry: TimelineEntry; isDark: boolean }) {
-  const iconClass = 'size-3.5 shrink-0 text-muted-foreground';
-
-  if (entry.type === 'checkpoint') return <History className={iconClass} aria-hidden="true" />;
-  if (entry.type === 'upstream') return <GitBranch className={iconClass} />;
-
-  if (entry.contributors.length > 0) {
-    const c = entry.contributors[0];
-    const seed = c.colorSeed ?? c.name;
-    const icon = iconFromClientName(seed);
-    const brandColor = isDark
-      ? (AGENT_ICON_COLORS_DARK[icon] ?? AGENT_ICON_COLORS[icon])
-      : AGENT_ICON_COLORS[icon];
-    const color = brandColor ?? colorFromSeed(seed);
-
-    if (icon !== 'bot') {
-      return (
-        <AgentIcon icon={icon} width={14} height={14} className="shrink-0" style={{ color }} />
-      );
-    }
-
-    switch (contributorIconKind(c.name)) {
-      case 'file-system':
-        return <HardDrive className={iconClass} />;
-      case 'upstream':
-        return <ArrowDownToLine className={iconClass} />;
-      case 'generated':
-        return <Sparkles className={iconClass} />;
-      default:
-        return <User className={iconClass} />;
-    }
-  }
-
-  if (
-    entry.authorEmail.includes('agent') ||
-    entry.author.includes('agent') ||
-    entry.authorEmail.includes('cursor') ||
-    entry.authorEmail.includes('claude')
-  ) {
-    return <Sparkles className={iconClass} />;
-  }
-  if (entry.author === 'openknowledge-server' || entry.author === 'server') {
-    return <ArrowDownToLine className={iconClass} />;
-  }
-  return <User className={iconClass} />;
+function displayAuthor(entry: TimelineEntry, translate: Translate): string {
+  return entry.contributors
+    .map((contributor) => messageText(contributorLabel(contributor, translate)))
+    .join(', ');
 }
 
-export function allSummariesFor(entry: TimelineEntry): string[] {
-  const out: string[] = [];
-  for (const c of entry.contributors) {
-    if (!c.summaries) continue;
-    for (const s of c.summaries) out.push(s);
+export function contributorIconKind({
+  createdBy,
+  actor,
+}: WriterCredit): Extract<ContributorKind, 'file-system' | 'upstream' | 'agent' | 'person'> {
+  if (createdBy !== null) return actor === null ? 'person' : 'agent';
+  switch (actor?.name) {
+    case SYSTEM_WRITER_DISPLAY_NAMES.fileSystem:
+      return 'file-system';
+    case SERVICE_ACTOR_NAME:
+      return 'upstream';
+    case GENERIC_AGENT_NAME:
+      return 'agent';
+    default:
+      return 'person';
   }
-  return out;
+}
+
+function iconOfSoftware(name: string | undefined): PresenceIcon {
+  const icon = iconFromClientName(name);
+  return icon === 'bot' && name !== undefined
+    ? iconFromClientName(name.trim().toLowerCase().replace(/\s+/g, '-'))
+    : icon;
+}
+
+function contributorIcon(credit: WriterCredit, isDark: boolean): ReactNode {
+  const clientName = credit.actor?.name;
+  const icon = iconOfSoftware(clientName);
+  if (clientName === undefined || icon === 'bot') {
+    return <ContributorKindIcon kind={contributorIconKind(credit)} />;
+  }
+  const brandColor = isDark
+    ? (AGENT_ICON_COLORS_DARK[icon] ?? AGENT_ICON_COLORS[icon])
+    : AGENT_ICON_COLORS[icon];
+  const color = brandColor ?? colorFromSeed(clientName);
+  return (
+    <AgentIcon
+      icon={icon}
+      width={14}
+      height={14}
+      className="shrink-0"
+      style={{ color }}
+      aria-hidden
+    />
+  );
 }
 
 interface SummaryBulletsProps {
   summaries: string[];
+}
+
+const TIMELINE_INLINE_BUTTON_CLASS =
+  'rounded-none border-0 p-0 font-normal select-text focus-visible:ring-0 focus-visible:[outline:revert] active:translate-none!';
+
+function keyedByOccurrence(texts: readonly string[]): { key: string; text: string }[] {
+  const seen = new Map<string, number>();
+  return texts.map((text) => {
+    const occurrence = seen.get(text) ?? 0;
+    seen.set(text, occurrence + 1);
+    return { key: `${occurrence}:${text}`, text };
+  });
 }
 
 function SummaryBullets({ summaries }: SummaryBulletsProps) {
@@ -281,74 +268,39 @@ function SummaryBullets({ summaries }: SummaryBulletsProps) {
           {first}
         </li>
         {expanded &&
-          rest.map((s, idx) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: bullet list is append-only within a debounce window — no reorder, no insertion, no deletion. Index in the composite key is needed because contributor-tracker.ts:87-91 explicitly permits duplicate summaries (text-only key collides on dupes and breaks React reconciliation).
-            <li key={`${idx}-${s}`} className="text-xs text-foreground/90">
+          keyedByOccurrence(rest).map(({ key, text }) => (
+            <li key={key} className="text-xs text-foreground/90">
               <span aria-hidden="true">• </span>
-              {s}
+              {text}
             </li>
           ))}
       </ul>
       {rest.length > 0 && (
-        <button
+        <Button
           type="button"
+          variant={null}
+          size={null}
           aria-expanded={expanded}
           aria-controls={listId}
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          className={
+            TIMELINE_INLINE_BUTTON_CLASS +
+            ' gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer'
+          }
           onClick={(e) => {
             e.stopPropagation();
             setExpanded((prev) => !prev);
           }}
         >
           {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-          {expanded ? <Trans>Hide</Trans> : <Trans>Show {hidden} more</Trans>}
-        </button>
+          <span>{expanded ? <Trans>Hide</Trans> : <Trans>Show {hidden} more</Trans>}</span>
+        </Button>
       )}
     </div>
   );
 }
 
-function EntryDetail({
-  descriptor,
-  allDocs,
-  versionBySha7,
-  onJumpToVersion,
-}: {
-  descriptor: EntryDescriptor;
-  allDocs: string[];
-  versionBySha7: Map<string, TimelineEntry>;
-  onJumpToVersion: (sha7: string) => void;
-}) {
+function EntryDetail({ descriptor }: { descriptor: EntryDescriptor }) {
   const { t } = useLingui();
-
-  if (descriptor.kind === 'restore') {
-    const target = versionBySha7.get(descriptor.targetSha7);
-    const label = target
-      ? t`Restored to the version from ${formatAbsoluteTime(target.timestamp)}`
-      : t`Restored an earlier version (${descriptor.targetSha7})`;
-    return (
-      <div className="flex items-center gap-1 text-xs text-muted-foreground">
-        <RotateCcw className="size-3 shrink-0" aria-hidden />
-        {target ? (
-          <button
-            type="button"
-            className="truncate text-left underline-offset-2 hover:text-foreground hover:underline"
-            title={label}
-            onClick={(e) => {
-              e.stopPropagation();
-              onJumpToVersion(descriptor.targetSha7);
-            }}
-          >
-            {label}
-          </button>
-        ) : (
-          <span className="truncate" title={label}>
-            {label}
-          </span>
-        )}
-      </div>
-    );
-  }
 
   if (descriptor.kind === 'rename') {
     return (
@@ -364,31 +316,7 @@ function EntryDetail({
     );
   }
 
-  if (descriptor.kind === 'reconcile') {
-    return <p className="truncate text-xs text-muted-foreground">{t`Synced from disk`}</p>;
-  }
-
-  if (descriptor.kind === 'recovered') return null;
-
-  if (descriptor.kind === 'merge-version') {
-    return (
-      <p className="truncate text-xs text-muted-foreground">
-        {descriptor.side === 'ours' ? t`Version in OpenKnowledge` : t`Outside version`}
-      </p>
-    );
-  }
-
-  if (allDocs.length > 0) {
-    return (
-      <p className="truncate text-xs text-muted-foreground" title={allDocs.join(', ')}>
-        {allDocs.join(', ')}
-      </p>
-    );
-  }
-
-  if (descriptor.kind === 'upstream') return null;
-
-  return <p className="truncate text-xs text-muted-foreground">{t`Edited`}</p>;
+  return null;
 }
 
 interface EntryRowProps {
@@ -397,10 +325,8 @@ interface EntryRowProps {
   docName: string;
   laterEdits: number;
   onRestoreSuccess: () => void;
-  versionBySha7: Map<string, TimelineEntry>;
-  onJumpToVersion: (sha7: string) => void;
-  registerRowRef: (el: HTMLDivElement | null) => void;
-  flashing: boolean;
+  takesFocus: boolean;
+  onFocusTaken: () => void;
 }
 
 function EntryRow({
@@ -409,178 +335,198 @@ function EntryRow({
   docName,
   laterEdits,
   onRestoreSuccess,
-  versionBySha7,
-  onJumpToVersion,
-  registerRowRef,
-  flashing,
+  takesFocus,
+  onFocusTaken,
 }: EntryRowProps) {
   const { t } = useLingui();
-  const relative = formatRelativeTime(entry.timestamp);
-  const authorName = displayAuthor(entry);
-  const absoluteTime = formatAbsoluteTime(entry.timestamp);
-  const allDocs = entry.contributors.flatMap((c) => c.docs);
-  const allSummaries = allSummariesFor(entry);
+  const translate: Translate = (descriptor) => t(descriptor);
+  const { canEdit } = useDocumentAccess();
+  const authorLabel = displayAuthor(entry, translate);
   const descriptor = classifyEntry(entry);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const pausedReason = useRestoreBlockedReason(docName);
+  const blocked = pausedReason !== null;
   const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => abortRef.current?.abort(), []);
+  const restoreButtonRef = useRef<HTMLButtonElement | null>(null);
+  const rowButtonRef = useRef<HTMLButtonElement | null>(null);
+  const timeId = useId();
+  const detailsId = useId();
   const activeDiff = useTimelineDiffView();
-  const isActive = activeDiff?.docName === docName && activeDiff.sha === entry.sha;
-
+  const isActive = activeDiff?.docName === docName && activeDiff.version === entry.version;
+  useFocusLeavesWhenUnreadable(docName, entry.version, restoreButtonRef, rowButtonRef);
+  const unreadable = useVersionUnreadable(docName, entry.version);
   useEffect(() => {
-    return () => abortRef.current?.abort();
-  }, []);
+    if (!takesFocus) return;
+    rowButtonRef.current?.focus();
+    onFocusTaken();
+  }, [takesFocus, onFocusTaken]);
 
   const handleActivate = () => {
-    closeAgentDiff();
+    rowButtonRef.current?.focus({ preventScroll: true });
     openTimelineDiff({
       docName,
-      sha: entry.sha,
-      parentSha: entry.parentSha ?? null,
+      version: entry.version,
+      parentVersion: entry.previousVersion,
       laterEdits,
-      authorName,
-      relativeTime: relative,
-      absoluteTime,
+      authorLabel,
+      timestamp: entry.endedAt,
     });
   };
 
   function handleCancelDialog() {
-    abortRef.current?.abort();
+    if (abortRef.current !== null) cancelRestore(abortRef.current);
     abortRef.current = null;
     setRestoring(false);
     setDialogOpen(false);
   }
 
   async function handleRestore() {
+    if (abortRef.current !== null || blocked) return;
     setRestoring(true);
     const controller = new AbortController();
     abortRef.current = controller;
-
-    function cleanup() {
-      if (!controller.signal.aborted) setRestoring(false);
-      if (abortRef.current === controller) abortRef.current = null;
+    const outcome = await restoreVersion(docName, entry.version, controller.signal);
+    if (abortRef.current === controller) abortRef.current = null;
+    if (controller.signal.aborted) return;
+    setRestoring(false);
+    switch (outcome.kind) {
+      case 'busy':
+        return;
+      case 'restored':
+        setDialogOpen(false);
+        onRestoreSuccess();
+        return;
+      case 'unconfirmed':
+        setDialogOpen(false);
+        closeTimelineDiff();
+        return;
+      case 'not-sent':
+        showRestoreFailure(outcome);
+        return;
+      case 'refused':
+        if (outcome.refusal === 'unreadable') {
+          const focused = document.activeElement;
+          if (!dialogOpen && (focused === restoreButtonRef.current || focused === document.body)) {
+            rowButtonRef.current?.focus();
+          }
+          setDialogOpen(false);
+          markVersionUnreadable(docName, entry.version);
+        }
+        showRestoreFailure(outcome);
+        return;
+      default:
+        assertNeverRestoreOutcome(outcome);
     }
-
-    let res: Response;
-    try {
-      res = await fetch('/api/rollback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, commitSha: entry.sha }),
-        signal: controller.signal,
-      });
-    } catch (err) {
-      if (
-        !controller.signal.aborted &&
-        !(err instanceof DOMException && err.name === 'AbortError')
-      ) {
-        console.error('[timeline] rollback fetch failed', { docName, sha: entry.sha, err });
-        toast.error(t`Restore failed — document unchanged`, { duration: 4000 });
-      }
-      cleanup();
-      return;
-    }
-
-    if (controller.signal.aborted) {
-      cleanup();
-      return;
-    }
-    if (res.ok) {
-      setDialogOpen(false);
-      onRestoreSuccess();
-    } else {
-      let detail = `HTTP ${res.status}`;
-      try {
-        const problem = ProblemDetailsSchema.safeParse(await res.json());
-        if (problem.success) detail = problem.data.title;
-      } catch {}
-      console.error('[timeline] rollback failed', {
-        docName,
-        sha: entry.sha,
-        status: res.status,
-        detail,
-      });
-      toast.error(t`Restore failed`, { description: detail, duration: 6000 });
-    }
-    cleanup();
   }
 
-  const leadingIcon = <ContributorIcon entry={entry} isDark={isDark} />;
+  const blockedReason = restoring ? undefined : (pausedReason ?? undefined);
+
+  const lines: { key: string; icon: ReactNode; label: ReactNode }[] = entry.contributors.map(
+    (contributor, index) => ({
+      key: `${index}:${contributor.createdBy?.userId ?? ''}:${contributor.actor?.name ?? ''}`,
+      icon: contributorIcon(contributor, isDark),
+      label: messageContent(contributorLabel(contributor, translate)),
+    }),
+  );
 
   return (
     <>
-      <div
-        ref={registerRowRef}
-        className={[
-          'flex flex-col rounded-lg transition-shadow',
-          flashing ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : '',
-        ].join(' ')}
-      >
-        {/* biome-ignore lint/a11y/useSemanticElements: row contains a nested SummaryBullets expander and a Restore <button>; native nested buttons inside a <button> are invalid HTML, so the row uses div[role=button] to preserve keyboard activation while allowing the nested interactive children. */}
+      <div className="flex flex-col rounded-lg">
         <div
-          role="button"
-          tabIndex={0}
-          aria-pressed={isActive}
-          data-testid="timeline-entry-open"
+          role="presentation"
+          data-testid="timeline-entry"
           className={[
-            'group flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'relative flex w-full flex-col gap-0.5 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer',
             isActive ? 'bg-muted' : 'hover:bg-muted/80',
           ].join(' ')}
           onClick={handleActivate}
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget) return;
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handleActivate();
-            }
-          }}
         >
-          <span className="mt-0.5 shrink-0">{leadingIcon}</span>
-
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-xs text-foreground">{authorName}</span>
-              <time
-                className="ml-auto shrink-0 text-xs text-muted-foreground/80"
-                dateTime={entry.timestamp}
-                title={entry.timestamp}
-              >
-                {relative}
-              </time>
-              <span aria-hidden="true" className="h-3 w-px shrink-0 bg-border" />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-5 shrink-0 text-muted-foreground hover:text-destructive"
-                    data-testid="timeline-entry-restore"
-                    aria-label={t`Restore to this point`}
-                    disabled={restoring}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (laterEdits > 0) setDialogOpen(true);
-                      else handleRestore();
-                    }}
+          <div className="flex items-center gap-2">
+            <Button
+              ref={rowButtonRef}
+              type="button"
+              variant={null}
+              size={null}
+              aria-pressed={isActive}
+              aria-labelledby={`${timeId} ${detailsId}`}
+              data-testid="timeline-entry-open"
+              data-timeline-entry-version={entry.version}
+              className="min-w-0 shrink border-0 p-0 select-text focus-visible:ring-0 active:translate-none! after:pointer-events-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-hidden focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            >
+              <TimelineTime
+                id={timeId}
+                className="min-w-0 truncate text-xs font-medium text-foreground"
+                timestamp={entry.endedAt}
+              />
+            </Button>
+            <span className="ms-auto flex shrink-0 items-center">
+              {unreadable ? (
+                <span
+                  className="text-xs text-muted-foreground"
+                  data-testid="timeline-entry-unreadable"
+                >
+                  {t`No longer readable`}
+                </span>
+              ) : canEdit ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        ref={restoreButtonRef}
+                        variant="ghost"
+                        size="icon"
+                        className="size-5 hover:text-destructive aria-disabled:bg-transparent! aria-disabled:text-muted-foreground! aria-disabled:translate-y-0! aria-disabled:transform-none! aria-disabled:opacity-50"
+                        data-testid="timeline-entry-restore"
+                        aria-label={t`Restore to this point`}
+                        aria-description={blockedReason}
+                        aria-disabled={restoring || blocked || undefined}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (restoring || blocked) return;
+                          if (laterEdits > 0) setDialogOpen(true);
+                          else handleRestore();
+                        }}
+                      />
+                    }
                   >
                     {restoring ? (
                       <Spinner aria-hidden="true" className="size-3" />
                     ) : (
                       <Undo2 className="size-3" />
                     )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top">{t`Restore to this point`}</TooltipContent>
-              </Tooltip>
-            </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    {blockedReason ?? t`Restore to this point`}
+                  </TooltipContent>
+                </Tooltip>
+              ) : null}
+            </span>
+          </div>
 
-            {allSummaries.length > 0 && <SummaryBullets summaries={allSummaries} />}
-            <EntryDetail
-              descriptor={descriptor}
-              allDocs={allDocs}
-              versionBySha7={versionBySha7}
-              onJumpToVersion={onJumpToVersion}
-            />
+          <div id={detailsId} className="min-w-0 space-y-0.5 ps-3">
+            <div className="space-y-0.5" data-testid="timeline-entry-contributors">
+              {lines.map((line) => (
+                <div
+                  key={line.key}
+                  className="flex items-center gap-2.5"
+                  data-testid="timeline-entry-contributor"
+                >
+                  <span className="shrink-0" data-testid="timeline-entry-contributor-icon">
+                    {line.icon}
+                  </span>
+                  <span
+                    className="min-w-0 truncate text-xs text-foreground"
+                    data-testid="timeline-entry-contributor-name"
+                  >
+                    {line.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <SummaryBullets summaries={entry.summaries} />
+            <EntryDetail descriptor={descriptor} />
           </div>
         </div>
       </div>
@@ -592,18 +538,15 @@ function EntryRow({
           else setDialogOpen(true);
         }}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t`Restore to this version?`}</DialogTitle>
-            <DialogDescription>
-              <Plural
-                value={laterEdits}
-                one="Rolls back # later edit."
-                other="Rolls back # later edits."
-              />{' '}
-              <Trans>Your current version is saved first, so this is reversible.</Trans>
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent
+          finalFocus={() => {
+            const target = restoreButtonRef.current?.isConnected
+              ? restoreButtonRef.current
+              : rowButtonRef.current;
+            return target?.isConnected ? target : true;
+          }}
+        >
+          <TimelineRestoreConfirmation laterEdits={laterEdits} />
           <DialogFooter>
             <Button
               variant="outline"
@@ -615,11 +558,15 @@ function EntryRow({
             <Button
               variant="destructive"
               data-testid="timeline-entry-restore-confirm"
-              disabled={restoring}
-              onClick={() => handleRestore()}
+              aria-description={blockedReason}
+              aria-disabled={restoring || blocked || undefined}
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              onClick={handleRestore}
             >
               {restoring ? <Spinner aria-hidden="true" className="mr-2 size-4" /> : null}
-              <Trans>Restore</Trans>
+              <span>
+                <Trans>Restore</Trans>
+              </span>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -628,107 +575,150 @@ function EntryRow({
   );
 }
 
-export function TimelineContent({ docName }: TimelineContentProps) {
+export function TimelineContent({ docName, onScreen }: TimelineContentProps) {
   const { t } = useLingui();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
-  const [entries, setEntries] = useState<TimelineEntry[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const rowRefs = useRef(new Map<string, HTMLDivElement>());
-  const [flashSha, setFlashSha] = useState<string | null>(null);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const versionBySha7 = new Map<string, TimelineEntry>();
-  for (const e of entries) versionBySha7.set(e.sha.slice(0, 7), e);
-
-  useEffect(() => () => clearTimeout(flashTimer.current ?? undefined), []);
-
-  function handleJumpToVersion(sha7: string) {
-    const target = versionBySha7.get(sha7);
-    if (!target) return;
-    rowRefs.current.get(target.sha)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setFlashSha(target.sha);
-    clearTimeout(flashTimer.current ?? undefined);
-    flashTimer.current = setTimeout(() => setFlashSha(null), 1600);
+  const scope = useBrainReadScope();
+  const readable = docName !== '' && !isManagedArtifactDocName(docName);
+  const historyOptions = documentVersionsOptions(scope, docName);
+  const versions = useQuery(
+    {
+      ...historyOptions,
+      enabled: readable,
+      refetchInterval: onScreen ? historyOptions.refetchInterval : false,
+    },
+    queryClient,
+  );
+  const [lastFailure, setLastFailure] = useState<HistoryFailure | null>(null);
+  if (
+    versions.isError &&
+    (lastFailure?.docName !== docName || lastFailure.error !== versions.error)
+  ) {
+    setLastFailure({ docName, error: versions.error });
   }
+  const failure: Pick<HistoryFailure, 'error'> | null = versions.isError
+    ? { error: versions.error }
+    : versions.data === undefined && lastFailure?.docName === docName
+      ? lastFailure
+      : null;
+  const error =
+    failure === null
+      ? null
+      : isCloudNetworkError(failure.error)
+        ? cloudUnavailableOfflineCopy()
+        : t`History unavailable`;
+  const loading = readable && versions.isPending && error === null;
+  const identity = JSON.stringify([scope.brainId, docName]);
+  const [older, setOlder] = useState<OlderVersions>(() => noOlderVersions(identity));
+  const [pendingFocus, setPendingFocus] = useState<TimelineFocus | null>(null);
+  if (older.identity !== identity) {
+    setOlder(noOlderVersions(identity));
+    setPendingFocus(null);
+  }
+  const requestCount = useRef(0);
+  const activeRequest = useRef(0);
+  const shownIdentity = useRef({ identity, generation: 0 });
+  const showOlderRef = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (shownIdentity.current.identity === identity) return;
+    shownIdentity.current = { identity, generation: shownIdentity.current.generation + 1 };
+  }, [identity]);
+  const own = older.identity === identity ? older : noOlderVersions(identity);
+  const history: VersionListing | null =
+    versions.data === undefined ? null : timelineHistory(versions.data, own.loaded);
+  const continuation = history?.nextCursor ?? null;
+  const loadingOlder = own.request?.kind === 'loading';
+  const olderFailureError = own.request?.kind === 'failed' ? own.request.failure : null;
+  const olderFailure = olderFailureError === null ? null : historyFailureOf(olderFailureError);
+  const olderFailureCopy =
+    olderFailure === null ? null : historyFailureCopy(olderFailure, (descriptor) => t(descriptor));
+  const entries = history?.entries ?? [];
+  const pendingRowMissing =
+    pendingFocus?.kind === 'row' &&
+    !entries.some((entry) => entry.version === pendingFocus.version);
+  useCloudOfflineRetry(error, () => void versions.refetch());
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    if (pendingFocus?.kind === 'title') titleRef.current?.focus();
+    if (pendingFocus?.kind === 'title' || pendingRowMissing) setPendingFocus(null);
+  }, [pendingFocus, pendingRowMissing]);
 
   function handleRestoreSuccess() {
     closeTimelineDiff();
   }
 
-  useEffect(() => {
-    if (!docName) {
-      setEntries([]);
-      return;
-    }
-
-    setLoading(true);
-    const loop = createSelfSchedulingPoll({
-      baseMs: TIMELINE_POLL_BASE_MS,
-      maxBackoffMs: TIMELINE_POLL_MAX_BACKOFF_MS,
-      isPaused: () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
-      poll: (signal) =>
-        pollHistoryOnce(docName, signal, {
-          setEntries,
-          setError,
-          setLoading,
-          unavailableMessage: t`History unavailable`,
-        }),
-    });
-
-    loop.start();
-    const onVisibilityChange = () => loop.resume();
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibilityChange);
-    }
-
-    return () => {
-      loop.stop();
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibilityChange);
+  async function showOlder(shown: VersionListing, cursor: string) {
+    if (loadingOlder) return;
+    const request = ++requestCount.current;
+    activeRequest.current = request;
+    const { generation } = shownIdentity.current;
+    const scope = takeBrainRequestScope();
+    const owns = () =>
+      activeRequest.current === request && shownIdentity.current.generation === generation;
+    const { loaded } = own;
+    setOlder({ identity, loaded, request: { kind: 'loading' }, added: null });
+    try {
+      const page = await listOlderDocumentVersions(docName, cursor, scope);
+      if (!owns()) return;
+      activeRequest.current = 0;
+      if (page.kind === 'absent') {
+        setOlder({ identity, loaded, request: null, added: null });
+        void versions.refetch();
+        return;
       }
-    };
-  }, [docName, t]);
+      const withPage = withOlderPage(shown, page.listing);
+      setOlder({
+        identity,
+        loaded: withPage,
+        request: null,
+        added: withPage.entries.length - shown.entries.length,
+      });
+      if (withPage.nextCursor !== null) return;
+      if (document.activeElement !== showOlderRef.current) return;
+      const newest = queryClient.getQueryData(historyOptions.queryKey) ?? shown;
+      setPendingFocus(
+        focusAfterOlderPage(timelineHistory(newest, loaded), timelineHistory(newest, withPage)),
+      );
+    } catch (failure) {
+      if (!owns()) return;
+      activeRequest.current = 0;
+      setOlder({
+        identity,
+        loaded,
+        request: scope.signal.aborted ? null : { kind: 'failed', failure },
+        added: null,
+      });
+    }
+  }
+
+  useCloudOfflineRetry(olderFailureError, () => {
+    if (history === null || continuation === null) return;
+    void showOlder(history, continuation);
+  });
 
   return (
     <div className="flex h-full flex-col">
       <PanelHeader>
-        <PanelTitle>
+        <PanelTitle ref={titleRef} tabIndex={-1}>
           <Trans>Timeline</Trans>
         </PanelTitle>
       </PanelHeader>
       <div className="flex-1 overflow-y-auto subtle-scrollbar scroll-fade-mask">
-        {loading && (
-          <div
-            className="flex flex-col gap-1 p-2"
-            role="status"
-            aria-busy="true"
-            aria-label={t`Loading timeline history`}
-          >
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex items-start gap-2.5 rounded-lg px-3 py-2.5">
-                <Skeleton className="size-3.5 rounded mt-0.5 shrink-0" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-3 w-28" />
-                  <Skeleton className="h-3 w-40" />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <UnsettledRestoreNotice docName={docName} onFocusLeave={() => titleRef.current?.focus()} />
+        {loading && onScreen && <TimelineLoadingRows />}
 
         {!loading && error && (
           <div className="px-4 py-3">
-            <p className="text-xs text-destructive">{error}</p>
+            <PanelError>{error}</PanelError>
           </div>
         )}
 
-        {!loading && !error && entries.length === 0 && (
-          <div className="px-4 py-8 text-center">
-            <p className="text-xs text-muted-foreground">
+        {!loading && !error && entries.length === 0 && continuation === null && (
+          <div className="px-4 py-3">
+            <PanelEmpty>
               <Trans>No history yet</Trans>
-            </p>
+            </PanelEmpty>
           </div>
         )}
 
@@ -736,23 +726,60 @@ export function TimelineContent({ docName }: TimelineContentProps) {
           <div className="flex flex-col gap-1 p-2">
             {entries.map((entry, index) => (
               <EntryRow
-                key={entry.sha}
+                key={entry.version}
                 entry={entry}
                 isDark={isDark}
                 docName={docName}
                 laterEdits={index}
                 onRestoreSuccess={handleRestoreSuccess}
-                versionBySha7={versionBySha7}
-                onJumpToVersion={handleJumpToVersion}
-                registerRowRef={(el) => {
-                  if (el) rowRefs.current.set(entry.sha, el);
-                  else rowRefs.current.delete(entry.sha);
-                }}
-                flashing={flashSha === entry.sha}
+                takesFocus={pendingFocus?.kind === 'row' && pendingFocus.version === entry.version}
+                onFocusTaken={() => setPendingFocus(null)}
               />
             ))}
           </div>
         )}
+
+        {!loading &&
+          !error &&
+          history !== null &&
+          (continuation !== null || own.request !== null || own.added !== null) && (
+            <div className="relative flex flex-col items-center gap-1 px-4 pb-4">
+              {continuation !== null && (
+                <Button
+                  ref={showOlderRef}
+                  variant="outline"
+                  size="sm"
+                  aria-disabled={loadingOlder || undefined}
+                  className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                  onClick={() => void showOlder(history, continuation)}
+                >
+                  {loadingOlder ? <Spinner aria-hidden="true" /> : null}
+                  <span>{t`Show older`}</span>
+                </Button>
+              )}
+              <p
+                data-testid="timeline-show-older-status"
+                className={cn('text-xs text-destructive', olderFailureCopy === null && 'sr-only')}
+                role="status"
+              >
+                {loadingOlder ? (
+                  <OlderVersionsLoadingAnnouncement />
+                ) : olderFailureCopy !== null ? (
+                  <span>{olderFailureCopy}</span>
+                ) : own.added === null ? null : (
+                  <span>
+                    {t`${plural(own.added, { one: '# older version loaded', other: '# older versions loaded' })}`}
+                    {continuation === null ? (
+                      <span>
+                        {' '}
+                        <Trans>No earlier versions.</Trans>
+                      </span>
+                    ) : null}
+                  </span>
+                )}
+              </p>
+            </div>
+          )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { history, undo } from '@tiptap/pm/history';
 import type { Node as PmNode } from '@tiptap/pm/model';
@@ -55,7 +55,7 @@ function setup(text: string) {
     expect(controller.start(event as DragEvent, view, view.state.doc.nodeAt(pos), pos)).toBe(true);
   };
   const drop = (pos: number) => {
-    vi.spyOn(view, 'posAtCoords').mockReturnValue({ pos, inside: -1 });
+    vi.spyOn(view, 'posAtCoords').mockReturnValue({ pos, inside: -1, affinity: 1 });
     const event = new MouseEvent('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: transfer });
     view.dom.dispatchEvent(event);
@@ -100,6 +100,7 @@ describe('list item dragging', () => {
     vi.spyOn(destination.view, 'posAtCoords').mockReturnValue({
       pos: destination.position('After', 'paragraph'),
       inside: -1,
+      affinity: 1,
     });
     const event = new MouseEvent('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: source.transfer });
@@ -206,7 +207,7 @@ describe('list item dragging', () => {
   test('cleans up a failed drop dispatch without retaining an active drag', () => {
     const { view, start, position, controller } = setup('- A\n- B\n- C\n');
     start('C');
-    vi.spyOn(view, 'posAtCoords').mockReturnValue({ pos: position('B'), inside: -1 });
+    vi.spyOn(view, 'posAtCoords').mockReturnValue({ pos: position('B'), inside: -1, affinity: 1 });
     vi.spyOn(view, 'dispatch').mockImplementationOnce(() => {
       throw new Error('drop dispatch failed');
     });

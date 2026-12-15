@@ -11,3 +11,10 @@ export function formatUnitList(parts: readonly string[], locale: string): string
     type: 'unit',
   }).format(parts);
 }
+
+export function formatAlternativeList(labels: readonly string[], locale: string): string {
+  return new Intl.ListFormat(locale || undefined, {
+    style: 'long',
+    type: 'disjunction',
+  }).format(labels);
+}

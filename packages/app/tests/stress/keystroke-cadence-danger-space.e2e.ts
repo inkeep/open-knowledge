@@ -87,7 +87,7 @@ test.beforeEach(async ({ page, api }) => {
 
   docName = `keystroke-danger-${randomUUID().slice(0, 8)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await api.replaceDoc(docName, CALLOUT);

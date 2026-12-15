@@ -1,7 +1,9 @@
 import { installLongtaskObserver, readLongtasks } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const BIG_DOC = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc';
+const BIG_DOC_PATH = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc.md';
+const BIG_DOC = pageNameOf(BIG_DOC_PATH);
 
 const PM_READY_CHARS = 500;
 
@@ -17,7 +19,7 @@ export default defineScenario({
 
     await installLongtaskObserver(page);
 
-    const url = `${opts.target}/#/${encodeURIComponent(BIG_DOC)}`;
+    const url = `${opts.target}/${pageHash(BIG_DOC_PATH)}`;
     const startWall = Date.now();
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
 
@@ -64,7 +66,9 @@ export default defineScenario({
       const clickAt = await page.evaluate(() => performance.now());
       ctx.recordMetric('firstToggleClickAtPerf', clickAt);
 
-      const sourceToggle = page.locator('[aria-label="Markdown source"]').first();
+      const sourceToggle = page
+        .locator('button[aria-label="Markdown editor"][aria-pressed="false"]')
+        .first();
       let clicked = false;
       try {
         await sourceToggle.waitFor({ state: 'visible', timeout: 5_000 });

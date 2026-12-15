@@ -1,6 +1,11 @@
 import { Command } from 'commander';
 import pc from 'picocolors';
 import {
+  addOutputFormatOptions,
+  type OutputFormatOptions,
+  outputFormat,
+} from '../output-format.ts';
+import {
   CHECK_NAMES,
   type CheckDefinition,
   type CheckName,
@@ -8,12 +13,9 @@ import {
   isCheckName,
   makeBunCheck,
   makeConfigYamlCheck,
-  makeContentDirCheck,
   makeGitCheck,
   makeMacosCodesigCheck,
   makeServerLockCheck,
-  makeShadowHealthCheck,
-  makeShadowRepoCheck,
   runAllChecks,
 } from './diagnose-health-checks/index.ts';
 
@@ -37,10 +39,7 @@ export function defaultChecks(): CheckDefinition[] {
     makeGitCheck(),
     makeBunCheck(),
     makeConfigYamlCheck(),
-    makeContentDirCheck(),
     makeServerLockCheck(),
-    makeShadowRepoCheck(),
-    makeShadowHealthCheck(),
     makeMacosCodesigCheck(),
   ];
 }
@@ -56,10 +55,20 @@ function statusGlyph(status: CheckResult['status']): string {
   }
 }
 
-function formatHuman(result: CheckResult, verbose: boolean): string[] {
+function formatHuman(
+  result: CheckResult,
+  verbose: boolean,
+  shownRemediations: Map<string, CheckName>,
+): string[] {
   const lines = [`[${statusGlyph(result.status)}] ${result.name}: ${result.summary}`];
   if (result.remediation !== undefined && result.status !== 'pass') {
-    lines.push(`    → ${result.remediation}`);
+    const shownBy = shownRemediations.get(result.remediation);
+    if (shownBy === undefined) {
+      shownRemediations.set(result.remediation, result.name);
+      lines.push(`    → ${result.remediation}`);
+    } else {
+      lines.push(`    → Same steps as ${shownBy} above.`);
+    }
   }
   if (verbose && result.detail !== undefined) {
     for (const line of result.detail.split('\n')) {
@@ -120,8 +129,9 @@ export async function runHealthChecks(
         stdout(JSON.stringify(result));
       }
     } else {
+      const shownRemediations = new Map<string, CheckName>();
       for (const result of results) {
-        for (const line of formatHuman(result, verbose)) {
+        for (const line of formatHuman(result, verbose, shownRemediations)) {
           stdout(line);
         }
       }
@@ -135,17 +145,18 @@ export async function runHealthChecks(
 }
 
 export function healthCommand(): Command {
-  return new Command('health')
+  return addOutputFormatOptions(new Command('health'), 'Emit NDJSON (one CheckResult per line)')
     .description(`Run environment health checks (${CHECK_NAMES.join(', ')})`)
-    .option('--json', 'Emit NDJSON (one CheckResult per line)')
     .option('--verbose', 'Include detail field + probe context in human-readable output')
     .option('--check <name>', `Run only the named check. One of: ${CHECK_NAMES.join(', ')}`)
     .option('--quiet', 'Suppress output; exit code only')
     .action(
-      async (opts: { json?: boolean; verbose?: boolean; check?: string; quiet?: boolean }) => {
+      async (
+        opts: OutputFormatOptions & { verbose?: boolean; check?: string; quiet?: boolean },
+      ) => {
         const exitCode = await runHealthChecks({
           cwd: process.cwd(),
-          json: opts.json,
+          json: outputFormat(opts) === 'json',
           verbose: opts.verbose,
           check: opts.check,
           quiet: opts.quiet,

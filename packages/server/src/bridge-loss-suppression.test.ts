@@ -132,7 +132,5 @@ describe('paired-intake detection classification (fail-closed sweep)', () => {
     expect(shouldRunPairedIntakeDetection('agent-undo')).toBe(true);
     expect(shouldRunPairedIntakeDetection('file-watcher')).toBe(true);
     expect(shouldRunPairedIntakeDetection('rollback-apply')).toBe(false);
-    expect(shouldRunPairedIntakeDetection('managed-rename')).toBe(false);
-    expect(shouldRunPairedIntakeDetection('park-snapshot')).toBe(false);
   });
 });

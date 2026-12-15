@@ -1,16 +1,27 @@
 import { stripFrontmatter } from '../extensions/frontmatter.ts';
+import { TAG_IN_TEXT_PATTERN_SOURCE } from '../markdown/tag-promotion.ts';
 import { bodyEdgeEmpties } from './doc-boundary-space.ts';
 
-const COMMONMARK_ESCAPE_RE = /\\([!"#$%&'()*+,\-./:;<=>?@[\]^_`{|}~])/g;
+const COMMONMARK_ESCAPE_RE = /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g;
+
+const LONE_COMMONMARK_ESCAPE_RE = /(?<!\\)\\([!"#$%&'()*+,\-./:;<=>?@[\]^_`{|}~])/g;
+
+const ESCAPED_HASH_AT_WORD_START_RE = /(?<!\S)\\#/g;
+
+const WHITESPACE_RE = /\s/g;
+
+const CONTAINER_PREFIX_RE = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])[ \t]))*[ \t]*/;
+
+const TAG_AT_START_RE = new RegExp(`^${TAG_IN_TEXT_PATTERN_SOURCE}`, 'u');
 
 const LINE_START_ESCAPE_RE =
-  /(?<![^\n])((?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])[ \t]))*)[ \t]*(\d{1,9}\\[.)]|\\[-+*#>_=])/g;
+  /(?<![^\n])((?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])[ \t]))*)[ \t]*(\d{1,9}\\[.)]|\\[-+*#>_=`~])/g;
 
 const BLOCK_START_OPENER_RE =
-  /^(?:[-+*](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|>|(?:\*[ \t]*){3,}$|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$)/;
+  /^(?:[-+*](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|(?:\*[ \t]*){3,}$|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$)/;
 
 const PARAGRAPH_INTERRUPTER_RE =
-  /^(?:[-+*][ \t]+\S|1[.)][ \t]+\S|#{1,6}(?:[ \t]|$)|>|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:-[ \t]*){3,}$|-+[ \t]*$|=+[ \t]*$)/;
+  /^(?:[-+*][ \t]+\S|1[.)][ \t]+\S|#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:-[ \t]*){3,}$|-+[ \t]*$|=+[ \t]*$)/;
 
 const BLOCK_BOUNDARY_LINE_RE =
   /^(?:$|#{1,6}(?:[ \t]|$)|`{3,}|~{3,}|(?:\*[ \t]*){3,}$|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$)/;
@@ -21,11 +32,17 @@ function previousLine(s: string, lineStart: number): string {
   return s.slice(s.lastIndexOf('\n', lineStart - 2) + 1, lineStart - 1);
 }
 
+function trimTrailingBlanks(s: string): string {
+  let end = s.length;
+  while (end > 0 && (s[end - 1] === ' ' || s[end - 1] === '\t')) end--;
+  return s.slice(0, end);
+}
+
 function isBlockBoundaryLine(line: string): boolean {
   const content = line.replace(/^[ \t>]*/, '');
   return (
     BLOCK_BOUNDARY_LINE_RE.test(content) ||
-    JSX_CONTAINER_TAG_LINE_RE.test(content.replace(/[ \t]+$/, ''))
+    JSX_CONTAINER_TAG_LINE_RE.test(trimTrailingBlanks(content))
   );
 }
 
@@ -47,18 +64,261 @@ function structuralEscapeOffsets(s: string): Set<number> {
       opensListItem || followsBlockBoundary ? BLOCK_START_OPENER_RE : PARAGRAPH_INTERRUPTER_RE;
     if (opener.test(unescapedContent)) offsets.add(markerStart + marker.indexOf('\\'));
   }
+  const isDefinitionLine = definitionLineReader(s);
+  let lineStart = 0;
+  let lineEnd = -1;
+  let isAttribute: (column: number) => boolean = () => false;
+  for (const m of s.matchAll(ESCAPED_HASH_AT_WORD_START_RE)) {
+    const hashStart = m.index + 1;
+    WHITESPACE_RE.lastIndex = hashStart;
+    const tokenEnd = WHITESPACE_RE.exec(s)?.index ?? s.length;
+    const unescapedToken = s.slice(hashStart, tokenEnd).replace(COMMONMARK_ESCAPE_RE, '$1');
+    if (!TAG_AT_START_RE.test(unescapedToken)) continue;
+    if (m.index > lineEnd) {
+      lineStart = s.lastIndexOf('\n', m.index) + 1;
+      const nextNewline = s.indexOf('\n', m.index);
+      lineEnd = nextNewline === -1 ? s.length : nextNewline;
+      if (isDefinitionLine(lineStart)) {
+        isAttribute = () => true;
+      } else {
+        const depths = attributeDepths(s.slice(lineStart, lineEnd));
+        isAttribute = (column) => depths[column] > 0;
+      }
+    }
+    if (!isAttribute(m.index - lineStart)) offsets.add(m.index);
+  }
   return offsets;
 }
 
-function collapseCommonMarkEscapes(s: string): string {
+function skipBlanks(text: string, from: number): number {
+  let i = from;
+  while (text[i] === ' ' || text[i] === '\t') i++;
+  return i;
+}
+
+interface ParenIndex {
+  readonly balance: Int32Array;
+  readonly closeAt: Int32Array;
+  readonly blankAt: Int32Array;
+}
+
+function indexParens(text: string): ParenIndex {
+  const n = text.length;
+  const balance = new Int32Array(n + 1);
+  const isClose = new Uint8Array(n);
+  let escaped = false;
+  for (let i = 0; i < n; i++) {
+    const ch = text[i];
+    let step = 0;
+    if (escaped) {
+      escaped = false;
+    } else if (ch === '\\') {
+      escaped = true;
+    } else if (ch === '(') {
+      step = 1;
+    } else if (ch === ')') {
+      step = -1;
+      isClose[i] = 1;
+    }
+    balance[i + 1] = balance[i] + step;
+  }
+  const closeAt = new Int32Array(n + 1).fill(-1);
+  const blankAt = new Int32Array(n + 1).fill(n);
+  const nearestCloseByBalance = new Int32Array(2 * n + 1).fill(-1);
+  for (let i = n - 1; i >= 0; i--) {
+    blankAt[i] = text[i] === ' ' || text[i] === '\t' ? i : blankAt[i + 1];
+    if (isClose[i] === 1) nearestCloseByBalance[balance[i] + n] = i;
+    closeAt[i] = nearestCloseByBalance[balance[i] + n];
+  }
+  return { balance, closeAt, blankAt };
+}
+
+function bareDestinationEnd(parens: ParenIndex, start: number): number {
+  const blank = parens.blankAt[start];
+  const close = parens.closeAt[start];
+  if (close !== -1 && close < blank) return close;
+  return parens.balance[blank] === parens.balance[start] ? blank : -1;
+}
+
+function angleDestinationEnd(text: string, start: number): number {
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') i++;
+    else if (ch === '>') return i + 1;
+    else if (ch === '<') return -1;
+  }
+  return -1;
+}
+
+function destinationEnd(text: string, start: number, parens: () => ParenIndex): number {
+  return text[start] === '<'
+    ? angleDestinationEnd(text, start)
+    : bareDestinationEnd(parens(), start);
+}
+
+function titleEnd(text: string, start: number): number {
+  const opener = text[start];
+  const closer = opener === '(' ? ')' : opener === '"' || opener === "'" ? opener : null;
+  if (closer === null) return -1;
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') i++;
+    else if (ch === closer) return i + 1;
+    else if (opener === '(' && ch === '(') return -1;
+  }
+  return -1;
+}
+
+function resourceClose(text: string, open: number, parens: () => ParenIndex): number {
+  const destinationStart = skipBlanks(text, open + 1);
+  if (text[destinationStart] === ')') return destinationStart;
+  const end = destinationEnd(text, destinationStart, parens);
+  if (end === -1) return -1;
+  const titleStart = skipBlanks(text, end);
+  if (text[titleStart] === ')') return titleStart;
+  if (titleStart === end) return -1;
+  const afterTitle = titleEnd(text, titleStart);
+  if (afterTitle === -1) return -1;
+  const close = skipBlanks(text, afterTitle);
+  return text[close] === ')' ? close : -1;
+}
+
+function attributeDepths(line: string): Int32Array {
+  const depths = new Int32Array(line.length + 1);
+  const mark = (from: number, to: number): void => {
+    depths[from] += 1;
+    depths[to + 1] -= 1;
+  };
+  let index: ParenIndex | null = null;
+  const parens = (): ParenIndex => {
+    index ??= indexParens(line);
+    return index;
+  };
+  const openers: Array<{ readonly index: number; readonly image: boolean }> = [];
+  let bangAt = -1;
+  let lastClose = -1;
+  let lastCloseOpener = -1;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '\\') {
+      i++;
+    } else if (ch === '!') {
+      bangAt = i;
+    } else if (ch === '[') {
+      openers.push({ index: i, image: i > 0 && bangAt === i - 1 });
+    } else if (ch === ']') {
+      const opener = openers.pop();
+      if (opener === undefined) continue;
+      const closesWikiLink = lastClose === i - 1 && lastCloseOpener === opener.index + 1;
+      lastClose = i;
+      lastCloseOpener = opener.index;
+      if (closesWikiLink) continue;
+      const close = line[i + 1] === '(' ? resourceClose(line, i + 1, parens) : -1;
+      if (close !== -1) {
+        mark(i + 1, close);
+        if (opener.image) mark(opener.index, i);
+        i = close;
+      } else if (opener.image && line[i + 1] === '[') {
+        mark(opener.index, i);
+      }
+    }
+  }
+  for (let i = 1; i < depths.length; i++) depths[i] += depths[i - 1];
+  return depths;
+}
+
+type DefinitionProgress = 'complete' | 'awaiting-destination' | 'awaiting-title' | 'none';
+
+function definitionLabelEnd(line: string, start: number): number {
+  if (line[start] !== '[' || line[start + 1] === '^') return -1;
+  let hasContent = false;
+  for (let i = start + 1; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '\\') {
+      i++;
+      hasContent = true;
+    } else if (ch === '[') {
+      return -1;
+    } else if (ch === ']') {
+      return hasContent && line[i + 1] === ':' ? i + 2 : -1;
+    } else if (ch !== ' ' && ch !== '\t') {
+      hasContent = true;
+    }
+  }
+  return -1;
+}
+
+function titleFillsLine(line: string, start: number): boolean {
+  const end = titleEnd(line, start);
+  return end !== -1 && skipBlanks(line, end) === line.length;
+}
+
+function definitionFromDestination(line: string, start: number): DefinitionProgress {
+  const end = destinationEnd(line, start, () => indexParens(line));
+  if (end === -1 || end === start) return 'none';
+  const titleStart = skipBlanks(line, end);
+  if (titleStart === line.length) return 'awaiting-title';
+  return titleStart > end && titleFillsLine(line, titleStart) ? 'complete' : 'none';
+}
+
+function readDefinitionLine(
+  line: string,
+  previous: DefinitionProgress,
+  followsBlockEnd: boolean,
+): DefinitionProgress {
+  const prefix = CONTAINER_PREFIX_RE.exec(line)?.[0] ?? '';
+  const start = prefix.length;
+  if (previous === 'awaiting-destination') return definitionFromDestination(line, start);
+  if (previous === 'awaiting-title' && titleFillsLine(line, start)) return 'complete';
+  if (!followsBlockEnd && !/[^ \t>]/.test(prefix)) return 'none';
+  const labelEnd = definitionLabelEnd(line, start);
+  if (labelEnd === -1) return 'none';
+  const destinationStart = skipBlanks(line, labelEnd);
+  if (destinationStart === line.length) return 'awaiting-destination';
+  return definitionFromDestination(line, destinationStart);
+}
+
+function definitionLineReader(s: string): (lineStart: number) => boolean {
+  let cursor = 0;
+  let progress: DefinitionProgress = 'none';
+  let followsBlockEnd = true;
+  return (lineStart) => {
+    while (cursor <= lineStart) {
+      const newline = s.indexOf('\n', cursor);
+      const line = s.slice(cursor, newline === -1 ? s.length : newline);
+      progress = readDefinitionLine(line, progress, followsBlockEnd);
+      followsBlockEnd = progress !== 'none' || isBlockBoundaryLine(line);
+      cursor = newline === -1 ? s.length + 1 : newline + 1;
+    }
+    return progress !== 'none';
+  };
+}
+
+const ESCAPED_FENCE_RUN_RE =
+  /(?<![^\n])((?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])[ \t]))*[ \t]*)(([`~])(?:\\?\3)+)(.*)/g;
+
+function firstEscapeFenceRuns(s: string): string {
+  if (!s.includes('\\')) return s;
+  return s.replace(
+    ESCAPED_FENCE_RUN_RE,
+    (line: string, prefix: string, run: string, char: string, rest: string) => {
+      const leadingLength = run.indexOf('\\');
+      const length = run.replaceAll('\\', '').length;
+      if (leadingLength === -1 || leadingLength >= 3 || length < 3) return line;
+      return `${prefix}\\${char.repeat(length)}${rest}`;
+    },
+  );
+}
+
+function collapseCommonMarkEscapes(text: string): string {
+  const s = firstEscapeFenceRuns(text);
   const structural = structuralEscapeOffsets(s);
-  if (structural.size === 0) return s.replace(COMMONMARK_ESCAPE_RE, '$1');
-  return s.replace(COMMONMARK_ESCAPE_RE, (escaped: string, char: string, offset: number) =>
+  return s.replace(LONE_COMMONMARK_ESCAPE_RE, (escaped: string, char: string, offset: number) =>
     structural.has(offset) ? escaped : char,
   );
 }
 
-const TABLE_ALIGN_ROW_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/;
+const TABLE_ALIGN_ROW_RE = /^\s*(?:\|\s*)?:?-+:?(?:\s*\|\s*:?-+:?)+(?:\s*\|)?\s*$/;
 
 const LIST_ITEM_INDENT_RE = /^[ \t]+([-+*]|\d+[.)]|[a-zA-Z][.)])\s/;
 
@@ -66,37 +326,28 @@ const ORDERED_LIST_MARKER_RE = /^\d+([.)])(?=\s)/;
 
 const ORDERED_LIST_MARKER_CANONICAL = '1';
 
+function canonicalOrderedMarker(line: string): string {
+  return line.replace(ORDERED_LIST_MARKER_RE, `${ORDERED_LIST_MARKER_CANONICAL}$1`);
+}
+
 const EMPHASIS_AROUND_CODE_RE = /\*\*\s*(`[^`]+`)\s*\*\*/g;
 
-const FENCE_LINE_RE = /^(`{3,}|~{3,})/;
-
-function findTableRowLines(lines: readonly string[]): Set<number> {
+function findTableRowLines(lines: readonly string[], codeLines: ReadonlySet<number>): Set<number> {
   const rows = new Set<number>();
-  let fenceOpener: '`' | '~' | null = null;
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trimEnd();
-    const fence = FENCE_LINE_RE.exec(trimmed);
-    if (fence) {
-      const char = fence[1][0] as '`' | '~';
-      if (fenceOpener === null) {
-        fenceOpener = char;
-        continue;
-      }
-      if (fenceOpener === char) {
-        fenceOpener = null;
-        continue;
-      }
-    }
-    if (fenceOpener !== null || i === 0) continue;
+    if (codeLines.has(i) || i === 0) continue;
     if (!TABLE_ALIGN_ROW_RE.test(trimmed)) continue;
     const prev = lines[i - 1].trimEnd();
     if (!prev.startsWith('|') || TABLE_ALIGN_ROW_RE.test(prev)) continue;
     rows.add(i - 1);
     rows.add(i);
-    for (let j = i + 1; j < lines.length; j++) {
-      if (!lines[j].trimEnd().startsWith('|')) break;
+    let j = i + 1;
+    while (j < lines.length && lines[j].trimEnd().startsWith('|')) {
       rows.add(j);
+      j++;
     }
+    i = j - 1;
   }
   return rows;
 }
@@ -108,33 +359,213 @@ function stripTrailingPipe(line: string): string {
 const CONTINUATION_BLOCK_START_RE =
   /^(?:#{1,6}[ \t]|>|(?:[-+*]|\d{1,9}[.)])[ \t]|`{3,}|~{3,}|=+[ \t]*$|-+[ \t]*$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/;
 
-function findFenceInteriorLines(lines: readonly string[]): Set<number> {
-  const interior = new Set<number>();
-  let opener: '`' | '~' | null = null;
+const NESTED_ITEM_MARKER_RE = /([-+*]|\d{1,9}[.)])([ \t]+)/y;
+
+const FENCE_OPENER_RE = /^(?:`{3,}|~{3,})/;
+
+const FENCE_CLOSER_RE = /^(`{3,}|~{3,})[ \t]*$/;
+
+const LIST_ITEM_MARKER_RE = /^([-+*]|\d{1,9}[.)])([ \t]*)/;
+
+const THEMATIC_BREAK_RE = /^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+
+const PARAGRAPH_INTERRUPTING_ITEM_RE = /^(?:[-+*]|1[.)])[ \t]+\S/;
+
+const NON_PARAGRAPH_CONTENT_RE = /^(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,})/;
+
+function thematicBreakSuffixStarts(s: string): { first: number; last: number } | null {
+  let breakChar: string | null = null;
+  let count = 0;
+  let last = -1;
+  let i = s.length - 1;
+  for (; i >= 0; i--) {
+    const ch = s[i];
+    if (ch === ' ' || ch === '\t') continue;
+    if (breakChar === null) {
+      if (ch !== '-' && ch !== '*' && ch !== '_') return null;
+      breakChar = ch;
+    }
+    if (ch !== breakChar) break;
+    count++;
+    if (count === 3) last = i;
+  }
+  return count >= 3 ? { first: i + 1, last } : null;
+}
+
+function advanceColumn(column: number, text: string): number {
+  let col = column;
+  for (const ch of text) col = ch === '\t' ? col + 4 - (col % 4) : col + 1;
+  return col;
+}
+
+function canonicalCodeLine(line: string, fenceColumn: number): string {
+  let col = 0;
+  let i = 0;
+  let rest: string | null = null;
+  while (i < line.length && col < fenceColumn) {
+    const ch = line[i];
+    if (ch === ' ') {
+      col++;
+    } else if (ch === '\t') {
+      const next = col + 4 - (col % 4);
+      if (next > fenceColumn) {
+        rest = ' '.repeat(next - fenceColumn) + line.slice(i + 1);
+        col = fenceColumn;
+        break;
+      }
+      col = next;
+    } else {
+      break;
+    }
+    i++;
+  }
+  const indent = fenceColumn - col <= 3 ? fenceColumn : col;
+  return ' '.repeat(indent) + (rest ?? line.slice(i));
+}
+
+interface ListAndFenceScan {
+  readonly fenceColumnByNonBlankLine: ReadonlyMap<number, number>;
+  readonly fenceOpenAfterNonBlankLine: ReadonlySet<number>;
+  readonly listDepthByNonBlankLine: ReadonlyMap<number, number>;
+}
+
+function scanListsAndFences(lines: readonly string[]): ListAndFenceScan {
+  const fenceColumnByNonBlankLine = new Map<number, number>();
+  const fenceOpenAfterNonBlankLine = new Set<number>();
+  const listDepthByNonBlankLine = new Map<number, number>();
+  const openContentColumns: number[] = [];
+  const itemsKeptAt = (col: number): number => {
+    let low = 0;
+    let high = openContentColumns.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if ((openContentColumns[mid] ?? 0) <= col) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  };
+  let fence: { readonly run: string; readonly column: number } | null = null;
+  let nonBlankOrdinal = -1;
+  let afterBlank = false;
+  let afterParagraphLine = false;
+  let paragraphInQuote = false;
+  let afterEmptyItem = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
-    const m = /^(`{3,}|~{3,})/.exec(line.trimStart());
-    if (m?.[1]) {
-      const ch = m[1][0] as '`' | '~';
-      if (opener === null) {
-        opener = ch;
-        continue;
-      }
-      if (opener === ch) {
-        opener = null;
-        continue;
-      }
+    const blank = line.trim() === '';
+    if (blank) {
+      afterBlank = true;
+      afterParagraphLine = false;
+      if (afterEmptyItem) openContentColumns.pop();
+      afterEmptyItem = false;
+      continue;
     }
-    if (opener !== null) interior.add(i);
+    nonBlankOrdinal++;
+    if (fence !== null) {
+      const closer = FENCE_CLOSER_RE.exec(line.trimStart())?.[1];
+      if (closer && closer[0] === fence.run[0] && closer.length >= fence.run.length) {
+        fence = null;
+      } else {
+        fenceColumnByNonBlankLine.set(nonBlankOrdinal, fence.column);
+        fenceOpenAfterNonBlankLine.add(nonBlankOrdinal);
+      }
+      afterBlank = false;
+      afterParagraphLine = false;
+      continue;
+    }
+    const followsBlank = afterBlank;
+    const followsParagraphLine = afterParagraphLine;
+    afterBlank = false;
+    const indent = /^[ \t]*/.exec(line)?.[0] ?? '';
+    const col = advanceColumn(0, indent);
+    const rest = line.slice(indent.length).trimEnd();
+    const marker = THEMATIC_BREAK_RE.test(rest) ? null : LIST_ITEM_MARKER_RE.exec(rest);
+    const kept = itemsKeptAt(col);
+    const interruptsParagraph =
+      followsParagraphLine &&
+      kept === openContentColumns.length &&
+      !(paragraphInQuote && !rest.startsWith('>'));
+    let content = rest;
+    let opensItem = false;
+    afterEmptyItem = false;
+    if (
+      marker &&
+      (marker[2] !== '' || marker[0].length === rest.length) &&
+      !(interruptsParagraph && !PARAGRAPH_INTERRUPTING_ITEM_RE.test(rest))
+    ) {
+      opensItem = true;
+      openContentColumns.length = kept;
+      listDepthByNonBlankLine.set(nonBlankOrdinal, kept);
+      const markerEnd = col + (marker[1] ?? '').length;
+      const isEmptyItem = marker[0].length === rest.length;
+      afterEmptyItem = isEmptyItem;
+      let itemColumn = isEmptyItem ? markerEnd + 1 : advanceColumn(markerEnd, marker[2] ?? '');
+      openContentColumns.push(itemColumn);
+      const afterMarker = rest.slice(marker[0].length);
+      const breakStarts = thematicBreakSuffixStarts(afterMarker);
+      let offset = 0;
+      NESTED_ITEM_MARKER_RE.lastIndex = 0;
+      for (
+        let nested = NESTED_ITEM_MARKER_RE.exec(afterMarker);
+        nested !== null &&
+        NESTED_ITEM_MARKER_RE.lastIndex < afterMarker.length &&
+        !(breakStarts !== null && offset >= breakStarts.first && offset <= breakStarts.last);
+        nested = NESTED_ITEM_MARKER_RE.exec(afterMarker)
+      ) {
+        itemColumn = advanceColumn(itemColumn + (nested[1] ?? '').length, nested[2] ?? '');
+        openContentColumns.push(itemColumn);
+        offset = NESTED_ITEM_MARKER_RE.lastIndex;
+      }
+      content = afterMarker.slice(offset);
+    } else if (followsBlank || !followsParagraphLine || CONTINUATION_BLOCK_START_RE.test(rest)) {
+      openContentColumns.length = kept;
+    }
+    const run = FENCE_OPENER_RE.exec(content)?.[0];
+    if (run && !(run.startsWith('`') && content.slice(run.length).includes('`'))) {
+      fence = {
+        run,
+        column: advanceColumn(0, line.slice(0, indent.length + rest.length - content.length)),
+      };
+      fenceOpenAfterNonBlankLine.add(nonBlankOrdinal);
+    }
+    const continuesParagraph =
+      !opensItem && followsParagraphLine && !CONTINUATION_BLOCK_START_RE.test(rest);
+    if (!continuesParagraph) paragraphInQuote = content.startsWith('>');
+    afterParagraphLine =
+      content !== '' && !NON_PARAGRAPH_CONTENT_RE.test(content) && !THEMATIC_BREAK_RE.test(content);
   }
-  return interior;
+  return { fenceColumnByNonBlankLine, fenceOpenAfterNonBlankLine, listDepthByNonBlankLine };
+}
+
+function mapCodeLines(
+  lines: readonly string[],
+  scan: ListAndFenceScan,
+): { readonly codeLines: ReadonlySet<number>; readonly columns: ReadonlyMap<number, number> } {
+  const codeLines = new Set<number>();
+  const columns = new Map<number, number>();
+  let ordinal = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if ((lines[i] ?? '').trim() === '') {
+      if (scan.fenceOpenAfterNonBlankLine.has(ordinal)) codeLines.add(i);
+      continue;
+    }
+    ordinal++;
+    const column = scan.fenceColumnByNonBlankLine.get(ordinal);
+    if (column === undefined) continue;
+    codeLines.add(i);
+    columns.set(i, column);
+  }
+  return { codeLines, columns };
 }
 
 const JSX_CONTAINER_OPEN_RE = /^<[A-Z][A-Za-z0-9.]*(?:\s[^>]*)?>$/;
 const JSX_CONTAINER_CLOSE_RE = /^<\/[A-Z][A-Za-z0-9.]*\s*>$/;
 const CAPITALIZED_JSX_TAG_RE = /<\/?[A-Z]/;
 
-function foldJsxContainerBoundaryBlanks(lines: readonly string[]): string[] {
+function foldJsxContainerBoundaryBlanks(
+  lines: readonly string[],
+  codeLines: ReadonlySet<number>,
+): string[] {
   let hasCapitalizedJsxTag = false;
   for (let i = 0; i < lines.length; i++) {
     if (CAPITALIZED_JSX_TAG_RE.test(lines[i] ?? '')) {
@@ -144,14 +575,13 @@ function foldJsxContainerBoundaryBlanks(lines: readonly string[]): string[] {
   }
   if (!hasCapitalizedJsxTag) return lines as string[];
 
-  const fenceInterior = findFenceInteriorLines(lines);
   const isTag: boolean[] = [];
   const depthAt: number[] = [];
   let depth = 0;
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i] ?? '';
     const t = raw.trim();
-    if (fenceInterior.has(i)) {
+    if (codeLines.has(i)) {
       isTag.push(false);
       depthAt.push(depth);
       continue;
@@ -180,7 +610,7 @@ function foldJsxContainerBoundaryBlanks(lines: readonly string[]): string[] {
   }
   const drop = new Set<number>();
   for (let i = 0; i < lines.length; i++) {
-    if ((lines[i] ?? '').trim() !== '' || fenceInterior.has(i) || (depthAt[i] ?? 0) < 1) {
+    if ((lines[i] ?? '').trim() !== '' || codeLines.has(i) || (depthAt[i] ?? 0) < 1) {
       continue;
     }
     const p = prevNonBlank[i] ?? -1;
@@ -199,26 +629,33 @@ function foldJsxContainerBoundaryBlanks(lines: readonly string[]): string[] {
 }
 
 export function normalizeBridge(s: string): string {
-  const lines = foldJsxContainerBoundaryBlanks(
-    collapseCommonMarkEscapes(s.replace(/^﻿/, '').replace(/\r/g, ''))
-      .replace(EMPHASIS_AROUND_CODE_RE, '$1')
-      .replace(/^\n+/, '')
-      .replace(/^[*-]{3,}(?=\n|$)/, '---')
-      .replace(/(\n)([#>+-]|\d+[.)]|`{3,}|~{3,})/g, '\n\n$2')
-      .replace(
-        /^([#>+-].*|\d+[.)].*|`{3,}.*|~{3,}.*|<\/[A-Z][A-Za-z0-9]*>[ \t]*)\n([^\n])/gm,
-        '$1\n\n$2',
-      )
-      .split('\n'),
-  );
-  const tableRowLines = findTableRowLines(lines);
-  const fenceInterior = findFenceInteriorLines(lines);
+  const prepared = collapseCommonMarkEscapes(s.replace(/^﻿/, '').replace(/\r/g, ''))
+    .replace(EMPHASIS_AROUND_CODE_RE, '$1')
+    .replace(/^\n+/, '')
+    .replace(/^[*-]{3,}(?=\n|$)/, '---');
+  const scan = scanListsAndFences(prepared.split('\n'));
+  const separated = prepared
+    .replace(/(\n)([#>+-]|\d+[.)]|`{3,}|~{3,})/g, '\n\n$2')
+    .replace(
+      /^([#>+-].*|\d+[.)].*|`{3}.*|~{3}.*|<\/[A-Z][A-Za-z0-9]*>[ \t]*)\n([^\n])/gm,
+      '$1\n\n$2',
+    )
+    .split('\n');
+  const lines = foldJsxContainerBoundaryBlanks(separated, mapCodeLines(separated, scan).codeLines);
+  const { codeLines, columns: fenceColumns } = mapCodeLines(lines, scan);
+  const tableRowLines = findTableRowLines(lines, codeLines);
+  let nonBlankOrdinal = -1;
   return lines
     .map((l, i) => {
+      if (l.trim() === '') return '';
+      nonBlankOrdinal++;
+      const fenceColumn = fenceColumns.get(i);
+      if (fenceColumn !== undefined) {
+        return canonicalCodeLine(l, fenceColumn);
+      }
       const trimmed = l.trimEnd();
       if (
         i > 0 &&
-        !fenceInterior.has(i) &&
         /^[ \t]+\S/.test(trimmed) &&
         (lines[i - 1] ?? '').trim() !== '' &&
         !LIST_ITEM_INDENT_RE.test(trimmed) &&
@@ -238,11 +675,15 @@ export function normalizeBridge(s: string): string {
           ? stripTrailingPipe(collapsed)
           : collapsed;
       }
+      const listDepth = scan.listDepthByNonBlankLine.get(nonBlankOrdinal);
+      if (listDepth !== undefined) {
+        return '  '.repeat(listDepth) + canonicalOrderedMarker(trimmed.trimStart());
+      }
       let line = LIST_ITEM_INDENT_RE.test(trimmed) ? trimmed.replace(/^[ \t]+/, '') : trimmed;
       if (tableRowLines.has(i) && line.length > 1 && line.startsWith('|') && line.endsWith('|')) {
         line = stripTrailingPipe(line);
       }
-      return line.replace(ORDERED_LIST_MARKER_RE, `${ORDERED_LIST_MARKER_CANONICAL}$1`);
+      return canonicalOrderedMarker(line);
     })
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
@@ -325,7 +766,7 @@ export function detectAppliedToleranceClasses(left: string, right: string): Brid
 
   const blockSepBeforeRe = /\n\n([#>+-]|\d+[.)]|`{3,}|~{3,})/;
   const blockSepAfterRe =
-    /^([#>+-].*|\d+[.)].*|`{3,}.*|~{3,}.*|<\/[A-Z][A-Za-z0-9]*>[ \t]*)\n\n[^\n]/m;
+    /^([#>+-].*|\d+[.)].*|`{3}.*|~{3}.*|<\/[A-Z][A-Za-z0-9]*>[ \t]*)\n\n[^\n]/m;
   const beforeLeft = blockSepBeforeRe.test(leftNoBom);
   const beforeRight = blockSepBeforeRe.test(rightNoBom);
   const afterLeft = blockSepAfterRe.test(leftNoBom);
@@ -337,13 +778,14 @@ export function detectAppliedToleranceClasses(left: string, right: string): Brid
   const leftLf = leftNoBom.replace(/\r/g, '');
   const rightLf = rightNoBom.replace(/\r/g, '');
 
-  const tableAlignRowMultiline = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/m;
-  if (tableAlignRowMultiline.test(leftLf) || tableAlignRowMultiline.test(rightLf)) {
+  const hasTableAlignRow = (s: string): boolean =>
+    s.split('\n').some((line) => TABLE_ALIGN_ROW_RE.test(line));
+  if (hasTableAlignRow(leftLf) || hasTableAlignRow(rightLf)) {
     classes.push('table-align-row-spacing');
   }
 
   const hasUnterminatedPipeRow = (s: string): boolean =>
-    tableAlignRowMultiline.test(s) && /^\|[^\n]*[^|\s][ \t]*$/m.test(s);
+    hasTableAlignRow(s) && /^\|[^\n]*[^|\s][ \t]*$/m.test(s);
   if (hasUnterminatedPipeRow(leftLf) !== hasUnterminatedPipeRow(rightLf)) {
     classes.push('row-no-trailing-pipe');
   }
@@ -376,9 +818,7 @@ export function detectAppliedToleranceClasses(left: string, right: string): Brid
   }
 
   const canonMarkerLine = (line: string): string =>
-    line
-      .replace(/^[ \t]+/, '')
-      .replace(ORDERED_LIST_MARKER_RE, `${ORDERED_LIST_MARKER_CANONICAL}$1`);
+    canonicalOrderedMarker(line.replace(/^[ \t]+/, ''));
   const markerLineCount = Math.min(leftLines.length, rightLines.length);
   for (let i = 0; i < markerLineCount; i++) {
     const l = leftLines[i] ?? '';

@@ -2,14 +2,12 @@ import { Trans } from '@lingui/react/macro';
 import {
   Copy,
   CopyPlus,
-  EyeOff,
-  FileKey,
-  FilePlus,
+  ExternalLink,
   FolderOpen,
   FolderPlus,
   FoldVertical,
+  Link,
   Pencil,
-  Share2,
   SquarePen,
   Trash2,
   UnfoldVertical,
@@ -19,7 +17,7 @@ import type { ComponentType, ReactNode } from 'react';
 interface MenuItemProps {
   children?: ReactNode;
   disabled?: boolean;
-  onSelect?: () => void;
+  onClick?: () => void;
   variant?: 'default' | 'destructive';
   'aria-label'?: string;
   'data-testid'?: string;
@@ -52,9 +50,8 @@ interface RevealAction {
 }
 
 interface FolderCreateActions {
-  onNewFile: () => void;
-  onNewFolder: () => void;
-  templateItems?: ReactNode;
+  onNewFile?: () => void;
+  onNewFolder?: () => void;
 }
 
 interface FolderTreeActions {
@@ -62,83 +59,75 @@ interface FolderTreeActions {
   onCollapseAll?: () => void;
 }
 
-interface HideAction {
-  label: ReactNode;
-  disabled?: boolean;
+interface CopyFullPathAction {
+  disabled: boolean;
   onSelect: () => void;
+}
+
+interface MenuAction {
+  ariaLabel?: string;
+  disabled?: boolean;
+  hint?: ReactNode;
+  onSelect: () => void;
+}
+
+interface DeleteAction extends MenuAction {
+  label: ReactNode;
 }
 
 export interface FileTargetMenuItemsProps {
   busy?: boolean;
-  deleteLabel?: ReactNode;
+  copyFullPath?: CopyFullPathAction;
+  delete?: DeleteAction;
+  duplicate?: MenuAction;
   folderCreate?: FolderCreateActions;
   folderTree?: FolderTreeActions;
-  hide?: HideAction;
   openWithAi?: ReactNode;
   primitives: FileTargetMenuPrimitives;
   reveal?: RevealAction;
-  share?: { onSelect: () => void };
-  onCopyFullPath: () => void;
+  onCopyLink?: () => void;
   onCopyRelativePath: () => void;
-  onDelete?: () => void;
-  onDuplicate?: () => void;
-  onImportTemplate?: (deleteSource: boolean) => void;
-  onRename?: () => void;
-  workspaceReady: boolean;
+  onOpenInNewTab?: () => void;
+  rename?: MenuAction;
 }
 
 export function FileTargetMenuItems({
   busy = false,
-  deleteLabel,
+  copyFullPath,
+  delete: remove,
+  duplicate,
   folderCreate,
   folderTree,
-  hide,
   openWithAi,
   primitives,
   reveal,
-  share,
-  onCopyFullPath,
+  onCopyLink,
   onCopyRelativePath,
-  onDelete,
-  onDuplicate,
-  onImportTemplate,
-  onRename,
-  workspaceReady,
+  onOpenInNewTab,
+  rename,
 }: FileTargetMenuItemsProps) {
   const { Item, Separator, Sub, SubContent, SubTrigger } = primitives;
   const Group = primitives.Group ?? MenuGroupFallback;
   const hasTreeActions = folderTree?.onExpandAll != null || folderTree?.onCollapseAll != null;
-  const hasMutationActions =
-    onImportTemplate != null ||
-    onDuplicate != null ||
-    onRename != null ||
-    hide != null ||
-    onDelete != null;
+  const hasMutationActions = duplicate != null || rename != null || remove != null;
 
   return (
     <>
       {folderCreate ? (
         <>
           <Group>
-            <Item disabled={busy} onSelect={folderCreate.onNewFile}>
-              <SquarePen aria-hidden="true" />
-              <Trans>New file</Trans>
-            </Item>
-            {folderCreate.templateItems ? (
-              <Sub>
-                <SubTrigger disabled={busy}>
-                  <FilePlus aria-hidden="true" />
-                  <Trans>New from template</Trans>
-                </SubTrigger>
-                <SubContent>
-                  <Group>{folderCreate.templateItems}</Group>
-                </SubContent>
-              </Sub>
+            {folderCreate.onNewFile ? (
+              <Item disabled={busy} onClick={folderCreate.onNewFile}>
+                <SquarePen aria-hidden="true" />
+                <Trans>New file</Trans>
+              </Item>
             ) : null}
-            <Item disabled={busy} onSelect={folderCreate.onNewFolder}>
-              <FolderPlus aria-hidden="true" />
-              <Trans>New folder</Trans>
-            </Item>
+            {folderCreate.onNewFolder ? (
+              <Item disabled={busy} onClick={folderCreate.onNewFolder}>
+                <FolderPlus aria-hidden="true" />
+                <Trans>New folder</Trans>
+              </Item>
+            ) : null}
           </Group>
           <Separator />
         </>
@@ -146,7 +135,7 @@ export function FileTargetMenuItems({
 
       <Group>
         {reveal ? (
-          <Item disabled={reveal.disabled} onSelect={reveal.onSelect} aria-label={reveal.ariaLabel}>
+          <Item disabled={reveal.disabled} onClick={reveal.onSelect} aria-label={reveal.ariaLabel}>
             <FolderOpen aria-hidden="true" />
             <span className="flex-1">{reveal.label}</span>
             {reveal.hint ? (
@@ -157,28 +146,41 @@ export function FileTargetMenuItems({
           </Item>
         ) : null}
         {openWithAi}
-        {share ? (
-          <Item data-testid="file-tree-menu-share" onSelect={share.onSelect}>
-            <Share2 aria-hidden="true" />
-            <Trans>Share</Trans>
+        {onOpenInNewTab ? (
+          <Item onClick={onOpenInNewTab}>
+            <ExternalLink aria-hidden="true" />
+            <Trans>Open in new tab</Trans>
           </Item>
         ) : null}
-        <Sub>
-          <SubTrigger>
+        {onCopyLink ? (
+          <Item onClick={onCopyLink}>
+            <Link aria-hidden="true" />
+            <Trans>Copy link</Trans>
+          </Item>
+        ) : null}
+        {copyFullPath ? (
+          <Sub>
+            <SubTrigger>
+              <Copy aria-hidden="true" />
+              <Trans>Copy path</Trans>
+            </SubTrigger>
+            <SubContent>
+              <Group>
+                <Item disabled={copyFullPath.disabled} onClick={copyFullPath.onSelect}>
+                  <Trans>Full path</Trans>
+                </Item>
+                <Item onClick={onCopyRelativePath}>
+                  <Trans>Relative path</Trans>
+                </Item>
+              </Group>
+            </SubContent>
+          </Sub>
+        ) : (
+          <Item onClick={onCopyRelativePath}>
             <Copy aria-hidden="true" />
-            <Trans>Copy path</Trans>
-          </SubTrigger>
-          <SubContent>
-            <Group>
-              <Item disabled={!workspaceReady} onSelect={onCopyFullPath}>
-                <Trans>Full path</Trans>
-              </Item>
-              <Item onSelect={onCopyRelativePath}>
-                <Trans>Relative path</Trans>
-              </Item>
-            </Group>
-          </SubContent>
-        </Sub>
+            <Trans>Copy relative path</Trans>
+          </Item>
+        )}
       </Group>
 
       {hasTreeActions ? (
@@ -186,13 +188,13 @@ export function FileTargetMenuItems({
           <Separator />
           <Group>
             {folderTree?.onExpandAll ? (
-              <Item onSelect={folderTree.onExpandAll}>
+              <Item onClick={folderTree.onExpandAll}>
                 <UnfoldVertical aria-hidden="true" />
                 <Trans>Expand all</Trans>
               </Item>
             ) : null}
             {folderTree?.onCollapseAll ? (
-              <Item onSelect={folderTree.onCollapseAll}>
+              <Item onClick={folderTree.onCollapseAll}>
                 <FoldVertical aria-hidden="true" />
                 <Trans>Collapse all</Trans>
               </Item>
@@ -205,50 +207,54 @@ export function FileTargetMenuItems({
         <>
           <Separator />
           <Group>
-            {onImportTemplate ? (
-              <Sub>
-                <SubTrigger disabled={busy}>
-                  <FileKey aria-hidden="true" />
-                  <Trans>Import as template</Trans>
-                </SubTrigger>
-                <SubContent>
-                  <Group>
-                    <Item disabled={busy} onSelect={() => onImportTemplate(false)}>
-                      <Trans>Keep original file</Trans>
-                    </Item>
-                    <Item disabled={busy} onSelect={() => onImportTemplate(true)}>
-                      <Trans>Convert (delete original)</Trans>
-                    </Item>
-                  </Group>
-                </SubContent>
-              </Sub>
-            ) : null}
-            {onDuplicate ? (
-              <Item disabled={busy} onSelect={onDuplicate}>
-                <CopyPlus aria-hidden="true" />
-                <Trans>Duplicate</Trans>
-              </Item>
-            ) : null}
-            {onRename ? (
-              <Item disabled={busy} onSelect={onRename}>
-                <Pencil aria-hidden="true" />
-                <Trans>Rename</Trans>
-              </Item>
-            ) : null}
-            {hide ? (
+            {duplicate ? (
               <Item
-                data-testid="file-tree-menu-hide"
-                disabled={hide.disabled}
-                onSelect={hide.onSelect}
+                disabled={busy || duplicate.disabled}
+                onClick={duplicate.onSelect}
+                aria-label={duplicate.ariaLabel}
               >
-                <EyeOff aria-hidden="true" />
-                {hide.label}
+                <CopyPlus aria-hidden="true" />
+                <span className="flex-1">
+                  <Trans>Duplicate</Trans>
+                </span>
+                {duplicate.hint ? (
+                  <span aria-hidden="true" className="ms-2 text-muted-foreground text-xs">
+                    {duplicate.hint}
+                  </span>
+                ) : null}
               </Item>
             ) : null}
-            {onDelete ? (
-              <Item variant="destructive" disabled={busy} onSelect={onDelete}>
+            {rename ? (
+              <Item
+                disabled={busy || rename.disabled}
+                onClick={rename.onSelect}
+                aria-label={rename.ariaLabel}
+              >
+                <Pencil aria-hidden="true" />
+                <span className="flex-1">
+                  <Trans>Rename</Trans>
+                </span>
+                {rename.hint ? (
+                  <span aria-hidden="true" className="ms-2 text-muted-foreground text-xs">
+                    {rename.hint}
+                  </span>
+                ) : null}
+              </Item>
+            ) : null}
+            {remove ? (
+              <Item
+                variant="destructive"
+                disabled={busy || remove.disabled}
+                onClick={remove.onSelect}
+                aria-label={remove.ariaLabel}
+              >
                 <Trash2 aria-hidden="true" />
-                {deleteLabel ?? <Trans>Delete</Trans>}
+                <span className="flex-1">{remove.label}</span>
+                {remove.hint ? (
+                  <span aria-hidden="true" className="ms-2 text-muted-foreground text-xs">
+                    {remove.hint}
+                  </span>
+                ) : null}
               </Item>
             ) : null}
           </Group>

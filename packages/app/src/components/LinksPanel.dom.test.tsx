@@ -1,11 +1,18 @@
-import type { ForwardLinkLocalTarget, ForwardLinksSuccess } from '@inkeep/open-knowledge-core';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type {
+  AssetReferenceRole,
+  ForwardLinkAsset,
+  ForwardLinkAssetReference,
+  ForwardLinksSuccess,
+  UnresolvedAssetReason,
+} from '@inkeep/openknowledge-core/schemas/api';
 import { cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import type { LintNavDetail } from '@/editor/lint-nav';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
-import type { LintNavDetail } from './ProblemsPanel';
 
 const linguiMacroMock = {
   t: renderLinguiTemplate,
@@ -16,8 +23,8 @@ const linguiMacroMock = {
 vi.doMock('@lingui/core/macro', () => linguiMacroMock);
 vi.doMock('@lingui/react/macro', () => linguiMacroMock);
 
-const LINT_NAV_EVENT = 'open-knowledge:lint-nav';
-vi.doMock('@/components/ProblemsPanel', () => ({ LINT_NAV_EVENT }));
+const LINT_NAV_EVENT = 'openknowledge:lint-nav';
+vi.doMock('@/editor/lint-nav', () => ({ LINT_NAV_EVENT }));
 
 const rememberedIntents: { docName: string; detail: LintNavDetail }[] = [];
 vi.doMock('@/editor/source-editor-navigation', () => ({
@@ -30,20 +37,16 @@ vi.doMock('@/editor/source-editor-navigation', () => ({
 }));
 
 vi.doMock('@/components/PageListContext', () => ({
-  usePageList: () => ({
-    error: null,
-    pages: new Set(['notes']),
-    folderPaths: new Set<string>(),
-    pagesBySlug: new Map<string, string>(),
-    pagesByBasename: new Map<string, string>(),
-    loading: false,
-    addPage: () => {},
-  }),
+  usePageList: () => pageListDouble({ pages: new Set(['notes']) }),
 }));
 
 const { LinksPanel } = await import('./LinksPanel');
+const { queryClient } = await import('@/lib/data/query-client');
 
 type FetchResult = { ok: boolean; status: number; body: unknown };
+
+const BACKLINKS_PATH = '/v1/brains/local/links/backlinks';
+const FORWARD_LINKS_PATH = '/v1/brains/local/links/forward';
 
 let forwardLinksResult: FetchResult;
 let backlinksResult: FetchResult;
@@ -54,39 +57,40 @@ function onNav(e: Event) {
 }
 
 function fakeResponse({ ok, status, body }: FetchResult): Response {
-  return { ok, status, json: async () => body } as unknown as Response;
+  return Response.json(body, { status, headers: ok ? {} : { 'Retry-After': '0' } });
 }
 
-function localTarget(overrides: Partial<ForwardLinkLocalTarget> = {}): ForwardLinkLocalTarget {
-  return {
-    role: 'link',
-    sourceForm: 'markdown-inline',
-    targetKind: 'file',
-    href: 'assets/data.csv',
-    resolvedTarget: 'assets/data.csv',
-    status: 'exact',
-    reason: null,
-    resolutionMethod: 'source-relative',
-    fallbackTarget: null,
-    range: { start: 10, end: 40 },
-    line: 3,
-    column: 5,
-    definition: null,
-    ...overrides,
-  };
+function reference(
+  role: AssetReferenceRole = 'link',
+  line = 3,
+  column = 5,
+): ForwardLinkAssetReference {
+  return { role, line, column };
+}
+
+function resolvedAsset(
+  path: string,
+  references: readonly ForwardLinkAssetReference[] = [reference()],
+): ForwardLinkAsset {
+  return { kind: 'resolved', target: path, id: `ast_${path}`, path, references: [...references] };
+}
+
+function unresolvedAsset(
+  target: string,
+  reason: UnresolvedAssetReason,
+  references: readonly ForwardLinkAssetReference[] = [reference()],
+): ForwardLinkAsset {
+  return { kind: 'missing', target, reason, references: [...references] };
 }
 
 function forwardLinksBody(over: Partial<ForwardLinksSuccess> = {}): ForwardLinksSuccess {
-  return { docName: 'notes', forwardLinks: [], localTargets: [], ...over };
+  return { items: [], assets: [], ...over };
 }
 
+const EMPTY_BACKLINKS = { items: [], unindexedDocuments: [], unindexedDocumentCount: 0 };
+
 function render(ui: ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return rtlRender(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>{ui}</TooltipProvider>
-    </QueryClientProvider>,
-  );
+  return rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 }
 
 beforeEach(() => {
@@ -94,11 +98,13 @@ beforeEach(() => {
   navEvents.length = 0;
   window.addEventListener(LINT_NAV_EVENT, onNav);
   forwardLinksResult = { ok: true, status: 200, body: forwardLinksBody() };
-  backlinksResult = { ok: true, status: 200, body: { docName: 'notes', backlinks: [] } };
+  backlinksResult = { ok: true, status: 200, body: EMPTY_BACKLINKS };
   global.fetch = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.startsWith('/api/forward-links')) return fakeResponse(forwardLinksResult);
-    if (url.startsWith('/api/backlinks')) return fakeResponse(backlinksResult);
+    const url = new URL(String(input));
+    if (url.searchParams.get('path') === 'notes.md') {
+      if (url.pathname === FORWARD_LINKS_PATH) return fakeResponse(forwardLinksResult);
+      if (url.pathname === BACKLINKS_PATH) return fakeResponse(backlinksResult);
+    }
     return fakeResponse({ ok: false, status: 404, body: null });
   }) as unknown as typeof fetch;
 });
@@ -106,152 +112,88 @@ beforeEach(() => {
 afterEach(() => {
   window.removeEventListener(LINT_NAV_EVENT, onNav);
   cleanup();
+  queryClient.clear();
   vi.restoreAllMocks();
 });
 
-describe('LinksPanel Local files section', () => {
+describe('LinksPanel Assets section', () => {
   test('renders local files apart from Outgoing and Backlinks', async () => {
     forwardLinksResult.body = forwardLinksBody({
-      forwardLinks: [
-        {
-          kind: 'external',
-          url: 'https://example.com',
-          title: 'https://example.com',
-          snippet: null,
-        },
-      ],
-      localTargets: [
-        localTarget({ href: 'assets/data.csv', resolvedTarget: 'assets/data.csv' }),
-        localTarget({ role: 'image', href: 'assets/logo.png', resolvedTarget: 'assets/logo.png' }),
+      items: [{ kind: 'external', url: 'https://example.com', title: 'https://example.com' }],
+      assets: [
+        resolvedAsset('assets/data.csv'),
+        resolvedAsset('assets/logo.png', [reference('image')]),
       ],
     });
     render(<LinksPanel docName="notes" />);
 
-    expect(await screen.findByText('Local files')).toBeTruthy();
+    expect(await screen.findByText('Assets')).toBeTruthy();
     expect(screen.getByText('Outgoing')).toBeTruthy();
     expect(screen.getByText('Backlinks')).toBeTruthy();
 
     expect(
-      await screen.findByRole('button', { name: 'File assets/data.csv. Go to reference.' }),
+      await screen.findByRole('button', { name: 'File assets/data.csv, line 4. Go to reference.' }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Image assets/logo.png. Go to reference.' }),
+      screen.getByRole('button', { name: 'Image assets/logo.png, line 4. Go to reference.' }),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: /example\.com/ })).toBeTruthy();
   });
 
   test('identifies file vs image and shows a non-color missing status as text', async () => {
     forwardLinksResult.body = forwardLinksBody({
-      localTargets: [
-        localTarget({
-          role: 'image',
-          href: 'assets/missing.png',
-          resolvedTarget: 'assets/missing.png',
-          status: 'missing',
-          reason: 'no-such-file',
-        }),
-      ],
+      assets: [unresolvedAsset('assets/missing.png', 'no_such_asset', [reference('image')])],
     });
     render(<LinksPanel docName="notes" />);
 
     expect(await screen.findByText('Missing')).toBeTruthy();
     expect(
       screen.getByRole('button', {
-        name: 'Missing image assets/missing.png. Go to reference.',
+        name: 'Missing image assets/missing.png, line 4. Go to reference.',
       }),
     ).toBeTruthy();
   });
 
   test('an excluded file shows an Excluded status instead of Missing (PRD-8896)', async () => {
     forwardLinksResult.body = forwardLinksBody({
-      localTargets: [
-        localTarget({
-          role: 'image',
-          href: 'ignored/ig.png',
-          resolvedTarget: 'ignored/ig.png',
-          status: 'missing',
-          reason: 'excluded',
-        }),
-      ],
+      assets: [unresolvedAsset('ignored/ig.png', 'excluded', [reference('image')])],
     });
     render(<LinksPanel docName="notes" />);
 
     expect(await screen.findByText('Excluded')).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Excluded image ignored/ig.png. Go to reference.' }),
+      screen.getByRole('button', {
+        name: 'Excluded image ignored/ig.png, line 4. Go to reference.',
+      }),
     ).toBeTruthy();
     expect(screen.queryByText('Missing')).toBeNull();
   });
 
   test('a missing row navigates to its authored occurrence and offers no recovery action', async () => {
     forwardLinksResult.body = forwardLinksBody({
-      localTargets: [
-        localTarget({
-          href: 'assets/missing.csv',
-          resolvedTarget: 'assets/missing.csv',
-          status: 'missing',
-          reason: 'no-such-file',
-          line: 7,
-          column: 2,
-        }),
-      ],
+      assets: [unresolvedAsset('assets/missing.csv', 'no_such_asset', [reference('link', 7, 2)])],
     });
     render(<LinksPanel docName="notes" />);
 
     const row = await screen.findByRole('button', {
-      name: 'Missing file assets/missing.csv. Go to reference.',
+      name: 'Missing file assets/missing.csv, line 8. Go to reference.',
     });
     expect(row.tagName).toBe('BUTTON');
     fireEvent.click(row);
 
-    expect(navEvents).toEqual([{ docName: 'notes', line: 8, column: 3, source: 'links' }]);
+    expect(navEvents).toEqual([{ docName: 'notes', line: 8, column: 3 }]);
     expect(rememberedIntents).toEqual([
-      { docName: 'notes', detail: { docName: 'notes', line: 8, column: 3, source: 'links' } },
+      { docName: 'notes', detail: { docName: 'notes', line: 8, column: 3 } },
     ]);
 
     expect(screen.queryByRole('button', { name: /create/i })).toBeNull();
     expect(screen.queryByText(/create/i)).toBeNull();
   });
 
-  test('repeated references to one file are separate, individually navigable rows', async () => {
-    forwardLinksResult.body = forwardLinksBody({
-      localTargets: [
-        localTarget({
-          href: 'assets/shared.csv',
-          resolvedTarget: 'assets/shared.csv',
-          status: 'missing',
-          reason: 'no-such-file',
-          range: { start: 10, end: 30 },
-          line: 2,
-          column: 1,
-        }),
-        localTarget({
-          href: 'assets/shared.csv',
-          resolvedTarget: 'assets/shared.csv',
-          status: 'missing',
-          reason: 'no-such-file',
-          range: { start: 80, end: 100 },
-          line: 9,
-          column: 4,
-        }),
-      ],
-    });
-    render(<LinksPanel docName="notes" />);
-
-    const rows = await screen.findAllByRole('button', {
-      name: 'Missing file assets/shared.csv. Go to reference.',
-    });
-    expect(rows).toHaveLength(2);
-
-    fireEvent.click(rows[0]);
-    fireEvent.click(rows[1]);
-    expect(navEvents.map((e) => `${e.line}:${e.column}`)).toEqual(['3:2', '10:5']);
-  });
-
   test('shows an empty state when the document references no local files', async () => {
-    forwardLinksResult.body = forwardLinksBody({ localTargets: [] });
+    forwardLinksResult.body = forwardLinksBody({ assets: [] });
     render(<LinksPanel docName="notes" />);
-    expect(await screen.findByText('This page references no local files or images.')).toBeTruthy();
+    expect(await screen.findByText('This page references no assets.')).toBeTruthy();
   });
 
   test('surfaces a transport failure in the section', async () => {
@@ -259,9 +201,9 @@ describe('LinksPanel Local files section', () => {
       ok: false,
       status: 503,
       body: {
-        type: 'urn:ok:error:derived-index-unavailable',
-        title: 'Local file index is not ready',
-        status: 503,
+        defined: false,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Local file index is not ready',
       },
     };
     render(<LinksPanel docName="notes" />);
@@ -272,11 +214,7 @@ describe('LinksPanel Local files section', () => {
     backlinksResult = {
       ok: false,
       status: 503,
-      body: {
-        type: 'urn:ok:error:backlink-index-not-configured',
-        title: 'Backlink index is not ready',
-        status: 503,
-      },
+      body: { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Backlink index is not ready' },
     };
     render(<LinksPanel docName="notes" />);
     await screen.findByText('Backlink index is not ready');
@@ -292,9 +230,9 @@ describe('LinksPanel Local files section', () => {
       ok: false,
       status: 503,
       body: {
-        type: 'urn:ok:error:derived-index-unavailable',
-        title: 'Local file index is not ready',
-        status: 503,
+        defined: false,
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Local file index is not ready',
       },
     };
     render(<LinksPanel docName="notes" />);
@@ -305,35 +243,17 @@ describe('LinksPanel Local files section', () => {
       screen.getByText(title).closest('button')?.querySelector('[data-slot="panel-count"]') ?? null;
     expect(countFor('Backlinks')?.textContent).toBe('0');
     expect(countFor('Outgoing')).toBeNull();
-    expect(countFor('Local files')).toBeNull();
-  });
-
-  test('a partial response (no localTargets) is called out without hiding document relationships', async () => {
-    forwardLinksResult.body = {
-      docName: 'notes',
-      forwardLinks: [
-        {
-          kind: 'external',
-          url: 'https://example.com',
-          title: 'https://example.com',
-          snippet: null,
-        },
-      ],
-    };
-    render(<LinksPanel docName="notes" />);
-
-    expect(await screen.findByText("Local file details aren't available yet.")).toBeTruthy();
-    expect(screen.getByRole('link', { name: /example\.com/ })).toBeTruthy();
+    expect(countFor('Assets')).toBeNull();
   });
 
   test('a resolved row carries no status badge and stays keyboard-focusable', async () => {
     forwardLinksResult.body = forwardLinksBody({
-      localTargets: [localTarget({ href: 'assets/ok.csv', resolvedTarget: 'assets/ok.csv' })],
+      assets: [resolvedAsset('assets/ok.csv')],
     });
     render(<LinksPanel docName="notes" />);
 
     const row = await screen.findByRole('button', {
-      name: 'File assets/ok.csv. Go to reference.',
+      name: 'File assets/ok.csv, line 4. Go to reference.',
     });
     expect(row.tagName).toBe('BUTTON');
     expect(row.hasAttribute('disabled')).toBe(false);
@@ -341,3 +261,54 @@ describe('LinksPanel Local files section', () => {
     expect(screen.queryByText('Unresolvable')).toBeNull();
   });
 });
+
+describe('LinksPanel when the tab is resumed', () => {
+  function linkRequests(): string[] {
+    return vi
+      .mocked(global.fetch)
+      .mock.calls.map(([input]) => new URL(String(input)).pathname)
+      .filter((path) => path === BACKLINKS_PATH || path === FORWARD_LINKS_PATH);
+  }
+
+  function switchAwayAndBack(): void {
+    for (const state of ['hidden', 'visible'] as const) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    }
+    window.dispatchEvent(new Event('focus'));
+  }
+
+  async function mountLoaded(): Promise<number> {
+    render(<LinksPanel docName="notes" />);
+    expect(await screen.findByText('Backlinks')).toBeTruthy();
+    await vi.waitFor(() => expect(linkRequests()).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const loadedAt = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(loadedAt + 60_000);
+    return linkRequests().length;
+  }
+
+  test('while the system socket stays live, tab switches never refetch backlinks or outgoing links', async () => {
+    const { bindSystemChannel } = await import('@/lib/system-channel-liveness');
+    const channel = bindSystemChannel(() => true);
+    channel.live();
+    const loaded = await mountLoaded();
+
+    switchAwayAndBack();
+    switchAwayAndBack();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(linkRequests()).toHaveLength(loaded);
+    channel.release();
+  });
+
+  test('without a system socket a tab switch refetches stale links, as before', async () => {
+    const loaded = await mountLoaded();
+
+    switchAwayAndBack();
+
+    await vi.waitFor(() => expect(linkRequests()).toHaveLength(loaded + 2));
+  });
+});
+
+expectPageListDoublesToConform('usePageList');

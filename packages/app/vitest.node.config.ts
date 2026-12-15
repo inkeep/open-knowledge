@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig, type ViteUserConfig } from 'vitest/config';
-import { okVitestBase } from '../../test-support/vitest.base';
+import { okVitestBase } from '../../test-support/vitest.base.ts';
 
 export const APP_NODE_SETUP_FILES = [
   ...okVitestBase.test.setupFiles,

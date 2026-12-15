@@ -822,10 +822,7 @@
       "version": "1.14.4",
       "license": "AFL-2.1 OR GPL-2.0-or-later",
       "elected": "GPL-2.0-or-later",
-      "targets": [
-        "x86_64-unknown-linux-gnu",
-        "aarch64-unknown-linux-gnu"
-      ],
+      "targets": ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"],
       "vendoredBy": "libdbus-sys@0.2.7",
       "source": "https://crates.io/crates/libdbus-sys/0.2.7",
       "derivation": "The 47 C files libdbus-sys 0.2.7's build_vendored.rs compiles for Linux (its SOURCE_FILES, INTERNAL_FILES and UNIX_SOURCES lists), read from the crate as published on crates.io. `copyrights` is every Copyright line in the header comment of those files, deduplicated and sorted; `notices` quotes the further notices in their source: the Tcl license in dbus-hash.c, the libassuan attribution in dbus-nonce.c and the Python Cryptography Toolkit notice in dbus-sha.c. Cross-checked against LICENSE.third-party.md in @napi-rs/keyring-linux-x64-gnu 2.1.2, which lists the same 47 files.",

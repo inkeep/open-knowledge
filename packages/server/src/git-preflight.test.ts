@@ -1,20 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import {
-  assertGitAvailable,
-  buildGuidance,
   compareSemver,
   detectGit,
-  detectLinuxFamily,
   fallbackPaths,
-  type GitDetected,
-  GitNotAvailableError,
-  GitProbeTimeoutError,
-  GitTooOldError,
-  type InstallGuidance,
-  type LinuxFamily,
   MIN_GIT_VERSION,
   parseGitVersion,
   resolveOnPath,
@@ -77,81 +68,6 @@ describe('compareSemver', () => {
   });
 });
 
-describe('detectLinuxFamily', () => {
-  test('detects Ubuntu from ID', () => {
-    const osRelease = `NAME="Ubuntu"
-ID=ubuntu
-ID_LIKE=debian
-VERSION="22.04 LTS"`;
-    expect(detectLinuxFamily(osRelease)).toBe('debian');
-  });
-
-  test('detects Pop!_OS via ID_LIKE (multi-token)', () => {
-    const osRelease = `NAME="Pop!_OS"
-ID=pop
-ID_LIKE="ubuntu debian"
-VERSION="22.04 LTS"`;
-    expect(detectLinuxFamily(osRelease)).toBe('debian');
-  });
-
-  test('detects Fedora from ID', () => {
-    const osRelease = `NAME="Fedora Linux"
-ID=fedora`;
-    expect(detectLinuxFamily(osRelease)).toBe('fedora');
-  });
-
-  test('detects RHEL family via ID_LIKE', () => {
-    const osRelease = `NAME="Rocky Linux"
-ID="rocky"
-ID_LIKE="rhel centos fedora"`;
-    expect(detectLinuxFamily(osRelease)).toBe('fedora');
-  });
-
-  test('detects Arch from ID', () => {
-    const osRelease = `NAME="Arch Linux"
-ID=arch`;
-    expect(detectLinuxFamily(osRelease)).toBe('arch');
-  });
-
-  test('detects Manjaro via ID', () => {
-    const osRelease = `NAME="Manjaro Linux"
-ID=manjaro
-ID_LIKE=arch`;
-    expect(detectLinuxFamily(osRelease)).toBe('arch');
-  });
-
-  test('detects openSUSE from ID', () => {
-    const osRelease = `NAME="openSUSE Tumbleweed"
-ID=opensuse-tumbleweed
-ID_LIKE="opensuse suse"`;
-    expect(detectLinuxFamily(osRelease)).toBe('opensuse');
-  });
-
-  test('detects Alpine from ID', () => {
-    const osRelease = `NAME="Alpine Linux"
-ID=alpine`;
-    expect(detectLinuxFamily(osRelease)).toBe('alpine');
-  });
-
-  test('returns unknown for unrecognized ID', () => {
-    const osRelease = `NAME="MysteryOS"
-ID=mystery`;
-    expect(detectLinuxFamily(osRelease)).toBe('unknown');
-  });
-
-  test('returns unknown when /etc/os-release cannot be read', () => {
-    const result = detectLinuxFamily();
-    const valid: LinuxFamily[] = ['debian', 'fedora', 'arch', 'opensuse', 'alpine', 'unknown'];
-    expect(valid).toContain(result);
-  });
-
-  test('strips quotes from ID and ID_LIKE values', () => {
-    const osRelease = `ID="ubuntu"
-ID_LIKE='debian'`;
-    expect(detectLinuxFamily(osRelease)).toBe('debian');
-  });
-});
-
 describe('fallbackPaths', () => {
   test('macOS includes Apple Silicon brew path first', () => {
     const paths = fallbackPaths('darwin');
@@ -178,141 +94,6 @@ describe('fallbackPaths', () => {
   test('unknown platforms fall through to Linux paths', () => {
     const paths = fallbackPaths('freebsd' as NodeJS.Platform);
     expect(paths).toContain('/usr/bin/git');
-  });
-});
-
-describe('buildGuidance', () => {
-  test('macOS guidance always includes xcode-select as a fallback', () => {
-    const guidance = buildGuidance('darwin');
-    expect(guidance.product).toBe('Git');
-    expect(guidance.url).toBe('https://git-scm.com/download/mac');
-    expect(guidance.options.some((o) => o.command === 'xcode-select --install')).toBe(true);
-    expect(
-      guidance.options.find((o) => o.command === 'xcode-select --install')?.requiresAdmin,
-    ).toBe(true);
-  });
-
-  test('Windows guidance always ends with manual download fallback', () => {
-    const guidance = buildGuidance('win32');
-    expect(guidance.product).toBe('Git for Windows');
-    expect(guidance.url).toBe('https://gitforwindows.org/');
-    expect(guidance.options.length).toBeGreaterThan(0);
-    expect(guidance.options[guidance.options.length - 1]?.label).toBe(
-      'Download the official installer',
-    );
-  });
-
-  test('Linux guidance carries at least one option', () => {
-    const guidance = buildGuidance('linux');
-    expect(guidance.product).toBe('Git');
-    expect(guidance.url).toBe('https://git-scm.com/download/linux');
-    expect(guidance.options.length).toBeGreaterThan(0);
-    expect(guidance.options[0]?.requiresAdmin).toBe(true);
-  });
-
-  test('options carry stable shape', () => {
-    const guidance: InstallGuidance = buildGuidance('darwin');
-    for (const opt of guidance.options) {
-      expect(typeof opt.label).toBe('string');
-      expect(typeof opt.command).toBe('string');
-      expect(typeof opt.requiresAdmin).toBe('boolean');
-      expect(opt.label.length).toBeGreaterThan(0);
-      expect(opt.command.length).toBeGreaterThan(0);
-    }
-  });
-});
-
-describe('GitNotAvailableError', () => {
-  test('carries code, platform, and guidance fields', () => {
-    const guidance = buildGuidance('darwin');
-    const err = new GitNotAvailableError('darwin', guidance);
-    expect(err.code).toBe('GIT_NOT_AVAILABLE');
-    expect(err.platform).toBe('darwin');
-    expect(err.guidance).toBe(guidance);
-    expect(err.name).toBe('GitNotAvailableError');
-  });
-
-  test('message includes product name and install URL', () => {
-    const guidance = buildGuidance('darwin');
-    const err = new GitNotAvailableError('darwin', guidance);
-    expect(err.message).toContain('OpenKnowledge needs Git');
-    expect(err.message).toContain(guidance.url);
-    expect(err.message).toContain('After installing');
-  });
-
-  test('message includes every install option label + command', () => {
-    const guidance = buildGuidance('linux');
-    const err = new GitNotAvailableError('linux', guidance);
-    for (const opt of guidance.options) {
-      expect(err.message).toContain(opt.label);
-      expect(err.message).toContain(opt.command);
-    }
-  });
-
-  test('Windows variant says "Git for Windows"', () => {
-    const guidance = buildGuidance('win32');
-    const err = new GitNotAvailableError('win32', guidance);
-    expect(err.message).toContain('Git for Windows');
-  });
-
-  test('forwards cause to Error options bag', () => {
-    const cause = new Error('underlying');
-    const err = new GitNotAvailableError('darwin', buildGuidance('darwin'), { cause });
-    expect(err.cause).toBe(cause);
-  });
-
-  test('passes instanceof checks for branching', () => {
-    const err = new GitNotAvailableError('darwin', buildGuidance('darwin'));
-    expect(err instanceof GitNotAvailableError).toBe(true);
-    expect(err instanceof Error).toBe(true);
-  });
-});
-
-describe('GitProbeTimeoutError', () => {
-  test('carries a distinct code and avoids missing-Git guidance', () => {
-    const err = new GitProbeTimeoutError('win32', buildGuidance('win32'), {
-      path: 'timeout',
-      fallback: 'timeout',
-    });
-    expect(err.code).toBe('GIT_PROBE_TIMEOUT');
-    expect(err.name).toBe('GitProbeTimeoutError');
-    expect(err.probe).toEqual({ path: 'timeout', fallback: 'timeout' });
-    expect(err.message).toContain('could not verify Git for Windows');
-    expect(err.message).not.toContain("isn't installed");
-  });
-});
-
-describe('GitTooOldError', () => {
-  test('carries code, platform, detected, required, and resolvedPath fields', () => {
-    const guidance = buildGuidance('darwin');
-    const err = new GitTooOldError('darwin', '2.10.0', '2.31.0', '/usr/bin/git', guidance);
-    expect(err.code).toBe('GIT_TOO_OLD');
-    expect(err.platform).toBe('darwin');
-    expect(err.detected).toBe('2.10.0');
-    expect(err.required).toBe('2.31.0');
-    expect(err.resolvedPath).toBe('/usr/bin/git');
-    expect(err.name).toBe('GitTooOldError');
-  });
-
-  test('message includes detected, required, and path', () => {
-    const guidance = buildGuidance('darwin');
-    const err = new GitTooOldError('darwin', '2.10.0', '2.31.0', '/usr/bin/git', guidance);
-    expect(err.message).toContain('2.10.0');
-    expect(err.message).toContain('2.31.0');
-    expect(err.message).toContain('/usr/bin/git');
-  });
-
-  test('passes instanceof checks for branching', () => {
-    const err = new GitTooOldError(
-      'darwin',
-      '2.10.0',
-      '2.31.0',
-      '/usr/bin/git',
-      buildGuidance('darwin'),
-    );
-    expect(err instanceof GitTooOldError).toBe(true);
-    expect(err instanceof Error).toBe(true);
-    expect(err instanceof GitNotAvailableError).toBe(false);
   });
 });
 
@@ -347,21 +128,21 @@ describe('resolveOnPath', () => {
   });
 
   test('searches only absolute PATH folders, never the working directory or a relative entry', () => {
-    const project = mkdtempSync(join(tmpdir(), 'resolve-project-'));
+    const brain = mkdtempSync(join(tmpdir(), 'resolve-project-'));
     const bin = mkdtempSync(join(tmpdir(), 'resolve-bin-'));
     const name = 'ok-resolve-probe-tool';
     const file = process.platform === 'win32' ? `${name}.cmd` : name;
-    for (const dir of [project, bin]) {
+    for (const dir of [brain, bin]) {
       writeFileSync(join(dir, file), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     }
     const previous = process.cwd();
-    process.chdir(project);
+    process.chdir(brain);
     try {
-      expect(resolveOnPath(name, ['.', '', relative(project, bin)].join(delimiter))).toBeNull();
+      expect(resolveOnPath(name, ['.', '', relative(brain, bin)].join(delimiter))).toBeNull();
       expect(resolveOnPath(name, bin)).toBe(join(bin, file));
     } finally {
       process.chdir(previous);
-      rmSync(project, { recursive: true, force: true });
+      rmSync(brain, { recursive: true, force: true });
       rmSync(bin, { recursive: true, force: true });
     }
   });
@@ -405,13 +186,14 @@ describe('resolveOnPath', () => {
 });
 
 describe('detectGit (integration)', () => {
-  test('returns a GitDetected when git is present (the common case)', () => {
-    const detected: GitDetected = detectGit();
-    expect(detected.ok).toBe(true);
-    expect(typeof detected.version).toBe('string');
-    expect(detected.version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(detected.resolvedPath.length).toBeGreaterThan(0);
-    expect(['PATH', 'fallback']).toContain(detected.source);
+  test('finds the runner git with its version, path and source (the common case)', () => {
+    const detected = detectGit();
+    expect(detected).toMatchObject({
+      ok: true,
+      version: expect.stringMatching(/^\d+\.\d+\.\d+$/),
+      resolvedPath: expect.stringMatching(/./),
+      source: expect.stringMatching(/^(PATH|fallback)$/),
+    });
   });
 
   test('Stage 2 fallback fires when PATH has no git and a fallback candidate exists', (ctx) => {
@@ -423,10 +205,9 @@ describe('detectGit (integration)', () => {
     process.env.PATH = '/nonexistent-stage2-fallback-test-xyz';
     try {
       const detected = detectGit();
-      expect(detected.ok).toBe(true);
-      expect(detected.source).toBe('fallback');
-      const candidates = fallbackPaths(process.platform);
-      expect(candidates).toContain(detected.resolvedPath);
+      expect(detected).toMatchObject({ ok: true, source: 'fallback' });
+      if (!detected.ok) return;
+      expect(fallbackPaths(process.platform)).toContain(detected.resolvedPath);
     } finally {
       if (originalPath === undefined) {
         delete process.env.PATH;
@@ -437,13 +218,6 @@ describe('detectGit (integration)', () => {
   });
 });
 
-describe('assertGitAvailable (integration)', () => {
-  test('passes when runner git ≥ MIN_GIT_VERSION', () => {
-    const detected = assertGitAvailable();
-    expect(compareSemver(detected.version, MIN_GIT_VERSION)).toBeGreaterThanOrEqual(0);
-  });
-});
-
 describe('MIN_GIT_VERSION', () => {
   test('is a valid semver triple', () => {
     expect(MIN_GIT_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
@@ -451,54 +225,5 @@ describe('MIN_GIT_VERSION', () => {
 
   test('is at least 2.20 (the hard floor for `git init --initial-branch`)', () => {
     expect(compareSemver(MIN_GIT_VERSION, '2.20.0')).toBeGreaterThanOrEqual(0);
-  });
-});
-
-describe('detectLinuxFamily fixtures', () => {
-  test('parses a fixture file written to disk via the os-release argument', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ok-git-preflight-'));
-    const path = join(dir, 'os-release');
-    writeFileSync(
-      path,
-      `NAME="Debian GNU/Linux"
-ID=debian
-VERSION_ID="12"`,
-      'utf-8',
-    );
-    const contents = readFileSync(path, 'utf-8');
-    expect(detectLinuxFamily(contents)).toBe('debian');
-  });
-});
-
-describe('git remediation names the running channel CLI', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  const verify = (command: string) =>
-    `Run \`${command} diagnose health --check git\` to verify your installation.`;
-
-  test('Stable keeps the ok diagnose line on both errors', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
-    const guidance = buildGuidance('darwin');
-    expect(new GitNotAvailableError('darwin', guidance).message.split('\n')).toContain(
-      verify('ok'),
-    );
-    expect(
-      new GitTooOldError('darwin', '2.10.0', '2.31.0', '/usr/bin/git', guidance).message.split(
-        '\n',
-      ),
-    ).toContain(verify('ok'));
-  });
-
-  test('Beta names ok-beta diagnose on both errors', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    const guidance = buildGuidance('darwin');
-    expect(new GitNotAvailableError('darwin', guidance).message.split('\n')).toContain(
-      verify('ok-beta'),
-    );
-    expect(
-      new GitTooOldError('darwin', '2.10.0', '2.31.0', '/usr/bin/git', guidance).message.split(
-        '\n',
-      ),
-    ).toContain(verify('ok-beta'));
   });
 });

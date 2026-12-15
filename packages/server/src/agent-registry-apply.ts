@@ -10,7 +10,7 @@ import {
   planIntents,
   type SatisfierId,
   type StepExecutor,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getLogger } from './logger.ts';
 import { BUNDLE_SKILL_NAME } from './skill-bundles.ts';
 import { writeBundleDecision } from './skill-state.ts';
@@ -28,7 +28,7 @@ function emptyHostSnapshot(env: EnvTier): HostSnapshot {
 }
 
 export const NO_WRITER_EXECUTOR: StepExecutor = () => ({
-  action: 'skipped-unsupported',
+  action: 'skipped_unsupported',
   errorId: 'no-writer',
 });
 

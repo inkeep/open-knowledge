@@ -4,13 +4,15 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   awaitDocQuiescence,
+  brainApiUrl,
+  cliFetch,
   createTestClient,
   createTestServer,
   pollUntil,
   type TestServer,
 } from './test-harness.ts';
 
-describe('skill install flushes the live SKILL.md before validating (PRD-7447)', () => {
+describe('moving a skill to .agents carries the live SKILL.md description (PRD-7447)', () => {
   let server: TestServer;
   let contentDir: string;
   const skillDirRel = '.claude/skills/flushtest';
@@ -31,8 +33,7 @@ describe('skill install flushes the live SKILL.md before validating (PRD-7447)',
     rmSync(contentDir, { recursive: true, force: true });
   });
 
-  test('install succeeds when the description exists only in the unflushed live doc', async () => {
-    const base = `http://127.0.0.1:${server.port}`;
+  test('the move succeeds when the description exists only in the unflushed live doc', async () => {
     const client = await createTestClient(server.port, skillDocName);
     try {
       await pollUntil(async () => client.ytext.toString().includes('name: flushtest'), 2000, 25);
@@ -49,17 +50,18 @@ describe('skill install flushes the live SKILL.md before validating (PRD-7447)',
         'A real description typed live',
       );
 
-      const res = await fetch(`${base}/api/skill/install`, {
+      const res = await cliFetch(brainApiUrl(server.port, 'skills/flushtest/move-to-agents'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope: 'project', name: 'flushtest', targets: ['cursor'] }),
       });
 
-      expect(res.status).toBe(200);
+      expect(res.status, await res.clone().text()).toBe(200);
 
-      const get = await fetch(`${base}/api/skill?name=flushtest&scope=project`);
-      const payload = (await get.json()) as { skill?: { frontmatter?: { description?: string } } };
-      expect(payload.skill?.frontmatter?.description).toBe('A real description typed live');
+      const get = await cliFetch(brainApiUrl(server.port, 'skills/flushtest'));
+      const payload = (await get.json()) as { description: string | null };
+      expect(payload.description).toBe('A real description typed live');
+      expect(
+        readFileSync(join(contentDir, '.agents/skills/flushtest/SKILL.md'), 'utf-8'),
+      ).toContain('A real description typed live');
     } finally {
       await client.cleanup();
     }

@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DocumentListSuccessSchema } from '@inkeep/open-knowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { listingEntryPath, readBrainListing } from '../brain-listing.test-helper';
 import { awaitFileWatcherIndexed, createTestServer, type TestServer } from './test-harness';
 
 let server: TestServer;
@@ -22,17 +22,12 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-const depth1 = (dir?: string): string => {
-  const base = `http://127.0.0.1:${server.port}/api/documents?showAll=true&depth=1`;
-  return dir ? `${base}&dir=${encodeURIComponent(dir)}` : base;
-};
+const childrenOf = (path?: string) => readBrainListing(server.port, { recursive: false, path });
 
-describe('GET /api/documents depth-1 lazy children', () => {
-  test('root depth-1 returns only immediate children, not descendants', async () => {
-    const res = await fetch(depth1());
-    expect(res.ok).toBe(true);
-    const body = DocumentListSuccessSchema.parse(await res.json());
-    const paths = body.documents.map((e) => (e.kind === 'folder' ? e.path : (e.docName ?? e.path)));
+describe('files listing of direct children', () => {
+  test('a non-recursive root listing returns only immediate children, not descendants', async () => {
+    const body = await childrenOf();
+    const paths = body.items.map(listingEntryPath);
 
     expect(paths).toContain('README');
     expect(paths).toContain('with-kids');
@@ -44,42 +39,35 @@ describe('GET /api/documents depth-1 lazy children', () => {
   });
 
   test('folder children carry hasChildren reflecting whether the subtree is non-empty', async () => {
-    const res = await fetch(depth1());
-    const body = DocumentListSuccessSchema.parse(await res.json());
+    const body = await childrenOf();
 
-    const withKids = body.documents.find((e) => e.kind === 'folder' && e.path === 'with-kids');
-    const emptyDir = body.documents.find((e) => e.kind === 'folder' && e.path === 'empty-dir');
+    const withKids = body.items.find((e) => e.kind === 'folder' && e.path === 'with-kids');
+    const emptyDir = body.items.find((e) => e.kind === 'folder' && e.path === 'empty-dir');
 
     expect(withKids?.hasChildren).toBe(true);
     expect(emptyDir?.hasChildren).toBe(false);
   });
 
-  test('depth-1 scoped to a subdir returns that dir’s immediate children only', async () => {
-    const res = await fetch(depth1('with-kids'));
-    expect(res.ok).toBe(true);
-    const body = DocumentListSuccessSchema.parse(await res.json());
-    const paths = body.documents.map((e) => (e.kind === 'folder' ? e.path : (e.docName ?? e.path)));
+  test('a non-recursive listing scoped to a subdir returns that dir’s immediate children only', async () => {
+    const body = await childrenOf('with-kids');
+    const paths = body.items.map(listingEntryPath);
 
     expect(paths).toContain('with-kids/child');
     expect(paths).toContain('with-kids/grandchild');
 
     expect(paths).not.toContain('with-kids/grandchild/deep');
 
-    const grandchild = body.documents.find(
+    const grandchild = body.items.find(
       (e) => e.kind === 'folder' && e.path === 'with-kids/grandchild',
     );
     expect(grandchild?.hasChildren).toBe(true);
   });
 
-  test('without depth=1, the recursive walk still returns descendants', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/documents?showAll=true`);
-    const body = DocumentListSuccessSchema.parse(await res.json());
-    const paths = body.documents.map((e) => (e.kind === 'folder' ? e.path : (e.docName ?? e.path)));
+  test('a recursive listing still returns descendants, each folder with whether it holds anything', async () => {
+    const body = await readBrainListing(server.port, { recursive: true });
+    const paths = body.items.map(listingEntryPath);
     expect(paths).toContain('with-kids/grandchild/deep');
-    const folders = body.documents.filter((e) => e.kind === 'folder');
-    expect(folders.length).toBeGreaterThan(0);
-    for (const folder of folders) {
-      expect(folder.hasChildren).toBeUndefined();
-    }
+    const folders = body.items.filter((e) => e.kind === 'folder');
+    expect(folders.find((e) => e.path === 'with-kids/grandchild')?.hasChildren).toBe(true);
   });
 });

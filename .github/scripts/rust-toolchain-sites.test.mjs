@@ -1,6 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { parse } from 'yaml';
 import { ciDocuments, rustToolchainSites } from './rust-toolchain-sites.test-helper.mjs';
 
@@ -28,12 +30,21 @@ describe('no workflow or composite action under .github names a Rust toolchain',
   const documents = ciDocuments(OK_ROOT);
   const { commands, findings } = rustToolchainSites(documents);
 
-  test('the sweep read workflows, composite actions and a toolchain acquisition', () => {
+  test('the sweep read workflows and a toolchain acquisition', () => {
     expect(documents.filter(({ file }) => file.startsWith('.github/workflows/'))).not.toEqual([]);
-    expect(documents.filter(({ file }) => /\/action\.ya?ml$/.test(file))).not.toEqual([]);
     expect(
       commands.filter(({ command }) => /^rustup toolchain install(?: |$)/.test(command)),
     ).not.toEqual([]);
+  });
+
+  test('the sweep reads a composite action wherever .github holds one', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rust-toolchain-sites-'));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, dirname(WORKFLOW)), { recursive: true });
+    mkdirSync(join(root, dirname(ACTION)), { recursive: true });
+    writeFileSync(join(root, WORKFLOW), 'on: push\njobs: {}\n');
+    writeFileSync(join(root, ACTION), 'name: fixture\nruns:\n  using: composite\n  steps: []\n');
+    expect(ciDocuments(root).map(({ file }) => file)).toEqual([ACTION, WORKFLOW]);
   });
 
   test('a toolchain planted into a real acquisition step is reported there, once', () => {
@@ -117,7 +128,11 @@ describe('the rule reports each place a CI file names a Rust toolchain, once', (
       inAction({ name: 'plant', shell: 'bash', run: 'cargo build', env: PIN }),
       { file: ACTION, job: null, step: 'plant', kind: 'env' },
     ],
-    ['cargo +1.95.0 build', inStep({ name: 'plant', run: 'cargo +1.95.0 build' }), atStep('command')],
+    [
+      'cargo +1.95.0 build',
+      inStep({ name: 'plant', run: 'cargo +1.95.0 build' }),
+      atStep('command'),
+    ],
     [
       'rustup default stable',
       inStep({ name: 'plant', run: 'rustup default stable' }),

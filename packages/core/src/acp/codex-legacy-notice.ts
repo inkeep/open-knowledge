@@ -1,11 +1,10 @@
 import type { SessionUpdate } from '@agentclientprotocol/sdk';
+import { CODEX_AGENT_ID } from './tool-call-input.ts';
 
 export interface CodexLegacyAgentIdentity {
   readonly source: 'registry' | 'custom';
   readonly id: string;
 }
-
-const CODEX_REGISTRY_AGENT_ID = 'codex-acp';
 
 const LEGACY_WARNING_PREFIXES = ['Warning: ', 'Config warning: '] as const;
 
@@ -16,7 +15,7 @@ export function isCodexLegacyWarningUpdate(
   agent: CodexLegacyAgentIdentity | null | undefined,
 ): boolean {
   if (agent === null || agent === undefined) return false;
-  if (agent.source !== 'registry' || agent.id !== CODEX_REGISTRY_AGENT_ID) return false;
+  if (agent.source !== 'registry' || agent.id !== CODEX_AGENT_ID) return false;
 
   if (typeof update !== 'object' || update === null) return false;
   const candidate = update as { sessionUpdate?: unknown; messageId?: unknown; content?: unknown };

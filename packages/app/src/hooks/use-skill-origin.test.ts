@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { githubUrl, skillAutoUpdateEnabled, skillOriginUrl } from './use-skill-origin';
+import { githubUrl, skillOriginUrl } from './use-skill-origin';
 
 describe('githubUrl', () => {
   test('owner/repo shorthand resolves to the repo page', () => {
@@ -83,32 +83,5 @@ describe('skillOriginUrl', () => {
         'widget-audit',
       ),
     ).toBe('https://github.com/acme/toolkit');
-  });
-});
-
-describe('skillAutoUpdateEnabled', () => {
-  const origin = (source: string, autoUpdate?: boolean) => ({
-    source,
-    importedAt: '2026-07-29T12:00:00.000Z',
-    ...(autoUpdate !== undefined ? { autoUpdate } : {}),
-  });
-
-  test('requires explicit opt-in for remote sources', () => {
-    expect(skillAutoUpdateEnabled(origin('inkeep/open-knowledge-skills'))).toBe(false);
-    expect(skillAutoUpdateEnabled(origin('https://github.com/inkeep/open-knowledge-skills'))).toBe(
-      false,
-    );
-    expect(skillAutoUpdateEnabled(origin('git@github.com:inkeep/open-knowledge-skills.git'))).toBe(
-      false,
-    );
-    expect(skillAutoUpdateEnabled(origin('inkeep/open-knowledge-skills', true))).toBe(true);
-  });
-
-  test('keeps local sources on by default and honors an explicit opt-out', () => {
-    expect(skillAutoUpdateEnabled(origin('/Users/test/skills/local'))).toBe(true);
-    expect(skillAutoUpdateEnabled(origin('./skills/local'))).toBe(true);
-    expect(skillAutoUpdateEnabled(origin('file:///tmp/local'))).toBe(true);
-    expect(skillAutoUpdateEnabled(origin('C:\\skills\\local'))).toBe(true);
-    expect(skillAutoUpdateEnabled(origin('/Users/test/skills/local', false))).toBe(false);
   });
 });

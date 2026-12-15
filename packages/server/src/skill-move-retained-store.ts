@@ -4,8 +4,9 @@ import {
   isSkillSourceStateCode,
   SKILL_MOVE_RETAINED_FILENAME,
   type SkillSourceStateCode,
-} from '@inkeep/open-knowledge-core';
-import { atomicWriteFile } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
 import { getLocalDir } from './config/paths.ts';
 import { tracedAtomicFs, tracedMkdir } from './fs-traced.ts';
 import { createKeyedSerializer } from './keyed-serializer.ts';
@@ -141,7 +142,10 @@ function mutateRetained(
       throw new Error(`Refusing to rewrite ${path}: ${read.reason}`);
     }
     if (!mutate(read.store.retained)) return;
-    await tracedMkdir(dirname(path), { recursive: true });
+    await tracedMkdir(dirname(path), {
+      recursive: true,
+      mode: cloudStateDirectoryMode(dirname(path)),
+    });
     await atomicWriteFile(path, `${JSON.stringify(read.store, null, 2)}\n`, { fs: tracedAtomicFs });
   });
 }

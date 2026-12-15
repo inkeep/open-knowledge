@@ -5,16 +5,18 @@ import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { stripFrontmatter } from '@inkeep/open-knowledge-core';
+import { parsedBodyOf } from '@inkeep/openknowledge-core';
 import type { JSONContent } from '@tiptap/core';
+import { supportsParseWorkers } from '#optional-services';
 import type { PrecomputedParse } from './bridge-intake.ts';
-import { getLogger } from './logger.ts';
+import type { MarkdownParseEmbedResolver } from './markdown-parse.ts';
 import type {
   ParseWorkerEmbedResolution,
   ParseWorkerResult,
   ParseWorkerTask,
 } from './parse-worker.ts';
-import { getMeter, onTelemetryShutdown } from './telemetry.ts';
+import { getLogger } from './runtime-logger.ts';
+import { getMeter, onTelemetryShutdown } from './telemetry-api.ts';
 
 const log = getLogger('parse-pool');
 
@@ -28,11 +30,7 @@ const WORKER_IDLE_REAP_MS = 30_000;
 
 const POOL_SIZE = Math.max(1, Math.min(4, availableParallelism() - 1));
 
-export interface ParsePoolEmbedResolver {
-  resolveEmbed: (basename: string, sourcePath: string) => string | null;
-  resolveSize?: (basename: string, sourcePath: string) => number | null;
-  sourcePath: string;
-}
+export type ParsePoolEmbedResolver = MarkdownParseEmbedResolver;
 
 type DispatchMode =
   | 'offload'
@@ -117,8 +115,16 @@ export function _overrideParseTaskTimeoutForTests(ms: number | undefined): void 
   taskTimeoutMs = ms ?? PARSE_TASK_TIMEOUT_MS;
 }
 
+let locatedWorkerUrl: URL | null | undefined;
+
 function resolveWorkerUrl(): URL | null {
+  if (!supportsParseWorkers) return null;
   if (workerUrlOverride !== undefined) return workerUrlOverride;
+  if (locatedWorkerUrl === undefined) locatedWorkerUrl = locateWorkerUrl();
+  return locatedWorkerUrl;
+}
+
+function locateWorkerUrl(): URL | null {
   const candidates: URL[] = [
     new URL('./parse-worker.mjs', import.meta.url),
     new URL('./parse-worker.ts', import.meta.url),
@@ -128,7 +134,7 @@ function resolveWorkerUrl(): URL | null {
     candidates.push(
       pathToFileURL(
         join(
-          dirname(requireFromHere.resolve('@inkeep/open-knowledge-server/parse-worker')),
+          dirname(requireFromHere.resolve('@inkeep/openknowledge-server/parse-worker')),
           'parse-worker.mjs',
         ),
       ),
@@ -145,7 +151,6 @@ function resolveWorkerUrl(): URL | null {
 function spawnWorker(url: URL): PoolWorker | null {
   try {
     const worker = new Worker(url);
-    worker.unref();
     const poolWorker: PoolWorker = { worker, current: null, timer: null };
     worker.on('message', (result: ParseWorkerResult) => {
       completeTask(poolWorker, (pending) => pending.resolve(result));
@@ -171,6 +176,7 @@ function completeTask(poolWorker: PoolWorker, settle: (pending: PendingTask) => 
   const pending = poolWorker.current;
   if (pending === null) return;
   poolWorker.current = null;
+  poolWorker.worker.unref();
   if (poolWorker.timer !== null) {
     clearTimeout(poolWorker.timer);
     poolWorker.timer = null;
@@ -205,6 +211,7 @@ function pumpQueue(): void {
 
 function assignTask(poolWorker: PoolWorker, pending: PendingTask): void {
   poolWorker.current = pending;
+  poolWorker.worker.ref();
   poolWorker.timer = setTimeout(() => {
     poolWorker.current = null;
     removeWorker(poolWorker);
@@ -343,9 +350,10 @@ export async function offloadParse(
 export async function precomputeParse(
   rawContent: string,
   embedResolver?: ParsePoolEmbedResolver,
+  minBytes: number = PARSE_OFFLOAD_MIN_BYTES,
 ): Promise<PrecomputedParse | undefined> {
-  const { body } = stripFrontmatter(rawContent);
-  if (body.length < PARSE_OFFLOAD_MIN_BYTES) {
+  const body = parsedBodyOf(rawContent);
+  if (body.length < minBytes) {
     recordDispatch('inline-small');
     return undefined;
   }

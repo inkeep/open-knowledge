@@ -88,9 +88,8 @@ export const CODE_FILE_BARE_NAMES_TO_LANGUAGE: Readonly<Record<string, string>> 
   rakefile: 'ruby',
 };
 
-export const CODE_FILE_EXTENSIONS: ReadonlySet<string> = new Set(
-  Object.keys(CODE_FILE_EXTENSIONS_TO_LANGUAGE),
-);
+export const CODE_FILE_EXTENSIONS: ReadonlySet<string> = /* @__PURE__ */ (() =>
+  new Set(Object.keys(CODE_FILE_EXTENSIONS_TO_LANGUAGE)))();
 
 export function codeLanguageForExtension(ext: string): string | null {
   const normalized = ext.toLowerCase().replace(/^\./, '');
@@ -101,26 +100,32 @@ export function codeLanguageForBareFilename(name: string): string | null {
   return CODE_FILE_BARE_NAMES_TO_LANGUAGE[name.toLowerCase()] ?? null;
 }
 
-const EDITABLE_TEXT_EXCLUDED: ReadonlySet<string> = new Set(['md', 'mdx', 'mmd', 'mermaid']);
+const EDITABLE_TEXT_EXCLUDED: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  'md',
+  'mdx',
+  'mmd',
+  'mermaid',
+]);
 
-export const EDITABLE_TEXT_FILE_EXTENSIONS: ReadonlySet<string> = new Set(
-  [
-    ...CODE_FILE_EXTENSIONS,
-    'txt',
-    'text',
-    'csv',
-    'tsv',
-    'log',
-    'toml',
-    'html',
-    'htm',
-    'svg',
-    'vue',
-    'svelte',
-    'astro',
-    'lock',
-  ].filter((ext) => !EDITABLE_TEXT_EXCLUDED.has(ext)),
-);
+export const EDITABLE_TEXT_FILE_EXTENSIONS: ReadonlySet<string> = /* @__PURE__ */ (() =>
+  new Set(
+    [
+      ...CODE_FILE_EXTENSIONS,
+      'txt',
+      'text',
+      'csv',
+      'tsv',
+      'log',
+      'toml',
+      'html',
+      'htm',
+      'svg',
+      'vue',
+      'svelte',
+      'astro',
+      'lock',
+    ].filter((ext) => !EDITABLE_TEXT_EXCLUDED.has(ext)),
+  ))();
 
 export const EDITABLE_TEXT_EXTRA_LANGUAGE: Readonly<Record<string, string>> = {
   html: 'html',
@@ -132,9 +137,53 @@ export const EDITABLE_TEXT_EXTRA_LANGUAGE: Readonly<Record<string, string>> = {
   lock: 'yaml',
 };
 
-export function isEditableTextDocFile(path: string): boolean {
-  const base = path.slice(path.lastIndexOf('/') + 1);
+const TEXT_DOCUMENT_BARE_NAMES: ReadonlySet<string> = new Set([
+  'makefile',
+  'gnumakefile',
+  'dockerfile',
+  'containerfile',
+  'license',
+  'licence',
+  'copying',
+  'readme',
+  'codeowners',
+  'gemfile',
+  'rakefile',
+  'procfile',
+  'brewfile',
+  'vagrantfile',
+  'jenkinsfile',
+  '.gitignore',
+  '.gitattributes',
+  '.gitmodules',
+  '.dockerignore',
+  '.editorconfig',
+  '.npmignore',
+  '.prettierignore',
+  '.eslintignore',
+  '.prettierrc',
+  '.nvmrc',
+  '.node-version',
+  '.python-version',
+  '.ruby-version',
+  '.tool-versions',
+]);
+
+function basenameOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+export function isTextDocumentBareName(path: string): boolean {
+  return TEXT_DOCUMENT_BARE_NAMES.has(basenameOf(path).toLowerCase());
+}
+
+export function hasEditableTextExtension(path: string): boolean {
+  const base = basenameOf(path);
   const lastDot = base.lastIndexOf('.');
   if (lastDot <= 0) return false;
   return EDITABLE_TEXT_FILE_EXTENSIONS.has(base.slice(lastDot + 1).toLowerCase());
+}
+
+export function isEditableTextDocFile(path: string): boolean {
+  return hasEditableTextExtension(path) || isTextDocumentBareName(path);
 }

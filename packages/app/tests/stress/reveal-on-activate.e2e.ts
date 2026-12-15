@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DocumentListSuccessSchema } from '@inkeep/open-knowledge-core/schemas/api';
+import type { FilePage } from '@inkeep/openknowledge-core/schemas/api';
 import type { Page } from '@playwright/test';
+import { isBrainFolderListing } from '../brain-listing.test-helper';
 import { type ApiHelpers, expect, test } from './_helpers';
 
 async function deletePathIfExists(baseURL: string, kind: 'file' | 'folder', path: string) {
   const response = await fetch(`${baseURL}/api/delete-path`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind, path }),
   });
   if (response.ok || response.status === 404) return;
@@ -33,7 +34,7 @@ test.beforeEach(async ({ api, workerServer }) => {
   await clearVisibleContentEntries(workerServer.baseURL, workerServer.contentDir);
   const folderResponse = await fetch(`${workerServer.baseURL}/api/create-folder`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: 'sidebar-folder' }),
   });
   if (!folderResponse.ok && folderResponse.status !== 409) {
@@ -96,27 +97,18 @@ async function collapseFolder(page: Page) {
 async function prepareLateRow(page: Page, api: ApiHelpers, { initiallyVisible = false } = {}) {
   const docName = `zz-late-${randomUUID()}`;
   let includeRow = initiallyVisible;
-  await page.route(
-    (url) => url.pathname === '/api/documents' && url.searchParams.get('showAll') === 'true',
-    async (route) => {
-      const response = await route.fetch({
-        headers: { ...route.request().headers(), accept: 'application/json' },
-      });
-      const body = DocumentListSuccessSchema.parse(await response.json());
-      await route.fulfill({
-        response,
-        json: {
-          ...body,
-          documents: body.documents.filter(
-            (entry) => includeRow || entry.kind !== 'document' || entry.docName !== docName,
-          ),
-        },
-      });
-    },
-  );
+  await page.route(isBrainFolderListing, async (route) => {
+    const response = await route.fetch();
+    if (response.status() !== 200) return route.fulfill({ response });
+    const body = (await response.json()) as FilePage;
+    const items = body.items.filter(
+      (entry) => includeRow || entry.kind !== 'document' || entry.path !== `${docName}.md`,
+    );
+    await route.fulfill({ response, json: { ...body, items } });
+  });
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, '# Late row content\n');
-  await gotoAndAwaitTree(page, `/#/${docName}`);
+  await gotoAndAwaitTree(page, `/#/${docName}.md`);
   const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
   await expect(editor).toContainText('Late row content');
   await expect(fileRow(page, `${docName}.md`)).toHaveCount(initiallyVisible ? 1 : 0);
@@ -210,7 +202,7 @@ test('a late open row is revealed while editor focus remains and becomes the ent
   await expect(row).toBeInViewport();
   expect(await scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(scrollBefore);
 
-  await page.getByRole('button', { name: 'New folder', exact: true }).focus();
+  await page.getByRole('button', { name: 'Brain settings', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(row).toBeFocused();
   await editor.focus();
@@ -218,52 +210,29 @@ test('a late open row is revealed while editor focus remains and becomes the ent
   await expect(row).toBeFocused();
 });
 
-test('a visibility refresh selects the open MDX row without taking sidebar focus', async ({
+test('a direct link opens a dot-prefixed MDX page while its row stays hidden', async ({
   page,
   api,
   workerServer,
 }) => {
   const docName = `.late-${randomUUID()}`;
-  await api.createPage(`${docName}.mdx`);
-  writeFileSync(join(workerServer.contentDir, `${docName}.mdx`), '# Hidden late row\n');
-  await gotoAndAwaitTree(page, `/#/${docName}`);
-  await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
-    'Hidden late row',
-  );
-  await expect(page.getByTestId('not-in-sidebar-flip-hidden-files')).toBeVisible();
-  const requested = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  await page.route(
-    (url) => url.pathname === '/api/documents' && url.searchParams.get('showAll') === 'true',
-    async (route) => {
-      requested.resolve();
-      await release.promise;
-      await route.continue();
-    },
-  );
+  const fileName = `${docName}.mdx`;
+  const path = join(workerServer.contentDir, fileName);
+  await api.createPage(fileName);
   try {
-    await page.getByTestId('not-in-sidebar-flip-hidden-files').click();
-    await requested.promise;
-    await folderRow(page).focus();
-    await expect(folderRow(page)).toBeFocused();
-    release.resolve();
-
-    await expect(fileRow(page, `${docName}.mdx`)).toHaveAttribute('aria-selected', 'true');
-    await expect.soft(folderRow(page)).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await expect.soft(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
+    writeFileSync(path, '# Hidden late row\n', 'utf8');
+    await gotoAndAwaitTree(page, `/#/${fileName}`);
+    await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
+      'Hidden late row',
+    );
+    await expect(fileRow(page, fileName)).toHaveCount(0);
   } finally {
-    release.resolve();
-    await page.unrouteAll({ behavior: 'wait' });
+    rmSync(path, { force: true });
   }
-  await page.getByRole('button', { name: 'Tree view options' }).click();
-  await page.getByTestId('tree-options-show-hidden-files').click();
-  await expect(page.getByTestId('not-in-sidebar-indicator')).toBeVisible();
-  await expect(fileRow(page, `${docName}.mdx`)).toHaveCount(0);
 });
 
 test('direct URL load reveals nested doc on first paint', async ({ page }) => {
-  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc`);
+  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc.md`);
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
 
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
@@ -279,7 +248,7 @@ test('hash navigation reveals nested doc (simulates graph/wikilink click)', asyn
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'false');
 
   await page.evaluate(() => {
-    window.location.hash = '#/sidebar-folder/nested-doc';
+    window.location.hash = '#/sidebar-folder/nested-doc.md';
   });
 
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 10_000 });
@@ -292,7 +261,7 @@ test('hash navigation reveals nested doc (simulates graph/wikilink click)', asyn
 test('active-doc ancestor stays expanded despite chevron clicks (Model A ancestor priority)', async ({
   page,
 }) => {
-  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc`);
+  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc.md`);
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
 
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
@@ -321,7 +290,7 @@ declare global {
 }
 
 test('activation auto-expands prior-collapsed non-ancestor folder (D1)', async ({ page }) => {
-  await gotoAndAwaitTree(page, `/#/test-doc`);
+  await gotoAndAwaitTree(page, `/#/test-doc.md`);
   await fileRow(page, 'test-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
 
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'false');
@@ -331,14 +300,14 @@ test('activation auto-expands prior-collapsed non-ancestor folder (D1)', async (
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'false');
 
   await page.evaluate(() => {
-    window.location.hash = '#/sidebar-folder/nested-doc';
+    window.location.hash = '#/sidebar-folder/nested-doc.md';
   });
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 10_000 });
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('user-expanded non-ancestor folder persists across navigation (D4)', async ({ page }) => {
-  await gotoAndAwaitTree(page, `/#/test-doc`);
+  await gotoAndAwaitTree(page, `/#/test-doc.md`);
   await fileRow(page, 'test-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
 
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'false');
@@ -346,11 +315,11 @@ test('user-expanded non-ancestor folder persists across navigation (D4)', async 
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
 
   await page.evaluate(() => {
-    window.location.hash = '#/sidebar-folder/nested-doc';
+    window.location.hash = '#/sidebar-folder/nested-doc.md';
   });
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 10_000 });
   await page.evaluate(() => {
-    window.location.hash = '#/test-doc';
+    window.location.hash = '#/test-doc.md';
   });
   await fileRow(page, 'test-doc.md').waitFor({ state: 'visible', timeout: 10_000 });
 
@@ -358,14 +327,14 @@ test('user-expanded non-ancestor folder persists across navigation (D4)', async 
 });
 
 test('exactly one selected row, matching activeDocName (D9)', async ({ page }) => {
-  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc`);
+  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc.md`);
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
 
   await expect(selectedRow(page)).toHaveCount(1);
   await expect(selectedRow(page)).toHaveAttribute('aria-label', 'nested-doc.md');
 
   await page.evaluate(() => {
-    window.location.hash = '#/test-doc';
+    window.location.hash = '#/test-doc.md';
   });
   await fileRow(page, 'test-doc.md').waitFor({ state: 'visible', timeout: 10_000 });
 
@@ -374,7 +343,7 @@ test('exactly one selected row, matching activeDocName (D9)', async ({ page }) =
 });
 
 test('activation does not steal focus from the editor', async ({ page }) => {
-  await gotoAndAwaitTree(page, `/#/test-doc`);
+  await gotoAndAwaitTree(page, `/#/test-doc.md`);
   await fileRow(page, 'test-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)', { timeout: 15_000 });
 
@@ -385,7 +354,7 @@ test('activation does not steal focus from the editor', async ({ page }) => {
   expect(editorFocused).toBe(true);
 
   await page.evaluate(() => {
-    window.location.hash = '#/sidebar-folder/nested-doc';
+    window.location.hash = '#/sidebar-folder/nested-doc.md';
   });
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 10_000 });
 
@@ -400,7 +369,7 @@ test('a background page-list change leaves keyboard focus on the row the user fo
   page,
   api,
 }) => {
-  await gotoAndAwaitTree(page, `/#/test-doc`);
+  await gotoAndAwaitTree(page, `/#/test-doc.md`);
   await fileRow(page, 'test-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
 
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'false');
@@ -420,7 +389,7 @@ test('a background deletion of the focused row leaves keyboard focus inside the 
   page,
   workerServer,
 }) => {
-  await gotoAndAwaitTree(page, `/#/test-doc`);
+  await gotoAndAwaitTree(page, `/#/test-doc.md`);
   await fileRow(page, 'test-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
   await expandFolder(page);
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
@@ -437,7 +406,7 @@ test('a background deletion of the focused row leaves keyboard focus inside the 
 test('hovering a sidebar row surfaces its full relative path as a title (VS Code parity)', async ({
   page,
 }) => {
-  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc`);
+  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc.md`);
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
 
@@ -454,7 +423,7 @@ test('hovering a sidebar row surfaces its full relative path as a title (VS Code
 test('sidebar full-path title is eager (no hover needed) and reaches the floating action overlay', async ({
   page,
 }) => {
-  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc`);
+  await gotoAndAwaitTree(page, `/#/sidebar-folder/nested-doc.md`);
   await fileRow(page, 'nested-doc.md').waitFor({ state: 'visible', timeout: 15_000 });
   await expect(folderRow(page)).toHaveAttribute('aria-expanded', 'true');
 

@@ -1,0 +1,65 @@
+{
+  "name": "@inkeep/openknowledge-node-sqlite-host",
+  "description": "Node host for the shared SQLite-backed workspace runtime.",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@inkeep/source": "./src/index.ts",
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./local-folder": {
+      "@inkeep/source": "./src/local-folder.ts",
+      "development": "./src/local-folder.ts",
+      "types": "./src/local-folder.ts",
+      "default": "./src/local-folder.ts"
+    },
+    "./named-brain-metadata": {
+      "@inkeep/source": "./src/named-brain-metadata.ts",
+      "development": "./src/named-brain-metadata.ts",
+      "types": "./src/named-brain-metadata.ts",
+      "default": "./src/named-brain-metadata.ts"
+    },
+    "./cloud-conversion": {
+      "@inkeep/source": "./src/cloud-conversion.ts",
+      "development": "./src/cloud-conversion.ts",
+      "types": "./src/cloud-conversion.ts",
+      "default": "./src/cloud-conversion.ts"
+    }
+  },
+  "scripts": {
+    "probe:server": "node --conditions=development --experimental-strip-types scripts/probe-full-server.mjs",
+    "typecheck": "tsrs --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@inkeep/openknowledge-core": "workspace:*",
+    "@inkeep/openknowledge-local-brain": "workspace:*",
+    "@inkeep/openknowledge-server": "workspace:*",
+    "@inkeep/openknowledge-sqlite-storage": "workspace:*",
+    "yjs": "^13.6.30",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@hocuspocus/provider": "4.7.1",
+    "@modelcontextprotocol/inspector": "2.7.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/context-async-hooks": "^2.0.0",
+    "@opentelemetry/core": "^2.0.0",
+    "@opentelemetry/sdk-trace-base": "^2.0.0",
+    "@orpc/server": "2.0.0-beta.55",
+    "@types/node": "^24.7.0",
+    "@types/ws": "^8.18.1",
+    "chokidar": "^5.0.0",
+    "lib0": "^0.2.117",
+    "tsrs": "0.20.1-ts7.1.0-beta",
+    "typescript": "~7.0.2",
+    "ws": "^8.23.2",
+    "y-protocols": "^1.0.7"
+  }
+}

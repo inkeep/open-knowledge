@@ -1,3 +1,13 @@
+import { cloudChecksAppVersion } from './app-version.ts';
+import { CLI_NAME, RETIRED_CLI_NAME } from './cli-name.ts';
+import {
+  APP_DOWNLOAD_PAGE_URL,
+  BETA_DOWNLOAD_PAGE_URL,
+  BETA_RELEASES_PAGE_URL,
+  CLOUD_APP_DOWNLOAD_URL,
+} from './download-urls.ts';
+import { OPENKNOWLEDGE_DIR, RETIRED_HYPHENATED_CONFIG_DIR } from './openknowledge-dir.ts';
+
 export const DESKTOP_PRODUCTS = {
   stable: {
     appId: 'com.inkeep.open-knowledge',
@@ -13,12 +23,21 @@ export const DESKTOP_PRODUCTS = {
       deb: [],
       rpm: ['OpenKnowledge'],
     },
-    cliCommandNames: ['ok', 'open-knowledge'],
-    mcpServerName: 'open-knowledge',
+    cliCommandName: CLI_NAME,
+    retiredCliCommandNames: ['ok', RETIRED_CLI_NAME],
+    mcpServerName: 'openknowledge',
+    retiredMcpServerNames: ['open-knowledge'],
     mcpChainTag: '',
     npmDistTag: 'latest',
-    userHomeDirName: '.ok',
+    userHomeDirName: OPENKNOWLEDGE_DIR,
+    retiredUserHomeDirNames: [RETIRED_HYPHENATED_CONFIG_DIR],
     keyringService: 'open-knowledge',
+    retiredKeyringServices: [],
+    signInKeyringService: 'open-knowledge-signin',
+    retiredSignInKeyringServices: ['open-knowledge-host'],
+    hostSignInKeyringService: 'openknowledge-host',
+    gatewayPort: 24817,
+    backgroundHost: true,
   },
   beta: {
     appId: 'com.inkeep.open-knowledge.beta',
@@ -34,12 +53,51 @@ export const DESKTOP_PRODUCTS = {
       deb: ['openknowledge-beta-desktop'],
       rpm: ['openknowledge-beta-desktop'],
     },
-    cliCommandNames: ['ok-beta', 'open-knowledge-beta'],
-    mcpServerName: 'open-knowledge-beta',
+    cliCommandName: `${CLI_NAME}-beta`,
+    retiredCliCommandNames: ['ok-beta', `${RETIRED_CLI_NAME}-beta`],
+    mcpServerName: 'openknowledge-beta',
+    retiredMcpServerNames: ['open-knowledge-beta'],
     mcpChainTag: '-beta',
     npmDistTag: 'beta',
-    userHomeDirName: '.ok-beta',
+    userHomeDirName: `${OPENKNOWLEDGE_DIR}-beta`,
+    retiredUserHomeDirNames: [`${RETIRED_HYPHENATED_CONFIG_DIR}-beta`],
     keyringService: 'open-knowledge-beta',
+    retiredKeyringServices: [],
+    signInKeyringService: 'open-knowledge-beta-signin',
+    retiredSignInKeyringServices: ['open-knowledge-beta-host'],
+    hostSignInKeyringService: 'openknowledge-beta-host',
+    gatewayPort: 24818,
+    backgroundHost: true,
+  },
+  cloud: {
+    appId: 'com.inkeep.open-knowledge.cloud',
+    productName: 'OpenKnowledge Cloud',
+    packageName: 'openknowledge-cloud-desktop',
+    linuxExecutableName: 'openknowledge-cloud',
+    protocolScheme: 'openknowledge-cloud',
+    linuxPackageNames: {
+      deb: 'openknowledge-cloud',
+      rpm: 'openknowledge-cloud',
+    },
+    retiredLinuxPackageNames: {
+      deb: ['openknowledge-cloud-desktop'],
+      rpm: ['openknowledge-cloud-desktop'],
+    },
+    cliCommandName: `${CLI_NAME}-cloud`,
+    retiredCliCommandNames: ['ok-cloud', `${RETIRED_CLI_NAME}-cloud`],
+    mcpServerName: 'openknowledge-cloud',
+    retiredMcpServerNames: ['open-knowledge-cloud'],
+    mcpChainTag: '-cloud',
+    npmDistTag: null,
+    userHomeDirName: `${OPENKNOWLEDGE_DIR}-cloud`,
+    retiredUserHomeDirNames: [`${RETIRED_HYPHENATED_CONFIG_DIR}-cloud`],
+    keyringService: 'open-knowledge-cloud',
+    retiredKeyringServices: ['open-knowledge-cloud-cli'],
+    signInKeyringService: 'open-knowledge-cloud-signin',
+    retiredSignInKeyringServices: ['open-knowledge-cloud-app', 'open-knowledge-cloud-host'],
+    hostSignInKeyringService: 'openknowledge-cloud-host',
+    gatewayPort: 24819,
+    backgroundHost: true,
   },
   dev: {
     appId: 'com.inkeep.open-knowledge.dev',
@@ -55,14 +113,42 @@ export const DESKTOP_PRODUCTS = {
       deb: [],
       rpm: [],
     },
-    cliCommandNames: ['ok-dev', 'open-knowledge-dev'],
-    mcpServerName: 'open-knowledge-dev',
+    cliCommandName: `${CLI_NAME}-dev`,
+    retiredCliCommandNames: [`${RETIRED_CLI_NAME}-dev`],
+    mcpServerName: 'openknowledge-dev',
+    retiredMcpServerNames: ['open-knowledge-dev'],
     mcpChainTag: '-dev',
     npmDistTag: 'latest',
-    userHomeDirName: '.ok-dev',
+    userHomeDirName: `${OPENKNOWLEDGE_DIR}-dev`,
+    retiredUserHomeDirNames: [`${RETIRED_HYPHENATED_CONFIG_DIR}-dev`],
     keyringService: 'open-knowledge-dev',
+    retiredKeyringServices: [],
+    signInKeyringService: 'open-knowledge-dev-signin',
+    retiredSignInKeyringServices: ['open-knowledge-dev-host'],
+    hostSignInKeyringService: 'openknowledge-dev-host',
+    gatewayPort: 24820,
+    backgroundHost: true,
   },
 } as const;
+
+export const APPLE_TEAM_ID = '6NZGSG335T';
+
+export const CLOUD_DESKTOP = {
+  productName: DESKTOP_PRODUCTS.cloud.productName,
+  protocolScheme: DESKTOP_PRODUCTS.cloud.protocolScheme,
+} as const;
+
+export const AGENT_SIGN_IN_HOST = 'agents-sign-in';
+
+export function agentSignInUrl(protocolScheme: string): string {
+  return `${protocolScheme}://${AGENT_SIGN_IN_HOST}`;
+}
+
+export const APP_REVEAL_HOST = 'reveal';
+
+export function appRevealUrl(protocolScheme: string): string {
+  return `${protocolScheme}://${APP_REVEAL_HOST}`;
+}
 
 export type DesktopProductName = keyof typeof DESKTOP_PRODUCTS;
 export type DesktopProduct = (typeof DESKTOP_PRODUCTS)[DesktopProductName];
@@ -70,6 +156,7 @@ export type DesktopProduct = (typeof DESKTOP_PRODUCTS)[DesktopProductName];
 export const PACKAGED_DESKTOP_PRODUCT_NAMES = [
   'stable',
   'beta',
+  'cloud',
 ] as const satisfies readonly DesktopProductName[];
 
 export type PackagedDesktopProductName = (typeof PACKAGED_DESKTOP_PRODUCT_NAMES)[number];
@@ -84,13 +171,15 @@ export function desktopWindowsInstallDirNames(product: DesktopProduct): readonly
   return [product.packageName.replaceAll('/', ''), product.productName];
 }
 
+export function desktopLinuxAutostartFileName(product: {
+  readonly linuxExecutableName: string;
+}): string {
+  return `${product.linuxExecutableName}-background.desktop`;
+}
+
 export const PRODUCT_NAME = DESKTOP_PRODUCTS.stable.productName;
 
-export const OK_CHANNEL_ENV = 'OK_CHANNEL';
-
-function isDesktopProductName(value: string): value is DesktopProductName {
-  return Object.hasOwn(DESKTOP_PRODUCTS, value);
-}
+export const OK_CHANNEL_ENV = 'OPENKNOWLEDGE_CHANNEL';
 
 function channelOverride(env: Record<string, string | undefined>): string | undefined {
   return env[OK_CHANNEL_ENV]?.trim().toLowerCase() || undefined;
@@ -98,12 +187,18 @@ function channelOverride(env: Record<string, string | undefined>): string | unde
 
 export function isDevChannel(
   env: Record<string, string | undefined> = globalThis.process?.env ?? {},
+  execPath: string = globalThis.process?.execPath ?? '',
 ): boolean {
+  if (packagedDesktopProductForExecutable(execPath) !== null) return false;
   return channelOverride(env) === DEV_CHANNEL;
 }
 
 export function defaultToDevChannel(env: Record<string, string | undefined>): void {
   if (channelOverride(env) === undefined) env[OK_CHANNEL_ENV] = DEV_CHANNEL;
+}
+
+function isDesktopProductName(value: string): value is DesktopProductName {
+  return Object.hasOwn(DESKTOP_PRODUCTS, value);
 }
 
 export function desktopChannelLabel(channel: string): string {
@@ -117,30 +212,47 @@ function executableBaseName(execPath: string): string {
   return (execPath.split(/[\\/]/).pop() ?? '').replace(/\.exe$/i, '');
 }
 
+const PACKAGED_PRODUCTS_LONGEST_NAME_FIRST: readonly PackagedDesktopProductName[] = [
+  ...PACKAGED_DESKTOP_PRODUCT_NAMES,
+].sort((a, b) => DESKTOP_PRODUCTS[b].productName.length - DESKTOP_PRODUCTS[a].productName.length);
+
+export function packagedDesktopProductForExecutable(
+  execPath: string,
+): PackagedDesktopProductName | null {
+  const exe = executableBaseName(execPath);
+  return (
+    PACKAGED_PRODUCTS_LONGEST_NAME_FIRST.find((name) => {
+      const product = DESKTOP_PRODUCTS[name];
+      return (
+        exe === product.linuxExecutableName ||
+        exe === product.productName ||
+        exe.startsWith(`${product.productName} `)
+      );
+    }) ?? null
+  );
+}
+
 export function resolveDesktopProductName(
   env: Record<string, string | undefined> = globalThis.process?.env ?? {},
   execPath: string = globalThis.process?.execPath ?? '',
 ): DesktopProductName {
+  const fromExecutable = packagedDesktopProductForExecutable(execPath);
+  if (fromExecutable) return fromExecutable;
   const override = channelOverride(env);
-  if (override) {
-    if (isDesktopProductName(override)) return override;
-    throw new Error(
-      `Unsupported ${OK_CHANNEL_ENV}=${JSON.stringify(override)}. Expected ${Object.keys(DESKTOP_PRODUCTS).join(' or ')}.`,
-    );
-  }
-  const exe = executableBaseName(execPath);
-  for (const name of PACKAGED_DESKTOP_PRODUCT_NAMES) {
-    if (name === 'stable') continue;
-    const product = DESKTOP_PRODUCTS[name];
-    if (
-      exe === product.linuxExecutableName ||
-      exe === product.productName ||
-      exe.startsWith(`${product.productName} `)
-    ) {
-      return name;
-    }
-  }
-  return 'stable';
+  if (override === undefined) return 'stable';
+  if (isDesktopProductName(override)) return override;
+  throw new Error(
+    `Unsupported ${OK_CHANNEL_ENV}=${JSON.stringify(override)}. Expected ${Object.keys(DESKTOP_PRODUCTS).join(' or ')}.`,
+  );
+}
+
+export { cloudChecksAppVersion };
+
+export function cloudCheckedReleaseVersion(
+  env: Record<string, string | undefined> = globalThis.process?.env ?? {},
+): string | undefined {
+  const version = env.OK_RELEASE_VERSION?.trim();
+  return version && cloudChecksAppVersion(version) ? version : undefined;
 }
 
 export function currentDesktopProduct(): DesktopProduct {
@@ -151,20 +263,64 @@ export function currentMcpServerName(): DesktopProduct['mcpServerName'] {
   return currentDesktopProduct().mcpServerName;
 }
 
-export function currentCliCommandName(): DesktopProduct['cliCommandNames'][0] {
-  return currentDesktopProduct().cliCommandNames[0];
+function locatorFileName(stem: 'brain' | 'project', channel: DesktopProductName): string {
+  return channel === 'stable' ? `${stem}.json` : `${stem}.${channel}.json`;
+}
+
+export function brainLocatorFileName(
+  channel: DesktopProductName = resolveDesktopProductName(),
+): string {
+  return locatorFileName('brain', channel);
+}
+
+export function brainLocatorFileNames(
+  channel: DesktopProductName = resolveDesktopProductName(),
+): readonly [string, string] {
+  return [locatorFileName('brain', channel), locatorFileName('project', channel)];
+}
+
+export function currentCliCommandName(): DesktopProduct['cliCommandName'] {
+  return currentDesktopProduct().cliCommandName;
+}
+
+export function currentSetUpCommand(): string {
+  return `${currentCliCommandName()} brains create_local --op.source existing --op.folder .`;
+}
+
+export function currentSetUpRoutes(): string {
+  return `open it in ${currentDesktopProduct().productName}, or run \`${currentSetUpCommand()}\` in it`;
+}
+
+export function desktopProductNameForCliCommand(
+  command: string | null | undefined,
+): DesktopProductName {
+  for (const [name, product] of Object.entries(DESKTOP_PRODUCTS)) {
+    if (product.cliCommandName === command && isDesktopProductName(name)) return name;
+  }
+  return 'stable';
 }
 
 export function desktopProductForCliCommand(command: string | null | undefined): DesktopProduct {
-  for (const product of Object.values(DESKTOP_PRODUCTS)) {
-    if (product.cliCommandNames[0] === command) return product;
-  }
-  return DESKTOP_PRODUCTS.stable;
+  return DESKTOP_PRODUCTS[desktopProductNameForCliCommand(command)];
+}
+
+type DesktopInstaller = DesktopProductName | 'legacy-beta';
+
+const DOWNLOAD_PAGES: Readonly<Record<DesktopInstaller, (platform: string) => string>> = {
+  stable: () => APP_DOWNLOAD_PAGE_URL,
+  'legacy-beta': () => BETA_RELEASES_PAGE_URL,
+  beta: (platform) => (platform === 'darwin' ? BETA_DOWNLOAD_PAGE_URL : BETA_RELEASES_PAGE_URL),
+  cloud: () => CLOUD_APP_DOWNLOAD_URL,
+  dev: () => APP_DOWNLOAD_PAGE_URL,
+};
+
+export function desktopDownloadUrl(installer: DesktopInstaller, platform: string): string {
+  return DOWNLOAD_PAGES[installer](platform);
 }
 
 export const CHECKOUT_CLI_COMMAND = 'node <checkout>/packages/cli/dist/cli.mjs';
 
-export const DEV_FALLBACK_CLI_REFUSAL = `This dev build has no built CLI, so it will not sign in, sign out, store a token, clone a project or start a project server through the installed OpenKnowledge (Stable) CLI. Run pnpm build in the checkout, then restart this dev build.`;
+export const DEV_FALLBACK_CLI_REFUSAL = `This dev build has no built CLI, so it will not start a project server through the installed OpenKnowledge (Stable) CLI. Run pnpm build in the checkout, then restart this dev build.`;
 
 function isChannelKey(key: string): boolean {
   return key.toUpperCase() === OK_CHANNEL_ENV;
@@ -190,14 +346,7 @@ export function envWithoutDevChannel(
 
 type EnvOverlay = Readonly<Record<string, string | undefined>>;
 
-const STABLE_FALLBACK_REFUSED_COMMANDS: readonly (readonly string[])[] = [
-  ['auth', 'login'],
-  ['auth', 'pat'],
-  ['auth', 'token'],
-  ['auth', 'signout'],
-  ['clone'],
-  ['start'],
-];
+const STABLE_FALLBACK_REFUSED_COMMANDS: readonly (readonly string[])[] = [['start']];
 
 export interface HostCliInvocation {
   readonly cliArgs: readonly string[];
@@ -249,7 +398,7 @@ export class OkCliCommand {
     const hostCli = first !== undefined;
     const pinned = channel !== 'stable' && (hostCli || released);
     return new OkCliCommand(
-      hostCli ? [first, ...rest] : ['open-knowledge'],
+      hostCli ? [first, ...rest] : [CLI_NAME],
       { ...input.host?.cliEnv, ...(pinned ? { [OK_CHANNEL_ENV]: channel } : {}) },
       channel === DEV_CHANNEL && !hostCli,
     );

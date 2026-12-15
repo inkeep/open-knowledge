@@ -1,8 +1,6 @@
 import type { Page } from '@playwright/test';
 import { type ApiHelpers, expect, test, waitForActiveProviderSynced } from './_helpers';
 
-const TOOLBAR_INSET_PX = 56;
-
 const PAINT_PROBE_COUNT = 10;
 
 const PHANTOM_RUNWAY_TOLERANCE_PX = 64;
@@ -75,7 +73,7 @@ interface ScrollportGeometry {
 
 async function readScrollportGeometry(page: Page): Promise<ScrollportGeometry> {
   const geometry = await page.evaluate(
-    ({ toolbarPx, probeCount }) => {
+    ({ probeCount }) => {
       const scroller = Array.from(
         document.querySelectorAll('[data-testid="editor-scroll-container"]'),
       ).find(
@@ -91,7 +89,7 @@ async function readScrollportGeometry(page: Page): Promise<ScrollportGeometry> {
       const proseRect = prose.getBoundingClientRect();
       const toScrollCoords = (viewportY: number) => viewportY - scrollerRect.top + scrollTop;
 
-      const bandTop = scrollerRect.top + toolbarPx;
+      const bandTop = scrollerRect.top;
       const bandHeight = scrollerRect.bottom - bandTop;
       let paintedProbes = 0;
       for (let i = 0; i < probeCount; i++) {
@@ -119,7 +117,7 @@ async function readScrollportGeometry(page: Page): Promise<ScrollportGeometry> {
         clientHeight: Math.round(scroller.clientHeight),
         contentTop: Math.round(toScrollCoords(proseRect.top)),
         contentBottom: Math.round(toScrollCoords(proseRect.bottom)),
-        viewportTop: Math.round(scrollTop + toolbarPx),
+        viewportTop: Math.round(scrollTop),
         paintedProbes,
         probeCount,
         blockControls:
@@ -132,7 +130,7 @@ async function readScrollportGeometry(page: Page): Promise<ScrollportGeometry> {
             : null,
       };
     },
-    { toolbarPx: TOOLBAR_INSET_PX, probeCount: PAINT_PROBE_COUNT },
+    { probeCount: PAINT_PROBE_COUNT },
   );
   if (!geometry) {
     throw new Error(
@@ -238,7 +236,7 @@ async function hoverDeepBlock(page: Page): Promise<void> {
   const box = await page.getByTestId('editor-scroll-container').first().boundingBox();
   if (!box) throw new Error('editor scroll container has no layout box');
   const x = box.x + box.width / 2;
-  const y = box.y + TOOLBAR_INSET_PX + (box.height - TOOLBAR_INSET_PX) / 2;
+  const y = box.y + box.height / 2;
   await page.mouse.move(x, y - 40);
   await page.mouse.move(x, y);
 
@@ -272,7 +270,7 @@ async function openFromSidebar(page: Page, filename: string): Promise<void> {
 }
 
 async function findWikiLinkInBand(page: Page): Promise<{ total: number; index: number }> {
-  return page.evaluate((toolbarPx) => {
+  return page.evaluate(() => {
     const scroller = Array.from(
       document.querySelectorAll('[data-testid="editor-scroll-container"]'),
     ).find(
@@ -282,7 +280,7 @@ async function findWikiLinkInBand(page: Page): Promise<{ total: number; index: n
     const chips = Array.from(document.querySelectorAll('[data-wiki-link]'));
     if (!scroller) return { total: chips.length, index: -1 };
     const scrollerRect = scroller.getBoundingClientRect();
-    const bandTop = scrollerRect.top + toolbarPx + 8;
+    const bandTop = scrollerRect.top + 8;
     const bandBottom = scrollerRect.bottom - 8;
     for (let i = 0; i < chips.length; i++) {
       const rect = chips[i]?.getBoundingClientRect();
@@ -291,7 +289,7 @@ async function findWikiLinkInBand(page: Page): Promise<{ total: number; index: n
         return { total: chips.length, index: i };
     }
     return { total: chips.length, index: -1 };
-  }, TOOLBAR_INSET_PX);
+  });
 }
 
 async function scrollUntilWikiLinkInBand(page: Page): Promise<number> {

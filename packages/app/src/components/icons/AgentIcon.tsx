@@ -1,11 +1,11 @@
 import { type LucideProps, Sparkles } from 'lucide-react';
 import type { SVGProps } from 'react';
-import { ClaudeIcon } from './claude';
-import { ClineIcon } from './cline';
-import { CodexIcon } from './codex';
-import { CopilotIcon } from './copilot';
-import { CursorIcon } from './cursor';
-import { WindsurfIcon } from './windsurf';
+import ClaudeIcon from './claude.svg?react';
+import ClineIcon from './cline.svg?react';
+import CodexIcon from './codex.svg?react';
+import CopilotIcon from './copilot.svg?react';
+import CursorIcon from './cursor.svg?react';
+import WindsurfIcon from './windsurf.svg?react';
 
 export function AgentIcon({ icon, ...props }: { icon?: string } & SVGProps<SVGSVGElement>) {
   if (icon === 'claude') return <ClaudeIcon {...props} />;

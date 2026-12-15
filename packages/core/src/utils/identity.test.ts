@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   AGENT_COLORS,
+  asHumanColor,
   colorFromSeed,
   computeInitials,
+  deriveIconColor,
   displayNameFromClientName,
   generateRandomColor,
   generateRandomName,
   getIdentity,
   HUMAN_COLORS,
+  humanCaretColor,
   iconFromClientName,
+  isSystemWriterId,
 } from './identity';
 
 const storage = new Map<string, string>();
@@ -63,15 +67,13 @@ describe('colorFromSeed', () => {
     expect(colorFromSeed(seed)).toBe(colorFromSeed(seed, AGENT_COLORS));
   });
 
-  test('HUMAN_COLORS palette returns one of the 7 human pastels', () => {
+  test('HUMAN_COLORS palette returns one of the 7 human presence colors', () => {
     const color = colorFromSeed('principal-abc', HUMAN_COLORS);
     expect((HUMAN_COLORS as readonly string[]).includes(color)).toBe(true);
   });
 
-  test('is deterministic for the same seed + palette', () => {
-    const seed = 'stable-seed';
-    expect(colorFromSeed(seed, HUMAN_COLORS)).toBe(colorFromSeed(seed, HUMAN_COLORS));
-    expect(colorFromSeed(seed, AGENT_COLORS)).toBe(colorFromSeed(seed, AGENT_COLORS));
+  test('human presence colors do not reuse the comment annotation color', () => {
+    expect(HUMAN_COLORS).not.toContain('#2563EB');
   });
 
   test('HUMAN_COLORS and AGENT_COLORS produce different values for the same seed', () => {
@@ -80,6 +82,65 @@ describe('colorFromSeed', () => {
     const agent = colorFromSeed(seed, AGENT_COLORS);
     expect((HUMAN_COLORS as readonly string[]).includes(agent)).toBe(false);
     expect((AGENT_COLORS as readonly string[]).includes(human)).toBe(false);
+  });
+});
+
+function contrastRatio(a: string, b: string): number {
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('humanCaretColor', () => {
+  test.each(HUMAN_COLORS)(
+    'pairs %s with a distinct caret color visible on a white page',
+    (color) => {
+      const caret = humanCaretColor(color);
+      expect(caret).not.toBe(color);
+      expect(contrastRatio(caret, '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  test('matches palette colors case-insensitively', () => {
+    expect(humanCaretColor(HUMAN_COLORS[0].toLowerCase())).toBe(humanCaretColor(HUMAN_COLORS[0]));
+  });
+
+  test('returns a color outside the palette unchanged', () => {
+    expect(humanCaretColor('#F97316')).toBe('#F97316');
+  });
+
+  test('every palette color carries dark icon text and is visible as a caret on a dark page', () => {
+    for (const color of HUMAN_COLORS) {
+      expect(deriveIconColor(color)).toBe('#1b1912');
+      expect(contrastRatio(color, '#1B1B1B')).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe('asHumanColor', () => {
+  test('returns the palette entry for a palette color in any case', () => {
+    expect(HUMAN_COLORS.every((color) => asHumanColor(color) === color)).toBe(true);
+    expect(asHumanColor('#ffd2c7')).toBe('#FFD2C7');
+  });
+
+  test('rejects colors outside the palette', () => {
+    expect(asHumanColor('#F97316')).toBeUndefined();
+    expect(asHumanColor('#f9e1db')).toBeUndefined();
+  });
+});
+
+describe('deriveIconColor', () => {
+  test('uses dark text on bright presence colors', () => {
+    expect(deriveIconColor('#F97316')).toBe('#1b1912');
+  });
+
+  test('uses white text on dark presence colors', () => {
+    expect(deriveIconColor('#7C3AED')).toBe('#ffffff');
   });
 });
 
@@ -136,6 +197,9 @@ describe('iconFromClientName', () => {
     expect(iconFromClientName('cursor')).toBe('cursor');
     expect(iconFromClientName('codex-mcp-client')).toBe('openai');
   });
+  test.each(['Cursor', 'cursor-vscode'])('maps %s to the Cursor icon', (name) => {
+    expect(iconFromClientName(name)).toBe('cursor');
+  });
   test('maps ACP registry agent ids to brand icons', () => {
     expect(iconFromClientName('claude-acp')).toBe('claude');
     expect(iconFromClientName('codex-acp')).toBe('openai');
@@ -151,11 +215,21 @@ describe('iconFromClientName', () => {
     expect(iconFromClientName('local-agent-mode-open-knowledge')).toBe('claude');
     expect(iconFromClientName('local-agent-mode-some-other-server')).toBe('claude');
   });
+  test('maps the name the Claude.ai connector sends to claude', () => {
+    expect(iconFromClientName('Anthropic/ClaudeAI')).toBe('claude');
+  });
+  test("maps the name Claude's hosted tool client sends to claude", () => {
+    expect(iconFromClientName('Anthropic/Toolbox')).toBe('claude');
+  });
   test('unknown or absent → bot', () => {
     expect(iconFromClientName('mystery-client')).toBe('bot');
     expect(iconFromClientName(undefined)).toBe('bot');
     expect(iconFromClientName('')).toBe('bot');
     expect(iconFromClientName('local-agent-mode')).toBe('bot');
+  });
+  test('a client named like an object property is unknown, not a brand', () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
+      expect(iconFromClientName(name), name).toBe('bot');
   });
 });
 
@@ -239,5 +313,28 @@ describe('getIdentity', () => {
   test('color is from the curated palette on first generation', () => {
     const identity = getIdentity();
     expect((HUMAN_COLORS as readonly string[]).includes(identity.color)).toBe(true);
+  });
+});
+
+describe('system writer registry', () => {
+  test.each([
+    'file-system',
+    'principal-unattributed',
+    'principal-anonymous',
+    'openknowledge-service',
+    'ok-generator',
+    'git-author-1a2b3c4d',
+  ])('%s is a system writer', (writerId) => {
+    expect(isSystemWriterId(writerId)).toBe(true);
+  });
+
+  test.each([
+    'usr_abcdefghijkl',
+    'agent-claude-code',
+    'git-upstream',
+    'git-author',
+    '0123456789abcdef0123456789abcdef',
+  ])('%s is not a system writer', (writerId) => {
+    expect(isSystemWriterId(writerId)).toBe(false);
   });
 });

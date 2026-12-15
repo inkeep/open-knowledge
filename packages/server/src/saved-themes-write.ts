@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, opendirSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -9,19 +9,21 @@ import {
   deriveSavedThemeName,
   parseSavedThemeId,
   type SavedThemeIdError,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import {
   atomicWriteFile,
   FileLockTimeoutError,
-  okUserHomeDir,
+  openKnowledgeUserHomeDir,
   withFileLock,
-} from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core/server';
 import { tracedAtomicFs, tracedMkdir, tracedUnlinkSync } from './fs-traced.ts';
 import {
+  findClaimingFilenames,
   readSavedThemeFile,
-  SAVED_THEME_DIRECTORY_ENTRY_CAP,
   SCHEME_EXTENSIONS,
   savedThemesDir,
+  schemeStem,
 } from './saved-themes-store.ts';
 import { recordSavedThemeDelete, recordSavedThemeSave } from './saved-themes-telemetry.ts';
 
@@ -33,7 +35,15 @@ interface SavedThemeWriteOptions {
   lockTimeoutMs?: number;
 }
 
+interface SavedThemeConditionalWriteOptions extends SavedThemeWriteOptions {
+  precondition?: () => boolean;
+}
+
+type WithPrecondition = SavedThemeWriteOptions & { precondition: () => boolean };
+type WithoutPrecondition = SavedThemeWriteOptions & { precondition?: undefined };
+
 type SavedThemeLockTimeoutResult = { ok: false; code: 'lock-timeout' };
+type SavedThemePreconditionResult = { ok: false; code: 'precondition-failed' };
 
 async function withSavedThemeWriteLock<T>(
   root: string,
@@ -41,8 +51,11 @@ async function withSavedThemeWriteLock<T>(
   fn: () => Promise<T>,
   timeoutMs?: number,
 ): Promise<T | SavedThemeLockTimeoutResult> {
-  const lockDir = resolve(okUserHomeDir(home));
-  await tracedMkdir(lockDir, { recursive: true });
+  const lockDir = resolve(openKnowledgeUserHomeDir(home));
+  await tracedMkdir(lockDir, {
+    recursive: true,
+    mode: cloudStateDirectoryMode(lockDir, { home: home }),
+  });
   const rootKey = createHash('sha256').update(resolve(root)).digest('hex').slice(0, 24);
   try {
     return await withFileLock(join(lockDir, `saved-themes-${rootKey}.lock`), fn, {
@@ -63,40 +76,10 @@ function targetState(path: string): 'missing' | 'regular' | 'unsafe' {
   }
 }
 
-function findClaimingFilenames(
-  root: string,
-  stem: string,
-): { complete: boolean; filenames: string[] } {
-  const filenames: string[] = [];
-  let dir: ReturnType<typeof opendirSync>;
-  try {
-    dir = opendirSync(root);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { complete: true, filenames };
-    throw err;
-  }
-
-  try {
-    for (let observed = 0; observed < SAVED_THEME_DIRECTORY_ENTRY_CAP; observed += 1) {
-      const entry = dir.readSync();
-      if (entry === null) return { complete: true, filenames: filenames.sort() };
-      const lowerName = entry.name.toLowerCase();
-      const extension = SCHEME_EXTENSIONS.find((candidate) => lowerName.endsWith(candidate));
-      if (extension && entry.name.slice(0, -extension.length) === stem) {
-        filenames.push(entry.name);
-      }
-    }
-    return { complete: dir.readSync() === null, filenames: filenames.sort() };
-  } finally {
-    try {
-      dir.closeSync();
-    } catch {}
-  }
-}
-
 export type SavedThemeSaveResult =
   | { ok: true; id: string; filename: string }
-  | { ok: false; code: 'name-taken' | SavedThemeIdError }
+  | { ok: false; code: 'name-taken'; heldWithoutId?: readonly string[] }
+  | { ok: false; code: SavedThemeIdError }
   | SavedThemeLockTimeoutResult;
 
 export async function saveSavedTheme(
@@ -123,14 +106,23 @@ export async function saveSavedTheme(
     root,
     home,
     async () => {
-      const claims = findClaimingFilenames(root, derived.stem);
-      if (!claims.complete || claims.filenames.length > 0) return { ok: false, code: 'name-taken' };
+      const claims = findClaimingFilenames(root, derived.stem, { foldCase: true });
+      if (!claims.complete) return { ok: false, code: 'name-taken' };
+      if (claims.filenames.length > 0) {
+        const heldWithoutId = claims.filenames.filter((name) => schemeStem(name) !== derived.stem);
+        return heldWithoutId.length > 0
+          ? { ok: false, code: 'name-taken', heldWithoutId }
+          : { ok: false, code: 'name-taken' };
+      }
 
       const filename = `${derived.stem}${params.extension ?? SAVE_EXTENSION}`;
       if (targetState(join(root, filename)) !== 'missing') {
         return { ok: false, code: 'name-taken' };
       }
-      await tracedMkdir(root, { recursive: true });
+      await tracedMkdir(root, {
+        recursive: true,
+        mode: cloudStateDirectoryMode(root, { home: home }),
+      });
       await atomicWriteFile(join(root, filename), base16ToYaml(params.scheme), {
         fs: tracedAtomicFs,
         sweepStaleTmps: false,
@@ -147,9 +139,19 @@ export type SavedThemeUpdateResult =
   | { ok: false; code: 'ambiguous-id' | 'invalid-id' | 'not-found' | 'unsafe-target' }
   | SavedThemeLockTimeoutResult;
 
+export type SavedThemeConditionalUpdateResult =
+  | SavedThemeUpdateResult
+  | SavedThemePreconditionResult;
+
+export function updateSavedTheme(
+  params: { id: string; scheme: Base16Scheme } & WithPrecondition,
+): Promise<SavedThemeConditionalUpdateResult>;
+export function updateSavedTheme(
+  params: { id: string; scheme: Base16Scheme } & WithoutPrecondition,
+): Promise<SavedThemeUpdateResult>;
 export async function updateSavedTheme(
-  params: { id: string; scheme: Base16Scheme } & SavedThemeWriteOptions,
-): Promise<SavedThemeUpdateResult> {
+  params: { id: string; scheme: Base16Scheme } & SavedThemeConditionalWriteOptions,
+): Promise<SavedThemeConditionalUpdateResult> {
   const parsed = parseSavedThemeId(params.id);
   if (!parsed.ok) return { ok: false, code: 'invalid-id' };
 
@@ -159,6 +161,7 @@ export async function updateSavedTheme(
     root,
     home,
     async () => {
+      if (params.precondition?.() === false) return { ok: false, code: 'precondition-failed' };
       const claims = findClaimingFilenames(root, parsed.stem);
       if (!claims.complete) return { ok: false, code: 'ambiguous-id' };
       const { filenames } = claims;
@@ -189,9 +192,19 @@ export type SavedThemeDeleteResult =
   | { ok: false; code: 'ambiguous-id' | 'invalid-id' | 'unusable-theme' }
   | SavedThemeLockTimeoutResult;
 
+export type SavedThemeConditionalDeleteResult =
+  | SavedThemeDeleteResult
+  | SavedThemePreconditionResult;
+
+export function deleteSavedTheme(
+  params: { id: string } & WithPrecondition,
+): Promise<SavedThemeConditionalDeleteResult>;
+export function deleteSavedTheme(
+  params: { id: string } & WithoutPrecondition,
+): Promise<SavedThemeDeleteResult>;
 export async function deleteSavedTheme(
-  params: { id: string } & SavedThemeWriteOptions,
-): Promise<SavedThemeDeleteResult> {
+  params: { id: string } & SavedThemeConditionalWriteOptions,
+): Promise<SavedThemeConditionalDeleteResult> {
   const parsed = parseSavedThemeId(params.id);
   if (!parsed.ok) return { ok: false, code: 'invalid-id' };
 
@@ -201,6 +214,7 @@ export async function deleteSavedTheme(
     root,
     home,
     async () => {
+      if (params.precondition?.() === false) return { ok: false, code: 'precondition-failed' };
       const claims = findClaimingFilenames(root, parsed.stem);
       if (!claims.complete) return { ok: false, code: 'ambiguous-id' };
       const { filenames } = claims;

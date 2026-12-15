@@ -7,7 +7,7 @@ test('a document opens in a browser that lacks Promise.withResolvers', async ({ 
     Reflect.deleteProperty(Promise, 'withResolvers');
   });
 
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
 
   await expectDocumentOpen(page, docName);
 });

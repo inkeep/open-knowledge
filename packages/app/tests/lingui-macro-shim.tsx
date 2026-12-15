@@ -40,8 +40,19 @@ export function t(arg: MacroArg, ...values: unknown[]): string {
   return resolveMessage(arg, values);
 }
 
-export function msg(arg: MacroArg, ...values: unknown[]): string {
-  return resolveMessage(arg, values);
+export function msg(arg: MacroArg, ...values: unknown[]): MessageDescriptor & { id: string } {
+  if (typeof arg === 'string') return { id: arg, message: arg };
+  if (!isTemplateStrings(arg)) return { ...arg, id: arg.id ?? arg.message ?? '' };
+  const message = arg.reduce(
+    (acc, segment, index) => acc + segment + (index < values.length ? `{${index}}` : ''),
+    '',
+  );
+  if (values.length === 0) return { id: message, message };
+  return {
+    id: message,
+    message,
+    values: Object.fromEntries(values.map((value, index) => [String(index), value])),
+  };
 }
 
 export function defineMessage(arg: MacroArg, ...values: unknown[]): string {

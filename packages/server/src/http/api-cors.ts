@@ -1,0 +1,23 @@
+import { CLIENT_VERSION_HEADER, CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core';
+import {
+  BRAIN_ID_HEADER,
+  DEPRECATION_RESPONSE_HEADER,
+  FOLDER_SYNC_IDENTITY_HEADER,
+  SESSION_ID_HEADER,
+  SESSION_NAME_HEADER,
+} from '@inkeep/openknowledge-core/public-api';
+import { REQUEST_ID_HEADER } from './fetch-request-id.ts';
+
+const NON_DURABLE_WRITE_HEADER = 'openknowledge-write-durability';
+
+const RETRY_AFTER_HEADER = 'retry-after';
+
+export const API_CORS_ALLOW_METHODS = 'GET, POST, PUT, DELETE, OPTIONS';
+
+export const PUBLIC_API_CORS_ALLOW_METHODS = 'GET, QUERY, POST, PUT, PATCH, DELETE, OPTIONS';
+
+export const API_CORS_ALLOW_HEADERS = `Content-Type, Authorization, traceparent, tracestate, baggage, ${REQUEST_ID_HEADER}, ${CLIENT_VERSION_HEADER.protocol}, ${CLIENT_VERSION_HEADER.runtime}, ${CONNECTION_TYPE_HEADER}, ${SESSION_ID_HEADER}, ${SESSION_NAME_HEADER}, ${BRAIN_ID_HEADER}, ${FOLDER_SYNC_IDENTITY_HEADER.protocol}, ${FOLDER_SYNC_IDENTITY_HEADER.binding}`;
+
+export const API_CORS_EXPOSE_HEADERS = `${REQUEST_ID_HEADER}, ${NON_DURABLE_WRITE_HEADER}`;
+
+export const PUBLIC_API_CORS_EXPOSE_HEADERS = `${API_CORS_EXPOSE_HEADERS}, ${RETRY_AFTER_HEADER}, ${DEPRECATION_RESPONSE_HEADER.deprecation}, ${DEPRECATION_RESPONSE_HEADER.sunset}`;

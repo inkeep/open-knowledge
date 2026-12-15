@@ -1,41 +1,47 @@
+import { renderEntityName } from '@/components/entity-name';
+
 // oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
-import type { SkillDiscover } from '@inkeep/open-knowledge-core/skills-catalog/schema';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  isRegistryShorthandSource,
+  parseSkillsShWebsiteSource,
+} from '@inkeep/openknowledge-core/skills-catalog/acquire/source-spec';
+import type { SkillDiscover } from '@inkeep/openknowledge-core/skills-catalog/schema';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FileArchive, Folder, GitBranch } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { DialogBody, DialogFooter } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Button } from '@/components/ui/base-button';
+import { DialogBody, DialogFooter } from '@/components/ui/base-dialog';
+import { Label } from '@/components/ui/base-label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/base-radio-group';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select';
+} from '@/components/ui/base-select';
+import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { announceSkillImport } from '@/lib/skill-import-toast';
-import { SKILL_SCOPE_ORDER, useSkillScopeLabels } from '@/lib/skill-scope';
+import { useSkillScopeLabels } from '@/lib/skill-scope';
 import { discoverSkillsInSource, importSkill, uploadSkill } from '@/lib/skills-api';
+import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
 type SkillSource = 'remote' | 'zip' | 'folder';
+
+const MACHINE_ONLY_SCOPES: readonly SkillScope[] = ['global'];
 
 const SOURCE_CARD_BASE =
   'flex items-start justify-between gap-3 rounded-md border p-3 text-sm font-normal transition-colors cursor-pointer';
 
 export function ImportSkillForm({
-  defaultScope,
   onOpenChange,
   onImported,
 }: {
-  defaultScope: SkillScope;
   onOpenChange: (open: boolean) => void;
   onImported: (imported: { scope: SkillScope; name: string }) => void;
 }) {
@@ -46,8 +52,9 @@ export function ImportSkillForm({
   const scopeId = useId();
   const fileId = useId();
   const scopeLabels = useSkillScopeLabels();
+  const scopeChoices = MACHINE_ONLY_SCOPES.map((s) => ({ value: s, label: scopeLabels[s] }));
 
-  const [scope, setScope] = useState<SkillScope>(defaultScope);
+  const [scope, setScope] = useState<SkillScope>('global');
   const [source, setSource] = useState<SkillSource>('remote');
   const [reference, setReference] = useState('');
   const [skill, setSkill] = useState('');
@@ -75,7 +82,11 @@ export function ImportSkillForm({
   const uploadFolderName = files?.[0]?.webkitRelativePath?.split('/')[0] ?? '';
 
   useEffect(() => {
-    if (isUpload || trimmedReference === '') {
+    if (
+      isUpload ||
+      (parseSkillsShWebsiteSource(trimmedReference) === null &&
+        !isRegistryShorthandSource(trimmedReference))
+    ) {
       setDiscovered(null);
       setDiscovering(false);
       setDiscoverMiss(false);
@@ -115,18 +126,10 @@ export function ImportSkillForm({
     if (!canSubmit) return;
     setBusy(true);
     if (isUpload && files !== null) {
-      const fd = new FormData();
-      if (source === 'zip') {
-        fd.append('file', files[0]);
-      } else {
-        for (const f of Array.from(files)) {
-          fd.append('files', f, f.webkitRelativePath || f.name);
-        }
-      }
-      const result = await uploadSkill(fd, scope);
+      const result = await uploadSkill(Array.from(files), scope);
       setBusy(false);
       if (!result.ok) {
-        toast.error(t`Upload failed: ${result.error}`);
+        toast.show({ title: t`Upload failed: ${result.error}`, tone: 'error' });
         return;
       }
       announceSkillImport('upload', result);
@@ -145,10 +148,19 @@ export function ImportSkillForm({
       if (result.skills && result.skills.length > 1) {
         setDiscovered(result.skills.map((name) => ({ name, description: null })));
         setSkill(result.skills[0]);
-        toast.info(t`This source bundles several skills — choose one, then Import.`);
+        toast.show({
+          title: t`This source bundles several skills — choose one, then Import.`,
+          tone: 'info',
+        });
         return;
       }
-      toast.error(t`Import failed: ${result.error}`);
+      toast.show({
+        title:
+          result.status === 409
+            ? t`A different skill with this name is already in your Global skills. Nothing was imported. Rename or delete that skill, then import again.`
+            : t`Import failed: ${result.error}`,
+        tone: 'error',
+      });
       return;
     }
     announceSkillImport('import', result);
@@ -163,14 +175,20 @@ export function ImportSkillForm({
           <Label htmlFor={scopeId}>
             <Trans>Scope</Trans>
           </Label>
-          <Select value={scope} onValueChange={(v) => setScope(v as SkillScope)}>
+          <Select
+            value={scope}
+            items={scopeChoices}
+            onValueChange={(next) => {
+              if (next !== null) setScope(next);
+            }}
+          >
             <SelectTrigger id={scopeId} className="w-full">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
-              {SKILL_SCOPE_ORDER.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {scopeLabels[s]}
+            <SelectContent align="start">
+              {scopeChoices.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -204,7 +222,7 @@ export function ImportSkillForm({
                   <Trans>Remote</Trans>
                 </span>
                 <span className="text-1sm text-muted-foreground">
-                  <Trans>GitHub, a git URL, or a local path.</Trans>
+                  <Trans>GitHub or a git URL.</Trans>
                 </span>
               </span>
               <RadioGroupItem id={`${sourceGroupId}-remote`} value="remote" className="mt-0.5" />
@@ -279,19 +297,13 @@ export function ImportSkillForm({
                   className="truncate text-sm text-muted-foreground"
                   data-testid="skill-upload-filename"
                 >
-                  {files && files.length > 0 ? (
-                    source === 'folder' ? (
-                      files.length === 1 ? (
-                        t`${uploadFolderName} — 1 file`
-                      ) : (
-                        t`${uploadFolderName} — ${files.length} files`
-                      )
-                    ) : (
-                      files[0].name
-                    )
-                  ) : (
-                    <Trans>No file selected</Trans>
-                  )}
+                  {files && files.length > 0
+                    ? source === 'folder'
+                      ? files.length === 1
+                        ? t`${uploadFolderName} — 1 file`
+                        : t`${uploadFolderName} — ${files.length} files`
+                      : files[0].name
+                    : t`No file selected`}
                 </span>
               </div>
             </>
@@ -306,19 +318,25 @@ export function ImportSkillForm({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void runSubmit();
                 }}
-                placeholder={t`owner/repo, a git URL, or a local path`}
+                placeholder={t`owner/repo or a git URL`}
                 className="font-mono"
               />
               {discovering || discoverMiss || (discovered && discovered.length === 1) ? (
                 <p className="text-1sm text-muted-foreground">
                   {discovering ? (
-                    <Trans>Checking source</Trans>
+                    <span>
+                      <Trans>Checking source</Trans>
+                    </span>
                   ) : discoverMiss ? (
-                    <Trans>
-                      No skill found at that source. Import will report why if you continue.
-                    </Trans>
+                    <span>
+                      <Trans>
+                        No skill found at that source. Import will report why if you continue.
+                      </Trans>
+                    </span>
                   ) : discovered && discovered.length === 1 ? (
-                    <Trans>Found one skill: {discovered[0].name}</Trans>
+                    <span>
+                      <Trans>Found one skill: {renderEntityName(discovered[0].name)}</Trans>
+                    </span>
                   ) : null}
                 </p>
               ) : null}
@@ -330,7 +348,12 @@ export function ImportSkillForm({
             <Label htmlFor={skillId}>
               <Trans>Which skill</Trans>
             </Label>
-            <Select value={skill} onValueChange={setSkill}>
+            <Select
+              value={skill}
+              onValueChange={(next) => {
+                if (next !== null) setSkill(next);
+              }}
+            >
               <SelectTrigger
                 id={skillId}
                 size="sm"
@@ -339,7 +362,7 @@ export function ImportSkillForm({
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent align="start">
                 {discovered.map((s) => (
                   <SelectItem key={s.name} value={s.name}>
                     {s.name}
@@ -358,31 +381,16 @@ export function ImportSkillForm({
           </p>
           <ul className="list-disc space-y-2.5 pl-4 text-sm text-muted-foreground marker:text-muted-foreground/50">
             <li>
-              {scope === 'project' ? (
-                <Trans>
-                  Saved into this project's skills folder (e.g.{' '}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em] text-foreground/80">
-                    .agents/skills
-                  </code>
-                  ), versioned alongside your project.
-                </Trans>
-              ) : (
-                <Trans>
-                  Saved into your global skills folder (e.g.{' '}
-                  <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em] text-foreground/80">
-                    ~/.agents/skills
-                  </code>
-                  ).
-                </Trans>
-              )}
+              <Trans>
+                Saved into your global skills folder (e.g.{' '}
+                <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em] text-foreground/80">
+                  ~/.agents/skills
+                </code>
+                ).
+              </Trans>
             </li>
             <li>
               <Trans>Any scripts are shown for review, never run.</Trans>
-            </li>
-            <li>
-              <Trans>
-                Install it to your other editors (Claude Code, Cursor, Codex) to share it.
-              </Trans>
             </li>
           </ul>
         </div>
@@ -404,12 +412,16 @@ export function ImportSkillForm({
           {busy ? (
             <>
               <Spinner aria-hidden="true" className="size-4" />
-              {isUpload ? <Trans>Uploading</Trans> : <Trans>Importing</Trans>}
+              <span>{isUpload ? <Trans>Uploading</Trans> : <Trans>Importing</Trans>}</span>
             </>
           ) : isUpload ? (
-            <Trans>Upload</Trans>
+            <span>
+              <Trans>Upload</Trans>
+            </span>
           ) : (
-            <Trans>Import</Trans>
+            <span>
+              <Trans>Import</Trans>
+            </span>
           )}
         </Button>
       </DialogFooter>

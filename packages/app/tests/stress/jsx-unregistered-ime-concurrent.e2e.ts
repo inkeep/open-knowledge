@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CONCURRENT_REPLACE_WINDOW_MS } from '@inkeep/open-knowledge-server';
+import { CONCURRENT_REPLACE_WINDOW_MS } from '@inkeep/openknowledge-server';
 import type { CDPSession, Page } from '@playwright/test';
 import type { ApiHelpers } from './_helpers';
 import { expect, isConcurrentOverwriteRefusal, test } from './_helpers';
@@ -18,7 +18,7 @@ async function setupBox(page: Page, api: ApiHelpers): Promise<string> {
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
   await api.replaceDoc(docName, '<CustomWidget>\n\nAAA\n\n</CustomWidget>\n');
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
@@ -40,6 +40,7 @@ async function setupBox(page: Page, api: ApiHelpers): Promise<string> {
     null,
     { timeout: 8_000 },
   );
+  await page.locator('.raw-mdx-fallback-wrapper .cm-content').first().waitFor();
   return docName;
 }
 

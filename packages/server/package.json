@@ -1,10 +1,46 @@
 {
-  "name": "@inkeep/open-knowledge-server",
+  "name": "@inkeep/openknowledge-server",
   "version": "0.0.0-unknown",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
+  "imports": {
+    "#optional-services": {
+      "workerd": "./src/optional-services.worker.ts",
+      "default": "./src/optional-services.node.ts"
+    }
+  },
   "exports": {
+    "./brain-reads-rpc": {
+      "@inkeep/source": "./src/brain-reads/rpc.ts",
+      "development": "./src/brain-reads/rpc.ts",
+      "types": "./dist/brain-reads-rpc.d.mts",
+      "default": "./dist/brain-reads-rpc.mjs"
+    },
+    "./fs-traced": {
+      "@inkeep/source": "./src/fs-traced.ts",
+      "development": "./src/fs-traced.ts",
+      "types": "./dist/fs-traced.d.mts",
+      "default": "./dist/fs-traced.mjs"
+    },
+    "./stat-signature": {
+      "@inkeep/source": "./src/stat-signature.ts",
+      "development": "./src/stat-signature.ts",
+      "types": "./dist/stat-signature.d.mts",
+      "default": "./dist/stat-signature.mjs"
+    },
+    "./kernel": {
+      "@inkeep/source": "./src/kernel.ts",
+      "development": "./src/kernel.ts",
+      "types": "./dist/kernel.d.mts",
+      "default": "./dist/kernel.mjs"
+    },
+    "./storage-runtime": {
+      "@inkeep/source": "./src/storage-runtime.ts",
+      "development": "./src/storage-runtime.ts",
+      "types": "./dist/storage-runtime.d.mts",
+      "default": "./dist/storage-runtime.mjs"
+    },
     ".": {
       "@inkeep/source": "./src/index.ts",
       "development": "./src/index.ts",
@@ -17,17 +53,317 @@
       "types": "./dist/parse-worker.d.mts",
       "default": "./dist/parse-worker.mjs"
     },
-    "./file-logger": {
-      "@inkeep/source": "./src/file-logger.ts",
-      "development": "./src/file-logger.ts",
-      "types": "./dist/file-logger.d.mts",
-      "default": "./dist/file-logger.mjs"
+    "./merge": {
+      "@inkeep/source": "./src/merge.ts",
+      "development": "./src/merge.ts",
+      "types": "./dist/merge.d.mts",
+      "default": "./dist/merge.mjs"
     },
-    "./fs/find-project-root": {
-      "@inkeep/source": "./src/fs/find-project-root.ts",
-      "development": "./src/fs/find-project-root.ts",
-      "types": "./dist/fs-find-project-root.d.mts",
-      "default": "./dist/fs-find-project-root.mjs"
+    "./telemetry": {
+      "@inkeep/source": "./src/telemetry.ts",
+      "development": "./src/telemetry.ts",
+      "types": "./dist/telemetry.d.mts",
+      "default": "./dist/telemetry.mjs"
+    },
+    "./sync-handshake-span-extension": {
+      "@inkeep/source": "./src/sync-handshake-span-extension.ts",
+      "development": "./src/sync-handshake-span-extension.ts",
+      "types": "./dist/sync-handshake-span-extension.d.mts",
+      "default": "./dist/sync-handshake-span-extension.mjs"
+    },
+    "./config-api": {
+      "@inkeep/source": "./src/config-api.ts",
+      "development": "./src/config-api.ts",
+      "types": "./dist/config-api.d.mts",
+      "default": "./dist/config-api.mjs"
+    },
+    "./config-file-watcher": {
+      "@inkeep/source": "./src/config-file-watcher.ts",
+      "development": "./src/config-file-watcher.ts",
+      "types": "./dist/config-file-watcher.d.mts",
+      "default": "./dist/config-file-watcher.mjs"
+    },
+    "./comments-api": {
+      "@inkeep/source": "./src/comments-api.ts",
+      "development": "./src/comments-api.ts",
+      "types": "./dist/comments-api.d.mts",
+      "default": "./dist/comments-api.mjs"
+    },
+    "./skill-registry-api": {
+      "@inkeep/source": "./src/skill-registry-api.ts",
+      "development": "./src/skill-registry-api.ts",
+      "types": "./dist/skill-registry-api.d.mts",
+      "default": "./dist/skill-registry-api.mjs"
+    },
+    "./api-contract": {
+      "@inkeep/source": "./src/api-contract.ts",
+      "development": "./src/api-contract.ts",
+      "types": "./dist/api-contract.d.mts",
+      "default": "./dist/api-contract.mjs"
+    },
+    "./api-openapi": {
+      "@inkeep/source": "./src/api-openapi.ts",
+      "development": "./src/api-openapi.ts",
+      "types": "./dist/api-openapi.d.mts",
+      "default": "./dist/api-openapi.mjs"
+    },
+    "./testing": {
+      "@inkeep/source": "./src/storage/conformance/index.ts",
+      "development": "./src/storage/conformance/index.ts",
+      "types": "./dist/testing.d.mts",
+      "default": "./src/storage/conformance/index.ts"
+    },
+    "./text-only-write": {
+      "@inkeep/source": "./src/text-only-write.ts",
+      "development": "./src/text-only-write.ts",
+      "types": "./dist/text-only-write.d.mts",
+      "default": "./dist/text-only-write.mjs"
+    },
+    "./storage-core": {
+      "@inkeep/source": "./src/storage-core.ts",
+      "development": "./src/storage-core.ts",
+      "types": "./dist/storage-core.d.mts",
+      "default": "./dist/storage-core.mjs"
+    },
+    "./operation-tracing": {
+      "@inkeep/source": "./src/operation-tracing.ts",
+      "development": "./src/operation-tracing.ts",
+      "types": "./dist/operation-tracing.d.mts",
+      "default": "./dist/operation-tracing.mjs"
+    },
+    "./brain-mcp": {
+      "@inkeep/source": "./src/mcp/brain/handler.ts",
+      "development": "./src/mcp/brain/handler.ts",
+      "types": "./dist/brain-mcp.d.mts",
+      "default": "./dist/brain-mcp.mjs"
+    },
+    "./brain-mcp-transport-error": {
+      "@inkeep/source": "./src/mcp/brain/shared/transport-error.ts",
+      "development": "./src/mcp/brain/shared/transport-error.ts",
+      "types": "./dist/brain-mcp-transport-error.d.mts",
+      "default": "./dist/brain-mcp-transport-error.mjs"
+    },
+    "./asset-serving": {
+      "@inkeep/source": "./src/asset-serving.ts",
+      "development": "./src/asset-serving.ts",
+      "types": "./dist/asset-serving.d.mts",
+      "default": "./dist/asset-serving.mjs"
+    },
+    "./doc-extensions": {
+      "@inkeep/source": "./src/doc-extensions.ts",
+      "development": "./src/doc-extensions.ts",
+      "types": "./dist/doc-extensions.d.mts",
+      "default": "./dist/doc-extensions.mjs"
+    },
+    "./runtime-logger": {
+      "@inkeep/source": "./src/runtime-logger.ts",
+      "development": "./src/runtime-logger.ts",
+      "types": "./dist/runtime-logger.d.mts",
+      "default": "./dist/runtime-logger.mjs"
+    },
+    "./trust-system-ca": {
+      "@inkeep/source": "./src/trust-system-ca.ts",
+      "development": "./src/trust-system-ca.ts",
+      "types": "./dist/trust-system-ca.d.mts",
+      "default": "./dist/trust-system-ca.mjs"
+    },
+    "./version-constants": {
+      "@inkeep/source": "./src/version-constants.ts",
+      "development": "./src/version-constants.ts",
+      "types": "./dist/version-constants.d.mts",
+      "default": "./dist/version-constants.mjs"
+    },
+    "./problem": {
+      "@inkeep/source": "./src/http/problem.ts",
+      "development": "./src/http/problem.ts",
+      "types": "./dist/problem.d.mts",
+      "default": "./dist/problem.mjs"
+    },
+    "./brain-action-authority": {
+      "@inkeep/source": "./src/brain-action-authority.ts",
+      "development": "./src/brain-action-authority.ts",
+      "types": "./dist/brain-action-authority.d.mts",
+      "default": "./dist/brain-action-authority.mjs"
+    },
+    "./entry-actions": {
+      "@inkeep/source": "./src/entry-actions.ts",
+      "development": "./src/entry-actions.ts",
+      "types": "./dist/entry-actions.d.mts",
+      "default": "./dist/entry-actions.mjs"
+    },
+    "./public-brain-actions": {
+      "@inkeep/source": "./src/public-brain-actions.ts",
+      "development": "./src/public-brain-actions.ts",
+      "types": "./dist/public-brain-actions.d.mts",
+      "default": "./dist/public-brain-actions.mjs"
+    },
+    "./brain-runtime": {
+      "@inkeep/source": "./src/brain-runtime.ts",
+      "development": "./src/brain-runtime.ts",
+      "types": "./dist/brain-runtime.d.mts",
+      "default": "./dist/brain-runtime.mjs"
+    },
+    "./skill-placements": {
+      "@inkeep/source": "./src/skill-placements-api.ts",
+      "development": "./src/skill-placements-api.ts",
+      "types": "./dist/skill-placements.d.mts",
+      "default": "./dist/skill-placements.mjs"
+    },
+    "./retired-home-move": {
+      "@inkeep/source": "./src/retired-home-move.ts",
+      "development": "./src/retired-home-move.ts",
+      "types": "./dist/retired-home-move.d.mts",
+      "default": "./dist/retired-home-move.mjs"
+    },
+    "./watcher-decisions": {
+      "@inkeep/source": "./src/watcher-decisions.ts",
+      "development": "./src/watcher-decisions.ts",
+      "types": "./dist/watcher-decisions.d.mts",
+      "default": "./dist/watcher-decisions.mjs"
+    },
+    "./brain-mcp-request-body": {
+      "@inkeep/source": "./src/mcp/brain/shared/request-body.ts",
+      "development": "./src/mcp/brain/shared/request-body.ts",
+      "types": "./dist/brain-mcp-request-body.d.mts",
+      "default": "./dist/brain-mcp-request-body.mjs"
+    },
+    "./brain-tool-definitions": {
+      "@inkeep/source": "./src/mcp/brain/definitions.ts",
+      "development": "./src/mcp/brain/definitions.ts",
+      "types": "./dist/brain-tool-definitions.d.mts",
+      "default": "./dist/brain-tool-definitions.mjs"
+    },
+    "./brain-mcp-catalog": {
+      "@inkeep/source": "./src/mcp/brain/catalog.ts",
+      "development": "./src/mcp/brain/catalog.ts",
+      "types": "./dist/brain-mcp-catalog.d.mts",
+      "default": "./dist/brain-mcp-catalog.mjs"
+    },
+    "./brain-mcp-device-settings": {
+      "@inkeep/source": "./src/mcp/brain/device-settings.ts",
+      "development": "./src/mcp/brain/device-settings.ts",
+      "types": "./dist/brain-mcp-device-settings.d.mts",
+      "default": "./dist/brain-mcp-device-settings.mjs"
+    },
+    "./brain-cloud-api-tools": {
+      "@inkeep/source": "./src/mcp/brain/generated/definitions.ts",
+      "development": "./src/mcp/brain/generated/definitions.ts",
+      "types": "./dist/brain-cloud-api-tools.d.mts",
+      "default": "./dist/brain-cloud-api-tools.mjs"
+    },
+    "./brain-forwarding": {
+      "@inkeep/source": "./src/brain-forwarding.ts",
+      "development": "./src/brain-forwarding.ts",
+      "types": "./dist/brain-forwarding.d.mts",
+      "default": "./dist/brain-forwarding.mjs"
+    },
+    "./server-discovery": {
+      "@inkeep/source": "./src/server-discovery.ts",
+      "development": "./src/server-discovery.ts",
+      "types": "./dist/server-discovery.d.mts",
+      "default": "./dist/server-discovery.mjs"
+    },
+    "./global-skill-import": {
+      "@inkeep/source": "./src/global-skill-import.ts",
+      "development": "./src/global-skill-import.ts",
+      "types": "./dist/global-skill-import.d.mts",
+      "default": "./dist/global-skill-import.mjs"
+    },
+    "./local-skill-host": {
+      "@inkeep/source": "./src/local-skill-host.ts",
+      "development": "./src/local-skill-host.ts",
+      "types": "./dist/local-skill-host.d.mts",
+      "default": "./dist/local-skill-host.mjs"
+    },
+    "./external-skill-documents": {
+      "@inkeep/source": "./src/external-skill-documents.ts",
+      "development": "./src/external-skill-documents.ts",
+      "types": "./dist/external-skill-documents.d.mts",
+      "default": "./dist/external-skill-documents.mjs"
+    },
+    "./skill-provenance": {
+      "@inkeep/source": "./src/skill-provenance-api.ts",
+      "development": "./src/skill-provenance-api.ts",
+      "types": "./dist/skill-provenance.d.mts",
+      "default": "./dist/skill-provenance.mjs"
+    },
+    "./polled-path-watcher": {
+      "@inkeep/source": "./src/polled-path-watcher.ts",
+      "development": "./src/polled-path-watcher.ts",
+      "types": "./dist/polled-path-watcher.d.mts",
+      "default": "./dist/polled-path-watcher.mjs"
+    },
+    "./machine-skill-catalog": {
+      "@inkeep/source": "./src/machine-skill-catalog.ts",
+      "development": "./src/machine-skill-catalog.ts",
+      "types": "./dist/machine-skill-catalog.d.mts",
+      "default": "./dist/machine-skill-catalog.mjs"
+    },
+    "./brain-public-api": {
+      "@inkeep/source": "./src/brain-public-api.ts",
+      "development": "./src/brain-public-api.ts",
+      "types": "./dist/brain-public-api.d.mts",
+      "default": "./dist/brain-public-api.mjs"
+    },
+    "./public-api-boundary": {
+      "@inkeep/source": "./src/public-api/boundary.ts",
+      "development": "./src/public-api/boundary.ts",
+      "types": "./dist/public-api-boundary.d.mts",
+      "default": "./dist/public-api-boundary.mjs"
+    },
+    "./public-api-handler": {
+      "@inkeep/source": "./src/public-api/handler.ts",
+      "development": "./src/public-api/handler.ts",
+      "types": "./dist/public-api-handler.d.mts",
+      "default": "./dist/public-api-handler.mjs"
+    },
+    "./device-skills-api": {
+      "@inkeep/source": "./src/device-skills-api.ts",
+      "development": "./src/device-skills-api.ts",
+      "types": "./dist/device-skills-api.d.mts",
+      "default": "./dist/device-skills-api.mjs"
+    },
+    "./local-endpoint-answer": {
+      "@inkeep/source": "./src/public-api/local-endpoint-answer.ts",
+      "development": "./src/public-api/local-endpoint-answer.ts",
+      "types": "./dist/local-endpoint-answer.d.mts",
+      "default": "./dist/local-endpoint-answer.mjs"
+    },
+    "./public-api-skill-registry": {
+      "@inkeep/source": "./src/public-api/skill-registry-reader.ts",
+      "development": "./src/public-api/skill-registry-reader.ts",
+      "types": "./dist/public-api-skill-registry.d.mts",
+      "default": "./dist/public-api-skill-registry.mjs"
+    },
+    "./public-api-brain-ownership": {
+      "@inkeep/source": "./src/public-api/brain-ownership.ts",
+      "development": "./src/public-api/brain-ownership.ts",
+      "types": "./dist/public-api-brain-ownership.d.mts",
+      "default": "./dist/public-api-brain-ownership.mjs"
+    },
+    "./public-api-conformance": {
+      "@inkeep/source": "./src/public-api/conformance.test-helper.ts",
+      "development": "./src/public-api/conformance.test-helper.ts",
+      "types": "./dist/public-api-conformance.d.mts",
+      "default": "./src/public-api/conformance.test-helper.ts"
+    },
+    "./brain-reads": {
+      "@inkeep/source": "./src/brain-reads/index.ts",
+      "development": "./src/brain-reads/index.ts",
+      "types": "./dist/brain-reads.d.mts",
+      "default": "./dist/brain-reads.mjs"
+    },
+    "./remote-shell": {
+      "@inkeep/source": "./src/bash/remote-shell/index.ts",
+      "development": "./src/bash/remote-shell/index.ts",
+      "types": "./dist/remote-shell.d.mts",
+      "default": "./dist/remote-shell.mjs"
+    },
+    "./legacy-skill-migration": {
+      "@inkeep/source": "./src/legacy-skill-migration.ts",
+      "development": "./src/legacy-skill-migration.ts",
+      "types": "./dist/legacy-skill-migration.d.mts",
+      "default": "./dist/legacy-skill-migration.mjs"
     }
   },
   "files": [
@@ -36,21 +372,28 @@
   ],
   "dependencies": {
     "@agentclientprotocol/sdk": "^1.1.0",
-    "@hocuspocus/server": "4.0.0-rc.1",
-    "@hono/node-server": "^2.0.12",
-    "@inkeep/open-knowledge-core": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.28.0",
-    "@napi-rs/keyring": "2.1.2",
+    "@hocuspocus/server": "4.6.0",
+    "@hono/node-server": "^2.1.11",
+    "@inkeep/openknowledge-core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.3.0",
     "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/api-logs": "^0.204.0",
     "@opentelemetry/context-async-hooks": "^2.0.0",
     "@opentelemetry/core": "^2.0.0",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.204.0",
     "@opentelemetry/exporter-metrics-otlp-http": "^0.204.0",
     "@opentelemetry/exporter-trace-otlp-http": "^0.204.0",
     "@opentelemetry/otlp-transformer": "^0.204.0",
     "@opentelemetry/resources": "^2.0.0",
+    "@opentelemetry/sdk-logs": "^0.204.0",
     "@opentelemetry/sdk-metrics": "^2.0.0",
     "@opentelemetry/sdk-trace-base": "^2.0.0",
     "@opentelemetry/semantic-conventions": "^1.30.0",
+    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/contract": "2.0.0-beta.55",
+    "@orpc/openapi": "2.0.0-beta.55",
+    "@orpc/server": "2.0.0-beta.55",
     "@tiptap/core": "^3.22.3",
     "@tiptap/pm": "^3.22.4",
     "@tiptap/y-tiptap": "3.0.3",
@@ -59,58 +402,63 @@
     "chokidar": "^5.0.0",
     "diff": "^8.0.4",
     "file-type": "^22.0.1",
-    "happy-dom": "^20.10.2",
-    "hono": "^4.12.29",
+    "happy-dom": "^21.0.4",
+    "hono": "^4.13.18",
     "ignore": "^5.3.2",
     "jsonc-parser": "^3.3.1",
-    "just-bash": "2.14.5",
+    "just-bash": "file:../../patches/just-bash/just-bash-a09afd506f17.tgz",
+    "lib0": "^0.2.117",
     "mermaid": "^11.14.0",
-    "mrmime": "^2.0.1",
     "pino": "^10.3.1",
     "pino-pretty": "^13.1.3",
-    "shell-quote": "^1.8.3",
-    "simple-git": "^3.36.0",
+    "range-parser": "^1.3.0",
+    "shell-quote": "~1.11.0",
     "sirv": "^3.0.1",
-    "undici": "~7.29.0",
-    "ws": "^8.20.0",
+    "undici": "~7.30.2",
+    "ws": "^8.23.2",
     "y-protocols": "^1.0.7",
     "yaml": "^2.7.1",
-    "yauzl": "^3.2.0",
-    "yazl": "^3.3.1",
     "yjs": "^13.6.30",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zod-openapi": "^6.0.3"
   },
   "optionalDependencies": {
     "@parcel/watcher": "^2.5.6"
   },
   "scripts": {
-    "build": "tsdown && pnpm run build:skill-bundles",
+    "build": "tsdown && node --import tsx --conditions=development scripts/generate-config-api-openapi.ts && pnpm run build:skill-bundles",
     "build:skill-bundles": "node --import tsx scripts/build-skill-bundles.ts",
     "typecheck": "pnpm run typecheck:bash && pnpm run typecheck:test-helper-callers && tsrs",
+    "cloud-contract:check": "node --import tsx --conditions=development scripts/cloud-tool-contract.ts --check",
+    "cloud-contract:write": "node --import tsx --conditions=development scripts/cloud-tool-contract.ts",
     "test": "vitest run",
+    "test:unit": "vitest run --project shared --project isolated",
     "test:shard1": "vitest run --shard=1/4",
     "test:shard2": "vitest run --shard=2/4",
     "test:shard3": "vitest run --shard=3/4",
     "test:shard4": "vitest run --shard=4/4",
     "test:network": "vitest run --config vitest.network.config.ts",
-    "test:mcp-inspector": "vitest run --config vitest.mcp-inspector.config.ts",
-    "measure:generated-index-sweep": "node --import tsx --conditions=development measure-generated-index-sweep.ts",
     "measure:observer-a-drain": "node --import tsx --conditions=development measure-observer-a-drain.ts",
     "typecheck:bash": "tsrs -p tsconfig.bash.json",
     "typecheck:test-helper-callers": "tsrs --noEmit -p tsconfig.test-helper-callers.json"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.3.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "^24.7.0",
+    "@types/range-parser": "^1.2.7",
     "@types/shell-quote": "^1.7.5",
     "@types/ws": "^8.18.1",
-    "@types/yauzl": "^2.10.3",
     "@types/yazl": "^2.4.6",
+    "ajv": "^8.18.0",
+    "ajv-formats": "^3.0.1",
+    "fast-check": "^4.6.0",
     "js-yaml": "~4.3.1",
-    "lib0": "^0.2.117",
+    "smol-toml": "^1.6.1",
     "ts-morph": "^28.0.0",
     "tsdown": "^0.22.14",
-    "tsrs": "0.20.0-ts7.1.0-beta",
-    "typescript": "~7.0.2"
+    "tsrs": "0.20.1-ts7.1.0-beta",
+    "typescript": "~7.0.2",
+    "yazl": "^3.3.1"
   }
 }

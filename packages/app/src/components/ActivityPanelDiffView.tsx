@@ -1,18 +1,9 @@
 import { Trans } from '@lingui/react/macro';
-import { MultiFileDiff } from '@pierre/diffs/react';
+import { FileDiff } from '@pierre/diffs/react';
 import type * as React from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
+import type { PreparedSourceDiff } from '@/lib/diff-presentation/protocol';
 import { okPierreTheme } from '@/lib/pierre-theme';
-
-interface ActivityPanelDiffViewProps {
-  before: string;
-  after: string;
-  cacheKey: string;
-}
-
-const PARSE_DIFF_OPTIONS = { context: 999_999 };
-
-const MAX_LINE_DIFF_LENGTH = 50_000;
 
 const GLYPH_STYLE_ATTR = 'data-ok-glyph-override';
 const GUTTER_ROW_SELECTOR = '[data-gutter] > [data-line-type]';
@@ -39,61 +30,51 @@ function hideGutterFromAssistiveTech(node: HTMLElement): void {
   }
 }
 
-function RawDiffFallback({ after }: { after: string }): React.JSX.Element {
-  return (
-    <pre className="whitespace-pre-wrap px-4 py-3 font-mono text-xs text-foreground/90">
-      {after}
-    </pre>
-  );
-}
-
 export function ActivityPanelDiffView({
-  before,
-  after,
-  cacheKey,
-}: ActivityPanelDiffViewProps): React.JSX.Element {
-  if (before === after) {
+  diff,
+  onRenderFailure,
+  unchangedLabel,
+}: {
+  diff: PreparedSourceDiff;
+  onRenderFailure: () => void;
+  unchangedLabel?: React.ReactNode;
+}): React.JSX.Element {
+  if (diff.stat.additions === 0 && diff.stat.deletions === 0) {
     return (
-      <div className="activity-panel-diff px-3 py-2 text-xs text-muted-foreground italic">
-        <Trans>No changes</Trans>
+      <div className="activity-panel-diff">
+        <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground italic">
+          {unchangedLabel ?? <Trans>No changes</Trans>}
+        </p>
+        <pre className="whitespace-pre-wrap px-4 py-3 font-mono text-xs text-foreground/90">
+          {diff.fileDiff.additionLines.join('')}
+        </pre>
       </div>
     );
   }
-
   return (
     <div className="activity-panel-diff">
       <ErrorBoundary
-        resetKeys={[cacheKey]}
-        fallback={<RawDiffFallback after={after} />}
-        onError={(error) =>
+        resetKeys={[diff]}
+        fallback={null}
+        onError={(error) => {
           console.error('[activity-panel-diff] Pierre render failed', {
-            cacheKey,
-            beforeLength: before.length,
-            afterLength: after.length,
+            beforeLength: diff.beforeLength,
+            afterLength: diff.afterLength,
+            beforeLineCount: diff.fileDiff.deletionLines.length,
+            afterLineCount: diff.fileDiff.additionLines.length,
             error,
-          })
-        }
+          });
+          onRenderFailure();
+        }}
       >
-        <MultiFileDiff
+        <FileDiff
+          fileDiff={diff.fileDiff}
           className="pierre-diff"
-          oldFile={{
-            name: 'document.md',
-            contents: before,
-            lang: 'text',
-            cacheKey: `${cacheKey}-before`,
-          }}
-          newFile={{
-            name: 'document.md',
-            contents: after,
-            lang: 'text',
-            cacheKey: `${cacheKey}-after`,
-          }}
           options={{
             diffStyle: 'unified',
             overflow: 'wrap',
-            maxLineDiffLength: MAX_LINE_DIFF_LENGTH,
+            lineDiffType: 'none',
             theme: okPierreTheme(),
-            parseDiffOptions: PARSE_DIFF_OPTIONS,
             disableFileHeader: true,
             diffIndicators: 'classic',
             onPostRender: hideGutterFromAssistiveTech,

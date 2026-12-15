@@ -12,25 +12,49 @@ interface ExportEntry {
 
 function readPkg(pkgRelative: string): {
   scripts: Record<string, string>;
+  dependencies: Record<string, string>;
   exports: Record<string, ExportEntry>;
 } {
   const pkgPath = resolve(import.meta.dirname ?? '.', '../..', pkgRelative, 'package.json');
   return JSON.parse(readFileSync(pkgPath, 'utf-8')) as {
     scripts: Record<string, string>;
+    dependencies: Record<string, string>;
     exports: Record<string, ExportEntry>;
   };
 }
 
+const TEST_ONLY_SUBPATHS = new Set(['./testing', './public-api-conformance']);
+const CHECKED_PACKAGES = ['core', 'server'];
+
 describe('dev-boot mechanism — predev hook + dist exports', () => {
-  test('packages/app has predev hook that builds core + server workspace deps', () => {
+  test('packages/app predev builds the local runtime and its workspace dependencies', () => {
     const { scripts } = readPkg('app');
     expect(scripts.predev, 'packages/app/package.json missing `predev` script').toBeDefined();
-    expect(scripts.predev).toContain('@inkeep/open-knowledge-core');
-    expect(scripts.predev).toContain('@inkeep/open-knowledge-server');
+    expect(scripts.predev).toContain('sh scripts/build-prerequisites-unless-turbo.sh');
+    expect(
+      readFileSync(
+        resolve(
+          import.meta.dirname ?? '.',
+          '../../app/scripts/build-prerequisites-unless-turbo.sh',
+        ),
+        'utf-8',
+      ),
+    ).toContain('exec turbo run build --filter=@inkeep/openknowledge-local-brain');
+    const { dependencies } = readPkg('local-brain');
+    for (const name of ['core', 'server', 'daemon', 'sqlite-storage']) {
+      expect(dependencies[`@inkeep/openknowledge-${name}`]).toBe('workspace:*');
+    }
   });
 
-  for (const pkgName of ['core', 'server']) {
-    describe(`@inkeep/open-knowledge-${pkgName}`, () => {
+  test('every test-only subpath is declared by a checked package', () => {
+    const declared = new Set(
+      CHECKED_PACKAGES.flatMap((pkgName) => Object.keys(readPkg(pkgName).exports)),
+    );
+    expect([...TEST_ONLY_SUBPATHS].filter((subpath) => !declared.has(subpath))).toEqual([]);
+  });
+
+  for (const pkgName of CHECKED_PACKAGES) {
+    describe(`@inkeep/openknowledge-${pkgName}`, () => {
       test('"." exports has default → ./dist/*.mjs', () => {
         const pkgExports = readPkg(pkgName).exports;
         const dot = pkgExports['.'];
@@ -46,9 +70,10 @@ describe('dev-boot mechanism — predev hook + dist exports', () => {
         ).toBeUndefined();
       });
 
-      test('every subpath that has `development` must also have `default` (no half-built exports)', () => {
+      test('every PROD subpath that has `development` must also have `default` → dist (no half-built exports)', () => {
         const pkgExports = readPkg(pkgName).exports;
         for (const subpath of Object.keys(pkgExports)) {
+          if (TEST_ONLY_SUBPATHS.has(subpath)) continue;
           const entry = pkgExports[subpath];
           if (!entry?.development) continue;
           expect(
@@ -61,6 +86,26 @@ describe('dev-boot mechanism — predev hook + dist exports', () => {
           ).toBeUndefined();
         }
       });
+
+      const testOnlySubpaths = Object.keys(readPkg(pkgName).exports).filter((subpath) =>
+        TEST_ONLY_SUBPATHS.has(subpath),
+      );
+      if (testOnlySubpaths.length > 0) {
+        test('every test-only subpath points at source, never a dist file it is not built into', () => {
+          const pkgExports = readPkg(pkgName).exports;
+          for (const subpath of testOnlySubpaths) {
+            const entry = pkgExports[subpath];
+            expect(
+              entry?.default,
+              `${pkgName} exports["${subpath}"] test-only default must resolve to source`,
+            ).toMatch(/^\.\/src\/.+\.ts$/);
+            expect(
+              entry?.node,
+              `${pkgName} exports["${subpath}"] must NOT have the node condition`,
+            ).toBeUndefined();
+          }
+        });
+      }
     });
   }
 });

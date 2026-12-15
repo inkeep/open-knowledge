@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-type ApiRoute = (url: URL, init?: RequestInit) => Response;
+type ApiRoute = (url: URL, init?: RequestInit) => Response | Promise<Response>;
 
 export function stubApiRoutes(routes: Readonly<Record<string, ApiRoute>>): void {
   const passthrough = globalThis.fetch;

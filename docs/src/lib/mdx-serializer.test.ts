@@ -243,6 +243,30 @@ describe('link rewriting', () => {
   });
 });
 
+describe('custom heading ids', () => {
+  test('a trailing [#id] sets the anchor on the page, so the Markdown heading leaves it out', () => {
+    expect(body('### Setting up a brain [#setting-up-a-project]\n')).toBe('### Setting up a brain');
+  });
+
+  test('the id is dropped after inline content too', () => {
+    expect(body('#### Stable and `Beta` on one brain [#stable-and-beta]\n')).toBe(
+      '#### Stable and `Beta` on one brain',
+    );
+  });
+
+  test('a heading inside a flattened component loses its id as well', () => {
+    expect(body('<Steps>\n\n## First step [#step-one]\n\n</Steps>\n', { Steps: 'flatten' })).toBe(
+      '## First step',
+    );
+  });
+
+  test('bracketed text that is not a trailing heading id stays', () => {
+    const md = body('## The [#id] suffix sets an anchor\n\nWrite [#id] at the end.\n');
+    expect(md).toContain('The \\[#id] suffix sets an anchor');
+    expect(md).toContain('Write \\[#id] at the end.');
+  });
+});
+
 describe('pinned stringify options', () => {
   test('are the exact set both apps depend on', () => {
     expect(STRINGIFY_OPTIONS).toEqual({ bullet: '-', rule: '-', listItemIndent: 'one' });

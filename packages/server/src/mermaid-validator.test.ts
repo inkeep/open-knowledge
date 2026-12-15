@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, test } from 'vitest';
-import {
-  extractMermaidFences,
-  setMermaidImporterForTests,
-  validateMermaidFences,
-} from './mermaid-validator.ts';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+import { ClientRequest, request } from 'node:http';
+import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
+import { extractMermaidFences, setMermaidImporterForTests } from './mermaid-validator.ts';
+import { validateMermaidFences } from './optional-services.node.ts';
 
 afterEach(() => {
   setMermaidImporterForTests(null);
@@ -110,7 +109,7 @@ describe('validateMermaidFences — real mermaid (type sweep + globals hygiene)'
       );
       expect(warnings, `expected a warning for ${name}`).toHaveLength(1);
       const w = warnings?.[0];
-      expect(w?.kind).toBe('mermaid-parse-error');
+      expect(w?.kind).toBe('mermaid_parse_error');
       expect(w?.fenceIndex).toBe(1);
       expect(w?.fenceFirstLine).toBe(firstLine);
       expect(w?.message).toContain('Parse error');
@@ -152,6 +151,54 @@ describe('validateMermaidFences — real mermaid (type sweep + globals hygiene)'
     expect(typeof window).toBe('undefined');
   });
 
+  test('diagram validation makes no network requests', async () => {
+    const requestedPaths: string[] = [];
+    const record = (message: unknown) => {
+      if (
+        typeof message === 'object' &&
+        message !== null &&
+        'request' in message &&
+        message.request instanceof ClientRequest
+      ) {
+        requestedPaths.push(new URL(message.request.path, 'http://localhost').pathname);
+      }
+    };
+    subscribe('http.client.request.created', record);
+    try {
+      const warnings = await validateMermaidFences(
+        "```mermaid\ngraph LR\n  A[\"<link rel='preload' as='fetch' href='/from-diagram-label'>\"] --> B\n```",
+        'no-network',
+      );
+      expect(warnings).toBeUndefined();
+      await new Promise((resolve) => setImmediate(resolve));
+      request('http://localhost:9/observer-control', { signal: AbortSignal.abort() }).on(
+        'error',
+        () => {},
+      );
+    } finally {
+      unsubscribe('http.client.request.created', record);
+    }
+    expect(requestedPaths).toEqual(['/observer-control']);
+  });
+
+  test('a malformed resource URL in a diagram label raises no error outside validation', async () => {
+    const escaped: unknown[] = [];
+    const record = (reason: unknown) => {
+      escaped.push(reason);
+    };
+    process.on('unhandledRejection', record);
+    onTestFinished(() => {
+      process.off('unhandledRejection', record);
+    });
+    const warnings = await validateMermaidFences(
+      "```mermaid\ngraph LR\n  A[\"<link rel='preload' as='fetch' href='http://['>\"] --> B\n```",
+      'malformed-hint',
+    );
+    expect(warnings).toBeUndefined();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(escaped).toEqual([]);
+  });
+
   test('docs without mermaid fences return undefined without any work', async () => {
     expect(
       await validateMermaidFences('# Plain doc\n\nNo diagrams here.', 'plain'),
@@ -178,8 +225,8 @@ describe('validateMermaidFences — containment (seamed parser)', () => {
       return Promise.reject(new Error('platform import failure'));
     });
     const doc = '```mermaid\ngraph LR\n A-->B\n```';
-    expect(await validateMermaidFences(doc, 'import-fail-1')).toBeUndefined();
-    expect(await validateMermaidFences(doc, 'import-fail-2')).toBeUndefined();
+    expect(await validateMermaidFences(doc, 'import-fail-1')).toBeNull();
+    expect(await validateMermaidFences(doc, 'import-fail-2')).toBeNull();
     expect(attempts).toBe(1);
   });
 

@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ElectronApplication, ElementHandle, JSHandle, Locator, Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
 import {
   dockUnitWidth,
   expectStoredDockArrangementChanged,
@@ -16,6 +17,7 @@ import {
 } from './_helpers/dock-workspace';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
 import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   PTY_PLATFORM_SKIP_REASON,
@@ -66,46 +68,23 @@ interface Seed {
   projectDir: string;
 }
 
-function seed({ skipRestoreState = false }: { skipRestoreState?: boolean } = {}): Seed {
+function seed(): Seed {
   const tmpHome = realpathSync(mkdtempSync(join(tmpdir(), 'ok-terminal-movement-home-')));
-  const projectDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-terminal-movement-project-')));
-  mkdirSync(join(projectDir, '.ok', 'local'), { recursive: true });
-  writeFileSync(join(projectDir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-  writeFileSync(join(projectDir, '.ok', 'local', 'config.yml'), 'terminal:\n  enabled: true\n');
-  writeFileSync(join(projectDir, 'start.md'), '# Start\n\nTerminal movement smoke.\n');
+  const brainDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-terminal-movement-project-')));
+  writeFileSync(join(brainDir, 'start.md'), '# Start\n\nTerminal movement smoke.\n');
   seedTerminalShellProfiles(tmpHome, { posixRestrictPath: true });
 
   const userDataDir = userDataDirFor(tmpHome);
   mkdirSync(userDataDir, { recursive: true });
-  if (!skipRestoreState) {
-    writeFileSync(
-      join(userDataDir, 'state.json'),
-      JSON.stringify({
-        recentProjects: [
-          {
-            path: projectDir,
-            name: 'Terminal Movement Smoke',
-            lastOpenedAt: new Date().toISOString(),
-          },
-        ],
-        lastOpenedProject: projectDir,
-        versionPendingInstall: null,
-        lastSeenVersion: null,
-        lastSuccessfulCheckAt: null,
-        stuckHintShown: false,
-      }),
-    );
-  }
 
-  return { tmpHome, userDataDir, projectDir };
+  return { tmpHome, userDataDir, projectDir: brainDir };
 }
 
 async function launchApp(s: Seed): Promise<ElectronApplication> {
-  const deepLink = `openknowledge://open?project=${encodeURIComponent(s.projectDir)}&doc=start`;
   return electron.launch(
     desktopLaunchOptions({
       target: TARGET,
-      args: [`--user-data-dir=${s.userDataDir}`, deepLink],
+      args: [`--user-data-dir=${s.userDataDir}`],
       timeout: 30_000,
       env: {
         ...process.env,
@@ -114,14 +93,17 @@ async function launchApp(s: Seed): Promise<ElectronApplication> {
           pinPosixZsh: true,
         }),
         OK_DESKTOP_E2E_SMOKE: '1',
-        OK_RECLAIM_DISABLE: '1',
+        OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
+        ...pickedFoldersEnv(s.projectDir),
       },
     }),
   );
 }
 
-async function findEditorWindow(app: ElectronApplication): Promise<Page> {
-  return waitForWindowByMode(app, 'editor');
+async function showBrain(app: ElectronApplication, s: Seed): Promise<Page> {
+  const page = await waitForWindowByMode(app, 'main');
+  await openFolderInWindow(page, s.projectDir, storedDocumentPath('start.md'));
+  return page;
 }
 
 async function dispatchRendererMenuAction(
@@ -495,8 +477,7 @@ test.describe('Terminal placement continuity — live Electron', () => {
     const s = seed();
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await widenEditorWindow(app, page, 1900, 900);
 
     await openTerminal(app, page);
@@ -589,11 +570,11 @@ test.describe('Terminal placement continuity — live Electron', () => {
     const s = seed();
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
+    const page = await showBrain(app, s);
     await widenEditorWindow(app, page, 1900, 900);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.evaluate(() => {
-      window.location.hash = '#/start';
+      window.location.hash = '#/start.md';
     });
     await expect(
       page.locator('.ProseMirror[contenteditable="true"]:not(.composer-prosemirror)').first(),
@@ -648,11 +629,10 @@ test.describe('Terminal placement continuity — live Electron', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const s = seed({ skipRestoreState: true });
+    const s = seed();
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await widenEditorWindow(app, page, 1900, 900);
 
     await openTerminal(app, page);
@@ -764,8 +744,7 @@ test.describe('Terminal placement continuity — live Electron', () => {
     const s = seed();
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
 
     await openTerminal(app, page);
     await expect
@@ -833,10 +812,10 @@ test.describe('Terminal placement continuity — live Electron', () => {
     const s = seed();
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
+    const page = await showBrain(app, s);
     await widenEditorWindow(app, page, 1900, 900);
     await page.evaluate(() => {
-      window.location.hash = '#/start';
+      window.location.hash = '#/start.md';
     });
     await expect(
       page.locator('.ProseMirror[contenteditable="true"]:not(.composer-prosemirror)').first(),

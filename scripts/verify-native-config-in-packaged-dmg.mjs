@@ -46,7 +46,7 @@ export function loadAndRoundTrip(nativeDir, deps = {}) {
     const parsed = JSON.parse(mod.parseTomlToJson('probe = 1'));
     if (parsed.probe !== 1) throw new Error('parseTomlToJson did not round-trip a scalar');
 
-    const upsert = mod.upsertMcpServer('', 'open-knowledge', JSON.stringify({ command: 'probe' }));
+    const upsert = mod.upsertMcpServer('', 'openknowledge', JSON.stringify({ command: 'probe' }));
     if (typeof upsert.text !== 'string') throw new Error('upsertMcpServer returned no text');
 
     const symlink = mod.resolveSymlinkWritePath(join(nativeDir, 'index.js'));
@@ -56,7 +56,7 @@ export function loadAndRoundTrip(nativeDir, deps = {}) {
 
     return { ok: true, backend: 'native', nativeDir, durationMs: now() - start };
   } catch (err) {
-    return { ok: false, error: (err && err.message) || String(err), nativeDir };
+    return { ok: false, error: err?.message || String(err), nativeDir };
   }
 }
 
@@ -70,7 +70,10 @@ async function resolveNativeDir(inputPath, kind, deps = {}) {
 
   if (kind === 'app') {
     const nativeDir = resolve(inputPath, ...APP_BUNDLE_SUBPATH);
-    return { nativeDir: exists(join(nativeDir, 'index.js')) ? nativeDir : null, cleanup: async () => {} };
+    return {
+      nativeDir: exists(join(nativeDir, 'index.js')) ? nativeDir : null,
+      cleanup: async () => {},
+    };
   }
 
   const runCommand = deps.runCommand ?? defaultRunCommand;
@@ -88,11 +91,17 @@ async function resolveNativeDir(inputPath, kind, deps = {}) {
     detached = true;
     try {
       await runCommand('hdiutil', ['detach', '-quiet', mountRoot]);
-    } catch {
-    }
+    } catch {}
   };
   try {
-    await runCommand('hdiutil', ['attach', '-nobrowse', '-readonly', '-mountpoint', mountRoot, abs]);
+    await runCommand('hdiutil', [
+      'attach',
+      '-nobrowse',
+      '-readonly',
+      '-mountpoint',
+      mountRoot,
+      abs,
+    ]);
     const apps = await listAppsInMount(mountRoot);
     if (apps.length === 0) throw new Error(`No .app bundle found in mounted DMG: ${abs}`);
     const appCopyPath = join(appCopyRoot, apps[0]);

@@ -3,9 +3,9 @@ import { buildAnchorSegments, commentColor, type PlacedAnchor } from './anchor-l
 
 const at = (id: string | null, from: number, to: number): PlacedAnchor => ({ id, from, to });
 
-const ACTIVE_FILL = commentColor(0.45);
+const ACTIVE_FILL = commentColor(0.28);
 const RESTING =
-  `border-radius:2px;padding-bottom:1px;cursor:pointer;background-color:${commentColor(0.22)};` +
+  `border-radius:2px;padding-bottom:1px;cursor:pointer;background-color:${commentColor(0.12)};` +
   `box-shadow:inset 0 -2px 0 ${commentColor(0.7)};`;
 const ACTIVE =
   `border-radius:2px;padding-bottom:1px;cursor:pointer;background-color:${ACTIVE_FILL};` +
@@ -19,7 +19,7 @@ describe('buildAnchorSegments', () => {
   });
 
   it('leaves a lone unattended highlight on its original style', () => {
-    expect(buildAnchorSegments([at('t1', 4, 12)])).toEqual([
+    expect(buildAnchorSegments([at('t1', 4, 12)])).toMatchObject([
       { from: 4, to: 12, threadId: 't1', style: RESTING },
     ]);
   });

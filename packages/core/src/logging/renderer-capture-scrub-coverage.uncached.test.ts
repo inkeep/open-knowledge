@@ -13,7 +13,9 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 
-const PACKAGES_DIR = fileURLToPath(new URL('../../../', import.meta.url));
+import { PACKAGES_SCAN_ROOT, SOURCE_DIRECTORY } from './renderer-capture-scrub-coverage.reads';
+
+const PACKAGES_DIR = fileURLToPath(new URL(`../../../../${PACKAGES_SCAN_ROOT}/`, import.meta.url));
 
 const CAPTURE_PRIMITIVE_CALL = /\b(?:mapConsoleLevel|parseStructuredConsoleMessage)\s*\(/;
 
@@ -47,7 +49,7 @@ function findCaptureSites(): string[] {
   const sites: string[] = [];
   for (const pkg of readdirSync(PACKAGES_DIR, { withFileTypes: true })) {
     if (!pkg.isDirectory() || SKIP_DIR_NAMES.has(pkg.name)) continue;
-    const srcDir = join(PACKAGES_DIR, pkg.name, 'src');
+    const srcDir = join(PACKAGES_DIR, pkg.name, SOURCE_DIRECTORY);
     if (!isDirectory(srcDir)) continue;
     for (const file of listSourceFiles(srcDir)) {
       const rel = relative(PACKAGES_DIR, file);
@@ -60,7 +62,7 @@ function findCaptureSites(): string[] {
   return sites.sort();
 }
 
-const PACKAGES_WITHOUT_SOURCE = new Set(['plugin']);
+const PACKAGES_WITHOUT_SOURCE = new Set(['plugin', 'slidev-toolchain']);
 
 function isDirectory(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
@@ -70,7 +72,9 @@ function packagesWithoutSource(packagesDir: string): string[] {
   return readdirSync(packagesDir)
     .filter((name) => existsSync(join(packagesDir, name, 'package.json')))
     .filter(
-      (name) => !isDirectory(join(packagesDir, name, 'src')) && !PACKAGES_WITHOUT_SOURCE.has(name),
+      (name) =>
+        !isDirectory(join(packagesDir, name, SOURCE_DIRECTORY)) &&
+        !PACKAGES_WITHOUT_SOURCE.has(name),
     )
     .sort();
 }

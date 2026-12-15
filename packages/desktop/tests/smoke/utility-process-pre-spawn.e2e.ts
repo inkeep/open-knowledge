@@ -8,7 +8,6 @@ import { homeEnv, SMOKE_ENABLED, userDataDirFor } from './_helpers/platform-gate
 import { expect, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
-const DARWIN = process.platform === 'darwin';
 
 const ECHO_UTILITY_SOURCE =
   "process.parentPort.on('message', (event) => process.parentPort.postMessage(event.data));\n";
@@ -27,7 +26,6 @@ function launchIsolated(tmpHome: string): Promise<ElectronApplication> {
 
 test.describe('Electron utilityProcess keeps the pre-spawn behaviour the forked project server wait relies on', () => {
   test.skip(!SMOKE_ENABLED, 'Set OK_DESKTOP_E2E_SMOKE=1 to run Electron smoke tests.');
-  test.skip(!DARWIN, 'Verified in the macOS desktop-smoke job.');
   test.skip(!TARGET.exists, TARGET.missingReason);
 
   test('a utility is not killed before it spawns, receives a message posted before it spawned, and is killed once it has spawned', async ({

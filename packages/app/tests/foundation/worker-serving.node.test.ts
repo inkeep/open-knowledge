@@ -35,7 +35,6 @@ describe('the serving a worker starts', () => {
     const { args } = serving.launch;
     expect(args[1]).toBe('start');
     expect(args[args.indexOf('--port') + 1]).toBe('41234');
-    expect(args[args.indexOf('--bind') + 1]).toBe('127.0.0.1');
   });
 
   test('without the opt-in the worker serves what the invocation names', () => {

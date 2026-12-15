@@ -1,29 +1,52 @@
+import type { OpenEnum } from '../public-api/response-enum.ts';
+import { isReservedBrainStatePath, OPENKNOWLEDGE_DIR } from './openknowledge-dir.ts';
+
 export const SYSTEM_DOC_NAME = '__system__';
 export const CC1_CONTRACT_VERSION = 1;
-
-export const CONFIG_DOC_NAME_PROJECT = '__config__/project';
-
-export const CONFIG_DOC_NAME_USER = '__user__/config.yml';
-
-export const CONFIG_DOC_NAME_PROJECT_LOCAL = '__local__/project';
-
-export const CONFIG_DOC_NAME_OKIGNORE = '__config__/okignore';
-
-export const CONFIG_DOC_NAMES = Object.freeze([
-  CONFIG_DOC_NAME_PROJECT,
-  CONFIG_DOC_NAME_PROJECT_LOCAL,
-  CONFIG_DOC_NAME_USER,
-  CONFIG_DOC_NAME_OKIGNORE,
-] as const);
-export type ConfigDocName = (typeof CONFIG_DOC_NAMES)[number];
 
 export const MANAGED_ARTIFACT_PREFIX_SKILL = '__skill__/';
 export const MANAGED_ARTIFACT_PREFIX_TEMPLATE = '__template__/';
 
 export const MANAGED_ARTIFACT_PREFIX_EXTSKILL = '__extskill__/';
 
+export const STORED_FILE_SESSION_PREFIX = '__file__/';
+
+export function isStoredFileSessionName(name: string): boolean {
+  return name.startsWith(STORED_FILE_SESSION_PREFIX);
+}
+
+export function storedFilePathOfSession(name: string): string | undefined {
+  if (!isStoredFileSessionName(name)) return undefined;
+  const path = name.slice(STORED_FILE_SESSION_PREFIX.length);
+  return path.length === 0 ? undefined : path;
+}
+
 export const MANAGED_ARTIFACT_SCOPES = ['project', 'global'] as const;
 export type ManagedArtifactScope = (typeof MANAGED_ARTIFACT_SCOPES)[number];
+
+export const SKILL_SCOPE_NAMES = ['brain', 'global'] as const;
+export type SkillScopeName = (typeof SKILL_SCOPE_NAMES)[number];
+
+const MANAGED_ARTIFACT_SCOPE_OF_SKILL_SCOPE = {
+  brain: 'project',
+  global: 'global',
+} as const satisfies Record<SkillScopeName, ManagedArtifactScope>;
+
+function isSkillScopeName(name: string): name is SkillScopeName {
+  return Object.hasOwn(MANAGED_ARTIFACT_SCOPE_OF_SKILL_SCOPE, name);
+}
+
+export function managedArtifactScopeOf(name: OpenEnum<SkillScopeName>): ManagedArtifactScope {
+  return isSkillScopeName(name) ? MANAGED_ARTIFACT_SCOPE_OF_SKILL_SCOPE[name] : 'project';
+}
+
+export function skillScopeNameOf(scope: ManagedArtifactScope): SkillScopeName {
+  return scope === 'project' ? 'brain' : scope;
+}
+
+export function isReservedForUserTree(name: string): boolean {
+  return name === SYSTEM_DOC_NAME || isManagedArtifactDocName(name);
+}
 
 export function isManagedArtifactDocName(name: string): boolean {
   return (
@@ -31,6 +54,28 @@ export function isManagedArtifactDocName(name: string): boolean {
     name.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE) ||
     name.startsWith(MANAGED_ARTIFACT_PREFIX_EXTSKILL)
   );
+}
+
+export function isReservedCatalogPath(path: string): boolean {
+  return (
+    isReservedForUserTree(path) ||
+    path === STORED_FILE_SESSION_PREFIX.slice(0, -1) ||
+    isStoredFileSessionName(path) ||
+    isReservedBrainStatePath(path)
+  );
+}
+
+const RESERVED_APP_FOLDERS = [
+  STORED_FILE_SESSION_PREFIX,
+  MANAGED_ARTIFACT_PREFIX_SKILL,
+  MANAGED_ARTIFACT_PREFIX_TEMPLATE,
+  MANAGED_ARTIFACT_PREFIX_EXTSKILL,
+] as const;
+
+type ReservedAppFolder = (typeof RESERVED_APP_FOLDERS)[number];
+
+export function reservedAppFolderOf(path: string): ReservedAppFolder | undefined {
+  return RESERVED_APP_FOLDERS.find((folder) => path.startsWith(folder));
 }
 
 export function externalSkillLiveDocName(name: string): string {
@@ -62,9 +107,9 @@ export function stripMdExt(path: string): string {
   return path.replace(/\.mdx?$/i, '');
 }
 
-export const LEGACY_SKILL_STORE_ROOT = '.ok/skills';
+export const LEGACY_SKILL_STORE_ROOT = `${OPENKNOWLEDGE_DIR}/skills`;
 
-export function projectSkillContentDocName(name: string): string {
+export function brainSkillContentDocName(name: string): string {
   return `${LEGACY_SKILL_STORE_ROOT}/${name}/SKILL`;
 }
 
@@ -105,13 +150,13 @@ export function resolveSkillBundleWikiTarget(target: string, sourceDocName: stri
   return `${skillDir}/${segments.join('/')}`;
 }
 
-export type ParsedProjectSkillBundleDoc =
+export type ParsedBrainSkillBundleDoc =
   | { name: string; kind: 'skill'; rel: null }
   | { name: string; kind: 'reference'; rel: string };
 
 const PROJECT_SKILL_BUNDLE_DOC_RE = /^\.[A-Za-z0-9_-]+\/skills\/([^/]+)\/(SKILL|references\/.+)$/;
 
-export function parseProjectSkillBundleDoc(docName: string): ParsedProjectSkillBundleDoc | null {
+export function parseBrainSkillBundleDoc(docName: string): ParsedBrainSkillBundleDoc | null {
   const match = PROJECT_SKILL_BUNDLE_DOC_RE.exec(docName);
   if (!match) return null;
   const name = match[1] as string;
@@ -137,7 +182,7 @@ export function parseGlobalSkillBundleDoc(docName: string): ParsedGlobalSkillBun
 
 export function skillLiveDocName(scope: ManagedArtifactScope, name: string, host?: string): string {
   return scope === 'project'
-    ? projectSkillContentDocName(name)
+    ? brainSkillContentDocName(name)
     : `${MANAGED_ARTIFACT_PREFIX_SKILL}${scope}/${name}${host ? `@${host}` : ''}`;
 }
 
@@ -199,33 +244,4 @@ export function parseManagedArtifactName(name: string): ParsedManagedArtifactNam
     return { kind: 'skill', scope, name: skillName, host, rel };
   }
   return null;
-}
-
-const TEMPLATE_FILE_TARGET_RE = /^(?:(.+)\/)?\.ok\/templates\/([^/]+?)(?:\.md)?$/;
-
-export type ParsedTemplateName = { folder: string; name: string };
-
-export function templateContentDocName(folderRel: string, name: string): string {
-  const folder = folderRel.replace(/^\/+|\/+$/g, '');
-  return folder ? `${folder}/.ok/templates/${name}` : `.ok/templates/${name}`;
-}
-
-export function parseTemplateContentDocName(docName: string): ParsedTemplateName | null {
-  const match = TEMPLATE_FILE_TARGET_RE.exec(docName);
-  if (!match) return null;
-  return { folder: (match[1] ?? '').replace(/^\/+|\/+$/g, ''), name: match[2] as string };
-}
-
-export function parseLegacyTemplateDocName(name: string): ParsedTemplateName | null {
-  if (!name.startsWith(MANAGED_ARTIFACT_PREFIX_TEMPLATE)) return null;
-  const rest = name.slice(MANAGED_ARTIFACT_PREFIX_TEMPLATE.length);
-  if (!rest) return null;
-  const lastSlash = rest.lastIndexOf('/');
-  const encodedName = lastSlash < 0 ? rest : rest.slice(lastSlash + 1);
-  if (!encodedName) return null;
-  const encodedFolder = lastSlash < 0 ? '' : rest.slice(0, lastSlash);
-  return {
-    folder: decodeManagedSegments(encodedFolder),
-    name: decodeManagedSegments(encodedName),
-  };
 }

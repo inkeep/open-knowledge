@@ -2,14 +2,14 @@ import {
   collectFootnoteIdentifiers,
   findFootnoteDefinitionInsertPos,
   nextFootnoteIdentifier,
-} from '@inkeep/open-knowledge-core/extensions/footnote-reference';
+} from '@inkeep/openknowledge-core/extensions/footnote-reference';
 import { useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
 import { useEditorState } from '@tiptap/react';
 import { Superscript } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button } from '@/components/ui/base-button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 
 function hasFootnoteSchema(editor: Editor): boolean {
   const nodes = editor.schema.nodes;
@@ -81,22 +81,24 @@ export function FootnoteBubbleButton({ editor }: { editor: Editor }): ReactNode 
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          data-testid="footnote-bubble-button"
-          className="text-accent-foreground/80"
-          aria-label={t`Convert selection to footnote`}
-          onMouseDown={(e) => {
-            e.preventDefault();
-            wrapSelection();
-          }}
-          disabled={disabled}
-        >
-          <Superscript className="size-3.5" aria-hidden="true" />
-        </Button>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            data-testid="footnote-bubble-button"
+            className="text-accent-foreground/80"
+            aria-label={t`Convert selection to footnote`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              wrapSelection();
+            }}
+            disabled={disabled}
+          />
+        }
+      >
+        <Superscript className="size-3.5" aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent
         side="bottom"

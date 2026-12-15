@@ -1,17 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import {
-  AgentPatchRequestSchema,
-  AgentWriteBatchEntrySchema,
-  AgentWriteBatchRequestSchema,
-  AgentWriteMdRequestSchema,
-  AgentWriteRequestSchema,
-} from './agent-write.ts';
+import * as agentWriteSchemas from './agent-write.ts';
+import { AgentPatchRequestSchema, AgentWriteMdRequestSchema } from './agent-write.ts';
 
 const excludedCodePoints = Array.from({ length: 32 }, (_, code) => code).filter(
   (code) => ![9, 10, 13].includes(code),
 );
 const fields = [
-  { label: 'AgentWriteRequestSchema', name: 'content', schema: AgentWriteRequestSchema, body: {} },
   {
     label: 'AgentWriteMdRequestSchema',
     name: 'markdown',
@@ -23,12 +17,6 @@ const fields = [
     name: 'replace',
     schema: AgentPatchRequestSchema,
     body: { find: 'old' },
-  },
-  {
-    label: 'AgentWriteBatchEntrySchema',
-    name: 'markdown',
-    schema: AgentWriteBatchEntrySchema,
-    body: { docName: 'note' },
   },
 ] as const;
 
@@ -43,6 +31,11 @@ describe.each(fields)('$label new $name admission', ({ name, schema, body }) => 
       expect(message).toContain('U+0000');
       expect(message).toMatch(/UTF-?16/i);
       expect(message).toMatch(/offset\D*0\b/i);
+      expect(message).toContain(
+        'New text/requested repair: remove/replace with printable escapes.',
+      );
+      expect(message).toContain('Ask the content owner before removing retained controls.');
+      expect(message).not.toContain('agent-composed');
       expect(message).not.toContain('\u0000');
       expect(message).not.toContain('sensitive-tail😀');
     }
@@ -52,6 +45,9 @@ describe.each(fields)('$label new $name admission', ({ name, schema, body }) => 
     const result = schema.safeParse({ ...body, [name]: `x😀${String.fromCharCode(code)}tail` });
     expect(result.success).toBe(false);
     if (result.success) return;
+    expect(result.error.issues[0]).toMatchObject({
+      params: { contentControlAdmission: true, contentControlCodePoint: code },
+    });
     expect(result.error.issues.map((issue) => issue.path)).toContainEqual([name]);
     const message = result.error.issues.map((issue) => issue.message).join('\n');
     expect(message).toContain(`U+${code.toString(16).toUpperCase().padStart(4, '0')}`);
@@ -97,14 +93,10 @@ test('patch find remains able to match every excluded code point in existing sou
   }
 });
 
-test('mixed batch rejects the unsafe entry with an indexed field path', () => {
-  const result = AgentWriteBatchRequestSchema.safeParse({
-    docs: [
-      { docName: 'clean', markdown: '# Clean\n' },
-      { docName: 'unsafe', markdown: `x${String.fromCharCode(31)}` },
-    ],
-  });
-  expect(result.success).toBe(false);
-  if (result.success) return;
-  expect(result.error.issues.map((issue) => issue.path)).toContainEqual(['docs', 1, 'markdown']);
+test.each([
+  'AgentWriteRequestSchema',
+  'AgentWriteBatchEntrySchema',
+  'AgentWriteBatchRequestSchema',
+])('retired schema %s is not exported', (name) => {
+  expect(agentWriteSchemas).not.toHaveProperty(name);
 });

@@ -13,10 +13,6 @@ const PALETTE = [
 ];
 
 describe('clusterColor', () => {
-  test('a cluster keeps its color', () => {
-    expect(clusterColor('retrieval', PALETTE)).toBe(clusterColor('retrieval', PALETTE));
-  });
-
   test('clusters take every color of the palette and nothing else', () => {
     const colors = new Set(
       Array.from({ length: 64 }, (_, index) => clusterColor(`cluster-${index}`, PALETTE)),

@@ -31,11 +31,15 @@ export async function runNestedPlaywright({
 }): Promise<NestedPlaywrightRun> {
   const runDir = mkdtempSync(join(tmpdir(), runDirPrefix));
   try {
-    const child = spawn(process.execPath, [PLAYWRIGHT_CLI, 'test', ...args], {
-      cwd: APP_PACKAGE_ROOT,
-      env: env(runDir),
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const child = spawn(
+      process.execPath,
+      [PLAYWRIGHT_CLI, 'test', ...args, '--output', join(runDir, 'test-results')],
+      {
+        cwd: APP_PACKAGE_ROOT,
+        env: env(runDir),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
     let transcript = '';
     child.stdout.on('data', (chunk: Buffer) => {
       transcript += chunk.toString('utf8');

@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { SERVER_AUTHORITY_LEASES_DIRNAME } from '@inkeep/open-knowledge-core';
+import { SERVER_AUTHORITY_LEASES_DIRNAME } from '@inkeep/openknowledge-core';
 import { z } from 'zod';
 import { tracedMkdirSync, tracedUnlinkSync, tracedWriteFileSync } from './fs-traced.ts';
 import { getLogger } from './logger.ts';
@@ -38,6 +38,7 @@ function leasePath(registryPath: string, ownerToken: string): string {
   return resolve(
     dirname(registryPath),
     SERVER_AUTHORITY_LEASES_DIRNAME,
+    // oxlint-disable-next-line ok/no-raw-uuid-validator -- a server authority owner token is a local lease token, never a Cloud resource ID
     `${z.uuid().parse(ownerToken)}.sqlite`,
   );
 }
@@ -150,6 +151,7 @@ export function collectServerAuthorityLeaseOrphansUnderRegistryTransaction(
   try {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith('.sqlite')) continue;
+      // oxlint-disable-next-line ok/no-raw-uuid-validator -- lease files are named by the local owner token, which stays a UUID
       const parsed = z.uuid().safeParse(entry.name.slice(0, -7));
       if (!parsed.success || referenced.has(parsed.data)) continue;
       const path = resolve(directory, entry.name);

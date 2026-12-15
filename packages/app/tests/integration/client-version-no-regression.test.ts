@@ -1,5 +1,5 @@
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { clientVersionHeaders } from '@inkeep/open-knowledge-core';
+import { clientVersionHeaders } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { buildAuthToken } from '../../src/lib/auth-token';
@@ -19,7 +19,7 @@ describe('read-blind server accepts instrumented clients', () => {
 
   test('HTTP: /api/server-info with x-ok-client-* headers returns 2xx', async () => {
     const res = await fetch(`http://127.0.0.1:${server.port}/api/server-info`, {
-      headers: clientVersionHeaders({ kind: 'cli', runtimeVersion: '9.9.9-test' }),
+      headers: clientVersionHeaders({ connectionType: 'desktop', runtimeVersion: '9.9.9-test' }),
     });
     expect(res.ok).toBe(true);
     await res.json();
@@ -32,7 +32,7 @@ describe('read-blind server accepts instrumented clients', () => {
       url: `ws://127.0.0.1:${server.port}/collab`,
       name: `test-${crypto.randomUUID()}`,
       document: doc,
-      token: buildAuthToken(null, null),
+      token: buildAuthToken('page', null, null),
       connect: true,
     });
     provider.on('authenticationFailed', () => {

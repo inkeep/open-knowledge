@@ -15,10 +15,11 @@ import {
   type Base16Scheme,
   deriveSavedThemeId,
   parseBase16Scheme,
+  parseSavedThemeId,
   SAVED_THEMES_DIRNAME,
   type SavedThemeIdError,
-} from '@inkeep/open-knowledge-core';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core';
+import { boundedErrnoCode, openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { errnoCode } from './http/handler-utils.ts';
 import { getLogger } from './logger.ts';
 import {
@@ -31,8 +32,6 @@ import {
 const log = getLogger('saved-themes');
 
 export const SCHEME_EXTENSIONS = ['.yaml', '.yml'] as const;
-
-export const SAVED_THEME_SCAN_CAP = 500;
 
 export const SAVED_THEME_DIRECTORY_ENTRY_CAP = 2_000;
 
@@ -60,31 +59,41 @@ interface SavedThemeWarning {
   filename: string;
   id?: string;
   code: SavedThemeWarningCode;
+  errno?: string;
   conflictingFilenames?: string[];
 }
 
 export type SavedThemeEntry = SavedThemeOk | SavedThemeWarning;
 
-export interface SavedThemeScanResult {
-  entries: SavedThemeEntry[];
-  truncated: boolean;
-}
+export type SavedThemeScanResult =
+  | {
+      readonly state: 'scanned';
+      readonly entries: SavedThemeEntry[];
+      readonly nextAfter: string | undefined;
+    }
+  | { readonly state: 'unsearchable' }
+  | { readonly state: 'unreadable'; readonly code: string | undefined };
 
 export interface ScanSavedThemesOptions {
   root?: string;
   homedirOverride?: string;
-  cap?: number;
+  after?: string;
+  limit?: number;
   observationCap?: number;
+  compareIds?: (left: string, right: string) => number;
 }
 
+const inIdOrder = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+
 export function savedThemesDir(homedirOverride?: string): string {
-  return resolve(okUserHomeDir(homedirOverride ?? homedir()), SAVED_THEMES_DIRNAME);
+  return resolve(openKnowledgeUserHomeDir(homedirOverride ?? homedir()), SAVED_THEMES_DIRNAME);
 }
 
 export function scanSavedThemes(options: ScanSavedThemesOptions = {}): SavedThemeScanResult {
   recordSavedThemeScan();
   const root = options.root ?? savedThemesDir(options.homedirOverride);
-  const cap = options.cap ?? SAVED_THEME_SCAN_CAP;
+  const limit = options.limit ?? Number.POSITIVE_INFINITY;
+  const { after, compareIds = inIdOrder } = options;
 
   const dirents: Dirent[] = [];
   let observationTruncated = false;
@@ -109,44 +118,45 @@ export function scanSavedThemes(options: ScanSavedThemesOptions = {}): SavedThem
         { root, reason: err instanceof Error ? err.message : String(err) },
         `failed to read saved-theme store at ${root} — treating as empty`,
       );
-    } else {
-      recordSavedThemeUsableCount(0);
+      return { state: 'unreadable', code: boundedErrnoCode(err) };
     }
-    return { entries: [], truncated: false };
+    recordSavedThemeUsableCount(0);
+    return { state: 'scanned', entries: [], nextAfter: undefined };
+  }
+  if (observationTruncated) {
+    log.warn(
+      { root, observationCap: dirents.length },
+      `saved-theme store at ${root} holds more entries than one scan reads; it cannot be listed.`,
+    );
+    return { state: 'unsearchable' };
   }
 
-  const candidates = dirents
+  const groups = new Map<string, { readonly id: string; readonly filenames: string[] }>();
+  for (const filename of dirents
     .filter(isSchemeCandidate)
     .map((d) => d.name)
-    .sort();
-
-  const groups = new Map<string, string[]>();
-  for (const filename of candidates) {
-    const stem = schemeStem(filename);
-    const group = groups.get(stem) ?? [];
-    group.push(filename);
-    groups.set(stem, group);
+    .sort()) {
+    const derived = deriveSavedThemeId(schemeStem(filename));
+    if (!derived.ok) continue;
+    const group = groups.get(derived.id) ?? { id: derived.id, filenames: [] };
+    group.filenames.push(filename);
+    groups.set(derived.id, group);
   }
 
-  const identities = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
-  const truncated = observationTruncated || identities.length > cap;
-  if (truncated) {
-    log.warn(
-      { root, cap, found: identities.length, observationTruncated },
-      `saved-theme store at ${root} exceeded a scan bound; the returned list is incomplete.`,
-    );
-  }
+  const following = [...groups.values()]
+    .filter(({ id }) => after === undefined || compareIds(id, after) > 0)
+    .sort((left, right) => compareIds(left.id, right.id));
+  const page = following.slice(0, limit);
 
   const entries: SavedThemeEntry[] = [];
-  for (const [stem, filenames] of identities.slice(0, cap)) {
+  for (const { id, filenames } of page) {
     const filename = filenames[0];
     if (!filename) continue;
     if (filenames.length > 1) {
-      const derived = deriveSavedThemeId(stem);
       entries.push({
         ok: false,
         filename,
-        ...(derived.ok ? { id: derived.id } : {}),
+        id,
         code: 'duplicate-identity',
         conflictingFilenames: filenames,
       });
@@ -156,7 +166,84 @@ export function scanSavedThemes(options: ScanSavedThemesOptions = {}): SavedThem
     if (entry) entries.push(entry);
   }
   recordSavedThemeUsableCount(entries.filter((entry) => entry.ok).length);
-  return { entries, truncated };
+  return {
+    state: 'scanned',
+    entries,
+    nextAfter: following.length > page.length ? page.at(-1)?.id : undefined,
+  };
+}
+
+export function findClaimingFilenames(
+  root: string,
+  stem: string,
+  options: { foldCase?: boolean } = {},
+): { complete: boolean; filenames: string[] } {
+  const claims = options.foldCase
+    ? (name: string) => schemeStem(name).toLowerCase() === stem.toLowerCase()
+    : (name: string) => schemeStem(name) === stem;
+  const filenames: string[] = [];
+  let dir: ReturnType<typeof opendirSync>;
+  try {
+    dir = opendirSync(root);
+  } catch (err) {
+    if (errnoCode(err) === 'ENOENT') return { complete: true, filenames };
+    throw err;
+  }
+
+  try {
+    for (let observed = 0; observed < SAVED_THEME_DIRECTORY_ENTRY_CAP; observed += 1) {
+      const entry = dir.readSync();
+      if (entry === null) return { complete: true, filenames: filenames.sort() };
+      if (isSchemeCandidate(entry) && claims(entry.name)) filenames.push(entry.name);
+    }
+    return { complete: dir.readSync() === null, filenames: filenames.sort() };
+  } finally {
+    try {
+      dir.closeSync();
+    } catch {}
+  }
+}
+
+export type SavedThemeLookup =
+  | { readonly state: 'found'; readonly entry: SavedThemeEntry }
+  | { readonly state: 'missing' }
+  | { readonly state: 'unsearchable' }
+  | { readonly state: 'unreadable'; readonly code: string | undefined };
+
+export function lookupSavedTheme(
+  id: string,
+  options: Pick<ScanSavedThemesOptions, 'root' | 'homedirOverride'> = {},
+): SavedThemeLookup {
+  const parsed = parseSavedThemeId(id);
+  if (!parsed.ok) return { state: 'missing' };
+  const root = options.root ?? savedThemesDir(options.homedirOverride);
+  let claims: ReturnType<typeof findClaimingFilenames>;
+  try {
+    claims = findClaimingFilenames(root, parsed.stem);
+  } catch (err) {
+    log.warn(
+      { root, reason: err instanceof Error ? err.message : String(err) },
+      `failed to read saved-theme store at ${root}; theme ${id} cannot be looked up`,
+    );
+    return { state: 'unreadable', code: boundedErrnoCode(err) };
+  }
+  if (!claims.complete) return { state: 'unsearchable' };
+  const [filename, ...others] = claims.filenames;
+  if (filename === undefined) return { state: 'missing' };
+  if (others.length > 0) {
+    return {
+      state: 'found',
+      entry: {
+        ok: false,
+        filename,
+        id,
+        code: 'duplicate-identity',
+        conflictingFilenames: claims.filenames,
+      },
+    };
+  }
+  const entry = readSavedThemeFile(root, filename);
+  return entry === null ? { state: 'missing' } : { state: 'found', entry };
 }
 
 function isSchemeCandidate(entry: Dirent): boolean {
@@ -165,10 +252,21 @@ function isSchemeCandidate(entry: Dirent): boolean {
   return SCHEME_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-function schemeStem(filename: string): string {
+export function schemeStem(filename: string): string {
   const lower = filename.toLowerCase();
   const extension = SCHEME_EXTENSIONS.find((ext) => lower.endsWith(ext));
   return extension ? filename.slice(0, -extension.length) : parse(filename).name;
+}
+
+function unreadableTheme(filename: string, id: string, err: unknown): SavedThemeWarning {
+  const errno = boundedErrnoCode(err);
+  return {
+    ok: false,
+    filename,
+    id,
+    code: 'read-failed',
+    ...(errno === undefined ? {} : { errno }),
+  };
 }
 
 export function readSavedThemeFile(root: string, filename: string): SavedThemeEntry | null {
@@ -193,7 +291,7 @@ export function readSavedThemeFile(root: string, filename: string): SavedThemeEn
       { root, filename, reason: err instanceof Error ? err.message : String(err) },
       `failed to inspect saved theme ${filename} — listed as unreadable`,
     );
-    return { ok: false, filename, id: derived.id, code: 'read-failed' };
+    return unreadableTheme(filename, derived.id, err);
   }
 
   let fd: number;
@@ -207,7 +305,7 @@ export function readSavedThemeFile(root: string, filename: string): SavedThemeEn
       { root, filename, reason: err instanceof Error ? err.message : String(err) },
       `failed to open saved theme ${filename} — listed as unreadable`,
     );
-    return { ok: false, filename, id: derived.id, code: 'read-failed' };
+    return unreadableTheme(filename, derived.id, err);
   }
 
   let raw: string;
@@ -236,7 +334,7 @@ export function readSavedThemeFile(root: string, filename: string): SavedThemeEn
       { root, filename, reason: err instanceof Error ? err.message : String(err) },
       `failed to read saved theme ${filename} — listed as unreadable`,
     );
-    return { ok: false, filename, id: derived.id, code: 'read-failed' };
+    return unreadableTheme(filename, derived.id, err);
   } finally {
     try {
       closeSync(fd);

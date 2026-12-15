@@ -1,4 +1,15 @@
-import { createServer, type IncomingMessage, type RequestListener, type Server } from 'node:http';
+import { once } from 'node:events';
+import http, {
+  type ClientRequest,
+  createServer,
+  type IncomingMessage,
+  request as namedHttpRequest,
+  type RequestListener,
+  type RequestOptions,
+  type Server,
+} from 'node:http';
+import https, { get as namedHttpsGet } from 'node:https';
+import type { LookupFunction } from 'node:net';
 import { Agent, Dispatcher, MockAgent } from 'undici';
 import { describe, expect, test } from 'vitest';
 import {
@@ -58,6 +69,29 @@ async function blockedBy(
   const outcome = await run().catch((error: unknown) => error);
   expect(outcome).toBeInstanceOf(NetConnectBlockedError);
   return outcome as NetConnectBlockedError;
+}
+
+const REFUSED_LOOPBACK_PORT = Number(new URL(REFUSED_LOOPBACK_ORIGIN).port);
+
+const resolveToLoopback: LookupFunction = (_hostname, options, callback) => {
+  if (options.all) callback(null, [{ address: '127.0.0.1', family: 4 }]);
+  else callback(null, '127.0.0.1', 4);
+};
+
+const toRefusedLoopback = {
+  port: REFUSED_LOOPBACK_PORT,
+  lookup: resolveToLoopback,
+} as const satisfies RequestOptions;
+
+function settle(send: () => ClientRequest): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const request = send();
+    request.once('response', (response: IncomingMessage) => {
+      response.resume();
+      resolve(response);
+    });
+    request.once('error', reject);
+  });
 }
 
 describe('isLoopbackHostname', () => {
@@ -324,6 +358,113 @@ describe('the installed fetch guard', () => {
     };
     expect(error.name).toBe('TypeError');
     expect(error.cause?.code).toBeUndefined();
+  });
+});
+
+describe('the installed node:http and node:https guard', () => {
+  test.each<readonly [string, (options: RequestOptions) => ClientRequest]>([
+    ['http.request', (options) => http.request(options).end()],
+    ['http.get', (options) => http.get(options)],
+    ['https.request', (options) => https.request(options).end()],
+    ['https.get', (options) => https.get(options)],
+    ['a named node:http request import', (options) => namedHttpRequest(options).end()],
+    ['a named node:https get import', (options) => namedHttpsGet(options)],
+  ])('%s to a non-loopback host is rejected before it connects', async (_entry, send) => {
+    const error = await blockedBy('blocked.invalid', () =>
+      settle(() => send({ hostname: 'blocked.invalid', ...toRefusedLoopback })),
+    );
+    expect(error.message).toContain('blocked.invalid');
+  });
+
+  test.each<readonly [string, () => ClientRequest]>([
+    [
+      'a URL string',
+      () =>
+        http
+          .request(`http://blocked.invalid:${REFUSED_LOOPBACK_PORT}/`, {
+            lookup: resolveToLoopback,
+          })
+          .end(),
+    ],
+    [
+      'a URL object',
+      () =>
+        http
+          .request(new URL(`http://blocked.invalid:${REFUSED_LOOPBACK_PORT}/`), {
+            lookup: resolveToLoopback,
+          })
+          .end(),
+    ],
+    [
+      'options naming the host field only',
+      () => http.request({ host: 'blocked.invalid', ...toRefusedLoopback }).end(),
+    ],
+    [
+      'options overriding a loopback URL hostname',
+      () =>
+        http
+          .request(REFUSED_LOOPBACK_ORIGIN, {
+            hostname: 'blocked.invalid',
+            lookup: resolveToLoopback,
+          })
+          .end(),
+    ],
+  ])(
+    'a request addressed through %s is rejected by the host it would reach',
+    async (_shape, send) => {
+      await blockedBy('blocked.invalid', () => settle(send));
+    },
+  );
+
+  test.each<readonly [string, (origin: string) => ClientRequest]>([
+    ['a loopback URL string', (origin) => http.request(`${origin}/`).end()],
+    [
+      'a loopback hostname through http.get',
+      (origin) => http.get({ hostname: '127.0.0.1', port: new URL(origin).port }),
+    ],
+    [
+      'options with no host, which Node sends to localhost',
+      (origin) => http.request({ port: new URL(origin).port, lookup: resolveToLoopback }).end(),
+    ],
+    [
+      'options overriding a non-loopback URL hostname with a loopback one',
+      (origin) =>
+        http
+          .request(`http://blocked.invalid:${new URL(origin).port}/`, { hostname: '127.0.0.1' })
+          .end(),
+    ],
+  ])('lets %s reach a real loopback server', async (_shape, send) => {
+    const target = await listen((_request, response) => response.end('reachable'));
+    try {
+      const response = await settle(() => send(target.origin));
+      expect(response.statusCode).toBe(200);
+    } finally {
+      await target.close();
+    }
+  });
+
+  test('lets an https request to a loopback host through to a real transport error', async () => {
+    const error = (await settle(() =>
+      https.request({ hostname: '127.0.0.1', port: REFUSED_LOOPBACK_PORT }).end(),
+    ).catch((caught: unknown) => caught)) as { code?: string; syscall?: string };
+    expect(error).not.toBeInstanceOf(NetConnectBlockedError);
+    expect(error.code).toBe('ECONNREFUSED');
+    expect(error.syscall).toBe('connect');
+  });
+
+  test('a blocked request fails through its error event, as an unreachable host would', async () => {
+    expectBlockedNetworkRequest('blocked.invalid');
+    const request = http.request({ hostname: 'blocked.invalid', ...toRefusedLoopback });
+    const failure = once(request, 'error');
+    request.end();
+    const [error] = await failure;
+    expect(error).toBeInstanceOf(NetConnectBlockedError);
+  });
+
+  test('installing twice keeps the same request functions', () => {
+    const before = [http.request, http.get, https.request, https.get];
+    installNoNetConnect();
+    expect([http.request, http.get, https.request, https.get]).toEqual(before);
   });
 });
 

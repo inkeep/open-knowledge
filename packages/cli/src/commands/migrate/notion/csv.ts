@@ -1,4 +1,5 @@
 export interface ParsedCsv {
+  malformed: boolean;
   header: string[];
   rows: string[][];
 }
@@ -31,6 +32,8 @@ export function parseCsv(input: string): ParsedCsv {
           field += '"';
           i++;
         } else {
+          if (i + 1 < text.length && !/[,\r\n]/.test(text[i + 1]))
+            return { header: [], rows: [], malformed: true };
           inQuotes = false;
         }
       } else {
@@ -41,6 +44,7 @@ export function parseCsv(input: string): ParsedCsv {
     }
 
     if (c === '"') {
+      if (field !== '') return { header: [], rows: [], malformed: true };
       inQuotes = true;
       started = true;
     } else if (c === ',') {
@@ -60,5 +64,5 @@ export function parseCsv(input: string): ParsedCsv {
 
   const header = records.length > 0 ? (records[0] as string[]) : [];
   const rows = records.slice(1);
-  return { header, rows };
+  return { header, rows, malformed: inQuotes || rows.some((row) => row.length > header.length) };
 }

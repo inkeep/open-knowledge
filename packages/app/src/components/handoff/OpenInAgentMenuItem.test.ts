@@ -1,4 +1,4 @@
-import type { InstallState, TargetData } from '@inkeep/open-knowledge-core';
+import type { InstallState, TargetData } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { KNOWN_TARGETS } from '@/lib/handoff/targets';
 
@@ -61,7 +61,7 @@ describe('computeRowHint — short inline status hint on the trigger row', () =>
   test('enabled row → null (no hint needed)', async () => {
     const { computeRowHint } = await import('./OpenInAgentMenuItem');
     const hint = computeRowHint({
-      target: targetById('claude-cowork'),
+      target: targetById('claude-code'),
       installState: { installed: true, lastChecked: 1 },
       isElectronHost: true,
     });
@@ -106,11 +106,9 @@ describe('computeRowState — Cursor parity with other targets (no host short-ci
 
 describe('computeRowState — branch 1: pre-probe', () => {
   test.each([
-    ['claude-cowork' as const, true],
     ['claude-code' as const, true],
     ['codex' as const, true],
     ['cursor' as const, true],
-    ['claude-cowork' as const, false],
     ['claude-code' as const, false],
     ['codex' as const, false],
     ['cursor' as const, false],
@@ -143,19 +141,6 @@ describe('computeRowState — branch 3: not installed → install affordance onl
     expect(state.tooltip?.installAction.url).toBe('https://developers.openai.com/codex/app');
   });
 
-  test('Claude Cowork disabled tooltip — install affordance', async () => {
-    const { computeRowState } = await import('./OpenInAgentMenuItem');
-    const state = computeRowState({
-      target: targetById('claude-cowork'),
-      installState: { installed: false, lastChecked: 1 },
-      isElectronHost: true,
-    });
-    expect(state.enabled).toBe(false);
-    expect(state.tooltip?.message).toBe('Requires Claude Desktop.');
-    expect(state.tooltip?.installAction.label).toBe('Install Claude Desktop →');
-    expect(state.tooltip?.installAction.url).toBe('https://claude.com/download');
-  });
-
   test('Claude disabled tooltip — install affordance', async () => {
     const { computeRowState } = await import('./OpenInAgentMenuItem');
     const state = computeRowState({
@@ -164,7 +149,9 @@ describe('computeRowState — branch 3: not installed → install affordance onl
       isElectronHost: true,
     });
     expect(state.enabled).toBe(false);
+    expect(state.tooltip?.message).toBe('Requires Claude Desktop.');
     expect(state.tooltip?.installAction.label).toBe('Install Claude Desktop →');
+    expect(state.tooltip?.installAction.url).toBe('https://claude.com/download');
   });
 
   test('Cursor (Electron) disabled tooltip — install affordance', async () => {
@@ -182,23 +169,21 @@ describe('computeRowState — branch 3: not installed → install affordance onl
 });
 
 describe('computeRowState — branch 4: installed → enabled', () => {
-  test.each([
-    ['claude-cowork' as const],
-    ['claude-code' as const],
-    ['codex' as const],
-    ['cursor' as const],
-  ])('row %s on Electron with installed:true is enabled, no tooltip', async (id) => {
-    const { computeRowState } = await import('./OpenInAgentMenuItem');
-    const state = computeRowState({
-      target: targetById(id),
-      installState: { installed: true, lastChecked: 1 },
-      isElectronHost: true,
-    });
-    expect(state.enabled).toBe(true);
-    expect(state.tooltip).toBeNull();
-  });
+  test.each([['claude-code' as const], ['codex' as const], ['cursor' as const]])(
+    'row %s on Electron with installed:true is enabled, no tooltip',
+    async (id) => {
+      const { computeRowState } = await import('./OpenInAgentMenuItem');
+      const state = computeRowState({
+        target: targetById(id),
+        installState: { installed: true, lastChecked: 1 },
+        isElectronHost: true,
+      });
+      expect(state.enabled).toBe(true);
+      expect(state.tooltip).toBeNull();
+    },
+  );
 
-  test.each([['claude-cowork' as const], ['claude-code' as const], ['codex' as const]])(
+  test.each([['claude-code' as const], ['codex' as const]])(
     'row %s on web with installed:true is enabled',
     async (id) => {
       const { computeRowState } = await import('./OpenInAgentMenuItem');

@@ -1,17 +1,18 @@
 /**
  * Nested CodeMirror sync math: `computeChange`'s minimal diffs, the `shouldEscapeNestedCM`
  * boundary predicate, and `computeCMSelectionForwarding`, the PM-to-CM selection mirror decision
- * (precedent #31, selection state as typed PM PluginState).
+ * (precedent #selection-as-plugin-state, selection state as typed PM PluginState).
  */
 
 import { EditorState as CMEditorState } from '@codemirror/state';
 import type { EditorView as CMEditorView } from '@codemirror/view';
-import { sharedExtensions } from '@inkeep/open-knowledge-core';
+import { sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { describe, expect, test } from 'vitest';
 import {
+  blurOutcome,
   computeChange,
   computeCMSelectionForwarding,
   shouldEscapeNestedCM,
@@ -389,13 +390,13 @@ describe('tryParseUpgrade', () => {
     expect(result?.[0].attrs.componentName).toBe('Callout');
   });
 
-  test('valid MDX for unregistered component → returns jsxComponent (caller handles wildcard)', () => {
+  test('valid MDX for unregistered component → returns its source block (the blur caller keeps or relabels it)', () => {
     const source = '<UnknownWidget foo="bar">\n\nbody\n\n</UnknownWidget>';
     const result = tryParseUpgrade(source, upgradeSchema);
-    expect(result).not.toBeNull();
     expect(result).toHaveLength(1);
-    expect(result?.[0].type.name).toBe('jsxComponent');
-    expect(result?.[0].attrs.componentName).toBe('UnknownWidget');
+    expect(result?.[0].type.name).toBe('rawMdxFallback');
+    expect(result?.[0].attrs.reason).toBe('Unregistered component: UnknownWidget');
+    expect(result?.[0].textContent).toBe(source);
   });
 
   test('plain paragraph text → returns [paragraph]', () => {
@@ -444,13 +445,13 @@ describe('tryParseUpgrade', () => {
     expect(result).toBeNull();
   });
 
-  test('nested compound with valid MDX → returns [outer jsxComponent]', () => {
+  test('nested unregistered compound with valid MDX → returns one source block for the outer component', () => {
     const source = '<Cards>\n\n<Card title="Foo" />\n\n</Cards>';
     const result = tryParseUpgrade(source, upgradeSchema);
-    expect(result).not.toBeNull();
     expect(result).toHaveLength(1);
-    expect(result?.[0].type.name).toBe('jsxComponent');
-    expect(result?.[0].attrs.componentName).toBe('Cards');
+    expect(result?.[0].type.name).toBe('rawMdxFallback');
+    expect(result?.[0].attrs.reason).toBe('Unregistered component: Cards');
+    expect(result?.[0].textContent).toBe(source);
   });
 
   test('heading source → returns [heading]', () => {
@@ -489,5 +490,95 @@ describe('tryParseUpgrade', () => {
     } finally {
       console.warn = originalWarn;
     }
+  });
+});
+
+describe('blurOutcome', () => {
+  const schema = getSchema(sharedExtensions);
+  const parseError = 'Expected a closing tag for `<Foo>`';
+  const renderError = 'Render error in <Callout>: boom';
+  const callout = '<Callout type="info">\n\nhello\n\n</Callout>';
+
+  test('a lone unregistered component whose box already says so is kept as is', () => {
+    const source = '<UnknownWidget foo="bar">\n\nbody\n\n</UnknownWidget>';
+    expect(
+      blurOutcome({
+        source,
+        reason: 'Unregistered component: UnknownWidget',
+        failedToRender: false,
+        schema,
+      }),
+    ).toEqual({ kind: 'keep' });
+  });
+
+  test('a parse error fixed into a lone unregistered component is relabelled, not swapped', () => {
+    expect(
+      blurOutcome({
+        source: '<Foo>\n\ntext\n\n</Foo>',
+        reason: parseError,
+        failedToRender: false,
+        schema,
+      }),
+    ).toEqual({ kind: 'relabel', reason: 'Unregistered component: Foo' });
+  });
+
+  test('a registered component wrapping an unregistered one upgrades to the shape a load gives', () => {
+    const outcome = blurOutcome({
+      source: '<Callout type="info">\n\n<UnknownWidget />\n\n</Callout>',
+      reason: parseError,
+      failedToRender: false,
+      schema,
+    });
+    expect(outcome.kind).toBe('upgrade');
+    if (outcome.kind !== 'upgrade') return;
+    expect(outcome.blocks.map((block) => block.attrs.componentName)).toEqual(['Callout']);
+    const children: Array<{ type: string; text: string }> = [];
+    outcome.blocks[0].forEach((child) => {
+      children.push({ type: child.type.name, text: child.textContent });
+    });
+    expect(children).toEqual([{ type: 'rawMdxFallback', text: '<UnknownWidget />' }]);
+  });
+
+  test('an unregistered component beside other blocks upgrades all of them', () => {
+    const outcome = blurOutcome({
+      source: '# Heading\n\n<UnknownWidget />\n\nTrailing para.',
+      reason: parseError,
+      failedToRender: false,
+      schema,
+    });
+    expect(outcome.kind).toBe('upgrade');
+    if (outcome.kind !== 'upgrade') return;
+    expect(outcome.blocks.map((block) => block.type.name)).toEqual([
+      'heading',
+      'rawMdxFallback',
+      'paragraph',
+    ]);
+  });
+
+  test('a render error box still holding the source that failed to render is kept', () => {
+    expect(
+      blurOutcome({ source: callout, reason: renderError, failedToRender: true, schema }),
+    ).toEqual({ kind: 'keep' });
+  });
+
+  test('a render error box whose source has changed since it failed to render upgrades', () => {
+    const outcome = blurOutcome({
+      source: callout,
+      reason: renderError,
+      failedToRender: false,
+      schema,
+    });
+    expect(outcome.kind).toBe('upgrade');
+  });
+
+  test('source that still does not parse is kept', () => {
+    expect(
+      blurOutcome({
+        source: '<Foo>text</Bar>',
+        reason: parseError,
+        failedToRender: false,
+        schema,
+      }),
+    ).toEqual({ kind: 'keep' });
   });
 });

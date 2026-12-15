@@ -6,9 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to file a bug. The reports we can fix fastest say what happens and when, and give the fewest steps that show it. One problem per issue, please. For a security problem, please [report it privately](https://github.com/inkeep/open-knowledge/security/advisories/new) instead of opening a public issue.
+        Thanks for taking the time to file a bug. The reports we can fix fastest say what happens and when, and give the fewest steps that show it. One problem per issue, please. For a security problem, please [report it privately](https://github.com/inkeep/openknowledge/security/advisories/new) instead of opening a public issue.
 
-        For setup help or "how do I…" questions, please use [Discord](https://discord.gg/VRKk2EaGHN) or the [docs](https://openknowledge.ai) instead — those get faster answers than an issue.
+        For setup help, ask in [Discord](https://discord.gg/VRKk2EaGHN) or see the [v0 docs](https://openknowledge.ai/docs).
   - type: checkboxes
     id: preflight
     attributes:
@@ -29,7 +29,7 @@ body:
     id: repro
     attributes:
       label: Steps to reproduce
-      description: The fewest steps that still show the bug, ideally starting from a new project.
+      description: The fewest steps that still show the bug, ideally starting from a new brain.
       placeholder: |
         1. Open …
         2. Click …
@@ -91,8 +91,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: "Desktop: Help → About. CLI: run with --version."
-      placeholder: "e.g. 0.16.1"
+      description: "Check Help → About on desktop, or run the OpenKnowledge command you installed with `--version` in the CLI."
+      placeholder: "Version number or commit SHA"
     validations:
       required: true
   - type: textarea

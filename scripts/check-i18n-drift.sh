@@ -101,7 +101,7 @@ if [ -n "$DIFFERING" ] || [ -n "$CREATED" ]; then
   echo "  copy of $LOCALES_DIR changed them." >&2
   echo "" >&2
   echo "  Fix:" >&2
-  echo "    cd public/open-knowledge/packages/app && pnpm run i18n" >&2
+  echo "    cd public/openknowledge/packages/app && pnpm run i18n" >&2
   echo "  then commit the updated .po catalogs." >&2
   if [ -n "$DIFFERING" ]; then
     echo "" >&2

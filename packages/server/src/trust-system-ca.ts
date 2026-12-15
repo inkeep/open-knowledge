@@ -1,5 +1,5 @@
 import tls from 'node:tls';
-import { getLogger } from './logger.ts';
+import { getLogger } from './runtime-logger.ts';
 
 let applied = false;
 

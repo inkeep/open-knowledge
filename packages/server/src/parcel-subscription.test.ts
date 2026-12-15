@@ -1,9 +1,12 @@
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AsyncSubscription, Event } from '@parcel/watcher';
 import { beforeEach, describe, expect, test } from 'vitest';
+import { loadNativeWatcher } from './optional-services.node.ts';
 import { subscribeParcel } from './parcel-subscription.ts';
 import {
+  failNextNativeRelease,
   forgetNativeSubscriptions,
   type NativeSubscriptionDouble,
   nativeSubscriptionOn,
@@ -103,6 +106,26 @@ describe('releasing a subscription taken through subscribeParcel', () => {
     },
   );
 
+  test('a release settles when inotify reports the directory watch the kernel already dropped', async () => {
+    const { subscription, native } = await subscribeOn('linux');
+    failNextNativeRelease(WATCHED_DIR, 'Unable to remove watcher: Invalid argument');
+
+    await expect(subscription.unsubscribe()).resolves.toBeUndefined();
+    expect(native.nativeReleases(), 'native unsubscribe calls').toBe(1);
+  });
+
+  test.each(POSIX_PLATFORMS)(
+    'on %s, any other native release failure rejects',
+    async (platform) => {
+      const { subscription } = await subscribeOn(platform);
+      failNextNativeRelease(WATCHED_DIR, 'Unable to remove watcher: Bad file descriptor');
+
+      await expect(subscription.unsubscribe()).rejects.toThrow(
+        'Unable to remove watcher: Bad file descriptor',
+      );
+    },
+  );
+
   test('without a platform, the host platform decides whether a release unsubscribes natively', async () => {
     const { subscription, native } = await subscribeOn();
 
@@ -112,4 +135,41 @@ describe('releasing a subscription taken through subscribeParcel', () => {
       process.platform === 'win32' ? 0 : 1,
     );
   });
+});
+
+describe('releasing a native subscription', () => {
+  test.runIf(process.platform === 'linux')(
+    'settles after a renamed folder holding a subfolder was deleted',
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'ok-parcel-release-'));
+      try {
+        await mkdir(join(root, 'before', 'child'), { recursive: true });
+        const seen: Event[] = [];
+        const subscription = await subscribeParcel(
+          await loadNativeWatcher(),
+          root,
+          (_err, events) => {
+            seen.push(...events);
+          },
+        );
+        const delivered = (type: Event['type'], name: string) =>
+          expect
+            .poll(
+              () => seen.some((event) => event.type === type && event.path === join(root, name)),
+              {
+                timeout: 5_000,
+              },
+            )
+            .toBe(true);
+        await rename(join(root, 'before'), join(root, 'after'));
+        await delivered('create', 'after');
+        await rm(join(root, 'after'), { recursive: true });
+        await delivered('delete', 'after');
+
+        await expect(subscription.unsubscribe()).resolves.toBeUndefined();
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 });

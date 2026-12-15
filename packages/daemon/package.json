@@ -1,0 +1,86 @@
+{
+  "name": "@inkeep/openknowledge-daemon",
+  "version": "0.0.0",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "@inkeep/source": "./src/index.ts",
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./bindings": {
+      "@inkeep/source": "./src/bindings/index.ts",
+      "development": "./src/bindings/index.ts",
+      "types": "./dist/bindings.d.mts",
+      "default": "./dist/bindings.mjs"
+    },
+    "./concurrency": {
+      "@inkeep/source": "./src/concurrency.ts",
+      "development": "./src/concurrency.ts",
+      "types": "./dist/concurrency.d.mts",
+      "default": "./dist/concurrency.mjs"
+    },
+    "./containment": {
+      "@inkeep/source": "./src/containment.ts",
+      "development": "./src/containment.ts",
+      "types": "./dist/containment.d.mts",
+      "default": "./dist/containment.mjs"
+    },
+    "./git-coverage": {
+      "@inkeep/source": "./src/git-coverage/index.ts",
+      "development": "./src/git-coverage/index.ts",
+      "types": "./dist/git-coverage.d.mts",
+      "default": "./dist/git-coverage.mjs"
+    },
+    "./staging-roots": {
+      "@inkeep/source": "./src/bindings/staging-roots.ts",
+      "development": "./src/bindings/staging-roots.ts",
+      "types": "./dist/staging-roots.d.mts",
+      "default": "./dist/staging-roots.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsrs --noEmit",
+    "test": "vitest run",
+    "test:shard1": "vitest run --shard=1/6 --maxWorkers=3",
+    "test:shard2": "vitest run --shard=2/6 --maxWorkers=3",
+    "test:shard3": "vitest run --shard=3/6 --maxWorkers=3",
+    "test:shard4": "vitest run --shard=4/6 --maxWorkers=3",
+    "test:shard5": "vitest run --shard=5/6 --maxWorkers=3",
+    "test:shard6": "vitest run --shard=6/6 --maxWorkers=3"
+  },
+  "dependencies": {
+    "@hocuspocus/provider": "4.7.1",
+    "@inkeep/openknowledge-core": "workspace:*",
+    "@inkeep/openknowledge-native-config": "workspace:*",
+    "@inkeep/openknowledge-server": "workspace:*",
+    "@inkeep/openknowledge-sqlite-storage": "workspace:*",
+    "@opentelemetry/api": "^1.9.0",
+    "chokidar": "^5.0.0",
+    "pino": "^10.3.1",
+    "ws": "^8.23.2",
+    "yjs": "^13.6.30"
+  },
+  "devDependencies": {
+    "@opentelemetry/context-async-hooks": "^2.0.0",
+    "@opentelemetry/core": "^2.0.0",
+    "@opentelemetry/sdk-metrics": "^2.0.0",
+    "@opentelemetry/sdk-trace-base": "^2.0.0",
+    "@types/node": "^24.7.0",
+    "@types/ws": "^8.18.1",
+    "tsdown": "^0.22.14",
+    "tsrs": "0.20.1-ts7.1.0-beta",
+    "typescript": "~7.0.2"
+  }
+}

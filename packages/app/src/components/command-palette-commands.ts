@@ -2,18 +2,21 @@ import {
   COMMAND_IDENTITIES,
   type CommandContext,
   type CommandIdentity,
+  type ContextualTargetKind as CommandTargetKind,
   DOCK_MOVE_COMMANDS,
   type DockMoveSide,
   evaluateCommandAvailability,
-} from '@inkeep/open-knowledge-core/commands/command-identity';
-import { SHOW_INSTALL_SKILL } from '@inkeep/open-knowledge-core/constants/feature-flags';
+  evaluateCommandEnabled,
+  requiredFileOp,
+} from '@inkeep/openknowledge-core/commands/command-identity';
 import {
   OPEN_KNOWLEDGE_DISCORD_URL,
   OPEN_KNOWLEDGE_DOCS_URL,
   OPEN_KNOWLEDGE_GITHUB_URL,
-} from '@inkeep/open-knowledge-core/constants/menu-labels';
+} from '@inkeep/openknowledge-core/constants/menu-labels';
+import type { FileOpsCapabilities } from '@inkeep/openknowledge-core/schemas/api';
 import type { MessageDescriptor } from '@lingui/core';
-import { msg, t } from '@lingui/core/macro';
+import { msg } from '@lingui/core/macro';
 import {
   ArrowLeftRight,
   Blocks,
@@ -22,18 +25,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Download,
   Eye,
   FilePlus2,
   FileText,
-  Folder,
   FolderOpen,
   FolderPlus,
   FoldVertical,
   Gamepad2,
-  GitBranch,
   History,
-  LayoutGrid,
   MessageSquare,
   Network,
   Package,
@@ -55,23 +54,30 @@ import {
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { requestDocPanelTab } from '@/components/doc-panel-events';
-import { DiscordIcon } from '@/components/icons/discord';
-import { GithubIcon } from '@/components/icons/github';
+import DiscordIcon from '@/components/icons/discord.svg?react';
+import GithubIcon from '@/components/icons/github.svg?react';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
 import { PANE_ICON } from '@/components/pane-icons';
 import { requestSkillsDockExpanded } from '@/components/skills-dock-expanded-store';
+import { currentDocumentIndex } from '@/editor/page-list-cache';
+import { brainSetupUnavailableCopy } from '@/lib/cloud-connection-copy';
 import type { OkDesktopBridge, OkMenuAction } from '@/lib/desktop-bridge-types';
 import { requestDockPaneMove } from '@/lib/dock-move-requests';
+import {
+  duplicateUnavailableHint,
+  fileOpUnavailableMessage,
+  fileOpWaitsForSetupMessage,
+} from '@/lib/file-op-gating';
 import { i18n } from '@/lib/i18n';
 import type { KeyboardShortcutId } from '@/lib/keyboard-shortcuts';
 import { openDocInNoteWindow } from '@/lib/open-note-window';
 import { moveChatHistory, type PhysicalSide, swapEditorSidebars } from '@/lib/sidebar-side-store';
-import { openSettings } from '@/lib/use-settings-route';
-import type { ViewMenuState } from '@/lib/view-menu-state-store';
+import { refuseOverStorageLimit } from '@/lib/storage-limit-capability';
+import { terminalAvailable, type ViewMenuState } from '@/lib/view-menu-state-store';
 
-export type ContextualTargetKind = 'doc' | 'folder' | 'asset' | 'none';
+export type ContextualTargetKind = Exclude<CommandTargetKind, 'project'>;
 
-export function projectContextualTargetKind(
+export function brainContextualTargetKind(
   target: ResolvedNavigationTarget | null,
 ): ContextualTargetKind {
   if (target === null) return 'none';
@@ -82,9 +88,10 @@ export function projectContextualTargetKind(
     case 'folder':
       return 'folder';
     case 'asset':
+      return 'asset';
     case 'skill-file':
     case 'large-file':
-      return 'asset';
+      return 'other-file';
     case 'missing':
     case 'skills':
     case 'skill-preview':
@@ -95,18 +102,26 @@ export function projectContextualTargetKind(
 export interface PaletteCommandContext {
   bridge: OkDesktopBridge | null;
   singleFile: boolean;
+  storeOwnsDocIdentity: boolean;
+  fileOps: FileOpsCapabilities;
+  fileOpsWaitForSetup: boolean;
+  canEdit: boolean;
+  canChangeSpellCheck: boolean;
   activeDocName: string | null;
   contextualTargetKind: ContextualTargetKind;
   viewMenuState: ViewMenuState;
   chatHistorySide: PhysicalSide;
+  syncedFolderActive: boolean;
+  linkGraphServed: boolean;
+  localFsServed: boolean;
+  agentChatsHosted: boolean;
   emitMenuAction(action: OkMenuAction): void;
   runAction(fn: () => Promise<void> | void, fallback?: string): void;
   openExternalUrl(url: string): void;
   closePalette(): void;
   openNewItemDialog(kind: 'file' | 'folder'): void;
-  openSeedDialog(): void;
-  openCreateProjectDialog(): void;
   reportBug(): void;
+  openSettings: (() => void) | null;
   openBugReportHistory(): void;
   openFeedbackDialog(): void;
   createBlankSkill(): void;
@@ -127,6 +142,8 @@ export interface PaletteCommand {
   shortcutDesktopOnly?: boolean;
   checked?(ctx: PaletteCommandContext): boolean;
   available(ctx: PaletteCommandContext): boolean;
+  enabled(ctx: PaletteCommandContext): boolean;
+  disabledReason(ctx: PaletteCommandContext): { hint: string; ariaLabel: string } | null;
   dispatch(ctx: PaletteCommandContext): void;
 }
 
@@ -138,19 +155,15 @@ const PALETTE_COMMAND_LABELS = {
   newFolder: msg`New folder`,
   openGraph: msg`Open graph`,
   openInNewWindow: msg`Open in New Window`,
-  initializeStarterPack: msg`Initialize starter pack`,
   newSkill: msg`New skill`,
-  newProject: msg`New project`,
-  openFolderOnDisk: msg`Open folder on disk`,
-  openFileOnDisk: msg`Open file on disk`,
-  switchProject: msg`Switch project`,
+  newProject: msg`New brain`,
+  openFolder: msg`Open folder`,
+  openFile: msg`Open file`,
   openSkills: msg`Skills`,
   settings: msg`Settings`,
-  installClaudeDesktop: msg`Install for Claude Chat & Cowork (Desktop App)`,
   reportBug: msg`Report a bug`,
   bugReportHistory: msg`Bug report history`,
   sendFeedback: msg`Send feedback`,
-  newFromTemplate: msg`New from template`,
   rename: msg`Rename`,
   duplicate: msg`Duplicate`,
   moveToTrash: msg`Move to Trash`,
@@ -158,8 +171,6 @@ const PALETTE_COMMAND_LABELS = {
   copyFullPath: msg`Copy full path`,
   copyRelativePath: msg`Copy relative path`,
   closeTab: msg`Close tab`,
-  newWorktree: msg`New worktree`,
-  switchWorktree: msg`Switch worktree`,
   sidebarShow: msg`Show sidebar`,
   sidebarHide: msg`Hide sidebar`,
   docPanelShow: msg`Show document panel`,
@@ -167,8 +178,6 @@ const PALETTE_COMMAND_LABELS = {
   swapEditorSidebars: msg`Swap file sidebar and document panel`,
   chatHistoryMoveLeft: msg`Move chat history to the left`,
   chatHistoryMoveRight: msg`Move chat history to the right`,
-  editorShow: msg`Show Editor`,
-  editorHide: msg`Hide Editor`,
   terminalShow: msg`Show Terminal`,
   terminalHide: msg`Hide Terminal`,
   terminalMoveRight: msg`Move Terminal to right`,
@@ -189,9 +198,6 @@ const PALETTE_COMMAND_LABELS = {
   terminalMoveToTopEdge: msg`Move Terminal to the top edge of the window`,
   terminalMoveToBottomEdge: msg`Move Terminal to the bottom edge of the window`,
   showHiddenFiles: msg`Show hidden files`,
-  showOkFolders: msg`Show .ok folders`,
-  showOnlyMarkdownFiles: msg`Show only markdown files`,
-  showSkillsSection: msg`Skills section`,
   expandAll: msg`Expand all`,
   collapseAll: msg`Collapse all`,
   newTerminal: msg`New Terminal`,
@@ -210,7 +216,6 @@ export { PALETTE_COMMAND_LABELS };
 const PLATFORM_PALETTE_COMMAND_LABELS = {
   win32: {
     revealInFinder: msg`Reveal in File Explorer`,
-    moveToTrash: msg`Move to Recycle Bin`,
   },
   linux: {
     revealInFinder: msg`Open containing folder`,
@@ -252,19 +257,15 @@ const COMMAND_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   'new-folder': FolderPlus,
   'open-graph': Network,
   'open-in-new-window': SquareArrowOutUpRight,
-  'initialize-starter-pack': Package,
   'new-skill': Sparkles,
   'new-project': Plus,
   'open-folder': FolderOpen,
   'open-file': FileText,
-  'switch-project': LayoutGrid,
   'open-skills': Package,
   settings: Settings,
-  'install-claude-desktop': Download,
   'report-bug': Bug,
   'bug-report-history': History,
   'send-feedback': MessageSquare,
-  'new-from-template': FilePlus2,
   rename: Pencil,
   duplicate: Copy,
   'move-to-trash': Trash2,
@@ -272,8 +273,6 @@ const COMMAND_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   'copy-full-path': Copy,
   'copy-relative-path': Copy,
   'close-tab': X,
-  'new-worktree': GitBranch,
-  'switch-worktree': GitBranch,
   'toggle-sidebar': PanelLeft,
   'toggle-doc-panel': PanelRight,
   'swap-editor-sidebars': ArrowLeftRight,
@@ -282,11 +281,7 @@ const COMMAND_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   'toggle-terminal': PANE_ICON.terminal,
   'move-terminal': SquareTerminal,
   'toggle-agent-panel': PANE_ICON.agents,
-  'toggle-editor': PANE_ICON.editor,
   'toggle-show-hidden-files': Eye,
-  'toggle-show-ok-folders': Folder,
-  'toggle-show-only-markdown-files': FileText,
-  'toggle-show-skills-section': Sparkles,
   'expand-all-tree': UnfoldVertical,
   'collapse-all-tree': FoldVertical,
   'new-terminal': SquareTerminal,
@@ -324,7 +319,7 @@ const COMMAND_DISPATCH: Record<string, (ctx: PaletteCommandContext) => void> = {
   'open-blob-run': (ctx) => ctx.openBlobRun(),
   'new-file': (ctx) => {
     ctx.closePalette();
-    ctx.openNewItemDialog('file');
+    if (!refuseOverStorageLimit(['createDocument'])) ctx.openNewItemDialog('file');
   },
   'new-folder': (ctx) => {
     ctx.closePalette();
@@ -336,27 +331,22 @@ const COMMAND_DISPATCH: Record<string, (ctx: PaletteCommandContext) => void> = {
   },
   'open-in-new-window': (ctx) => {
     ctx.closePalette();
-    if (ctx.activeDocName) void openDocInNoteWindow(ctx.activeDocName, 'palette');
-  },
-  'initialize-starter-pack': (ctx) => {
-    ctx.closePalette();
-    ctx.openSeedDialog();
+    const path = ctx.activeDocName ? currentDocumentIndex().pathOf(ctx.activeDocName) : undefined;
+    if (path !== undefined) void openDocInNoteWindow(path, 'palette');
   },
   'new-skill': (ctx) => {
     ctx.closePalette();
     ctx.createBlankSkill();
   },
   'new-project': (ctx) => {
-    ctx.closePalette();
-    ctx.openCreateProjectDialog();
+    ctx.emitMenuAction('new-project');
   },
   'open-folder': (ctx) => {
-    const bridge = ctx.bridge;
-    if (!bridge) return;
+    const menu = ctx.bridge?.menu;
+    if (!menu) return;
+    ctx.closePalette();
     ctx.runAction(async () => {
-      const path = await bridge.dialog.openFolder();
-      if (!path) return;
-      await bridge.project.open({ path, target: 'new-window', entryPoint: 'pick-existing' });
+      await menu.dispatch({ kind: 'command', command: 'open-folder-dialog' });
     });
   },
   'open-file': (ctx) => {
@@ -364,22 +354,14 @@ const COMMAND_DISPATCH: Record<string, (ctx: PaletteCommandContext) => void> = {
     if (!bridge) return;
     ctx.runAction(() => bridge.project.openFile());
   },
-  'switch-project': (ctx) => {
-    const bridge = ctx.bridge;
-    if (!bridge) return;
-    ctx.runAction(() => bridge.navigator.open(), t`Failed to open Project Navigator.`);
-  },
   'open-skills': (ctx) => {
     ctx.closePalette();
     requestSkillsDockExpanded();
   },
   settings: (ctx) => {
+    if (ctx.openSettings === null) return;
     ctx.closePalette();
-    openSettings();
-  },
-  'install-claude-desktop': (ctx) => {
-    ctx.closePalette();
-    window.location.hash = '#install-claude-desktop';
+    ctx.openSettings();
   },
   'report-bug': (ctx) => {
     ctx.reportBug();
@@ -414,20 +396,25 @@ const STATE_AVAILABILITY: Readonly<
 > = {
   'move-chat-history-left': (ctx) => ctx.chatHistorySide === 'right',
   'move-chat-history-right': (ctx) => ctx.chatHistorySide === 'left',
+  settings: (ctx) => ctx.openSettings !== null,
 };
 
 function paletteCoreContext(ctx: PaletteCommandContext): CommandContext {
   return {
+    hiddenFilesOffered: ctx.viewMenuState.hiddenFilesOffered === true,
     host: ctx.bridge !== null ? 'desktop' : 'web',
     activeTargetKind: ctx.contextualTargetKind,
     singleFile: ctx.singleFile,
-    terminalCapable:
-      ctx.bridge !== null && ctx.bridge.terminal != null && ctx.bridge.config.ptyAvailable === true,
+    terminalCapable: terminalAvailable(ctx.bridge, ctx.viewMenuState),
     terminalLive: ctx.viewMenuState.terminalLive === true,
     canExpandAll: ctx.viewMenuState.canExpandAll !== false,
     canCollapseAll: ctx.viewMenuState.canCollapseAll !== false,
     hasActiveDoc: ctx.activeDocName !== null,
-    showInstallSkill: SHOW_INSTALL_SKILL,
+    localFs: ctx.localFsServed,
+    syncedFolder: ctx.syncedFolderActive,
+    linkGraph: ctx.linkGraphServed,
+    canEdit: ctx.canEdit,
+    agentChats: ctx.agentChatsHosted,
   };
 }
 
@@ -482,6 +469,21 @@ function toPaletteCommand(cmd: CommandIdentity): PaletteCommand {
     available: (ctx) =>
       evaluateCommandAvailability(cmd.availability, paletteCoreContext(ctx)) &&
       (STATE_AVAILABILITY[cmd.id]?.(ctx) ?? true),
+    enabled: (ctx) =>
+      (cmd.id !== 'toggle-spell-check' || ctx.canChangeSpellCheck) &&
+      evaluateCommandEnabled(cmd.availability, {
+        canChangeShowHiddenFiles: ctx.viewMenuState.canChangeShowHiddenFiles === true,
+        activeTargetKind: ctx.contextualTargetKind,
+        storeOwnsDocIdentity: ctx.storeOwnsDocIdentity,
+        fileOps: ctx.fileOps,
+      }),
+    disabledReason: (ctx) => {
+      const verb = requiredFileOp(cmd.availability, ctx.contextualTargetKind);
+      if (!verb || ctx.fileOps[verb]) return null;
+      if (ctx.fileOpsWaitForSetup)
+        return { hint: brainSetupUnavailableCopy(), ariaLabel: fileOpWaitsForSetupMessage(verb) };
+      return { hint: duplicateUnavailableHint(), ariaLabel: fileOpUnavailableMessage(verb) };
+    },
     dispatch: COMMAND_DISPATCH[cmd.id] ?? busDispatch(cmd),
   };
 }

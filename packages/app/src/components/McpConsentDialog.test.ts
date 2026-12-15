@@ -75,16 +75,17 @@ describe('McpConsentDialog module shape', () => {
     expect(typeof McpConsentDialog).toBe('function');
     expect(typeof connectableEditors).toBe('function');
     expect(typeof isPathRowActionable).toBe('function');
-    const toastShape: ToastImpl = { error: () => {}, message: () => {} };
+    const toastShape: ToastImpl = { error: () => {}, warning: () => {}, message: () => {} };
     expect(typeof toastShape.error).toBe('function');
     expect(typeof toastShape.message).toBe('function');
   });
 
-  test('ToastImpl exposes the full error + message surface the dialog injects', () => {
+  test('ToastImpl exposes the error and message methods the dialog injects', () => {
     const errors: string[] = [];
     const messages: string[] = [];
     const toast: ToastImpl = {
       error: (msg) => errors.push(msg),
+      warning: (msg) => messages.push(msg),
       message: (msg) => messages.push(msg),
     };
     toast.error('boom');
@@ -95,7 +96,7 @@ describe('McpConsentDialog module shape', () => {
 
   test('mock module-level usage check: toast methods are invocable from a Set-like context', () => {
     const spy = vi.fn((_msg: string) => {});
-    const toast: ToastImpl = { error: spy, message: vi.fn() };
+    const toast: ToastImpl = { error: spy, warning: vi.fn(), message: vi.fn() };
     toast.error('hello');
     expect(spy.mock.calls.length).toBe(1);
     expect(spy.mock.calls[0]).toEqual(['hello']);

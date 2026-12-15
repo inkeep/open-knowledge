@@ -6,7 +6,7 @@ import remarkMdx from 'remark-mdx';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { AGENTS } from '../components/agent-icons.tsx';
 import { LAYERS, PATHS } from '../components/overview-blocks.tsx';
 import { type CorpusPage, readCorpus } from './docs-corpus.test-helper.ts';
@@ -15,6 +15,14 @@ import { serializeMdx } from './mdx-serializer.ts';
 import { DOCS_SERIALIZER_REGISTRY } from './mdx-serializer-registry.ts';
 
 const PAGE_URL = 'https://openknowledge.ai/docs/get-started/quickstart';
+
+vi.mock('./html-preview-catalogue', () => ({
+  reviewedHtmlPreviews: () =>
+    new Map([
+      ['a'.repeat(64), { markup: '<p>hi &amp; bye</p>' }],
+      ['b'.repeat(64), { markup: '<code>```</code>' }],
+    ]),
+}));
 
 function serialize(source: string, pageUrl = PAGE_URL): string {
   return serializeMdx(source, { registry: DOCS_SERIALIZER_REGISTRY, pageUrl }).body;
@@ -76,9 +84,10 @@ describe('components that carry their content in attributes', () => {
     );
   });
 
-  test('a base64 HtmlPreview attribute is decoded back to its preview fence', () => {
-    const encoded = Buffer.from('<p>hi</p>', 'utf8').toString('base64');
-    expect(serialize(`<HtmlPreview code="${encoded}" />`)).toBe('```html preview\n<p>hi</p>\n```');
+  test('an HtmlPreview id resolves to its original reviewed preview fence', () => {
+    expect(serialize(`<HtmlPreview id="${'a'.repeat(64)}" />`)).toBe(
+      '```html preview\n<p>hi &amp; bye</p>\n```',
+    );
   });
 
   test('an icon carrying an accessible name contributes that name to the sentence', () => {
@@ -160,8 +169,8 @@ describe('inputs the registry refuses rather than serializes wrong', () => {
     );
   });
 
-  test('an HtmlPreview whose code is not base64 is refused rather than shipped as mojibake', () => {
-    expect(() => serialize('<HtmlPreview code="<p>hi</p>" />')).toThrow('is not valid base64');
+  test('an HtmlPreview id with the wrong shape is refused', () => {
+    expect(() => serialize('<HtmlPreview id="preview" />')).toThrow('needs a valid preview id');
   });
 
   test.each([
@@ -180,21 +189,14 @@ describe('inputs the registry refuses rather than serializes wrong', () => {
     expect(spans).toEqual([expected]);
   });
 
-  test.each([
-    ['base64url', (value: string) => value.replaceAll('+', '-').replaceAll('/', '_')],
-    ['line-wrapped', (value: string) => value.replace(/(.{8})/g, '$1\n')],
-  ])('accepts a %s spelling the decoder reads in full', (_name, respell) => {
-    const html = '<p>hi &amp; bye</p>';
-    const encoded = respell(Buffer.from(html, 'utf8').toString('base64'));
-
-    expect(serialize(`<HtmlPreview code="${encoded}" />`)).toBe(
-      `\`\`\`html preview\n${html}\n\`\`\``,
+  test('a well-formed but unreviewed HtmlPreview id is refused', () => {
+    expect(() => serialize(`<HtmlPreview id="${'0'.repeat(64)}" />`)).toThrow(
+      'id is not in the reviewed catalogue',
     );
   });
 
   test('a preview body carrying backtick runs gets a fence longer than the runs', () => {
-    const encoded = Buffer.from('<code>```</code>', 'utf8').toString('base64');
-    expect(serialize(`<HtmlPreview code="${encoded}" />`)).toBe(
+    expect(serialize(`<HtmlPreview id="${'b'.repeat(64)}" />`)).toBe(
       '````html preview\n<code>```</code>\n````',
     );
   });
@@ -203,10 +205,8 @@ describe('inputs the registry refuses rather than serializes wrong', () => {
     expect(() => serialize('<Mermaid />')).toThrow('<Mermaid> needs a `chart` string.');
   });
 
-  test('an HtmlPreview without its encoded block is refused', () => {
-    expect(() => serialize('<HtmlPreview />')).toThrow(
-      '<HtmlPreview> carries its block in a `code` attribute, which is missing.',
-    );
+  test('an HtmlPreview without an id is refused', () => {
+    expect(() => serialize('<HtmlPreview />')).toThrow('needs a valid preview id');
   });
 });
 
@@ -278,7 +278,7 @@ describe('components whose content lives in their own module', () => {
 
   test('the verify block keeps the prompt and names the subject', () => {
     const md = serialize('<VerifyExec subject="Claude Code" />');
-    expect(md).toContain('> List the first 5 documents you come across in this project.');
+    expect(md).toContain('> List the first 5 documents you come across in this brain.');
     expect(md).toContain('Claude Code should call the OpenKnowledge `exec` tool');
   });
 
@@ -291,7 +291,7 @@ describe('components whose content lives in their own module', () => {
   test('a subject that spans lines still leaves the prompt as one blockquote', () => {
     const md = serialize('<VerifyExec subject="The\nagent" />');
     expect(md).toContain(
-      '> List the first 5 documents you come across in this project.\n\nThe agent should call',
+      '> List the first 5 documents you come across in this brain.\n\nThe agent should call',
     );
   });
 });
@@ -423,7 +423,7 @@ describe('the docs corpus through the real registry', () => {
     expect(embedding.length).toBeGreaterThan(5);
     for (const page of embedding) {
       expect(output.get(page.slug), page.slug).toContain(
-        '> List the first 5 documents you come across in this project.',
+        '> List the first 5 documents you come across in this brain.',
       );
     }
   });

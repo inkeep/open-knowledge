@@ -324,6 +324,16 @@ const footnoteDefinitionHandler: Handler = (state, node) => {
 };
 
 const promotedHandlers: Record<PromotedMdastType, Handler> = {
+  userMention: (_state, node) => ({
+    type: 'element',
+    tagName: 'span',
+    properties: {
+      'data-user-id': node.userId,
+      'data-user-mention': '',
+      className: ['ok-user-mention'],
+    },
+    children: [{ type: 'text', value: node.userId }],
+  }),
   wikiLink: wikiLinkHandler,
   wikiLinkEmbed: wikiLinkEmbedHandler,
   mdxJsxFlowElement: mdxJsxFlowHandler,

@@ -1,4 +1,3 @@
-import type { OkThemeSource } from '../shared/bridge-contract.ts';
 import type { AppState, SchemaIncompatibilityDiagnostic } from './state-store.ts';
 
 type SchemaCompatibilityResult =
@@ -12,11 +11,9 @@ interface BootstrapDeps {
     maxSupported: number,
     currentBuild: string,
   ) => SchemaCompatibilityResult;
-  installLocalhostCorsInjector: () => void;
-  installEmbedRefererRewriter: () => void;
   publishAppState: (state: AppState) => void;
   registerIpcHandlers: () => void;
-  setNativeThemeSource: (source: OkThemeSource) => void;
+  startPersonalSettings: () => void;
   refreshApplicationMenu: () => void;
   installDockIcon: () => void;
   log: { warn: (msg: string, obj?: unknown) => void };
@@ -42,13 +39,10 @@ export async function runBootstrap(deps: BootstrapDeps): Promise<BootstrapResult
     deps.log.warn('[main] schemaVersion incompatibility detected', compat.diagnostic);
   }
 
-  deps.installLocalhostCorsInjector();
-  deps.installEmbedRefererRewriter();
-
   deps.publishAppState(appState);
   deps.registerIpcHandlers();
 
-  deps.setNativeThemeSource('system');
+  deps.startPersonalSettings();
 
   deps.refreshApplicationMenu();
   deps.installDockIcon();

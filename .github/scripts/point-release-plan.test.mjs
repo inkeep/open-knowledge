@@ -808,13 +808,13 @@ describe('runPointRelease cascade', () => {
         fixRefs: ['fix1'],
         dryRun: false,
         dispatchedBy: 'https://run/1',
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
       },
       io,
     );
     expect(io.dispatches).toEqual([
       {
-        repo: 'inkeep/open-knowledge',
+        repo: 'inkeep/openknowledge',
         eventType: 'desktop-release',
         clientPayload: { release_tag: 'v0.32.1', ref: 'v0.32.1', dispatched_by: 'https://run/1' },
       },
@@ -842,7 +842,7 @@ describe('runPointRelease cascade', () => {
       },
       changesetContents: {
         'shiny-fix':
-          '---\n"@inkeep/open-knowledge": patch\n---\n\nChips no longer balloon into ovals.\nSecond line of the note.\n',
+          '---\n"@inkeep/openknowledge": patch\n---\n\nChips no longer balloon into ovals.\nSecond line of the note.\n',
       },
     });
     runPointRelease({ mode: 'cherry-pick', fixRefs: ['fix1'], dryRun: false }, io);
@@ -889,7 +889,7 @@ describe('runPointRelease cascade', () => {
       },
       changesetContents: {
         'shiny-fix':
-          '---\n"@inkeep/open-knowledge": patch\n---\n\nChips no longer balloon into ovals.\n',
+          '---\n"@inkeep/openknowledge": patch\n---\n\nChips no longer balloon into ovals.\n',
       },
     });
     const plan = runPointRelease({ mode: 'cherry-pick', fixRefs: ['fix1'], dryRun: true }, io);
@@ -908,7 +908,7 @@ describe('runPointRelease cascade', () => {
       },
       changesetContents: {
         'shiny-fix':
-          '---\n"@inkeep/open-knowledge": patch\n---\n\nChips no longer balloon into ovals.\n',
+          '---\n"@inkeep/openknowledge": patch\n---\n\nChips no longer balloon into ovals.\n',
       },
       ...overrides,
     });
@@ -955,7 +955,9 @@ describe('runPointRelease cascade', () => {
       },
     });
     const plan = runPointRelease({ mode: 'cherry-pick', fixRefs: ['fix1'], dryRun: true }, io);
-    expect(plan.releaseNotes).toMatch(/^### Patch Changes\n\n- Chips no longer balloon into ovals\./);
+    expect(plan.releaseNotes).toMatch(
+      /^### Patch Changes\n\n- Chips no longer balloon into ovals\./,
+    );
     expect(plan.releaseNotes).toContain(NOTES_SOURCE_MARKER);
   });
 
@@ -1007,9 +1009,15 @@ describe('runPointRelease cascade', () => {
     expect(plan.removedIds).toEqual(['bad-change']);
     const warning = plan.warnings.join(' ');
     expect(warning).toContain('This revert deletes .changeset/bad-change.md');
-    expect(warning).toContain('If the daily changeset cleanup has already deleted these files from main');
-    expect(warning).toContain('an ordinary code-only revert there cannot reproduce the shipped patch');
-    expect(warning).toContain('putting its changeset in a separate PR does not resolve this mismatch');
+    expect(warning).toContain(
+      'If the daily changeset cleanup has already deleted these files from main',
+    );
+    expect(warning).toContain(
+      'an ordinary code-only revert there cannot reproduce the shipped patch',
+    );
+    expect(warning).toContain(
+      'putting its changeset in a separate PR does not resolve this mismatch',
+    );
     expect(warning).toContain('ship it in cherry-pick mode instead');
     expect(warning).not.toContain('exactly the patch this release ships');
   });
@@ -1261,14 +1269,16 @@ describe('runPointRelease keeps every fix a published stable shipped', () => {
       'v0.32.0 plus the applied fixes lacks 1 fix that a published stable already shipped: #5610 ' +
         '(v0.31.4). Add those fixes to fix_refs, or ship through a promotion whose beta contains them.',
     );
-    expect(refusal?.message).toContain('a66f9e77679c fix(ok): keep the update-ready notice reachable (#5610)');
+    expect(refusal?.message).toContain(
+      'a66f9e77679c fix(ok): keep the update-ready notice reachable (#5610)',
+    );
     expect(io.calls).toEqual({ tag: 0, pushTag: 0, createRelease: 0, dispatch: 0 });
   });
 
   test('an unreadable release listing is an infra failure, never a pass', () => {
     const io = makeIo({
       publishedTags: () => {
-        throw new Error('listing the releases of inkeep/open-knowledge failed: HTTP 502');
+        throw new Error('listing the releases of inkeep/openknowledge failed: HTTP 502');
       },
     });
     let thrown;
@@ -1310,7 +1320,9 @@ describe('runPointRelease refuses a synthetic commit that carries the release ho
       refusal = err;
     }
     expect(refusal?.code).toBe('release-hold');
-    expect(refusal?.message).toContain(`v0.32.0 plus the applied fixes (synthetic-sh) carries ${RELEASE_HOLD_SENTINEL}`);
+    expect(refusal?.message).toContain(
+      `v0.32.0 plus the applied fixes (synthetic-sh) carries ${RELEASE_HOLD_SENTINEL}`,
+    );
     expect(refusal?.message).toContain('leave that ref out of fix_refs');
     expect(io.calls).toEqual({ tag: 0, pushTag: 0, createRelease: 0, dispatch: 0 });
   });
@@ -1333,8 +1345,15 @@ describe('runPointRelease refuses a synthetic commit that carries the release ho
   });
 
   test('guardReleaseHold passes an unheld verdict and refuses a held one', () => {
-    expect(guardReleaseHold({ verdict: unheldVerdict('abc'), latestStableTag: 'v1.0.0' }).ok).toBe(true);
-    expect(guardReleaseHold({ verdict: { ...unheldVerdict('abc'), held: true }, latestStableTag: 'v1.0.0' })).toMatchObject({
+    expect(guardReleaseHold({ verdict: unheldVerdict('abc'), latestStableTag: 'v1.0.0' }).ok).toBe(
+      true,
+    );
+    expect(
+      guardReleaseHold({
+        verdict: { ...unheldVerdict('abc'), held: true },
+        latestStableTag: 'v1.0.0',
+      }),
+    ).toMatchObject({
       ok: false,
       code: 'release-hold',
     });
@@ -1780,12 +1799,19 @@ describe('readFixBumps, run by the job that holds no release credential', () => 
     const git = blobGit({
       blobs: {
         'fix1-sha^': { 'keep-a': 'blob-keep', edited: 'blob-edited-before' },
-        'fix1-sha': { 'keep-a': 'blob-keep', edited: 'blob-edited-after', 'shiny-fix': 'blob-shiny' },
+        'fix1-sha': {
+          'keep-a': 'blob-keep',
+          edited: 'blob-edited-after',
+          'shiny-fix': 'blob-shiny',
+        },
       },
       bumps: { 'shiny-fix': 'minor' },
     });
     const verdicts = readFixBumps({ mode: 'cherry-pick', fixRefs: ['fix1'] }, git);
-    expect(Object.fromEntries(verdicts)).toEqual({ 'blob-edited-after': 'patch', 'blob-shiny': 'minor' });
+    expect(Object.fromEntries(verdicts)).toEqual({
+      'blob-edited-after': 'patch',
+      'blob-shiny': 'minor',
+    });
     expect(git.reads).toEqual(['fix1-sha:edited', 'fix1-sha:shiny-fix']);
   });
 
@@ -1847,7 +1873,8 @@ describe('runPointRelease in the release job, which has no Changesets reader', (
     const io = makeIo({ changesets: cherryPickChangesets });
     const git = {
       ...io.git,
-      changesetBlobs: (sha) => new Map((cherryPickChangesets[sha] ?? []).map((id) => [id, `blob-${id}`])),
+      changesetBlobs: (sha) =>
+        new Map((cherryPickChangesets[sha] ?? []).map((id) => [id, `blob-${id}`])),
       bumpTypeOf: () => {
         throw new Error('the Changesets reader is not installed in this job');
       },
@@ -1855,7 +1882,12 @@ describe('runPointRelease in the release job, which has no Changesets reader', (
     io.git = withBumpVerdicts(git, new Map(Object.entries(verdicts)));
     return io;
   };
-  const ship = { mode: 'cherry-pick', fixRefs: ['fix1'], dryRun: false, selfRepo: 'inkeep/open-knowledge' };
+  const ship = {
+    mode: 'cherry-pick',
+    fixRefs: ['fix1'],
+    dryRun: false,
+    selfRepo: 'inkeep/openknowledge',
+  };
 
   test('ships from the verdicts alone, never calling the reader', () => {
     const io = releaseJobIo({ 'blob-shiny-fix': 'patch' });
@@ -1878,7 +1910,9 @@ describe('runPointRelease in the release job, which has no Changesets reader', (
 
   test('a changeset the reader job did not read fails closed before anything remote', () => {
     const io = releaseJobIo({ 'blob-unrelated': 'patch' });
-    expect(() => runPointRelease(ship, io)).toThrow(/no bump verdict for \.changeset\/shiny-fix\.md/);
+    expect(() => runPointRelease(ship, io)).toThrow(
+      /no bump verdict for \.changeset\/shiny-fix\.md/,
+    );
     expect(io.calls).toEqual({ tag: 0, pushTag: 0, createRelease: 0, dispatch: 0 });
   });
 });
@@ -1945,7 +1979,10 @@ describe('a bump read in one job is found by blob in the other', () => {
   };
   const changeset = (root, id, type) => {
     mkdirSync(join(root, '.changeset'), { recursive: true });
-    writeFileSync(join(root, '.changeset', `${id}.md`), `---\n"@inkeep/open-knowledge": ${type}\n---\n\nA change.\n`);
+    writeFileSync(
+      join(root, '.changeset', `${id}.md`),
+      `---\n"@inkeep/openknowledge": ${type}\n---\n\nA change.\n`,
+    );
   };
 
   test('a cherry-picked changeset keeps the blob its fix commit wrote', () => {
@@ -2016,7 +2053,10 @@ describe('the production entry points the release workflows run', () => {
     const root = scratch('point-release-read-bumps-');
     const changeset = (id, type) => {
       mkdirSync(join(root, '.changeset'), { recursive: true });
-      writeFileSync(join(root, '.changeset', `${id}.md`), `---\n"@inkeep/open-knowledge": ${type}\n---\n\nA change.\n`);
+      writeFileSync(
+        join(root, '.changeset', `${id}.md`),
+        `---\n"@inkeep/openknowledge": ${type}\n---\n\nA change.\n`,
+      );
     };
     git(root, 'init', '-q', '-b', 'main');
     configureTestGitRepository(root, (args) => git(root, ...args));
@@ -2024,7 +2064,7 @@ describe('the production entry points the release workflows run', () => {
     if (config) {
       writeFileSync(
         join(root, '.changeset', 'config.json'),
-        JSON.stringify({ fixed: [['@inkeep/open-knowledge']] }),
+        JSON.stringify({ fixed: [['@inkeep/openknowledge']] }),
       );
     }
     git(root, 'add', '-A');
@@ -2032,7 +2072,11 @@ describe('the production entry points the release workflows run', () => {
     changeset('shiny-fix', fixBump);
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'fix');
-    return { root, fix: git(root, 'rev-parse', 'HEAD'), blob: git(root, 'rev-parse', 'HEAD:.changeset/shiny-fix.md') };
+    return {
+      root,
+      fix: git(root, 'rev-parse', 'HEAD'),
+      blob: git(root, 'rev-parse', 'HEAD:.changeset/shiny-fix.md'),
+    };
   };
   const runScript = (cwd, args, env) => {
     const output = join(scratch('point-release-output-'), 'github-output');
@@ -2048,7 +2092,8 @@ describe('the production entry points the release workflows run', () => {
   test('realIo builds a point release over the newest stable of the line major, not a newer stable of another major', () => {
     const { root } = fixRepo('patch');
     git(root, 'tag', 'v0.89.22', 'HEAD~1');
-    git(root, 'tag', 'v1.0.0', 'HEAD');
+    git(root, 'tag', 'v1.0.0', 'HEAD~1');
+    git(root, 'tag', 'v2.0.0', 'HEAD');
     git(root, 'tag', 'v0.90.0-cloud.4', 'HEAD');
     const res = spawnSync(
       process.execPath,
@@ -2060,15 +2105,19 @@ describe('the production entry points the release workflows run', () => {
       { cwd: root, encoding: 'utf8', env: cleanEnv },
     );
     expect(res.status, res.stderr).toBe(0);
-    expect(res.stdout.trim()).toBe('v0.89.22');
+    expect(res.stdout.trim()).toBe('v1.0.0');
   });
 
   test('realIo pushes the tag with every configured helper reset and the App helper set', () => {
     const bin = scratch('point-release-fake-git-');
     const argvFile = join(bin, 'argv');
-    writeFileSync(join(bin, 'git'), '#!/bin/sh\nfor arg in "$@"; do printf \'%s\\n\' "$arg"; done > "$ARGV_FILE"\n', {
-      mode: 0o755,
-    });
+    writeFileSync(
+      join(bin, 'git'),
+      '#!/bin/sh\nfor arg in "$@"; do printf \'%s\\n\' "$arg"; done > "$ARGV_FILE"\n',
+      {
+        mode: 0o755,
+      },
+    );
     const res = spawnSync(
       process.execPath,
       [
@@ -2076,7 +2125,11 @@ describe('the production entry points the release workflows run', () => {
         '-e',
         `const { realIo } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); realIo().git.pushTag('v9.9.9');`,
       ],
-      { cwd: bin, encoding: 'utf8', env: { ...cleanEnv, PATH: `${bin}${delimiter}${cleanEnv.PATH}`, ARGV_FILE: argvFile } },
+      {
+        cwd: bin,
+        encoding: 'utf8',
+        env: { ...cleanEnv, PATH: `${bin}${delimiter}${cleanEnv.PATH}`, ARGV_FILE: argvFile },
+      },
     );
     expect(res.status, res.stderr).toBe(0);
     expect(readFileSync(argvFile, 'utf8').split('\n').filter(Boolean)).toEqual([
@@ -2091,39 +2144,50 @@ describe('the production entry points the release workflows run', () => {
   });
 
   test.each([
-    ['git.tagExists', 'tagExists', 'git rev-parse --verify refs/tags/v9.9.9 failed: killed by SIGKILL ('],
+    [
+      'git.tagExists',
+      'tagExists',
+      'git rev-parse --verify refs/tags/v9.9.9 failed: killed by SIGKILL (',
+    ],
     ['gh.createRelease', 'createRelease', 'gh release create v9.9.9 failed: killed by SIGKILL ('],
     [
       'gh.dispatch, whose unread input also fails with EPIPE,',
       'dispatch',
-      'gh dispatch ok-release to inkeep/open-knowledge failed: killed by SIGKILL (spawnSync gh EPIPE; ',
+      'gh dispatch ok-release to inkeep/openknowledge failed: killed by SIGKILL (spawnSync gh EPIPE; ',
     ],
-  ])('realIo %s names the signal that killed its child, with its stderr', (_label, call, prefix) => {
-    const bin = scratch('point-release-killed-child-');
-    const shim = '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n';
-    writeFileSync(join(bin, 'git'), shim, { mode: 0o755 });
-    writeFileSync(join(bin, 'gh'), shim, { mode: 0o755 });
-    const calls = {
-      tagExists: "io.git.tagExists('v9.9.9')",
-      createRelease:
-        "io.gh.createRelease({ tag: 'v9.9.9', targetSha: 'a'.repeat(40), title: 't', draft: true, notes: 'n' })",
-      dispatch:
-        "io.gh.dispatch({ repo: 'inkeep/open-knowledge', eventType: 'ok-release', clientPayload: { notes: 'x'.repeat(1 << 20) } })",
-    };
-    const res = spawnSync(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `const { realIo } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); const io = realIo(); try { ${calls[call]}; console.log('no error'); } catch (error) { console.log(error.message); }`,
-      ],
-      { cwd: bin, encoding: 'utf8', env: { ...cleanEnv, PATH: `${bin}${delimiter}${cleanEnv.PATH}` } },
-    );
-    expect(res.status, res.stderr).toBe(0);
-    const message = res.stdout.trim();
-    expect(message.startsWith(prefix), message).toBe(true);
-    expect(message.endsWith('fatal: out of memory)'), message).toBe(true);
-  });
+  ])(
+    'realIo %s names the signal that killed its child, with its stderr',
+    (_label, call, prefix) => {
+      const bin = scratch('point-release-killed-child-');
+      const shim = '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n';
+      writeFileSync(join(bin, 'git'), shim, { mode: 0o755 });
+      writeFileSync(join(bin, 'gh'), shim, { mode: 0o755 });
+      const calls = {
+        tagExists: "io.git.tagExists('v9.9.9')",
+        createRelease:
+          "io.gh.createRelease({ tag: 'v9.9.9', targetSha: 'a'.repeat(40), title: 't', draft: true, notes: 'n' })",
+        dispatch:
+          "io.gh.dispatch({ repo: 'inkeep/openknowledge', eventType: 'ok-release', clientPayload: { notes: 'x'.repeat(1 << 20) } })",
+      };
+      const res = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `const { realIo } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); const io = realIo(); try { ${calls[call]}; console.log('no error'); } catch (error) { console.log(error.message); }`,
+        ],
+        {
+          cwd: bin,
+          encoding: 'utf8',
+          env: { ...cleanEnv, PATH: `${bin}${delimiter}${cleanEnv.PATH}` },
+        },
+      );
+      expect(res.status, res.stderr).toBe(0);
+      const message = res.stdout.trim();
+      expect(message.startsWith(prefix), message).toBe(true);
+      expect(message.endsWith('fatal: out of memory)'), message).toBe(true);
+    },
+  );
 
   test('fixture Git operations do not launch automatic maintenance', () => {
     const { root } = fixRepo('minor');
@@ -2159,39 +2223,44 @@ describe('the production entry points the release workflows run', () => {
   test.each([
     ['a post-flip fix', 'post-flip-fix.txt', false],
     ['the flip itself', RELEASE_HOLD_SENTINEL, true],
-  ])('realIo reads the synthetic tree of a pick of %s in a repository laid out like the mirror', (_what, path, held) => {
-    const root = scratch('point-release-hold-');
-    git(root, 'init', '-q', '-b', 'main');
-    configureTestGitRepository(root, (args) => git(root, ...args));
-    writeFileSync(join(root, 'README.md'), 'stable\n');
-    git(root, 'add', '-A');
-    git(root, 'commit', '-q', '-m', 'stable');
-    git(root, 'tag', 'v1.0.0');
-    mkdirSync(join(root, '.github', 'release-holds'), { recursive: true });
-    writeFileSync(join(root, path), 'changed\n');
-    git(root, 'add', '-A');
-    git(root, 'commit', '-q', '-m', 'the pick');
-    const pick = git(root, 'rev-parse', 'HEAD');
-    git(root, 'switch', '-q', '--detach', 'v1.0.0');
-    git(root, 'cherry-pick', pick);
-    const res = spawnSync(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `const { realIo } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); console.log(JSON.stringify(realIo().hold.evaluate('HEAD')));`,
-      ],
-      { cwd: root, encoding: 'utf8', env: cleanEnv },
-    );
-    expect(res.status, res.stderr).toBe(0);
-    expect(JSON.parse(res.stdout)).toMatchObject({ sha: git(root, 'rev-parse', 'HEAD'), held });
-    expectNoAutomaticGitMaintenance(root);
-  });
+  ])(
+    'realIo reads the synthetic tree of a pick of %s in a repository laid out like the mirror',
+    (_what, path, held) => {
+      const root = scratch('point-release-hold-');
+      git(root, 'init', '-q', '-b', 'main');
+      configureTestGitRepository(root, (args) => git(root, ...args));
+      writeFileSync(join(root, 'README.md'), 'stable\n');
+      git(root, 'add', '-A');
+      git(root, 'commit', '-q', '-m', 'stable');
+      git(root, 'tag', 'v1.0.0');
+      mkdirSync(join(root, '.github', 'release-holds'), { recursive: true });
+      writeFileSync(join(root, path), 'changed\n');
+      git(root, 'add', '-A');
+      git(root, 'commit', '-q', '-m', 'the pick');
+      const pick = git(root, 'rev-parse', 'HEAD');
+      git(root, 'switch', '-q', '--detach', 'v1.0.0');
+      git(root, 'cherry-pick', pick);
+      const res = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `const { realIo } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); console.log(JSON.stringify(realIo().hold.evaluate('HEAD')));`,
+        ],
+        { cwd: root, encoding: 'utf8', env: cleanEnv },
+      );
+      expect(res.status, res.stderr).toBe(0);
+      expect(JSON.parse(res.stdout)).toMatchObject({ sha: git(root, 'rev-parse', 'HEAD'), held });
+      expectNoAutomaticGitMaintenance(root);
+    },
+  );
 
   test('an empty BUMP_VERDICTS stops the release run with an error naming the read-bumps output', () => {
     const res = runScript(scratch('point-release-empty-verdicts-'), [], { BUMP_VERDICTS: '' });
     expect(res.status).toBe(1);
-    expect(res.stderr).toMatch(/BUMP_VERDICTS is empty: the read-bumps job wrote no bump_verdicts output/);
+    expect(res.stderr).toMatch(
+      /BUMP_VERDICTS is empty: the read-bumps job wrote no bump_verdicts output/,
+    );
     expect(res.output).toBe('');
   });
 });

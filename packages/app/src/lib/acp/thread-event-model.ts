@@ -1,16 +1,24 @@
 import {
   type CodexLegacyAgentIdentity,
   isCodexLegacyWarningUpdate,
-} from '@inkeep/open-knowledge-core/acp/codex-legacy-notice';
-import type {
-  BrowserUnavailableReason,
-  PermissionOption,
-  PiBridgeThreadState,
-  SessionUpdate,
-  ThreadEvent,
-  ThreadFailureDetail,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { shellCommandFromRawInput } from '@inkeep/open-knowledge-core/acp/tool-call-input';
+} from '@inkeep/openknowledge-core/acp/codex-legacy-notice';
+import {
+  FIRST_MESSAGE_UNSEEN,
+  type FirstMessageState,
+  firstMessageSettledBy,
+  nextFirstMessageState,
+  type PermissionOption,
+  type PiBridgeThreadState,
+  type SessionUpdate,
+  type ThreadConsentDecision,
+  type ThreadEvent,
+  type ThreadFailureDetail,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import {
+  type AcpToolIdentity,
+  acpReportedToolIdentity,
+  shellCommandFromRawInput,
+} from '@inkeep/openknowledge-core/acp/tool-call-input';
 import { t } from '@lingui/core/macro';
 
 type RenderedMessage =
@@ -18,9 +26,12 @@ type RenderedMessage =
       kind: 'message';
       role: 'user';
       text: string;
+      sentText?: string;
       messageId: string;
-      attachments?: readonly import('@inkeep/open-knowledge-core/acp/thread-protocol').AttachmentPart[];
+      attachments?: readonly import('@inkeep/openknowledge-core/acp/thread-protocol').AttachmentPart[];
       sentAt?: number;
+      seq?: number;
+      unsent?: true;
     }
   | {
       kind: 'message';
@@ -34,12 +45,13 @@ export interface RenderedToolCall {
   toolCallId: string;
   title: string;
   toolKind: string;
-  status: 'pending' | 'in_progress' | 'completed' | 'failed';
+  status: 'pending' | 'in_progress' | 'completed' | 'failed' | 'stopped';
   diffs: Array<{ path: string; oldText: string | null; newText: string }>;
   terminalIds: string[];
   content: string[];
   locations: Array<{ path: string; line?: number }>;
   rawInput: unknown;
+  identity: AcpToolIdentity | null;
 }
 
 export interface RenderedPermission {
@@ -49,7 +61,6 @@ export interface RenderedPermission {
   toolKind: string;
   command: string | null;
   options: PermissionOption[];
-  readOnlyShell: boolean;
   resolved: { optionId: string | null; auto: boolean } | null;
   toolCallId: string | null;
   mergedIntoToolCall: boolean;
@@ -62,12 +73,7 @@ interface RenderedNotice {
   failure: ThreadFailureDetail | null;
   superseded?: boolean;
   attempts: number;
-}
-
-interface RenderedBrowserUnavailable {
-  kind: 'browser_unavailable';
-  reason: BrowserUnavailableReason;
-  seq: number;
+  shownUserMessageSeq?: number;
 }
 
 interface RenderedAgentNotice {
@@ -109,7 +115,7 @@ interface RenderedRuntimeConsent {
   sourceHost: string;
   agentName: string;
   reason: 'missing' | 'broken' | 'damaged';
-  resolved: 'granted' | 'declined' | 'timeout' | null;
+  resolved: ThreadConsentDecision | null;
   install: 'running' | 'done' | 'failed' | null;
   progress: { receivedBytes: number; totalBytes: number | null } | null;
 }
@@ -129,7 +135,7 @@ interface RenderedPiBridgeOutcome {
 interface RenderedPiBridgeBase {
   kind: 'pi_bridge';
   bridgePath: string;
-  decision: 'granted' | 'declined' | 'timeout' | null;
+  decision: ThreadConsentDecision | null;
 }
 
 type RenderedPiBridge =
@@ -146,7 +152,6 @@ export type RenderedItem =
   | RenderedPermission
   | RenderedNotice
   | RenderedAgentNotice
-  | RenderedBrowserUnavailable
   | RenderedBinaryConsent
   | RenderedRuntimeConsent
   | RenderedPiBridge;
@@ -164,6 +169,10 @@ export interface ThreadRenderModel {
   tokenUsage: { used?: number; size?: number } | null;
   terminals: Record<string, RenderedTerminal>;
   permissionsByToolCall: Record<string, RenderedPermission>;
+}
+
+export function isUnfinishedToolStatus(status: RenderedToolCall['status']): boolean {
+  return status === 'pending' || status === 'in_progress';
 }
 
 function textFromContent(content: unknown): string | null {
@@ -203,6 +212,9 @@ export class ThreadRenderModelBuilder {
   private permissionByToolCall = new Map<string, number>();
   private permissionsByToolCall: Record<string, RenderedPermission> = {};
   private messageIndex = new Map<string, number>();
+  private shownSeqOfUserMessage = new Map<number, number>();
+  private shownUserMessageSeq: number | null = null;
+  private firstMessage: FirstMessageState = FIRST_MESSAGE_UNSEEN;
   private runtimeConsentIndex = new Map<string, number>();
   private piBridgeIndex = new Map<string, number>();
   private lastConsentIndex: number | null = null;
@@ -248,11 +260,31 @@ export class ThreadRenderModelBuilder {
     this.permissionByToolCall = new Map();
     this.permissionsByToolCall = {};
     this.messageIndex = new Map();
+    this.shownSeqOfUserMessage = new Map();
+    this.shownUserMessageSeq = null;
+    this.firstMessage = FIRST_MESSAGE_UNSEEN;
     this.runtimeConsentIndex = new Map();
     this.piBridgeIndex = new Map();
     this.lastConsentIndex = null;
     this.appliedCount = 0;
     this.dirty = true;
+  }
+
+  private settleFirstMessage(event: ThreadEvent, seq: number): void {
+    const before = this.firstMessage;
+    this.firstMessage = nextFirstMessageState(before, event, seq);
+    const settled = firstMessageSettledBy(before, this.firstMessage);
+    if (settled === null) return;
+    if (settled.fate === 'sent') {
+      this.shownUserMessageSeq = settled.seq;
+      return;
+    }
+    const index = this.items.findIndex(
+      (item) => item.kind === 'message' && item.role === 'user' && item.seq === settled.seq,
+    );
+    const item = this.items[index];
+    if (item?.kind === 'message' && item.role === 'user')
+      this.items[index] = { ...item, unsent: true };
   }
 
   private closePendingBinaryConsents(): void {
@@ -266,15 +298,25 @@ export class ThreadRenderModelBuilder {
 
   private applyEvent(event: ThreadEvent, seq: number): void {
     this.dirty = true;
+    this.settleFirstMessage(event, seq);
     switch (event.kind) {
       case 'user_message': {
+        const shownAt =
+          event.resendOfSeq === undefined
+            ? undefined
+            : this.shownSeqOfUserMessage.get(event.resendOfSeq);
+        this.shownSeqOfUserMessage.set(seq, shownAt ?? seq);
+        if (event.beforeReady !== true) this.shownUserMessageSeq = shownAt ?? seq;
+        if (shownAt !== undefined) break;
         const message: RenderedMessage = {
           kind: 'message',
           role: 'user',
-          text: event.content,
+          text: event.shownAs ?? event.content,
           messageId: `user-${this.items.length}`,
           sentAt: event.ts,
+          seq,
         };
+        if (event.shownAs !== undefined) message.sentText = event.content;
         if (event.attachments !== undefined && event.attachments.length > 0) {
           message.attachments = event.attachments;
         }
@@ -282,19 +324,32 @@ export class ThreadRenderModelBuilder {
         this.messageIndex.clear();
         break;
       }
+      case 'attachment_dropped':
+        this.items.push({
+          kind: 'notice',
+          text:
+            event.reason === 'image-path-only'
+              ? t`This agent can't view images inline. The file path was sent.`
+              : t`An attachment wasn't sent. Attach it again.`,
+          tone: event.reason === 'image-path-only' ? 'info' : 'error',
+          failure: null,
+          attempts: 1,
+        });
+        break;
       case 'turn_started':
         this.turnActive = true;
-        break;
-      case 'browser_unavailable':
-        this.items.push({ kind: 'browser_unavailable', reason: event.reason, seq });
         break;
       case 'turn_ended':
         this.turnActive = false;
         this.messageIndex.clear();
+        this.stopUnfinishedToolCalls();
         break;
       case 'status':
         this.closePendingBinaryConsents();
-        if (event.status === 'exited') this.turnActive = false;
+        if (event.status === 'exited') {
+          this.turnActive = false;
+          this.stopUnfinishedToolCalls();
+        }
         if (this.lastConsentIndex !== null) {
           const c = this.items[this.lastConsentIndex];
           if (c?.kind === 'runtime_consent' && c.install === 'running') {
@@ -334,12 +389,18 @@ export class ThreadRenderModelBuilder {
               failure: event.failure ?? null,
               attempts: 1,
             };
+            if (this.shownUserMessageSeq !== null)
+              next.shownUserMessageSeq = this.shownUserMessageSeq;
             const last = this.items[this.items.length - 1];
             if (last?.kind === 'notice' && last.superseded !== true && isSameFailure(last, next)) {
-              this.items[this.items.length - 1] = {
+              const merged: RenderedNotice = {
                 ...last,
+                failure: event.status === 'auth_required' ? next.failure : last.failure,
                 attempts: last.attempts + 1,
               };
+              if (next.shownUserMessageSeq !== undefined)
+                merged.shownUserMessageSeq = next.shownUserMessageSeq;
+              this.items[this.items.length - 1] = merged;
             } else {
               this.items.push(next);
             }
@@ -361,7 +422,6 @@ export class ThreadRenderModelBuilder {
             shellCommandOf(toolKind, event.toolCall.rawInput) ??
             shellCommandOf(toolKind, call?.kind === 'tool_call' ? call.rawInput : undefined),
           options: event.options,
-          readOnlyShell: event.readOnlyShell === true,
           resolved: null,
           toolCallId,
           mergedIntoToolCall: callIndex !== undefined,
@@ -562,6 +622,15 @@ export class ThreadRenderModelBuilder {
     this.items.push({ kind: 'message', role, text, messageId });
   }
 
+  private stopUnfinishedToolCalls(): void {
+    for (const index of this.toolCallIndex.values()) {
+      const call = this.items[index];
+      if (call?.kind === 'tool_call' && isUnfinishedToolStatus(call.status)) {
+        this.items[index] = { ...call, status: 'stopped' };
+      }
+    }
+  }
+
   private applyUpdate(update: SessionUpdate, seq: number): void {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk': {
@@ -596,12 +665,13 @@ export class ThreadRenderModelBuilder {
           toolCallId: update.toolCallId,
           title: update.title ?? t`Tool call`,
           toolKind: update.kind ?? 'other',
-          status: (update.status as RenderedToolCall['status']) ?? 'pending',
+          status: update.status ?? 'pending',
           diffs: [],
           terminalIds: [],
           content: [],
           locations: normalizeLocations(update.locations),
-          rawInput: (update as { rawInput?: unknown }).rawInput,
+          rawInput: update.rawInput,
+          identity: acpReportedToolIdentity(this.agent?.id ?? null, update),
         };
         mergeToolContent(call, update.content);
         this.toolCallIndex.set(update.toolCallId, this.items.length);
@@ -621,14 +691,19 @@ export class ThreadRenderModelBuilder {
           terminalIds: [...existing.terminalIds],
           content: [...existing.content],
         };
-        if (update.status) call.status = update.status as RenderedToolCall['status'];
+        if (update.status) call.status = update.status;
         if (update.title) call.title = update.title;
         if (update.locations) call.locations = normalizeLocations(update.locations);
-        const rawInput = (update as { rawInput?: unknown }).rawInput;
+        const rawInput = update.rawInput;
         if (rawInput !== undefined) {
           call.rawInput = rawInput;
           this.fillPermissionCommand(update.toolCallId, call.toolKind, rawInput);
         }
+        call.identity =
+          acpReportedToolIdentity(this.agent?.id ?? null, {
+            _meta: update._meta,
+            rawInput: call.rawInput,
+          }) ?? call.identity;
         mergeToolContent(call, update.content);
         this.items[index] = call;
         break;
@@ -665,7 +740,9 @@ export class ThreadRenderModelBuilder {
 }
 
 export function threadHasUserMessage(model: Pick<ThreadRenderModel, 'items'>): boolean {
-  return model.items.some((item) => item.kind === 'message' && item.role === 'user');
+  return model.items.some(
+    (item) => item.kind === 'message' && item.role === 'user' && item.unsent !== true,
+  );
 }
 
 export function buildThreadRenderModel(
@@ -727,6 +804,13 @@ function isSameFailure(a: RenderedNotice, b: RenderedNotice): boolean {
   if ((a.failure === null) !== (b.failure === null)) return false;
   if (a.failure !== null && b.failure !== null) {
     if (a.failure.reason !== b.failure.reason) return false;
+    if (
+      a.failure.reason === 'session-setup' &&
+      b.failure.reason === 'session-setup' &&
+      a.failure.explanation !== b.failure.explanation
+    )
+      return false;
+    if (a.failure.installReason !== b.failure.installReason) return false;
     if ((a.failure.agentMessage ?? '') !== (b.failure.agentMessage ?? '')) return false;
     if ((a.failure.machineDetail ?? '') !== (b.failure.machineDetail ?? '')) return false;
     if (!isSameExit(a.failure.exit, b.failure.exit)) return false;

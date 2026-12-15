@@ -46,14 +46,14 @@ function createDiskRig(): {
   contentDir: string;
   write: (rel: string, body: string) => void;
 } {
-  const projectDir = mkdtempSync(join(tmpdir(), 'ok-lti-telemetry-'));
-  const contentDir = join(projectDir, 'content');
+  const brainDir = mkdtempSync(join(tmpdir(), 'ok-lti-telemetry-'));
+  const contentDir = join(brainDir, 'content');
   mkdirSync(contentDir, { recursive: true });
-  const contentFilter = createContentFilter({ projectDir, contentDir });
+  const contentFilter = createContentFilter({ projectDir: brainDir, contentDir });
   const index = new LocalTargetIndex({ contentDir, contentFilter });
   cleanups.push(() => {
     index.close();
-    rmSync(projectDir, { recursive: true, force: true });
+    rmSync(brainDir, { recursive: true, force: true });
   });
   const write = (rel: string, body: string): void => {
     const filePath = join(contentDir, rel);

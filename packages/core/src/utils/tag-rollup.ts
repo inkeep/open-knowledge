@@ -1,15 +1,16 @@
 const TAG_HIERARCHY_SEPARATOR = '/';
 
-export function expandTagToHierarchy(tag: string): string[] {
-  if (!tag) return [];
-  const segments = tag.split(TAG_HIERARCHY_SEPARATOR);
-  const out: string[] = [];
+export function* tagHierarchyPrefixes(tag: string): Generator<string> {
+  if (!tag) return;
   let acc = '';
-  for (const seg of segments) {
+  for (const seg of tag.split(TAG_HIERARCHY_SEPARATOR)) {
     acc = acc ? `${acc}${TAG_HIERARCHY_SEPARATOR}${seg}` : seg;
-    out.push(acc);
+    yield acc;
   }
-  return out;
+}
+
+export function expandTagToHierarchy(tag: string): string[] {
+  return [...tagHierarchyPrefixes(tag)];
 }
 
 export function tagsMatchingPrefix(allTags: Set<string>, prefix: string): Set<string> {

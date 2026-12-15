@@ -1,21 +1,37 @@
-import {
-  LinkGraphSuccessSchema,
-  ProblemDetailsSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useTheme } from 'next-themes';
-import { useEffect, useRef, useState } from 'react';
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import ForceGraph2D, {
   type ForceGraphMethods,
   type LinkObject,
   type NodeObject,
 } from 'react-force-graph-2d';
+import { linkedFilePath } from '@/components/linked-document-path';
 import { usePageList } from '@/components/PageListContext';
-import { hashFromDocName } from '@/lib/doc-hash';
+import { isKnownPageOrTextDocName } from '@/components/page-membership';
+import { Spinner } from '@/components/ui/spinner';
+import type { DocumentIndex } from '@/editor/document-index';
+import { prefersReducedMotion, useReducedMotion } from '@/hooks/use-reduced-motion';
+import { pushRoute } from '@/lib/app-route';
+import { cloudLoadErrorMessage, isCloudNetworkError } from '@/lib/cloud-network-error';
+import { createConnectivityRetry } from '@/lib/connectivity-retry';
 import { subscribeToDocumentsChanged } from '@/lib/documents-events';
-import { openExternalUrl } from '@/lib/external-link';
+import { asksForNewWindow } from '@/lib/external-link';
+import { readLinkGraph } from '@/lib/link-graph-client';
+import { linkIndexBuildingWaitMs } from '@/lib/link-index-building';
+import { isShownBrainFileAddress } from '@/lib/own-link-hand-off';
+import { BRAIN_CHANGES, createFreshness, refreshOnReturn, stampFetch } from '@/lib/return-refresh';
 import { cn } from '@/lib/utils';
 import { clusterColor } from './graph-colors';
+import { graphKeyboardOrder, graphKeyStep, graphNodeAfter } from './graph-keyboard';
 import {
   type GraphLabelLayoutLink,
   type GraphLabelLayoutNode,
@@ -40,9 +56,12 @@ import {
   getGraphNodePointerRadius,
   getGraphNodeTooltipLabel,
   getGraphNodeVisualState,
+  haveSameGraphObjects,
   reconcileGraphData,
   resolveGraphNodeClickAction,
+  serverDisplayIntent,
 } from './graph-view-utils';
+import { openWebNode } from './graph-web-node';
 import { resolveTargetNavigationIntent } from './target-navigation-intent';
 
 const FOCUS_ANIMATION_MS = 350;
@@ -50,15 +69,10 @@ const FOCUS_RETRY_INTERVAL_MS = 120;
 const FOCUS_RETRY_DISTANCE_PX = 18;
 const FINAL_SETTLE_DRIFT_PX = 28;
 const BACKGROUND_CLICK_TOLERANCE_PX = 5;
+const GRAPH_SETTLE_TICKS = 150;
 
-const GROWTH_WINDOW_MS = 8000;
-const GROWTH_MIN_ADDS = 2;
-const GROWTH_FIT_THROTTLE_MS = 650;
-const GROWTH_FIT_PADDING_PX = 44;
 const NODE_BIRTH_MS = 520;
 const LINK_BIRTH_MS = 480;
-const NODE_ENTRANCE_STEP_MS = 140;
-const LINK_ENTRANCE_EXTRA_MS = 260;
 const LABEL_MIN_BIRTH = 0.65;
 
 function easeOut(p: number): number {
@@ -67,7 +81,7 @@ function easeOut(p: number): number {
 }
 
 function birthProgress(bornAt: number | undefined, now: number, durationMs: number): number {
-  if (typeof bornAt !== 'number') return 1;
+  if (durationMs <= 0 || typeof bornAt !== 'number') return 1;
   const age = now - bornAt;
   if (age >= durationMs) return 1;
   if (age < 0) return 0;
@@ -90,6 +104,7 @@ interface GraphNodeHitbox {
 
 interface BackgroundPointerState {
   pointerId: number;
+  button: number;
   clientX: number;
   clientY: number;
   target: GraphPointerTarget;
@@ -99,6 +114,11 @@ type GraphPointerTarget =
   | { kind: 'background' }
   | { kind: 'link' }
   | { kind: 'node'; node: GraphNode };
+
+type GraphNavigationIntent = Pick<
+  ReturnType<typeof resolveTargetNavigationIntent>,
+  'displayState' | 'hashDocName' | 'hash'
+>;
 
 function getGraphNodeDisplayState({
   node,
@@ -433,26 +453,41 @@ function getGraphLinkEndpointDocName({
 function applyGraphNodeClick({
   node,
   docClickBehavior,
+  documentIndex,
+  navigationIntent,
   onSelectNode,
   onDestinationRequested,
+  newWindow = false,
 }: {
   node: GraphNode;
   docClickBehavior: GraphDocClickBehavior;
+  documentIndex: DocumentIndex;
+  navigationIntent?: GraphNavigationIntent;
   onSelectNode?: (selection: GraphNodeSelection) => void;
   onDestinationRequested?: (docName: string) => void;
+  newWindow?: boolean;
 }): void {
-  const action = resolveGraphNodeClickAction(node, docClickBehavior);
+  const action = resolveGraphNodeClickAction(
+    node,
+    navigationIntent?.displayState === 'missing' && onSelectNode !== undefined
+      ? 'select'
+      : docClickBehavior,
+    documentIndex,
+    navigationIntent,
+  );
 
   if (action.kind === 'external') {
-    openExternalUrl(action.url);
+    openWebNode(action.url, newWindow);
     return;
   }
 
   if (action.kind === 'navigate') {
-    if (node.kind === 'doc') onDestinationRequested?.(node.docName);
-    window.location.assign(action.hash);
+    onDestinationRequested?.(action.docName);
+    pushRoute(action.hash);
     return;
   }
+
+  if (action.kind === 'unresolved') return;
 
   onSelectNode?.(action.selection);
 }
@@ -460,18 +495,32 @@ function applyGraphNodeClick({
 function handleGraphPointerTapTarget({
   target,
   docClickBehavior,
+  documentIndex,
+  navigationIntentByNodeId,
   selectedNodeId,
   onSelectNode,
   onDestinationRequested,
   onBackgroundClick,
+  button,
+  newWindow,
 }: {
   target: GraphPointerTarget;
   docClickBehavior: GraphDocClickBehavior;
+  documentIndex: DocumentIndex;
+  navigationIntentByNodeId: Map<string, GraphNavigationIntent>;
   selectedNodeId: string | null;
   onSelectNode?: (selection: GraphNodeSelection) => void;
   onDestinationRequested?: (docName: string) => void;
   onBackgroundClick?: () => void;
+  button: number;
+  newWindow: boolean;
 }): void {
+  if (button === MIDDLE_BUTTON) {
+    if (target.kind === 'node' && target.node.kind === 'external')
+      openWebNode(target.node.url, true);
+    return;
+  }
+
   if (target.kind === 'background' || target.kind === 'link') {
     onBackgroundClick?.();
     return;
@@ -489,17 +538,30 @@ function handleGraphPointerTapTarget({
   applyGraphNodeClick({
     node: target.node,
     docClickBehavior,
+    documentIndex,
+    navigationIntent: navigationIntentByNodeId.get(target.node.id),
     onSelectNode,
     onDestinationRequested,
+    newWindow,
   });
 }
+
+const MIDDLE_BUTTON = 1;
+
+function isTapPointer(event: { isPrimary: boolean; button: number }): boolean {
+  return event.isPrimary && (event.button === 0 || event.button === MIDDLE_BUTTON);
+}
+
+type GraphFailure = { kind: 'building' } | { kind: 'error'; message: string };
+type GraphDocumentMetadata = Pick<
+  Extract<GraphNode, { kind: 'doc' }>,
+  'cluster' | 'category' | 'tags'
+>;
 
 export function GraphView({
   activeDocName,
   selectedNodeId = null,
   isExpanded = false,
-  showcase = false,
-  showcaseBaseline = null,
   showUrlNodes = true,
   skillVisibility = 'all',
   className = '',
@@ -507,6 +569,7 @@ export function GraphView({
   onSelectNode,
   onDestinationRequested,
   onBackgroundClick,
+  onActivateSelection,
   onStatsChange,
   onClustersChange,
   palette,
@@ -514,8 +577,6 @@ export function GraphView({
   activeDocName: string;
   selectedNodeId?: string | null;
   isExpanded?: boolean;
-  showcase?: boolean;
-  showcaseBaseline?: { nodeIds: ReadonlySet<string>; linkKeys: ReadonlySet<string> } | null;
   showUrlNodes?: boolean;
   skillVisibility?: GraphSkillVisibility;
   className?: string;
@@ -523,162 +584,160 @@ export function GraphView({
   onSelectNode?: (selection: GraphNodeSelection) => void;
   onDestinationRequested?: (docName: string) => void;
   onBackgroundClick?: () => void;
+  onActivateSelection?: () => void;
   onStatsChange?: (nodes: number, links: number, loading: boolean) => void;
   onClustersChange?: (clusters: string[]) => void;
   palette: GraphPalette;
 }) {
   const [graphData, setGraphData] = useState<GraphData>({ nodes: [], links: [] });
-  const lastSigRef = useRef({ nodes: '', links: '' });
+  const [documentMetadataById, setDocumentMetadataById] = useState(
+    () => new Map<string, GraphDocumentMetadata>(),
+  );
+  const lastSigRef = useRef({ nodes: '', links: '', metadata: '' });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<GraphFailure | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [keyboardNodeId, setKeyboardNodeId] = useState<string | null>(selectedNodeId);
+  const [followedSelection, setFollowedSelection] = useState(selectedNodeId);
+  if (followedSelection !== selectedNodeId) {
+    setFollowedSelection(selectedNodeId);
+    if (selectedNodeId !== null) setKeyboardNodeId(selectedNodeId);
+    else if (keyboardNodeId === followedSelection) setKeyboardNodeId(null);
+  }
+  const focusedByPointerRef = useRef(false);
+  const keyboardListboxRef = useRef<HTMLDivElement | null>(null);
+  const [awaitsFirstNode, setAwaitsFirstNode] = useState(false);
+  const keyboardHintId = useId();
+  const fileHintId = useId();
+  const optionIdBase = useId();
   const fgRef = useRef<ForceGraphMethods<NodeObject<GraphNode>> | undefined>(undefined);
   const focusStateRef = useRef<FocusState>({ key: '', lastX: null, lastY: null, lastAt: 0 });
   const backgroundPointerRef = useRef<BackgroundPointerState | null>(null);
   const graphNodesRef = useRef<GraphNode[]>(graphData.nodes);
   const simulationSettledRef = useRef(false);
   const [dimensions, setDimensions] = useState({ width: 320, height: 400 });
-  const [growthMode, setGrowthMode] = useState(false);
-  const growthAddsRef = useRef<number[]>([]);
-  const appliedDocIdsRef = useRef<Set<string>>(new Set());
-  const growthTimerRef = useRef<number | null>(null);
-  const lastFitAtRef = useRef(0);
-  const inGrowth = showcase || (growthMode && !isExpanded);
   const { t } = useLingui();
   const { resolvedTheme } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const focusDurationMs = reducedMotion ? 0 : FOCUS_ANIMATION_MS;
+  const nodeBirthMs = reducedMotion ? 0 : NODE_BIRTH_MS;
+  const linkBirthMs = reducedMotion ? 0 : LINK_BIRTH_MS;
   const {
     folderPaths,
+    filePaths,
+    assetPaths,
+    documentIndex,
+    listed: pageListed,
     loading: pageListLoading,
     pages,
     pagesBySlug,
     pagesByBasename,
   } = usePageList();
+  const focusPath =
+    isExpanded || !activeDocName
+      ? null
+      : !pageListLoading ||
+          isKnownPageOrTextDocName({ pages, filePaths, assetPaths }, activeDocName)
+        ? linkedFilePath(activeDocName, { documentIndex, assetPaths })
+        : undefined;
 
   useEffect(() => {
-    let cancelled = false;
-
-    function detectGrowth(nextNodes: GraphNode[], countGrowth: boolean) {
-      const nextDocIds = new Set(
-        nextNodes.filter((node) => node.kind === 'doc').map((node) => node.id),
-      );
-      if (!countGrowth || isExpanded || showcase) {
-        appliedDocIdsRef.current = nextDocIds;
-        return;
-      }
-      const now = Date.now();
-      let added = 0;
-      for (const id of nextDocIds) if (!appliedDocIdsRef.current.has(id)) added++;
-      appliedDocIdsRef.current = nextDocIds;
-      if (added <= 0) return;
-      const recent = growthAddsRef.current.filter((ts) => now - ts < GROWTH_WINDOW_MS);
-      for (let i = 0; i < added; i++) recent.push(now);
-      growthAddsRef.current = recent;
-      if (recent.length < GROWTH_MIN_ADDS) return;
-      setGrowthMode(true);
-      if (growthTimerRef.current !== null) clearTimeout(growthTimerRef.current);
-      growthTimerRef.current = window.setTimeout(() => {
-        growthTimerRef.current = null;
-        growthAddsRef.current = growthAddsRef.current.filter(
-          (ts) => Date.now() - ts < GROWTH_WINDOW_MS,
-        );
-        if (growthAddsRef.current.length < GROWTH_MIN_ADDS) setGrowthMode(false);
-      }, GROWTH_WINDOW_MS + 120);
+    if (focusPath === undefined) {
+      setLoading(true);
+      return;
     }
+    const focus = focusPath === null ? null : { path: focusPath, degrees: 2 };
+    let cancelled = false;
+    let latestRequestId = 0;
+    let retryTimer: number | undefined;
+    const freshness = createFreshness(BRAIN_CHANGES);
+    const recovery = createConnectivityRetry(() => void load());
 
-    async function load(countGrowth: boolean) {
+    async function load() {
+      window.clearTimeout(retryTimer);
+      const requestId = latestRequestId + 1;
+      latestRequestId = requestId;
+      const stamp = stampFetch();
       try {
-        const params = new URLSearchParams();
-        if (!showcase && !isExpanded && activeDocName && !growthMode) {
-          params.set('docName', activeDocName);
-          params.set('degrees', '2');
+        const graph = await readLinkGraph(focus);
+        if (cancelled || requestId !== latestRequestId) return;
+        const nextNodes = graph.nodes;
+        const nextLinks = graph.links;
+        const metadata = nextNodes.flatMap((node) => {
+          if (node.kind !== 'doc') return [];
+          const { id, cluster, category, tags } = node;
+          return [[id, { cluster, category, tags }]] as const;
+        });
+        const nextSignatures = {
+          nodes: buildGraphNodeSignature(nextNodes),
+          links: buildGraphLinkSignature(nextLinks),
+          metadata: JSON.stringify(metadata),
+        };
+        const previousSignatures = lastSigRef.current;
+        lastSigRef.current = nextSignatures;
+        if (nextSignatures.metadata !== previousSignatures.metadata) {
+          setDocumentMetadataById(new Map(metadata));
         }
-        const url = params.size > 0 ? `/api/link-graph?${params.toString()}` : '/api/link-graph';
-        const res = await fetch(url);
-        const body = (await res.json().catch(() => null)) as unknown;
-        if (cancelled) return;
-        if (!res.ok) {
-          const problem = ProblemDetailsSchema.safeParse(body);
-          const status = res.status;
-          setError(problem.success ? problem.data.title : t`Server error: ${status}`);
-          setLoading(false);
-          return;
-        }
-        const success = LinkGraphSuccessSchema.safeParse(body);
-        if (!success.success) {
-          setError(t`Link-graph response did not match expected shape.`);
-          setLoading(false);
-          return;
-        }
-        const nextNodes = success.data.nodes as GraphNode[];
-        const nextLinks = success.data.links as GraphLink[];
-        const nextNodeSig = buildGraphNodeSignature(nextNodes);
-        const nextLinkSig = buildGraphLinkSignature(nextLinks);
-        if (nextNodeSig !== lastSigRef.current.nodes || nextLinkSig !== lastSigRef.current.links) {
-          lastSigRef.current = { nodes: nextNodeSig, links: nextLinkSig };
-          detectGrowth(nextNodes, countGrowth);
-          const entrance =
-            showcase && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-              ? {
-                  nodeStepMs: NODE_ENTRANCE_STEP_MS,
-                  linkExtraMs: LINK_ENTRANCE_EXTRA_MS,
-                  ...(showcaseBaseline !== null
-                    ? {
-                        instantNodeIds: showcaseBaseline.nodeIds,
-                        instantLinkKeys: showcaseBaseline.linkKeys,
-                      }
-                    : {}),
-                }
-              : undefined;
+        if (
+          nextSignatures.nodes !== previousSignatures.nodes ||
+          nextSignatures.links !== previousSignatures.links
+        ) {
+          const layoutNodes = nextNodes.map((node) => {
+            if (node.kind !== 'doc') return node;
+            const { cluster: _cluster, category: _category, tags: _tags, ...layoutNode } = node;
+            return layoutNode;
+          });
           setGraphData((previous) =>
             reconcileGraphData(
               previous,
               {
-                nodes: nextNodes,
+                nodes: layoutNodes,
                 links: nextLinks,
               },
               Date.now(),
-              entrance,
             ),
           );
         }
-        setError(null);
+        freshness.confirm(stamp);
+        recovery.succeeded();
+        setFailure(null);
         setLoading(false);
       } catch (err) {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : t`Failed to load graph`);
-        setLoading(false);
+        if (cancelled || requestId !== latestRequestId) return;
+        freshness.invalidate();
+        const buildingWaitMs = linkIndexBuildingWaitMs(err);
+        if (buildingWaitMs === undefined) {
+          if (isCloudNetworkError(err)) recovery.failed();
+          setFailure({
+            kind: 'error',
+            message: cloudLoadErrorMessage(err, t`Failed to load graph`),
+          });
+          setLoading(false);
+        } else {
+          retryTimer = window.setTimeout(() => void load(), buildingWaitMs);
+          setFailure({ kind: 'building' });
+          setLoading(true);
+        }
       }
     }
 
     setLoading(true);
-    void load(false);
-    const handleResume = () => {
-      if (document.visibilityState === 'visible') {
-        void load(false);
-      }
-    };
-    window.addEventListener('focus', handleResume);
-    window.addEventListener('visibilitychange', handleResume);
+    void load();
+    const unsubscribeReturn = refreshOnReturn(freshness, () => void load());
     const unsubscribe = subscribeToDocumentsChanged((channels) => {
       if (channels.includes('files') || channels.includes('graph')) {
-        void load(true);
+        void load();
       }
     });
 
     return () => {
       cancelled = true;
-      window.removeEventListener('focus', handleResume);
-      window.removeEventListener('visibilitychange', handleResume);
+      window.clearTimeout(retryTimer);
+      recovery.dispose();
+      unsubscribeReturn();
       unsubscribe();
     };
-  }, [activeDocName, isExpanded, growthMode, showcase, showcaseBaseline, t]);
-
-  useEffect(
-    () => () => {
-      if (growthTimerRef.current !== null) clearTimeout(growthTimerRef.current);
-    },
-    [],
-  );
+  }, [focusPath, t]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -732,8 +791,80 @@ export function GraphView({
         };
       })();
 
-  const displayData: GraphData = filterGraphSkillNodes(urlFilteredData, skillVisibility);
+  const nextDisplayData = filterGraphSkillNodes(urlFilteredData, skillVisibility, selectedNodeId);
+  const [displayData, setDisplayData] = useState(nextDisplayData);
+  if (!haveSameGraphObjects(displayData, nextDisplayData)) {
+    setDisplayData(nextDisplayData);
+  }
 
+  const keyboardOrder = graphKeyboardOrder(displayData.nodes);
+  const markedNode = displayData.nodes.find((node) => node.id === keyboardNodeId);
+  const markedNodeId = markedNode?.id ?? null;
+  const markedPosition = markedNode === undefined ? -1 : keyboardOrder.indexOf(markedNode);
+  const markedOpensFile =
+    markedNode?.kind === 'external' && isShownBrainFileAddress(markedNode.url);
+  const tapNode = (node: GraphNode, behavior: GraphDocClickBehavior, newWindow = false) =>
+    applyGraphNodeClick({
+      node,
+      docClickBehavior: behavior,
+      documentIndex,
+      navigationIntent: navigationIntentByNodeId.get(node.id),
+      onSelectNode,
+      onDestinationRequested,
+      newWindow,
+    });
+  const markNode = (next: GraphNode) => {
+    setKeyboardNodeId(next.id);
+    if (docClickBehavior === 'select') tapNode(next, 'select');
+    else if (selectedNodeId !== null && selectedNodeId !== next.id) onBackgroundClick?.();
+  };
+  const bringIntoView = (node: GraphNode) => {
+    const { x, y } = node as NodeObject<GraphNode>;
+    if (x !== undefined && y !== undefined)
+      fgRef.current?.centerAt(x, y, prefersReducedMotion() ? 0 : FOCUS_ANIMATION_MS);
+  };
+  const chooseNode = (next: GraphNode, listbox: HTMLDivElement) => {
+    keyboardListboxRef.current = listbox;
+    markNode(next);
+    bringIntoView(next);
+  };
+  const firstKeyboardNode = keyboardOrder[0];
+  const onGraphFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const byPointer = focusedByPointerRef.current;
+    focusedByPointerRef.current = false;
+    if (event.target !== event.currentTarget || byPointer) return;
+    keyboardListboxRef.current = event.currentTarget;
+    if (markedNode !== undefined) bringIntoView(markedNode);
+    else if (firstKeyboardNode === undefined) setAwaitsFirstNode(true);
+    else chooseNode(firstKeyboardNode, event.currentTarget);
+  };
+  const onGraphKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.altKey) return;
+    const step = graphKeyStep(event.key);
+    if (step !== undefined) {
+      event.preventDefault();
+      const next = graphNodeAfter(keyboardOrder, markedNodeId, step);
+      if (next !== undefined) chooseNode(next, event.currentTarget);
+      return;
+    }
+    if (event.key === 'Escape') {
+      setAwaitsFirstNode(false);
+      if (markedNodeId === null) return;
+      event.preventDefault();
+      setKeyboardNodeId(null);
+      onBackgroundClick?.();
+      return;
+    }
+    if ((event.key !== 'Enter' && event.key !== ' ') || markedNode === undefined) return;
+    event.preventDefault();
+    if (markedNode.kind === 'external')
+      openWebNode(markedNode.url, event.metaKey || event.ctrlKey || event.shiftKey);
+    else if (onActivateSelection !== undefined && selectedNodeId === markedNode.id)
+      onActivateSelection();
+    else tapNode(markedNode, 'navigate');
+  };
+
+  const awaitingGraph = displayData.nodes.length === 0 && loading;
   const layoutNodes = displayData.nodes as GraphLabelLayoutNode[];
   const layoutLinks = displayData.links as GraphLabelLayoutLink[];
   const labelDescriptors = buildGraphLabelDescriptors(displayData.nodes);
@@ -741,21 +872,48 @@ export function GraphView({
   const navigationIntentByNodeId = new Map(
     graphData.nodes.flatMap((node) => {
       if (node.kind !== 'doc') return [];
-      const navigationIntent = pageListLoading
-        ? {
-            displayState: 'doc' as const,
-            hashDocName: node.docName,
-            hash: null,
-          }
-        : resolveTargetNavigationIntent(node.docName, {
-            pages,
-            folderPaths,
-            pagesBySlug,
-            pagesByBasename,
-          });
+      const navigationIntent = serverDisplayIntent(
+        node,
+        { listed: !pageListLoading && pageListed, pages },
+        () =>
+          pageListLoading || !pageListed
+            ? {
+                displayState: 'doc' as const,
+                hashDocName: node.docName,
+                hash: null,
+              }
+            : resolveTargetNavigationIntent(node.docName, {
+                pages,
+                folderPaths,
+                pagesBySlug,
+                pagesByBasename,
+              }),
+      );
       return [[node.id, navigationIntent] as const];
     }),
   );
+  const keyboardListbox = (): HTMLDivElement | null => {
+    const listbox = keyboardListboxRef.current;
+    return listbox?.isConnected && document.activeElement === listbox ? listbox : null;
+  };
+  const chooseArrivedNode = useEffectEvent((first: GraphNode) => {
+    setAwaitsFirstNode(false);
+    const listbox = keyboardListbox();
+    if (listbox !== null && markedNode === undefined) chooseNode(first, listbox);
+  });
+  const keepKeyboardNodeInView = (settled: boolean): boolean => {
+    if (keyboardListbox() === null) return false;
+    const chosen = markedNode as NodeObject<GraphNode> | undefined;
+    if (typeof chosen?.x !== 'number' || typeof chosen.y !== 'number') return false;
+    const coords = { x: chosen.x, y: chosen.y };
+    const sized = dimensions.width > 0 && dimensions.height > 0;
+    if (settled || !sized || shouldRunFinalSettle({ fg: fgRef.current, coords, dimensions }))
+      fgRef.current?.centerAt(coords.x, coords.y, settled ? focusDurationMs : 0);
+    return true;
+  };
+  useEffect(() => {
+    if (awaitsFirstNode && firstKeyboardNode !== undefined) chooseArrivedNode(firstKeyboardNode);
+  }, [awaitsFirstNode, firstKeyboardNode]);
 
   useEffect(() => {
     onStatsChange?.(displayData.nodes.length, displayData.links.length, loading);
@@ -764,13 +922,13 @@ export function GraphView({
   useEffect(() => {
     if (!onClustersChange) return;
     const seen = new Set<string>();
-    for (const node of graphData.nodes) {
-      if (node.kind === 'doc' && node.cluster) {
-        seen.add(node.cluster);
+    for (const { cluster } of documentMetadataById.values()) {
+      if (cluster) {
+        seen.add(cluster);
       }
     }
     onClustersChange(Array.from(seen).sort());
-  }, [graphData, onClustersChange]);
+  }, [documentMetadataById, onClustersChange]);
 
   useEffect(() => {
     graphNodesRef.current = graphData.nodes;
@@ -783,7 +941,6 @@ export function GraphView({
       lastY: null,
       lastAt: 0,
     };
-    if (inGrowth) return;
     const animationFrame = window.requestAnimationFrame(() => {
       focusStateRef.current = maybeFocusActiveGraphNode({
         fg: fgRef.current,
@@ -793,19 +950,11 @@ export function GraphView({
         focusKey,
         focusState: focusStateRef.current,
         force: true,
+        durationMs: prefersReducedMotion() ? 0 : FOCUS_ANIMATION_MS,
       });
     });
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [focusKey, activeDocName, focusZoom, inGrowth]);
-
-  const fitGraphToView = (force: boolean): void => {
-    const fg = fgRef.current;
-    if (!fg) return;
-    const now = Date.now();
-    if (!force && now - lastFitAtRef.current < GROWTH_FIT_THROTTLE_MS) return;
-    lastFitAtRef.current = now;
-    fg.zoomToFit(400, GROWTH_FIT_PADDING_PX);
-  };
+  }, [focusKey, activeDocName, focusZoom]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -820,6 +969,8 @@ export function GraphView({
         applyGraphNodeClick({
           node,
           docClickBehavior,
+          documentIndex,
+          navigationIntent: navigationIntentByNodeId.get(node.id),
           onSelectNode,
           onDestinationRequested,
         });
@@ -839,6 +990,8 @@ export function GraphView({
         applyGraphNodeClick({
           node,
           docClickBehavior,
+          documentIndex,
+          navigationIntent: navigationIntentByNodeId.get(node.id),
           onSelectNode,
         });
         return true;
@@ -888,7 +1041,7 @@ export function GraphView({
         return {
           graphHeight:
             containerRef.current
-              ?.querySelector<HTMLElement>('[role="img"]')
+              ?.querySelector<HTMLElement>('[role="listbox"]')
               ?.getBoundingClientRect().height ?? 0,
           containerHeight: containerRef.current?.getBoundingClientRect().height ?? 0,
           availableHeight: containerRef.current?.parentElement?.getBoundingClientRect().height ?? 0,
@@ -974,6 +1127,7 @@ export function GraphView({
     docClickBehavior,
     displayData.links,
     displayData.nodes,
+    documentIndex,
     navigationIntentByNodeId,
     onBackgroundClick,
     onSelectNode,
@@ -985,17 +1139,18 @@ export function GraphView({
     <div
       ref={containerRef}
       data-graph-view=""
-      className={cn('h-full min-h-0 overflow-hidden', className)}
+      className={cn('relative h-full min-h-0 overflow-hidden', className)}
       onPointerCancel={() => {
         backgroundPointerRef.current = null;
       }}
       onPointerDownCapture={(event) => {
-        if (!event.isPrimary || event.button !== 0) {
+        if (!isTapPointer(event)) {
           backgroundPointerRef.current = null;
           return;
         }
         backgroundPointerRef.current = {
           pointerId: event.pointerId,
+          button: event.button,
           clientX: event.clientX,
           clientY: event.clientY,
           target: (() => {
@@ -1035,14 +1190,19 @@ export function GraphView({
         };
       }}
       onPointerUpCapture={(event) => {
-        if (!event.isPrimary || event.button !== 0) {
+        if (!isTapPointer(event)) {
           backgroundPointerRef.current = null;
           return;
         }
 
         const pointerDown = backgroundPointerRef.current;
         backgroundPointerRef.current = null;
-        if (!pointerDown || pointerDown.pointerId !== event.pointerId) return;
+        if (
+          !pointerDown ||
+          pointerDown.pointerId !== event.pointerId ||
+          pointerDown.button !== event.button
+        )
+          return;
 
         const travelPx = Math.hypot(
           event.clientX - pointerDown.clientX,
@@ -1053,64 +1213,96 @@ export function GraphView({
         handleGraphPointerTapTarget({
           target: pointerDown.target,
           docClickBehavior,
+          documentIndex,
+          navigationIntentByNodeId,
           selectedNodeId,
           onSelectNode,
           onDestinationRequested,
           onBackgroundClick,
+          button: event.button,
+          newWindow: asksForNewWindow(event),
         });
       }}
     >
-      {error ? (
-        <p className="p-4 text-sm text-destructive">{error}</p>
+      {failure?.kind === 'error' ? (
+        <p className="p-4 text-sm text-destructive">{failure.message}</p>
+      ) : failure?.kind === 'building' ? (
+        <p role="status" className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+          <Spinner aria-hidden="true" className="size-4" />
+          <Trans>Preparing graph</Trans>
+        </p>
       ) : displayData.nodes.length === 0 && !loading ? (
         <p className="p-4 text-sm text-muted-foreground">
           <Trans>No links yet. Add wiki links or markdown links to build a graph.</Trans>
         </p>
       ) : (
-        <div
-          className="h-full min-h-0"
-          role="img"
-          aria-label={t`Graph visualization of document links`}
-        >
-          <ForceGraph2D
-            ref={fgRef}
-            graphData={displayData}
-            cooldownTicks={150}
-            autoPauseRedraw={!inGrowth}
-            d3AlphaDecay={inGrowth ? 0.035 : 0.0228}
-            d3VelocityDecay={inGrowth ? 0.5 : 0.4}
-            onEngineTick={() => {
-              simulationSettledRef.current = false;
-              if (inGrowth) {
-                fitGraphToView(false);
-                return;
-              }
-              focusStateRef.current = maybeFocusActiveGraphNode({
-                fg: fgRef.current,
-                nodes: graphData.nodes,
-                activeDocName,
-                zoom: focusZoom,
-                focusKey,
-                focusState: focusStateRef.current,
-              });
+        <>
+          {awaitingGraph ? (
+            <p
+              role="status"
+              className="pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 p-4 text-sm text-muted-foreground"
+            >
+              <Spinner aria-hidden="true" className="size-4" />
+              <Trans>Loading graph</Trans>
+            </p>
+          ) : null}
+          <span id={keyboardHintId} className="sr-only">
+            <Trans>Use the arrow keys to move between items, and Enter to open one.</Trans>
+          </span>
+          {markedOpensFile ? (
+            <span id={fileHintId} className="sr-only">
+              {t`Open this file in its default app, or show it in its folder.`}
+            </span>
+          ) : null}
+          <div
+            className="h-full min-h-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2"
+            role="listbox"
+            aria-busy={awaitingGraph}
+            aria-label={t`Graph visualization of document links`}
+            aria-describedby={keyboardHintId}
+            aria-activedescendant={
+              markedNode === undefined ? undefined : `${optionIdBase}-${markedPosition}`
+            }
+            tabIndex={0}
+            onPointerDownCapture={() => {
+              focusedByPointerRef.current = true;
+              keyboardListboxRef.current = null;
+              setAwaitsFirstNode(false);
             }}
-            onEngineStop={() => {
-              simulationSettledRef.current = true;
-              if (inGrowth) {
-                fitGraphToView(true);
-                return;
-              }
-              const coords = getActiveGraphNodeCoords({
-                nodes: graphData.nodes,
-                activeDocName,
-              });
-              if (
-                shouldRunFinalSettle({
-                  fg: fgRef.current,
-                  coords,
-                  dimensions,
-                })
-              ) {
+            onFocus={onGraphFocus}
+            onBlur={() => {
+              focusedByPointerRef.current = false;
+              keyboardListboxRef.current = null;
+              setAwaitsFirstNode(false);
+            }}
+            onKeyDown={onGraphKeyDown}
+          >
+            {markedNode === undefined ? null : (
+              <span
+                key={markedNode.id}
+                id={`${optionIdBase}-${markedPosition}`}
+                role="option"
+                aria-selected="true"
+                aria-setsize={displayData.nodes.length}
+                aria-posinset={markedPosition + 1}
+                aria-describedby={markedOpensFile ? fileHintId : undefined}
+                tabIndex={-1}
+                className="sr-only"
+              >
+                {markedNode.label}
+              </span>
+            )}
+            <ForceGraph2D
+              ref={fgRef}
+              graphData={displayData}
+              warmupTicks={reducedMotion ? GRAPH_SETTLE_TICKS : 0}
+              cooldownTicks={reducedMotion ? 0 : GRAPH_SETTLE_TICKS}
+              autoPauseRedraw
+              d3AlphaDecay={0.0228}
+              d3VelocityDecay={0.4}
+              onEngineTick={() => {
+                simulationSettledRef.current = false;
+                if (keepKeyboardNodeInView(false)) return;
                 focusStateRef.current = maybeFocusActiveGraphNode({
                   fg: fgRef.current,
                   nodes: graphData.nodes,
@@ -1118,242 +1310,259 @@ export function GraphView({
                   zoom: focusZoom,
                   focusKey,
                   focusState: focusStateRef.current,
-                  force: true,
+                  durationMs: focusDurationMs,
                 });
-              }
-            }}
-            width={dimensions.width}
-            height={dimensions.height}
-            backgroundColor={bgColor}
-            nodeId="id"
-            nodeLabel={(node: NodeObject<GraphNode>) => {
-              return getGraphNodeTooltipLabel(node, {
-                displayState: getGraphNodeDisplayState({
+              }}
+              onEngineStop={() => {
+                simulationSettledRef.current = true;
+                if (keepKeyboardNodeInView(true)) return;
+                const coords = getActiveGraphNodeCoords({
+                  nodes: graphData.nodes,
+                  activeDocName,
+                });
+                const needsInitialFocus =
+                  focusStateRef.current.key !== focusKey || focusStateRef.current.lastX === null;
+                if (
+                  needsInitialFocus ||
+                  shouldRunFinalSettle({
+                    fg: fgRef.current,
+                    coords,
+                    dimensions,
+                  })
+                ) {
+                  focusStateRef.current = maybeFocusActiveGraphNode({
+                    fg: fgRef.current,
+                    nodes: graphData.nodes,
+                    activeDocName,
+                    zoom: focusZoom,
+                    focusKey,
+                    focusState: focusStateRef.current,
+                    force: true,
+                    durationMs: focusDurationMs,
+                  });
+                }
+              }}
+              width={dimensions.width}
+              height={dimensions.height}
+              backgroundColor={bgColor}
+              nodeId="id"
+              nodeLabel={(node: NodeObject<GraphNode>) => {
+                const labeledNode =
+                  node.kind === 'doc' ? { ...node, ...documentMetadataById.get(node.id) } : node;
+                return getGraphNodeTooltipLabel(labeledNode, {
+                  displayState: getGraphNodeDisplayState({
+                    node,
+                    navigationIntentByNodeId,
+                  }),
+                });
+              }}
+              nodeRelSize={4}
+              nodeVal={(node: NodeObject<GraphNode>) => {
+                const state = getGraphNodeVisualState(node, {
+                  activeDocName,
+                  selectedNodeId: markedNodeId,
+                });
+
+                if (state === 'active-selected') return 20;
+                if (state === 'active') return 18;
+                if (state === 'selected' || state === 'external-selected') return 12;
+                return 6;
+              }}
+              nodeCanvasObjectMode={() => 'replace'}
+              nodeCanvasObject={(
+                node: NodeObject<GraphNode>,
+                ctx: CanvasRenderingContext2D,
+                globalScale: number,
+              ) => {
+                if (typeof node.x !== 'number' || typeof node.y !== 'number') return;
+
+                const state = getGraphNodeVisualState(node, {
+                  activeDocName,
+                  selectedNodeId: markedNodeId,
+                });
+                const displayState = getGraphNodeDisplayState({
                   node,
                   navigationIntentByNodeId,
-                }),
-              });
-            }}
-            nodeRelSize={4}
-            nodeVal={(node: NodeObject<GraphNode>) => {
-              const state = getGraphNodeVisualState(node, {
-                activeDocName,
-                selectedNodeId,
-              });
-
-              if (state === 'active-selected') return 20;
-              if (state === 'active') return 18;
-              if (state === 'selected' || state === 'external-selected') return 12;
-              return 6;
-            }}
-            nodeCanvasObjectMode={() => 'replace'}
-            nodeCanvasObject={(
-              node: NodeObject<GraphNode>,
-              ctx: CanvasRenderingContext2D,
-              globalScale: number,
-            ) => {
-              if (typeof node.x !== 'number' || typeof node.y !== 'number') return;
-
-              const state = getGraphNodeVisualState(node, {
-                activeDocName,
-                selectedNodeId,
-              });
-              const displayState = getGraphNodeDisplayState({
-                node,
-                navigationIntentByNodeId,
-              });
-              const isFolderTarget = displayState === 'folder';
-              const isMissingTarget = displayState === 'missing';
-              const nodeRadius = getGraphNodeCanvasRadius(state);
-              const pointerRadius = getGraphNodeInteractiveRadius({
-                state,
-                displayState,
-                globalScale,
-              });
-
-              const docCluster = node.kind === 'doc' ? node.cluster : undefined;
-              const clusterFill = docCluster
-                ? clusterColor(docCluster, palette.clusters)
-                : defaultNodeColor;
-              const fill =
-                state === 'active'
-                  ? activeNodeColor
-                  : state === 'active-selected'
-                    ? activeSelectedNodeColor
-                    : state === 'external' || state === 'external-selected'
-                      ? externalNodeColor
-                      : isMissingTarget
-                        ? missingNodeColor
-                        : state === 'selected'
-                          ? selectedNodeColor
-                          : isFolderTarget
-                            ? folderNodeColor
-                            : clusterFill;
-
-              const birth = birthProgress(node.bornAt, Date.now(), NODE_BIRTH_MS);
-              const drawRadius = nodeRadius * (0.4 + 0.6 * birth);
-
-              ctx.save();
-              ctx.globalAlpha = birth;
-
-              if (birth < 1) {
-                const haloRadius = drawRadius + (nodeRadius * 1.4 * (1 - birth) + 2 / globalScale);
-                ctx.beginPath();
-                ctx.arc(node.x, node.y, haloRadius, 0, 2 * Math.PI, false);
-                ctx.globalAlpha = 0.4 * (1 - birth);
-                ctx.fillStyle = fill;
-                ctx.fill();
-                ctx.globalAlpha = birth;
-              }
-
-              ctx.beginPath();
-              ctx.arc(node.x, node.y, drawRadius, 0, 2 * Math.PI, false);
-              ctx.fillStyle = fill;
-              ctx.fill();
-
-              if (pointerRadius > nodeRadius) {
-                ctx.beginPath();
-                ctx.arc(node.x, node.y, pointerRadius, 0, 2 * Math.PI, false);
-                ctx.strokeStyle = isMissingTarget
-                  ? missingNodeRingColor
-                  : state === 'active'
-                    ? activeNodeRingColor
-                    : state === 'selected' || state === 'external-selected'
-                      ? selectedNodeRingColor
-                      : activeSelectedNodeRingColor;
-                ctx.lineWidth = isMissingTarget ? 1.75 / globalScale : 2 / globalScale;
-                ctx.setLineDash(isMissingTarget ? [3 / globalScale, 2 / globalScale] : []);
-                ctx.stroke();
-                ctx.setLineDash([]);
-              } else if (isFolderTarget) {
-                ctx.beginPath();
-                ctx.arc(node.x, node.y, drawRadius + 2 / globalScale, 0, 2 * Math.PI, false);
-                ctx.strokeStyle = folderNodeRingColor;
-                ctx.lineWidth = 1.5 / globalScale;
-                ctx.stroke();
-              }
-              ctx.restore();
-            }}
-            nodePointerAreaPaint={(
-              node: NodeObject<GraphNode>,
-              color: string,
-              ctx: CanvasRenderingContext2D,
-              globalScale: number,
-            ) => {
-              if (typeof node.x !== 'number' || typeof node.y !== 'number') return;
-              const state = getGraphNodeVisualState(node, {
-                activeDocName,
-                selectedNodeId,
-              });
-              const displayState = getGraphNodeDisplayState({
-                node,
-                navigationIntentByNodeId,
-              });
-              ctx.beginPath();
-              ctx.arc(
-                node.x,
-                node.y,
-                getGraphNodeInteractiveRadius({
+                });
+                const isFolderTarget = displayState === 'folder';
+                const isMissingTarget = displayState === 'missing';
+                const nodeRadius = getGraphNodeCanvasRadius(state);
+                const pointerRadius = getGraphNodeInteractiveRadius({
                   state,
                   displayState,
                   globalScale,
-                }),
-                0,
-                2 * Math.PI,
-                false,
-              );
-              ctx.fillStyle = color;
-              ctx.fill();
-            }}
-            onRenderFramePost={(ctx: CanvasRenderingContext2D, globalScale: number) => {
-              if (globalScale < 1.8) return;
+                });
 
-              const fg = fgRef.current;
-              if (!fg) return;
+                const docCluster =
+                  node.kind === 'doc' ? documentMetadataById.get(node.id)?.cluster : undefined;
+                const clusterFill = docCluster
+                  ? clusterColor(docCluster, palette.clusters)
+                  : defaultNodeColor;
+                const fill =
+                  state === 'active'
+                    ? activeNodeColor
+                    : state === 'active-selected'
+                      ? activeSelectedNodeColor
+                      : state === 'external' || state === 'external-selected'
+                        ? externalNodeColor
+                        : isMissingTarget
+                          ? missingNodeColor
+                          : state === 'selected'
+                            ? selectedNodeColor
+                            : isFolderTarget
+                              ? folderNodeColor
+                              : clusterFill;
 
-              ctx.save();
-              const pxRatio = window.devicePixelRatio || 1;
-              ctx.setTransform(pxRatio, 0, 0, pxRatio, 0, 0);
-              ctx.font = '10px system-ui, sans-serif';
+                const birth = birthProgress(node.bornAt, Date.now(), nodeBirthMs);
+                const drawRadius = nodeRadius * (0.4 + 0.6 * birth);
 
-              const labelNowMs = Date.now();
-              const bornLayoutNodes = layoutNodes.filter(
-                (node) =>
-                  birthProgress((node as GraphNode).bornAt, labelNowMs, NODE_BIRTH_MS) >=
-                  LABEL_MIN_BIRTH,
-              );
-              const placements = planGraphLabels({
-                nodes: bornLayoutNodes,
-                links: layoutLinks,
-                activeDocName,
-                viewport: dimensions,
-                maxLabels: maxVisibleLabels,
-                maxLabelWidthPx,
-                labelDescriptors,
-                measureTextWidthPx: (text) => ctx.measureText(text).width,
-                projectToScreen: (x, y) => fg.graph2ScreenCoords(x, y),
-                getNodeRadiusPx: (node) => {
-                  const state = getGraphNodeVisualState(node, {
-                    activeDocName,
-                    selectedNodeId,
-                  });
-                  const displayState = getGraphNodeDisplayState({
-                    node,
-                    navigationIntentByNodeId,
-                  });
-                  return (
-                    getGraphNodeInteractiveRadius({
-                      state,
-                      displayState,
-                      globalScale,
-                    }) *
-                      globalScale +
-                    4
-                  );
-                },
-              });
+                ctx.save();
+                ctx.globalAlpha = birth;
 
-              drawGraphLabelPlacements({
-                ctx,
-                placements,
-                labelColor,
-                chipColor: labelChipColor,
-                chipBorderColor: labelChipBorderColor,
-              });
-              ctx.restore();
-            }}
-            linkColor={(link: LinkObject<GraphNode, GraphLink>) => {
-              const born = birthProgress(
-                (link as { bornAt?: number }).bornAt,
-                Date.now(),
-                LINK_BIRTH_MS,
-              );
-              if (born >= 1) return edgeColor;
-              return withAlpha(palette.muted, edgeBaseAlpha * born);
-            }}
-            linkDirectionalArrowLength={3}
-            linkDirectionalArrowRelPos={1}
-            linkWidth={1}
-            showPointerCursor={(obj) => Boolean(obj && 'kind' in obj)}
-            onNodeClick={(node: NodeObject<GraphNode>) => {
-              if (node.kind === 'external') {
-                openExternalUrl(node.url);
-                return;
-              }
-              if (node.docName) {
-                const navigationIntent = navigationIntentByNodeId.get(node.id);
-                onDestinationRequested?.(navigationIntent?.hashDocName ?? node.docName);
-                window.location.assign(
-                  navigationIntent?.hash ??
-                    hashFromDocName(
-                      navigationIntent?.hashDocName ?? node.docName,
-                      node.anchor ?? null,
-                    ),
+                if (birth < 1) {
+                  const haloRadius =
+                    drawRadius + (nodeRadius * 1.4 * (1 - birth) + 2 / globalScale);
+                  ctx.beginPath();
+                  ctx.arc(node.x, node.y, haloRadius, 0, 2 * Math.PI, false);
+                  ctx.globalAlpha = 0.4 * (1 - birth);
+                  ctx.fillStyle = fill;
+                  ctx.fill();
+                  ctx.globalAlpha = birth;
+                }
+
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, drawRadius, 0, 2 * Math.PI, false);
+                ctx.fillStyle = fill;
+                ctx.fill();
+
+                if (pointerRadius > nodeRadius) {
+                  ctx.beginPath();
+                  ctx.arc(node.x, node.y, pointerRadius, 0, 2 * Math.PI, false);
+                  ctx.strokeStyle = isMissingTarget
+                    ? missingNodeRingColor
+                    : state === 'active'
+                      ? activeNodeRingColor
+                      : state === 'selected' || state === 'external-selected'
+                        ? selectedNodeRingColor
+                        : activeSelectedNodeRingColor;
+                  ctx.lineWidth = isMissingTarget ? 1.75 / globalScale : 2 / globalScale;
+                  ctx.setLineDash(isMissingTarget ? [3 / globalScale, 2 / globalScale] : []);
+                  ctx.stroke();
+                  ctx.setLineDash([]);
+                } else if (isFolderTarget) {
+                  ctx.beginPath();
+                  ctx.arc(node.x, node.y, drawRadius + 2 / globalScale, 0, 2 * Math.PI, false);
+                  ctx.strokeStyle = folderNodeRingColor;
+                  ctx.lineWidth = 1.5 / globalScale;
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }}
+              nodePointerAreaPaint={(
+                node: NodeObject<GraphNode>,
+                color: string,
+                ctx: CanvasRenderingContext2D,
+                globalScale: number,
+              ) => {
+                if (typeof node.x !== 'number' || typeof node.y !== 'number') return;
+                const state = getGraphNodeVisualState(node, {
+                  activeDocName,
+                  selectedNodeId: markedNodeId,
+                });
+                const displayState = getGraphNodeDisplayState({
+                  node,
+                  navigationIntentByNodeId,
+                });
+                ctx.beginPath();
+                ctx.arc(
+                  node.x,
+                  node.y,
+                  getGraphNodeInteractiveRadius({
+                    state,
+                    displayState,
+                    globalScale,
+                  }),
+                  0,
+                  2 * Math.PI,
+                  false,
                 );
-              }
-            }}
-          />
-        </div>
+                ctx.fillStyle = color;
+                ctx.fill();
+              }}
+              onRenderFramePost={(ctx: CanvasRenderingContext2D, globalScale: number) => {
+                if (globalScale < 1.8) return;
+
+                const fg = fgRef.current;
+                if (!fg) return;
+
+                ctx.save();
+                const pxRatio = window.devicePixelRatio || 1;
+                ctx.setTransform(pxRatio, 0, 0, pxRatio, 0, 0);
+                ctx.font = '10px system-ui, sans-serif';
+
+                const labelNowMs = Date.now();
+                const bornLayoutNodes = layoutNodes.filter(
+                  (node) =>
+                    birthProgress((node as GraphNode).bornAt, labelNowMs, nodeBirthMs) >=
+                    LABEL_MIN_BIRTH,
+                );
+                const placements = planGraphLabels({
+                  nodes: bornLayoutNodes,
+                  links: layoutLinks,
+                  activeDocName,
+                  viewport: dimensions,
+                  maxLabels: maxVisibleLabels,
+                  maxLabelWidthPx,
+                  labelDescriptors,
+                  measureTextWidthPx: (text) => ctx.measureText(text).width,
+                  projectToScreen: (x, y) => fg.graph2ScreenCoords(x, y),
+                  getNodeRadiusPx: (node) => {
+                    const state = getGraphNodeVisualState(node, {
+                      activeDocName,
+                      selectedNodeId: markedNodeId,
+                    });
+                    const displayState = getGraphNodeDisplayState({
+                      node,
+                      navigationIntentByNodeId,
+                    });
+                    return (
+                      getGraphNodeInteractiveRadius({
+                        state,
+                        displayState,
+                        globalScale,
+                      }) *
+                        globalScale +
+                      4
+                    );
+                  },
+                });
+
+                drawGraphLabelPlacements({
+                  ctx,
+                  placements,
+                  labelColor,
+                  chipColor: labelChipColor,
+                  chipBorderColor: labelChipBorderColor,
+                });
+                ctx.restore();
+              }}
+              linkColor={(link: LinkObject<GraphNode, GraphLink>) => {
+                const born = birthProgress(
+                  (link as { bornAt?: number }).bornAt,
+                  Date.now(),
+                  linkBirthMs,
+                );
+                if (born >= 1) return edgeColor;
+                return withAlpha(palette.muted, edgeBaseAlpha * born);
+              }}
+              linkDirectionalArrowLength={3}
+              linkDirectionalArrowRelPos={1}
+              linkWidth={1}
+              showPointerCursor={(obj) => Boolean(obj && 'kind' in obj)}
+              onNodeClick={() => undefined}
+            />
+          </div>
+        </>
       )}
     </div>
   );

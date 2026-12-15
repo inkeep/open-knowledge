@@ -18,11 +18,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { currentDesktopProduct } from '@inkeep/openknowledge-core';
 import lockfile from 'proper-lockfile';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runningAsRoot } from '../../../../test-support/capabilities.test-helper.ts';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import { buildPiExtensionSource, isOwnPiExtensionSource } from '../integrations/pi-extension.ts';
-import { EDITOR_TARGETS, PI_EXTENSION_OWNERSHIP_MARKER } from './editors.ts';
+import { EDITOR_TARGETS, PI_EXTENSION_OWNERSHIP_MARKER, piExtensionDevHeader } from './editors.ts';
 import { removeOwnMcpEntry } from './mcp-config-removal.ts';
 import { ensurePiBridge, probePiBridgeState, removePiTrustEntry } from './pi-acp-bridge.ts';
 import { commitPiTrustGrant, listPiTrustGrants, preparePiTrustGrant } from './pi-trust-grants.ts';
@@ -46,22 +48,12 @@ function probeReadyPiBridgeState(...args: Parameters<typeof probePiBridgeState>)
   return state;
 }
 
-const bridgePathIn = (cwd: string) => join(cwd, '.pi', 'extensions', 'open-knowledge.ts');
+const bridgePathIn = (cwd: string) => join(cwd, '.pi', 'extensions', 'openknowledge.ts');
 const trustPathIn = (home: string) => join(home, '.pi', 'agent', 'trust.json');
 
 function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text, 'utf-8');
-}
-
-async function withDevArgv<T>(fn: () => Promise<T>): Promise<T> {
-  const original = process.argv[1];
-  process.argv[1] = '/repo/packages/cli/src/cli.ts';
-  try {
-    return await fn();
-  } finally {
-    process.argv[1] = original;
-  }
 }
 
 function freezeMtime(path: string): number {
@@ -112,7 +104,7 @@ describe('probePiBridgeState', () => {
       '"zeta.ts"',
     ]);
     expect(readdirSync(extensionDir).sort()).toEqual(
-      [...names, 'open-knowledge.ts', 'notes.txt'].sort(),
+      [...names, 'openknowledge.ts', 'notes.txt'].sort(),
     );
     for (const name of names)
       expect(readFileSync(join(extensionDir, name), 'utf8')).toBe(`User extension ${name}`);
@@ -144,9 +136,7 @@ describe('probePiBridgeState', () => {
     const home = tmp();
     write(trustPathIn(home), JSON.stringify({ [cwd]: true }));
 
-    await withDevArgv(async () =>
-      write(bridgePathIn(cwd), buildPiExtensionSource({ mode: 'dev' })),
-    );
+    write(bridgePathIn(cwd), `${piExtensionDevHeader(currentDesktopProduct())}\n// dev body\n`);
     expect(probeReadyPiBridgeState(cwd, home)).toMatchObject({
       bridge: 'own-stale',
       bridgeLoadable: true,
@@ -268,36 +258,13 @@ describe('ensurePiBridge', () => {
     expect(probeReadyPiBridgeState(cwd, home).bridgeLoadable).toBe(true);
   });
 
-  test('defaults to the published shape `ok init` writes', async () => {
+  test('defaults to the published shape `openknowledge init` writes', async () => {
     const cwd = tmp();
     const home = tmp();
     expect((await ensurePiBridge(cwd, undefined, home)).ok).toBe(true);
     expect(readFileSync(bridgePathIn(cwd), 'utf-8')).toBe(
       buildPiExtensionSource({ mode: 'published' }),
     );
-  });
-
-  test('dev mode drops the dev launcher shape', async () => {
-    const cwd = tmp();
-    const home = tmp();
-    await withDevArgv(async () => {
-      expect((await ensurePiBridge(cwd, { mode: 'dev' }, home)).bridge).toBe('written');
-      expect(readFileSync(bridgePathIn(cwd), 'utf-8')).toBe(
-        buildPiExtensionSource({ mode: 'dev' }),
-      );
-    });
-  });
-
-  test('an unbuildable dev source fails structurally instead of throwing', async () => {
-    const cwd = tmp();
-    const home = tmp();
-    write(bridgePathIn(cwd), buildPiExtensionSource({ mode: 'published' }));
-    expect(await ensurePiBridge(cwd, { mode: 'dev' }, home)).toMatchObject({
-      ok: false,
-      bridge: 'failed',
-      trust: 'skipped',
-    });
-    expect(() => statSync(trustPathIn(home))).toThrow();
   });
 
   test('is idempotent: a second call touches neither file', async () => {
@@ -315,7 +282,7 @@ describe('ensurePiBridge', () => {
     expect(listPiTrustGrants(home, cwd)).toEqual(receipts);
   });
 
-  test('refreshes an own stale bridge, including a mode flip', async () => {
+  test('refreshes an own stale bridge', async () => {
     const cwd = tmp();
     const home = tmp();
     write(bridgePathIn(cwd), `${PI_EXTENSION_OWNERSHIP_MARKER}-v0\n// legacy body\n`);
@@ -323,13 +290,6 @@ describe('ensurePiBridge', () => {
     expect(readFileSync(bridgePathIn(cwd), 'utf-8')).toBe(
       buildPiExtensionSource({ mode: 'published' }),
     );
-
-    await withDevArgv(async () => {
-      expect((await ensurePiBridge(cwd, { mode: 'dev' }, home)).bridge).toBe('refreshed');
-      expect(readFileSync(bridgePathIn(cwd), 'utf-8')).toBe(
-        buildPiExtensionSource({ mode: 'dev' }),
-      );
-    });
   });
 
   test('refuses a foreign file and never flips the folder-trust gate', async () => {
@@ -532,7 +492,7 @@ describe.skipIf(process.platform === 'win32')('symlinked Pi trust stores', () =>
         });
         expect(result.error).toContain('permission denied');
         expect(result.error).toContain('check file and parent-directory permissions');
-        expect(result.error).not.toMatch(/JSON|permission-denied/);
+        expect(outsideTempDir(result.error)).not.toMatch(/JSON|permission-denied/);
         expect(() => removeOwnMcpEntry(EDITOR_TARGETS.pi, cwd, home, bridgePathIn(cwd))).toThrow(
           'permission denied; check file and parent-directory permissions',
         );
@@ -582,7 +542,7 @@ describe.skipIf(process.platform === 'win32')('symlinked Pi trust stores', () =>
         expect(result).toMatchObject({ ok: false, trust: 'refused-unreadable' });
         expect(result.error).toContain('path changed while waiting for its lock');
         expect(result.error).toContain('retry to check its current state');
-        expect(result.error).not.toContain('permissions');
+        expect(outsideTempDir(result.error)).not.toContain('permissions');
         expect(readFileSync(target, 'utf8')).toBe(before);
         expect(readFileSync(otherTarget, 'utf8')).toBe(otherBytes);
         expect(readlinkSync(trustPath)).toBe(otherTarget);
@@ -827,11 +787,11 @@ describe('owned Pi trust grants', () => {
         expect(result.error).toContain(dirname(promptPath));
         expect(result.error).toContain('To remove this grant manually');
         expect(result.error).toContain('may stop Pi from loading');
-        expect(result.error).not.toContain('has relinquished');
+        expect(outsideTempDir(result.error)).not.toContain('has relinquished');
         expect(result.error).toContain(
           'check receipt and parent-directory permissions, then retry',
         );
-        expect(result.error).not.toContain('retry to check its current state');
+        expect(outsideTempDir(result.error)).not.toContain('retry to check its current state');
         expect(listPiTrustGrants(home, cwd)).toEqual([receipt]);
         expect(existsSync(bridgePathIn(cwd))).toBe(true);
       } finally {
@@ -943,7 +903,7 @@ describe('owned Pi trust grants', () => {
     const trustPath = trustPathIn(home);
     const before = '{"other":true}\n';
     write(trustPath, before);
-    write(join(home, '.ok', 'pi-trust'), 'not a directory');
+    write(join(home, '.openknowledge', 'pi-trust'), 'not a directory');
 
     const result = await ensurePiBridge(cwd, { mode: 'published' }, home);
 
@@ -1155,7 +1115,7 @@ describe('canonical Pi project identity', () => {
     expect(result.error).toContain('current trust decisions were not checked');
     expect(result.error).toContain(`key ${JSON.stringify(cwd)}`);
     expect(result.error).toContain(`configured store ${JSON.stringify(trustPathIn(home))}`);
-    expect(result.error).not.toContain('cleanup was left pending');
+    expect(outsideTempDir(result.error)).not.toContain('cleanup was left pending');
     expect(readFileSync(trustPathIn(home), 'utf8')).toBe(before);
     expect(listPiTrustGrants(home, cwd)).toHaveLength(1);
     expect(existsSync(bridgePathIn(moved))).toBe(true);
@@ -1219,7 +1179,7 @@ describe('canonical Pi project identity', () => {
       expect(result.error).toContain('restore the recorded previous value');
       expect(result.error).toContain('remove that key only when no previous entry was recorded');
       expect(result.error).toContain('Preserve other current decisions');
-      expect(result.error).not.toContain('the grant is still in place');
+      expect(outsideTempDir(result.error)).not.toContain('the grant is still in place');
       expect(lockSpy).not.toHaveBeenCalled();
       expect(readFileSync(receipt.path, 'utf8')).toBe(receiptBefore);
       expect(readFileSync(otherReceipt.path, 'utf8')).toBe(otherReceiptBefore);
@@ -1241,7 +1201,7 @@ describe('canonical Pi project identity', () => {
 
     expect(result.action).toBe('kept-unverified');
     expect(result.error).toContain('restore the directory or symlink');
-    expect(result.error).not.toContain('kept these Pi trust ownership records');
+    expect(outsideTempDir(result.error)).not.toContain('kept these Pi trust ownership records');
     expect(readFileSync(trustPath, 'utf8')).toBe('{unrelated invalid config');
     expect(listPiTrustGrants(home, cwd)).toEqual([]);
     expect(existsSync(cwd)).toBe(false);
@@ -1642,7 +1602,7 @@ describe('canonical Pi project identity', () => {
             : `OpenKnowledge must reconcile its recorded location at ${configured} before removing it.`,
         );
         expect(result.error).toContain(`remove only the ${JSON.stringify(cwd)} entry`);
-        expect(result.error).not.toContain('has relinquished');
+        expect(outsideTempDir(result.error)).not.toContain('has relinquished');
         expect(readFileSync(trustPath, 'utf8')).toBe(before);
         expect(readFileSync(bridgePathIn(cwd), 'utf8')).toBe(bridgeBefore);
         expect(listPiTrustGrants(home, cwd)).toEqual(receipts);
@@ -1858,7 +1818,7 @@ describe('folder-scoped trust', () => {
     expect(result).toMatchObject({ ok: false, trust: 'refused-unreadable' });
     expect(result.error).toContain('path changed while waiting for its lock');
     expect(result.error).toContain('retry to check its current state');
-    expect(result.error).not.toContain('permissions');
+    expect(outsideTempDir(result.error)).not.toContain('permissions');
     expect(existsSync(trustPath)).toBe(false);
     expect(existsSync(bridgePathIn(cwd))).toBe(true);
   });

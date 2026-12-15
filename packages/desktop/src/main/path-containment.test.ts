@@ -1,6 +1,6 @@
-import { isPathWithinDir } from '@inkeep/open-knowledge-server';
+import { isPathWithinDir } from '@inkeep/openknowledge-server';
 import { describe, expect, test } from 'vitest';
-import { isPathWithinProject, validateSpawnPath } from './path-containment.ts';
+import { isPathWithinBrain, validateSpawnPath } from './path-containment.ts';
 
 describe('validateSpawnPath — posix', () => {
   test('accepts absolute paths and rejects relative, empty, and NUL-carrying input', () => {
@@ -25,78 +25,84 @@ describe('validateSpawnPath — win32', () => {
     expect(validateSpawnPath('', 'win32')).toBe(false);
     expect(validateSpawnPath('C:\\proj\\fi\0le.zip', 'win32')).toBe(false);
   });
+
+  test('refuses a path carrying characters cmd.exe quoting cannot neutralize', () => {
+    expect(validateSpawnPath('C:\\proj\\%PATH%.md', 'win32')).toBe(false);
+    expect(validateSpawnPath('C:\\proj\\a"b.md', 'win32')).toBe(false);
+    expect(validateSpawnPath('C:\\proj\\Q1 & Q2.md', 'win32')).toBe(true);
+  });
 });
 
-describe('isPathWithinProject — posix', () => {
+describe('isPathWithinBrain — posix', () => {
   test('admits the root itself and nested children', () => {
-    expect(isPathWithinProject('/proj', '/proj', 'darwin')).toBe(true);
-    expect(isPathWithinProject('/proj/file.zip', '/proj', 'darwin')).toBe(true);
-    expect(isPathWithinProject('/proj/a/b/file.zip', '/proj', 'darwin')).toBe(true);
+    expect(isPathWithinBrain('/proj', '/proj', 'darwin')).toBe(true);
+    expect(isPathWithinBrain('/proj/file.zip', '/proj', 'darwin')).toBe(true);
+    expect(isPathWithinBrain('/proj/a/b/file.zip', '/proj', 'darwin')).toBe(true);
   });
 
   test('rejects dot-dot escapes, even when lexically prefixed by the root', () => {
-    expect(isPathWithinProject('/proj/../etc/passwd', '/proj', 'darwin')).toBe(false);
-    expect(isPathWithinProject('/proj/a/../../etc', '/proj', 'linux')).toBe(false);
+    expect(isPathWithinBrain('/proj/../etc/passwd', '/proj', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('/proj/a/../../etc', '/proj', 'linux')).toBe(false);
   });
 
   test('rejects the sibling-prefix collision', () => {
-    expect(isPathWithinProject('/proj-evil/file.zip', '/proj', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('/proj-evil/file.zip', '/proj', 'darwin')).toBe(false);
   });
 
   test('rejects relative input on either side', () => {
-    expect(isPathWithinProject('file.zip', '/proj', 'darwin')).toBe(false);
-    expect(isPathWithinProject('/proj/file.zip', 'proj', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('file.zip', '/proj', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('/proj/file.zip', 'proj', 'darwin')).toBe(false);
   });
 });
 
-describe('isPathWithinProject — win32', () => {
+describe('isPathWithinBrain — win32', () => {
   test('admits the root itself and nested children, with either or mixed separators', () => {
-    expect(isPathWithinProject('C:\\proj', 'C:\\proj', 'win32')).toBe(true);
-    expect(isPathWithinProject('C:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(true);
-    expect(isPathWithinProject('C:/proj/sub/file.zip', 'C:\\proj', 'win32')).toBe(true);
+    expect(isPathWithinBrain('C:\\proj', 'C:\\proj', 'win32')).toBe(true);
+    expect(isPathWithinBrain('C:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(true);
+    expect(isPathWithinBrain('C:/proj/sub/file.zip', 'C:\\proj', 'win32')).toBe(true);
   });
 
   test('drive roots compare case-insensitively', () => {
-    expect(isPathWithinProject('c:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(true);
+    expect(isPathWithinBrain('c:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(true);
   });
 
   test('does not apply cmd.exe grammar to a lexical containment check', () => {
-    expect(isPathWithinProject('C:\\proj%20\\.ok', 'C:\\proj%20', 'win32')).toBe(true);
-    expect(validateSpawnPath('C:\\proj%20\\.ok', 'win32')).toBe(false);
+    expect(isPathWithinBrain('C:\\proj%20\\.openknowledge', 'C:\\proj%20', 'win32')).toBe(true);
+    expect(validateSpawnPath('C:\\proj%20\\.openknowledge', 'win32')).toBe(false);
   });
 
   test('rejects dot-dot escapes and the sibling-prefix collision', () => {
-    expect(isPathWithinProject('C:\\proj\\..\\windows\\evil.zip', 'C:\\proj', 'win32')).toBe(false);
-    expect(isPathWithinProject('C:\\proj-evil\\file.zip', 'C:\\proj', 'win32')).toBe(false);
+    expect(isPathWithinBrain('C:\\proj\\..\\windows\\evil.zip', 'C:\\proj', 'win32')).toBe(false);
+    expect(isPathWithinBrain('C:\\proj-evil\\file.zip', 'C:\\proj', 'win32')).toBe(false);
   });
 
   test('rejects a drive-letter mismatch', () => {
-    expect(isPathWithinProject('D:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(false);
+    expect(isPathWithinBrain('D:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(false);
   });
 
   test('admits within a UNC share and rejects share or server mismatches', () => {
     expect(
-      isPathWithinProject('\\\\server\\share\\dir\\file.zip', '\\\\server\\share\\dir', 'win32'),
+      isPathWithinBrain('\\\\server\\share\\dir\\file.zip', '\\\\server\\share\\dir', 'win32'),
     ).toBe(true);
     expect(
-      isPathWithinProject('\\\\server\\share2\\file.zip', '\\\\server\\share\\dir', 'win32'),
+      isPathWithinBrain('\\\\server\\share2\\file.zip', '\\\\server\\share\\dir', 'win32'),
     ).toBe(false);
     expect(
-      isPathWithinProject('\\\\server2\\share\\file.zip', '\\\\server\\share\\dir', 'win32'),
+      isPathWithinBrain('\\\\server2\\share\\file.zip', '\\\\server\\share\\dir', 'win32'),
     ).toBe(false);
   });
 
   test('rejects a UNC path against a drive-letter root', () => {
-    expect(isPathWithinProject('\\\\server\\share\\file.zip', 'C:\\proj', 'win32')).toBe(false);
+    expect(isPathWithinBrain('\\\\server\\share\\file.zip', 'C:\\proj', 'win32')).toBe(false);
   });
 
   test('rejects device-namespace paths against a drive-letter root', () => {
-    expect(isPathWithinProject('\\\\?\\C:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(false);
-    expect(isPathWithinProject('\\\\.\\pipe\\ok-pipe', 'C:\\proj', 'win32')).toBe(false);
+    expect(isPathWithinBrain('\\\\?\\C:\\proj\\file.zip', 'C:\\proj', 'win32')).toBe(false);
+    expect(isPathWithinBrain('\\\\.\\pipe\\ok-pipe', 'C:\\proj', 'win32')).toBe(false);
   });
 });
 
-describe('isPathWithinProject — parity with the server isPathWithinDir', () => {
+describe('isPathWithinBrain — parity with the server isPathWithinDir', () => {
   const PARITY_VECTORS: Array<[userPath: string, root: string, platform: NodeJS.Platform]> = [
     ['/proj', '/proj', 'darwin'],
     ['/proj/file.zip', '/proj', 'darwin'],
@@ -126,7 +132,7 @@ describe('isPathWithinProject — parity with the server isPathWithinDir', () =>
 
   for (const [userPath, root, platform] of PARITY_VECTORS) {
     test(`${platform}: ${JSON.stringify(userPath)} vs ${JSON.stringify(root)}`, () => {
-      expect(isPathWithinProject(userPath, root, platform)).toBe(
+      expect(isPathWithinBrain(userPath, root, platform)).toBe(
         isPathWithinDir(userPath, root, platform),
       );
     });

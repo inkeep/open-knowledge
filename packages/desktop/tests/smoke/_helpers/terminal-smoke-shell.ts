@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, win32 } from 'node:path';
-import { psQuoteArg } from '@inkeep/open-knowledge-core';
+import { psQuoteArg } from '@inkeep/openknowledge-core';
 import { getWindowsEnvValue, windowsPathKey } from '../../../src/shared/windows-env.ts';
 
 const POSIX_SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
@@ -126,12 +126,16 @@ export function buildProcessIdProbe(
   };
 }
 
-export const WINDOWS_PRIMARY_PROMPT_AT_END = /PS [^>]*>\s*$/u;
+const WINDOWS_PRIMARY_PROMPT = /PS [^>]*>/u;
+export const WINDOWS_PRIMARY_PROMPT_AT_END = new RegExp(
+  `${WINDOWS_PRIMARY_PROMPT.source}\\s*$`,
+  WINDOWS_PRIMARY_PROMPT.flags,
+);
 
 export function windowsPrimaryPromptAfter(marker: string): RegExp {
   return new RegExp(
-    `${marker}\\s*${WINDOWS_PRIMARY_PROMPT_AT_END.source}`,
-    WINDOWS_PRIMARY_PROMPT_AT_END.flags,
+    `${marker}\\s*(?:${WINDOWS_PRIMARY_PROMPT.source}\\s*)+$`,
+    WINDOWS_PRIMARY_PROMPT.flags,
   );
 }
 
@@ -187,7 +191,7 @@ export function terminalSmokeEnvironment(
     : basePath;
   return {
     HOME: tmpHome,
-    ...(platform === 'win32' ? { USERPROFILE: tmpHome } : {}),
+    ...(platform === 'win32' ? { USERPROFILE: tmpHome } : { ZDOTDIR: tmpHome }),
     [pathKey]: path,
     ...(options.pinPosixZsh && platform !== 'win32' ? { SHELL: '/bin/zsh' } : {}),
   };

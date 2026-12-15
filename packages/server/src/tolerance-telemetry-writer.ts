@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 
-import { setToleranceTelemetryHook, type ToleranceFireRecord } from '@inkeep/open-knowledge-core';
+import { setToleranceTelemetryHook, type ToleranceFireRecord } from '@inkeep/openknowledge-core';
 
 import { getLocalDir } from './config/paths.ts';
 import { getLogger } from './logger.ts';
@@ -25,13 +25,15 @@ let appendFailureWarned = false;
 export function isToleranceTelemetryEnabled(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  return env.OK_BRIDGE_TOLERANCE_TELEMETRY === '1';
+  return env.OPENKNOWLEDGE_BRIDGE_TOLERANCE_TELEMETRY === '1';
 }
 
-export function initToleranceTelemetryWriter(projectDir: string): void {
+export function initToleranceTelemetryWriter(
+  brainDir: string,
+  localDir: string = getLocalDir(brainDir),
+): void {
   if (!isToleranceTelemetryEnabled()) return;
 
-  const localDir = getLocalDir(projectDir);
   appender = new RotatingAppender({
     currentPath: resolve(localDir, TELEMETRY_FILENAME),
     previousPath: resolve(localDir, TELEMETRY_PREV_FILENAME),

@@ -1,6 +1,6 @@
 /**
  * DOM-walk contracts for `readTabSlots` and `findNthTabGearButton`, on the jsdom tier per
- * precedent #43; RTL's `cleanup` satisfies that tier's value-import contract and is a no-op
+ * precedent #no-new-jsdom-tests; RTL's `cleanup` satisfies that tier's value-import contract and is a no-op
  * against this fixture style.
  */
 

@@ -1,12 +1,12 @@
 /**
  * Idle-shutdown primitive counting only WebSocket upgrades at `/collab`. DirectConnections are
- * invisible to it by design (precedent #14), so `getConnectionsCount()` is never consulted; the
- * scheduler is injectable per precedent #13(b).
+ * invisible to it by design (precedent #single-writer-cross-crdt-sync), so `getConnectionsCount()` is never consulted; the
+ * scheduler is injectable per precedent #bridge-invariants-enforced(settlement-based-propagation).
  */
 
 import type { Server as HttpServer, IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { defaultScheduler, type Scheduler } from '@inkeep/open-knowledge-core';
+import { defaultScheduler, type Scheduler } from '@inkeep/openknowledge-core';
 import type { PinoLogger } from './logger.ts';
 
 const DEFAULT_WARN_BEFORE_MS = 5 * 60 * 1000;
@@ -34,7 +34,7 @@ export interface CollabClientCounter {
 /**
  * DirectConnections (CC1 broadcaster, agent sessions) never transit an upgrade and are invisible
  * here, which is what keeps a permanently-connected internal consumer from pinning the count above
- * zero (precedent #14).
+ * zero (precedent #single-writer-cross-crdt-sync).
  */
 export function attachCollabClientCounter(
   httpServer: HttpServer,

@@ -5,7 +5,7 @@ import {
   prependFrontmatter,
   sharedExtensions,
   stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -196,7 +196,7 @@ describe('in-sync residual merge (sibling router branch) — byte-preservation g
   });
 });
 
-describe('Path B doc-boundary alignment: content-loss recovery arm re-projects the boundary', () => {
+describe('Path B doc-boundary alignment: content-loss recovery arm re-brains the boundary', () => {
   const ENV_KEYS = ['NODE_ENV', 'OK_RETHROW_BRIDGE_LOSS'] as const;
   let savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>>;
 

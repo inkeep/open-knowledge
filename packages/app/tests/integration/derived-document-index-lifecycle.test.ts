@@ -1,15 +1,22 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import {
   type CC1DerivedViewPayload,
   CC1DerivedViewPayloadSchema,
   SYSTEM_DOC_NAME,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { expect, test } from 'vitest';
 import * as Y from 'yjs';
-import { createTestServer, pollUntil, waitForSync } from './test-harness.ts';
+import {
+  agentWriteMdRequest,
+  cliFetch,
+  createTestServer,
+  fetchDeadLinks,
+  fetchTaggedDocuments,
+  pollUntil,
+  postToHost,
+  waitForSync,
+} from './test-harness.ts';
 
 type RelationChannel = 'backlinks' | 'graph' | 'tags';
 const RELATION_CHANNELS: readonly RelationChannel[] = ['backlinks', 'graph', 'tags'];
@@ -22,6 +29,7 @@ function connectRelationSignals(port: number): {
   const document = new Y.Doc();
   const signals: CC1DerivedViewPayload[] = [];
   const provider = new HocuspocusProvider({
+    token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
     name: SYSTEM_DOC_NAME,
     document,
@@ -78,11 +86,14 @@ async function postJson(
   body: Record<string, unknown>,
   method = 'POST',
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const response = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  const response =
+    method === 'POST'
+      ? await postToHost(baseUrl, path, body)
+      : await cliFetch(`${baseUrl}${path}`, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
   return {
     status: response.status,
     body: (await response.json()) as Record<string, unknown>,
@@ -90,49 +101,46 @@ async function postJson(
 }
 
 async function tagDocuments(baseUrl: string, tag: string): Promise<string[]> {
-  const response = await fetch(`${baseUrl}/api/tags/${encodeURIComponent(tag)}`);
+  const response = await fetchTaggedDocuments(baseUrl, tag);
   expect(response.status).toBe(200);
-  const body = (await response.json()) as { docs: Array<{ docName: string }> };
-  return body.docs.map((entry) => entry.docName).sort();
+  const body = (await response.json()) as { items: Array<{ path: string }> };
+  return body.items.map((entry) => entry.path).sort();
 }
 
-async function backlinkSources(baseUrl: string, docName: string): Promise<string[]> {
-  const response = await fetch(`${baseUrl}/api/backlinks?docName=${encodeURIComponent(docName)}`);
+async function linkingSources(baseUrl: string, missingTarget: string): Promise<string[]> {
+  const response = await fetchDeadLinks(baseUrl);
   expect(response.status).toBe(200);
-  const body = (await response.json()) as { backlinks: Array<{ source: string }> };
-  return body.backlinks.map((entry) => entry.source).sort();
+  const body = (await response.json()) as {
+    items: Array<{ target: string; sources: Array<{ path: string }> }>;
+  };
+  const entry = body.items.find((item) => item.target === missingTarget);
+  return (entry?.sources ?? []).map((source) => source.path).sort();
 }
 
 test('direct create, duplicate, rename, and delete keep links and tags in lockstep', async () => {
   const server = await createTestServer();
   const relationSignals = connectRelationSignals(server.port);
-  const templateDir = join(server.contentDir, '.ok', 'templates');
-  mkdirSync(templateDir, { recursive: true });
-  writeFileSync(
-    join(templateDir, 'lifecycle.md'),
-    '---\ntemplate:\n  title: Lifecycle\ntags: [lifecycle]\n---\n\nSee [[target]].\n',
-    'utf-8',
-  );
 
   try {
     await waitForSync(relationSignals.provider);
     await wait(300);
 
     const created = await expectRelationSignalsAfter(relationSignals.signals, () =>
-      postJson(server.baseUrl, '/api/create-page', {
-        path: 'folder/item.md',
-        template: 'lifecycle',
+      agentWriteMdRequest(server, {
+        docName: 'folder/item',
+        markdown: '---\ntags: [lifecycle]\n---\n\nSee [[target]].\n',
+        position: 'replace',
+        agentId: 'lifecycle-agent',
       }),
     );
     expect(created.status).toBe(200);
-    expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual([
-      '.ok/templates/lifecycle',
-      'folder/item',
-    ]);
-    expect(await backlinkSources(server.baseUrl, 'target')).toEqual([
-      '.ok/templates/lifecycle',
-      'folder/item',
-    ]);
+    await pollUntil(async () => {
+      const tags = await tagDocuments(server.baseUrl, 'lifecycle');
+      const backlinks = await linkingSources(server.baseUrl, 'target');
+      return tags.includes('folder/item.md') && backlinks.includes('folder/item.md');
+    });
+    expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual(['folder/item.md']);
+    expect(await linkingSources(server.baseUrl, 'target')).toEqual(['folder/item.md']);
 
     const fileDuplicate = await expectRelationSignalsAfter(relationSignals.signals, () =>
       postJson(server.baseUrl, '/api/duplicate-path', {
@@ -142,9 +150,8 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
     );
     expect(fileDuplicate.status).toBe(200);
     expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual([
-      '.ok/templates/lifecycle',
-      'folder/item',
-      'folder/item copy',
+      'folder/item copy.md',
+      'folder/item.md',
     ]);
 
     const folderDuplicate = await expectRelationSignalsAfter(relationSignals.signals, () =>
@@ -155,11 +162,10 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
     );
     expect(folderDuplicate.status).toBe(200);
     expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual([
-      '.ok/templates/lifecycle',
-      'folder copy/item',
-      'folder copy/item copy',
-      'folder/item',
-      'folder/item copy',
+      'folder copy/item copy.md',
+      'folder copy/item.md',
+      'folder/item copy.md',
+      'folder/item.md',
     ]);
 
     const renamed = await expectRelationSignalsAfter(relationSignals.signals, () =>
@@ -171,18 +177,16 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
     );
     expect(renamed.status).toBe(200);
     expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual([
-      '.ok/templates/lifecycle',
-      'archive/item',
-      'archive/item copy',
-      'folder/item',
-      'folder/item copy',
+      'archive/item copy.md',
+      'archive/item.md',
+      'folder/item copy.md',
+      'folder/item.md',
     ]);
-    expect(await backlinkSources(server.baseUrl, 'target')).toEqual([
-      '.ok/templates/lifecycle',
-      'archive/item',
-      'archive/item copy',
-      'folder/item',
-      'folder/item copy',
+    expect(await linkingSources(server.baseUrl, 'target')).toEqual([
+      'archive/item copy.md',
+      'archive/item.md',
+      'folder/item copy.md',
+      'folder/item.md',
     ]);
 
     const deleted = await expectRelationSignalsAfter(relationSignals.signals, () =>
@@ -193,23 +197,18 @@ test('direct create, duplicate, rename, and delete keep links and tags in lockst
     );
     expect(deleted.status).toBe(200);
     expect(await tagDocuments(server.baseUrl, 'lifecycle')).toEqual([
-      '.ok/templates/lifecycle',
-      'folder/item',
-      'folder/item copy',
+      'folder/item copy.md',
+      'folder/item.md',
     ]);
-    expect(await backlinkSources(server.baseUrl, 'target')).toEqual([
-      '.ok/templates/lifecycle',
-      'folder/item',
-      'folder/item copy',
+    expect(await linkingSources(server.baseUrl, 'target')).toEqual([
+      'folder/item copy.md',
+      'folder/item.md',
     ]);
   } finally {
     relationSignals.destroy();
     await server.cleanup();
   }
 });
-
-const docNameFromPath = (skillMdPath: unknown): string =>
-  String(skillMdPath).replace(/\.mdx?$/i, '');
 
 test('project skill moves refresh backlinks and tags at the relocated content doc name', async () => {
   const server = await createTestServer();
@@ -222,10 +221,8 @@ test('project skill moves refresh backlinks and tags at the relocated content do
     const created = await expectRelationSignalsAfter(relationSignals.signals, () =>
       postJson(
         server.baseUrl,
-        '/api/skill',
+        '/v1/brains/local/skills/lifecycle-skill',
         {
-          scope: 'project',
-          name: 'lifecycle-skill',
           frontmatter: {
             name: 'lifecycle-skill',
             description: 'Exercises derived relationship views.',
@@ -235,19 +232,17 @@ test('project skill moves refresh backlinks and tags at the relocated content do
         'PUT',
       ),
     );
-    expect(created.status).toBe(200);
-    const createdDoc = docNameFromPath(created.body.path);
+    expect(created.status).toBe(201);
+    const createdDoc = String((created.body.skill as { path: string }).path);
 
     await pollUntil(async () => {
       const tags = await tagDocuments(server.baseUrl, 'skill-lifecycle');
-      const backlinks = await backlinkSources(server.baseUrl, 'skill-target');
+      const backlinks = await linkingSources(server.baseUrl, 'skill-target');
       return tags.includes(createdDoc) && backlinks.includes(createdDoc);
     });
 
     const moved = await expectRelationSignalsAfter(relationSignals.signals, () =>
-      postJson(server.baseUrl, '/api/skill', {
-        scope: 'project',
-        fromName: 'lifecycle-skill',
+      postJson(server.baseUrl, '/v1/brains/local/skills/lifecycle-skill/move', {
         toName: 'relocated-skill',
       }),
     );
@@ -259,7 +254,7 @@ test('project skill moves refresh backlinks and tags at the relocated content do
     try {
       await pollUntil(async () => {
         lastTags = await tagDocuments(server.baseUrl, 'skill-lifecycle');
-        lastBacklinks = await backlinkSources(server.baseUrl, 'skill-target');
+        lastBacklinks = await linkingSources(server.baseUrl, 'skill-target');
         return (
           lastTags.includes(expected) &&
           !lastTags.includes(createdDoc) &&

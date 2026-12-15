@@ -1,10 +1,11 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
-import type { Workspace } from '@/lib/workspace-paths';
+import { documentIndexOf } from '@/editor/document-index';
+import type { Brain } from '@/lib/brain-paths';
 import { AgentMarkdown } from './AgentMarkdown';
 import { buildDocPathResolver, setDocPathResolver } from './doc-path-links';
 import { DocPathResolverReadyContext } from './doc-path-links-context';
-import { ReferenceRulesContext } from './reference-links-context';
 
 describe('AgentMarkdown', () => {
   afterEach(cleanup);
@@ -28,9 +29,9 @@ describe('AgentMarkdown', () => {
 
   test('a json fence from a tool result highlights as a code block and takes a className', async () => {
     const { container } = render(
-      <AgentMarkdown text={'```json\n{\n  "ok": true\n}\n```'} className="tool-body" />,
+      <AgentMarkdown text={'```json\n{\n  "ok": true\n}\n```'} className="ok-tool-body" />,
     );
-    expect(container.querySelector('.tool-body')).not.toBeNull();
+    expect(container.querySelector('.ok-tool-body')).not.toBeNull();
     await waitFor(() => {
       expect(container.querySelector('pre')?.textContent).toContain('"ok": true');
     });
@@ -75,75 +76,6 @@ describe('AgentMarkdown', () => {
     expect(container.querySelector('script')).toBeNull();
   });
 
-  test('ticket prefixes and qualified GitHub references render as links that open outside, code does not', () => {
-    const { container } = render(
-      <ReferenceRulesContext
-        value={{
-          githubBase: 'https://github.com',
-          autolinks: [{ prefix: 'PRD-', url: 'https://linear.app/inkeep/issue/PRD-<num>' }],
-        }}
-      >
-        <AgentMarkdown text="Fixes PRD-8223 and inkeep/agents-private#4971, not `PRD-1` or #12." />
-      </ReferenceRulesContext>,
-    );
-    const anchors = [...container.querySelectorAll('a')].map((a) => [
-      a.textContent,
-      a.getAttribute('href'),
-      a.getAttribute('target'),
-    ]);
-    expect(anchors).toEqual([
-      ['PRD-8223', 'https://linear.app/inkeep/issue/PRD-8223', '_blank'],
-      [
-        'inkeep/agents-private#4971',
-        'https://github.com/inkeep/agents-private/issues/4971',
-        '_blank',
-      ],
-    ]);
-  });
-
-  test('each thread links references with its own GitHub host, whichever thread rendered last', () => {
-    const enterprise = { githubBase: 'https://ghe.example.com', autolinks: [] };
-    const dotcom = { githubBase: 'https://github.com', autolinks: [] };
-    const hrefIn = (container: HTMLElement) => container.querySelector('a')?.getAttribute('href');
-    const first = render(
-      <ReferenceRulesContext value={enterprise}>
-        <AgentMarkdown text="Fixed in team/repo#9." />
-      </ReferenceRulesContext>,
-    );
-    const second = render(
-      <ReferenceRulesContext value={dotcom}>
-        <AgentMarkdown text="Fixed in team/repo#9." />
-      </ReferenceRulesContext>,
-    );
-    first.rerender(
-      <ReferenceRulesContext value={enterprise}>
-        <AgentMarkdown text="Fixed in team/repo#10." />
-      </ReferenceRulesContext>,
-    );
-    expect(hrefIn(first.container)).toBe('https://ghe.example.com/team/repo/issues/10');
-    expect(hrefIn(second.container)).toBe('https://github.com/team/repo/issues/9');
-  });
-
-  test('references already on screen relink when the thread learns its GitHub host', () => {
-    const text = 'Fixed in team/repo#9.';
-    const { container, rerender } = render(
-      <ReferenceRulesContext value={{ githubBase: 'https://github.com', autolinks: [] }}>
-        <AgentMarkdown text={text} />
-      </ReferenceRulesContext>,
-    );
-    expect(container.querySelector('a')?.getAttribute('href')).toBe(
-      'https://github.com/team/repo/issues/9',
-    );
-    rerender(
-      <ReferenceRulesContext value={{ githubBase: 'https://ghe.example.com', autolinks: [] }}>
-        <AgentMarkdown text={text} />
-      </ReferenceRulesContext>,
-    );
-    expect(container.querySelector('a')?.getAttribute('href')).toBe(
-      'https://ghe.example.com/team/repo/issues/9',
-    );
-  });
-
   test('hardens links to open in a new context', () => {
     const { container } = render(<AgentMarkdown text="[docs](https://example.com/)" />);
     const anchor = container.querySelector('a');
@@ -173,14 +105,21 @@ describe('single newlines', () => {
   });
 });
 
-const workspace: Workspace = {
-  contentDir: '/Users/abraham/repo/public/open-knowledge',
+const workspace: Brain = {
+  contentDir: '/Users/abraham/repo/public/openknowledge',
   pathSeparator: '/',
 };
-const pages = new Set(['reports/foo/REPORT', 'notes/haiku', 'notes/@team']);
+const documentIndex = documentIndexOf(
+  new Map([
+    ['reports/foo/REPORT', storedDocumentPath('reports/foo/REPORT.md')],
+    ['notes/haiku', storedDocumentPath('notes/haiku.md')],
+    ['notes/@team', storedDocumentPath('notes/@team.md')],
+  ]),
+  true,
+);
 
 function renderWithResolver(text: string) {
-  const resolver = buildDocPathResolver({ workspace, pages });
+  const resolver = buildDocPathResolver({ workspace, documentIndex });
   setDocPathResolver(resolver);
   return render(
     <DocPathResolverReadyContext value={resolver !== null}>
@@ -197,11 +136,11 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a markdown link the agent wrote to a doc opens in-app instead of being blocked', () => {
     const { container } = renderWithResolver(
-      'See [REPORT.md](public/open-knowledge/reports/foo/REPORT.md) for the findings.',
+      'See [REPORT.md](public/openknowledge/reports/foo/REPORT.md) for the findings.',
     );
 
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
-    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT');
+    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT.md');
     expect(anchor?.textContent).toBe('REPORT.md');
     expect(container.textContent).not.toContain('[blocked]');
   });
@@ -212,7 +151,7 @@ describe('AgentMarkdown doc-path links', () => {
     );
 
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
-    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT#data-model');
+    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT.md#data-model');
     expect(anchor?.getAttribute('target')).toBeNull();
     expect(container.textContent).not.toContain('[blocked]');
   });
@@ -223,36 +162,36 @@ describe('AgentMarkdown doc-path links', () => {
     );
 
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
-    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT#data-model');
+    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT.md#data-model');
     expect(anchor?.getAttribute('target')).toBeNull();
   });
 
   test('a markdown link to a file: URL of a workspace doc opens in-app too', () => {
     const { container } = renderWithResolver(
-      '[the report](file:///Users/abraham/repo/public/open-knowledge/reports/foo/REPORT.md)',
+      '[the report](file:///Users/abraham/repo/public/openknowledge/reports/foo/REPORT.md)',
     );
 
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
-    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT');
+    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT.md');
     expect(container.textContent).not.toContain('[blocked]');
   });
 
   test('a repo-root-relative .md path in prose renders as an in-app hash link', () => {
     const { container } = renderWithResolver(
-      'Written to public/open-knowledge/reports/foo/REPORT.md (458 lines)',
+      'Written to public/openknowledge/reports/foo/REPORT.md (458 lines)',
     );
     const link = container.querySelector('a[data-testid="agent-thread-doc-link"]');
     expect(link).not.toBeNull();
-    expect(link?.getAttribute('href')).toBe('#/reports/foo/REPORT');
+    expect(link?.getAttribute('href')).toBe('#/reports/foo/REPORT.md');
     expect(link?.getAttribute('target')).toBeNull();
-    expect(link?.textContent).toContain('public/open-knowledge/reports/foo/REPORT.md');
+    expect(link?.textContent).toContain('public/openknowledge/reports/foo/REPORT.md');
   });
 
   test('a backticked path resolves too — the mono styling survives the wrap', () => {
     const { container } = renderWithResolver('see `notes/haiku.md` for the poem');
     const link = container.querySelector('a[data-testid="agent-thread-doc-link"]');
     expect(link).not.toBeNull();
-    expect(link?.getAttribute('href')).toBe('#/notes/haiku');
+    expect(link?.getAttribute('href')).toBe('#/notes/haiku.md');
     expect(link?.querySelector('code')?.textContent).toBe('notes/haiku.md');
   });
 
@@ -260,8 +199,8 @@ describe('AgentMarkdown doc-path links', () => {
     const { container } = renderWithResolver('see `notes/@team.md` for the roster');
     const link = container.querySelector('a[data-testid="agent-thread-doc-link"]');
     expect(link).not.toBeNull();
-    expect(link?.getAttribute('href')).toBe('#/notes/%40team');
-    expect(link?.getAttribute('title')).toBe('Open notes/@team');
+    expect(link?.getAttribute('href')).toBe('#/notes/%40team.md');
+    expect(link?.getAttribute('title')).toBe('Open notes/@team.md');
   });
 
   test('the tooltip decodes the escapes in a hash the agent wrote itself', () => {
@@ -294,7 +233,7 @@ describe('AgentMarkdown doc-path links', () => {
     );
     expect(container.querySelector('a[data-testid="agent-thread-doc-link"]')).toBeNull();
 
-    const resolver = buildDocPathResolver({ workspace, pages });
+    const resolver = buildDocPathResolver({ workspace, documentIndex });
     setDocPathResolver(resolver);
     rerender(
       <DocPathResolverReadyContext value={resolver !== null}>
@@ -303,13 +242,16 @@ describe('AgentMarkdown doc-path links', () => {
     );
     const link = container.querySelector('a[data-testid="agent-thread-doc-link"]');
     expect(link).not.toBeNull();
-    expect(link?.getAttribute('href')).toBe('#/reports/foo/REPORT');
+    expect(link?.getAttribute('href')).toBe('#/reports/foo/REPORT.md');
   });
 
   test('an .mdx path renders as an in-app link — the docs site is a Fumadocs .mdx tree', () => {
     const resolver = buildDocPathResolver({
       workspace,
-      pages: new Set(['docs/intro']),
+      documentIndex: documentIndexOf(
+        new Map([['docs/intro', storedDocumentPath('docs/intro.mdx')]]),
+        true,
+      ),
     });
     setDocPathResolver(resolver);
     const { container } = render(
@@ -319,13 +261,13 @@ describe('AgentMarkdown doc-path links', () => {
     );
     const link = container.querySelector('a[data-testid="agent-thread-doc-link"]');
     expect(link).not.toBeNull();
-    expect(link?.getAttribute('href')).toBe('#/docs/intro');
+    expect(link?.getAttribute('href')).toBe('#/docs/intro.mdx');
     expect(link?.textContent).toBe('docs/intro.mdx');
   });
 
   test('a reference-style link stays literal text — the renderer never joins a definition to its reference', () => {
     const { container } = renderWithResolver(
-      'see [the report][r]\n\n[r]: public/open-knowledge/reports/foo/REPORT.md',
+      'see [the report][r]\n\n[r]: public/openknowledge/reports/foo/REPORT.md',
     );
     expect(container.querySelector('a')).toBeNull();
     expect(container.textContent).toContain('[the report][r]');
@@ -333,21 +275,24 @@ describe('AgentMarkdown doc-path links', () => {
 
   test('a heading fragment on a doc link survives onto the in-app route', () => {
     const { container } = renderWithResolver(
-      '[findings](public/open-knowledge/reports/foo/REPORT.md#findings)',
+      '[findings](public/openknowledge/reports/foo/REPORT.md#findings)',
     );
     const anchor = container.querySelector('[data-testid="agent-thread-doc-link"]');
-    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT#findings');
+    expect(anchor?.getAttribute('href')).toBe('#/reports/foo/REPORT.md#findings');
   });
 
   test('a fragment on a prose or backticked path lands on the in-app route as well', () => {
     const { container } = renderWithResolver(
-      'see public/open-knowledge/reports/foo/REPORT.md#findings and `reports/foo/REPORT.md#root-cause`',
+      'see public/openknowledge/reports/foo/REPORT.md#findings and `reports/foo/REPORT.md#root-cause`',
     );
     const hrefs = Array.from(
       container.querySelectorAll('[data-testid="agent-thread-doc-link"]'),
       (a) => a.getAttribute('href'),
     );
-    expect(hrefs).toEqual(['#/reports/foo/REPORT#findings', '#/reports/foo/REPORT#root-cause']);
+    expect(hrefs).toEqual([
+      '#/reports/foo/REPORT.md#findings',
+      '#/reports/foo/REPORT.md#root-cause',
+    ]);
     expect(container.textContent).toContain(
       'REPORT.md#findings and reports/foo/REPORT.md#root-cause',
     );

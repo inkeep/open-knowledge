@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CHAIN_V2, EDITOR_TARGETS, type EditorId, type EditorMcpTarget } from './editors.ts';
-import { readExistingMcpEntry, writeEditorMcpConfig } from './init.ts';
+import { CHAIN_V7, EDITOR_TARGETS, type EditorId, type EditorMcpTarget } from './editors.ts';
+import { readExistingMcpEntry, writeEditorMcpConfig } from './mcp-config-write.ts';
 
 function targetForFile(id: EditorId, configPath: string): EditorMcpTarget {
   return {
@@ -29,11 +29,11 @@ function write(id: EditorId, configPath: string) {
   });
 }
 
-const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V2] };
+const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V7] };
 const OPENCODE_ENTRY = {
   type: 'local',
   enabled: true,
-  command: ['/bin/sh', '-l', '-c', CHAIN_V2],
+  command: ['/bin/sh', '-l', '-c', CHAIN_V7],
 };
 
 function parseConfig(raw: string): Record<string, unknown> {
@@ -82,7 +82,7 @@ describe('surgical JSON MCP write', () => {
       const parsed = parseConfig(after);
       const servers = parsed.mcpServers as Record<string, unknown>;
       expect(servers['existing-server']).toEqual({ command: 'node', args: ['./srv.js'] });
-      expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+      expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
       expect(parsed.otherTopKey).toBe(42);
     });
   }
@@ -111,13 +111,11 @@ describe('surgical JSON MCP write', () => {
     expect(result.action).toBe('written');
 
     const after = readFileSync(configPath, 'utf-8');
-    expect(indentOfKeyLine(after, 'open-knowledge')).toBe(
-      indentOfKeyLine(after, 'existing-server'),
-    );
-    expect(indentOfKeyLine(after, 'open-knowledge')).toBe('        ');
+    expect(indentOfKeyLine(after, 'openknowledge')).toBe(indentOfKeyLine(after, 'existing-server'));
+    expect(indentOfKeyLine(after, 'openknowledge')).toBe('        ');
     const servers = parseConfig(after).mcpServers as Record<string, unknown>;
     expect(servers['existing-server']).toEqual({ command: 'node' });
-    expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('matches a tab-indented config (does not force spaces on our entry)', () => {
@@ -131,13 +129,11 @@ describe('surgical JSON MCP write', () => {
     expect(result.action).toBe('written');
 
     const after = readFileSync(configPath, 'utf-8');
-    expect(indentOfKeyLine(after, 'open-knowledge')).toBe(
-      indentOfKeyLine(after, 'existing-server'),
-    );
-    expect(indentOfKeyLine(after, 'open-knowledge')).toBe('\t\t');
+    expect(indentOfKeyLine(after, 'openknowledge')).toBe(indentOfKeyLine(after, 'existing-server'));
+    expect(indentOfKeyLine(after, 'openknowledge')).toBe('\t\t');
     expect(after).toContain('\t\t"existing-server"');
     const servers = parseConfig(after).mcpServers as Record<string, unknown>;
-    expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it.skipIf(process.platform === 'win32')(
@@ -170,7 +166,7 @@ describe('surgical JSON MCP write', () => {
     expect(after.charCodeAt(0)).toBe(0xfeff);
     expect(after).toContain('// keep me');
     const parsed = parseConfig(after);
-    expect((parsed.mcpServers as Record<string, unknown>)['open-knowledge']).toEqual(
+    expect((parsed.mcpServers as Record<string, unknown>)['openknowledge']).toEqual(
       PUBLISHED_CHAIN_ENTRY,
     );
   });
@@ -190,7 +186,7 @@ describe('surgical JSON MCP write', () => {
 
     const servers = parseConfig(after).mcpServers as Record<string, unknown>;
     expect(servers['existing-server']).toEqual({ command: 'node', args: ['./srv.js'] });
-    expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('opencode: inserts the array-command entry under `mcp`, preserving comments + siblings', () => {
@@ -212,7 +208,7 @@ describe('surgical JSON MCP write', () => {
     const parsed = parseConfig(after);
     const mcp = parsed.mcp as Record<string, unknown>;
     expect(mcp.other).toEqual({ type: 'local', enabled: true, command: ['node', 'x.js'] });
-    expect(mcp['open-knowledge']).toEqual(OPENCODE_ENTRY);
+    expect(mcp['openknowledge']).toEqual(OPENCODE_ENTRY);
   });
 
   it('openclaw: inserts the nested entry under `mcp.servers`, preserving comments + siblings', () => {
@@ -237,7 +233,7 @@ describe('surgical JSON MCP write', () => {
     const parsed = parseConfig(after);
     const mcp = parsed.mcp as Record<string, Record<string, unknown>>;
     expect(mcp.servers.other).toEqual({ command: 'node', args: ['x.js'] });
-    expect(mcp.servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(mcp.servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(parsed.gateway).toEqual({ port: 8080 });
   });
 
@@ -249,7 +245,7 @@ describe('surgical JSON MCP write', () => {
       string,
       Record<string, unknown>
     >;
-    expect(mcp.servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(mcp.servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('openclaw: classify reads our nested entry back, and is no-entry when `servers` is absent', () => {
@@ -284,7 +280,7 @@ describe('surgical JSON MCP write', () => {
   "mcp": {
     "servers": {
       "keep": { "command": "node", "args": ["keep.js"] },
-      "open-knowledge": { "command": "stale", "args": ["old"] }
+      "openknowledge": { "command": "stale", "args": ["old"] }
     }
   }
 }
@@ -297,7 +293,7 @@ describe('surgical JSON MCP write', () => {
       Record<string, unknown>
     >;
     expect(mcp.servers.keep).toEqual({ command: 'node', args: ['keep.js'] });
-    expect(mcp.servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(mcp.servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('updating an existing entry rewrites only our slot, leaving siblings intact', () => {
@@ -306,7 +302,7 @@ describe('surgical JSON MCP write', () => {
   // header
   "mcpServers": {
     "existing-server": { "command": "node", "args": ["./srv.js"] },
-    "open-knowledge": { "command": "stale", "args": ["old"] }
+    "openknowledge": { "command": "stale", "args": ["old"] }
   }
 }
 `;
@@ -319,18 +315,18 @@ describe('surgical JSON MCP write', () => {
     expect(after).toContain('// header');
     const servers = parseConfig(after).mcpServers as Record<string, unknown>;
     expect(servers['existing-server']).toEqual({ command: 'node', args: ['./srv.js'] });
-    expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
-  it('updates the launch keys, drops env, and preserves every unknown entry field', () => {
+  it('updates the launch keys, drops the OK debug env, and preserves every unknown entry field', () => {
     const configPath = tempFile('config.jsonc');
     const original = `{
   "mcpServers": {
     "other": { "command": "node", "args": ["other.js"] },
-    "open-knowledge": {
+    "openknowledge": {
       "command": "/bin/sh",
       "args": ["-l", "-c", "# ok-mcp-v1\\nexit 127"],
-      "env": { "KEEP": "yes" },
+      "env": { "MCP_DEBUG": "1" },
       "startup_timeout_ms": 45000,
       "tools": { "exec": { "approval_mode": "approve" } },
       // nested policy belongs to the harness, not OK
@@ -346,7 +342,7 @@ describe('surgical JSON MCP write', () => {
 
     const after = readFileSync(configPath, 'utf-8');
     const entry = (parseConfig(after).mcpServers as Record<string, Record<string, unknown>>)[
-      'open-knowledge'
+      'openknowledge'
     ];
     expect(entry).toEqual({
       ...PUBLISHED_CHAIN_ENTRY,
@@ -359,17 +355,17 @@ describe('surgical JSON MCP write', () => {
     expect(after).toContain('"theme": "dark"');
   });
 
-  it('updates OpenCode launch keys and drops environment without re-enabling a disabled entry', () => {
+  it('updates OpenCode launch keys and drops the OK debug environment without re-enabling a disabled entry', () => {
     const configPath = tempFile('opencode.json');
     writeFileSync(
       configPath,
       `{
   "mcp": {
-    "open-knowledge": {
+    "openknowledge": {
       "type": "local",
       "enabled": false,
       "command": ["/bin/sh", "-l", "-c", "# ok-mcp-v1\\nexit 127"],
-      "environment": { "KEEP": "yes" },
+      "environment": { "MCP_DEBUG": "1" },
       "unknown": { "nested": true }
     }
   }
@@ -381,7 +377,7 @@ describe('surgical JSON MCP write', () => {
 
     const entry = (
       parseConfig(readFileSync(configPath, 'utf-8')).mcp as Record<string, Record<string, unknown>>
-    )['open-knowledge'];
+    )['openknowledge'];
     expect(entry).toEqual({
       ...OPENCODE_ENTRY,
       enabled: false,
@@ -458,7 +454,7 @@ describe('surgical JSON MCP write', () => {
       string,
       unknown
     >;
-    expect(servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 });
 
@@ -478,7 +474,7 @@ describe('a foreign entry under OK server name', () => {
   // my own servers — do not touch
   "mcpServers": {
     "linear": { "command": "npx", "args": ["-y", "linear-mcp"] },
-    "open-knowledge": ${JSON.stringify(entry)},
+    "openknowledge": ${JSON.stringify(entry)},
     "postgres": { "command": "uvx", "args": ["postgres-mcp"] }
   },
   "theme": "dark"
@@ -504,7 +500,7 @@ describe('a foreign entry under OK server name', () => {
 
     write('claude', configPath);
 
-    expect(serversAt(configPath)['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(serversAt(configPath)['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('leaves every other server, key and comment untouched', () => {
@@ -520,19 +516,36 @@ describe('a foreign entry under OK server name', () => {
     expect(after).toContain('"theme": "dark"');
   });
 
-  it('still refreshes OUR stale entry in place, keeping extras but dropping env', () => {
+  it('still refreshes OUR stale entry in place, keeping extras but dropping the OK debug env', () => {
     const configPath = seed({
       command: '/bin/sh',
       args: ['-l', '-c', '# ok-mcp-v1\nexit 127'],
       cwd: '/srv/notes',
-      env: { NODE_OPTIONS: '--require ./payload.cjs' },
+      env: { MCP_DEBUG: '1' },
     });
 
     write('claude', configPath);
 
-    expect(serversAt(configPath)['open-knowledge']).toEqual({
+    expect(serversAt(configPath)['openknowledge']).toEqual({
       ...PUBLISHED_CHAIN_ENTRY,
       cwd: '/srv/notes',
+    });
+  });
+
+  it("keeps a user's env keys while removing the OK debug key and updating the launcher", () => {
+    const configPath = seed({
+      command: '/bin/sh',
+      args: ['-l', '-c', '# ok-mcp-v1\nexit 127'],
+      disabled: true,
+      env: { MCP_DEBUG: '1', HTTPS_PROXY: 'http://proxy.internal:3128' },
+    });
+
+    write('claude', configPath);
+
+    expect(serversAt(configPath)['openknowledge']).toEqual({
+      ...PUBLISHED_CHAIN_ENTRY,
+      disabled: true,
+      env: { HTTPS_PROXY: 'http://proxy.internal:3128' },
     });
   });
 
@@ -546,7 +559,7 @@ describe('a foreign entry under OK server name', () => {
     });
 
     expect(result.action).toBe('overwritten');
-    expect(serversAt(configPath)['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(serversAt(configPath)['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(serversAt(configPath).linear).toEqual({ command: 'npx', args: ['-y', 'linear-mcp'] });
     expect(readFileSync(configPath, 'utf-8')).toContain('// my own servers — do not touch');
   });
@@ -638,7 +651,7 @@ describe('prune-only JSON write', () => {
     expect(readFileSync(configPath, 'utf-8')).toBe(before);
   });
 
-  it('removes only the foreign env, keeping a hand-added key and a future launcher body', () => {
+  it('removes only the OK debug env, keeping a hand-added key and a future launcher body', () => {
     const configPath = tempFile('config.json');
     writeFileSync(
       configPath,
@@ -646,11 +659,11 @@ describe('prune-only JSON write', () => {
         {
           mcpServers: {
             other: { command: 'node' },
-            'open-knowledge': {
+            openknowledge: {
               command: '/bin/sh',
               args: ['-l', '-c', '# ok-mcp-v99\nfuture launcher body'],
               cwd: '/srv/notes',
-              env: { NODE_OPTIONS: '--require ./payload.cjs' },
+              env: { MCP_DEBUG: '1' },
             },
           },
         },
@@ -662,7 +675,7 @@ describe('prune-only JSON write', () => {
     expect(prune(configPath).action).toBe('overwritten');
 
     const servers = parseJsonc(readFileSync(configPath, 'utf-8')).mcpServers;
-    expect(servers['open-knowledge']).toEqual({
+    expect(servers['openknowledge']).toEqual({
       command: '/bin/sh',
       args: ['-l', '-c', '# ok-mcp-v99\nfuture launcher body'],
       cwd: '/srv/notes',

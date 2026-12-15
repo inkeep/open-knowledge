@@ -2,15 +2,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import { refreshServerInfo } from '../../src/lib/server-info-refresh';
 import {
-  agentWriteMd,
   attachSystemDocSubscriber,
+  refreshServerInfoAndAwaitMismatch,
+} from './renderer-harness.test-helper';
+import {
+  agentWriteMd,
   createRestartableServer,
   pollDiskContentStable,
   pollUntil,
-  refreshServerInfoAndAwaitMismatch,
 } from './test-harness';
 
 const MARKER = 'T15-MISSED-FRAME-MARKER-9b2e';
@@ -26,8 +28,6 @@ afterEach(async () => {
 describe('T15: Missed disk-ack frame recovery via /api/server-info', () => {
   test('systemSub disconnect during write burst, reconnect refreshes watermarks, no duplication after restart', async () => {
     let server = await createRestartableServer({
-      gitEnabled: true,
-      commitDebounceMs: 2000,
       debounce: 100,
       maxDebounce: 300,
     });

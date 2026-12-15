@@ -6,7 +6,7 @@ import {
   shellSingleQuote,
   TERMINAL_CLI_IDS,
   TERMINAL_INLINE_PROMPT_BUDGET,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import type { HandoffDispatchInput } from './useHandoffDispatch';
 
@@ -115,7 +115,7 @@ describe('composeTerminalLaunchPrompt — terminal transport carries long instru
 describe('web deep-link transport keeps its intentional URL budget', () => {
   test('a 32,768-char instruction on the deep-link ask path is still truncated with the marker, within the encoded budget', () => {
     const instruction = terminalProse(32_768);
-    const prompt = composeAskPrompt('plans/migration.md', instruction, true, 'claude-code');
+    const prompt = composeAskPrompt('plans/migration.md', instruction, 'claude-code');
     expect(prompt).toContain(TRUNCATION_MARKER);
     expect(prompt).not.toContain(instruction);
     expect(encodeURIComponent(prompt).length).toBeLessThanOrEqual(URL_INLINE_PROMPT_ENCODED_BUDGET);
@@ -128,7 +128,6 @@ describe('web deep-link transport keeps its intentional URL budget', () => {
       docRelativePath: 'plans/migration.md',
       instruction,
       mentions: [],
-      autoOpen: true,
       target: 'claude-code',
     });
     expect(prompt).toContain(TRUNCATION_MARKER);

@@ -1,0 +1,756 @@
+diff --git a/.changeset/grep-file-streaming.md b/.changeset/grep-file-streaming.md
+new file mode 100644
+index 00000000..4b20d2f2
+--- /dev/null
++++ b/.changeset/grep-file-streaming.md
+@@ -0,0 +1,5 @@
++---
++"just-bash": patch
++---
++
++Stream grep file results through pipeline backpressure and stop recursive discovery when the consumer closes its input.
+diff --git a/packages/just-bash/src/commands/grep/grep.streaming.test.ts b/packages/just-bash/src/commands/grep/grep.streaming.test.ts
+new file mode 100644
+index 00000000..d70b7396
+--- /dev/null
++++ b/packages/just-bash/src/commands/grep/grep.streaming.test.ts
+@@ -0,0 +1,189 @@
++import { describe, expect, it, vi } from "vitest";
++import { Bash } from "../../Bash.js";
++import { InMemoryFs } from "../../fs/in-memory-fs/index.js";
++
++function tree(count: number) {
++  const files: Record<string, string> = Object.create(null);
++  for (let i = 0; i < count; i++) {
++    files[`/src/D${String(i).padStart(4, "0")}/a.txt`] = "MATCH\n".repeat(30);
++  }
++  return files;
++}
++
++describe("grep streaming file search", () => {
++  it.each([
++    "grep -rn",
++    "egrep -rn",
++    "fgrep -rn",
++  ])("%s stops reading and descending when head closes the pipe", async (command) => {
++    const fs = new InMemoryFs(tree(2000));
++    const reads = new Set<string>();
++    const directories = new Set<string>();
++    const readFile = fs.readFile.bind(fs);
++    fs.readFile = async (path, options) => {
++      reads.add(path);
++      return readFile(path, options);
++    };
++    const readdir = fs.readdirWithFileTypes.bind(fs);
++    fs.readdirWithFileTypes = async (path) => {
++      directories.add(path);
++      return readdir(path);
++    };
++    const result = await new Bash({ fs }).exec(
++      `${command} MATCH /src | head -40`,
++    );
++    const expected = `${[
++      ...Array.from(
++        { length: 30 },
++        (_, i) => `/src/D0000/a.txt:${i + 1}:MATCH`,
++      ),
++      ...Array.from(
++        { length: 10 },
++        (_, i) => `/src/D0001/a.txt:${i + 1}:MATCH`,
++      ),
++    ].join("\n")}\n`;
++    expect(result).toMatchObject({ stdout: expected, stderr: "", exitCode: 0 });
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++    expect(reads.size).toBeLessThan(200);
++    expect(directories.size).toBeLessThan(200);
++  });
++
++  it("keeps independent file reads parallel in a fully consumed pipeline", async () => {
++    const fs = new InMemoryFs(tree(10));
++    let release = () => {};
++    const gate = new Promise<void>((resolve) => {
++      release = resolve;
++    });
++    let started = 0;
++    const readFile = fs.readFile.bind(fs);
++    fs.readFile = async (...args) => {
++      started++;
++      if (started > 1) await gate;
++      return readFile(...args);
++    };
++    const result = new Bash({ fs }).exec("grep -rc MATCH /src | cat");
++    try {
++      await vi.waitFor(() => expect(started).toBe(10));
++    } finally {
++      release();
++      await result;
++    }
++    expect((await result).stdout).toBe(
++      Array.from(
++        { length: 10 },
++        (_, i) => `/src/D${String(i).padStart(4, "0")}/a.txt:30\n`,
++      ).join(""),
++    );
++  });
++
++  const files = {
++    "/src/a.txt": "before\nMATCH café\nafter\nno\nMATCH 二\n",
++    "/src/b.txt": "no match\n",
++    "/src/sub/c.txt": "MATCH last\n",
++    "/patterns": "MATCH\n",
++  };
++  it.each([
++    "grep -rn MATCH /src",
++    "grep -rnc MATCH /src",
++    "grep -rnl MATCH /src",
++    "grep -rnL MATCH /src",
++    "grep -rnv MATCH /src",
++    "grep -rno MATCH /src",
++    "grep -rnh MATCH /src",
++    "grep -rn -C 1 MATCH /src",
++    "grep -rn -m 1 MATCH /src",
++    "grep -rn MATCH /src/sub /src/a.txt /src/sub",
++    "grep -rn MATCH /src --include=*.txt --exclude=b.txt --exclude-dir=sub",
++    "grep MATCH /src/a.txt",
++    "grep -n MATCH /src/a.txt /missing /src/b.txt",
++    "grep -rn nomatch /src",
++    "grep -rnq MATCH /src",
++    "grep -n -f /patterns /src/a.txt /src/b.txt",
++    "grep -n MATCH '/src/*.txt'",
++    "grep -rn MATCH '/src/*'",
++  ])("preserves complete output and status: %s", async (command) => {
++    const expected = await new Bash({ files }).exec(command);
++    const actual = await new Bash({ files }).exec(
++      `set -o pipefail; ${command} | cat`,
++    );
++    expect(actual.stdout).toBe(expected.stdout);
++    expect(actual.stderr).toBe(expected.stderr);
++    expect(actual.exitCode).toBe(expected.exitCode);
++  });
++
++  it("preserves complete results across many batches", async () => {
++    const bash = new Bash({ files: tree(200) });
++    const result = await bash.exec("grep -rc MATCH /src | cat");
++    expect(result.stdout).toBe(
++      Array.from(
++        { length: 200 },
++        (_, i) => `/src/D${String(i).padStart(4, "0")}/a.txt:30\n`,
++      ).join(""),
++    );
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it.each([
++    ["printf 'MATCH café\\nno\\n' | grep MATCH | cat", "MATCH café\n"],
++    [
++      "printf 'MATCH\\n' | grep -f - /src/a.txt | cat",
++      "MATCH café\nMATCH 二\n",
++    ],
++    [
++      "printf 'MATCH stdin\\n' | grep -n MATCH - /src/a.txt - | cat",
++      "(standard input):1:MATCH stdin\n/src/a.txt:2:MATCH café\n/src/a.txt:5:MATCH 二\n",
++    ],
++    ["printf '' | grep MATCH | cat", ""],
++  ])("retains stdin consumption: %s", async (command, stdout) => {
++    const result = await new Bash({ files }).exec(command);
++    expect(result.stdout).toBe(stdout);
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("retains errors already encountered before downstream closes", async () => {
++    const result = await new Bash({ files: tree(2000) }).exec(
++      "grep -n MATCH /missing /src/*/a.txt | head -1",
++    );
++    expect(result.stdout).toBe("/src/D0000/a.txt:1:MATCH\n");
++    expect(result.stderr).toBe("grep: /missing: No such file or directory\n");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("records downstream closure through pipefail", async () => {
++    const result = await new Bash({ files: tree(2000) }).exec(
++      "set -o pipefail; grep -rn MATCH /src | head -1; echo $?:${PIPESTATUS[*]}",
++    );
++    expect(result.stdout).toBe("/src/D0000/a.txt:1:MATCH\n141:141 0\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("emits an earlier file before reading a later stdin operand", async () => {
++    const result = await new Bash({
++      files: { "/hit": "MATCH\n".repeat(12000) },
++      executionLimits: { maxInputBytes: 65536 },
++    }).exec("seq 1000000000 | grep MATCH /hit - | head -n 1");
++    expect(result).toMatchObject({
++      stdout: "/hit:MATCH\n",
++      stderr: "",
++      exitCode: 0,
++    });
++  });
++
++  it("emits the first recursive file before looking for a second match", async () => {
++    const fs = new InMemoryFs({ "/src/a": "MATCH\n".repeat(12000) });
++    for (let i = 0; i < 30; i++) await fs.mkdir(`/src/z${i}`);
++    const result = await new Bash({
++      fs,
++      executionLimits: { maxGlobOperations: 10 },
++    }).exec("grep -r MATCH /src | head -n 1");
++    expect(result).toMatchObject({
++      stdout: "/src/a:MATCH\n",
++      stderr: "",
++      exitCode: 0,
++    });
++  });
++});
+diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
+index 5f3dc6c9..ff85e3fe 100644
+--- a/packages/just-bash/src/commands/grep/grep.ts
++++ b/packages/just-bash/src/commands/grep/grep.ts
+@@ -1,7 +1,13 @@
+-import { decodeBytesToUtf8 } from "../../encoding.js";
++import {
++  type ByteString,
++  decodeBytesToUtf8,
++  encodeUtf8ToBytes,
++} from "../../encoding.js";
+ import { rethrowFatalExecutionError } from "../../fatal-execution-error.js";
+ import { ExecutionLimitError } from "../../interpreter/errors.js";
+ import type { UserRegex } from "../../regex/index.js";
++import { BrokenPipeError } from "../../streams/byte-pipe.js";
++import { readCommandStdin } from "../../streams/command-stdio.js";
+ import type {
+   ExecResult,
+   RuntimeCommand,
+@@ -171,6 +177,7 @@ const grepHelp = {
+ 
+ export const grepCommand: RuntimeCommand = {
+   name: "grep",
++  streaming: true,
+ 
+   async execute(
+     args: string[],
+@@ -366,6 +373,11 @@ export const grepCommand: RuntimeCommand = {
+     // A pattern operand can hold several newline-separated patterns, so expand
+     // every collected operand once before the -f files are appended.
+     patterns = patterns.flatMap(splitPatternOperand);
++    let stdin: Promise<ByteString> | undefined;
++    const readStdin = () => {
++      stdin ??= readCommandStdin(ctx);
++      return stdin;
++    };
+ 
+     // Collect patterns: -e/positional first, then each -f file in order.
+     // All of them OR-combine, exactly like GNU grep.
+@@ -385,7 +397,9 @@ export const grepCommand: RuntimeCommand = {
+       if (patternFile === "-") {
+         // stdin is a stream: the first `-f -` drains it, any later one reads
+         // EOF and contributes nothing.
+-        content = stdinUsedForPatterns ? "" : decodeBytesToUtf8(ctx.stdin);
++        content = stdinUsedForPatterns
++          ? ""
++          : decodeBytesToUtf8(await readStdin());
+         stdinUsedForPatterns = true;
+       } else {
+         try {
+@@ -495,8 +509,10 @@ export const grepCommand: RuntimeCommand = {
+     // If no files and stdin is provided (including empty string), read from
+     // stdin. grep runs regex over text — decode bytes to UTF-8 so multibyte
+     // codepoints match `.` / character classes correctly.
+-    if (files.length === 0 && ctx.stdin !== undefined) {
+-      const input = stdinUsedForPatterns ? "" : decodeBytesToUtf8(ctx.stdin);
++    if (files.length === 0) {
++      const input = stdinUsedForPatterns
++        ? ""
++        : decodeBytesToUtf8(await readStdin());
+       const result = searchContent(input, regex, {
+         invertMatch,
+         showLineNumbers,
+@@ -537,110 +553,85 @@ export const grepCommand: RuntimeCommand = {
+     let anyMatch = false;
+     let anyError = false;
+ 
+-    // Collect all files to search (expand globs first)
+-    // FileEntry includes type info when available to skip stat calls
+-    const filesToSearch: FileEntry[] = [];
+     const traversalBudget: GrepTraversalBudget = {
+       operations: 0,
+       results: 0,
+       maxOperations: ctx.limits.maxGlobOperations,
+       maxResults: ctx.limits.maxArrayElements,
+     };
+-    const appendFiles = (entries: FileEntry[]): void => {
+-      if (entries.length > traversalBudget.maxResults - filesToSearch.length) {
+-        throw new ExecutionLimitError(
+-          `grep: array element limit exceeded (${traversalBudget.maxResults})`,
+-          "array_elements",
+-        );
+-      }
+-      filesToSearch.push(...entries);
+-    };
+-    /**
+-     * True once a `-` operand has claimed stdin. stdin is a stream, so only the
+-     * first reader sees its contents.
+-     */
+-    let stdinConsumed = false;
+-    /**
+-     * True once a real path is queued. GNU only forces the file-name prefix
+-     * under -r when recursion can actually descend into a directory, and `-` is
+-     * never a directory: `grep -r pat -` prints bare lines.
+-     */
+-    let hasFileTarget = false;
+-    for (const file of files) {
+-      if (file === "-") {
+-        // GNU treats `-` as an operand naming standard input. It bypasses glob
+-        // expansion, recursion and --include/--exclude entirely: those all
+-        // filter on a file name, and stdin has none.
+-        if (filesToSearch.length >= traversalBudget.maxResults) {
+-          throw new ExecutionLimitError(
+-            `grep: array element limit exceeded (${traversalBudget.maxResults})`,
+-            "array_elements",
++    // Keep operand and traversal order, discovering the next file only when
++    // its output can be consumed. Two entries determine filename prefixes.
++    async function* entries(): AsyncGenerator<FileEntry> {
++      let stdinConsumed = false;
++      for (const file of files) {
++        if (file === "-") {
++          yield {
++            path: STDIN_FILENAME,
++            isFile: true,
++            isStdin: true,
++            stdinAtEof: stdinConsumed,
++          };
++          stdinConsumed = true;
++        } else if (
++          file.includes("*") ||
++          file.includes("?") ||
++          file.includes("[")
++        ) {
++          const expanded = await expandGlobPatternWithTypes(
++            file,
++            ctx,
++            traversalBudget,
+           );
+-        }
+-        filesToSearch.push({
+-          path: STDIN_FILENAME,
+-          isFile: true,
+-          isStdin: true,
+-          stdinAtEof: stdinConsumed,
+-        });
+-        stdinConsumed = true;
+-        continue;
+-      }
+-      hasFileTarget = true;
+-      // Check if this is a glob pattern
+-      if (file.includes("*") || file.includes("?") || file.includes("[")) {
+-        const expanded = await expandGlobPatternWithTypes(
+-          file,
+-          ctx,
+-          traversalBudget,
+-        );
+-        if (recursive) {
+-          for (const f of expanded) {
+-            const recursiveExpanded = await expandRecursiveWithTypes(
+-              f.path,
+-              ctx,
+-              includePatterns,
+-              excludePatterns,
+-              excludeDirPatterns,
+-              f.isFile,
+-              traversalBudget,
+-            );
+-            appendFiles(recursiveExpanded);
++          for (const entry of expanded) {
++            if (recursive) {
++              yield* expandRecursiveWithTypes(
++                entry.path,
++                ctx,
++                includePatterns,
++                excludePatterns,
++                excludeDirPatterns,
++                entry.isFile,
++                traversalBudget,
++              );
++            } else {
++              yield entry;
++            }
+           }
+-        } else {
+-          appendFiles(expanded);
+-        }
+-      } else if (recursive) {
+-        const expanded = await expandRecursiveWithTypes(
+-          file,
+-          ctx,
+-          includePatterns,
+-          excludePatterns,
+-          excludeDirPatterns,
+-          undefined,
+-          traversalBudget,
+-        );
+-        appendFiles(expanded);
+-      } else {
+-        if (filesToSearch.length >= traversalBudget.maxResults) {
+-          throw new ExecutionLimitError(
+-            `grep: array element limit exceeded (${traversalBudget.maxResults})`,
+-            "array_elements",
++        } else if (recursive) {
++          yield* expandRecursiveWithTypes(
++            file,
++            ctx,
++            includePatterns,
++            excludePatterns,
++            excludeDirPatterns,
++            undefined,
++            traversalBudget,
+           );
++        } else {
++          yield { path: file };
+         }
+-        filesToSearch.push({ path: file });
+       }
+     }
+-
+-    // Determine if we should show filename (after glob expansion)
+-    const showFilename =
+-      (filesToSearch.length > 1 || (recursive && hasFileTarget)) && !noFilename;
+-
+-    // Process files in parallel batches for better performance
+-    const BATCH_SIZE = 50;
+-    for (let i = 0; i < filesToSearch.length; i += BATCH_SIZE) {
+-      const batch = filesToSearch.slice(i, i + BATCH_SIZE);
+-
++    const iterator = entries();
++    const first: FileEntry[] = [];
++    const recursiveFilename = recursive && files.some((file) => file !== "-");
++    for (let i = 0; i < (recursiveFilename || noFilename ? 1 : 2); i++) {
++      const entry = await iterator.next();
++      if (entry.done) break;
++      first.push(entry.value);
++    }
++    const showFilename = (first.length > 1 || recursiveFilename) && !noFilename;
++
++    // Keep parallel reads bounded to one batch. Emit each result before
++    // discovering the next batch, so downstream closure stops further work.
++    const batchSize = ctx.stdio && files.includes("-") ? 1 : 50;
++    for await (const batch of fileBatches(
++      iterator,
++      first,
++      batchSize,
++      traversalBudget.maxResults,
++      ctx.stdio ? 1 : batchSize,
++    )) {
+       // Process batch in parallel
+       const results = await Promise.all(
+         batch.map(async (fileEntry) => {
+@@ -675,10 +666,9 @@ export const grepCommand: RuntimeCommand = {
+               // grep runs regex over text — decode bytes to UTF-8 so multibyte
+               // codepoints match `.` / character classes correctly. A `-` that
+               // arrives after stdin was already drained reads EOF.
+-              content =
+-                fileEntry.stdinAtEof || ctx.stdin === undefined
+-                  ? ""
+-                  : decodeBytesToUtf8(ctx.stdin);
++              content = fileEntry.stdinAtEof
++                ? ""
++                : decodeBytesToUtf8(await readStdin());
+             } else {
+               const filePath = ctx.fs.resolvePath(ctx.cwd, file);
+ 
+@@ -785,6 +775,15 @@ export const grepCommand: RuntimeCommand = {
+             stdout += result.output;
+           }
+         }
++        if (ctx.stdio && stdout) {
++          try {
++            await ctx.stdio.write(encodeUtf8ToBytes(stdout));
++          } catch (error) {
++            if (!(error instanceof BrokenPipeError)) throw error;
++            return { stdout: "", stderr, exitCode: 141 };
++          }
++          stdout = "";
++        }
+       }
+     }
+ 
+@@ -816,6 +815,42 @@ export const grepCommand: RuntimeCommand = {
+   },
+ };
+ 
++async function* fileBatches(
++  iterator: AsyncGenerator<FileEntry>,
++  first: FileEntry[],
++  size: number,
++  limit: number,
++  firstBatchSize: number,
++): AsyncGenerator<FileEntry[]> {
++  let batch: FileEntry[] = [];
++  let firstIndex = 0;
++  let count = 0;
++  try {
++    for (;;) {
++      while (batch.length < (count === 0 ? firstBatchSize : size)) {
++        const next =
++          firstIndex < first.length
++            ? { done: false, value: first[firstIndex++] }
++            : await iterator.next();
++        if (next.done) break;
++        batch.push(next.value);
++      }
++      if (batch.length === 0) return;
++      count += batch.length;
++      if (count > limit) {
++        throw new ExecutionLimitError(
++          `grep: array element limit exceeded (${limit})`,
++          "array_elements",
++        );
++      }
++      yield batch;
++      batch = [];
++    }
++  } finally {
++    await iterator.return(undefined);
++  }
++}
++
+ /** Safety limit to prevent stack overflow on deeply nested directories */
+ const MAX_GREP_DEPTH = 256;
+ 
+@@ -960,7 +995,7 @@ async function expandGlobPatternWithTypes(
+  * Optimized recursive expansion that returns FileEntry with type info
+  * Uses readdirWithFileTypes when available to avoid stat calls
+  */
+-async function expandRecursiveWithTypes(
++async function* expandRecursiveWithTypes(
+   path: string,
+   ctx: RuntimeCommandContext,
+   includePatterns: string[] = [],
+@@ -973,10 +1008,9 @@ async function expandRecursiveWithTypes(
+     maxOperations: ctx.limits.maxGlobOperations,
+     maxResults: ctx.limits.maxArrayElements,
+   },
+-  result: FileEntry[] = [],
+   depth = 0,
+-): Promise<FileEntry[]> {
+-  if (depth >= MAX_GREP_DEPTH) return result;
++): AsyncGenerator<FileEntry> {
++  if (depth >= MAX_GREP_DEPTH) return;
+   const fullPath = ctx.fs.resolvePath(ctx.cwd, path);
+ 
+   try {
+@@ -1004,7 +1038,7 @@ async function expandRecursiveWithTypes(
+             matchGlob(basename, p, { stripQuotes: true }),
+           )
+         ) {
+-          return result;
++          return;
+         }
+       }
+ 
+@@ -1015,16 +1049,16 @@ async function expandRecursiveWithTypes(
+             matchGlob(basename, p, { stripQuotes: true }),
+           )
+         ) {
+-          return result;
++          return;
+         }
+       }
+       addTraversalResult(budget);
+-      result.push({ path, isFile: true });
+-      return result;
++      yield { path, isFile: true };
++      return;
+     }
+ 
+     if (!isDirectory) {
+-      return result;
++      return;
+     }
+ 
+     // Check if directory should be excluded
+@@ -1035,7 +1069,7 @@ async function expandRecursiveWithTypes(
+           matchGlob(dirName, p, { stripQuotes: true }),
+         )
+       ) {
+-        return result;
++        return;
+       }
+     }
+ 
+@@ -1048,7 +1082,7 @@ async function expandRecursiveWithTypes(
+         if (entry.name.startsWith(".")) continue; // Skip hidden files
+ 
+         const entryPath = path === "." ? entry.name : `${path}/${entry.name}`;
+-        await expandRecursiveWithTypes(
++        yield* expandRecursiveWithTypes(
+           entryPath,
+           ctx,
+           includePatterns,
+@@ -1056,7 +1090,6 @@ async function expandRecursiveWithTypes(
+           excludeDirPatterns,
+           entry.isFile,
+           budget,
+-          result,
+           depth + 1,
+         );
+       }
+@@ -1068,7 +1101,7 @@ async function expandRecursiveWithTypes(
+         if (entry.startsWith(".")) continue; // Skip hidden files
+ 
+         const entryPath = path === "." ? entry : `${path}/${entry}`;
+-        await expandRecursiveWithTypes(
++        yield* expandRecursiveWithTypes(
+           entryPath,
+           ctx,
+           includePatterns,
+@@ -1076,7 +1109,6 @@ async function expandRecursiveWithTypes(
+           excludeDirPatterns,
+           undefined,
+           budget,
+-          result,
+           depth + 1,
+         );
+       }
+@@ -1086,12 +1118,13 @@ async function expandRecursiveWithTypes(
+     // Ignore errors
+   }
+ 
+-  return result;
++  return;
+ }
+ 
+ // fgrep is equivalent to grep -F
+ export const fgrepCommand: RuntimeCommand = {
+   name: "fgrep",
++  streaming: true,
+ 
+   async execute(
+     args: string[],
+@@ -1105,6 +1138,7 @@ export const fgrepCommand: RuntimeCommand = {
+ // egrep is equivalent to grep -E
+ export const egrepCommand: RuntimeCommand = {
+   name: "egrep",
++  streaming: true,
+ 
+   async execute(
+     args: string[],
+diff --git a/packages/just-bash/src/commands/registry.ts b/packages/just-bash/src/commands/registry.ts
+index b1dcd701..c1e6a6f1 100644
+--- a/packages/just-bash/src/commands/registry.ts
++++ b/packages/just-bash/src/commands/registry.ts
+@@ -212,14 +212,17 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+   // Text processing
+   {
+     name: "grep",
++    streaming: true,
+     load: async () => (await import("./grep/grep.js")).grepCommand,
+   },
+   {
+     name: "fgrep",
++    streaming: true,
+     load: async () => (await import("./grep/grep.js")).fgrepCommand,
+   },
+   {
+     name: "egrep",
++    streaming: true,
+     load: async () => (await import("./grep/grep.js")).egrepCommand,
+   },
+   {
+diff --git a/packages/just-bash/src/comparison-tests/fixtures/grep-streaming.comparison.fixtures.json b/packages/just-bash/src/comparison-tests/fixtures/grep-streaming.comparison.fixtures.json
+new file mode 100644
+index 00000000..2c34c150
+--- /dev/null
++++ b/packages/just-bash/src/comparison-tests/fixtures/grep-streaming.comparison.fixtures.json
+@@ -0,0 +1,53 @@
++{
++  "6e0cca4ccd14d241": {
++    "command": "grep -L MATCH a.txt b.txt | cat",
++    "files": {
++      "a.txt": "before\nMATCH café\nafter\nMATCH 二\n",
++      "b.txt": "nothing selected\n"
++    },
++    "stdout": "b.txt\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "9c93eb30635bbaa9": {
++    "command": "grep -n MATCH a.txt b.txt | head -2",
++    "files": {
++      "a.txt": "before\nMATCH café\nafter\nMATCH 二\n",
++      "b.txt": "nothing selected\n"
++    },
++    "stdout": "a.txt:2:MATCH café\na.txt:4:MATCH 二\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "bf821f1e7d4bc711": {
++    "command": "grep -c MATCH a.txt b.txt | cat",
++    "files": {
++      "a.txt": "before\nMATCH café\nafter\nMATCH 二\n",
++      "b.txt": "nothing selected\n"
++    },
++    "stdout": "a.txt:2\nb.txt:0\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "d80c2e567ed798f5": {
++    "command": "grep -n -C 1 MATCH a.txt b.txt | cat",
++    "files": {
++      "a.txt": "before\nMATCH café\nafter\nMATCH 二\n",
++      "b.txt": "nothing selected\n"
++    },
++    "stdout": "a.txt-1-before\na.txt:2:MATCH café\na.txt-3-after\na.txt:4:MATCH 二\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "eecb69828a3fd8a0": {
++    "command": "printf 'MATCH stdin\\n' | grep -n MATCH - a.txt - | cat",
++    "files": {
++      "a.txt": "before\nMATCH café\nafter\nMATCH 二\n",
++      "b.txt": "nothing selected\n"
++    },
++    "stdout": "(standard input):1:MATCH stdin\na.txt:2:MATCH café\na.txt:4:MATCH 二\n",
++    "stderr": "",
++    "exitCode": 0,
++    "locked": true
++  }
++}
+diff --git a/packages/just-bash/src/comparison-tests/grep-streaming.comparison.test.ts b/packages/just-bash/src/comparison-tests/grep-streaming.comparison.test.ts
+new file mode 100644
+index 00000000..e56ea071
+--- /dev/null
++++ b/packages/just-bash/src/comparison-tests/grep-streaming.comparison.test.ts
+@@ -0,0 +1,31 @@
++import { afterEach, beforeEach, describe, it } from "vitest";
++import {
++  cleanupTestDir,
++  compareOutputs,
++  createTestDir,
++  setupFiles,
++} from "./fixture-runner.js";
++
++describe("grep streaming - Real Bash Comparison", () => {
++  let testDir: string;
++  beforeEach(async () => {
++    testDir = await createTestDir();
++  });
++  afterEach(async () => {
++    await cleanupTestDir(testDir);
++  });
++
++  it.each([
++    "grep -n -C 1 MATCH a.txt b.txt | cat",
++    "grep -c MATCH a.txt b.txt | cat",
++    "grep -L MATCH a.txt b.txt | cat",
++    "grep -n MATCH a.txt b.txt | head -2",
++    "printf 'MATCH stdin\\n' | grep -n MATCH - a.txt - | cat",
++  ])("preserves pipeline output: %s", async (command) => {
++    const env = await setupFiles(testDir, {
++      "a.txt": "before\nMATCH café\nafter\nMATCH 二\n",
++      "b.txt": "nothing selected\n",
++    });
++    await compareOutputs(env, testDir, command, { compareStderr: true });
++  });
++});

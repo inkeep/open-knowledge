@@ -210,7 +210,7 @@ describe('__caretRevealTargetFor resolves a caret source and a scrollport for ev
 
     expect(
       __caretRevealTargetFor(DOC_NAME, 'frontmatter'),
-      '`editingSurfaceFor` only ever yields wysiwyg or source, so the composer never reports this ' +
+      '`useEditingSurface` only ever yields wysiwyg or source, so the composer never reports this ' +
         'surface. The arm exists so a fourth `EditorSurface` cannot compile without a decision',
     ).toBeNull();
   });

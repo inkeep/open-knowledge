@@ -1,19 +1,15 @@
-const EDITOR_HIDDEN_FOCUS_TARGETS = [
-  '[data-nothing-open]',
-  '[data-header-pane-button="editor"]',
-] as const;
+const EDITOR_BUTTON = '[data-header-pane-button="editor"]';
 
 export function focusAwayFromHiddenEditor(): void {
-  for (const selector of EDITOR_HIDDEN_FOCUS_TARGETS) {
-    const target = document.querySelector<HTMLElement>(selector);
-    if (target == null) continue;
-    target.focus();
-    if (document.activeElement === target) return;
-  }
+  document.querySelector<HTMLElement>(EDITOR_BUTTON)?.focus();
+}
+
+export function focusIsOnEditorButton(): boolean {
+  return document.activeElement?.closest(EDITOR_BUTTON) != null;
 }
 
 export function focusWaitsForEditor(): boolean {
   const active = document.activeElement;
   if (active == null || active === document.body) return true;
-  return EDITOR_HIDDEN_FOCUS_TARGETS.some((selector) => active.closest(selector) != null);
+  return focusIsOnEditorButton();
 }

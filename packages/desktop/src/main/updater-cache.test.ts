@@ -22,7 +22,7 @@ describe('getUpdaterBaseCacheDir', () => {
 
   test('win32 falls back to <home>/AppData/Local when LOCALAPPDATA is unset', () => {
     expect(getUpdaterBaseCacheDir({ platform: 'win32', env: {}, homeDir: 'C:\\Users\\u' })).toBe(
-      join('C:\\Users\\u', 'AppData', 'Local'),
+      'C:\\Users\\u\\AppData\\Local',
     );
   });
 
@@ -54,7 +54,7 @@ describe('readUpdaterCacheDirName', () => {
     const yml = [
       'provider: github',
       'owner: inkeep',
-      'repo: open-knowledge',
+      'repo: openknowledge',
       "updaterCacheDirName: '@inkeepopen-knowledge-desktop-updater'",
     ].join('\n');
     expect(readUpdaterCacheDirName(yml)).toBe('@inkeepopen-knowledge-desktop-updater');
@@ -98,18 +98,24 @@ describe('reclaimPendingUpdateCache', () => {
     const configPath = join(root, 'resources', 'app-update.yml');
     await mkdir(join(root, 'resources'), { recursive: true });
     await writeFile(configPath, `provider: github\nupdaterCacheDirName: ${cacheDirName}\n`);
-    const pendingDir = join(root, 'cache', cacheDirName, 'pending');
+    const pendingDir = join(cacheRoot(root), cacheDirName, 'pending');
     await mkdir(pendingDir, { recursive: true });
     await writeFile(join(pendingDir, 'OpenKnowledge-Setup-x64.exe'), 'staged-installer-bytes');
     await writeFile(join(pendingDir, 'update-info.json'), '{}');
     return { configPath, pendingDir };
   }
 
-  function linuxDeps(root: string, configPath: string) {
+  function cacheRoot(root: string): string {
+    return process.platform === 'darwin'
+      ? join(root, 'home', 'Library', 'Caches')
+      : join(root, 'cache');
+  }
+
+  function nativeDeps(root: string, configPath: string) {
     return {
       appUpdateConfigPath: configPath,
-      platform: 'linux' as const,
-      env: { XDG_CACHE_HOME: join(root, 'cache') },
+      platform: process.platform,
+      env: { XDG_CACHE_HOME: join(root, 'cache'), LOCALAPPDATA: join(root, 'cache') },
       homeDir: join(root, 'home'),
     };
   }
@@ -117,17 +123,17 @@ describe('reclaimPendingUpdateCache', () => {
   test('removes the pending dir (and only it) once invoked', async () => {
     const root = makeTempRoot();
     const { configPath, pendingDir } = await scaffold(root);
-    const outcome = await reclaimPendingUpdateCache(linuxDeps(root, configPath));
+    const outcome = await reclaimPendingUpdateCache(nativeDeps(root, configPath));
     expect(outcome).toBe('reclaimed');
     await expect(stat(pendingDir)).rejects.toMatchObject({ code: 'ENOENT' });
-    await expect(stat(join(root, 'cache', 'ok-updater'))).resolves.toBeDefined();
+    await expect(stat(join(cacheRoot(root), 'ok-updater'))).resolves.toBeDefined();
   });
 
   test('reports nothing-staged when pending/ does not exist', async () => {
     const root = makeTempRoot();
     const { configPath, pendingDir } = await scaffold(root);
     rmSync(pendingDir, { recursive: true, force: true });
-    expect(await reclaimPendingUpdateCache(linuxDeps(root, configPath))).toBe('nothing-staged');
+    expect(await reclaimPendingUpdateCache(nativeDeps(root, configPath))).toBe('nothing-staged');
   });
 
   test('reports a stat failure instead of treating it as a missing cache', async () => {
@@ -136,14 +142,14 @@ describe('reclaimPendingUpdateCache', () => {
     const warn = vi.fn();
     const statError = Object.assign(new Error('permission denied'), { code: 'EACCES' });
     const outcome = await reclaimPendingUpdateCache({
-      ...linuxDeps(root, configPath),
+      ...nativeDeps(root, configPath),
       exists: () => Promise.reject(statError),
       logger: { info: vi.fn(), warn, debug: vi.fn() },
     });
 
     expect(outcome).toBe('failed');
     expect(warn).toHaveBeenCalledWith('failed to inspect staged updater cache', {
-      pendingDir: join(root, 'cache', 'ok-updater', 'pending'),
+      pendingDir: join(cacheRoot(root), 'ok-updater', 'pending'),
       err: statError,
     });
   });
@@ -152,7 +158,7 @@ describe('reclaimPendingUpdateCache', () => {
     const root = makeTempRoot();
     const { pendingDir } = await scaffold(root);
     const outcome = await reclaimPendingUpdateCache(
-      linuxDeps(root, join(root, 'resources', 'does-not-exist.yml')),
+      nativeDeps(root, join(root, 'resources', 'does-not-exist.yml')),
     );
     expect(outcome).toBe('config-unreadable');
     await expect(stat(pendingDir)).resolves.toBeDefined();
@@ -162,7 +168,7 @@ describe('reclaimPendingUpdateCache', () => {
     const root = makeTempRoot();
     const { configPath, pendingDir } = await scaffold(root);
     await writeFile(configPath, 'provider: github\n');
-    const outcome = await reclaimPendingUpdateCache(linuxDeps(root, configPath));
+    const outcome = await reclaimPendingUpdateCache(nativeDeps(root, configPath));
     expect(outcome).toBe('no-cache-dir-name');
     await expect(stat(pendingDir)).resolves.toBeDefined();
   });
@@ -171,7 +177,7 @@ describe('reclaimPendingUpdateCache', () => {
     const root = makeTempRoot();
     const { configPath } = await scaffold(root);
     const outcome = await reclaimPendingUpdateCache({
-      ...linuxDeps(root, configPath),
+      ...nativeDeps(root, configPath),
       rm: () => Promise.reject(new Error('EACCES')),
     });
     expect(outcome).toBe('failed');

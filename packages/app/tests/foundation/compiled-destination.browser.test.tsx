@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ChangedOutsideBadge } from '@/components/ChangedOutsideBadge';
+import { MediaUnavailable } from '@/components/MediaUnavailable';
 import { useFindInViewer } from '@/hooks/use-find-in-viewer';
 import { dynamicActivate } from '@/lib/activate-locale';
 import { renderWithI18n } from './render-with-i18n.test-helper';
@@ -48,20 +48,19 @@ describe('the compiled browser destination', () => {
   });
 
   test('a product component renders its string from the real English catalog and from the real Spanish catalog once Spanish activates', async () => {
-    const view = renderWithI18n(<ChangedOutsideBadge testId="changed-outside" />);
-    const badge = view.getByTestId('changed-outside');
-    expect(badge.textContent).toBe('changed outside');
+    const view = renderWithI18n(<MediaUnavailable onRetry={() => {}} />);
+    const message = view.getByText("Couldn't load this media.");
 
     await act(() => dynamicActivate('es'));
 
-    expect(badge.textContent).toBe('modificado fuera');
+    expect(message.textContent).toBe('No se pudo cargar este contenido multimedia.');
   });
 
   test('production CSS lays the component out in the real engine', () => {
-    const view = renderWithI18n(<ChangedOutsideBadge testId="changed-outside" />);
-    const badge = view.getByTestId('changed-outside');
+    const view = renderWithI18n(<MediaUnavailable onRetry={() => {}} />);
+    const notice = view.getByRole('alert');
 
-    expect(getComputedStyle(badge).display).toBe('inline-flex');
-    expect(badge.getBoundingClientRect().height).toBe(20);
+    expect(getComputedStyle(notice).display).toBe('flex');
+    expect(getComputedStyle(notice).columnGap).toBe('12px');
   });
 });

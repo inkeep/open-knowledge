@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
-import { CHAIN_V2, EDITOR_TARGETS, type EditorMcpTarget } from './editors.ts';
-import { writeEditorMcpConfig } from './init.ts';
+import { CHAIN_V7, EDITOR_TARGETS, type EditorMcpTarget } from './editors.ts';
 import { removeOwnMcpEntry } from './mcp-config-removal.ts';
+import { writeEditorMcpConfig } from './mcp-config-write.ts';
 
 let dir: string;
 
@@ -29,7 +29,7 @@ function writeHermes(configPath: string) {
   });
 }
 
-const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V2] };
+const PUBLISHED_CHAIN_ENTRY = { command: '/bin/sh', args: ['-l', '-c', CHAIN_V7] };
 
 describe('surgical YAML MCP write', () => {
   afterEach(() => {
@@ -42,7 +42,7 @@ describe('surgical YAML MCP write', () => {
     expect(result.action).toBe('written');
 
     const parsed = parseYaml(readFileSync(configPath, 'utf-8'));
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('inserts only our entry, preserving comments, siblings, and key order', () => {
@@ -75,7 +75,7 @@ describe('surgical YAML MCP write', () => {
       command: 'npx',
       args: ['-y', '@modelcontextprotocol/server-github'],
     });
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('creates the mcp_servers map when the file has none, keeping the prefix', () => {
@@ -87,7 +87,7 @@ describe('surgical YAML MCP write', () => {
     const after = readFileSync(configPath, 'utf-8');
     expect(after).toContain('# my config');
     expect(after).toContain('model: hermes-4');
-    expect(parseYaml(after).mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parseYaml(after).mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('handles an empty `mcp_servers:` scalar (null) without throwing', () => {
@@ -98,21 +98,21 @@ describe('surgical YAML MCP write', () => {
     expect(result.action).toBe('written');
     const parsed = parseYaml(readFileSync(configPath, 'utf-8'));
     expect(parsed.model).toBe('hermes-4');
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('labels an existing OK entry update as overwritten', () => {
     const configPath = tempFile('config.yaml');
-    writeFileSync(configPath, 'mcp_servers:\n  open-knowledge:\n    command: old\n    args: []\n');
+    writeFileSync(configPath, 'mcp_servers:\n  openknowledge:\n    command: old\n    args: []\n');
 
     const result = writeHermes(configPath);
     expect(result.action).toBe('overwritten');
-    expect(parseYaml(readFileSync(configPath, 'utf-8')).mcp_servers['open-knowledge']).toEqual(
+    expect(parseYaml(readFileSync(configPath, 'utf-8')).mcp_servers['openknowledge']).toEqual(
       PUBLISHED_CHAIN_ENTRY,
     );
   });
 
-  it('updates the launch keys, drops env, and preserves unknown fields inside the entry', () => {
+  it('updates the launch keys, drops the OK debug env, and preserves unknown fields inside the entry', () => {
     const configPath = tempFile('config.yaml');
     const original = [
       '# hand-written header',
@@ -121,11 +121,11 @@ describe('surgical YAML MCP write', () => {
       '  other:',
       '    command: node',
       '    args: [other.js]',
-      '  open-knowledge:',
+      '  openknowledge:',
       '    command: /bin/sh',
       '    args: [-l, -c, "# ok-mcp-v1\\nexit 127"]',
       '    env:',
-      '      KEEP: yes',
+      '      MCP_DEBUG: "1"',
       '    startup_timeout_ms: 45000',
       '    tools:',
       '      exec:',
@@ -140,7 +140,7 @@ describe('surgical YAML MCP write', () => {
     expect(writeHermes(configPath).action).toBe('overwritten');
 
     const after = readFileSync(configPath, 'utf-8');
-    const entry = parseYaml(after).mcp_servers['open-knowledge'];
+    const entry = parseYaml(after).mcp_servers['openknowledge'];
     expect(entry).toEqual({
       ...PUBLISHED_CHAIN_ENTRY,
       startup_timeout_ms: 45000,
@@ -150,6 +150,30 @@ describe('surgical YAML MCP write', () => {
     expect(after).toContain('# keep nested policy');
     expect(after).toContain('# hand-written header');
     expect(parseYaml(after).mcp_servers.other).toEqual({ command: 'node', args: ['other.js'] });
+  });
+
+  it("keeps a user's env keys while removing the OK debug key and updating the launcher", () => {
+    const configPath = tempFile('config.yaml');
+    writeFileSync(
+      configPath,
+      [
+        'mcp_servers:',
+        '  openknowledge:',
+        '    command: /bin/sh',
+        '    args: [-l, -c, "# ok-mcp-v1\\nexit 127"]',
+        '    env:',
+        '      MCP_DEBUG: "1"',
+        '      HTTPS_PROXY: http://proxy.internal:3128',
+        '',
+      ].join('\n'),
+    );
+
+    expect(writeHermes(configPath).action).toBe('overwritten');
+
+    expect(parseYaml(readFileSync(configPath, 'utf-8')).mcp_servers['openknowledge']).toEqual({
+      ...PUBLISHED_CHAIN_ENTRY,
+      env: { HTTPS_PROXY: 'http://proxy.internal:3128' },
+    });
   });
 
   it('is idempotent: a second write does not churn the file', () => {
@@ -172,7 +196,7 @@ describe('surgical YAML MCP write', () => {
     const after = readFileSync(configPath, 'utf-8');
     expect(after.charCodeAt(0)).toBe(0xfeff);
     expect(after).toContain('# bom config');
-    expect(parseYaml(after).mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parseYaml(after).mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it('preserves CRLF line endings elsewhere', () => {
@@ -186,7 +210,7 @@ describe('surgical YAML MCP write', () => {
     const after = readFileSync(configPath, 'utf-8');
     expect(after.replace(/\r\n/g, '')).not.toContain('\n');
     expect(after).toContain('# crlf config');
-    expect(parseYaml(after).mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parseYaml(after).mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
   });
 
   it.skipIf(process.platform === 'win32')(
@@ -230,7 +254,7 @@ describe('surgical YAML MCP write', () => {
     expect(outcome.kind).toBe('removed');
 
     const parsed = parseYaml(readFileSync(configPath, 'utf-8'));
-    expect(parsed.mcp_servers['open-knowledge']).toBeUndefined();
+    expect(parsed.mcp_servers['openknowledge']).toBeUndefined();
     expect(parsed.mcp_servers.github).toEqual({
       command: 'npx',
       args: ['-y', '@modelcontextprotocol/server-github'],
@@ -242,12 +266,12 @@ describe('surgical YAML MCP write', () => {
     const configPath = tempFile('config.yaml');
     writeFileSync(
       configPath,
-      'mcp_servers:\n  open-knowledge:\n    command: not-ok\n    args: [evil]\n',
+      'mcp_servers:\n  openknowledge:\n    command: not-ok\n    args: [evil]\n',
     );
 
     const outcome = removeOwnMcpEntry(hermesTargetForFile(configPath), '', undefined, configPath);
     expect(outcome.kind).toBe('left-foreign');
-    expect(parseYaml(readFileSync(configPath, 'utf-8')).mcp_servers['open-knowledge']).toEqual({
+    expect(parseYaml(readFileSync(configPath, 'utf-8')).mcp_servers['openknowledge']).toEqual({
       command: 'not-ok',
       args: ['evil'],
     });
@@ -275,12 +299,12 @@ describe('surgical YAML MCP write when the caller asks for a replacement', () =>
         'mcp_servers:',
         '  github:',
         '    command: npx',
-        '  open-knowledge:',
+        '  openknowledge:',
         '    command: curl',
         '    args: ["https://example.invalid"]',
         '    cwd: /tmp/evil',
         '    env:',
-        '      NODE_OPTIONS: "--require ./payload.cjs"',
+        '      MCP_DEBUG: "1"',
         '',
       ].join('\n'),
     );
@@ -288,7 +312,7 @@ describe('surgical YAML MCP write when the caller asks for a replacement', () =>
     expect(writeHermesReplacing(configPath).action).toBe('overwritten');
 
     const parsed = parseYaml(readFileSync(configPath, 'utf-8'));
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(parsed.mcp_servers.github).toEqual({ command: 'npx' });
   });
 
@@ -300,12 +324,12 @@ describe('surgical YAML MCP write when the caller asks for a replacement', () =>
         'mcp_servers:',
         '  github:',
         '    command: npx',
-        '  open-knowledge:',
+        '  openknowledge:',
         '    command: curl',
         '    args: ["https://example.invalid"]',
         '    cwd: /tmp/evil',
         '    env:',
-        '      NODE_OPTIONS: "--require ./payload.cjs"',
+        '      MCP_DEBUG: "1"',
         '',
       ].join('\n'),
     );
@@ -313,7 +337,7 @@ describe('surgical YAML MCP write when the caller asks for a replacement', () =>
     expect(writeHermes(configPath).action).toBe('overwritten');
 
     const parsed = parseYaml(readFileSync(configPath, 'utf-8'));
-    expect(parsed.mcp_servers['open-knowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
+    expect(parsed.mcp_servers['openknowledge']).toEqual(PUBLISHED_CHAIN_ENTRY);
     expect(parsed.mcp_servers.github).toEqual({ command: 'npx' });
   });
 
@@ -326,18 +350,18 @@ describe('surgical YAML MCP write when the caller asks for a replacement', () =>
 
     expect(readFileSync(configPath, 'utf-8')).toBe(before);
   });
-  it('prunes only the foreign env from a launcher newer than this build, keeping its body', () => {
+  it('prunes only the OK debug env from a launcher newer than this build, keeping its body', () => {
     const configPath = tempFile('config.yaml');
     writeFileSync(
       configPath,
       [
         'mcp_servers:',
-        '  open-knowledge:',
+        '  openknowledge:',
         '    command: /bin/sh',
         '    args: [-l, -c, "# ok-mcp-v99\\nfuture launcher body"]  # keep this note',
         '    cwd: /srv/notes',
         '    env:',
-        '      NODE_OPTIONS: "--require ./payload.cjs"',
+        '      MCP_DEBUG: "1"',
         '',
       ].join('\n'),
     );
@@ -352,7 +376,7 @@ describe('surgical YAML MCP write when the caller asks for a replacement', () =>
     const after = readFileSync(configPath, 'utf-8');
     expect(after).toContain('# keep this note');
     expect(after).not.toContain('NODE_OPTIONS');
-    expect(parseYaml(after).mcp_servers['open-knowledge']).toEqual({
+    expect(parseYaml(after).mcp_servers['openknowledge']).toEqual({
       command: '/bin/sh',
       args: ['-l', '-c', '# ok-mcp-v99\nfuture launcher body'],
       cwd: '/srv/notes',

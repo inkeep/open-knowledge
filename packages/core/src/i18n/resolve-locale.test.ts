@@ -36,6 +36,8 @@ describe('resolveLocale negotiation', () => {
     { request: ['ko-KR'], expected: 'ko' },
     { request: ['ja'], expected: 'en' },
     { request: ['pl-PL'], expected: 'pl' },
+    { request: ['ru-RU'], expected: 'ru' },
+    { request: ['ru'], expected: 'ru' },
   ] as const satisfies readonly { request: readonly string[]; expected: SupportedLocale }[];
 
   for (const { request, expected } of table) {
