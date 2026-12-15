@@ -258,7 +258,7 @@ const EXEC_LIMITS = {
   maxOutputSize: EXEC_PIPE_LIMIT_BYTES,
 } as const satisfies NonNullable<BashOptions['executionLimits']>;
 
-// UPSTREAM(just-bash@3.6.0+a09afd506f17): an exceeded execution limit is observable only as this stderr text, a nested `bash -c` reports it on a `<command>: ` line without failing the outer script, maxOutputSize counts the output a whole execution keeps, redirects included, refunds bytes handed on to the next pipeline stage, and also caps the input a buffering pipeline stage holds, so it sits above the largest page and the per-call output limit is measured here.
+// UPSTREAM(just-bash@3.6.0+e31292f80a3b): an exceeded execution limit is observable only as this stderr text, a nested `bash -c` reports it on a `<command>: ` line without failing the outer script, maxOutputSize counts the output a whole execution keeps, redirects included, refunds bytes handed on to the next pipeline stage, and also caps the input a buffering pipeline stage holds, so it sits above the largest page and the per-call output limit is measured here.
 const OUTPUT_LIMIT_STDERR =
   /total output size exceeded \(>\d+ bytes\), increase executionLimits\.maxOutputSize|: output size limit exceeded \(\d+ bytes\)|pipeline: (?:buffered input|input|chunk) size limit exceeded/;
 const EXECUTION_LIMIT_STDERR =
@@ -303,7 +303,7 @@ function insideBrain(path: string): boolean {
 }
 
 function brainMounts(shell: ShellRuntime, base: IFileSystem, project: CrdtFileSystem): IFileSystem {
-  // UPSTREAM(just-bash@3.6.0+a09afd506f17): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
+  // UPSTREAM(just-bash@3.6.0+e31292f80a3b): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
   class DestinationFirstMounts extends shell.MountableFs {
     override async cp(src: string, dest: string, options?: CpOptions): Promise<void> {
       const leaving =

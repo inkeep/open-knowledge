@@ -2430,7 +2430,7 @@ Public License instead of this License.
 
 ## TextMate grammars bundled by Shiki
 
-`@shikijs/langs` 3.23.0 ships the TextMate grammars below for syntax highlighting. Each grammar listed under a `License:` line comes from its own upstream project under that license. Copyright notices and license texts are taken from `tm-grammars` 1.31.0, which collects them, except for a grammar whose entry links where its license is stated. tm-grammars collects none for those, so each license statement is quoted from its upstream repository at the commit tm-grammars records: from the file linked, or from the files the quote names when the link is to the repository. A grammar its upstream repository calls a port of another project, and that states no license of its own, is credited under that project's license, with a link to the statement naming the port. An Apache-2.0 grammar whose upstream repository has a NOTICE file at the commit tm-grammars records also shows that file's text, quoted from the file linked. The MIT, ISC and Apache-2.0 texts are reproduced in their sections of this document, and the GPL-3.0 text, under which the GPL-3.0 grammars' upstream authors license them, is the shipped LICENSE file. Every other license text is reproduced with its grammars, as is any MIT license text or statement that names no copyright holder and any Apache-2.0 or GPL-3.0 text that differs from the standard one.
+`@shikijs/langs` 3.23.0 ships the TextMate grammars below for syntax highlighting. Each grammar listed under a `License:` line comes from its own upstream project under that license. Copyright notices and license texts are taken from `tm-grammars` 1.31.0, which collects them, except for a grammar whose entry links where its license is stated. For those grammars, the license statement comes from the linked file at the same commit as the grammar source. When the link points to a repository, the quote names the files it draws from. A grammar its upstream repository calls a port of another project, and that states no license of its own, is credited under that project's license, with a link to the statement naming the port. An Apache-2.0 grammar whose upstream repository has a NOTICE file at the commit tm-grammars records also shows that file's text, quoted from the file linked. The MIT, ISC and Apache-2.0 texts are reproduced in their sections of this document, and the GPL-3.0 text, under which the GPL-3.0 grammars' upstream authors license them, is the shipped LICENSE file. Every other license text is reproduced with its grammars, as is any MIT license text or statement that names no copyright holder and any Apache-2.0 or GPL-3.0 text that differs from the standard one.
 
 ### Grammars: `abap`, `applescript`, `erb`, `logo`, `mipsasm`, `po`, `ssh-config`, `toml`
 License: no SPDX identifier upstream; the license text follows
@@ -5621,6 +5621,13 @@ License: MIT — https://raw.githubusercontent.com/templ-go/templ-vscode/main/LI
 
 Copyright (c) 2023 Adrian Hesketh
 
+### Grammars: `ts-tags`
+License: MIT
+
+- `ts-tags` — https://github.com/shikijs/textmate-grammars-themes/blob/e0e4f4a2c2a3d77d65e81048b2aff33f7e9eb12d/sources-grammars.ts#L1295-L1305; license stated in https://github.com/shikijs/textmate-grammars-themes/blob/e0e4f4a2c2a3d77d65e81048b2aff33f7e9eb12d/LICENSE
+
+Copyright (c) 2021 Pine Wu Copyright (c) 2023 Anthony Fu <https://github.com/antfu>
+
 ### Grammars: `twig`
 License: MIT — https://raw.githubusercontent.com/mblode/vscode-twig-language-2/master/LICENSE.md
 
@@ -5988,17 +5995,11 @@ At the commits linked, the upstream repositories of these grammars have no licen
 - `glsl` — https://github.com/polym0rph/GLSL.tmbundle/blob/6998d3bbd204e26746a5ca580cda4c650b9057b1/Syntaxes/GLSL.tmLanguage
 - `tcl` — https://github.com/sleutho/tcl/blob/f18820ad14678bc033f0a35524820c90fe50f18b/syntaxes/tcl.tmLanguage
 
-### Grammars with no upstream source
-
-tm-grammars 1.31.0 records no upstream project for these grammars.
-
-- `ts-tags`
-
 ---
 
 ## TextMate grammars bundled by Shiki
 
-`@shikijs/langs` 4.5.0 ships the TextMate grammars below for syntax highlighting. This version is reached only through `packages/slidev-toolchain`; see the note at the end of this document. Each grammar listed under a `License:` line comes from its own upstream project under that license. Copyright notices and license texts are taken from `tm-grammars` 1.32.22, which collects them, except for a grammar whose entry links where its license is stated. tm-grammars collects none for those, so each license statement is quoted from its upstream repository at the commit tm-grammars records: from the file linked, or from the files the quote names when the link is to the repository. A grammar its upstream repository calls a port of another project, and that states no license of its own, is credited under that project's license, with a link to the statement naming the port. An Apache-2.0 grammar whose upstream repository has a NOTICE file at the commit tm-grammars records also shows that file's text, quoted from the file linked. The MIT, ISC and Apache-2.0 texts are reproduced in their sections of this document, and the GPL-3.0 text, under which the GPL-3.0 grammars' upstream authors license them, is the shipped LICENSE file. Every other license text is reproduced with its grammars, as is any MIT license text or statement that names no copyright holder and any Apache-2.0 or GPL-3.0 text that differs from the standard one.
+`@shikijs/langs` 4.5.0 ships the TextMate grammars below for syntax highlighting. This version is reached only through `packages/slidev-toolchain`; see the note at the end of this document. Each grammar listed under a `License:` line comes from its own upstream project under that license. Copyright notices and license texts are taken from `tm-grammars` 1.32.22, which collects them, except for a grammar whose entry links where its license is stated. For those grammars, the license statement comes from the linked file at the same commit as the grammar source. When the link points to a repository, the quote names the files it draws from. A grammar its upstream repository calls a port of another project, and that states no license of its own, is credited under that project's license, with a link to the statement naming the port. An Apache-2.0 grammar whose upstream repository has a NOTICE file at the commit tm-grammars records also shows that file's text, quoted from the file linked. The MIT, ISC and Apache-2.0 texts are reproduced in their sections of this document, and the GPL-3.0 text, under which the GPL-3.0 grammars' upstream authors license them, is the shipped LICENSE file. Every other license text is reproduced with its grammars, as is any MIT license text or statement that names no copyright holder and any Apache-2.0 or GPL-3.0 text that differs from the standard one.
 
 ### Grammars: `abap`, `applescript`, `erb`, `logo`, `mipsasm`, `po`, `ssh-config`, `toml`
 License: no SPDX identifier upstream; the license text follows
@@ -9826,6 +9827,13 @@ License: MIT — https://raw.githubusercontent.com/templ-go/templ-vscode/main/LI
 
 Copyright (c) 2023 Adrian Hesketh
 
+### Grammars: `ts-tags`
+License: MIT
+
+- `ts-tags` — https://github.com/shikijs/textmate-grammars-themes/blob/3d55b46a065be774617e70c4c621a468c6824631/sources-grammars.ts#L1371-L1381; license stated in https://github.com/shikijs/textmate-grammars-themes/blob/3d55b46a065be774617e70c4c621a468c6824631/LICENSE
+
+Copyright (c) 2021 Pine Wu Copyright (c) 2023 Anthony Fu <https://github.com/antfu>
+
 ### Grammars: `twig`
 License: MIT — https://raw.githubusercontent.com/mblode/vscode-twig-language-2/master/LICENSE.md
 
@@ -10192,12 +10200,6 @@ At the commits linked, the upstream repositories of these grammars have no licen
 - `dax` — https://github.com/huyza/dax-language/blob/7fd39aa84552617daa258189b2550dcdbd14149a/syntaxes/dax.grammer.json
 - `glsl` — https://github.com/polym0rph/GLSL.tmbundle/blob/6998d3bbd204e26746a5ca580cda4c650b9057b1/Syntaxes/GLSL.tmLanguage
 - `tcl` — https://github.com/sleutho/tcl/blob/f18820ad14678bc033f0a35524820c90fe50f18b/syntaxes/tcl.tmLanguage
-
-### Grammars with no upstream source
-
-tm-grammars 1.32.22 records no upstream project for these grammars.
-
-- `ts-tags`
 
 ---
 
@@ -17915,20 +17917,21 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `cmdk@1.1.1` | `patches/cmdk@1.1.1.patch` |
 | `electron-updater@6.8.4` | `patches/electron-updater@6.8.4.patch` |
 | `force-graph@1.51.4` | `patches/force-graph@1.51.4.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0001-pipeline-streaming-foundation-pr453.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0002-grep-streaming-pr630.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0003-grep-stop-at-first-selected-line.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0004-grep-independent-pattern-alternatives.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0005-printf-echo-raw-escape-bytes.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0006-ls-long-format-symlinks.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0007-tail-from-start-byte-and-long-forms-pr665.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0008-grep-recursive-dot-entries.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0009-sed-replacement-hex-escapes.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0010-grep-rg-line-matcher-hook.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0011-rg-literal-prefilter.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0012-sound-prefilter-needles.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0013-search-compile-trace-event.patch` |
-| `just-bash@3.6.0+a09afd506f17` | `patches/just-bash/patches/0014-refresh-xml-parser.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0001-pipeline-streaming-foundation-pr453.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0002-grep-streaming-pr630.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0003-grep-stop-at-first-selected-line.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0004-grep-independent-pattern-alternatives.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0005-printf-echo-raw-escape-bytes.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0006-ls-long-format-symlinks.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0007-tail-from-start-byte-and-long-forms-pr665.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0008-grep-recursive-dot-entries.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0009-sed-replacement-hex-escapes.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0010-grep-rg-line-matcher-hook.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0011-rg-literal-prefilter.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0012-sound-prefilter-needles.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0013-search-compile-trace-event.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0014-refresh-xml-parser.patch` |
+| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0015-omit-cpython-emscripten-vendor.patch` |
 | `mdast-util-from-markdown@2.0.3` | `patches/mdast-util-from-markdown@2.0.3.patch` |
 | `micromark@4.0.2` | `patches/micromark@4.0.2.patch` |
 | `node-liblzma@2.2.0` | `patches/node-liblzma@2.2.0.patch` |
